@@ -12,22 +12,22 @@ Gate is the exit code the gate gives for a drawing: 1 when an invariant is found
 
 | Invariant | Outcome | TP | FP | FN | Precision | Recall |
 | --- | --- | --- | --- | --- | --- | --- |
-| core-latency-budget-chain | violated | 1 | 0 | 0 | 1.00 | 1.00 |
+| core-latency-budget-chain | violated | 2 | 0 | 0 | 1.00 | 1.00 |
 | core-latency-budget-chain | unverified | 0 | 0 | 0 | N/A | N/A |
-| core-latency-budget-chain | any | 1 | 0 | 0 | 1.00 | 1.00 |
-| core-retry-amplification | violated | 2 | 0 | 0 | 1.00 | 1.00 |
+| core-latency-budget-chain | any | 2 | 0 | 0 | 1.00 | 1.00 |
+| core-retry-amplification | violated | 3 | 0 | 0 | 1.00 | 1.00 |
 | core-retry-amplification | unverified | 0 | 0 | 0 | N/A | N/A |
-| core-retry-amplification | any | 2 | 0 | 0 | 1.00 | 1.00 |
+| core-retry-amplification | any | 3 | 0 | 0 | 1.00 | 1.00 |
 | core-timeout-budget | violated | 4 | 0 | 0 | 1.00 | 1.00 |
 | core-timeout-budget | unverified | 0 | 0 | 0 | N/A | N/A |
 | core-timeout-budget | any | 4 | 0 | 0 | 1.00 | 1.00 |
 | core-unconfirmed-evidence | violated | 0 | 0 | 0 | N/A | N/A |
-| core-unconfirmed-evidence | unverified | 3 | 0 | 0 | 1.00 | 1.00 |
-| core-unconfirmed-evidence | any | 3 | 0 | 0 | 1.00 | 1.00 |
+| core-unconfirmed-evidence | unverified | 5 | 0 | 0 | 1.00 | 1.00 |
+| core-unconfirmed-evidence | any | 5 | 0 | 0 | 1.00 | 1.00 |
 
 ## Independent labels
 
-Labelled by independent agent pass, SubQ Savant 1.4 Free, 18 December 2026, on 16 of 16 cases. I judged each diagram against the four core rules that are invariants (timeout budget, retry amplification, latency budget chain, unconfirmed evidence), reading the rule source and model semantics rather than the current CLI output, then used the CLI only to double-check my arithmetic. The one judgement I am unsure of is case inferred-retry-beside-overrun: the timeout overrun is computed from a retries value that is inferred and unconfirmed, so I labelled the overrun violated (the number as recorded does outlast the caller) and the guess itself unverified; a stricter reading of 'a value no person decided cannot settle an invariant' could instead make the overrun unverified.
+Labelled by independent agent pass, SubQ Savant 1.4 Free, 18 December 2026, on 16 of 20 cases. I judged each diagram against the four core rules that are invariants (timeout budget, retry amplification, latency budget chain, unconfirmed evidence), reading the rule source and model semantics rather than the current CLI output, then used the CLI only to double-check my arithmetic. The one judgement I am unsure of is case inferred-retry-beside-overrun: the timeout overrun is computed from a retries value that is inferred and unconfirmed, so I labelled the overrun violated (the number as recorded does outlast the caller) and the guess itself unverified; a stricter reading of 'a value no person decided cannot settle an invariant' could instead make the overrun unverified.
 
 This pass was made independently of the rules' author, but it is not a person: it is an independent check, not the human validation #197 asks for.
 
@@ -59,6 +59,8 @@ No case differs.
 | ambiguous-many-callers | ambiguous | none | none | match |
 | retry-amplification | known fault | core-retry-amplification@bc (violated) | core-retry-amplification@bc (violated) | match |
 | retry-amplification-control | valid control | none | none | match |
+| shared-retry-path | known fault | core-retry-amplification@sd (violated) | core-retry-amplification@sd (violated) | match |
+| shared-retry-path-within-budget | valid control | none | none | match |
 | latency-target-too-small | known fault | core-latency-budget-chain@ab (violated) | core-latency-budget-chain@ab (violated) | match |
 | latency-target-large-enough | valid control | none | none | match |
 | latency-target-exact | valid control | none | none | match |
@@ -69,6 +71,8 @@ No case differs.
 | generated-block-unconfirmed | known fault | core-unconfirmed-evidence@svc (unverified) | core-unconfirmed-evidence@svc (unverified) | match |
 | generated-block-confirmed | valid control | none | none | match |
 | inferred-retry-beside-overrun | known fault | core-timeout-budget@e2 (violated)<br>core-unconfirmed-evidence@e2 (unverified) | core-timeout-budget@e2 (violated)<br>core-unconfirmed-evidence@e2 (unverified) | match |
+| generated-latency-beside-chain-break | known fault | core-latency-budget-chain@ab (violated)<br>core-unconfirmed-evidence@bc (unverified) | core-latency-budget-chain@ab (violated)<br>core-unconfirmed-evidence@bc (unverified) | match |
+| generated-latency-within-chain | ambiguous | core-unconfirmed-evidence@bc (unverified) | core-unconfirmed-evidence@bc (unverified) | match |
 | the-trap | trap | core-retry-amplification@e4 (violated)<br>core-timeout-budget@e4 (violated)<br>core-timeout-budget@e7 (violated) | core-retry-amplification@e4 (violated)<br>core-timeout-budget@e4 (violated)<br>core-timeout-budget@e7 (violated) | match |
 
 Each case and why it is labelled as it is:
@@ -78,6 +82,8 @@ Each case and why it is labelled as it is:
 - **ambiguous-many-callers** (ambiguous): The call outlasts the impatient caller but not the patient one; nothing says whose requests reach it, so it stays advisory and must not block.
 - **retry-amplification** (known fault): Four tries arrive at b and b retries four times, so one call from a can reach c sixteen times.
 - **retry-amplification-control** (valid control): One retry on each line multiplies to four, which is the threshold and not past it.
+- **shared-retry-path** (known fault): A retry path through a service two callers share. Nothing says whose requests reach it, so the call below overruns only the impatient caller and the timeout stays advisory; but the retries stacked along the recorded calls let one call from the patient API reach the far end sixteen times, which is proven, so it blocks.
+- **shared-retry-path-within-budget** (valid control): The same shared path with no retry on the call below: at most four tries arrive there, which the rule allows, and the call fits what the patient caller waits, so only the advisory timeout question remains.
 - **latency-target-too-small** (known fault): The outer call promises 100 ms while the call behind it already promises 200 ms.
 - **latency-target-large-enough** (valid control): The outer target is larger than everything it waits for.
 - **latency-target-exact** (valid control): The outer target equals the call behind it: the rule asks only when the sum exceeds, so this is the boundary that must stay quiet.
@@ -88,6 +94,8 @@ Each case and why it is labelled as it is:
 - **generated-block-unconfirmed** (known fault): The block itself was generated by an agent and nobody has confirmed it, so a rule that leans on it cannot settle anything.
 - **generated-block-confirmed** (valid control): A person confirmed the generated block; its origin stays generated and the question is settled.
 - **inferred-retry-beside-overrun** (known fault): The retry count is a guess nobody confirmed, and it also makes the call outlast its caller: one target, a violated invariant and an unverified one.
+- **generated-latency-beside-chain-break** (known fault): The call behind promises 500 ms, a number an agent generated and nobody confirmed, while the outer call promises 300 ms: the chain is broken, and the proven break arrives beside the unverified finding that names the guessed input.
+- **generated-latency-within-chain** (ambiguous): The same guessed number, but it promises 200 ms inside the outer 300 ms: no chain is broken, so the only finding is the unverified one — a value no person chose can neither settle nor break an invariant alone.
 - **the-trap** (trap): Service A waits 100 ms for B, but B waits 60 s on C, four tries deep, and 500 ms on the shared DB. A to B and B to C each retry three times, so one call from A can reach C sixteen times.
 
 ## The twenty drawings and the trap

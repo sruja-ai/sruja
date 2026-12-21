@@ -96,6 +96,46 @@
       "expect": []
     },
     {
+      "id": "shared-retry-path",
+      "source": "known fault",
+      "rationale": "A retry path through a service two callers share. Nothing says whose requests reach it, so the call below overruns only the impatient caller and the timeout stays advisory; but the retries stacked along the recorded calls let one call from the patient API reach the far end sixteen times, which is proven, so it blocks.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "patient", "type": "service", "name": "Patient API", "props": { "instances": 2 } },
+          { "id": "hasty", "type": "service", "name": "Impatient API", "props": { "instances": 2 } },
+          { "id": "shared", "type": "service", "name": "Shared service", "props": { "instances": 2 } },
+          { "id": "down", "type": "service", "name": "Downstream", "props": { "instances": 2 } }
+        ],
+        "edges": [
+          { "id": "ps", "from": "patient", "to": "shared", "props": { "call": "sync", "timeoutMs": 10000, "retries": 3 } },
+          { "id": "hs", "from": "hasty", "to": "shared", "props": { "call": "sync", "timeoutMs": 200 } },
+          { "id": "sd", "from": "shared", "to": "down", "props": { "call": "sync", "timeoutMs": 1000, "retries": 3 } }
+        ]
+      },
+      "expect": [{ "invariant": "core-retry-amplification", "target": "sd", "outcome": "violated" }]
+    },
+    {
+      "id": "shared-retry-path-within-budget",
+      "source": "valid control",
+      "rationale": "The same shared path with no retry on the call below: at most four tries arrive there, which the rule allows, and the call fits what the patient caller waits, so only the advisory timeout question remains.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "patient", "type": "service", "name": "Patient API", "props": { "instances": 2 } },
+          { "id": "hasty", "type": "service", "name": "Impatient API", "props": { "instances": 2 } },
+          { "id": "shared", "type": "service", "name": "Shared service", "props": { "instances": 2 } },
+          { "id": "down", "type": "service", "name": "Downstream", "props": { "instances": 2 } }
+        ],
+        "edges": [
+          { "id": "ps", "from": "patient", "to": "shared", "props": { "call": "sync", "timeoutMs": 10000, "retries": 3 } },
+          { "id": "hs", "from": "hasty", "to": "shared", "props": { "call": "sync", "timeoutMs": 200 } },
+          { "id": "sd", "from": "shared", "to": "down", "props": { "call": "sync", "timeoutMs": 1000 } }
+        ]
+      },
+      "expect": []
+    },
+    {
       "id": "latency-target-too-small",
       "source": "known fault",
       "rationale": "The outer call promises 100 ms while the call behind it already promises 200 ms.",
@@ -305,6 +345,57 @@
         { "invariant": "core-timeout-budget", "target": "e2", "outcome": "violated" },
         { "invariant": "core-unconfirmed-evidence", "target": "e2", "outcome": "unverified" }
       ]
+    },
+    {
+      "id": "generated-latency-beside-chain-break",
+      "source": "known fault",
+      "rationale": "The call behind promises 500 ms, a number an agent generated and nobody confirmed, while the outer call promises 300 ms: the chain is broken, and the proven break arrives beside the unverified finding that names the guessed input.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "database", "name": "C", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 300 } },
+          {
+            "id": "bc",
+            "from": "b",
+            "to": "c",
+            "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 500 },
+            "evidence": { "latencyTargetMs": { "origin": "generated", "tool": "agent proposal" } }
+          }
+        ]
+      },
+      "expect": [
+        { "invariant": "core-latency-budget-chain", "target": "ab", "outcome": "violated" },
+        { "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }
+      ]
+    },
+    {
+      "id": "generated-latency-within-chain",
+      "source": "ambiguous",
+      "rationale": "The same guessed number, but it promises 200 ms inside the outer 300 ms: no chain is broken, so the only finding is the unverified one — a value no person chose can neither settle nor break an invariant alone.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "database", "name": "C", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 300 } },
+          {
+            "id": "bc",
+            "from": "b",
+            "to": "c",
+            "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 200 },
+            "evidence": { "latencyTargetMs": { "origin": "generated", "tool": "agent proposal" } }
+          }
+        ]
+      },
+      "expect": [{ "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }]
     },
     {
       "id": "the-trap",

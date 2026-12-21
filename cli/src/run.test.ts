@@ -120,6 +120,7 @@ describe('sruja on the command line', () => {
     })
     await file('confirmed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
     await file('confirmed-contradiction.json', contradiction({ retries: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
+    await file('guessed-contradiction.json', contradiction({ retries: { origin: 'generated', tool: 'outline import' } }))
     await file('inferred-nobody.json', guessed({ timeoutMs: { origin: 'inferred' } }))
     await file('changed.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] })
     // A drawing marked as checked, with the baseline of what it meant then: the same meaning, and one edited after.
@@ -216,6 +217,27 @@ describe('sruja on the command line', () => {
     expect(await runCli(['check', join(dir, 'confirmed-contradiction.json')], io)).toBe(1)
     expect(out.join('\n')).toContain('core/core-timeout-budget')
     expect(out.join('\n')).toContain('violated')
+  })
+
+  it('never leaves a proven violation alone on an unconfirmed input', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'guessed-contradiction.json')], io)).toBe(1)
+    const [review] = JSON.parse(out.join('\n')) as { blocking: { ruleId: string; outcome: string }[] }[]
+    // The contradiction is proven from the numbers as recorded, and the guess beside it is named as unverified:
+    // a valid-looking number nobody chose cannot quietly carry a blocking rule by itself.
+    expect(review?.blocking).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ruleId: 'core-timeout-budget', outcome: 'violated' }),
+        expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', outcome: 'unverified' }),
+      ]),
+    )
+  })
+
+  it('blocks a valid guessed value on the unverified finding alone', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'guessed.json')], io)).toBe(1)
+    const [review] = JSON.parse(out.join('\n')) as { blocking: { ruleId: string; outcome: string }[] }[]
+    expect(review?.blocking).toEqual([expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', outcome: 'unverified' })])
   })
 
   it('does not let missing author details turn an unverified result into a pass', async () => {
