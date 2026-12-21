@@ -1,40 +1,76 @@
-import { useReactFlow } from '@xyflow/react'
-import { useEffect, useMemo } from 'react'
+import { X } from 'lucide-react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { GROUP_KIND_LABEL } from '../model/groups.ts'
 import { LINE_MEANING, legendLines, legendOf, OPENS_MEANING } from '../model/legend.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { behindLegend, whollyInView, fitWithoutZoomingIn } from './focus.ts'
+import { IconButton } from '../panels/IconButton.tsx'
 import { BlockIcon, OpensIcon } from './icons.tsx'
 
 /**
  * The key to the diagram, on the canvas: what each colour stands for, what the kinds of line mean, which kinds of group
  * there are and what the mark on a corner means. It is worked out from what is in the diagram, as the key in an exported
- * picture is, so the two agree. Off until it is asked for from the status bar; then it stays, in a presentation too.
+ * picture is, so the two agree. Asked for from the status bar, it opens above that button and floats over the canvas, so
+ * showing it moves no block and changes no zoom. A press outside it puts it away, and so does Escape, which gives the
+ * focus back to that button; a visit starts with it closed. In a presentation it stays where it is put, at the foot.
  */
 
 export function LegendPanel() {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
-  const presenting = useUi((state) => state.presenting !== null)
   const legend = useMemo(() => legendOf(model, packs), [model, packs])
-  const flow = useReactFlow()
+  const root = useRef<HTMLElement>(null)
 
-  // When it appears, and when it comes back to its corner after a presentation, the view makes room for it: if the whole
-  // diagram was on show and any of it is now behind the key, the view fits all of it again, without zooming in. A view
-  // that was already looking at part of the diagram is left where it is.
+  // The key arrives where the eyes are: on it, so Tab begins inside it and Escape closes it from there.
   useEffect(() => {
-    const ids = useDiagram.getState().model.nodes.map((node) => node.id)
-    if (presenting || !whollyInView(flow, ids, 0) || behindLegend(flow, ids).length === 0) return
-    fitWithoutZoomingIn(flow, 350, 24)
-  }, [flow, presenting])
+    root.current?.focus({ preventScroll: true })
+  }, [])
+
+  // A sheet over the canvas: a press outside it, except on the button that owns it, puts it away, and Escape puts it
+  // away and gives the focus back to that button. While a presentation is on, or a sheet, a menu, the quick-add box or
+  // a rename holds the keys, they are that surface's to take: it closes first, and the key stays.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      if (useUi.getState().presenting !== null) return
+      if (!(event.target instanceof Node)) return
+      if (root.current?.contains(event.target)) return
+      if (event.target instanceof Element && event.target.closest('#legend-trigger')) return
+      useUi.getState().setLegendShown(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      const ui = useUi.getState()
+      if (ui.presenting !== null || ui.morePage !== null || ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail || ui.quickAdd || ui.renaming) return
+      event.preventDefault()
+      ui.setLegendShown(false)
+      document.getElementById('legend-trigger')?.focus()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [])
 
   const lines = legendLines(legend)
   if (legend.blocks.length === 0 && lines.length === 0 && legend.groups.length === 0 && !legend.opens) return null
 
+  // From its own close button, too, the focus goes back to the button that asked for it, as it does on Escape.
+  const putAway = () => {
+    useUi.getState().setLegendShown(false)
+    document.getElementById('legend-trigger')?.focus()
+  }
+
   return (
-    <aside className="legend" aria-label="Legend">
+    <aside className="legend" id="legend" ref={root} tabIndex={-1} aria-label="Legend" data-handles-escape>
+      <header className="legend__header">
+        <h2 className="legend__caption">Legend</h2>
+        <IconButton label="Close the legend" onClick={putAway}>
+          <X size={16} />
+        </IconButton>
+      </header>
       {legend.blocks.length > 0 && (
         <Part title="Blocks">
           {legend.blocks.map((block) => (

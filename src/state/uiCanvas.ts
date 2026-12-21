@@ -56,7 +56,7 @@ export type CanvasSlice = {
   followCamera: boolean
   /** Whether the tips for getting started stand over the canvas. Shown on a first visit, until they are put away. */
   tips: boolean
-  /** Whether the key to the diagram is shown on the canvas. Off until asked for: it takes room from the diagram. */
+  /** Whether the key to the diagram is shown on the canvas. Asked for from the status bar, not remembered across visits, and never the reason for a view to move. */
   legendShown: boolean
   /** The name the last comment was written under, remembered so it is typed once. */
   author: string

@@ -111,17 +111,18 @@
 
 /* ---------- Legend ---------- */
 
-/* The key to the diagram when it is asked for from the status bar: at the foot of the canvas, beside the zoom controls. A fit leaves room for it. */
+/* The key to the diagram when it is asked for from the status bar: above the Legend button at the right end of the line
+   under the canvas, floating over the diagram. Opening it is no reason for the view to move, and a fit still leaves room
+   for it, as for everything that stands at the foot of the canvas. */
 .legend {
   position: absolute;
-  /* Past the buttons for the zoom, with as much air again on the far side of them as on the near. */
-  left: calc(var(--space-16) + var(--control-l) + var(--space-8) + var(--space-16));
+  right: var(--space-16);
   bottom: var(--space-16);
   z-index: 6;
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  max-width: min(340px, calc(100% - 280px));
+  max-width: min(340px, calc(100% - var(--space-16) * 2));
   max-height: 45%;
   overflow-y: auto;
   padding: var(--space-10) var(--space-12);
@@ -133,19 +134,50 @@
   color: var(--ink-700);
 }
 
-@container (height < 300px) {
-  .legend {
-    /* Leave room for all three controls when they stand in a row. */
-    left: calc(3 * var(--control-l) + var(--space-16) * 3);
-  }
+.legend__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+/* The name of the key itself, over the names of its parts. */
+.legend__caption {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
 }
 
 /* In a presentation it keeps the foot of the canvas, on the left of the caption bar, and stays within the room already left along the bottom. */
 .canvas--presenting .legend {
   left: var(--space-20);
+  /* The phone-width sheet sets both sides; a talk keeps the key at the foot of its own room, and not across the canvas. */
+  right: auto;
   bottom: var(--space-20);
   max-width: min(300px, 40vw);
   max-height: 224px;
+}
+
+/* On a canvas too narrow for the key beside the diagram, as where the small map is hidden, the key is a sheet along the
+   foot: as wide as the canvas less a margin each side, tall enough to read its lines without cramping, with a close
+   button of its own big enough for a thumb. */
+@container (width < 560px) {
+  .legend {
+    left: var(--space-8);
+    right: var(--space-8);
+    bottom: var(--space-8);
+    max-width: none;
+    max-height: 60%;
+  }
+
+  .legend__header .icon-button {
+    min-width: var(--space-44);
+    min-height: var(--space-44);
+  }
 }
 
 .legend__part {

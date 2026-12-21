@@ -118,11 +118,6 @@ export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions
   return canvas ? roomTrimmedTo(roomed, { w: canvas.clientWidth, h: canvas.clientHeight }) : roomed
 }
 
-/** The blocks named that are behind the legend at the foot of the canvas. Nothing while it is off. */
-export function behindLegend(flow: ReactFlowInstance, nodeIds: readonly string[]): string[] {
-  return legendBox() ? nodeIds.filter((id) => !fullyOnScreen(flow, [id], 0)) : []
-}
-
 /** The options of a fit, with room left for what stands at the foot of the canvas. */
 export function roomFor(options: FitViewOptions): FitViewOptions {
   return options.padding === undefined ? options : { ...options, padding: withFootRoom(options.padding) }

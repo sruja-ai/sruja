@@ -7,7 +7,7 @@ export async function checkFit(browser, url) {
     page.setDefaultTimeout(4000)
     try {
       const saved = mapSaved()
-      saved.prefs = { panelOpen: false, paletteOpen: false, legendShown: width === 681 }
+      saved.prefs = { panelOpen: false, paletteOpen: false }
       const model = perfSaved().diagrams[0].model
       model.nodes = model.nodes.slice(1, 5)
       model.edges = [model.edges[1]]
@@ -24,9 +24,22 @@ export async function checkFit(browser, url) {
       }, saved)
       await page.goto(url)
       await page.locator('.react-flow__node').nth(3).waitFor()
+      // The key to the diagram is asked for from the line under the canvas, before the fit: the fit is then
+      // made with it showing, and leaves room for it as for everything at the foot of the canvas.
+      if (width === 681) {
+        await page.locator('#legend-trigger').click()
+        await page.locator('.legend').waitFor()
+      }
       const fit = page.locator('.react-flow__controls-fitview')
       if (!await fit.isVisible()) await page.getByRole('button', { name: 'Edit diagram' }).click()
-      await fit.click()
+      // A press anywhere outside the key puts it away, a press on the Fit button among them; the fit is asked
+      // for with the keys instead, which leave the key standing while the view is made to fit it.
+      if (width === 681) {
+        await fit.focus()
+        await page.keyboard.press('Enter')
+      } else {
+        await fit.click()
+      }
       const checkBounds = () => page.waitForFunction(() => {
         const canvas = document.querySelector('.react-flow').getBoundingClientRect()
         const controls = document.querySelector('.react-flow__controls').getBoundingClientRect()
