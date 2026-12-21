@@ -1,0 +1,34 @@
+name: Audit claims
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, reopened, closed, typed, untyped]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: audit-claims
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    if: github.event.issue.pull_request == null
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node --test scripts/audit-claims.test.mjs
+      - run: node scripts/audit-claims.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

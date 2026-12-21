@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { auditIssues, readIssues } from './audit-claims.mjs'
+
+const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
+
+function issue(number = 1, path = 'src/editor', surface = 'canvas') {
+  return {
+    number,
+    type: { name: 'Task' },
+    parent_issue_url: 'parent',
+    sub_issues_summary: { total: 0 },
+    issue_dependencies_summary: { blocked_by: 0 },
+    labels: ['team: delivery', 'status: in progress', 'surface: ' + surface].map(name => ({ name })),
+    body: `Touches: ${path}\nAcceptance: Verify behavior`,
+    history: [{ user: { login: 'koladilip' }, body: `Claimed by @koladilip
+Team: delivery
+Branch: task/${number}-change
+Base SHA: 2582d3a186e37d31475b4451f48d6dd6cbcd239c
+Touches: ${path}
+Acceptance: Run tests.` }],
+  }
+}
+
+test('accepts form headings and ignores unclaimed ready scope and queued legacy work', () => {
+  const ready = issue(2)
+  ready.type.name = 'Bug'
+  ready.labels[1].name = 'status: ready'
+  ready.history = []
+  ready.body = '### Touches\r\n\r\nsrc/editor/\r\n\r\n### Acceptance\r\n\r\nVerify behavior'
+  assert.deepEqual(auditIssues([issue(), ready, { ...issue(3), labels: [], body: null }]), [])
+  ready.body = ready.body.replace('Verify behavior', '_No response_')
+  assert.match(auditIssues([ready]).join(), /Acceptance/)
+})
+
+test('reports files, directories and trailing wildcards across teams at path boundaries', () => {
+  for (const path of ['src/editor/', 'src/editor/map.ts', 'src/edit*']) {
+    const second = issue(2, path, 'map')
+    second.labels[0].name = 'team: editor'
+    second.history[0].body = second.history[0].body.replace('delivery', 'editor')
+    assert.match(auditIssues([issue(), second]).join(), /overlaps #1/)
+  }
+  assert.deepEqual(auditIssues([issue(), issue(2, 'src/editorial', 'map')]), [])
+})
+
+test('detects shared surfaces, duplicate branches and simultaneous claims', () => {
+  const second = issue(2, 'docs/')
+  second.history[0].body = second.history[0].body.replace('2-change', '1-change')
+  assert.match(auditIssues([issue(), second]).join(), /duplicate branch.*shares surface/)
+  second.history.push(issue().history[0])
+  assert.match(auditIssues([second]).join(), /duplicate active claims/)
+})
+
+test('rejects non-leaves, blocked work and incomplete metadata', () => {
+  for (const [patch, reason] of [
+    [{ parent_issue_url: null }, /leaf/],
+    [{ type: { name: 'Feature' } }, /leaf/],
+    [{ sub_issues_summary: { total: 1 } }, /leaf/],
+    [{ issue_dependencies_summary: { blocked_by: 1 } }, /blocked/],
+    [{ body: '' }, /Touches.*Acceptance/],
+    [{ labels: [{ name: 'status: blocked' }] }, /blocked.*team.*surface/],
+    [{ history: [] }, /missing active/],
+    [{ history: [{ user: { login: 'koladilip' }, body: 'Claimed by @writer' }] }, /Team.*Branch.*Base SHA.*Acceptance.*Touches/],
+  ]) assert.match(auditIssues([{ ...issue(), ...patch }]).join(), reason)
+})
+
+test('only a standalone release clears an earlier matching branch', () => {
+  const first = issue()
+  first.labels[1].name = 'status: in review'
+  const release = { user: { login: 'koladilip' }, body: 'Release: task/1-change' }
+  first.history.push({ user: { login: 'koladilip' }, body: release.body + '\nnotes' }, { user: { login: 'koladilip' }, body: 'Release: task/2-change' })
+  assert.ok(auditIssues([first, issue(2)]).length)
+  first.history.push(release)
+  assert.deepEqual(auditIssues([first, issue(2)]), [])
+  first.history.push(issue().history[0])
+  assert.ok(auditIssues([first, issue(2)]).length)
+})
+
+test('paginates GET requests for issues and comments, skipping PRs and queued work', () => {
+  const endpoints = []
+  const { history, ...record } = issue()
+  const issues = readIssues((command, args) => {
+    assert.equal(command, 'gh')
+    assert.deepEqual(args.slice(0, -1), ['api', '--method', 'GET', '--paginate', '--slurp'])
+    const endpoint = args.at(-1)
+    endpoints.push(endpoint)
+    return JSON.stringify(endpoint.includes('/comments?')
+      ? [[{ user: { login: 'koladilip' }, body: 'earlier discussion' }], history]
+      : [[{ pull_request: {}, comments: 1 }, { labels: [], comments: 1 }], [{ ...record, comments: 2 }]])
+  })
+  assert.equal(endpoints.length, 2)
+  assert.match(endpoints[1], /issues\/1\/comments/)
+  assert.equal(issues.length, 1)
+  assert.deepEqual(auditIssues(issues), [])
+})
+
+test('accepts existing space-delimited claims and rejects impersonation or unrelated releases', () => {
+  const first = issue()
+  first.history[0].body = first.history[0].body.replaceAll(': ', ' ')
+  first.history.push({ user: { login: 'other' }, body: 'Release: task/1-change' })
+  assert.deepEqual(auditIssues([first]), [])
+  first.history[0].user.login = 'other'
+  assert.match(auditIssues([first]).join(), /missing active/)
+  first.history.pop()
+  assert.match(auditIssues([first]).join(), /mismatched claimant/)
+})
