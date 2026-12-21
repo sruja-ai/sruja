@@ -23,15 +23,13 @@ Cloudflare); 6–8 are a person on GitHub.
 
 ### 1. Pick a project and turn on billing
 
-The share service can have a project of its own, or live in a project the app already uses. A project
-of its own is the safer default: `setup.sh` grants two roles that reach the whole project —
-`roles/datastore.user` (the runtime account can read and write any Firestore data in it) and
-`roles/run.admin` (GitHub Actions can redeploy every Cloud Run service in it) — and it replaces the
-project's Firestore rules with deny-all. In a project of its own that is exactly the access sharing
-needs, and billing and clean-up stay separate.
+Prefer a dedicated project. Setup replaces Firestore rules with deny-all and grants three
+project-wide roles. The runtime can read and write Firestore data (`roles/datastore.user`)
+and read and update existing Firebase Authentication users (`srujaShareFirebaseSession`).
+The deployer can redeploy every Cloud Run service (`roles/run.admin`).
 
-Reusing a project is fine when it is quiet: no Firestore data or rules you care about, no Cloud Run
-services you care about, and no default Firestore database yet (or one already in Native mode). The
+Only reuse a project if its Firebase users, Firestore data, rules and Cloud Run services
+can share those access boundaries. The default database must be absent or in Native mode. The
 project that holds the Drive OAuth client is often that project. Check before you commit to it:
 
 ```sh
@@ -73,6 +71,26 @@ service. It is safe to run again.
 
 It does **not** put any secret into a file. No service-account JSON key is made at any point.
 
+### 3a. Firebase session access
+
+Setup creates a project role with `firebaseauth.users.get` for revocation and linked-account
+checks and `firebaseauth.users.update` to save Workspace claims. The latter also permits
+changes to other user fields. Only the sharing runtime receives this binding. Keep the
+deployer and runtime accounts separate. The operator needs permission to list, inspect and
+create custom roles and to read and change the project IAM policy.
+
+For an existing deployment, verify the project and runtime account in Cloud Run, then run
+just this step from the repository root. Set `ACCOUNT` and `DEPLOYER` if you customized them.
+
+```sh
+PROJECT_ID=your-project-id ./server/infra/session-iam.sh
+```
+
+This leaves Cloud Run and Firestore rules unchanged. A rerun reuses the exact active GA role.
+If the role differs, inspect its permissions and existing bindings before retrying. The script
+leaves existing grants intact, including any that need separate remediation. Test the IAM step
+offline with `bash server/infra/session-iam.test.sh`.
+
 ### 3b. Check the Firestore rules are deny-all
 
 After `setup.sh` runs (or if you applied the rules by hand), open
@@ -107,7 +125,11 @@ Firestore → Rules** is still `allow read, write: if false` (step 3b): the web 
 only thing keeping a browser out of `shares/*`.
 
 Open **Share → My team** and sign in with a Workspace account. Check that you can create and reopen a
-team link using a test diagram. If Google returns `redirect_uri_mismatch`, compare the redirect URI in the
+team link using a test diagram. Check the Cloud Run request status for `POST /me/session`
+after sign-in. Expect 200. The invalid-token check in `server/scripts/smoke.ts` must still
+return 401. Record only the status, never tokens or user details.
+
+If Google returns `redirect_uri_mismatch`, compare the redirect URI in the
 error details with the registered URI on the Firebase provider’s web client, including the scheme, host,
 path and any trailing slash. Retry after the change takes effect.
 
