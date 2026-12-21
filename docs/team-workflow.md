@@ -11,6 +11,24 @@ Use GitHub Issues for ownership, decisions and evidence. Check [#389](https://gi
 | `status: in review` | The owner has handed off a PR head with evidence. |
 | `status: blocked` | A dependency or decision prevents progress. Record what will unblock it in the issue. |
 
+## Coordinate a small queue
+
+For the one-week trial in [#295](https://github.com/sruja-ai/sruja/issues/295), one planner
+keeps three to five claimable product tasks prepared and coordinates at most two concurrent
+writers on independent changes. Count existing contributors first. Keep a single writer
+when changes interact. Agree on merge order in #389 before requesting final reviews.
+Keep independent review on every PR and a separate specialist for high-risk changes.
+
+When the shortlist is unexpectedly short, run `node scripts/audit-claims.mjs --explain`.
+It reports one conflicting path or surface per reservation and possible stale reservations
+among up to 100 merged PRs targeting main (including matches by task number for
+unclaimed work in review). Forks are excluded. Check open PRs separately. A hint never releases a claim.
+Verify the branch, owner, merged scope and any remaining work before acting.
+
+Prefer exact files and narrow prefixes. If the scope is too broad, ask the owner to narrow
+it on the issue and refresh the claim before parallel work starts. Keep shared surfaces
+reserved while changes interact. Never edit someone else's claim to free a task.
+
 ## Prepare a leaf
 
 Use the native **Feature** type for an outcome that needs several changes. Split it into native **Task** or **Bug** sub-issues. A writer reserves one independently verifiable leaf. Before applying `status: ready`, check that it has a parent, zero children, no open blockers and at least one `surface:` label. Keep queued legacy issues without a status until triage.
@@ -51,4 +69,8 @@ Move released work to review, ready or blocked as appropriate. In-progress work 
 3. Open one PR directly against `main`. Follow the [release conventions](RELEASING.md). Link the issue without automatic closure and mark it in review. Keep private evidence, credentials and local identifiers out of public records.
 4. Apply the [independent review rules](reviewer-rules.md): the planner, who coordinates the work, starts a fresh reviewer for delegated tasks, and a standalone contributor starts one themselves without reviewing their own work. Record findings, verdict and both SHAs on the issue. Retest and obtain fresh review after a head or base change. Resolve outstanding findings and verify CI.
 5. Coordinate one merge at a time in #389. Check the live base and head before merging. Verify main CI, publication, the affected workflows and any release before releasing the slot. Close verified issues with a link to the merged change and remove the status. Keep unmet criteria open.
+   After a verified merge, check for leftover claims and have the claimant release the exact
+   comment. When a follow-up prevents closure, move the original issue from review to blocked,
+   link the prerequisite with a native blocked-by dependency and record the remaining check.
+   This frees the merged scope without closing unfinished work.
 6. If verification fails, hold the slot and record the failure and recovery plan. Use a reviewed revert if needed and verify the result before resuming.
