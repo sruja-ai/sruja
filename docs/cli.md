@@ -159,10 +159,10 @@ recorded says it. A guess left on the other is not a doubt. The timeout overrun 
 the block in the middle is too, so a call made by a block that is itself a guess is
 `unverified` until the block is confirmed. It rests on a caller being left out of the
 comparison as well, when that is a guess the proof needs: a caller said not to wait, or to
-wait no chosen time, on a value nobody confirmed, is named until the value is, where counting
-that caller would have made the question the gentle one. What an agent proposes through the
-MCP tools is marked generated as a whole, so a proposed call is `unverified` until a person
-confirms it, never a proven violation. Either way `check` exits 1, and a finding that carries the doubt
+wait no chosen time or a time nobody confirmed, is named until each of those values is, where
+that caller, waiting as long as the call, would have made the question the gentle one. What
+an agent proposes through the MCP tools is marked generated as a whole, so a proposed call is
+`unverified` until a person confirms it, never a proven violation. Either way `check` exits 1, and a finding that carries the doubt
 keeps the plain words of its question as its saved key, so comments and notes written before
 a confirmation still find it after. Where a shorter path that is proven is shown in place of
 a longer one that rests on a guess, the saved key keeps the words of the longest path, so
