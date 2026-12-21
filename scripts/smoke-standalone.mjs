@@ -78,17 +78,23 @@ async function walk(browser, url) {
   const origin = new URL(url).origin
   const outside = []
   const wrong = []
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
-  context.setDefaultTimeout(8000)
-  await context.route('**/*', (route) => {
-    const asked = new URL(route.request().url())
-    if (asked.origin === origin) return route.continue()
-    outside.push(asked.href)
-    return route.abort('blockedbyclient')
-  })
+  // Each visit is a browser with nothing kept in it: a fresh context carries no storage from the
+  // last one, which is what a person meets after a wipe.
+  const visit = async () => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+    context.setDefaultTimeout(8000)
+    await context.route('**/*', (route) => {
+      const asked = new URL(route.request().url())
+      if (asked.origin === origin) return route.continue()
+      outside.push(asked.href)
+      return route.abort('blockedbyclient')
+    })
+    const page = await context.newPage()
+    page.on('pageerror', (error) => wrong.push(error.message))
+    return { context, page }
+  }
 
-  const page = await context.newPage()
-  page.on('pageerror', (error) => wrong.push(error.message))
+  const { context, page } = await visit()
   const button = (name) => page.getByRole('button', { name, exact: true })
 
   // Create, edit, save, reload: the work comes back from the browser's own storage.
@@ -152,8 +158,7 @@ async function walk(browser, url) {
   await page.locator('.react-flow__node', { hasText: page_ }).waitFor()
   await page.keyboard.press('Escape')
 
-  // A second, unrelated diagram has its own file, and both come back into a browser whose storage
-  // was cleared: the backup advice is one download per diagram.
+  // A second, unrelated diagram has its own file: the backup advice is one download per diagram.
   const secondPage = 'Payments service'
   await page.getByRole('button', { name: /^Library/ }).click()
   await button('New').click()
@@ -170,21 +175,6 @@ async function walk(browser, url) {
   const keptSecond = await downloadDiagram()
   assert(keptSecond.includes(secondPage), 'the second diagram was not in its own file')
   assert(!keptSecond.includes(page_), 'a download carried an unrelated diagram')
-
-  // What a person does before leaving an origin: clear the browser, then open both files again.
-  await page.evaluate(() => {
-    localStorage.clear()
-    sessionStorage.clear()
-  })
-  await page.goto(url)
-  for (const [text, name] of [[kept, page_], [keptSecond, secondPage]]) {
-    await page.getByRole('button', { name: /^Library/ }).click()
-    await page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(text) })
-    await page.locator('.react-flow__node', { hasText: name }).waitFor()
-  }
-  await page.getByRole('button', { name: /^Library/ }).click()
-  assert((await page.locator('.library__diagrams .library__row').count()) >= 2, 'the two imported diagrams are not both kept')
-  await page.keyboard.press('Escape')
 
   // A path the bundle does not hold lands back at the app, not on a broken page.
   await page.goto(new URL('no/such/path', url).href)
@@ -212,6 +202,28 @@ async function walk(browser, url) {
 
   await page.close()
   await context.close()
+
+  // A browser with nothing kept in it, as after a wipe: both downloaded files are opened again
+  // and each diagram is there. One file per diagram is what makes both come back, and the first
+  // one stays kept while the second is open.
+  const restore = await visit()
+  await restore.page.goto(url)
+  await restore.page.locator('.topbar').waitFor()
+  let firstLink = ''
+  for (const [text, name] of [[kept, page_], [keptSecond, secondPage]]) {
+    await restore.page.getByRole('button', { name: /^Library/ }).click()
+    await restore.page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(text) })
+    await restore.page.locator('.react-flow__node', { hasText: name }).waitFor()
+    if (name === page_) firstLink = restore.page.url()
+  }
+  await restore.page.goto(firstLink)
+  await restore.page.locator('.react-flow__node', { hasText: page_ }).waitFor()
+  await restore.page.getByRole('button', { name: /^Library/ }).click()
+  assert((await restore.page.locator('.library__diagrams .library__row').count()) >= 2, 'the two imported diagrams are not both kept')
+  await restore.page.keyboard.press('Escape')
+  await restore.page.close()
+  await restore.context.close()
+
   assert.deepEqual(outside, ['https://example.invalid/policy.json'], 'the only request outside the serving origin was the policy address the walk asked for')
   assert.deepEqual(wrong, [], 'the page went wrong during the walk')
 }

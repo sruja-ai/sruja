@@ -2,8 +2,8 @@
  * Builds the editor as a standalone bundle for a private network (issue #287) and packages it as
  * one versioned archive with its checksum. The build is the ordinary one, with every Vite setting
  * cleared first: no share service, no Firebase config, no Google Drive settings and no smoke-test
- * hooks reach the bundle, and no `.env` file does either, so the only address the app asks is the
- * one serving it. The archive carries a short STANDALONE.md, since a clean host inside a private
+ * hooks reach the bundle, and no `.env` file does either, so on its own the app asks only the
+ * address serving it. The archive carries a short STANDALONE.md, since a clean host inside a private
  * network cannot reach this repository for the full guide (docs/standalone-deploy.md).
  *
  * Run `node scripts/package-standalone.mjs` from the repository root. `--force` replaces an

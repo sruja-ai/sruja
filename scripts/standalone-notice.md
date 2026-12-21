@@ -83,8 +83,8 @@ Unpack the new version beside the old one (`/var/www/sruja-<new>`), check its ch
 move the `sruja` symlink to it: the switch is the upgrade, and the old folder stays for a
 rollback. Work each person keeps is stored in their browser against the site's origin, so it
 is still there after an upgrade that keeps the same host and scheme. Before rolling back,
-download the diagram: an older build that cannot read a newer save sets it aside and starts
-fresh.
+download the diagram you were working on: an older build that cannot read a newer save sets
+it aside and starts fresh.
 
 ## Where the work is kept, and where it can be lost
 
@@ -92,7 +92,7 @@ Everything a person keeps — the systems, diagrams and review progress — live
 browser's storage for this site's origin, and nowhere else. It is lost when the browser
 storage is cleared, and it does not follow a change of origin: another host, another port,
 or HTTP instead of HTTPS starts empty. Before moving to a new origin or clearing a browser,
-open each diagram you need and download it (More → Download, or Ctrl/Cmd+S): a file carries the
+download each top-level diagram you need (More → Download, or Ctrl/Cmd+S): a file carries the
 diagram on screen and the diagrams it opens, not the rest. Open the files again with
 Library → Open a file… on the new origin.
 

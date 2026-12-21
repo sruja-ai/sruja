@@ -4,9 +4,9 @@ The standalone bundle is the editor as plain static files: drawing, the review
 questions, export and reimport, deep links between diagrams. It has no share
 service, no identity and no other address to ask on its own — the only requests
 it makes are for its own files, from the server that holds it. An address you
-paste in yourself is the exception: Policies → Or fetch one from an address
-fetches that URL only when you press Fetch, and the file import beside it asks
-nothing. It is the first piece of
+paste in yourself is the exception: More → Check against a policy → Or fetch
+one from an address fetches that URL only when you press Fetch, and the file
+import beside it asks nothing. It is the first piece of
 [running Sruja on company
 infrastructure](https://github.com/sruja-ai/sruja/issues/286): the share service
 and identity for private team deployments come later.
@@ -42,8 +42,8 @@ The build inside is the ordinary Vite build with every Vite setting taken out:
 the packager clears all `VITE_*` variables (the share service, Firebase, Google
 Drive and the smoke-test hooks) and builds against an empty settings directory,
 so neither a developer's `.env.local` nor an exported variable can turn a cloud
-path on in the bundle. What follows is a bundle that asks for nothing beyond the
-host that serves it.
+path on in the bundle. What follows is a bundle that, on its own, asks for
+nothing beyond the host that serves it.
 
 `release-standalone/` is gitignored: the artifacts are made for copying out,
 not for committing.
@@ -138,9 +138,9 @@ Work each person keeps is stored in their browser against the site's origin, so
 it is still there after an upgrade that keeps the same host and scheme. Nothing
 in the bundle is per-version state.
 
-Before rolling back to an older build, download the diagram: a save that the
-older build cannot read is set aside (a copy is kept) and the app starts fresh
-instead of opening it.
+Before rolling back to an older build, download the diagram you were working
+on: a save that the older build cannot read is set aside (a copy is kept) and
+the app starts fresh instead of opening it.
 
 ## Where the work is kept, and where it can be lost
 
@@ -154,7 +154,7 @@ the same fate.
 
 The file is the backup. A download carries the diagram on screen and the
 diagrams it opens, not everything the browser keeps: before moving to a new
-origin or clearing a browser, open each diagram you need and download it
+origin or clearing a browser, download each top-level diagram you need
 (More → Download, or Ctrl/Cmd+S), and keep the files somewhere durable. On the
 new origin, open each file again with Library → Open a file…. Opening the file
 in a browser window also works: a diagram file dropped anywhere on the page
