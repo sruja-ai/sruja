@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/sruja-ai/sruja/compare/sruja-v0.3.2...sruja-v0.3.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **policy:** show the latest import outcome and keep retry focus ([#386](https://github.com/sruja-ai/sruja/issues/386)) ([fb790d9](https://github.com/sruja-ai/sruja/commit/fb790d99adbe90e505b061e84ea14910220ff1ec))
+
 ## [0.3.2](https://github.com/sruja-ai/sruja/compare/sruja-v0.3.1...sruja-v0.3.2) (2026-12-20)
 
 
