@@ -373,11 +373,15 @@
   }
 
   /* The mark is also counter-scaled by its own, so the room round it divides by that too: the
-     two scales never multiply, and the room stays 44 on the screen. Like the fine-pointer room,
-     it grows from the mark's own top-left corner, away from the block's words. */
+     two scales never multiply, and the room stays 44 on the screen. */
   .opens-marker::before {
     width: calc(44px / (var(--zoom, 1) * var(--mark-scale, 1)));
     height: calc(44px / (var(--zoom, 1) * var(--mark-scale, 1)));
+  }
+
+  /* The corner mark's room grows from its own top-left corner, away from the block's words, as
+     the fine-pointer room does; a mark that is not the corner one keeps its room centred. */
+  .opens-marker--corner::before {
     top: 0;
     left: 0;
     translate: none;

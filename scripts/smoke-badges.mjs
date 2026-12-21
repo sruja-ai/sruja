@@ -175,6 +175,71 @@ try {
     await context.close()
   }
 
+  // — — — A link that crosses a block: its badge stays off the block it crosses — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    // The save the scenario stands in: Service, Client app and Database in a row, the way a new
+    // diagram grows them, and the link from Service to Database running through Client app. A
+    // synchronous call with no timeout carries an open question, so its line carries the badge.
+    const CORE = { id: 'core', version: '1.0.0' }
+    const at = { w: 200, h: 64 }
+    const root = {
+      id: 'cross-root',
+      name: 'Crossed line system',
+      model: {
+        version: 1,
+        nodes: [
+          { id: 'service', type: 'service', name: 'Service', props: {} },
+          { id: 'client', type: 'client', name: 'Client app', props: {} },
+          { id: 'database', type: 'database', name: 'Database', props: {} },
+        ],
+        edges: [{ id: 'e1', from: 'service', to: 'database', props: { call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false } }],
+        layout: {
+          service: { x: 0, y: 0, ...at },
+          client: { x: 280, y: 0, ...at },
+          database: { x: 560, y: 0, ...at },
+        },
+        dismissed: [],
+        packs: [CORE],
+        level: 'containers',
+      },
+      viewport: { x: 0, y: 0, zoom: 1 },
+      savedAt: Date.now(),
+      systemId: 'cross-sys',
+      parent: null,
+    }
+    const saved = {
+      version: 3,
+      open: 'cross-root',
+      prefs: { panelOpen: false, paletteOpen: false },
+      diagrams: [root],
+      systems: { 'cross-sys': { id: 'cross-sys', name: 'Crossed line', rootDiagramId: 'cross-root', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } },
+      lastOpenedSystemId: 'cross-sys',
+    }
+    await page.addInitScript(data => {
+      if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', JSON.stringify(data))
+      localStorage.setItem('sruja:tips', 'put away')
+    }, saved)
+    await page.goto(url)
+    await page.locator('.react-flow__node').first().waitFor()
+    await putAway(page)
+    await page.waitForTimeout(400)
+    const crossing = await page.evaluate(() => {
+      const rect = (el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, w: r.width, h: r.height }
+      }
+      const title = [...document.querySelectorAll('.block__name')].find((one) => one.textContent?.includes('Client app'))
+      const badge = document.querySelector('.link__badge')
+      return { title: title && rect(title), badge: badge && rect(badge) }
+    })
+    assert(crossing.badge, 'the crossed line carries the badge of its open question')
+    assert(apart(crossing.badge, crossing.title), 'the badge of the crossed line stays off the title of the block it crosses')
+    said.push(`${LABEL}: a line that crosses a block keeps its badge off the title of the block it crosses.`)
+    await context.close()
+  }
+
   for (const line of said) console.log(line)
   console.log(`${LABEL}: the marks and badges held — apart at a desk, in playback, and at the fit view of a phone, with the name pressable and the view kept over a reload.`)
 } finally {

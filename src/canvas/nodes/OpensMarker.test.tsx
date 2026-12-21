@@ -191,10 +191,13 @@ describe('the mark as it is drawn', () => {
     // A room that keeps its 44 on the screen swells in canvas units as the zoom falls; anchored to
     // the middle of the mark it would swallow the words beside it. The corner mark's room grows
     // from its own top-left corner, away from the block's words, and the count's room grows
-    // upwards from its bottom edge.
+    // upwards from its bottom edge — on coarse pointers as on fine ones, and never for a mark
+    // that is not the corner one.
     expect(tools).toMatch(/\.opens-marker--corner::before[^{]*\{[^}]*top: 0/)
     expect(tools).toMatch(/\.opens-marker--corner::before[^{]*\{[^}]*left: 0/)
     expect(sheets['../present.css']).toMatch(/\.block__badge::before[^{]*\{[^}]*bottom: 0/)
+    expect(sheets['../present.css']).toMatch(/\.opens-marker--corner::before[^{]*\{[^}]*top: 0/)
+    expect(sheets['../present.css']).not.toMatch(/\.opens-marker::before[^{]*\{[^}]*top: 0/)
   })
 
   // The rest of the pointer asks for the card, which is the menu, with the inside first and then the
