@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      range: ${{ steps.guidance.outputs.range }}
+      range: ${{ steps.guidance.outcome == 'success' && steps.guidance.outputs.range || '' }}
       documents: ${{ steps.documents.outcome }}
     steps:
       - id: source
@@ -36,10 +36,15 @@ jobs:
       - id: guidance
         if: steps.source.outcome == 'success'
         continue-on-error: true
-        run: node scripts/docs-ci.mjs >> "$GITHUB_OUTPUT"
+        # Until main contains the classifier, every change gets full checks.
+        run: |
+          classifier="$RUNNER_TEMP/docs-ci.mjs"
+          git show refs/remotes/origin/main:scripts/docs-ci.mjs > "$classifier"
+          output=$(node "$classifier")
+          printf '%s\n' "$output" >> "$GITHUB_OUTPUT"
 
       - id: documents
-        if: steps.guidance.outputs.range != ''
+        if: steps.guidance.outcome == 'success' && steps.guidance.outputs.range != ''
         continue-on-error: true
         env:
           RANGE: ${{ steps.guidance.outputs.range }}

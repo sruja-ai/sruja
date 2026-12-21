@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { guidanceRange } from './docs-ci.mjs'
 
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
@@ -73,6 +76,57 @@ test('metadata edits and retargets recompute the full PR against the current bas
 
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
 const job = name => workflow.split('\n  ' + name + ':\n')[1].split(/\n  [\w-]+:\n/)[0]
+
+test('only a successful guidance step can export a range', () => {
+  const expression = job('scope').match(/^\s*range:\s*\$\{\{(.*?)}}/m)[1]
+  assert.equal(expression.replace(/\s/g, ''), "steps.guidance.outcome=='success'&&steps.guidance.outputs.range||''")
+})
+
+test('guidance runs the main classifier and discards output on failure', () => {
+  const guidance = job('scope').split(/- id: guidance\s*\n/)[1].split(/\n\s*- id:/)[0]
+  const command = guidance.split(/run: \|\s*\n/)[1]
+  const root = mkdtempSync(join(tmpdir(), 'docs-ci-'))
+  const cwd = join(root, 'checkout')
+  const output = join(root, 'output')
+  const classifier = join(cwd, 'scripts/docs-ci.mjs')
+  const env = { PATH: process.env.PATH, RUNNER_TEMP: root, GITHUB_OUTPUT: output }
+  const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim()
+  function runGuidance() {
+    writeFileSync(output, '')
+    const result = spawnSync('bash', ['-e', '-c', command], {
+      cwd, env, encoding: 'utf8',
+    })
+    if (result.error) throw result.error
+    return { ...result, outputText: readFileSync(output, 'utf8') }
+  }
+
+  try {
+    mkdirSync(join(cwd, 'scripts'), { recursive: true })
+    git('init', '-q')
+    const main = 'refs/remotes/origin/main'
+    git('update-ref', main, git('write-tree'))
+    const proposed = "process.stdout.write('range=proposed\\n')"
+    writeFileSync(classifier, proposed)
+    const bootstrap = runGuidance()
+    assert.notEqual(bootstrap.status, 0)
+    assert.equal(bootstrap.outputText, '')
+
+    for (const exitCode of [0, 7]) {
+      writeFileSync(classifier, `
+        process.stdout.write('range=${before}..${after}\\n')
+        process.exitCode = ${exitCode}
+      `)
+      git('add', 'scripts/docs-ci.mjs')
+      git('update-ref', main, git('write-tree'))
+      writeFileSync(classifier, proposed)
+      const result = runGuidance()
+      assert.equal(result.status, exitCode, result.stderr)
+      assert.equal(result.outputText, exitCode ? '' : `range=${before}..${after}\n`)
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test('required gates remain visible on guidance and edited PRs', () => {
   assert.doesNotMatch(workflow, /^\s*(paths|branches)(-ignore)?:/m)
