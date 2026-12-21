@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { EvidenceRecord, Props } from '../../../model/types.ts'
+import { designNotesOf } from '../../../io/designNotes.ts'
+import { core } from '../../../packs/core/manifest.ts'
+import type { Evidence, EvidenceRecord, Props } from '../../../model/types.ts'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
+import { parseModel } from '../../../model/validate.ts'
 import { updateConnection } from '../../../model/ops.ts'
+import { unansweredFindings } from '../../../rules/answered.ts'
 import { mergeFindings, questionKey } from '../../../rules/engine.ts'
+import { findingKey } from '../../../rules/types.ts'
 import { latencyBudgetChain } from './latencyBudgetChain.ts'
 
 const rule = 'core-latency-budget-chain'
@@ -138,16 +143,18 @@ describe(rule, () => {
   // of all stands only when every path that breaks it rests on a guess.
   describe('a proof beside a doubt', () => {
     const generated = { origin: 'generated', tool: 'agent proposal' } as const
-    /** `a` answers in `budget` ms; two calls leave `b`, the first-read one of `behind` first. */
-    const branches = (budget: number, behind: [{ ms: number; guessed: boolean }, { ms: number; guessed: boolean }]) =>
-      model(
+    /** `a` answers in `budget` ms; two calls leave `b`, the first-read one of `behind` first. A guessed promise is confirmed when `confirmed`. */
+    const branches = (budget: number, behind: [{ ms: number; guessed: boolean }, { ms: number; guessed: boolean }], confirmed = false) => {
+      const guess: Evidence = confirmed ? { origin: 'generated', tool: 'agent proposal', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } : generated
+      return model(
         [node('a', 'service'), node('b', 'service'), node('first', 'service'), node('second', 'service')],
         [
           edge('a', 'b', target(budget)),
-          { ...edge('b', 'first', target(behind[0]!.ms)), ...(behind[0]!.guessed ? { evidence: { latencyTargetMs: generated } } : {}) },
-          { ...edge('b', 'second', target(behind[1]!.ms)), ...(behind[1]!.guessed ? { evidence: { latencyTargetMs: generated } } : {}) },
+          { ...edge('b', 'first', target(behind[0]!.ms)), ...(behind[0]!.guessed ? { evidence: { latencyTargetMs: guess } } : {}) },
+          { ...edge('b', 'second', target(behind[1]!.ms)), ...(behind[1]!.guessed ? { evidence: { latencyTargetMs: guess } } : {}) },
         ],
       )
+    }
     const outcomes = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => [f.targetId, f.outcome])
 
     it('asks about the confirmed one of two equal branches that break the budget, whichever is read first', () => {
@@ -190,6 +197,45 @@ describe(rule, () => {
       const guessed = askedBy(rule, branches(300, [{ ms: 400, guessed: true }, { ms: 500, guessed: true }]))
       expect(guessed.map((f) => [f.outcome, f.why])).toEqual([['unverified', 'a is meant to answer in 300 ms, and the calls behind it, one after the other, promise 500: 500 ms. This rests on the promise on b to second, which nobody has confirmed.']])
       expect(outcomes(branches(300, [{ ms: 400, guessed: false }, { ms: 500, guessed: false }]))).toEqual([['a->b', 'violated']])
+    })
+
+    // Confirming the longer path changes which path the card shows — the longest one that is proven — but not
+    // the question. Its saved key keeps the words of the longest path of all, whichever is proven, as it always
+    // did: an answer written under the shorter proof still answers it, a note put on it is still read, and both
+    // survive a save and a reload, in either order.
+    it('keeps the saved question key on the longest path, whichever path is proven, so a confirmation does not reopen it', async () => {
+      for (const behind of [[{ ms: 150, guessed: true }, { ms: 120, guessed: false }], [{ ms: 120, guessed: false }, { ms: 150, guessed: true }]] as const) {
+        const said = JSON.stringify(behind)
+        const before = branches(100, [...behind])
+        const after = branches(100, [...behind], true)
+        const shown = askedBy(rule, before)
+        const key = questionKey(mergeFindings(shown)[0]!)
+
+        // The card says the proven path, and the longer one once it is confirmed too.
+        expect(shown[0]?.why, said).toBe('a is meant to answer in 100 ms, and the calls behind it, one after the other, promise 120: 120 ms.')
+        const proven = askedBy(rule, after)
+        expect(proven.map((f) => [f.outcome, f.why]), said).toEqual([['violated', 'a is meant to answer in 100 ms, and the calls behind it, one after the other, promise 150: 150 ms.']])
+        // The key is the longest path's before and after, and the same as in a drawing where nothing was guessed.
+        const chosen = askedBy(rule, branches(100, [{ ms: behind[0]!.ms, guessed: false }, { ms: behind[1]!.ms, guessed: false }]))
+        expect([questionKey(mergeFindings(proven)[0]!), questionKey(mergeFindings(chosen)[0]!)], said).toEqual([key, key])
+
+        // An answer and a note written under it still find the question after the confirmation.
+        const kept = {
+          ...after,
+          comments: [{ id: 'c1', target: key, author: 'Ada', at: '2026-12-21T00:00:00Z', text: 'Known. Accepted for the launch.' }],
+          dismissed: [findingKey(proven[0]!)],
+          dismissalNotes: { [key]: 'Accepted for the launch.' },
+        }
+        expect(unansweredFindings(kept, askedBy(rule, kept)), said).toEqual([])
+        expect(designNotesOf(kept, [core], 'Orders'), said).toContain('Why it was put aside: Accepted for the launch.')
+
+        // Saved to a file and opened again, both still find it.
+        const opened = await parseModel(JSON.parse(JSON.stringify(kept)), [core])
+        expect(opened.ok, said).toBe(true)
+        if (!opened.ok) continue
+        expect(unansweredFindings(opened.model, askedBy(rule, opened.model)), said).toEqual([])
+        expect(designNotesOf(opened.model, [core], 'Orders'), said).toContain('Why it was put aside: Accepted for the launch.')
+      }
     })
   })
 

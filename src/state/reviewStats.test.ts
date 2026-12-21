@@ -152,6 +152,44 @@ describe('a question settled by a change', () => {
     observeModel('d1', overrun('on a guess'), [core])
     expect(resolvedOf('d1')).toBe(0)
   })
+
+  // A proven result beside a longer one that rests on a guess is asked about by the proven one. Confirming
+  // the guess changes the proof the card shows, from the shorter to the longer, and not the question: its
+  // saved key stays, so the change settles the evidence question alone.
+  const confirmed = { confirmedBy: 'Asha', confirmedAt: '2026-12-21T00:00:00Z' }
+  const branches = (sure: boolean) =>
+    model(
+      [node('a', 'service'), node('b', 'service'), node('first', 'service'), node('second', 'service')],
+      [
+        edge('a', 'b', { latencyTargetMs: 100 }),
+        { ...edge('b', 'first', { latencyTargetMs: 150 }), evidence: { latencyTargetMs: { origin: 'generated', tool: 'agent proposal', ...(sure ? confirmed : {}) } } },
+        edge('b', 'second', { latencyTargetMs: 120 }),
+      ],
+    )
+  const join = (sure: boolean) =>
+    model(
+      [node('g', 'service'), node('c', 'service'), node('b', 'service'), node('d', 'service')],
+      [
+        { ...edge('g', 'b', { retries: 3 }), evidence: { retries: { origin: 'inferred', ...(sure ? confirmed : {}) } } },
+        edge('c', 'b', { retries: 2 }),
+        edge('b', 'd', { retries: 1 }),
+      ],
+    )
+
+  it('counts a confirmation as settling the evidence question alone when it only changes which latency path the card shows', () => {
+    observeModel('d1', branches(false), [core])
+    observeModel('d1', branches(true), [core])
+
+    expect(resolvedOf('d1')).toBe(1)
+  })
+
+  it('counts a confirmation as settling the evidence question alone when it only changes which retry count the card shows', () => {
+    // Six attempts proven beside eight that rest on a guess.
+    observeModel('d1', join(false), [core])
+    observeModel('d1', join(true), [core])
+
+    expect(resolvedOf('d1')).toBe(1)
+  })
 })
 
 describe('a question settled as the app is used', () => {

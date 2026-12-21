@@ -12,10 +12,11 @@ const said = (ms: number) => ms.toLocaleString('en')
  * are given are added, so a path is asked about only when the numbers known already exceed: it cannot be asked by mistake.
  * Asked once for each connection with a target, naming the path that breaks its budget that is longest among
  * those that are proven — so that a guess beside it cannot hide the proof — and the longest of all only when
- * every path that breaks it rests on a guess. A block with several calls out of it gives several paths, each
- * followed on its own. Where the target here, a promise behind it, or whether a line on the path waits, was
- * inferred or generated and nobody confirmed it, the result is `unverified` rather than proven, and names the
- * connection to confirm.
+ * every path that breaks it rests on a guess. The question is known by the longest path of all whichever is
+ * named, so confirming a guess, which changes what the card says, does not make it another question.
+ * A block with several calls out of it gives several paths, each followed on its own. Where the target here, a
+ * promise behind it, or whether a line on the path waits, was inferred or generated and nobody confirmed it,
+ * the result is `unverified` rather than proven, and names the connection to confirm.
  */
 export const latencyBudgetChain: Rule = {
   id: 'core-latency-budget-chain',
@@ -41,6 +42,8 @@ export const latencyBudgetChain: Rule = {
           ]
     /** A path of calls: the targets given on it, added, and the lines that carry them. */
     type Path = { sum: number; path: ModelEdge[] }
+    /** The promises of one path, one after the other. */
+    const promised = (path: Path): string => path.path.map((hop) => said(targetOf(hop)!)).join(', then ')
     /**
      * The paths of given targets behind a call, the longest of each: of every path, and of those that rest
      * on no guess, so that a proof is kept beside a longer doubt. A call without a target ends a path.
@@ -66,7 +69,11 @@ export const latencyBudgetChain: Rule = {
     }
 
     const asked = new Set<string>()
-    const broken: { target: Target; why: string; outcome?: 'unverified'; original?: string }[] = []
+    /**
+     * One broken budget as it is asked about: its reason, the proof the card shows, the words its saved
+     * key keeps, and whether it rests on a guess.
+     */
+    const broken: { target: Target; why: string; shown: string; saved: string; doubted: boolean }[] = []
     for (const edge of edges) {
       if (asked.has(edge.id) || callOf(edge) !== 'sync') continue
       const target = targetOf(edge)
@@ -78,23 +85,31 @@ export const latencyBudgetChain: Rule = {
       const over = behind.proven !== null && behind.proven.sum > target ? behind.proven : behind.any
       if (over === null || over.sum <= target) continue
       asked.add(edge.id)
-      const plain = `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${over.path.map((hop) => said(targetOf(hop)!)).join(', then ')}: ${said(over.sum)} ms.`
+      const words = (path: Path): string =>
+        `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${promised(path)}: ${said(path.sum)} ms.`
+      const shown = words(over)
       // The broken budget is proven only when the target here and every promise behind it was chosen,
       // and every line on the path is known to wait: one unconfirmed guess among them leaves the result
       // unverified, naming the connection to confirm. A proposal marks a connection as a whole, so
       // there the doubt is named as the connection itself.
       const guesses = [edge, ...over.path].flatMap(doubtsOf)
-      const rests = guesses.length > 0 ? ` ${restingOn(guesses)}` : ''
-      // The reason carries the doubt, but the saved question key stays on the plain words, so a comment
-      // or note written before the promise is confirmed still finds the question after.
+      const doubted = guesses.length > 0
       broken.push({
         target: edge,
-        why: `${plain}${rests}`,
-        ...(guesses.length > 0 ? { outcome: 'unverified' as const, original: plain } : {}),
+        shown,
+        why: `${shown}${doubted ? ` ${restingOn(guesses)}` : ''}`,
+        // The question is known by the longest path of all, whichever path is shown: confirming the
+        // longer one changes what the card says, from the shorter proof to the longer, and must not
+        // make it another question. A comment or note written under the first still finds it.
+        saved: words(behind.any ?? over),
+        doubted,
       })
     }
-    return broken.flatMap(({ target, why, outcome, original }) =>
-      raise([target], { why, ...(outcome === undefined ? {} : { outcome }) }).map((finding) => (original === undefined ? finding : { ...finding, [originalReason]: original })),
-    )
+    // The reason carries the doubt and the proof shown; the saved question key keeps the words of the
+    // longest path, so a comment or note written before still finds the question after.
+    return broken.flatMap(({ target, why, shown, saved, doubted }) => {
+      const findings = raise([target], { why, ...(doubted ? { outcome: 'unverified' as const } : {}) })
+      return doubted || shown !== saved ? findings.map((finding) => ({ ...finding, [originalReason]: saved })) : findings
+    })
   },
 }

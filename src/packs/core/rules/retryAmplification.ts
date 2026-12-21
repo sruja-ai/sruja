@@ -1,6 +1,6 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge, ModelNode } from '../../../model/types.ts'
-import { originalReason, type Rule } from '../../../rules/types.ts'
+import { originalReason, type Finding, type Rule } from '../../../rules/types.ts'
 import { elementUnconfirmed, restingOn, unconfirmedInputsOf, waitingGuessedOn } from './unconfirmedInputs.ts'
 
 /** Past this many tries of one call along one path, the question is asked. */
@@ -40,6 +40,8 @@ const START: Reached = { any: INITIAL, proven: INITIAL }
  * this one. No path goes twice round a circle of calls, which is asked about by its own question. Where a
  * retry count on the path, or whether a line on it waits, was inferred or generated and nobody confirmed
  * it, the result is `unverified` rather than proven, and names every connection the doubt comes from.
+ * The question is known by the most of every path whichever count is named, so confirming a guess, which
+ * changes what the card says, does not make it another question.
  */
 export const retryAmplification: Rule = {
   id: 'core-retry-amplification',
@@ -129,26 +131,37 @@ export const retryAmplification: Rule = {
       const proven = own.length === 0 && reached.proven.tries * attempts > MOST_TRIES
       const before = proven ? reached.proven : reached.any
       const guesses = proven ? [] : [...own, ...doubtedBy(before.doubts)]
-      const total = before.tries * attempts
-      const caller = before.caller ?? nameOf(edge.from)
       const target = nameOf(edge.to)
       const last = describe(edge)
-      const details = before.details ? `${before.details}, and ${last}` : last
-      const original = `${details}, so one call from ${caller} can reach ${target} ${total} times. ${WHY}`
-      const count = before.retryCount + 1
+      /** What one arrival comes to along this line: how many tries, over how many lines that retry, and the words that count them. */
+      const coming = (arrival: Arrival) => {
+        const total = arrival.tries * attempts
+        const caller = arrival.caller ?? nameOf(edge.from)
+        const details = arrival.details ? `${arrival.details}, and ${last}` : last
+        return {
+          total,
+          caller,
+          count: arrival.retryCount + 1,
+          words: `${details}, so one call from ${caller} can reach ${target} ${total} times. ${WHY}`,
+        }
+      }
+      const shown = coming(before)
+      // The question is known by the most of every path, whichever count is shown: confirming a larger
+      // one changes what the card says, from the smaller proof to the larger, and must not make it
+      // another question.
+      const saved = coming(reached.any).words
       const rests = guesses.length > 0 ? ` ${restingOn(guesses)}` : ''
       const asked = guesses.length > 0 ? { outcome: 'unverified' as const } : {}
-      if (count <= DETAIL_LIMIT && total <= Number.MAX_SAFE_INTEGER) {
-        const findings = raise([edge], { why: `${original}${rests}`, ...asked })
-        // The saved question key stays on the plain words, so a comment or note written before the
-        // count is confirmed still finds the question after.
-        return rests === '' ? findings : findings.map(finding => ({ ...finding, [originalReason]: original }))
-      }
+      // The reason carries the doubt and the count shown; the saved question key keeps the words of the
+      // most of every path, so a comment or note written before still finds the question after.
+      const keeping = (findings: Finding[]): Finding[] =>
+        rests === '' && shown.words === saved ? findings : findings.map(finding => ({ ...finding, [originalReason]: saved }))
+      if (shown.count <= DETAIL_LIMIT && shown.total <= Number.MAX_SAFE_INTEGER) return keeping(raise([edge], { why: `${shown.words}${rests}`, ...asked }))
 
       // Keep distinct paths separate even if their summaries happen to read the same.
-      const amount = total > Number.MAX_SAFE_INTEGER ? 'over 9 quadrillion' : String(total)
-      const why = `With retries on ${count} ${count === 1 ? 'connection' : 'connections'}, one call from ${caller} can reach ${target} ${amount} times. ${last}.${rests}`
-      return raise([edge], { why, ...asked }).map(finding => ({ ...finding, [originalReason]: original }))
+      const amount = shown.total > Number.MAX_SAFE_INTEGER ? 'over 9 quadrillion' : String(shown.total)
+      const why = `With retries on ${shown.count} ${shown.count === 1 ? 'connection' : 'connections'}, one call from ${shown.caller} can reach ${target} ${amount} times. ${last}.${rests}`
+      return raise([edge], { why, ...asked }).map(finding => ({ ...finding, [originalReason]: saved }))
     })
   },
 }

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../../../packs/core/manifest.ts'
+import { designNotesOf } from '../../../io/designNotes.ts'
+import { parseModel } from '../../../model/validate.ts'
 import { unansweredFindings } from '../../../rules/answered.ts'
 import { mergeFindings, questionKey, runRules } from '../../../rules/engine.ts'
-import { originalReason } from '../../../rules/types.ts'
-import type { EvidenceRecord, ModelEdge, Props } from '../../../model/types.ts'
+import { findingKey, originalReason } from '../../../rules/types.ts'
+import type { Evidence, EvidenceRecord, ModelEdge, Props } from '../../../model/types.ts'
 import { updateConnection } from '../../../model/ops.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
 
@@ -185,14 +187,64 @@ describe(rule, () => {
   // Where two retrying paths arrive at one block, the count that is proven is kept beside a larger one
   // that rests on a guess: a doubt must not hide a proof, whichever caller is walked first.
   describe('a proof beside a doubt at a join', () => {
-    /** Two callers that retry reach `b`, and `b` retries `d` once; the guessed caller is walked first or second. */
-    const join = (walkedFirst: 'guessed' | 'chosen', guessed: number, chosen: number) => {
-      const guess: ModelEdge = { ...edge('g', 'b', retried(guessed)), evidence: { retries: { origin: 'inferred', tool: 'outline import' } } }
+    /** Two callers that retry reach `b`, and `b` retries `d` once; the guessed caller is walked first or second, and its guess is confirmed when `confirmed`. */
+    const join = (walkedFirst: 'guessed' | 'chosen', guessed: number, chosen: number, confirmed = false) => {
+      const guess: Evidence = confirmed ? { origin: 'inferred', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } : { origin: 'inferred', tool: 'outline import' }
+      const doubted: ModelEdge = { ...edge('g', 'b', retried(guessed)), evidence: { retries: guess } }
       const sure: ModelEdge = edge('c', 'b', retried(chosen))
-      const [first, second] = walkedFirst === 'guessed' ? [guess, sure] : [sure, guess]
+      const [first, second] = walkedFirst === 'guessed' ? [doubted, sure] : [sure, doubted]
       return model([node(first.from, 'service'), node(second.from, 'service'), node('b', 'service'), node('d', 'service')], [first, second, edge('b', 'd', retried(1))])
     }
     const bothOrders = (guessed: number, chosen: number) => (['guessed', 'chosen'] as const).map((first) => askedBy(rule, join(first, guessed, chosen)))
+
+    // Confirming the larger count changes which count the card shows — the largest one that is proven — but not
+    // the question. Its saved key keeps the words of the largest count of all, whichever is proven, as it always
+    // did: an answer written under the smaller proof still answers it, a note put on it is still read, and both
+    // survive a save and a reload, in either order, in the short form and in the long one.
+    it('keeps the saved question key on the largest count, whichever count is proven, so a confirmation does not reopen it', async () => {
+      /** `a1`, `a2` and `a3` retry down to `b`, all on the agent's word until confirmed, beside `c`, which was chosen. */
+      const longer = (confirmed: boolean) => {
+        const guess: Evidence = confirmed ? { origin: 'inferred', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } : { origin: 'inferred', tool: 'outline import' }
+        return model(
+          ['a1', 'a2', 'a3', 'c', 'b', 'd'].map((id) => node(id, 'service')),
+          [
+            { ...edge('a1', 'a2', retried(1)), evidence: { retries: guess } },
+            { ...edge('a2', 'a3', retried(1)), evidence: { retries: guess } },
+            { ...edge('a3', 'b', retried(1)), evidence: { retries: guess } },
+            edge('c', 'b', retried(2)),
+            edge('b', 'd', retried(1)),
+          ],
+        )
+      }
+      for (const [before, after, six, eight] of [
+        [join('guessed', 3, 2), join('guessed', 3, 2, true), `c retries b up to 2 times, and b retries d up to 1 time, so one call from c can reach d 6 times. ${WHY}`, `g retries b up to 3 times, and b retries d up to 1 time, so one call from g can reach d 8 times. ${WHY}`],
+        [join('chosen', 3, 2), join('chosen', 3, 2, true), `c retries b up to 2 times, and b retries d up to 1 time, so one call from c can reach d 6 times. ${WHY}`, `g retries b up to 3 times, and b retries d up to 1 time, so one call from g can reach d 8 times. ${WHY}`],
+        // The larger count is past the short form: its words are saved the same way, and shown once it is proven.
+        [longer(false), longer(true), `c retries b up to 2 times, and b retries d up to 1 time, so one call from c can reach d 6 times. ${WHY}`, 'With retries on 4 connections, one call from a1 can reach d 16 times. b retries d up to 1 time.'],
+      ] as const) {
+        // The question about the line below the join; the guessed lines into it are asked about on their own.
+        const below = (m: ReturnType<typeof model>) => askedBy(rule, m).filter((f) => f.targetId === 'b->d')
+        const shown = below(before)
+        const key = questionKey(mergeFindings(shown)[0]!)
+        expect(shown.map((f) => f.why)).toEqual([six])
+        const proven = below(after)
+        expect(proven.map((f) => [f.outcome, f.why])).toEqual([['violated', eight]])
+        // The key is the largest count's before and after.
+        expect(questionKey(mergeFindings(proven)[0]!)).toBe(key)
+
+        // An answer and a note written under it still find the question after the confirmation.
+        const kept = { ...after, comments: [{ id: 'c1', target: key, author: 'Ada', at: '2026-12-21T00:00:00Z', text: 'Known. Accepted for the launch.' }], dismissed: [findingKey(proven[0]!)], dismissalNotes: { [key]: 'Accepted for the launch.' } }
+        expect(unansweredFindings(kept, below(kept))).toEqual([])
+        expect(designNotesOf(kept, [core], 'Orders')).toContain('Why it was put aside: Accepted for the launch.')
+
+        // Saved to a file and opened again, both still find it.
+        const opened = await parseModel(JSON.parse(JSON.stringify(kept)), [core])
+        expect(opened.ok).toBe(true)
+        if (!opened.ok) continue
+        expect(unansweredFindings(opened.model, below(opened.model))).toEqual([])
+        expect(designNotesOf(opened.model, [core], 'Orders')).toContain('Why it was put aside: Accepted for the launch.')
+      }
+    })
 
     it('asks about the proven count where a larger one rests on a guess, in both orders', () => {
       // Six is proven: three tries from c and two from the line to d. Eight rests on the guessed retries.
