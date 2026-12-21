@@ -108,6 +108,10 @@ Caddy:
 ```caddy
 sruja.internal.example {
     root * /var/www/sruja
+    # The same certificate and key as above: without them Caddy would get a public
+    # certificate for a public-looking name, or issue its own for .internal, which
+    # other machines do not trust.
+    tls /etc/ssl/certs/sruja.crt /etc/ssl/private/sruja.key
     # Unknown paths go back to the app's own path, for the same reason as above.
     @notfound {
         not path / /assets/* /index.html /STANDALONE.md

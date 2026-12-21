@@ -98,10 +98,10 @@ async function buildBundle(root, stage) {
   }
 }
 
-/** The commit this checkout is at, short, or `unknown` where git cannot say. */
+/** The commit this checkout is at, short (a tag's name on one), marked `-dirty` where files are changed, or `unknown` where git cannot say. */
 async function headCommit(root) {
   try {
-    const { stdout } = await run('git', ['rev-parse', '--short', 'HEAD'], { cwd: root })
+    const { stdout } = await run('git', ['describe', '--always', '--dirty'], { cwd: root })
     return stdout.trim()
   } catch {
     return 'unknown'

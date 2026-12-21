@@ -159,7 +159,7 @@ async function walk(browser, url) {
   await page.keyboard.press('Escape')
 
   // A second, unrelated diagram has its own file: the backup advice is one download per diagram.
-  const secondPage = 'Payments service'
+  const secondDiagram = 'Payments service'
   await page.getByRole('button', { name: /^Library/ }).click()
   await button('New').click()
   await button('Add a block').press('Enter')
@@ -170,10 +170,10 @@ async function walk(browser, url) {
   await second.click()
   const secondName = page.locator('.form').getByLabel('Name', { exact: true })
   await secondName.waitFor()
-  await secondName.fill(secondPage)
+  await secondName.fill(secondDiagram)
   await secondName.press('Enter')
   const keptSecond = await downloadDiagram()
-  assert(keptSecond.includes(secondPage), 'the second diagram was not in its own file')
+  assert(keptSecond.includes(secondDiagram), 'the second diagram was not in its own file')
   assert(!keptSecond.includes(page_), 'a download carried an unrelated diagram')
 
   // A path the bundle does not hold lands back at the app, not on a broken page.
@@ -210,7 +210,7 @@ async function walk(browser, url) {
   await restore.page.goto(url)
   await restore.page.locator('.topbar').waitFor()
   const links = new Map()
-  for (const [text, name] of [[kept, page_], [keptSecond, secondPage]]) {
+  for (const [text, name] of [[kept, page_], [keptSecond, secondDiagram]]) {
     await restore.page.getByRole('button', { name: /^Library/ }).click()
     await restore.page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(text) })
     await restore.page.locator('.react-flow__node', { hasText: name }).waitFor()
