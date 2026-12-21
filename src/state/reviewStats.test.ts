@@ -81,6 +81,30 @@ describe('a question settled by a change', () => {
     expect(resolvedOf('d1')).toBe(1)
     expect(resolvedOf('d2')).toBe(0)
   })
+
+  it('counts a confirmation as settling the evidence question alone, not the card that merged into its twin', () => {
+    // One overrun proven on one call, the same overrun on another resting on a guessed retry count,
+    // and the guess's own evidence question. Confirming the guess proves the second overrun and
+    // answers the evidence question; the unverified card joins its proven twin — the same question,
+    // asked more firmly — and is not a second one the change settled.
+    const pair = (confirmed: boolean) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c1', 'service'), node('c2', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: 100 }),
+          edge('b', 'c1', { timeoutMs: 60000, retries: 3 }),
+          {
+            ...edge('b', 'c2', { timeoutMs: 60000, retries: 3 }),
+            evidence: confirmed ? { retries: { origin: 'inferred', confirmedBy: 'Asha', confirmedAt: '2026-12-21T00:00:00Z' } } : { retries: { origin: 'inferred' } },
+          },
+        ],
+      )
+
+    observeModel('d1', pair(false), [core])
+    observeModel('d1', pair(true), [core])
+
+    expect(resolvedOf('d1')).toBe(1)
+  })
 })
 
 describe('a question settled as the app is used', () => {
