@@ -35,6 +35,7 @@ import { checkKeyboardReview } from './smoke-keyboard-review.mjs'
 import { checkReviewProperties } from './smoke-review-properties.mjs'
 import { checkFit } from './smoke-fit.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
+import { checkPolicyRetry } from './smoke-policy-retry.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
   CHILD_FIRST_ID,
@@ -376,6 +377,7 @@ if (PERF) {
     if (BROWSER === 'chromium') {
       await checkConnections(browser, url)
       await checkOutline(browser, url)
+      await checkPolicyRetry(browser, url)
     }
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)

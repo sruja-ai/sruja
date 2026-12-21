@@ -20,8 +20,7 @@ function PolicyForm() {
   const checked = useUi((state) => state.checkedPolicies)
   const imported = useUi((state) => state.importedPolicies)
   const aside = useUi((state) => state.policyAside)
-  // What became of importing from a file or an address, said where it happened.
-  const [importResults, setImportResults] = useState<{ ok: boolean; said: string }[]>([])
+  const [importResults, setImportResults] = useState<ImportAttempt[]>([])
   const [address, setAddress] = useState('')
   const [fetching, setFetching] = useState(false)
   const resultsId = useId()
@@ -35,7 +34,8 @@ function PolicyForm() {
   const available = new Map([...standard.offered, ...imported].map((entry) => [entry.policy.id, entry]))
   const read = async (input: File | string) => {
     const result = await importPolicy(input)
-    setImportResults((seen) => [...seen, result])
+    const source = typeof input === 'string' ? `url:${input}` : `file:${input.name}`
+    setImportResults((seen) => [{ ...result, source }, ...seen])
   }
 
   const fromFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -47,7 +47,7 @@ function PolicyForm() {
 
   const fromAddress = async () => {
     const where = address.trim()
-    if (where === '') return
+    if (fetching || where === '') return
     setFetching(true)
     try {
       await read(where)
@@ -104,16 +104,12 @@ function PolicyForm() {
                 value={address}
                 onChange={(event) => setAddress(event.target.value)}
               />
-              <button type="button" className="button" disabled={fetching || address.trim() === ''} onClick={() => void fromAddress()}>
+              <button type="button" className="button" disabled={address.trim() === ''} aria-disabled={fetching || undefined} onClick={() => void fromAddress()}>
                 {fetching ? 'Reading…' : 'Fetch'}
               </button>
             </span>
           </label>
-          {importResults.map((one, at) => (
-            <p key={at} className={one.ok ? 'policy__said' : 'policy__said policy__said--wrong'} role="status">
-              {one.said}
-            </p>
-          ))}
+          <ImportFeedback attempts={importResults} />
         </div>
 
         {standard.unreadable.map((one) => (
@@ -236,5 +232,44 @@ function PutAside({ id, question, onSetAside }: { id: string; question: string; 
         Set aside
       </button>
     </span>
+  )
+}
+
+type ImportAttempt = { source: string; ok: boolean; said: string }
+
+function ImportFeedback({ attempts }: { attempts: ImportAttempt[] }) {
+  const [latest, ...previous] = attempts
+  const sources = new Set([latest?.source])
+  const others: ImportAttempt[] = []
+  const history: ImportAttempt[] = []
+  for (const attempt of previous) {
+    if (sources.has(attempt.source)) history.push(attempt)
+    else others.push(attempt)
+    sources.add(attempt.source)
+  }
+
+  return (
+    <>
+      <div role="status" aria-atomic="true">
+        {latest && (
+          <p className={latest.ok ? 'policy__said' : 'policy__said policy__said--wrong'}>
+            <strong>{latest.ok ? 'Import complete.' : 'Could not import policy.'}</strong>{' '}
+            <span className="visually-hidden">Attempt {attempts.length}. </span>
+            {latest.said}
+          </p>
+        )}
+      </div>
+      {others.map((other) => (
+        <p key={other.source} className={other.ok ? 'policy__said' : 'policy__said policy__said--wrong'}>
+          {other.said}
+        </p>
+      ))}
+      {history.length > 0 && (
+        <details className="policy__said">
+          <summary>Earlier attempts ({history.length})</summary>
+          {history.map(({ said }, index) => <p key={index}>{said}</p>)}
+        </details>
+      )}
+    </>
   )
 }
