@@ -112,6 +112,29 @@ describe('a team link at startup', () => {
     expect(signedIn).toBe(true)
   })
 
+  it('says a standalone build has no sign-in to give a team link, with no dead action', async () => {
+    firebaseAuthIs(
+      auth({
+        available: false,
+        current: () => null,
+        idToken: async () => null,
+        signInWithGoogle: async () => null,
+      }),
+    )
+    const toasts: { message: string; action?: { label: string; run: () => void } }[] = []
+    useUi.subscribe((state) => {
+      toasts.length = 0
+      toasts.push(...state.toasts.map((one) => ({ message: one.message, action: one.action })))
+    })
+
+    await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
+
+    const said = toasts.map((one) => one.message).join(' ')
+    expect(said).toContain('no sign-in')
+    expect(said).not.toContain('Sign in to open this team link')
+    expect(toasts.some((one) => one.action !== undefined)).toBe(false)
+  })
+
   it('says the sign-in is too old only when a token was sent and the service said 401', async () => {
     firebaseAuthIs(auth({ idToken: async () => 'token' }))
     const opened: string[] = []
