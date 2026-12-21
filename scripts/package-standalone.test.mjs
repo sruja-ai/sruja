@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { devNull, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
@@ -131,7 +131,7 @@ it('describes the archive just packaged, so moving the pair always verifies', as
 it('names the release tag, and marks a changed checkout', async () => {
   const root = await mkdtemp(join(tmpdir(), 'sruja-standalone-git-'))
   try {
-    const git = (...args) => run('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd: root })
+    const git = (...args) => run('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd: root, env: { ...process.env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' } })
     await git('init', '-q')
     await writeFile(join(root, 'one.txt'), 'one\n')
     await git('add', '.')

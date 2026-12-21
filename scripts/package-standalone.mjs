@@ -105,7 +105,7 @@ async function buildBundle(root, stage) {
  */
 export async function headCommit(root) {
   try {
-    const { stdout } = await run('git', ['describe', '--tags', '--always', '--dirty'], { cwd: root })
+    const { stdout } = await run('git', ['describe', '--tags', '--always', '--dirty', '--match', 'sruja-v*'], { cwd: root })
     return stdout.trim()
   } catch {
     return 'unknown'
