@@ -47,14 +47,22 @@ export default defineConfig({
     },
     coverage: {
       // What counts as covered (issue #322): the production code of the page, the CLI and the
-      // repo's own scripts. Test files are the only code left out — a file no test touches still
-      // counts, at zero, so the number cannot be raised by narrowing the scope. The share service
-      // is outside these patterns on purpose: it has its own run (npm run coverage:server). The
-      // smoke scripts are outside them too: they are end-to-end browser scripts that run under
-      // their own Playwright job (npm run smoke:badges), so this runner can never cover them and
-      // counting them puts a permanent zero in the aggregate no test can answer.
+      // repo's own scripts. What is left out, each with the reason: test files, which are the
+      // measure and not the thing measured; the browser walks and the fixture the acceptance
+      // walks start from, which run under their own Playwright commands (npm run smoke:*,
+      // npm run acceptance:*), so this runner can never cover them and counting them puts a
+      // permanent zero in the aggregate no test could answer — the seed fixtures those walks
+      // build on (perf-seed.mjs, and the map and review seeds in it) stay counted, a unit test
+      // beside each covers part of them; and the share service, which has its own run
+      // (npm run coverage:server). Any other file no test touches still counts, at zero, so the
+      // number cannot be raised by narrowing the scope beyond what is named here.
       include: ['src/**/*.{ts,tsx}', 'cli/src/**/*.ts', 'scripts/**/*.{ts,mjs}'],
-      exclude: ['**/*.{test,spec}.{ts,tsx,mjs}', 'scripts/smoke-*.mjs'],
+      exclude: [
+        '**/*.{test,spec}.{ts,tsx,mjs}',
+        'scripts/smoke-*.mjs',
+        'scripts/phase*-acceptance.mjs',
+        'scripts/phase4-seed.mjs',
+      ],
       thresholds: { branches: 80 },
       // A terminal summary, a JSON summary artifact and the lcov file Coveralls reads.
       reporter: ['text-summary', 'json-summary', 'lcov'],

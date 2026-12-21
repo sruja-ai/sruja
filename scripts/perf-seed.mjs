@@ -195,3 +195,25 @@ export function mapSaved() {
     lastOpenedSystemId: MAP_SYSTEM_ID,
   }
 }
+
+/** The save the review-names walk starts from: the map's root diagram alone, carrying two blocks
+    whose names differ only in the suffix at their far end, cut off at three lines. Built of the
+    map seed and the perf seed, so the review's single-instance findings have real names to
+    overflow. A fixture of the walk alone, on the same terms: never an example, never a file of
+    examples/. */
+export function similarNames() {
+  const saved = mapSaved()
+  const [diagram] = saved.diagrams
+  saved.diagrams = [diagram]
+  saved.systems = { [diagram.systemId]: saved.systems[diagram.systemId] }
+  saved.prefs = { paletteOpen: false, panelOpen: false }
+  const model = perfSaved().diagrams[0].model
+  model.nodes = model.nodes.slice(1, 3)
+  model.edges = [model.edges[1]]
+  for (const [index, node] of model.nodes.entries()) {
+    node.name = 'Order fulfilment '.repeat(12) + (index ? 'EAST' : 'WEST')
+    node.props.instances = 1
+  }
+  diagram.model = model
+  return saved
+}

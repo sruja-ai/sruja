@@ -1,22 +1,5 @@
 import assert from 'node:assert/strict'
-import { mapSaved, perfSaved } from './perf-seed.mjs'
-
-export function similarNames() {
-  const saved = mapSaved()
-  const [diagram] = saved.diagrams
-  saved.diagrams = [diagram]
-  saved.systems = { [diagram.systemId]: saved.systems[diagram.systemId] }
-  saved.prefs = { paletteOpen: false, panelOpen: false }
-  const model = perfSaved().diagrams[0].model
-  model.nodes = model.nodes.slice(1, 3)
-  model.edges = [model.edges[1]]
-  for (const [index, node] of model.nodes.entries()) {
-    node.name = 'Order fulfilment '.repeat(12) + (index ? 'EAST' : 'WEST')
-    node.props.instances = 1
-  }
-  diagram.model = model
-  return saved
-}
+import { similarNames } from './perf-seed.mjs'
 
 export async function checkReviewNames(browser, url) {
   const tab = browser.browserType().name() === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
