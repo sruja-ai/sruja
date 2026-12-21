@@ -238,8 +238,15 @@ test('both coverage measurements stay non-blocking behind a required gate', () =
   const gate = checkStep('name: Require both coverage gates')
   assert.ok(gate.includes('${{ steps.coverage.outcome }}'))
   assert.ok(gate.includes('${{ steps.coverageServer.outcome }}'))
-  assert.doesNotMatch(gate, /^\s*continue-on-error:/m, 'the final gate must stay blocking')
+  assert.doesNotMatch(gate, /^\s*['"]?continue-on-error['"]?\s*:/m, 'the final gate must stay blocking')
   assert.ok(gate.includes("if: env.DOCS_ONLY != 'true'"))
+})
+
+test('the check job itself cannot become non-blocking', () => {
+  // A job-level `continue-on-error: true` would let publish, release and
+  // coveralls run on a failed coverage gate. Job keys sit at four-space
+  // indent; step keys sit deeper, so only the job level matches.
+  assert.doesNotMatch(job('check'), /^ {4}['"]?continue-on-error['"]?\s*:/m)
 })
 
 shellTest('coverage gate fails for every outcome combination except success/success', () => {
