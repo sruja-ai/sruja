@@ -109,11 +109,18 @@ jobs:
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
       # here because this job runs no emulator, so those branches count as untouched.
+      # Both scopes are measured even when one misses its gate, so a red run still keeps both
+      # reports; the gate step below keeps the job red for publish, release and Coveralls.
       - if: env.DOCS_ONLY != 'true'
-        name: Record test coverage of both scopes
-        run: |
-          npm run coverage
-          npm run coverage:server
+        name: Record test coverage of the page, CLI and scripts
+        id: coverage
+        continue-on-error: true
+        run: npm run coverage
+      - if: env.DOCS_ONLY != 'true'
+        name: Record test coverage of the share service
+        id: coverageServer
+        continue-on-error: true
+        run: npm run coverage:server
       - if: env.DOCS_ONLY != 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -123,7 +130,19 @@ jobs:
             coverage/lcov.info
             server/coverage/coverage-summary.json
             server/coverage/lcov.info
+          # A run that died before writing them has nothing to upload, which is not an error.
+          if-no-files-found: ignore
           retention-days: 14
+      # Both 80% gates stay independent: publish, release and Coveralls all need this job green.
+      - if: env.DOCS_ONLY != 'true'
+        name: Require both coverage gates
+        run: |
+          root="${{ steps.coverage.outcome }}"
+          server="${{ steps.coverageServer.outcome }}"
+          echo "page, CLI and scripts: $root"
+          echo "share service: $server"
+          test "$root" = success
+          test "$server" = success
       # What the build made is handed on, so that the site put out is the one that was checked. The file that keeps Jekyll
       # from running has a name that starts with a dot, and is left out unless asked for.
       - uses: actions/upload-artifact@v7
