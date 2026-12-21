@@ -8,6 +8,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const regionStandby: Rule = {
   id: 'core-region-standby',
   severity: 'warn',
+  kind: 'advisory',
   question: 'What moves traffic to the standby when this region fails?',
   why: 'This block is drawn in more than one region, so one copy stands by for another. The drawing does not say how work is moved from one to another when a region is down, nor how long that takes.',
   suggestion: 'Say what moves it and how long it may take: a load balancer that stops sending to a region that is down, a name that is looked up again, or a person.',

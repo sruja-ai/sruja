@@ -3,8 +3,9 @@ import type { Model, Props } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { questionsAbout, questionKey, groupFindings, runRules, mergeFindings } from './engine.ts'
-import { findingKey } from './types.ts'
+import { questionsAbout, questionKey, presentationKey, groupFindings, runRules, mergeFindings } from './engine.ts'
+import { unansweredFindings } from './answered.ts'
+import { findingKey, originalReason } from './types.ts'
 import type { Rule } from './types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 
@@ -238,6 +239,49 @@ describe('runRules', () => {
     expect(seen).toEqual(['sync'])
   })
 
+  // An advisory has no outcome: only an invariant is proven or unverified. Whatever the rule passes
+  // beside an advisory kind — its own, or one asked for in the raise — none may stay on the finding.
+  it('leaves an advisory no outcome, whatever the rule passes with it', () => {
+    const rules: Rule[] = [
+      { id: 'advisory-own-outcome', severity: 'warn', kind: 'advisory', question: 'Why?', why: 'Because.', evaluate: ({ raise, nodes }) => raise(nodes, { outcome: 'violated' }) },
+      { id: 'advisory-asked-outcome', severity: 'warn', kind: 'advisory', question: 'Why?', why: 'Because.', evaluate: ({ raise, nodes }) => raise(nodes, { kind: 'advisory', outcome: 'violated' }) },
+    ]
+    const findings = runRules(model([node('a', 'thing')], []), [pack('one', rules)])
+
+    expect(findings.map((finding) => finding.outcome)).toEqual([undefined, undefined])
+  })
+
+  // The outcome follows from the kind a finding ends with: an invariant is proven unless the rule says
+  // it rests on an unconfirmed input, and an advisory has none. That holds whichever way the kind was
+  // decided — the rule's own, asked for in the raise, or left unsaid, which asks advisory questions.
+  it('gives a finding the outcome of the kind it ends with, whether that was the rule\u2019s own, asked for, or left unsaid', () => {
+    const three = model([node('a', 'thing'), node('b', 'thing'), node('c', 'thing')], [])
+    const mixed: Rule = {
+      id: 'mixed',
+      severity: 'warn',
+      kind: 'advisory',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => [...raise([nodes[0]!]), ...raise([nodes[1]!], { kind: 'invariant' }), ...raise([nodes[2]!], { kind: 'invariant', outcome: 'unverified' })],
+    }
+    const { kind: _unsaid, ...unsaidRule } = mixed
+    const unsaid: Rule = {
+      ...unsaidRule,
+      evaluate: ({ raise, nodes }) => [...raise([nodes[0]!], { outcome: 'violated' }), ...raise([nodes[1]!], { kind: 'advisory', outcome: 'unverified' }), ...raise([nodes[2]!], { kind: 'invariant' })],
+    }
+
+    expect(runRules(three, [pack('one', [mixed])]).map((finding) => [finding.kind, finding.outcome])).toEqual([
+      ['advisory', undefined],
+      ['invariant', 'violated'],
+      ['invariant', 'unverified'],
+    ])
+    expect(runRules(three, [pack('one', [unsaid])]).map((finding) => [finding.kind, finding.outcome])).toEqual([
+      [undefined, undefined],
+      ['advisory', undefined],
+      ['invariant', 'violated'],
+    ])
+  })
+
   it('lets a rule ask whether a block carries a tag, its own or the one of a block it extends', () => {
     const seen: string[] = []
     const readsTags: Rule = {
@@ -452,5 +496,131 @@ describe('questionKey', () => {
     expect(keyOf('invariant', 'violated')).toBe(keyOf())
     expect(keyOf('invariant', 'unverified')).toBe(keyOf())
     expect(keyOf('advisory')).toBe(keyOf())
+  })
+})
+
+describe('mergeFindings', () => {
+  const findingOf = (targetId: string, outcome?: 'violated' | 'unverified') => ({
+    ruleId: 'asks',
+    packId: 'p',
+    severity: 'warn' as const,
+    targetId,
+    question: 'Why?',
+    why: 'Because.',
+    kind: 'invariant' as const,
+    ...(outcome === undefined ? {} : { outcome }),
+  })
+
+  it('keeps findings of one rule together while they read the same', () => {
+    const questions = mergeFindings([findingOf('t1', 'violated'), findingOf('t2', 'violated')])
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0]?.findings.map((finding) => finding.targetId)).toEqual(['t1', 't2'])
+  })
+
+  it('keeps a proven result and an unverified one on two cards, so each says one thing about how it came out', () => {
+    const questions = mergeFindings([findingOf('t1', 'violated'), findingOf('t2', 'unverified')])
+
+    expect(questions.map((question) => [question.outcome, ...question.findings.map((finding) => finding.targetId)])).toEqual([
+      ['violated', 't1'],
+      ['unverified', 't2'],
+    ])
+    // The saved key never carried the outcome, so a comment or note still finds both cards.
+    expect(questionKey(questions[0]!)).toBe(questionKey(questions[1]!))
+  })
+
+  it('keeps two unverified findings apart when the doubts they name differ', () => {
+    const cards = mergeFindings([
+      { ...findingOf('t1', 'unverified'), why: 'Because. This rests on the promise on a to b, which nobody has confirmed.', [originalReason]: 'Because.' },
+      { ...findingOf('t2', 'unverified'), why: 'Because. This rests on the promise on b to c, which nobody has confirmed.', [originalReason]: 'Because.' },
+    ])
+
+    expect(cards.map((question) => question.why)).toEqual([
+      'Because. This rests on the promise on a to b, which nobody has confirmed.',
+      'Because. This rests on the promise on b to c, which nobody has confirmed.',
+    ])
+    // The saved key keeps the plain words, so a comment or note still finds both cards.
+    expect(questionKey(cards[0]!)).toBe(questionKey(cards[1]!))
+    // On screen the two cards keep their own names, as do they against a proven one.
+    const names = [cards[0]!, cards[1]!, mergeFindings([{ ...findingOf('t3', 'violated'), why: 'Because.' }])[0]!].map(presentationKey)
+    expect(new Set(names).size).toBe(3)
+  })
+
+  // A rule may ask advisory questions by default and prove something about one of its targets. The two
+  // are two cards — a question a person answers and a fact the gate blocks on — whichever is raised first.
+  it('keeps an advisory finding and an invariant one of one rule on two cards, in either order', () => {
+    const mixed: Rule = {
+      id: 'mixed',
+      severity: 'warn',
+      kind: 'advisory',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => [...raise([nodes[0]!]), ...raise([nodes[1]!], { kind: 'invariant' })],
+    }
+    const invariantFirst: Rule = { ...mixed, evaluate: ({ raise, nodes }) => [...raise([nodes[0]!], { kind: 'invariant' }), ...raise([nodes[1]!])] }
+
+    for (const rule of [mixed, invariantFirst]) {
+      const findings = runRules(model([node('a', 'thing'), node('b', 'thing')], []), [pack('one', [rule])])
+      const cards = mergeFindings(findings)
+      expect(cards.map((card) => [card.kind, card.outcome, card.findings.map((finding) => finding.targetId)])).toEqual(
+        findings.map((finding) => [finding.kind, finding.outcome, [finding.targetId]]),
+      )
+      // The saved key never carried the kind, so a comment or note still finds both cards; on screen they are known apart.
+      expect(new Set(cards.map(questionKey)).size).toBe(1)
+      expect(new Set(cards.map(presentationKey)).size).toBe(2)
+    }
+  })
+
+  // A rule that assembles its findings itself may leave an invariant without an outcome. Two kinds are
+  // still two cards; a kind left unsaid is the advisory one, and sits with it.
+  it('keeps two kinds of one rule on two cards whatever their outcomes, and reads an unsaid kind as advisory', () => {
+    const unsaidOf = (targetId: string): Omit<ReturnType<typeof findingOf>, 'kind'> => {
+      const { kind: _kind, ...finding } = findingOf(targetId)
+      return finding
+    }
+
+    expect(mergeFindings([{ ...findingOf('t1'), kind: 'advisory' }, findingOf('t2')]).map((card) => [card.kind, card.findings.map((finding) => finding.targetId)])).toEqual([
+      ['advisory', ['t1']],
+      ['invariant', ['t2']],
+    ])
+    expect(mergeFindings([unsaidOf('t1'), { ...findingOf('t2'), kind: 'advisory' }]).map((card) => card.findings.map((finding) => finding.targetId))).toEqual([['t1', 't2']])
+    expect(mergeFindings([unsaidOf('t1'), findingOf('t2')]).map((card) => [card.kind, card.findings.map((finding) => finding.targetId)])).toEqual([
+      [undefined, ['t1']],
+      ['invariant', ['t2']],
+    ])
+  })
+})
+
+describe('what an answer answers', () => {
+  // One rule asks the same words of two calls; one came out unverified. The two cards share the
+  // question's saved key and differ in how they came out.
+  const drawing = (targets: readonly string[]) => ({
+    ...model(
+      [node('a', 'service'), node('b', 'service'), node('c1', 'service'), node('c2', 'service')],
+      [
+        edge('a', 'b', { timeoutMs: 100 }),
+        { ...edge('b', 'c1', { timeoutMs: 60000, retries: 3 }), evidence: { retries: { origin: 'inferred', tool: 'outline import' } } },
+        edge('b', 'c2', { timeoutMs: 60000, retries: 3 }),
+      ],
+    ),
+    comments: targets.map((target, at) => ({ id: `c${at}`, target, author: 'Ada', at: '2026-12-21T00:00:00Z', text: 'Checked against the source.' })),
+  })
+  const openOf = (m: Model) =>
+    unansweredFindings(m, runRules(m, [core]).filter((finding) => finding.ruleId === 'core-timeout-budget')).map((finding) => finding.targetId).sort()
+  const keys = () => mergeFindings(runRules(drawing([]), [core]).filter((finding) => finding.ruleId === 'core-timeout-budget')).map((question) => [question.outcome ?? '', questionKey(question), presentationKey(question)] as const)
+
+  it('asks both cards while nothing is answered', () => {
+    expect(openOf(drawing([]))).toEqual(['b->c1', 'b->c2'])
+  })
+
+  it('takes an answer kept under the question key by an older version as answering the family', () => {
+    const [, family] = keys()[0]!
+    expect(openOf(drawing([family]))).toEqual([])
+  })
+
+  it('asks both cards again once the answer is gone, whatever each came out as', () => {
+    const [, family] = keys()[0]!
+    const answered = drawing([family])
+    expect(openOf({ ...answered, comments: [] })).toEqual(['b->c1', 'b->c2'])
   })
 })

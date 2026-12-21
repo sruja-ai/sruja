@@ -12,6 +12,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const accessUnsaid: Rule = {
   id: 'core-access-unsaid',
   severity: 'warn',
+  kind: 'advisory',
   question: 'Who is allowed to call this?',
   why: 'Something outside the system reaches this block, and nothing says what it asks of whoever it lets in: anyone, a signed-in account, or only parts of this system.',
   suggestion: 'Say who may call it, under Who may call it. Put the question aside if the answer is kept somewhere this drawing does not show.',

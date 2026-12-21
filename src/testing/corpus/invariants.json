@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "labelledBy": "SubQ Savant 1.4 (agent), 18 December 2026",
-  "reviewNote": "Labelled by the agent that wrote the rules, with no independent human review. It is a regression pin for the invariants, not an independent validation of them.",
+  "labelledBy": "SubQ Savant 1.4 (agent), 18 December 2026, for the first 16 cases; the implementing agent of #197, 21 December 2026, for the six cases added with it",
+  "reviewNote": "Labelled by the agents that wrote the rules, with no independent human review. It is a regression pin for the invariants, not an independent validation of them. The labels expect the strict reading agreed on #197: an invariant whose decision rests on an inferred or generated input nobody confirmed is unverified, naming the input.",
   "cases": [
     {
       "id": "retry-budget-overrun",
@@ -91,6 +91,46 @@
         "edges": [
           { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 5000, "retries": 1 } },
           { "id": "bc", "from": "b", "to": "c", "props": { "call": "sync", "timeoutMs": 500, "retries": 1 } }
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "shared-retry-path",
+      "source": "known fault",
+      "rationale": "A retry path through a service two callers share. Nothing says whose requests reach it, so the call below overruns only the impatient caller and the timeout stays advisory; but the retries stacked along the recorded calls let one call from the patient API reach the far end sixteen times, which is proven, so it blocks.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "patient", "type": "service", "name": "Patient API", "props": { "instances": 2 } },
+          { "id": "hasty", "type": "service", "name": "Impatient API", "props": { "instances": 2 } },
+          { "id": "shared", "type": "service", "name": "Shared service", "props": { "instances": 2 } },
+          { "id": "down", "type": "service", "name": "Downstream", "props": { "instances": 2 } }
+        ],
+        "edges": [
+          { "id": "ps", "from": "patient", "to": "shared", "props": { "call": "sync", "timeoutMs": 10000, "retries": 3 } },
+          { "id": "hs", "from": "hasty", "to": "shared", "props": { "call": "sync", "timeoutMs": 200 } },
+          { "id": "sd", "from": "shared", "to": "down", "props": { "call": "sync", "timeoutMs": 1000, "retries": 3 } }
+        ]
+      },
+      "expect": [{ "invariant": "core-retry-amplification", "target": "sd", "outcome": "violated" }]
+    },
+    {
+      "id": "shared-retry-path-within-budget",
+      "source": "valid control",
+      "rationale": "The same shared path with no retry on the call below: at most four tries arrive there, which the rule allows, and the call fits what the patient caller waits, so only the advisory timeout question remains.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "patient", "type": "service", "name": "Patient API", "props": { "instances": 2 } },
+          { "id": "hasty", "type": "service", "name": "Impatient API", "props": { "instances": 2 } },
+          { "id": "shared", "type": "service", "name": "Shared service", "props": { "instances": 2 } },
+          { "id": "down", "type": "service", "name": "Downstream", "props": { "instances": 2 } }
+        ],
+        "edges": [
+          { "id": "ps", "from": "patient", "to": "shared", "props": { "call": "sync", "timeoutMs": 10000, "retries": 3 } },
+          { "id": "hs", "from": "hasty", "to": "shared", "props": { "call": "sync", "timeoutMs": 200 } },
+          { "id": "sd", "from": "shared", "to": "down", "props": { "call": "sync", "timeoutMs": 1000 } }
         ]
       },
       "expect": []
@@ -282,7 +322,7 @@
     {
       "id": "inferred-retry-beside-overrun",
       "source": "known fault",
-      "rationale": "The retry count is a guess nobody confirmed, and it also makes the call outlast its caller: one target, a violated invariant and an unverified one.",
+      "rationale": "The retry count is a guess nobody confirmed, and it also makes the call outlast its caller: the overrun rests on that guess, so both findings are unverified, and nothing here is proven.",
       "diagram": {
         "version": 1,
         "nodes": [
@@ -302,8 +342,104 @@
         ]
       },
       "expect": [
-        { "invariant": "core-timeout-budget", "target": "e2", "outcome": "violated" },
+        { "invariant": "core-timeout-budget", "target": "e2", "outcome": "unverified" },
         { "invariant": "core-unconfirmed-evidence", "target": "e2", "outcome": "unverified" }
+      ]
+    },
+    {
+      "id": "generated-latency-beside-chain-break",
+      "source": "known fault",
+      "rationale": "The call behind promises 500 ms, a number an agent generated and nobody confirmed, while the outer call promises 300 ms: the broken chain rests on that guess, so it is unverified rather than proven, beside the unverified finding that names the guess.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "database", "name": "C", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 300 } },
+          {
+            "id": "bc",
+            "from": "b",
+            "to": "c",
+            "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 500 },
+            "evidence": { "latencyTargetMs": { "origin": "generated", "tool": "agent proposal" } }
+          }
+        ]
+      },
+      "expect": [
+        { "invariant": "core-latency-budget-chain", "target": "ab", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }
+      ]
+    },
+    {
+      "id": "generated-latency-within-chain",
+      "source": "ambiguous",
+      "rationale": "The same guessed number, but it promises 200 ms inside the outer 300 ms: no chain is broken, so the only finding is the unverified one — a value no person chose can neither settle nor break an invariant alone.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "database", "name": "C", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 300 } },
+          {
+            "id": "bc",
+            "from": "b",
+            "to": "c",
+            "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 200 },
+            "evidence": { "latencyTargetMs": { "origin": "generated", "tool": "agent proposal" } }
+          }
+        ]
+      },
+      "expect": [{ "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }]
+    },
+    {
+      "id": "proposed-connection-unconfirmed",
+      "source": "known fault",
+      "rationale": "Produced by markProposalEvidence, the boundary an agent proposal enters by: everything the agent added — two blocks and two calls, among them one that outlasts its caller — is marked as a guess about the element as a whole, so the overrun it computes is unverified, naming the call, and every added element is unverified beside it. The file's own API block stays clean.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "api", "type": "service", "name": "API", "props": { "instances": 2 } },
+          { "id": "worker", "type": "service", "name": "Worker", "props": { "instances": 2 }, "evidence": { "": { "origin": "generated", "tool": "agent proposal" } } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true }, "evidence": { "": { "origin": "generated", "tool": "agent proposal" } } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "api", "to": "worker", "props": { "call": "sync", "timeoutMs": 100 }, "evidence": { "": { "origin": "generated", "tool": "agent proposal" } } },
+          { "id": "bc", "from": "worker", "to": "db", "props": { "call": "sync", "timeoutMs": 60000, "retries": 3 }, "evidence": { "": { "origin": "generated", "tool": "agent proposal" } } }
+        ]
+      },
+      "expect": [
+        { "invariant": "core-timeout-budget", "target": "bc", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "worker", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "db", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "ab", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }
+      ]
+    },
+    {
+      "id": "retry-amplification-unconfirmed",
+      "source": "known fault",
+      "rationale": "Four tries arrive at b and the line below retries again, so one call from a can reach c sixteen times; the count on the line below was inferred and nobody confirmed it, so the stacking is unverified rather than proven, beside the unverified finding that names the count.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "service", "name": "C", "props": { "instances": 2 } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 5000, "retries": 3 } },
+          { "id": "bc", "from": "b", "to": "c", "props": { "call": "sync", "timeoutMs": 500, "retries": 3 }, "evidence": { "retries": { "origin": "inferred", "tool": "outline import" } } }
+        ]
+      },
+      "expect": [
+        { "invariant": "core-retry-amplification", "target": "bc", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }
       ]
     },
     {

@@ -1,4 +1,4 @@
-import { questionKey } from '../rules/engine.ts'
+import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { askedQuestions, topOf } from './systemMap.ts'
@@ -125,10 +125,11 @@ export function childQuestionLinks(diagrams: readonly StoredDiagram[], focusId: 
 }
 
 /**
- * What a question is known by in the whole-system review: the diagram it is asked in, and then what
- * it asks. Two diagrams keep their blocks named alike, so the question key alone would name them
- * the same card; the diagram in front keeps them apart.
+ * What a question is known by in the whole-system review: the diagram it is asked in, and then the
+ * card itself, as it came out and with the words it adds. Two diagrams keep their blocks named
+ * alike, so the question key alone would name them the same row; the diagram in front keeps them
+ * apart, and the card key keeps two certainties of one question from sharing a row.
  */
 export function reviewQuestionKey(diagramId: string, question: Question): string {
-  return `${diagramId}::${questionKey(question)}`
+  return `${diagramId}::${presentationKey(question)}`
 }

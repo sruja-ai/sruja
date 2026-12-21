@@ -1,8 +1,11 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
-import type { Rule, RuleContext } from '../../../rules/types.ts'
+import { originalReason, type Rule, type RuleContext } from '../../../rules/types.ts'
+import { elementUnconfirmed, restingOn, unconfirmedInputsOf, waitingGuessedOn } from './unconfirmedInputs.ts'
 
 type Asked = NonNullable<Parameters<RuleContext['raise']>[1]>
+/** A call that outlasts a caller, what to raise for it, and the plain words its saved key keeps when the result is unverified. */
+type Outlast = [edge: ModelEdge, asked: Asked, original?: string]
 
 const GIVES_UP = 'gives up first, and every attempt after that is work nobody is waiting for.'
 
@@ -13,7 +16,10 @@ const GIVES_UP = 'gives up first, and every attempt after that is work nobody is
  *
  * A block often has several callers that wait different lengths. A call that outlasts every one of them is asked plainly.
  * One that outlasts only the least patient is asked gently and names both, since nothing in a drawing says whose requests
- * reach it.
+ * reach it. The plain one is `unverified` rather than proven when the comparison rests on a number, or on
+ * whether a line waits, that was inferred or generated and nobody confirmed; on what the block in the middle
+ * is when a proposal made it and nobody confirmed the block; or on a caller being left out of the comparison
+ * on such a guess, when the proof needs it left out. The reason names it, so the review knows what to check.
  */
 export const timeoutBudget: Rule = {
   id: 'core-timeout-budget',
@@ -31,19 +37,28 @@ export const timeoutBudget: Rule = {
       return typeof ms === 'number' && ms > 0 ? ms : null
     }
 
-    const outlasts: [edge: ModelEdge, asked: Asked][] = []
+    const outlasts: Outlast[] = []
     for (const block of nodes) {
-      if (!isA(block, 'service') && !isA(block, 'job')) continue
-      // What each caller waits for this block, least patient first.
-      const callers = edges
-        .filter((edge) => edge.to === block.id && waits(edge))
-        .map((edge) => ({ from: edge.from, ms: chosen(edge) }))
-        .filter((caller): caller is { from: string; ms: number } => caller.ms !== null)
+      const service = isA(block, 'service')
+      if (!service && !isA(block, 'job')) continue
+      // Only a service or a job is read in the middle, so what the block is is part of the proof. A
+      // block that is itself a guess, as one an agent added or retyped is marked as a whole, leaves
+      // every overrun behind it unverified, naming what the block is said to be.
+      const kind = service ? 'service' : 'job'
+      const blockDoubted = elementUnconfirmed(block) ? [`${nameOf(block.id)} being a ${kind}`] : []
+      // What each caller waits for this block, least patient first, with the connection the wait was read from.
+      const incoming = edges.filter((edge) => edge.to === block.id)
+      const callers = incoming
+        .filter((edge) => waits(edge))
+        .map((edge) => ({ from: edge.from, ms: chosen(edge), waitsOn: edge }))
+        .filter((caller): caller is { from: string; ms: number; waitsOn: ModelEdge } => caller.ms !== null)
         .toSorted((a, b) => a.ms - b.ms)
       const hasty = callers[0]
       if (!hasty) continue
       // The caller that waits longest: the same one, where there is only one.
       const patient = callers.at(-1)!
+      // The lines into this block that are left out of the comparison: said not to wait, or to wait no chosen time.
+      const leftOut = incoming.filter((line) => !callers.some((caller) => caller.waitsOn === line))
 
       for (const edge of edges) {
         const ms = edge.from === block.id && waits(edge) ? chosen(edge) : null
@@ -59,7 +74,55 @@ export const timeoutBudget: Rule = {
             callers.length === 1
               ? `${nameOf(hasty.from)} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}`
               : `no caller of ${nameOf(block.id)} waits more than ${inTime(patient.ms)} for it`
-          outlasts.push([edge, { severity: 'warn', why: `${takes}, and ${who}. The caller ${GIVES_UP}` }])
+          const plain = `${takes}, and ${who}. The caller ${GIVES_UP}`
+          // A caller is left out on a guess when the waiting, or the time it is left out for, was inferred or
+          // generated and nobody confirmed it. It is named when the proof needs it left out: were that line
+          // to wait, or to wait a time of its own, it would wait this call out, and the question would be
+          // the gentle one. A time nobody confirmed may be any time, short or long, so only a chosen one says
+          // the line could not wait this call out; a line left out by what was chosen changes nothing. A
+          // proposal marks a connection as a whole, and there the connection is named.
+          const needed = leftOut.flatMap((line) => {
+            const whole = elementUnconfirmed(line)
+            const time = chosen(line)
+            const timeGuessed = whole || unconfirmedInputsOf(line, ['timeoutMs']).length > 0
+            const mayWait = waits(line) || whole || waitingGuessedOn(line, nameOf).length > 0
+            const mayWaitLong = timeGuessed || (time !== null && time >= longest)
+            if (!mayWait || !mayWaitLong) return []
+            if (whole) return [`the connection from ${nameOf(line.from)} to ${nameOf(block.id)}`]
+            return [
+              ...(waits(line) ? [] : waitingGuessedOn(line, nameOf)),
+              ...(time === null || timeGuessed ? [`the time that ${nameOf(line.from)} waits for ${nameOf(block.id)}`] : []),
+            ]
+          })
+          // The overrun is proven only when every number the finding speaks with was chosen, and the
+          // lines it reads are known to wait: a wait or a retry count that was inferred or generated
+          // — on this call, on any caller it names, or on one it needs left out — leaves the result
+          // unverified, naming what to confirm, and so does a guess of what one of those connections
+          // does. A proposal marks a connection as a whole, so there the doubt is named as the
+          // connection, not as numbers it may not have; and a block it made is named as what the block
+          // is said to be.
+          const guesses = [
+            ...blockDoubted,
+            ...(elementUnconfirmed(edge)
+              ? ['the connection itself']
+              : [
+                  ...unconfirmedInputsOf(edge, ['timeoutMs', 'retries']).map((key) => (key === 'retries' ? 'the retries on this connection' : 'the time this connection waits')),
+                  ...waitingGuessedOn(edge, nameOf),
+                ]),
+            ...callers.flatMap((caller) =>
+              elementUnconfirmed(caller.waitsOn)
+                ? [`the connection from ${nameOf(caller.from)} to ${nameOf(block.id)}`]
+                : [
+                    ...unconfirmedInputsOf(caller.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(caller.from)} waits for ${nameOf(block.id)}`),
+                    ...waitingGuessedOn(caller.waitsOn, nameOf),
+                  ],
+            ),
+            ...needed,
+          ]
+          if (guesses.length === 0) outlasts.push([edge, { severity: 'warn', why: plain }])
+          // The reason carries the doubt, but the saved question key stays on the plain words, so a
+          // comment or note written before the number is confirmed still finds the question after.
+          else outlasts.push([edge, { severity: 'warn', why: `${plain} ${restingOn(guesses)}`, outcome: 'unverified' }, plain])
         } else {
           const impatient = nameOf(hasty.from)
           outlasts.push([
@@ -75,7 +138,10 @@ export const timeoutBudget: Rule = {
       }
     }
 
-    return outlasts.flatMap(([edge, asked]) => raise([edge], asked))
+    return outlasts.flatMap(([edge, asked, original]) => {
+      const findings = raise([edge], asked)
+      return original === undefined ? findings : findings.map((finding) => ({ ...finding, [originalReason]: original }))
+    })
   },
 }
 

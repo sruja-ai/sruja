@@ -1,4 +1,4 @@
-import { questionKey } from '../rules/engine.ts'
+import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import type { Severity } from '../rules/types.ts'
 import type { Model } from '../model/types.ts'
@@ -54,7 +54,9 @@ export function questionRowsOf(
           question: question.question,
           why: question.why,
           unconfirmed: question.findings.some((finding) => wordOf(members, diagram.diagramId, finding.targetId) === 'unconfirmed'),
-          targets: question.findings.map((finding) => ({ targetId: finding.targetId, name: diagram.nameOf(finding.targetId), key: questionKey(question), ...read(finding.targetId) })),
+          // The key a target hands the review is the card's on-screen name, the one the review opens,
+          // marks and scrolls by — not the saved key, which no card on the screen carries alone.
+          targets: question.findings.map((finding) => ({ targetId: finding.targetId, name: diagram.nameOf(finding.targetId), key: presentationKey(question), ...read(finding.targetId) })),
         }
       }),
     )

@@ -187,9 +187,12 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
 
   // A finding is known by what it is, not by the words it was said in: a snapshot sorts its blocks,
   // so a rule that names them as it walked may word the same question in another order (the first
-  // review of #214 caught two such pairs, each counted as one resolved and one new).
+  // review of #214 caught two such pairs, each counted as one resolved and one new). Nor by how it
+  // came out: a confirmation proves the question the rule already asked, and the answer it settles
+  // is the evidence question alone, so a question that only changed its outcome is neither new nor
+  // no longer asked.
   const identityOf = (finding: Finding): string =>
-    [finding.packId, finding.ruleId, finding.targetId, finding.severity, finding.kind ?? '', finding.outcome ?? '', finding.propertyKey ?? ''].join(':')
+    [finding.packId, finding.ruleId, finding.targetId, finding.severity, finding.kind ?? '', finding.propertyKey ?? ''].join(':')
   const beforeFindings = runRules(before, packs)
   const afterFindings = runRules(after, packs)
   const had = new Set(beforeFindings.map(identityOf))

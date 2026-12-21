@@ -8,6 +8,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const noDashboard: Rule = {
   id: 'core-no-dashboard',
   severity: 'warn',
+  kind: 'advisory',
   defaultOff: true,
   question: 'Where can you check this service’s health?',
   why: 'Answering “is it the service or what it calls?” needs somewhere to look. A dashboard turns a guess into a check.',

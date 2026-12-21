@@ -8,6 +8,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const noRunbook: Rule = {
   id: 'core-no-runbook',
   severity: 'warn',
+  kind: 'advisory',
   defaultOff: true,
   question: 'Where is the runbook?',
   why: 'When this breaks, whoever is paged needs the steps to check and to recover. A link a browser cannot open does not help them.',

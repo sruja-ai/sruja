@@ -28,6 +28,7 @@ const NOT_CALLED = {
 export const singleInstanceService: Rule = {
   id: 'core-single-instance-service',
   severity: 'high',
+  kind: 'advisory',
   question: 'What happens when this instance dies?',
   why: WHY,
   suggestion: 'Run at least two instances, or switch on autoscaling with a minimum of two.',

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
-import { questionsAbout, questionKey, groupFindings, mergeFindings } from '../rules/engine.ts'
+import { questionsAbout, presentationKey, groupFindings, mergeFindings } from '../rules/engine.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -114,6 +114,15 @@ describe('where the list stands beside its badge', () => {
     expect(tip).toContain('useViewport()')
     expect(tip).toContain('useInternalNode(')
   })
+
+  // Each row is known by the name its card carries, not by the saved key alone: a rule of another
+  // pack that asked twice about one thing, once proven and once on a guess, would give two
+  // questions the same saved key, and two rows on one key would collide.
+  it('keys its rows by the name the card is known by', () => {
+    const [tip] = Object.values(import.meta.glob<string>('./QuestionTip.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(tip).toContain('key={presentationKey(question)}')
+  })
 })
 
 // The count of questions on a block or a connection is a badge. Pressed, it is the way from the canvas to its cards.
@@ -123,9 +132,9 @@ describe('what pressing a badge does', () => {
     await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('svc2', 'service')], [edge('svc1', 'db1'), edge('svc2', 'db1')]))
     useUi.setState({ panelOpen: false, tab: 'properties', selected: { nodes: [], edges: [] }, reviewOpen: [], reviewFocus: null })
     const { findings, packs } = useDiagram.getState()
-    const drawn = new Set(groupFindings(findings, packs).flatMap(([, own]) => own.map(questionKey)))
+    const drawn = new Set(groupFindings(findings, packs).flatMap(([, own]) => own.map(presentationKey)))
     // What each card about a thing is known by: a card's key comes from its words alone.
-    const cardsAbout = (target: string) => new Set(findings.filter((finding) => finding.targetId === target).map((finding) => questionKey(mergeFindings([finding])[0]!)))
+    const cardsAbout = (target: string) => new Set(findings.filter((finding) => finding.targetId === target).map((finding) => presentationKey(mergeFindings([finding])[0]!)))
 
     pressBadge({ node: 'svc1' })
     const block = useUi.getState()

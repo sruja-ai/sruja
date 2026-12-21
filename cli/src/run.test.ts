@@ -120,6 +120,11 @@ describe('sruja on the command line', () => {
     })
     await file('confirmed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
     await file('confirmed-contradiction.json', contradiction({ retries: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
+    await file('guessed-contradiction.json', contradiction({ retries: { origin: 'generated', tool: 'outline import' } }))
+    // Two subjects a joined text would read as one: a connection whose id carries a colon, and a
+    // connection whose guessed property is that text after the colon.
+    await file('colon-target.json', { ...ADVISORY, edges: [{ id: 'e:timeoutMs', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 }, evidence: { '': { origin: 'generated' } } }] })
+    await file('colon-property.json', { ...ADVISORY, edges: [{ id: 'e', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 }, evidence: { timeoutMs: { origin: 'generated' } } }] })
     await file('inferred-nobody.json', guessed({ timeoutMs: { origin: 'inferred' } }))
     await file('changed.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] })
     // A drawing marked as checked, with the baseline of what it meant then: the same meaning, and one edited after.
@@ -218,6 +223,41 @@ describe('sruja on the command line', () => {
     expect(out.join('\n')).toContain('violated')
   })
 
+  it('marks a guess-made overrun unverified, beside the guess itself', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'guessed-contradiction.json')], io)).toBe(1)
+    const [review] = JSON.parse(out.join('\n')) as { blocking: { ruleId: string; outcome: string }[] }[]
+    // The overrun rests on a retry count nobody confirmed, and the count is unverified beside it:
+    // nothing here is proven, and nothing passes. Exactly two findings, both unverified.
+    expect(review?.blocking.map((finding) => `${finding.ruleId}:${finding.outcome}`).sort()).toEqual([
+      'core-timeout-budget:unverified',
+      'core-unconfirmed-evidence:unverified',
+    ])
+  })
+
+  it('blocks a valid guessed value on the unverified finding alone', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'guessed.json')], io)).toBe(1)
+    const [review] = JSON.parse(out.join('\n')) as { blocking: { ruleId: string; outcome: string }[] }[]
+    expect(review?.blocking).toEqual([expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', outcome: 'unverified' })])
+  })
+
+  it('does not fail a change that only confirms a value', async () => {
+    const { io, out } = recorder()
+    // The invariant was already there as unverified; the confirmation proves it, and the gate diff
+    // reads the invariant, not the outcome, so this is not a new one.
+    expect(await runCli(['diff', '--gate', join(dir, 'guessed-contradiction.json'), join(dir, 'confirmed-contradiction.json')], io)).toBe(0)
+    expect(out.join('\n')).toContain('no invariant was added')
+  })
+
+  it('tells two findings apart however their names read', async () => {
+    const { io, out } = recorder()
+    // A guess on a connection whose id carries a colon, and a guess on the property that text names:
+    // different findings on different subjects, so the second is a new invariant to the gate.
+    expect(await runCli(['diff', '--gate', join(dir, 'colon-target.json'), join(dir, 'colon-property.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('new invariant: core-unconfirmed-evidence@e:unverified:timeoutMs')
+  })
+
   it('does not let missing author details turn an unverified result into a pass', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'inferred-nobody.json')], io)).toBe(1)
@@ -304,6 +344,7 @@ describe('sruja on the command line', () => {
   it('gates a change that adds an invariant, and only then', async () => {
     const worse = recorder()
     expect(await runCli(['diff', '--gate', join(dir, 'advisory.json'), join(dir, 'blocking.json')], worse.io)).toBe(1)
+    // Named as every release since v0.2.0 has named it, with how it came out: a CI that reads the text keeps reading it.
     expect(worse.out.join('\n')).toContain('new invariant: core-timeout-budget@e2:violated')
 
     // The same change without the gate is only read.

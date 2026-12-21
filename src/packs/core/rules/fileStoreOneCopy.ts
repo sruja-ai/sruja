@@ -4,6 +4,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const fileStoreOneCopy: Rule = {
   id: 'core-file-store-one-copy',
   severity: 'high',
+  kind: 'advisory',
   question: 'What happens if this store is lost?',
   why: 'One copy, and nothing else holds these files: a lost disk, a deleted bucket or a bad script takes every one of them.',
   suggestion: 'Keep at least two copies, in more than one place.',

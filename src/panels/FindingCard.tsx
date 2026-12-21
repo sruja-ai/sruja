@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
 import type { Comment } from '../model/types.ts'
-import { questionKey } from '../rules/engine.ts'
+import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { severityLabel } from '../rules/severity.ts'
@@ -65,7 +65,8 @@ export function FindingCard({
   )
 
   // The words answer the question: they are kept as a comment pinned to it, so the question leaves
-  // the open ones, sits under Answered, and its answer goes with the file and a link.
+  // the open ones, sits under Answered, and its answer goes with the file, the design notes, the map
+  // and the block's own panel. An answer belongs to the question, however the card came out.
   const saveAnswer = () => {
     const said = answerWords.trim()
     if (said === '') return
@@ -85,7 +86,7 @@ export function FindingCard({
 
   return (
     // What the card is asked is what it is found by, when a badge on the canvas names it.
-    <li className={`finding is-${question.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={questionKey(question)}>
+    <li className={`finding is-${question.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={presentationKey(question)}>
       <button
         type="button"
         className="finding__main"

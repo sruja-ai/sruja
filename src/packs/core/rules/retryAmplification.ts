@@ -1,6 +1,7 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge, ModelNode } from '../../../model/types.ts'
-import { originalReason, type Rule } from '../../../rules/types.ts'
+import { originalReason, type Finding, type Rule } from '../../../rules/types.ts'
+import { elementUnconfirmed, restingOn, unconfirmedInputsOf, waitingGuessedOn } from './unconfirmedInputs.ts'
 
 /** Past this many tries of one call along one path, the question is asked. */
 const MOST_TRIES = 4
@@ -10,15 +11,37 @@ const WHY =
 
 const DETAIL_LIMIT = 3
 
-/** Share the prefix of the saved question key across downstream calls. */
-type Arrival = { tries: number; retryCount: number; caller: string | null; details: string }
-const INITIAL: Arrival = { tries: 1, retryCount: 0, caller: null, details: '' }
+/**
+ * The doubts a path carries, from the first retrying line on. Each arrival keeps the list of the arrival
+ * before it and adds its own names in front, so a long line of marked bridges costs the walk no more than
+ * a short one; where copying the list at every line made it grow with the square of the length, for a
+ * path that asks nothing. The names are read out only where a finding says them.
+ */
+type Doubts = { names: string[]; before: Doubts } | null
+
+/** The names a path is doubted by, from the first line on it to the last. */
+const doubtedBy = (doubts: Doubts): string[] => {
+  const lines: string[][] = []
+  for (let at = doubts; at !== null; at = at.before) lines.push(at.names)
+  return lines.reverse().flat()
+}
+
+/** What one path brings to a block. `doubts` names every line on the path that its count is doubted by; a proven count carries none. */
+type Arrival = { tries: number; retryCount: number; caller: string | null; details: string; doubts: Doubts }
+const INITIAL: Arrival = { tries: 1, retryCount: 0, caller: null, details: '', doubts: null }
+/** What has arrived at a block: the most of every path there, and the most of the paths that rest on no guess, so a proof is kept beside a larger doubt. */
+type Reached = { any: Arrival; proven: Arrival }
+const START: Reached = { any: INITIAL, proven: INITIAL }
 
 /**
  * Retries stacked on retries along a path of calls that wait. Each line multiplies what arrives at it by the number of times
  * it is tried, and a path is asked about where that comes to more than four: of the line that retries and takes it there,
  * and of any line below that retries again. A circuit breaker and a line safe to repeat each stop another question, not
- * this one. No path goes twice round a circle of calls, which is asked about by its own question.
+ * this one. No path goes twice round a circle of calls, which is asked about by its own question. Where a
+ * retry count on the path, or whether a line on it waits, was inferred or generated and nobody confirmed
+ * it, the result is `unverified` rather than proven, and names every connection the doubt comes from.
+ * The question is known by the most of every path whichever count is named, so confirming a guess, which
+ * changes what the card says, does not make it another question.
  */
 export const retryAmplification: Rule = {
   id: 'core-retry-amplification',
@@ -43,41 +66,102 @@ export const retryAmplification: Rule = {
       else out.push(edge)
     }
 
-    const arrived = new Map<string, Arrival>()
-    const at = (id: string) => arrived.get(id) ?? INITIAL
+    // What the count on one line is doubted by, named for the reason of an unverified result: the
+    // line itself when a proposal marked it as a whole, or else its retry count, or its waiting, when
+    // either was a guess.
+    const guessedOn = (edge: ModelEdge): string[] =>
+      elementUnconfirmed(edge)
+        ? [`the connection from ${nameOf(edge.from)} to ${nameOf(edge.to)}`]
+        : [
+            ...unconfirmedInputsOf(edge, ['retries']).map(() => `the retries on ${nameOf(edge.from)} to ${nameOf(edge.to)}`),
+            ...waitingGuessedOn(edge, nameOf),
+          ]
+    const arrived = new Map<string, Reached>()
+    const at = (id: string): Reached => arrived.get(id) ?? START
     for (const id of order) {
       for (const edge of leaving.get(id) ?? []) {
         const before = at(id)
         const attempts = tries(edge)
-        const reaching = before.tries * attempts
-        if (reaching > at(edge.to).tries) {
-          arrived.set(edge.to, attempts === 1 ? before : {
-            tries: reaching,
-            retryCount: before.retryCount + 1,
-            caller: before.caller ?? nameOf(id),
-            details: before.details ? `${before.details}, ${describe(edge)}` : describe(edge),
-          })
+        const own = guessedOn(edge)
+        // A doubt nobody confirmed takes its doubt with it down the path — a retry count that was a
+        // guess, a line whose waiting was, or a connection a proposal marked as a whole. From the
+        // first retrying line on, the doubt rides: a marked line that retries nothing itself still
+        // leaves every count below resting on what it says. One ahead of the first retrying line
+        // carries none — no count passes through it — and keeps the checked-by-a-person question of
+        // its own. The doubt rides in the doubts alone, so the words the saved key keeps do not
+        // move when the mark is added or confirmed.
+        const carry = (arrival: Arrival): Arrival => {
+          const doubts = own.length === 0 ? arrival.doubts : { names: own, before: arrival.doubts }
+          // A line that retries nothing of its own does not add to what arrives.
+          if (attempts === 1) return own.length === 0 ? arrival : { ...arrival, doubts }
+          return {
+            tries: arrival.tries * attempts,
+            retryCount: arrival.retryCount + 1,
+            caller: arrival.caller ?? nameOf(id),
+            details: arrival.details ? `${arrival.details}, ${describe(edge)}` : describe(edge),
+            doubts,
+          }
+        }
+        // The most of every path is kept whatever it rests on; the most that rests on no doubt is kept
+        // beside it. Of two that try the same number of times, one proven and one doubted, the doubted
+        // one does not displace the other from either place.
+        const reached = at(edge.to)
+        const most = carry(before.any)
+        const sure = own.length === 0 ? carry(before.proven) : null
+        const more = (arrival: Arrival, than: Arrival) => arrival.tries > than.tries
+        const mostIsMore = more(most, reached.any)
+        const sureIsMore = sure !== null && more(sure, reached.proven)
+        if (mostIsMore || sureIsMore) {
+          arrived.set(edge.to, { any: mostIsMore ? most : reached.any, proven: sureIsMore && sure !== null ? sure : reached.proven })
         }
       }
     }
 
     // A line that retries nothing of its own does not add to what arrives, so it is not asked about however much does.
-    const stacked = forwards.filter((edge) => tries(edge) > 1 && at(edge.from).tries * tries(edge) > MOST_TRIES)
+    const stacked = forwards.filter((edge) => tries(edge) > 1 && at(edge.from).any.tries * tries(edge) > MOST_TRIES)
     return stacked.flatMap((edge) => {
-      const before = at(edge.from)
-      const total = before.tries * tries(edge)
-      const caller = before.caller ?? nameOf(edge.from)
+      const reached = at(edge.from)
+      const attempts = tries(edge)
+      const own = guessedOn(edge)
+      // Of the counts that go past four along this line, one that is proven is the one asked about, so a
+      // guess on a path that multiplies more cannot hide the proof; the most of all is asked about, as
+      // unverified, only when no proven count is past four. A count is proven only when every retry
+      // count on its path was chosen and every line on it is known to wait: one unconfirmed guess
+      // anywhere above leaves the whole result unverified, naming where the doubt comes from.
+      const proven = own.length === 0 && reached.proven.tries * attempts > MOST_TRIES
+      const before = proven ? reached.proven : reached.any
+      const guesses = proven ? [] : [...own, ...doubtedBy(before.doubts)]
       const target = nameOf(edge.to)
       const last = describe(edge)
-      const details = before.details ? `${before.details}, and ${last}` : last
-      const original = `${details}, so one call from ${caller} can reach ${target} ${total} times. ${WHY}`
-      const count = before.retryCount + 1
-      if (count <= DETAIL_LIMIT && total <= Number.MAX_SAFE_INTEGER) return raise([edge], { why: original })
+      /** What one arrival comes to along this line: how many tries, over how many lines that retry, and the words that count them. */
+      const coming = (arrival: Arrival) => {
+        const total = arrival.tries * attempts
+        const caller = arrival.caller ?? nameOf(edge.from)
+        const details = arrival.details ? `${arrival.details}, and ${last}` : last
+        return {
+          total,
+          caller,
+          count: arrival.retryCount + 1,
+          words: `${details}, so one call from ${caller} can reach ${target} ${total} times. ${WHY}`,
+        }
+      }
+      const shown = coming(before)
+      // The question is known by the most of every path, whichever count is shown: confirming a larger
+      // one changes what the card says, from the smaller proof to the larger, and must not make it
+      // another question.
+      const saved = coming(reached.any).words
+      const rests = guesses.length > 0 ? ` ${restingOn(guesses)}` : ''
+      const asked = guesses.length > 0 ? { outcome: 'unverified' as const } : {}
+      // The reason carries the doubt and the count shown; the saved question key keeps the words of the
+      // most of every path, so a comment or note written before still finds the question after.
+      const keeping = (findings: Finding[]): Finding[] =>
+        rests === '' && shown.words === saved ? findings : findings.map(finding => ({ ...finding, [originalReason]: saved }))
+      if (shown.count <= DETAIL_LIMIT && shown.total <= Number.MAX_SAFE_INTEGER) return keeping(raise([edge], { why: `${shown.words}${rests}`, ...asked }))
 
       // Keep distinct paths separate even if their summaries happen to read the same.
-      const amount = total > Number.MAX_SAFE_INTEGER ? 'over 9 quadrillion' : String(total)
-      const why = `With retries on ${count} ${count === 1 ? 'connection' : 'connections'}, one call from ${caller} can reach ${target} ${amount} times. ${last}.`
-      return raise([edge], { why }).map(finding => ({ ...finding, [originalReason]: original }))
+      const amount = shown.total > Number.MAX_SAFE_INTEGER ? 'over 9 quadrillion' : String(shown.total)
+      const why = `With retries on ${shown.count} ${shown.count === 1 ? 'connection' : 'connections'}, one call from ${shown.caller} can reach ${target} ${amount} times. ${last}.${rests}`
+      return raise([edge], { why, ...asked }).map(finding => ({ ...finding, [originalReason]: saved }))
     })
   },
 }

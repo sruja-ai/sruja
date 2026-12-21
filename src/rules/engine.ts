@@ -37,9 +37,23 @@ export function questionKey(question: Question): string {
 }
 
 /**
- * Findings of one rule that read the same, kept together as one question: the same words at the same strength,
- * with the same advice. A rule may ask at two strengths, as the one about a timeout does, gently while the
- * answer is open and firmly once it is "none": those stay two questions. The order of the findings is kept.
+ * The key a card is known by while it is on screen: the saved key, its kind, how the question came out, and
+ * the words it says beyond the plain ones. Everything the grouping distinguishes is here, so two cards
+ * never share a name: each keeps its own place in the review, its own focus and its own state while
+ * the list around it changes. Nothing saved carries it; comments and notes find their question by
+ * `questionKey`.
+ */
+export function presentationKey(question: Question): string {
+  return `${questionKey(question)}:${question.kind ?? 'advisory'}:${question.outcome ?? ''}:${question.why}`
+}
+
+/**
+ * Findings of one rule that read the same, kept together as one question: of one kind, with the same words
+ * at the same strength, with the same advice, the same outcome, and a doubt that names the same things, so
+ * a card says one thing about what it is and how it came out and what to confirm. A rule may ask at two
+ * strengths, as the one about a timeout does, gently while the answer is open and firmly once it is
+ * "none", and may ask one target a question a person has to answer and prove something of another: those
+ * stay separate questions. The order of the findings is kept.
  */
 export function mergeFindings(findings: readonly Finding[]): Question[] {
   const questions: Question[] = []
@@ -49,6 +63,9 @@ export function mergeFindings(findings: readonly Finding[]): Question[] {
         question.ruleId === finding.ruleId &&
         question.packId === finding.packId &&
         question.severity === finding.severity &&
+        (question.kind ?? 'advisory') === (finding.kind ?? 'advisory') &&
+        question.outcome === finding.outcome &&
+        question.why === finding.why &&
         (question[originalReason] ?? question.why) === (finding[originalReason] ?? finding.why) &&
         question.suggestion === finding.suggestion,
     )
@@ -111,13 +128,13 @@ export function runRules(
           if (as.severity !== undefined) finding.severity = as.severity
           if (as.why !== undefined) finding.why = as.why
           if (as.suggestion !== undefined) finding.suggestion = as.suggestion
-          if (as.kind !== undefined) {
-            finding.kind = as.kind
-            // An advisory has no outcome; only an invariant is proven or unverified.
-            if (as.kind === 'advisory') delete finding.outcome
-          }
-          if (as.outcome !== undefined) finding.outcome = as.outcome
           if (as.propertyKey !== undefined) finding.propertyKey = as.propertyKey
+          if (as.kind !== undefined) finding.kind = as.kind
+          // The kind is settled first — the rule's own, the one asked for, or none, which asks advisory
+          // questions — and the outcome follows from it: an invariant is proven unless the rule says it
+          // rests on an unconfirmed input, and an advisory has none, whatever was passed beside it.
+          if (finding.kind === 'invariant') finding.outcome = as.outcome ?? 'violated'
+          else delete finding.outcome
           return finding
         })
       const context: RuleContext = { ...scope.context, raise }
@@ -231,9 +248,7 @@ function toFinding(rule: Rule, packId: string, target: Target): Finding {
   }
   if (rule.suggestion) finding.suggestion = rule.suggestion
   if (rule.ref) finding.ref = rule.ref
-  if (rule.kind !== undefined) {
-    finding.kind = rule.kind
-    if (rule.kind === 'invariant') finding.outcome = 'violated'
-  }
+  // The outcome is not settled here: it follows from the kind a finding ends with, which `raise` decides.
+  if (rule.kind !== undefined) finding.kind = rule.kind
   return finding
 }

@@ -26,6 +26,26 @@ describe('the counts of one diagram', () => {
     expect(putAside.putAside).toBe(open.putAside + 1)
   })
 
+  it('counts two certainties of one question as two cards, so what is put aside never goes below nothing', () => {
+    // The same overrun asked twice, proven on one call and resting on a guess on the other: two
+    // cards of one question family, so raised and open must count the same way.
+    const pair = () =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c1', 'service'), node('c2', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: 100 }),
+          edge('b', 'c1', { timeoutMs: 60000, retries: 3 }),
+          { ...edge('b', 'c2', { timeoutMs: 60000, retries: 3 }), evidence: { retries: { origin: 'inferred' } } },
+        ],
+      )
+
+    const whole = statsOfDiagram(pair(), [core])
+    expect(whole.putAside).toBe(0)
+    const half = statsOfDiagram({ ...pair(), dismissed: ['core-timeout-budget:b->c1'] }, [core])
+    expect(half.raised).toBe(whole.raised)
+    expect(half.putAside).toBe(whole.putAside + 1)
+  })
+
   it('asks nothing of a diagram with nothing in it', () => {
     const said = statsOfDiagram(model([]), [core])
 
@@ -60,6 +80,115 @@ describe('a question settled by a change', () => {
 
     expect(resolvedOf('d1')).toBe(1)
     expect(resolvedOf('d2')).toBe(0)
+  })
+
+  it('counts a confirmation as settling the evidence question alone, not the card that merged into its twin', () => {
+    // One overrun proven on one call, the same overrun on another resting on a guessed retry count,
+    // and the guess's own evidence question. Confirming the guess proves the second overrun and
+    // answers the evidence question; the unverified card joins its proven twin — the same question,
+    // asked more firmly — and is not a second one the change settled.
+    const pair = (confirmed: boolean) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c1', 'service'), node('c2', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: 100 }),
+          edge('b', 'c1', { timeoutMs: 60000, retries: 3 }),
+          {
+            ...edge('b', 'c2', { timeoutMs: 60000, retries: 3 }),
+            evidence: confirmed ? { retries: { origin: 'inferred', confirmedBy: 'Asha', confirmedAt: '2026-12-21T00:00:00Z' } } : { retries: { origin: 'inferred' } },
+          },
+        ],
+      )
+
+    observeModel('d1', pair(false), [core])
+    observeModel('d1', pair(true), [core])
+
+    expect(resolvedOf('d1')).toBe(1)
+  })
+
+  it('counts a confirmation as settling the evidence question alone, on a call that has no proven twin', () => {
+    // The same with one call only: its unverified card changes its on-screen name when the guess is
+    // confirmed, and the timeout question is still asked, more firmly. Only the evidence question is gone.
+    const call = (confirmed: boolean) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: 100 }),
+          {
+            ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }),
+            evidence: confirmed ? { retries: { origin: 'inferred', confirmedBy: 'Asha', confirmedAt: '2026-12-21T00:00:00Z' } } : { retries: { origin: 'inferred' } },
+          },
+        ],
+      )
+
+    observeModel('d1', call(false), [core])
+    observeModel('d1', call(true), [core])
+
+    expect(resolvedOf('d1')).toBe(1)
+  })
+
+  // A question is known by its saved key when it is counted as settled and when it is counted as back.
+  // Under the card's name it would stay settled for the rest of the session as soon as it returned
+  // having come out another way: proven, fixed, then back on a guess.
+  it('stops counting a question as settled as soon as it is asked again, however it came out this time', () => {
+    // The same call throughout; only what its caller waits, and whether its retries are confirmed, differ.
+    const overrun = (state: 'proven' | 'fixed' | 'on a guess') =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: state === 'fixed' ? 300000 : 100 }),
+          {
+            ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }),
+            ...(state === 'on a guess' ? { evidence: { retries: { origin: 'inferred' } } } : {}),
+          },
+        ],
+      )
+
+    observeModel('d1', overrun('proven'), [core])
+    observeModel('d1', overrun('fixed'), [core])
+    expect(resolvedOf('d1')).toBe(1)
+
+    // The same question is asked again, as unverified: it is not one the session settled.
+    observeModel('d1', overrun('on a guess'), [core])
+    expect(resolvedOf('d1')).toBe(0)
+  })
+
+  // A proven result beside a longer one that rests on a guess is asked about by the proven one. Confirming
+  // the guess changes the proof the card shows, from the shorter to the longer, and not the question: its
+  // saved key stays, so the change settles the evidence question alone.
+  const confirmed = { confirmedBy: 'Asha', confirmedAt: '2026-12-21T00:00:00Z' }
+  const branches = (sure: boolean) =>
+    model(
+      [node('a', 'service'), node('b', 'service'), node('first', 'service'), node('second', 'service')],
+      [
+        edge('a', 'b', { latencyTargetMs: 100 }),
+        { ...edge('b', 'first', { latencyTargetMs: 150 }), evidence: { latencyTargetMs: { origin: 'generated', tool: 'agent proposal', ...(sure ? confirmed : {}) } } },
+        edge('b', 'second', { latencyTargetMs: 120 }),
+      ],
+    )
+  const join = (sure: boolean) =>
+    model(
+      [node('g', 'service'), node('c', 'service'), node('b', 'service'), node('d', 'service')],
+      [
+        { ...edge('g', 'b', { retries: 3 }), evidence: { retries: { origin: 'inferred', ...(sure ? confirmed : {}) } } },
+        edge('c', 'b', { retries: 2 }),
+        edge('b', 'd', { retries: 1 }),
+      ],
+    )
+
+  it('counts a confirmation as settling the evidence question alone when it only changes which latency path the card shows', () => {
+    observeModel('d1', branches(false), [core])
+    observeModel('d1', branches(true), [core])
+
+    expect(resolvedOf('d1')).toBe(1)
+  })
+
+  it('counts a confirmation as settling the evidence question alone when it only changes which retry count the card shows', () => {
+    // Six attempts proven beside eight that rest on a guess.
+    observeModel('d1', join(false), [core])
+    observeModel('d1', join(true), [core])
+
+    expect(resolvedOf('d1')).toBe(1)
   })
 })
 
