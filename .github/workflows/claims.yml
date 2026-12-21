@@ -14,7 +14,11 @@ permissions:
 
 jobs:
   audit:
-    if: github.event.issue.pull_request == null
+    # A plain remark that creates neither a claim nor a release cannot move a
+    # reservation, so its event skips the audit. contains is case-insensitive,
+    # and a missing or empty body still audits, as do every edit, delete,
+    # issue event, dispatch and the periodic sweep.
+    if: ${{ github.event.issue.pull_request == null && !(github.event_name == 'issue_comment' && github.event.action == 'created' && github.event.comment.body != '' && !contains(github.event.comment.body, 'claimed') && !contains(github.event.comment.body, 'release')) }}
     concurrency:
       group: audit-claims
       cancel-in-progress: true
@@ -27,6 +31,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - run: node --test scripts/claims-ci.test.mjs
       - run: node --test scripts/audit-claims.test.mjs
       - run: node scripts/audit-claims.mjs
         env:
