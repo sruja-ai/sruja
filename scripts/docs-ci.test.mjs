@@ -233,6 +233,9 @@ test('full verification preserves smoke tests, emulator tests and main dependenc
 // The gate condition must be structurally exactly this: one `if:` line whose
 // scalar, optionally wrapped in `${{ }}`, is this expression. Substring
 // matching alone let a tightened condition (`&& false`, negation) through.
+// The scan below errs strict: a reordered step (if not first) or a quoted
+// if value also fails, which is an accepted false positive for spellings
+// the workflow never uses.
 const gateCondition = "env.DOCS_ONLY != 'true'"
 function gateIfValue(step) {
   const lines = step.split('\n')
@@ -249,10 +252,15 @@ function gateIfValue(step) {
   const nameLine = lines.find(l => /^ *name: /.test(l))
   assert.ok(nameLine, 'the gate must have a name key')
   const siblingIndent = nameLine.length - nameLine.trimStart().length
-  const next = lines[index + 1]
-  if (next !== undefined && next.trim() !== '') {
-    assert.ok(next.length - next.trimStart().length <= siblingIndent,
-      `the gate if must end on its line, not fold onto a continuation: ${next}`)
+  // A plain scalar folds over any number of blank lines, so scan past
+  // blanks to the first following non-blank line: it must sit at or above
+  // the sibling key column, never deeper (`&& false` on a continuation).
+  for (let i = index + 1; i < lines.length; i++) {
+    const after = lines[i]
+    if (after.trim() === '') continue
+    assert.ok(after.length - after.trimStart().length <= siblingIndent,
+      `the gate if must end on its line, not fold onto a continuation: ${after}`)
+    break
   }
   const value = line.replace(/^\s*(-\s+)?if: */, '').trim()
   assert.ok(value && !/^[|>]/.test(value), `the gate if must be a plain scalar on one line, saw: ${value}`)
@@ -269,8 +277,13 @@ test('both coverage measurements stay non-blocking behind a required gate', () =
   assert.ok(gate.includes('${{ steps.coverage.outcome }}'))
   assert.ok(gate.includes('${{ steps.coverageServer.outcome }}'))
   assert.doesNotMatch(gate, /^\s*['"]?continue-on-error['"]?\s*:/m, 'the final gate must stay blocking')
-  assert.doesNotMatch(gate, /^\s*\?\s*['"]?continue-on-error['"]?\s*(?:#.*)?$/m,
-    'the final gate must stay blocking (explicit-key spelling)')
+  // Explicit keys (`? key`) can hide continue-on-error folded across lines
+  // or behind a trailing comment, and a double-quoted key can escape a
+  // line break. No key in the gate step is spelled explicitly or quoted,
+  // so reject any line headed by `?` or `"` outright. This also rejects
+  // inert spellings; tripwire strictness is accepted (see below).
+  assert.doesNotMatch(gate, /^ *\?/m, 'no explicit keys in the gate step')
+  assert.doesNotMatch(gate, /^ *"/m, 'no quoted keys in the gate step')
   gateIfValue(gate)
 })
 
@@ -279,8 +292,10 @@ test('the check job itself cannot become non-blocking', () => {
   // coveralls run on a failed coverage gate. Job keys sit at four-space
   // indent; step keys sit deeper, so only the job level matches.
   assert.doesNotMatch(job('check'), /^ {4}['"]?continue-on-error['"]?\s*:/m)
-  assert.doesNotMatch(job('check'), /^ {4}\?\s*['"]?continue-on-error['"]?\s*(?:#.*)?$/m,
-    'the check job must stay blocking (explicit-key spelling)')
+  // Same rejection class as the gate: an explicit or quoted job key can
+  // fold across lines (`? >-` / escaped break) past the one-line anchors.
+  assert.doesNotMatch(job('check'), /^ {4}\?/m, 'no explicit keys at the check job level')
+  assert.doesNotMatch(job('check'), /^ {4}"/m, 'no quoted keys at the check job level')
 })
 
 shellTest('coverage gate fails for every outcome combination except success/success', () => {
