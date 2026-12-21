@@ -1,6 +1,6 @@
 # Complete one Sruja task
 
-Give an implementation agent one of these prompts. Replace 385 with your issue number.
+Give an implementation agent one of these prompts. In the assigned-task prompt, replace 385 with your issue number.
 
 - **Next available task** — Read `docs/agent-start.md` and complete one ready task through PR handoff.
 - **Assigned task** — Read `docs/agent-start.md` and work only on issue #385 through PR handoff.
@@ -25,6 +25,12 @@ Use one isolated branch from the claimed main SHA. Stay within scope, add focuse
 
 ## Hand off and stop
 
-Push the branch and open one PR to main. Link the issue without automatic closure. Record the tested SHA, results, evidence and remaining risks on the issue. Release your claim and mark the issue in review. Return the issue and PR links, tested SHA and risks to the planner. Leave independent review, merge, deployment and closure to the planner.
+Push the branch and open one PR to main. Link the issue without automatic closure. Record the tested SHA, results, evidence and remaining risks on the issue. Release your claim and mark the issue in review.
+
+The planner is the person or session coordinating the work. For a delegated task, return the issue and PR links, tested SHA and risks to the planner. It receives the handoff, starts the independent review, records the findings, verdict and both SHAs on the issue, and coordinates integration, deployment and closure.
+
+When you work standalone, you coordinate your own task, but the review rules do not change. Start a fresh read-only reviewer session, never resume or fork your own: give it the issue, acceptance criteria, base and head SHAs and public evidence, without your implementation conversation. Record its findings, verdict and both SHAs on the issue. Fix what it finds and get a fresh review after any head or base change before the merge is coordinated in #389.
+
+Both paths follow the [review rules](reviewer-rules.md). The reviewer inspects the exact change proposed for merge and returns findings; it never edits, merges or approves as a human. A writer never reviews or approves their own work, an agent verdict is not a GitHub approval, and a stale review or unresolved finding holds the merge. Leave approval, merge, deployment and closure to the coordinator or maintainer.
 
 If blocked after claiming, record the blocker and next action on the issue, release your claim and update the status. Keep private evidence local. Use GitHub Issues as the only tracker.
