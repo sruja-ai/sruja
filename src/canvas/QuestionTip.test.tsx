@@ -114,6 +114,15 @@ describe('where the list stands beside its badge', () => {
     expect(tip).toContain('useViewport()')
     expect(tip).toContain('useInternalNode(')
   })
+
+  // Each row is known by the name its card carries, not by the saved key alone: a rule of another
+  // pack that asked twice about one thing, once proven and once on a guess, would give two
+  // questions the same saved key, and two rows on one key would collide.
+  it('keys its rows by the name the card is known by', () => {
+    const [tip] = Object.values(import.meta.glob<string>('./QuestionTip.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(tip).toContain('key={presentationKey(question)}')
+  })
 })
 
 // The count of questions on a block or a connection is a badge. Pressed, it is the way from the canvas to its cards.
