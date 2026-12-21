@@ -129,6 +129,26 @@ describe(rule, () => {
     expect(findings[0]?.why).toContain('This rests on the connection from b to c, which nobody has confirmed.')
   })
 
+  it('keeps the saved question key of the line below across a bridge being proposed and confirmed', () => {
+    const keyOf = (evidence?: EvidenceRecord) => {
+      const [finding] = askedBy(rule, model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service'), node('d', 'service')],
+        [
+          edge('a', 'b', retried(3)),
+          { ...edge('b', 'c', retried(0)), ...(evidence === undefined ? {} : { evidence }) },
+          edge('c', 'd', retried(1)),
+        ],
+      ))
+      return questionKey(mergeFindings([finding!])[0]!)
+    }
+
+    // The bridge is named in the doubt sentence, not in the plain words, so the key is the bridge's
+    // own, the confirmed one's and the unmarked one's alike.
+    const proposed = keyOf({ '': { origin: 'generated', tool: 'agent proposal' } })
+    expect(proposed).toBe(keyOf({ '': { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
+    expect(proposed).toBe(keyOf(undefined))
+  })
+
   it('keeps the saved question key across confirmation', () => {
     const keyOf = (evidence: EvidenceRecord) => {
       const [finding] = askedBy(rule, model(
