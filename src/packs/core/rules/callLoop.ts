@@ -12,6 +12,7 @@ const WHY = 'Each call waits for the next to answer, so nothing in the circle fi
 export const callLoop: Rule = {
   id: 'core-call-loop',
   severity: 'high',
+  kind: 'advisory',
   question: 'What happens when these calls go round in a circle?',
   why: WHY,
   suggestion: 'Break the circle: let one of them send to a queue instead of waiting, or return at once and tell the caller later.',

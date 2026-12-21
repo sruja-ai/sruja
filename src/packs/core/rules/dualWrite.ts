@@ -15,6 +15,7 @@ const WHY =
 export const dualWrite: Rule = {
   id: 'core-dual-write',
   severity: 'info',
+  kind: 'advisory',
   question: 'What happens if the write and the event disagree?',
   why: `A change is written to a database and told of in a message, in two steps. ${WHY}`,
   suggestion: 'Write the event into the database in the same transaction as the change, and have something send it from there: an outbox. A diagram cannot show an outbox yet, so if this has one, put the question aside.',

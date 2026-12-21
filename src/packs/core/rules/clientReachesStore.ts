@@ -34,6 +34,7 @@ const READ_ONLY_MADE_AGAIN = {
 export const clientReachesStore: Rule = {
   id: 'core-client-reaches-store',
   severity: 'high',
+  kind: 'advisory',
   question: 'What checks what this connection reads and writes here?',
   why: 'A client app, or a person, that connects straight to a store goes around every check that a service in front of it would make: who may read, what may be written, and in what shape. The store is then open to every network a client is on.',
   suggestion: 'Put a service in front of the store, let it check who is asking and what they ask for, and let nothing else reach the store.',

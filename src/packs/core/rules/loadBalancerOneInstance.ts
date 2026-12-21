@@ -9,6 +9,7 @@ import { joined } from './joined.ts'
 export const loadBalancerOneInstance: Rule = {
   id: 'core-load-balancer-one-instance',
   severity: 'high',
+  kind: 'advisory',
   question: 'What happens when this load balancer goes down?',
   why: 'Everything that comes this way reaches nothing while it is down. With one instance, a deploy, a crash or a lost node takes it out, and nothing behind it can be reached until a replacement is up.',
   suggestion: 'Run at least two instances. A load balancer run by a cloud provider, which already stands in for several, is two here.',

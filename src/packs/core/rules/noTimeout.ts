@@ -6,6 +6,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const noTimeout: Rule = {
   id: 'core-no-timeout',
   severity: 'high',
+  kind: 'advisory',
   question: 'What happens when the downstream hangs?',
   why: 'A synchronous call with no timeout waits as long as the downstream takes to answer. Workers, connections and threads pile up behind it, so one slow dependency can stall every service that calls it.',
   suggestion: 'Set a timeout on this connection that is shorter than your own caller waits, and decide what you return when it trips. If this call is meant to wait for good, put this question aside.',

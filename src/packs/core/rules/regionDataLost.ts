@@ -8,6 +8,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const regionDataLost: Rule = {
   id: 'core-region-data-lost',
   severity: 'warn',
+  kind: 'advisory',
   question: 'How much data is lost when one region takes over from the other?',
   why: 'This store is joined to one in another region, so what is written here is in the other only after it is sent on. What has not gone when this region fails is not there.',
   suggestion: 'Say how much may be lost, and whether the other region must have each write before it is answered. Let only one of the two take writes at a time.',

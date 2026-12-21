@@ -11,6 +11,7 @@ const WRITING = ['writes', 'read-write']
 export const tenancyUnsaidWhereShared: Rule = {
   id: 'core-tenancy-unsaid',
   severity: 'warn',
+  kind: 'advisory',
   question: 'Is this store for one tenant or many?',
   why: 'More than one service writes this store. Whether their data is kept apart per tenant decides what each of them may read, and how much a mistake of one tenant\u2019s takes.',
   suggestion: 'Say the tenancy of this store, under Tenancy. Put the question aside if the store is shared and holds nothing of any tenant\u2019s.',

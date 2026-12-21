@@ -10,6 +10,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const streamStalls: Rule = {
   id: 'core-stream-stalls',
   severity: 'high',
+  kind: 'advisory',
   question: 'What happens when this stream stalls?',
   why: 'A stream stays open while both ends keep it. If the other end stops sending without closing it, nothing says when to give up, so a connection, a session or a person\'s screen can be left waiting for good.',
   suggestion: 'Decide how long this stream may send nothing before it is treated as lost, put that time on this connection, and say what happens then.',

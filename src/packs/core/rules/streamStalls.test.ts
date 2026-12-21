@@ -10,7 +10,7 @@ describe(rule, () => {
   it('asks what happens when a stream stalls, firmly, where no time is set on purpose and a service is at one end', () => {
     const findings = askedBy(rule, model([node('app', 'client'), node('gateway', 'service')], [edge('app', 'gateway', { interaction: 'stream', timeoutMs: 0 })]))
 
-    expect(findings).toEqual([{ ruleId: 'core-stream-stalls', packId: 'core', severity: 'high', targetId: 'app->gateway', question, why: streamStalls.why, suggestion: streamStalls.suggestion }])
+    expect(findings).toEqual([{ ruleId: 'core-stream-stalls', packId: 'core', severity: 'high', kind: 'advisory', targetId: 'app->gateway', question, why: streamStalls.why, suggestion: streamStalls.suggestion }])
   })
 
   it('asks the same question gently while no time has been chosen', () => {
@@ -22,6 +22,7 @@ describe(rule, () => {
         ruleId: 'core-stream-stalls',
         packId: 'core',
         severity: 'warn',
+        kind: 'advisory',
         targetId: 'app->gateway',
         question,
         why: 'No time has been chosen for how long this stream may send nothing. Until one has, it stays open for as long as both ends keep it.',

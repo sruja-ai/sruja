@@ -13,6 +13,7 @@ const REST = 'Each comes to depend on its tables and their shape, so a change ma
 export const sharedDatabase: Rule = {
   id: 'core-shared-database',
   severity: 'info',
+  kind: 'advisory',
   question: 'Which service owns this database?',
   why: `More than one service or job writes here. ${REST}`,
   suggestion: 'Have one service own the database and its tables, and let the others reach the data through it, or give each its own store.',

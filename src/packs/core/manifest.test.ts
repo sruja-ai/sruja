@@ -41,6 +41,24 @@ describe('the questions as the README lists them', () => {
   })
 })
 
+/*
+ * What a rule asks is either a decidable invariant, which the gate blocks on, or an advisory question,
+ * which a person answers. Every core rule says which, so nothing depends on the default a rule without
+ * a kind would inherit (#197).
+ */
+describe('the kind of each rule', () => {
+  it('is declared by every core rule', () => {
+    for (const rule of core.rules) {
+      expect(['invariant', 'advisory'], rule.id).toContain(rule.kind)
+    }
+  })
+
+  it('keeps the numeric rules invariants, and every judgment call advisory', () => {
+    const invariants = core.rules.filter((rule) => rule.kind === 'invariant').map((rule) => rule.id).sort()
+    expect(invariants).toEqual(['core-latency-budget-chain', 'core-retry-amplification', 'core-timeout-budget', 'core-unconfirmed-evidence'])
+  })
+})
+
 describe('what a connection can say', () => {
   it('is offered on every connection in any diagram, in the words of the app, among them the two for the inside of a program', () => {
     const field = core.edges?.props.find((prop) => prop.key === 'interaction')

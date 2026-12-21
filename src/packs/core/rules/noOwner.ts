@@ -9,6 +9,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const noOwner: Rule = {
   id: 'core-no-owner',
   severity: 'warn',
+  kind: 'advisory',
   defaultOff: true,
   question: 'Who owns this service?',
   why: 'When something breaks, alerts fire, or a dependency changes, nobody knows which team is responsible or where the runbook lives.',

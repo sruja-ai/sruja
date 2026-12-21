@@ -104,6 +104,9 @@ describe(rule, () => {
         'Check whether hasty\u2019s requests come this far. If they do, give this call a timeout that leaves room within what hasty waits. If not, put this question aside.',
       ],
     ])
+    // The rule stays an invariant; this one finding is asked gently, so it cannot block the gate.
+    expect(findings[0]).toMatchObject({ kind: 'advisory' })
+    expect(findings[0]?.outcome).toBeUndefined()
   })
 
   it('is quiet when a call fits within what every caller waits', () => {
