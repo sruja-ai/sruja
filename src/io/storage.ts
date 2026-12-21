@@ -53,7 +53,6 @@ export type Prefs = {
   panelOpen?: boolean
   paletteCompact?: boolean
   recent?: string[]
-  legendShown?: boolean
   legendInExport?: boolean
   miniMapShown?: boolean
   /** The ids of the challenges that were cleared. */

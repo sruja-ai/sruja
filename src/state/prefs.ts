@@ -14,7 +14,6 @@ export function prefsOf(ui: UiState): Prefs {
     panelOpen: ui.panelsChosen.panel ? ui.panelOpen : undefined,
     paletteCompact: ui.paletteCompact,
     recent: ui.recent,
-    legendShown: ui.legendShown,
     legendInExport: ui.legendInExport,
     miniMapShown: ui.miniMapShown,
     cleared: ui.cleared,
@@ -42,7 +41,7 @@ function mapFoldedOf(value: unknown): Record<string, string[]> {
 export function uiPrefsOf(
   prefs: Prefs,
   narrow = false,
-): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendShown' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
+): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
   return {
     theme: prefs.theme ?? 'system',
     paletteOpen: prefs.paletteOpen ?? !narrow,
@@ -50,7 +49,6 @@ export function uiPrefsOf(
     panelsChosen: { palette: prefs.paletteOpen !== undefined, panel: prefs.panelOpen !== undefined },
     paletteCompact: prefs.paletteCompact ?? false,
     recent: prefs.recent ?? [],
-    legendShown: prefs.legendShown ?? false,
     legendInExport: prefs.legendInExport ?? true,
     miniMapShown: prefs.miniMapShown ?? false,
     // A list damaged in storage holds only what can be a name: the rest is left out.

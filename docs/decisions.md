@@ -534,21 +534,23 @@ The brief asked for the simplest option, recorded here.
   before the drag ends. So a thing's height is settled when the browser reports that its words
   changed size, and again when the stored size changes, and never in the middle of a drag.
   Measured only at the end of rendering, a note's height lagged one step behind its width.
-- **The legend is off until it is asked for, from the status line**, and remembered as a preference.
-  It is worked out from what is in the diagram, from the same `legendOf` the exported picture's key
-  is drawn from, so the two cannot disagree. It sits at the foot of the canvas beside the zoom
-  controls, and stays on in a presentation, where the caption bar stands to the right of it.
+- **The legend is off until it is asked for, from the status line**, and not remembered from one visit to
+  the next. It is worked out from what is in the diagram, from the same `legendOf` the exported picture's
+  key is drawn from, so the two cannot disagree. It stands above the Legend button at the right end of the
+  canvas and floats over the diagram, so asking for it moves the view no more than it does. A press outside
+  it puts it away, as do Escape — which gives the focus back to the button — and the button again; on a
+  canvas too narrow for it beside the diagram, where the small map already hides, it is a sheet along the
+  foot. It stays on in a presentation, where the caption bar stands to the right of it.
 - **Every fit leaves room for the legend while it is showing.** Nothing a fit brings into view ends
-  behind it, as nothing is shown behind the caption bar. When it is switched on over a diagram that
-  was wholly on show, and any of it is now behind it, the view fits the whole diagram again without
-  zooming in. A view that was already looking at part of the diagram is left where it is.
+  behind it, as nothing is shown behind the caption bar. Switching it on moves the view not at all: it
+  floats over the diagram, and a view that was already looking at part of the diagram is left where it is.
 - **The view goes on showing the whole diagram as the canvas changes size.** It was fitted once, when
   a diagram was shown, and never again. With the review panel opened after the load in a window 1000
   wide, nine of the lake sample's 27 blocks stood outside the canvas, the furthest 210 pixels past
   its edge, and a sample opened in a window 1100 wide stayed at 23 per cent when the window was made
   1440. Now, where the whole diagram was on show and the view has not been moved by hand since it was
   fitted, it is fitted again when a panel opens or closes or the window changes size, in the canvas
-  as it is sized then, as it is when the legend is switched on. Panning, a turn of the wheel, and the
+  as it is sized then. Panning, a turn of the wheel, and the
   zoom keys and buttons end the following; `1` and the Fit View button start it again. A saved view
   with the whole diagram in it follows, for a fit is saved as the view. Nothing refits while
   presenting, or under 900 wide, where the panel floats over a canvas that keeps its size.
@@ -556,7 +558,19 @@ The brief asked for the simplest option, recorded here.
   library's button fitted with 5 per cent of room, where the app's fit leaves 80 pixels and more at
   the foot for the legend and the small map. So the button showed a diagram larger than the key did,
   and on a short window it laid the top of a tall diagram under the play pill: at 1920 by 600, two of
-  the lake sample's governance blocks. The button is given the app's fit.
+  the lake sample's governance blocks. The button is given the app's fit. The room is taken when the
+  fit itself runs, not when the page was drawn: the button's fit is queued, and its options are read
+  when the queue is emptied, after the page has settled — a thing the render that asked for the fit
+  mounted, the key to the diagram or the small map among them, stands on the page by then, and the
+  fit leaves room for it as it stands. A room taken when the page was drawn missed the key, and the
+  first Fit laid the right-hand blocks of the Orders example under it at 1200 by 650 and 1200 by 900
+  with the small map drawn. The key above the small map keeps within what a fit can hold for it: it
+  reaches no further up than three quarters of the canvas less the fit's own room, and on a canvas
+  too short for that to hold a head and two lines of the key (491px tall), it goes back to the foot.
+  The fit that puts the view back when a talk ends is made once the page's own changes are done: the
+  talk's leaving moves the key and the small map, and under reduced motion even that instant change
+  is a transition of its own, whose first reading is the talk's box — a fit that read it laid the
+  Orders example's right-hand blocks under the key at the same two sizes.
 - **The small map is off until it is switched on**, under More, and that is kept with the other
   preferences. It was drawn from three blocks on, in the corner a diagram often reaches. Once it is
   on it is drawn whenever the diagram has a block, since someone who asked for it should not have to

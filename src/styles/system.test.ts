@@ -118,7 +118,12 @@ function otherWidths(css: string, sheet: string): string[] {
     const rule = (condition ?? '').trim()
     const asked = /\(width < (\d+)px\)/.exec(rule)
     if (rule === '(prefers-reduced-motion: reduce)' || rule === '(pointer: coarse)') continue
-    if (kind === 'container' && rule === '(height < 300px)') continue
+    // The heights a container query may ask about. 300px is where a short landscape canvas turns the
+    // zoom controls on their side and puts the empty canvas down to its actions. 491px is the fit
+    // budget's boundary for the key above the small map: below a canvas 491px tall, the budget holds
+    // no head and two lines of the key (44px * 3, at 75% * 491 - 236), and the key goes back to the
+    // foot over the map.
+    if (kind === 'container' && ['(height < 300px)', '(height < 491px)'].includes(rule)) continue
     if (asked && WIDTHS.includes(asked[1]!) && (kind === 'media') === (asked[1] !== '560')) continue
     found.push(`${sheet}: @${kind} ${rule}`)
   }

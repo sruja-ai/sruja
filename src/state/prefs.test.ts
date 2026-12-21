@@ -11,7 +11,6 @@ describe('the preferences kept from one visit to the next', () => {
     panelsChosen: { palette: false, panel: false },
     paletteCompact: false,
     recent: [],
-    legendShown: false,
     legendInExport: true,
     miniMapShown: false,
     cleared: [],
@@ -47,10 +46,12 @@ describe('the preferences kept from one visit to the next', () => {
     expect(uiPrefsOf(kept)).toMatchObject({ paletteOpen: true, panelOpen: true })
   })
 
-  it('are read back as they were kept, the small map among them', () => {
+  it('are read back as they were kept, the small map among them, and the key to the diagram among none of them', () => {
     const kept = prefsOf({ ...useUi.getState(), theme: 'dark', legendShown: true, miniMapShown: true, recent: ['database'] })
 
-    expect(uiPrefsOf(kept)).toMatchObject({ theme: 'dark', legendShown: true, miniMapShown: true, recent: ['database'] })
+    expect(uiPrefsOf(kept)).toMatchObject({ theme: 'dark', miniMapShown: true, recent: ['database'] })
+    // A visit starts with the key to the diagram closed, whatever the last one left showing.
+    expect(kept).not.toHaveProperty('legendShown')
   })
 
   it('keep which challenges were cleared, and read them back', () => {
@@ -92,7 +93,7 @@ describe('the preferences kept from one visit to the next', () => {
     const kept = Object.keys(prefsOf({ ...decided, recent: [] })).sort()
 
     expect(Object.keys(uiPrefsOf(prefsOf(decided))).filter((name) => name !== 'panelsChosen').sort()).toEqual(kept)
-    expect(kept).toHaveLength(13)
+    expect(kept).toHaveLength(12)
   })
 })
 
@@ -100,7 +101,7 @@ describe('what is kept for one visit alone', () => {
   it('is the names asked for in a window that folds the blocks panel away: each visit starts with the panel following the window', () => {
     const kept = prefsOf({ ...useUi.getState(), paletteNamesByHand: true })
 
-    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown', 'cleared', 'author', 'tourOffered', 'seenDiagrams', 'mapFolded'])
+    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendInExport', 'miniMapShown', 'cleared', 'author', 'tourOffered', 'seenDiagrams', 'mapFolded'])
     expect(Object.keys(uiPrefsOf(kept))).not.toContain('paletteNamesByHand')
   })
 })

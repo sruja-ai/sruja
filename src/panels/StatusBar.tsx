@@ -140,9 +140,12 @@ export function StatusBar() {
           Source code
         </WayOut>
         {selected > 0 && <span className="statusbar__selection">{count(selected, 'selected', 'selected')}</span>}
-        {/* The key to the diagram, on the canvas while it is on, and in a presentation too. */}
+        {/* The key to the diagram, on the canvas while it is on, and in a presentation too. The key points back
+            here when it is put away, so the button keeps its id for the focus to return to. */}
         <button
           type="button"
+          id="legend-trigger"
+          aria-controls={legendShown ? 'legend' : undefined}
           className={legendShown ? 'statusbar__toggle is-on' : 'statusbar__toggle'}
           aria-pressed={legendShown}
           title="What each colour stands for, and what the two kinds of line mean"

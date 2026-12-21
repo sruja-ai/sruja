@@ -118,11 +118,6 @@ export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions
   return canvas ? roomTrimmedTo(roomed, { w: canvas.clientWidth, h: canvas.clientHeight }) : roomed
 }
 
-/** The blocks named that are behind the legend at the foot of the canvas. Nothing while it is off. */
-export function behindLegend(flow: ReactFlowInstance, nodeIds: readonly string[]): string[] {
-  return legendBox() ? nodeIds.filter((id) => !fullyOnScreen(flow, [id], 0)) : []
-}
-
 /** The options of a fit, with room left for what stands at the foot of the canvas. */
 export function roomFor(options: FitViewOptions): FitViewOptions {
   return options.padding === undefined ? options : { ...options, padding: withFootRoom(options.padding) }
@@ -337,9 +332,14 @@ export function fitWithoutZoomingIn(flow: ReactFlowInstance, duration: number, p
   void flow.fitView({ nodes: ids?.map((id) => ({ id })), padding: withFootRoom(padding), ...withoutZoomingIn(flow.getZoom()), duration })
 }
 
-/** Fit all blocks when the user requests an overview. */
+/**
+ * Fit all blocks when the user requests an overview. The room the fit leaves is taken when the fit itself runs, not when the
+ * options are asked for: React Flow reads the button's options when it empties its queue of fits, after the page has settled.
+ */
 export function buttonFitOptions(presenting: boolean): FitViewOptions {
-  return presenting ? roomFor(WHOLE_VIEW) : wholeFit()
+  return presenting
+    ? { get padding() { return roomFor(WHOLE_VIEW).padding }, maxZoom: 1 }
+    : { get padding() { return withFootRoom(FIT_ROOM) }, maxZoom: 1, minZoom: 0 }
 }
 
 /** The view of the whole diagram while presenting: all of it, with room along the bottom for the caption bar, so nothing it shows is behind it. */
@@ -371,16 +371,18 @@ export function fitWhole(flow: ReactFlowInstance): void {
 
 /**
  * Puts the view back as it was before a talk, which moved the camera to its steps and kept none of where it went as the diagram's
- * view (`kept`). Where the view went on showing the whole diagram, all of it is fitted again, in the canvas as it is sized now
- * that the panels are back; where it had been moved by hand, that view is set again. At once, and not in a move of its own: the
- * window may still be coming back from full screen, and a fit made for a canvas that changes size again leaves blocks off screen.
+ * view (`kept`): whole, fitted again in the canvas as it is sized now that the panels are back, where the view went on showing the whole diagram, and as it was left where it had been moved by hand.
  */
 export function putViewBack(flow: ReactFlowInstance, kept: Viewport | null, viewFollows: boolean): void {
   if (!viewFollows && kept !== null) {
     void flow.setViewport(kept)
     return
   }
-  fitViewNow(flow, wholeFit())
+  // The fit reads the page as editing stands: the talk's leaving moves the key and the small map, and under reduced motion even that instant change is a transition whose first reading is the talk's box.
+  const canvas = canvasElement()
+  const settling = canvas && 'getAnimations' in canvas ? canvas.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition) : []
+  if (settling.length === 0) return fitViewNow(flow, wholeFit())
+  void Promise.allSettled(settling.map((animation) => animation.finished)).then(() => fitViewNow(flow, wholeFit()))
 }
 
 /** Opens an example. When it takes the place of the empty diagram on screen, the view then fits it. */

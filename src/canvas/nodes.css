@@ -7,6 +7,8 @@
   height: 100%;
   /* Use the available canvas size to arrange floating controls. */
   container-type: size;
+  /* The height of the small map at the foot, which the key to the diagram stands above. */
+  --map-h: 104px;
   background: var(--canvas);
 }
 
@@ -98,7 +100,7 @@
 /* Raised a little so it does not cover React Flow's credit in the corner. */
 .canvas__minimap {
   width: 152px;
-  height: 104px;
+  height: var(--map-h);
   margin-bottom: var(--space-24);
 }
 
@@ -111,20 +113,23 @@
 
 /* ---------- Legend ---------- */
 
-/* The key to the diagram when it is asked for from the status bar: at the foot of the canvas, beside the zoom controls. A fit leaves room for it. */
+/* The key to the diagram when it is asked for from the status bar: above the Legend button at the right end of the line
+   under the canvas, floating over the diagram. Opening it is no reason for the view to move, and a fit still leaves room
+   for it, as for everything that stands at the foot of the canvas. */
 .legend {
   position: absolute;
-  /* Past the buttons for the zoom, with as much air again on the far side of them as on the near. */
-  left: calc(var(--space-16) + var(--control-l) + var(--space-8) + var(--space-16));
+  right: var(--space-16);
   bottom: var(--space-16);
   z-index: 6;
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  max-width: min(340px, calc(100% - 280px));
+  max-width: min(340px, calc(100% - var(--space-16) * 2));
   max-height: 45%;
   overflow-y: auto;
-  padding: var(--space-10) var(--space-12);
+  /* No room at the top: the name of the key and its close control stand there, and stay there while the
+     rest of it is scrolled (the header holds them in place below). */
+  padding: 0 var(--space-12) var(--space-10);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
   background: var(--panel);
@@ -133,19 +138,93 @@
   color: var(--ink-700);
 }
 
-@container (height < 300px) {
-  .legend {
-    /* Leave room for all three controls when they stand in a row. */
-    left: calc(3 * var(--control-l) + var(--space-16) * 3);
-  }
+.legend__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  /* Over the room the key leaves at its sides, so the name and the close control stand while the parts of
+     the key scroll under them, and not a line of what they explain between them and the top. */
+  position: sticky;
+  top: 0;
+  margin: 0 calc(-1 * var(--space-12));
+  padding: var(--space-10) var(--space-12) var(--space-4);
+  background: var(--panel);
+}
+
+/* A key the diagram gives nothing to explain stands, but shows nothing: it is mounted for the button that names it. */
+.legend[hidden] {
+  display: none;
+}
+
+/* The name of the key itself, over the names of its parts. */
+.legend__caption {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
 }
 
 /* In a presentation it keeps the foot of the canvas, on the left of the caption bar, and stays within the room already left along the bottom. */
 .canvas--presenting .legend {
   left: var(--space-20);
+  /* The phone-width sheet sets both sides; a talk keeps the key at the foot of its own room, and not across the canvas. */
+  right: auto;
   bottom: var(--space-20);
   max-width: min(300px, 40vw);
   max-height: 224px;
+}
+
+/* With the small map at the foot of the canvas, the key stands above it, and not over it: the map is as tall
+   as --map-h, with a margin of its own below and a gap again above, and the key keeps to the room above the
+   map, its head and close control with it. The room it keeps is bounded by the budget a fit can hold for it:
+   a fit reserves three quarters of the canvas for the diagram, and its own room besides — 80px at the top and
+   a 12px gap above what stands at the foot (FIT_ROOM and FOOT_GAP in focus.ts). The key stands 144px above
+   the foot here, so it may reach no further up than 75% less those 92px and the 144px: any taller, and the
+   fit's room for it is trimmed below what the key really covers, and the diagram is fitted under it. The 45%
+   the key keeps at the foot holds here too, wherever it is the tighter of the two. The map is drawn only
+   while it is asked for and never in a talk, so this reads nothing then. */
+.canvas:has(.react-flow__minimap) .legend {
+  bottom: calc(var(--map-h) + var(--space-24) + var(--space-16));
+  max-height: min(45%, calc(75% - 92px - var(--map-h) - var(--space-24) - var(--space-16)));
+}
+
+/* On a canvas too short for the room above the map within that budget — below a canvas 491px tall, the
+   budget holds less than a head and two lines of the key (44px * 3 = 132px, at 75% * 491 - 236) — the key
+   goes back to the foot and stands over the map: the map is there to be seen, and so is the key, and
+   between the two the key is the one that was asked for. */
+@container (height < 491px) {
+  .canvas:has(.react-flow__minimap) .legend {
+    bottom: var(--space-16);
+    max-height: 45%;
+  }
+}
+
+/* On a canvas too narrow for the key beside the diagram, as where the small map is hidden, the key is a sheet along the
+   foot: as wide as the canvas less a margin each side, tall enough to read its lines without cramping, with a close
+   button of its own big enough for a thumb. */
+@container (width < 560px) {
+  .legend {
+    left: var(--space-8);
+    right: var(--space-8);
+    bottom: var(--space-8);
+    max-width: none;
+    max-height: 60%;
+  }
+
+  /* The map is drawn but hidden here, and the raise above would stand the sheet off the foot for it: the foot is the sheet's. */
+  .canvas:has(.react-flow__minimap) .legend {
+    bottom: var(--space-8);
+    max-height: 60%;
+  }
+
+  .legend__header .icon-button {
+    min-width: var(--space-44);
+    min-height: var(--space-44);
+  }
 }
 
 .legend__part {
