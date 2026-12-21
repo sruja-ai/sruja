@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { auditIssues, readIssues, readyIssues } from './audit-claims.mjs'
+import { auditIssues, readIssues, readyIssues, runAudit } from './audit-claims.mjs'
 
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
 
@@ -203,4 +203,25 @@ test('work in review or missing an active claim stays out of the shortlist', () 
   assert.deepEqual(readyIssues([candidate, busy]), [])
   busy.state = 'closed'
   assert.deepEqual(readyIssues([candidate, busy]), [candidate])
+})
+
+test('ready output lists available tasks while the audit reports unrelated errors', () => {
+  const stdout = []
+  const stderr = []
+  const output = { stdout: { write: line => stdout.push(line) }, stderr: { write: line => stderr.push(line) } }
+  const available = issue(9, 'docs/', 'guidance')
+  available.labels[0].name = 'status: ready'
+  available.title = 'Fix the guide'
+  available.html_url = 'https://example.org/issues/9'
+  available.history = []
+  const broken = { ...issue(), history: [] }
+  assert.equal(runAudit([available, broken], ['--ready'], output), 0)
+  assert.deepEqual(stdout, ['#9 Fix the guide  https://example.org/issues/9\n'])
+  assert.equal(runAudit([broken], ['--ready'], output), 0)
+  assert.equal(stdout.at(-1), 'No available tasks.\n')
+  assert.deepEqual(stderr, [])
+  assert.equal(runAudit([broken], [], output), 1)
+  assert.deepEqual(stderr, ['#1 missing active claim\n'])
+  assert.equal(runAudit([available], [], output), 0)
+  assert.match(stdout.at(-1), /0 findings/)
 })

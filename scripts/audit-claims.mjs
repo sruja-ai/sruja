@@ -161,16 +161,19 @@ function inspectIssues(issues) {
   return { errors, candidates, reservations: [...reservations, ...unavailable] }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const issues = readIssues()
-  if (process.argv.includes('--ready')) {
+export function runAudit(issues, args, output = process) {
+  if (args.includes('--ready')) {
     const ready = readyIssues(issues)
-    for (const issue of ready) process.stdout.write(`#${issue.number} ${issue.title}  ${issue.html_url}\n`)
-    if (!ready.length) process.stdout.write('No available tasks.\n')
-  } else {
-    const errors = auditIssues(issues)
-    for (const error of errors) console.error(error)
-    process.stdout.write(`Checked ${issues.length} open issues with status labels, ${errors.length} findings.\n`)
-    if (errors.length) process.exitCode = 1
+    for (const issue of ready) output.stdout.write(`#${issue.number} ${issue.title}  ${issue.html_url}\n`)
+    if (!ready.length) output.stdout.write('No available tasks.\n')
+    return 0
   }
+  const errors = auditIssues(issues)
+  for (const error of errors) output.stderr.write(error + '\n')
+  output.stdout.write(`Checked ${issues.length} open issues with status labels, ${errors.length} findings.\n`)
+  return errors.length ? 1 : 0
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = runAudit(readIssues(), process.argv.slice(2))
 }
