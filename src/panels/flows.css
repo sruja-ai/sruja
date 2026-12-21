@@ -447,7 +447,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  min-height: 80px;
   padding: var(--space-10) var(--space-14);
   border-radius: var(--radius-m);
   background: var(--panel-quiet);
@@ -486,38 +485,67 @@
   overflow-x: auto;
 }
 
+/* The target is the whole control, a finger's size where a finger is the pointer; what is seen is the mark drawn in it:
+   a slim bar, never the whole box, so the step on screen is a longer bar and not a tall block. */
 .present__tick {
+  position: relative;
   flex: none;
   width: var(--control-s);
   height: var(--control-s);
   padding: 0;
   border: none;
   border-radius: var(--radius-s);
-  background: linear-gradient(var(--ink-500), var(--ink-500)) center / 100% 6px no-repeat;
+  background: none;
   cursor: pointer;
   transition: width var(--dur-fast) var(--ease);
 }
 
-.present__tick:hover {
-  background-image: linear-gradient(var(--ink-700), var(--ink-700));
+.present__tick::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 6px;
+  translate: 0 -50%;
+  border-radius: var(--radius-pill);
+  background: var(--ink-500);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.present__tick:hover::before {
+  background: var(--ink-700);
 }
 
 .present__tick.is-here {
   width: var(--space-36);
+}
+
+.present__tick.is-here::before {
   background: var(--accent);
 }
 
-/* The mark of the end is not a step: an upright bar, set a little apart from the marks of the steps, so the row does not
-   read as one step more than the count beside it says. */
+/* The mark of the end is not a step: a dot, set a little apart from the marks of the steps, so the row does not read as
+   one step more than the count beside it says. */
 .present__tick--end {
   width: var(--space-12);
   margin-left: var(--space-6);
-  background: linear-gradient(var(--ink-500), var(--ink-500)) center / 4px 14px no-repeat;
+}
+
+.present__tick--end::before {
+  left: 50%;
+  right: auto;
+  width: 6px;
+  translate: -50% -50%;
+  border-radius: 50%;
 }
 
 .present__tick--end.is-here {
   width: var(--control-s);
-  background: linear-gradient(var(--accent), var(--accent)) center / 4px 14px no-repeat;
+}
+
+.present__tick--end.is-here::before {
+  background: var(--accent);
 }
 
 .present__count {
@@ -528,8 +556,49 @@
 }
 
 @media (width < 720px) {
+  .present {
+    width: calc(100vw - var(--space-32));
+  }
+
   .present__keys {
     display: none;
+  }
+
+  /* The scenario shares its line with the tools, so the bar keeps one line at the top. */
+  .present__flow {
+    flex: 1 1 0;
+  }
+
+  .present__flow .text-input {
+    max-width: none;
+  }
+
+  /* The marks take a line of their own, above the way along the steps: squeezed beside the buttons they had room for one
+     and a half of them, and the rest was cut away. Given the whole width they all stand on one row. */
+  .present__ticks {
+    order: -1;
+    flex: 1 1 100%;
+    overflow: visible;
+  }
+
+  .present__tick {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  .present__tick.is-here {
+    flex-grow: 2;
+    width: auto;
+  }
+
+  .present__tick--end {
+    flex: none;
+    width: var(--space-12);
+  }
+
+  .present__tick--end.is-here {
+    width: var(--space-12);
   }
 }
 

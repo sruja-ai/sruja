@@ -593,7 +593,8 @@
     font-size: var(--text-2xl);
   }
 
-  /* A mark along the bottom of a talk is a way to a step, and is pressed by a finger. */
+  /* A mark along the bottom of a talk is a way to a step, and is pressed by a finger. The step on screen and the end keep
+     a finger's width; the other marks give way to them, since the row they share has room for only so many of them. */
   .present__tick.is-here,
   .present__tick--end {
     min-width: var(--space-44);
