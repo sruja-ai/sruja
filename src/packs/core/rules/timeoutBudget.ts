@@ -1,7 +1,7 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
 import { originalReason, type Rule, type RuleContext } from '../../../rules/types.ts'
-import { elementUnconfirmed, restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
+import { elementUnconfirmed, restingOn, unconfirmedInputsOf, waitingGuessedOn } from './unconfirmedInputs.ts'
 
 type Asked = NonNullable<Parameters<RuleContext['raise']>[1]>
 /** A call that outlasts a caller, what to raise for it, and the plain words its saved key keeps when the result is unverified. */
@@ -16,8 +16,9 @@ const GIVES_UP = 'gives up first, and every attempt after that is work nobody is
  *
  * A block often has several callers that wait different lengths. A call that outlasts every one of them is asked plainly.
  * One that outlasts only the least patient is asked gently and names both, since nothing in a drawing says whose requests
- * reach it. The plain one is `unverified` rather than proven when the comparison rests on a number that was inferred or
- * generated and nobody confirmed: the reason names it, so the review knows what to check.
+ * reach it. The plain one is `unverified` rather than proven when the comparison rests on a number, or on
+ * whether a line waits, that was inferred or generated and nobody confirmed: the reason names it, so the
+ * review knows what to check.
  */
 export const timeoutBudget: Rule = {
   id: 'core-timeout-budget',
@@ -64,18 +65,26 @@ export const timeoutBudget: Rule = {
               ? `${nameOf(hasty.from)} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}`
               : `no caller of ${nameOf(block.id)} waits more than ${inTime(patient.ms)} for it`
           const plain = `${takes}, and ${who}. The caller ${GIVES_UP}`
-          // The overrun is proven only when every number the finding speaks with was chosen: a wait or
-          // a retry count that was inferred or generated — on this call, or on any caller it names —
-          // leaves the result unverified, naming what to confirm. A proposal marks a connection as a
-          // whole, so there the doubt is named as the connection, not as numbers it may not have.
+          // The overrun is proven only when every number the finding speaks with was chosen, and the
+          // lines it reads are known to wait: a wait or a retry count that was inferred or generated
+          // — on this call, or on any caller it names — leaves the result unverified, naming what to
+          // confirm, and so does a guess of what one of those connections does. A proposal marks a
+          // connection as a whole, so there the doubt is named as the connection, not as numbers it
+          // may not have.
           const guesses = [
             ...(elementUnconfirmed(edge)
               ? ['the connection itself']
-              : unconfirmedInputsOf(edge, ['timeoutMs', 'retries']).map((key) => (key === 'retries' ? 'the retries on this connection' : 'the time this connection waits'))),
+              : [
+                  ...unconfirmedInputsOf(edge, ['timeoutMs', 'retries']).map((key) => (key === 'retries' ? 'the retries on this connection' : 'the time this connection waits')),
+                  ...waitingGuessedOn(edge, nameOf),
+                ]),
             ...callers.flatMap((caller) =>
               elementUnconfirmed(caller.waitsOn)
                 ? [`the connection from ${nameOf(caller.from)} to ${nameOf(block.id)}`]
-                : unconfirmedInputsOf(caller.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(caller.from)} waits for ${nameOf(block.id)}`),
+                : [
+                    ...unconfirmedInputsOf(caller.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(caller.from)} waits for ${nameOf(block.id)}`),
+                    ...waitingGuessedOn(caller.waitsOn, nameOf),
+                  ],
             ),
           ]
           if (guesses.length === 0) outlasts.push([edge, { severity: 'warn', why: plain }])

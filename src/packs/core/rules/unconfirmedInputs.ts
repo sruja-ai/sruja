@@ -21,6 +21,21 @@ export function unconfirmedInputsOf(target: ModelNode | ModelEdge, keys: readonl
 }
 
 /**
+ * Whether a line waits is read from what the connection does and, in a file written before that was
+ * recorded, from whether the caller waits. Every rule that follows a path of calls reads these.
+ */
+const WAITING_KEYS = ['interaction', 'call']
+
+/**
+ * The doubt a line carries when whether it waits is itself a guess, named for the reason of an
+ * unverified result: nothing when the waiting was chosen, or comes from what a connection is read as
+ * when nothing says.
+ */
+export function waitingGuessedOn(edge: ModelEdge, nameOf: (id: string) => string): string[] {
+  return unconfirmedInputsOf(edge, WAITING_KEYS).length === 0 ? [] : [`whether ${nameOf(edge.from)} waits for ${nameOf(edge.to)}`]
+}
+
+/**
  * The reason an invariant gives when its decision leans on a guess: it names the inputs, so the review
  * knows what to confirm before taking the result as proven.
  */

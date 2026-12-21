@@ -1,7 +1,7 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge, ModelNode } from '../../../model/types.ts'
 import { originalReason, type Rule } from '../../../rules/types.ts'
-import { elementUnconfirmed, restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
+import { elementUnconfirmed, restingOn, unconfirmedInputsOf, waitingGuessedOn } from './unconfirmedInputs.ts'
 
 /** Past this many tries of one call along one path, the question is asked. */
 const MOST_TRIES = 4
@@ -19,9 +19,9 @@ const INITIAL: Arrival = { tries: 1, retryCount: 0, caller: null, details: '', g
  * Retries stacked on retries along a path of calls that wait. Each line multiplies what arrives at it by the number of times
  * it is tried, and a path is asked about where that comes to more than four: of the line that retries and takes it there,
  * and of any line below that retries again. A circuit breaker and a line safe to repeat each stop another question, not
- * this one. No path goes twice round a circle of calls, which is asked about by its own question. Where a retry count
- * on the path was inferred or generated and nobody confirmed it, the result is `unverified` rather than proven, and
- * names every connection the doubt comes from.
+ * this one. No path goes twice round a circle of calls, which is asked about by its own question. Where a
+ * retry count on the path, or whether a line on it waits, was inferred or generated and nobody confirmed
+ * it, the result is `unverified` rather than proven, and names every connection the doubt comes from.
  */
 export const retryAmplification: Rule = {
   id: 'core-retry-amplification',
@@ -47,13 +47,15 @@ export const retryAmplification: Rule = {
     }
 
     // What the count on one line is doubted by, named for the reason of an unverified result: the
-    // line itself when a proposal marked it as a whole, or its retry count when that was a guess.
-    const guessedOn = (edge: ModelEdge): string | undefined =>
+    // line itself when a proposal marked it as a whole, or else its retry count, or its waiting, when
+    // either was a guess.
+    const guessedOn = (edge: ModelEdge): string[] =>
       elementUnconfirmed(edge)
-        ? `the connection from ${nameOf(edge.from)} to ${nameOf(edge.to)}`
-        : unconfirmedInputsOf(edge, ['retries']).length > 0
-          ? `the retries on ${nameOf(edge.from)} to ${nameOf(edge.to)}`
-          : undefined
+        ? [`the connection from ${nameOf(edge.from)} to ${nameOf(edge.to)}`]
+        : [
+            ...unconfirmedInputsOf(edge, ['retries']).map(() => `the retries on ${nameOf(edge.from)} to ${nameOf(edge.to)}`),
+            ...waitingGuessedOn(edge, nameOf),
+          ]
     const arrived = new Map<string, Arrival>()
     const at = (id: string) => arrived.get(id) ?? INITIAL
     for (const id of order) {
@@ -69,18 +71,19 @@ export const retryAmplification: Rule = {
           // through it — and keeps the checked-by-a-person question of its own. The doubt rides in
           // the guesses alone, so the words the saved key keeps do not move when the mark is added
           // or confirmed.
-          const guess = guessedOn(edge)
+          const own = guessedOn(edge)
+          const guesses = own.length === 0 ? before.guesses : [...before.guesses, ...own]
           const arrival: Arrival =
             attempts === 1
-              ? guess === undefined
+              ? own.length === 0
                 ? before
-                : { ...before, guesses: [...before.guesses, guess] }
+                : { ...before, guesses }
               : {
                   tries: reaching,
                   retryCount: before.retryCount + 1,
                   caller: before.caller ?? nameOf(id),
                   details: before.details ? `${before.details}, ${describe(edge)}` : describe(edge),
-                  guesses: guess === undefined ? before.guesses : [...before.guesses, guess],
+                  guesses,
                 }
           arrived.set(edge.to, arrival)
         }
@@ -98,10 +101,11 @@ export const retryAmplification: Rule = {
       const details = before.details ? `${before.details}, and ${last}` : last
       const original = `${details}, so one call from ${caller} can reach ${target} ${total} times. ${WHY}`
       const count = before.retryCount + 1
-      // The count is proven only when every retry count on its path was chosen; one unconfirmed guess
-      // anywhere above leaves the whole result unverified, naming where the doubt comes from.
+      // The count is proven only when every retry count on its path was chosen and every line on it is
+      // known to wait; one unconfirmed guess anywhere above leaves the whole result unverified, naming
+      // where the doubt comes from.
       const own = guessedOn(edge)
-      const guesses = own === undefined ? before.guesses : [...before.guesses, own]
+      const guesses = own.length === 0 ? before.guesses : [...before.guesses, ...own]
       const rests = guesses.length > 0 ? ` ${restingOn(guesses)}` : ''
       const asked = guesses.length > 0 ? { outcome: 'unverified' as const } : {}
       if (count <= DETAIL_LIMIT && total <= Number.MAX_SAFE_INTEGER) {

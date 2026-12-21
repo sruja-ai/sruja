@@ -84,6 +84,80 @@ describe(rule, () => {
     expect(findings[0]?.why).not.toContain('rests on')
   })
 
+  // The count is proven only if each line on the path waits for an answer, and whether it does is read
+  // from what the connection does. A guess of that is a doubt like a guessed retry count, on either hop.
+  it('returns unverified, naming the waiting, when what a line on the path does was inferred and nobody confirmed it', () => {
+    const path = (guessed: 'a->b' | 'b->c') =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [
+          { ...edge('a', 'b', retried(3)), ...(guessed === 'a->b' ? { evidence: { interaction: { origin: 'inferred', tool: 'outline import' } } } : {}) },
+          { ...edge('b', 'c', { interaction: 'call', retries: 1 }), ...(guessed === 'b->c' ? { evidence: { interaction: { origin: 'inferred', tool: 'outline import' } } } : {}) },
+        ],
+      )
+
+    expect(askedBy(rule, path('b->c')).map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'unverified']])
+    expect(askedBy(rule, path('b->c'))[0]?.why).toContain('This rests on whether b waits for c, which nobody has confirmed.')
+    // The first line's doubt rides down to the line that is asked about.
+    expect(askedBy(rule, path('a->b')).map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'unverified']])
+    expect(askedBy(rule, path('a->b'))[0]?.why).toContain('This rests on whether a waits for b, which nobody has confirmed.')
+    // The tool is shown beside the value elsewhere; it is not part of this question.
+    expect(askedBy(rule, path('a->b'))[0]?.why).not.toContain('outline import')
+  })
+
+  it('names the waiting and the retries when both were guessed on one line', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', retried(3)), { ...edge('b', 'c', retried(1)), evidence: { interaction: { origin: 'inferred' }, retries: { origin: 'generated' } } }],
+    ))
+
+    expect(findings.map((f) => f.outcome)).toEqual(['unverified'])
+    expect(findings[0]?.why).toContain('This rests on the retries on b to c, whether b waits for c, which nobody has confirmed.')
+  })
+
+  // A file written before what a connection does was recorded says only whether the caller waits, and
+  // the waiting is read from that. Nothing says it was a guess, so the count is proven as it always was.
+  it('reads the waiting of a line of an older file as chosen, and as a guess when its evidence says so', () => {
+    const older = (evidence?: EvidenceRecord) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [edge('a', 'b', { call: 'sync', retries: 3 }), { ...edge('b', 'c', { call: 'sync', retries: 1 }), ...(evidence === undefined ? {} : { evidence }) }],
+      )
+
+    expect(askedBy(rule, older()).map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'violated']])
+    expect(askedBy(rule, older({ call: { origin: 'inferred', tool: 'outline import' } })).map((f) => f.outcome)).toEqual(['unverified'])
+    expect(askedBy(rule, older({ call: { origin: 'inferred', tool: 'outline import' } }))[0]?.why).toContain('This rests on whether b waits for c, which nobody has confirmed.')
+  })
+
+  it('proves the stacking once what the line does is confirmed, under the same saved question key', () => {
+    const ask = (evidence: EvidenceRecord) =>
+      askedBy(rule, model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [edge('a', 'b', retried(3)), { ...edge('b', 'c', { interaction: 'call', retries: 1 }), evidence }],
+      ))[0]!
+
+    const guessed = ask({ interaction: { origin: 'inferred', tool: 'outline import' } })
+    const confirmed = ask({ interaction: { origin: 'inferred', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } })
+
+    expect([guessed.outcome, confirmed.outcome]).toEqual(['unverified', 'violated'])
+    expect(confirmed.why).not.toContain('rests on')
+    // The doubt is said in the reason alone, so a comment written before the confirmation still finds the question.
+    expect(questionKey(mergeFindings([guessed])[0]!)).toBe(questionKey(mergeFindings([confirmed])[0]!))
+  })
+
+  // A line that does not wait ends the path, so nothing that retries beyond it is counted, whatever is
+  // said of the evidence for what it does: no count passes through it to rest on the guess.
+  it('is quiet behind a line said to send a message, whether or not what it does was a guess', () => {
+    const sent = (evidence?: EvidenceRecord) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service'), node('d', 'service')],
+        [edge('a', 'b', retried(3)), { ...edge('b', 'c', { interaction: 'sends' }), ...(evidence === undefined ? {} : { evidence }) }, edge('c', 'd', retried(3))],
+      )
+
+    expect(targets(sent())).toEqual([])
+    expect(targets(sent({ interaction: { origin: 'inferred' } }))).toEqual([])
+  })
+
   it('reads a guess about the connection as a whole, as an agent proposal is marked', () => {
     const findings = askedBy(rule, model(
       [node('a', 'service'), node('b', 'service'), node('c', 'service')],

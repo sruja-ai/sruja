@@ -1,7 +1,7 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
 import { originalReason, type Rule, type Target } from '../../../rules/types.ts'
-import { elementUnconfirmed, restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
+import { elementUnconfirmed, restingOn, unconfirmedInputsOf, waitingGuessedOn } from './unconfirmedInputs.ts'
 
 /** A whole number of milliseconds, said with its thousands: 1,250. */
 const said = (ms: number) => ms.toLocaleString('en')
@@ -11,8 +11,9 @@ const said = (ms: number) => ms.toLocaleString('en')
  * for the next — already promises more in sum than it does. Only calls that wait are followed, and only the targets that
  * are given are added, so a path is asked about only when the numbers known already exceed: it cannot be asked by mistake.
  * Asked once for each connection with a target, naming the path that is longest. A block with several calls out of it
- * gives several paths, each followed on its own. Where the target here or a promise behind it was inferred or generated
- * and nobody confirmed it, the result is `unverified` rather than proven, and names the connection to confirm.
+ * gives several paths, each followed on its own. Where the target here, a promise behind it, or whether a
+ * line on the path waits, was inferred or generated and nobody confirmed it, the result is `unverified`
+ * rather than proven, and names the connection to confirm.
  */
 export const latencyBudgetChain: Rule = {
   id: 'core-latency-budget-chain',
@@ -51,13 +52,17 @@ export const latencyBudgetChain: Rule = {
       if (behind.sum <= target) continue
       asked.add(edge.id)
       const plain = `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${behind.path.map((hop) => said(targetOf(hop)!)).join(', then ')}: ${said(behind.sum)} ms.`
-      // The broken budget is proven only when the target here and every promise behind it was chosen: one
-      // unconfirmed guess among them leaves the result unverified, naming the connection to confirm. A
-      // proposal marks a connection as a whole, so there the doubt is named as the connection itself.
+      // The broken budget is proven only when the target here and every promise behind it was chosen,
+      // and every line on the path is known to wait: one unconfirmed guess among them leaves the result
+      // unverified, naming the connection to confirm. A proposal marks a connection as a whole, so
+      // there the doubt is named as the connection itself.
       const guesses = [edge, ...behind.path].flatMap((hop) =>
         elementUnconfirmed(hop)
           ? [`the connection from ${nameOf(hop.from)} to ${nameOf(hop.to)}`]
-          : unconfirmedInputsOf(hop, ['latencyTargetMs']).map(() => `the promise on ${nameOf(hop.from)} to ${nameOf(hop.to)}`),
+          : [
+              ...unconfirmedInputsOf(hop, ['latencyTargetMs']).map(() => `the promise on ${nameOf(hop.from)} to ${nameOf(hop.to)}`),
+              ...waitingGuessedOn(hop, nameOf),
+            ],
       )
       const rests = guesses.length > 0 ? ` ${restingOn(guesses)}` : ''
       // The reason carries the doubt, but the saved question key stays on the plain words, so a comment

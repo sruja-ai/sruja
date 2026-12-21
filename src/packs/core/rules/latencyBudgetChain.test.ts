@@ -57,6 +57,53 @@ describe(rule, () => {
     expect(findings[0]?.why).not.toContain('rests on')
   })
 
+  // Only a call that waits is followed, and whether it does is read from what the connection does: a
+  // guess of that leaves the sum unverified, on the line it asks about as on the one behind it.
+  it('returns unverified, naming the waiting, when what a line on the path does was inferred and nobody confirmed it', () => {
+    const chain = (guessed: 'a->b' | 'b->c') =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [
+          { ...edge('a', 'b', { ...target(100), interaction: 'call' }), ...(guessed === 'a->b' ? { evidence: { interaction: { origin: 'inferred', tool: 'outline import' } } } : {}) },
+          { ...edge('b', 'c', { ...target(120), interaction: 'call' }), ...(guessed === 'b->c' ? { evidence: { interaction: { origin: 'inferred', tool: 'outline import' } } } : {}) },
+        ],
+      )
+
+    for (const line of ['a->b', 'b->c'] as const) {
+      const findings = askedBy(rule, chain(line))
+      expect(findings.map((f) => [f.targetId, f.outcome]), line).toEqual([['a->b', 'unverified']])
+      expect(findings[0]?.why, line).toContain(`This rests on whether ${line === 'a->b' ? 'a waits for b' : 'b waits for c'}, which nobody has confirmed.`)
+      expect(findings[0]?.why, line).not.toContain('outline import')
+    }
+  })
+
+  it('proves the broken chain once what the line does is confirmed, under the same saved question key', () => {
+    const ask = (evidence: EvidenceRecord) =>
+      askedBy(rule, model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [edge('a', 'b', { ...target(100), interaction: 'call' }), { ...edge('b', 'c', { ...target(120), interaction: 'call' }), evidence }],
+      ))[0]!
+
+    const guessed = ask({ interaction: { origin: 'generated', tool: 'agent proposal' } })
+    const confirmed = ask({ interaction: { origin: 'generated', tool: 'agent proposal', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } })
+
+    expect([guessed.outcome, confirmed.outcome]).toEqual(['unverified', 'violated'])
+    expect(confirmed.why).not.toContain('rests on')
+    expect(questionKey(mergeFindings([guessed])[0]!)).toBe(questionKey(mergeFindings([confirmed])[0]!))
+  })
+
+  it('follows only a call that waits, whatever is said of the evidence for what a line does', () => {
+    // A message sent is not waited for, so the promise behind it is not added, guessed or confirmed or not.
+    const sent = (evidence?: EvidenceRecord) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'externalSystem')],
+        [edge('a', 'b', { ...target(100), interaction: 'call' }), { ...edge('b', 'c', { ...target(900), interaction: 'sends' }), ...(evidence === undefined ? {} : { evidence }) }],
+      )
+
+    expect(askedBy(rule, sent({ interaction: { origin: 'inferred' } }))).toEqual([])
+    expect(askedBy(rule, sent({ interaction: { origin: 'inferred', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))).toEqual([])
+  })
+
   it('returns unverified when the target on the line it asks about is the guess', () => {
     const findings = askedBy(rule, model(
       [node('a', 'service'), node('b', 'service'), node('c', 'service')],
