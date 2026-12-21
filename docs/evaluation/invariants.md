@@ -16,18 +16,18 @@ Gate is the exit code the gate gives for a drawing: 1 when an invariant is found
 | core-latency-budget-chain | unverified | 1 | 0 | 0 | 1.00 | 1.00 |
 | core-latency-budget-chain | any | 2 | 0 | 0 | 1.00 | 1.00 |
 | core-retry-amplification | violated | 3 | 0 | 0 | 1.00 | 1.00 |
-| core-retry-amplification | unverified | 0 | 0 | 0 | N/A | N/A |
-| core-retry-amplification | any | 3 | 0 | 0 | 1.00 | 1.00 |
+| core-retry-amplification | unverified | 1 | 0 | 0 | 1.00 | 1.00 |
+| core-retry-amplification | any | 4 | 0 | 0 | 1.00 | 1.00 |
 | core-timeout-budget | violated | 3 | 0 | 0 | 1.00 | 1.00 |
-| core-timeout-budget | unverified | 1 | 0 | 0 | 1.00 | 1.00 |
-| core-timeout-budget | any | 4 | 0 | 0 | 1.00 | 1.00 |
+| core-timeout-budget | unverified | 2 | 0 | 0 | 1.00 | 1.00 |
+| core-timeout-budget | any | 5 | 0 | 0 | 1.00 | 1.00 |
 | core-unconfirmed-evidence | violated | 0 | 0 | 0 | N/A | N/A |
-| core-unconfirmed-evidence | unverified | 5 | 0 | 0 | 1.00 | 1.00 |
-| core-unconfirmed-evidence | any | 5 | 0 | 0 | 1.00 | 1.00 |
+| core-unconfirmed-evidence | unverified | 10 | 0 | 0 | 1.00 | 1.00 |
+| core-unconfirmed-evidence | any | 10 | 0 | 0 | 1.00 | 1.00 |
 
 ## Independent labels
 
-Labelled by independent agent pass, SubQ Savant 1.4 Free, 18 December 2026, on 16 of 20 cases. I judged each diagram against the four core rules that are invariants (timeout budget, retry amplification, latency budget chain, unconfirmed evidence), reading the rule source and model semantics rather than the current CLI output, then used the CLI only to double-check my arithmetic. The one judgement I am unsure of is case inferred-retry-beside-overrun: the timeout overrun is computed from a retries value that is inferred and unconfirmed, so I labelled the overrun violated (the number as recorded does outlast the caller) and the guess itself unverified; a stricter reading of 'a value no person decided cannot settle an invariant' could instead make the overrun unverified.
+Labelled by independent agent pass, SubQ Savant 1.4 Free, 18 December 2026, on 16 of 22 cases. I judged each diagram against the four core rules that are invariants (timeout budget, retry amplification, latency budget chain, unconfirmed evidence), reading the rule source and model semantics rather than the current CLI output, then used the CLI only to double-check my arithmetic. The one judgement I am unsure of is case inferred-retry-beside-overrun: the timeout overrun is computed from a retries value that is inferred and unconfirmed, so I labelled the overrun violated (the number as recorded does outlast the caller) and the guess itself unverified; a stricter reading of 'a value no person decided cannot settle an invariant' could instead make the overrun unverified.
 
 This pass was made independently of the rules' author, but it is not a person: it is an independent check, not the human validation #197 asks for.
 
@@ -73,6 +73,8 @@ Where the two label sets differ:
 | inferred-retry-beside-overrun | known fault | core-timeout-budget@e2 (unverified)<br>core-unconfirmed-evidence@e2 (unverified) | core-timeout-budget@e2 (unverified)<br>core-unconfirmed-evidence@e2 (unverified) | match |
 | generated-latency-beside-chain-break | known fault | core-latency-budget-chain@ab (unverified)<br>core-unconfirmed-evidence@bc (unverified) | core-latency-budget-chain@ab (unverified)<br>core-unconfirmed-evidence@bc (unverified) | match |
 | generated-latency-within-chain | ambiguous | core-unconfirmed-evidence@bc (unverified) | core-unconfirmed-evidence@bc (unverified) | match |
+| proposed-connection-unconfirmed | known fault | core-timeout-budget@bc (unverified)<br>core-unconfirmed-evidence@ab (unverified)<br>core-unconfirmed-evidence@bc (unverified)<br>core-unconfirmed-evidence@db (unverified)<br>core-unconfirmed-evidence@worker (unverified) | core-timeout-budget@bc (unverified)<br>core-unconfirmed-evidence@ab (unverified)<br>core-unconfirmed-evidence@bc (unverified)<br>core-unconfirmed-evidence@db (unverified)<br>core-unconfirmed-evidence@worker (unverified) | match |
+| retry-amplification-unconfirmed | known fault | core-retry-amplification@bc (unverified)<br>core-unconfirmed-evidence@bc (unverified) | core-retry-amplification@bc (unverified)<br>core-unconfirmed-evidence@bc (unverified) | match |
 | the-trap | trap | core-retry-amplification@e4 (violated)<br>core-timeout-budget@e4 (violated)<br>core-timeout-budget@e7 (violated) | core-retry-amplification@e4 (violated)<br>core-timeout-budget@e4 (violated)<br>core-timeout-budget@e7 (violated) | match |
 
 Each case and why it is labelled as it is:
@@ -96,6 +98,8 @@ Each case and why it is labelled as it is:
 - **inferred-retry-beside-overrun** (known fault): The retry count is a guess nobody confirmed, and it also makes the call outlast its caller: the overrun rests on that guess, so both findings are unverified, and nothing here is proven.
 - **generated-latency-beside-chain-break** (known fault): The call behind promises 500 ms, a number an agent generated and nobody confirmed, while the outer call promises 300 ms: the broken chain rests on that guess, so it is unverified rather than proven, beside the unverified finding that names the guess.
 - **generated-latency-within-chain** (ambiguous): The same guessed number, but it promises 200 ms inside the outer 300 ms: no chain is broken, so the only finding is the unverified one — a value no person chose can neither settle nor break an invariant alone.
+- **proposed-connection-unconfirmed** (known fault): Produced by markProposalEvidence, the boundary an agent proposal enters by: everything the agent added — two blocks and two calls, among them one that outlasts its caller — is marked as a guess about the element as a whole, so the overrun it computes is unverified, naming the call, and every added element is unverified beside it. The file's own API block stays clean.
+- **retry-amplification-unconfirmed** (known fault): Four tries arrive at b and the line below retries again, so one call from a can reach c sixteen times; the count on the line below was inferred and nobody confirmed it, so the stacking is unverified rather than proven, beside the unverified finding that names the count.
 - **the-trap** (trap): Service A waits 100 ms for B, but B waits 60 s on C, four tries deep, and 500 ms on the shared DB. A to B and B to C each retry three times, so one call from A can reach C sixteen times.
 
 ## The twenty drawings and the trap

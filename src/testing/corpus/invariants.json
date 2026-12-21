@@ -398,6 +398,51 @@
       "expect": [{ "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }]
     },
     {
+      "id": "proposed-connection-unconfirmed",
+      "source": "known fault",
+      "rationale": "Produced by markProposalEvidence, the boundary an agent proposal enters by: everything the agent added — two blocks and two calls, among them one that outlasts its caller — is marked as a guess about the element as a whole, so the overrun it computes is unverified, naming the call, and every added element is unverified beside it. The file's own API block stays clean.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "api", "type": "service", "name": "API", "props": { "instances": 2 } },
+          { "id": "worker", "type": "service", "name": "Worker", "props": { "instances": 2 }, "evidence": { "": { "origin": "generated", "tool": "agent proposal" } } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true }, "evidence": { "": { "origin": "generated", "tool": "agent proposal" } } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "api", "to": "worker", "props": { "call": "sync", "timeoutMs": 100 }, "evidence": { "": { "origin": "generated", "tool": "agent proposal" } } },
+          { "id": "bc", "from": "worker", "to": "db", "props": { "call": "sync", "timeoutMs": 60000, "retries": 3 }, "evidence": { "": { "origin": "generated", "tool": "agent proposal" } } }
+        ]
+      },
+      "expect": [
+        { "invariant": "core-timeout-budget", "target": "bc", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "worker", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "db", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "ab", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }
+      ]
+    },
+    {
+      "id": "retry-amplification-unconfirmed",
+      "source": "known fault",
+      "rationale": "Four tries arrive at b and the line below retries again, so one call from a can reach c sixteen times; the count on the line below was inferred and nobody confirmed it, so the stacking is unverified rather than proven, beside the unverified finding that names the count.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "service", "name": "C", "props": { "instances": 2 } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 5000, "retries": 3 } },
+          { "id": "bc", "from": "b", "to": "c", "props": { "call": "sync", "timeoutMs": 500, "retries": 3 }, "evidence": { "retries": { "origin": "inferred", "tool": "outline import" } } }
+        ]
+      },
+      "expect": [
+        { "invariant": "core-retry-amplification", "target": "bc", "outcome": "unverified" },
+        { "invariant": "core-unconfirmed-evidence", "target": "bc", "outcome": "unverified" }
+      ]
+    },
+    {
       "id": "the-trap",
       "source": "trap",
       "rationale": "Service A waits 100 ms for B, but B waits 60 s on C, four tries deep, and 500 ms on the shared DB. A to B and B to C each retry three times, so one call from A can reach C sixteen times.",
