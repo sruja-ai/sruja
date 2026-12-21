@@ -264,14 +264,11 @@
   animation: block-badge-in var(--dur) var(--ease);
 }
 
-/* A locked block's chip sits in the bottom corner the mark hangs on: where the block carries a
-   mark too, the chip steps left of it, and the words stop short of both. */
-.block--locked:has(> .opens-marker-wrap) .block__lock {
+/* A locked block's chip keeps the bottom corner it always had: where the block carries a mark
+   too, the mark steps left of the chip, and the words keep the padding they already had — the
+   mark never reaches the words, which end above the bottom edge. */
+.block--locked > .opens-marker-wrap {
   right: 40px;
-}
-
-.block--locked:has(> .opens-marker-wrap) .block__text {
-  padding-right: 62px;
 }
 
 /* A room round the mark, so it can be pressed at any zoom: on the screen it is never smaller than a

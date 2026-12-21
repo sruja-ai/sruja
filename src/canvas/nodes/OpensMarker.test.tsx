@@ -171,7 +171,7 @@ describe('the mark as it is drawn', () => {
   })
 
   it('can be pressed at any zoom: the room round it is its own, in screen pixels (style pin)', () => {
-    const sheets = import.meta.glob<string>(['../tools.css', '../present.css'], { eager: true, query: '?raw', import: 'default' })
+    const sheets = import.meta.glob<string>(['../tools.css', '../present.css', '../nodes.css'], { eager: true, query: '?raw', import: 'default' })
     const tools = sheets['../tools.css']!
     // The corner mark hangs on the bottom edge of the block, clear of the count of questions at the top corner.
     expect(tools).toMatch(/\.block > \.opens-marker-wrap[^{]*\{[^}]*bottom: -9px/)
@@ -184,8 +184,16 @@ describe('the mark as it is drawn', () => {
     // The mark is drawn at most as tall as its block allows, however far out the canvas is zoomed.
     expect(marker).toMatch(/markScaleWithin\(zoom/)
     expect(marker).toMatch(/'--mark-scale'/)
-    // A locked block's chip steps left of the mark, so the two never stand on each other.
-    expect(tools).toMatch(/\.block--locked:has\(> \.opens-marker-wrap\) \.block__lock[^{]*\{[^}]*right: 40px/)
+    // A locked block's chip keeps the bottom corner it always had, so the mark steps left of the
+    // chip and the words keep the padding they already had — locking a marked block must not
+    // re-wrap its words and change its size.
+    expect(tools).toMatch(/\.block--locked > \.opens-marker-wrap[^{]*\{[^}]*right: 40px/)
+    expect(tools).not.toMatch(/padding-right: 62px/)
+    // The resize handle of a selected block sits above the mark's room: pressing the corner
+    // resizes instead of opening the diagram, however far out the canvas is zoomed.
+    expect(sheets['../nodes.css']).toMatch(
+      /\.block__resize-handle\.react-flow__resize-control\.handle[^{]*\{[^}]*z-index: 10/,
+    )
     // On a coarse pointer the room round the mark reads its own scale too, so the two never multiply.
     expect(sheets['../present.css']).toMatch(/\.opens-marker::before[^{]*\{[^}]*calc\(44px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\)/)
     // A room that keeps its 44 on the screen swells in canvas units as the zoom falls; anchored to

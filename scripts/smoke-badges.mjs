@@ -115,6 +115,33 @@ try {
     assert(Math.abs(marks.badge.y + marks.badge.h / 2 - marks.block.y) < 3, 'the count of questions hangs on the top corner')
     said.push(`${LABEL}: at a desk, the mark hangs on the bottom edge and the count keeps the top corner.`)
 
+    // A selected block keeps its resize corner at every zoom: the handle answers over the mark's
+    // room to press, so the corner resizes instead of opening the diagram.
+    const node = page.locator('.react-flow__node').filter({ hasText: 'Orders API' }).first()
+    await node.click()
+    await page.waitForSelector('.react-flow__node.selected', { timeout: 4000 })
+    const zoomOut = page.locator('.react-flow__controls-zoomout')
+    for (let at = 0; at < 3 && (await zoomOut.isVisible()); at += 1) {
+      await zoomOut.click()
+      await page.waitForTimeout(200)
+    }
+    const corner = await page.evaluate(() => {
+      const selected = [...document.querySelectorAll('.react-flow__node.selected')].find((one) => one.textContent?.includes('Orders API'))
+      if (!selected) return null
+      const r = selected.getBoundingClientRect()
+      const el = document.elementFromPoint(r.right - 2, r.bottom - 2)
+      if (!el) return null
+      const chain = []
+      for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
+      return chain
+    })
+    assert(corner, 'something answers at the corner of a selected block')
+    assert(
+      corner.some((className) => String(className).includes('block__resize-handle')),
+      `the corner of a selected block is the resize handle, not ${corner[0]}`,
+    )
+    said.push(`${LABEL}: the corner of a selected block resizes at every zoom.`)
+
     // The playback of a scenario draws the same blocks: the mark keeps its place there too.
     await page.getByRole('button', { name: /Place an order/ }).click()
     await page.waitForTimeout(600)
@@ -126,6 +153,91 @@ try {
       'the mark hangs on the bottom edge while a scenario plays',
     )
     said.push(`${LABEL}: the mark keeps its place in the playback of a scenario.`)
+    await context.close()
+  }
+
+  // — — — Locking a block that carries a mark — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    // Two blocks of the same words and the same size, one of them opening a diagram, at the
+    // narrowest width a block may take. Locking must ask the marked one for no more room than it
+    // asks the plain one: the mark hangs on the edge and takes no room from the words.
+    const CORE = { id: 'core', version: '1.0.0' }
+    const at = { w: 140, h: 80 }
+    const model = { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [CORE], level: 'containers' }
+    const root = {
+      id: 'lock-root',
+      name: 'Lock system',
+      model: {
+        version: 1,
+        nodes: [
+          { id: 'alpha', type: 'service', name: 'Alpha', props: {}, opens: 'in-alpha' },
+          { id: 'beta', type: 'service', name: 'Beta', props: {} },
+        ],
+        edges: [],
+        layout: { alpha: { x: 0, y: 0, ...at }, beta: { x: 220, y: 0, ...at } },
+        dismissed: [],
+        packs: [CORE],
+        level: 'containers',
+      },
+      viewport: { x: 0, y: 0, zoom: 1 },
+      savedAt: Date.now(),
+      systemId: 'lock-sys',
+      parent: null,
+    }
+    const inside = { ...root, id: 'in-alpha', name: 'Inside alpha', model, parent: { diagramId: 'lock-root', blockId: 'alpha' } }
+    const saved = {
+      version: 3,
+      open: 'lock-root',
+      prefs: { panelOpen: false, paletteOpen: false },
+      diagrams: [root, inside],
+      systems: { 'lock-sys': { id: 'lock-sys', name: 'Lock', rootDiagramId: 'lock-root', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } },
+      lastOpenedSystemId: 'lock-sys',
+    }
+    await page.addInitScript(data => {
+      if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', JSON.stringify(data))
+      localStorage.setItem('sruja:tips', 'put away')
+    }, saved)
+    await page.goto(url)
+    await page.locator('.react-flow__node').first().waitFor()
+    await putAway(page)
+    await page.waitForTimeout(400)
+
+    const heights = () =>
+      page.evaluate(() => {
+        const of = (name) => [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes(name))?.getBoundingClientRect().height ?? null
+        return { marked: of('Alpha'), plain: of('Beta') }
+      })
+    const toggleLock = async (name, item) => {
+      await page.locator('.react-flow__node').filter({ hasText: name }).first().click({ button: 'right' })
+      await page.getByRole('menuitem', { name: item }).click()
+      await page.waitForTimeout(250)
+    }
+    assert((await heights()).marked !== null, 'the marked block is drawn')
+    const markedCarriesTheMark = await page.evaluate(() => {
+      const one = [...document.querySelectorAll('.react-flow__node')].find((el) => el.textContent?.includes('Alpha'))
+      return Boolean(one?.querySelector('.opens-marker'))
+    })
+    assert(markedCarriesTheMark, 'the block that opens a diagram carries the mark')
+
+    const atRest = await heights()
+    assert(
+      Math.abs(atRest.marked - atRest.plain) < 1,
+      `at rest the two blocks stand the same size (marked ${atRest.marked}, plain ${atRest.plain})`,
+    )
+    await toggleLock('Alpha', 'Lock')
+    await toggleLock('Beta', 'Lock')
+    const locked = await heights()
+    assert(
+      Math.abs(locked.marked - locked.plain) < 1,
+      `locking asks a marked block for no more room than a plain one (marked ${locked.marked}, plain ${locked.plain})`,
+    )
+    await toggleLock('Alpha', 'Unlock')
+    await toggleLock('Beta', 'Unlock')
+    const back = await heights()
+    assert(Math.abs(back.marked - atRest.marked) < 1 && Math.abs(back.plain - atRest.plain) < 1, 'unlocking gives both blocks their size back')
+    said.push(`${LABEL}: locking a marked block costs no more room than locking a plain one.`)
     await context.close()
   }
 

@@ -315,6 +315,9 @@
   border-radius: 50%;
   border: 2px solid var(--accent);
   background: var(--panel);
+  /* Above the room to press round the drill-down mark, so the corner of a selected block
+     resizes however far out the canvas is zoomed. */
+  z-index: 10;
 }
 
 .block__resize-line.react-flow__resize-control.line {
