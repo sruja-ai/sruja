@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import { mapSaved, perfSaved } from './perf-seed.mjs'
 
+/** The view settles when the transform reads the same twice, a quarter second apart. */
+async function settled(page) {
+  const read = () => page.evaluate(() => document.querySelector('.react-flow__viewport').style.transform)
+  let last = null
+  for (let at = 0; at < 8; at++) {
+    const zoom = await read()
+    if (zoom === last) return zoom
+    last = zoom
+    await page.waitForTimeout(250)
+  }
+  return last
+}
+
 export async function checkFit(browser, url) {
   for (const [width, height, span] of [[320, 625, 1900], [400, 681, 1900], [681, 320, 1900], [1440, 900, 1900], [320, 681, 280]]) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width < 800 })
@@ -69,6 +82,71 @@ export async function checkFit(browser, url) {
       await page.keyboard.press('Enter')
       await checkBounds()
       assert(await fit.isEnabled())
+    } finally {
+      await page.close()
+    }
+  }
+
+  // The first Fit with the key open and the small map drawn, asked for with the keys as the report on the
+  // issue walked it (1200 by 650 and 1200 by 900, reduced motion, no press outside the key on the way):
+  // the room the fit leaves is measured from the key as it stands mounted, the key's height above the map
+  // stays within what the fit can keep for it, and every block of the diagram clears the key after the fit.
+  for (const [width, height] of [[1200, 650], [1200, 900]]) {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(4000)
+    try {
+      const wrong = []
+      page.on('pageerror', (error) => wrong.push(error.message))
+      await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
+      await page.locator('.react-flow__node').nth(6).waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      await settled(page)
+
+      const fit = page.locator('.react-flow__controls-fitview')
+      if (!await fit.isVisible()) await page.getByRole('button', { name: 'Edit diagram' }).click()
+      await fit.waitFor()
+      await page.getByRole('button', { name: 'More', exact: true }).click()
+      await page.locator('.popover').waitFor()
+      await page.getByRole('button', { name: /mini-map/i }).first().click()
+      await page.keyboard.press('Escape')
+      await page.locator('.react-flow__minimap').waitFor()
+
+      // Opening the key is no reason for the view to move: the zoom stays and the blocks stay where they stood.
+      const zoomOf = () => page.evaluate(() => document.querySelector('.react-flow__viewport').style.transform)
+      const firstNode = () => page.locator('.react-flow__node').first().boundingBox()
+      const zoomBefore = await zoomOf()
+      const nodeBefore = await firstNode()
+      await page.locator('#legend-trigger').click()
+      await page.locator('.legend:not([hidden])').waitFor()
+      assert.equal(await zoomOf(), zoomBefore, 'opening the key moved the view')
+      const nodeAfter = await firstNode()
+      assert(
+        Math.abs(nodeAfter.x - nodeBefore.x) < 0.5 && Math.abs(nodeAfter.y - nodeBefore.y) < 0.5,
+        `opening the key moved a block: ${JSON.stringify({ before: nodeBefore, after: nodeAfter })}`,
+      )
+
+      // The first Fit, with the keys: the view settles, the key stands, and no block of the diagram is under it.
+      await fit.focus()
+      await page.keyboard.press('Enter')
+      await settled(page)
+      assert.equal(await page.locator('.legend:not([hidden])').count(), 1, 'the Fit put the key away')
+
+      const at = await page.evaluate(() => {
+        const legend = document.querySelector('.legend:not([hidden])').getBoundingClientRect()
+        const map = document.querySelector('.react-flow__minimap').getBoundingClientRect()
+        const canvas = document.querySelector('.react-flow').getBoundingClientRect()
+        const nodes = [...document.querySelectorAll('.react-flow__node')].map(node => node.getBoundingClientRect())
+        return { legend, map, canvas, nodes }
+      })
+      const under = at.nodes.filter(node =>
+        Math.max(0, Math.min(node.right, at.legend.right) - Math.max(node.left, at.legend.left)) *
+          Math.max(0, Math.min(node.bottom, at.legend.bottom) - Math.max(node.top, at.legend.top)) > 0.5,
+      )
+      assert.equal(under.length, 0, `${under.length} of ${at.nodes.length} blocks stand under the key after the first Fit`)
+      assert(at.legend.y >= at.canvas.y - 0.5 && at.legend.y + at.legend.height <= at.canvas.bottom + 0.5, `the key stands off the canvas: ${JSON.stringify({ legend: at.legend, canvas: at.canvas })}`)
+      assert(at.map.y - (at.legend.y + at.legend.height) >= 8, `the key stands ${at.map.y - (at.legend.y + at.legend.height)}px over the small map, and not above it`)
+      assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
+      console.log(`${width} by ${height} with the small map and the key open: the first Fit left every block clear of the key, and the key above the map.`)
     } finally {
       await page.close()
     }

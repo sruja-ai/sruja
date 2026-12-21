@@ -332,9 +332,15 @@ export function fitWithoutZoomingIn(flow: ReactFlowInstance, duration: number, p
   void flow.fitView({ nodes: ids?.map((id) => ({ id })), padding: withFootRoom(padding), ...withoutZoomingIn(flow.getZoom()), duration })
 }
 
-/** Fit all blocks when the user requests an overview. */
+/**
+ * Fit all blocks when the user requests an overview. The room the fit leaves is taken when the fit itself runs, not when the
+ * options are asked for: React Flow reads the button's options when it empties its queue of fits, after the page has settled,
+ * so a thing the render that asked for the fit mounted — the key to the diagram among them — stands on the page by then.
+ */
 export function buttonFitOptions(presenting: boolean): FitViewOptions {
-  return presenting ? roomFor(WHOLE_VIEW) : wholeFit()
+  return presenting
+    ? { get padding() { return roomFor(WHOLE_VIEW).padding }, maxZoom: 1 }
+    : { get padding() { return withFootRoom(FIT_ROOM) }, maxZoom: 1, minZoom: 0 }
 }
 
 /** The view of the whole diagram while presenting: all of it, with room along the bottom for the caption bar, so nothing it shows is behind it. */

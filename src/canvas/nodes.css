@@ -180,18 +180,23 @@
 
 /* With the small map at the foot of the canvas, the key stands above it, and not over it: the map is as tall
    as --map-h, with a margin of its own below and a gap again above, and the key keeps to the room above the
-   map, its head and close control with it. The map is drawn only while it is asked for and never in a talk,
-   so this reads nothing then; on a canvas too narrow for the map, the sheet rule below hands the foot of the
-   canvas back to the key. */
+   map, its head and close control with it. The room it keeps is bounded by the budget a fit can hold for it:
+   a fit reserves three quarters of the canvas for the diagram, and its own room besides — 80px at the top and
+   a 12px gap above what stands at the foot (FIT_ROOM and FOOT_GAP in focus.ts). The key stands 144px above
+   the foot here, so it may reach no further up than 75% less those 92px and the 144px: any taller, and the
+   fit's room for it is trimmed below what the key really covers, and the diagram is fitted under it. The 45%
+   the key keeps at the foot holds here too, wherever it is the tighter of the two. The map is drawn only
+   while it is asked for and never in a talk, so this reads nothing then. */
 .canvas:has(.react-flow__minimap) .legend {
   bottom: calc(var(--map-h) + var(--space-24) + var(--space-16));
-  /* The room above the map, and never less than a head and two lines of it, whatever the canvas's height. */
-  max-height: max(calc(100% - var(--map-h) - var(--space-24) - var(--space-16) - var(--space-16)), calc(var(--space-44) * 3));
+  max-height: min(45%, calc(75% - 92px - var(--map-h) - var(--space-24) - var(--space-16)));
 }
 
-/* On a canvas too short for the room above the map, the key goes back to the foot and stands over the map:
-   the map is there to be seen, and so is the key, and between the two the key is the one that was asked for. */
-@container (height < 300px) {
+/* On a canvas too short for the room above the map within that budget — below a canvas 491px tall, the
+   budget holds less than a head and two lines of the key (44px * 3 = 132px, at 75% * 491 - 236) — the key
+   goes back to the foot and stands over the map: the map is there to be seen, and so is the key, and
+   between the two the key is the one that was asked for. */
+@container (height < 491px) {
   .canvas:has(.react-flow__minimap) .legend {
     bottom: var(--space-16);
     max-height: 45%;

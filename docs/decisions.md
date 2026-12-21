@@ -558,7 +558,15 @@ The brief asked for the simplest option, recorded here.
   library's button fitted with 5 per cent of room, where the app's fit leaves 80 pixels and more at
   the foot for the legend and the small map. So the button showed a diagram larger than the key did,
   and on a short window it laid the top of a tall diagram under the play pill: at 1920 by 600, two of
-  the lake sample's governance blocks. The button is given the app's fit.
+  the lake sample's governance blocks. The button is given the app's fit. The room is taken when the
+  fit itself runs, not when the page was drawn: the button's fit is queued, and its options are read
+  when the queue is emptied, after the page has settled — a thing the render that asked for the fit
+  mounted, the key to the diagram or the small map among them, stands on the page by then, and the
+  fit leaves room for it as it stands. A room taken when the page was drawn missed the key, and the
+  first Fit laid the right-hand blocks of the Orders example under it at 1200 by 650 and 1200 by 900
+  with the small map drawn. The key above the small map keeps within what a fit can hold for it: it
+  reaches no further up than three quarters of the canvas less the fit's own room, and on a canvas
+  too short for that to hold a head and two lines of the key (491px tall), it goes back to the foot.
 - **The small map is off until it is switched on**, under More, and that is kept with the other
   preferences. It was drawn from three blocks on, in the corner a diagram often reaches. Once it is
   on it is drawn whenever the diagram has a block, since someone who asked for it should not have to
