@@ -150,8 +150,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.
       if (link.key === null) {
         // A build without identity has no sign-in to give the link: say so, with no action that cannot work.
+        // The explanation stays like the sign-in ask does: an open that clears the toasts must not take it.
         if (!firebaseAuth().available) {
-          useUi.getState().toast('error', 'Team links need a sign-in, and this build has no sign-in to give.')
+          useUi.getState().toast('error', 'Team links need a sign-in, and this build has no sign-in to give.', { stays: true })
           return
         }
         const token = await firebaseAuth().idToken()

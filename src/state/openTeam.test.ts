@@ -3,6 +3,7 @@ import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { useDiagrams } from './diagrams.ts'
+import type { Toast } from './uiToasts.ts'
 import { useUi } from './ui.ts'
 
 /*
@@ -121,18 +122,21 @@ describe('a team link at startup', () => {
         signInWithGoogle: async () => null,
       }),
     )
-    const toasts: { message: string; action?: { label: string; run: () => void } }[] = []
+    const toasts: Toast[] = []
     useUi.subscribe((state) => {
       toasts.length = 0
-      toasts.push(...state.toasts.map((one) => ({ message: one.message, action: one.action })))
+      toasts.push(...state.toasts)
     })
 
     await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
 
     const said = toasts.map((one) => one.message).join(' ')
-    expect(said).toContain('no sign-in')
+    // The whole sentence is pinned: it is the one the standalone guide promises.
+    expect(said).toContain('Team links need a sign-in, and this build has no sign-in to give.')
     expect(said).not.toContain('Sign in to open this team link')
     expect(toasts.some((one) => one.action !== undefined)).toBe(false)
+    // The explanation stays until it is dismissed: opening another diagram must not wipe it.
+    expect(toasts.some((one) => one.stays !== true)).toBe(false)
   })
 
   it('says the sign-in is too old only when a token was sent and the service said 401', async () => {

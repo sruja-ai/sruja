@@ -170,8 +170,8 @@ There is no Share row: making or opening a share link needs the share service,
 which this build is not configured with. What a person sees when they follow a
 share link here is the app's own refusal, "The share service did not answer. Try
 the link again in a moment." — and it asks nothing outside the host, because
-there is no service address to ask. A team link asks to sign in, and there is
-no sign-in here to give it.
+there is no service address to ask. A team link does not ask to sign in: it
+says there is no sign-in here to give it.
 
 The hosted site keeps sharing as it is; nothing in this packaging changes the
 build that goes out with `VITE_SHARE_SERVICE` set. Bringing team storage and
