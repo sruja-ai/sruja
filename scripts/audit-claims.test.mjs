@@ -75,6 +75,29 @@ test('only a standalone release clears an earlier matching branch', () => {
   assert.ok(auditIssues([first, issue(2)]).length)
 })
 
+test('releases a branchless claim before correction without retaining its old paths', () => {
+  const first = issue()
+  const corrected = first.history[0]
+  const broken = { ...corrected, id: 1234567890,
+    body: corrected.body.replace(/^Branch: .*\n/m, '').replace('src/editor', 'docs/') }
+  const release = { user: corrected.user, body: 'Release comment: 1234567890' }
+  const second = issue(2, 'docs/index.md', 'guide')
+  first.history = [release, broken, { ...release, user: { login: 'other' } },
+    { ...release, body: release.body + '\nnotes' }, { ...release, body: 'Release comment: 123456789' }]
+  assert.match(auditIssues([first, second]).join(), /invalid Branch.*overlaps #1/)
+  first.history.push(release, { ...corrected, id: 1234567891 })
+  assert.deepEqual(auditIssues([first, second]), [])
+})
+
+test('releasing one comment preserves an earlier claim by the same account on the same branch', () => {
+  const first = issue()
+  const claim = first.history[0]
+  claim.id = 1234567891
+  first.history.push({ ...claim, id: 1234567890, body: claim.body.replace('Team: delivery', 'Team: editor') },
+    { user: claim.user, body: 'Release comment: 1234567890' })
+  assert.deepEqual(auditIssues([first]), [])
+})
+
 test('paginates GET requests for issues and comments, skipping PRs and queued work', () => {
   const endpoints = []
   const { history, ...record } = issue()

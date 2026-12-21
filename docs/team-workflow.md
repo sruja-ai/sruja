@@ -65,6 +65,8 @@ Keep the claim through active edits. On handoff, cancellation, blockage or loss 
 Release: task/401-claims
 ```
 
+If you omitted `Branch`, choose **Copy link** from the original claim comment’s menu. Use the digits after `#issuecomment-` in the link. From the same GitHub account, post a standalone comment on that issue such as `Release comment: 1234567890`. This releases only that earlier claim. Post the corrected claim in a new comment.
+
 Move released work to review, ready or blocked as appropriate. In-progress work requires a claim. Reclaim before review fixes. The read-only **Audit claims** workflow checks issue and comment events, runs periodically to catch relationship changes and supports manual runs. Run `node --test scripts/audit-claims.test.mjs` offline to verify the rules.
 
 ## Branches and review

@@ -71,12 +71,14 @@ function activeClaims(history) {
       .replace(/^Unique branch[ \t]+/gim, 'Branch: ')
       .replace(/^Files[ \t]+/gim, 'Touches: ')
       .replace(/^(Team|Branch|Base SHA|Touches|Acceptance)[ \t]+/gim, '$1: ')
-    const release = body.match(/^Release: (\S+)$/)
-    if (release) {
-      const index = claims.findIndex(claim => claim.branch === release[1] && claim.author === author)
+    const branch = body.match(/^Release: (\S+)$/)?.[1]
+    const commentId = body.match(/^Release comment: (\d+)$/)?.[1]
+    if (branch || commentId) {
+      const index = claims.findIndex(claim => claim.author === author &&
+        (commentId ? claim.commentId === commentId : claim.branch === branch))
       if (index >= 0) claims.splice(index, 1)
     } else if (/^Claimed by\b/i.test(body)) {
-      claims.push({ author, body, branch: field(body, 'Branch'), paths: paths(body) })
+      claims.push({ author, body, commentId: String(comment.id), branch: field(body, 'Branch'), paths: paths(body) })
     }
   }
   return claims
