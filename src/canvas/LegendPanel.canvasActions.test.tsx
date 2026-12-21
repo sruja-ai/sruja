@@ -131,8 +131,9 @@ const drawn = async () => {
 describe('the key to the diagram, put away again', () => {
   beforeEach(async () => {
     await drawn()
-    // Each test starts with the key asked for and nothing else holding the keys, whatever the last one left behind.
-    useUi.setState({ legendShown: true, presenting: null, morePage: null })
+    // Each test starts with the key asked for and nothing else holding the keys, whatever the last one left behind,
+    // so a test that stops in the middle does not hand its surfaces to the one after it.
+    useUi.setState({ legendShown: true, presenting: null, morePage: null, renaming: null, quickAdd: null, detail: null, exporting: false, removing: null, deleting: null })
   })
 
   it('carries its name and a close button of its own', () => {

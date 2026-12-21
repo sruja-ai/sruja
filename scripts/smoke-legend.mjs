@@ -119,7 +119,7 @@ export async function checkLegend(browser, url) {
     await desktop.close()
   }
 
-  for (const [width, height] of [[390, 844], [320, 681]]) {
+  for (const [width, height, overflows] of [[390, 844, false], [320, 681, true]]) {
     const phone = await browser.newPage({ viewport: { width, height }, hasTouch: true, reducedMotion: 'reduce' })
     phone.setDefaultTimeout(4000)
     try {
@@ -149,6 +149,7 @@ export async function checkLegend(browser, url) {
       assert(rolled.items.length > 0, 'the key holds no lines on the phone')
       const last = rolled.items.at(-1)
       assert(last.bottom <= rolled.box.bottom + 0.5, `the key's last line reaches past the sheet: ${JSON.stringify(last)}`)
+      assert.equal(rolled.overflowed, overflows, `the sheet ${overflows ? 'was to hold more than it showed' : 'was not to overflow'} at ${width} wide`)
       if (rolled.overflowed) assert(rolled.scroll > 0, `the sheet held more than it showed, and the scroll did not reach the end at ${width} wide`)
       assert(rolled.close.width >= 43.5 && rolled.close.height >= 43.5, `the key's close control is ${rolled.close.width} by ${rolled.close.height}: too small for a finger`)
       assert(rolled.close.top >= rolled.box.top - 0.5 && rolled.close.bottom <= rolled.box.bottom + 0.5, `the key's close control left the top of the sheet on the scroll: ${JSON.stringify({ close: rolled.close, box: rolled.box })}`)

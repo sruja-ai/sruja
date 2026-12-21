@@ -70,7 +70,7 @@ export function LegendPanel() {
   const explains = legend.blocks.length > 0 || lines.length > 0 || legend.groups.length > 0 || legend.opens
 
   // From its own close button, too, the focus goes back to the button that asked for it, as it does on Escape.
-  const putAway = () => {
+  const closeLegend = () => {
     useUi.getState().setLegendShown(false)
     document.getElementById('legend-trigger')?.focus()
   }
@@ -79,7 +79,7 @@ export function LegendPanel() {
     <aside className="legend" id="legend" ref={root} tabIndex={-1} aria-labelledby="legend-caption" data-handles-escape hidden={!explains}>
       <header className="legend__header">
         <h2 className="legend__caption" id="legend-caption">Legend</h2>
-        <IconButton label="Close the legend" onClick={putAway}>
+        <IconButton label="Close the legend" onClick={closeLegend}>
           <X size={16} />
         </IconButton>
       </header>
