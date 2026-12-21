@@ -1,7 +1,5 @@
-# Runs the linter, the type-check, the tests and the build on every push and pull request, and
-# once a day on main, and holds the entry chunk to its byte budget. After a push to main, what was
-# built is published as the site and Release Please keeps versions and release notes. A pull
-# request title must be a Conventional Commit title. It can also be run by hand.
+# Task pushes and PRs limited to contributor guidance run document checks. Main always builds.
+# Scheduled and manual runs keep full checks. Only a successful main push can publish or release.
 name: Check
 
 on:
@@ -12,39 +10,77 @@ on:
   schedule:
     - cron: '23 3 * * *'
 
-# Both jobs read the repository. The one that publishes also writes the site, which it says for itself.
 permissions:
   contents: read
 
-# A newer run for the same event and ref takes the place of one still going. The event name in the
-# group keeps the daily scheduled check of main apart from a push to it, so neither cancels the
-# other.
+# Task pushes check only their own delta. A later docs push must leave product checks running.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/') && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      range: ${{ steps.guidance.outcome == 'success' && steps.guidance.outputs.range || '' }}
+      documents: ${{ steps.documents.outcome }}
+    steps:
+      - id: source
+        uses: actions/checkout@v7
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/'))
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - id: guidance
+        if: steps.source.outcome == 'success'
+        continue-on-error: true
+        # Until main contains the classifier, every change gets full checks.
+        run: |
+          classifier="$RUNNER_TEMP/docs-ci.mjs"
+          git show refs/remotes/origin/main:scripts/docs-ci.mjs > "$classifier"
+          output=$(node "$classifier")
+          printf '%s\n' "$output" >> "$GITHUB_OUTPUT"
+
+      - id: documents
+        if: steps.guidance.outcome == 'success' && steps.guidance.outputs.range != ''
+        continue-on-error: true
+        env:
+          RANGE: ${{ steps.guidance.outputs.range }}
+        run: git diff --check "$RANGE" --
+
   check:
+    needs: scope
+    if: ${{ !cancelled() }}
+    env:
+      DOCS_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.range != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Require guidance to pass whitespace and conflict checks
+        if: env.DOCS_ONLY == 'true'
+        run: test "${{ needs.scope.outputs.documents }}" = success
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           # The one place the version of Node is written. `package.json` asks for the same.
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci --prefer-offline --no-audit --no-fund
+      - if: env.DOCS_ONLY != 'true'
+        run: npm ci --prefer-offline --no-audit --no-fund
       # The check type-checks the share service too, so its dependencies are installed here: the
       # server job installs them again for its own emulator run.
-      - run: npm ci --prefix server --prefer-offline --no-audit --no-fund
+      - if: env.DOCS_ONLY != 'true'
+        run: npm ci --prefix server --prefer-offline --no-audit --no-fund
+      - run: node --test scripts/docs-ci.test.mjs
       # A report of the files over the 400-line rule, printed to the log — above the check so a
       # red run still shows it. The debt the baseline in scripts/line-count-baseline.json names
       # never fails it; only a file that is over the limit and not in the baseline does, which is
       # the ratchet's whole point.
       - run: npm run lines
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
-      - run: npm run check
+      - if: env.DOCS_ONLY != 'true'
+        run: npm run check
         env:
           VITE_SHARE_SERVICE: ${{ vars.SHARE_SERVICE_URL }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
@@ -54,7 +90,8 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
-      - name: Verify the MCP client against source and a clean CLI install
+      - if: env.DOCS_ONLY != 'true'
+        name: Verify the MCP client against source and a clean CLI install
         run: |
           python3 scripts/mcp-example.py
           npm run build:cli
@@ -67,15 +104,18 @@ jobs:
       # ~15% headroom, a warning threshold rather than a target no change could meet. It reads the
       # build the step above just made, so no second build; elkjs is lazy-loaded, so it sits under
       # a warn-only budget and is only reported.
-      - run: npm run budget
+      - if: env.DOCS_ONLY != 'true'
+        run: npm run budget
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
       # here because this job runs no emulator, so those branches count as untouched.
-      - name: Record test coverage of both scopes
+      - if: env.DOCS_ONLY != 'true'
+        name: Record test coverage of both scopes
         run: |
           npm run coverage
           npm run coverage:server
-      - uses: actions/upload-artifact@v7
+      - if: env.DOCS_ONLY != 'true'
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-summaries
           path: |
@@ -98,8 +138,8 @@ jobs:
   # files are not read as the page's. A fork's pull request gets a read-only token, so it is skipped
   # there; the json summaries stay the durable record either way.
   coveralls:
-    needs: check
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: [check, scope]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -129,7 +169,10 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           parallel-finished: true
 
+  # Keep check as the visible gate. Guidance-only runs skip server and chromium.
   server:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -147,6 +190,8 @@ jobs:
           npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
 
   chromium:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
