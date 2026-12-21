@@ -205,7 +205,7 @@ describe(rule, () => {
     ))
 
     expect(findings[0]?.outcome).toBe('unverified')
-    expect(findings[0]?.why).toContain('This rests on the time this connection waits, the retries on this connection, which nobody has confirmed.')
+    expect(findings[0]?.why).toContain('This rests on the connection itself, which nobody has confirmed.')
   })
 
   it('keeps the saved question key across confirmation', () => {
@@ -219,6 +219,10 @@ describe(rule, () => {
 
     expect(keyOf({ retries: { origin: 'inferred', tool: 'outline import' } })).toBe(
       keyOf({ retries: { origin: 'inferred', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }),
+    )
+    // A proposal is confirmed as a whole, and the key holds there too.
+    expect(keyOf({ '': { origin: 'generated', tool: 'agent proposal' } })).toBe(
+      keyOf({ '': { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }),
     )
   })
 

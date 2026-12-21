@@ -74,7 +74,7 @@ describe(rule, () => {
     ))
 
     expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['a->b', 'unverified']])
-    expect(findings[0]?.why).toContain('This rests on the promise on b to c, which nobody has confirmed.')
+    expect(findings[0]?.why).toContain('This rests on the connection from b to c, which nobody has confirmed.')
   })
 
   it('keeps the saved question key across confirmation', () => {
@@ -88,6 +88,10 @@ describe(rule, () => {
 
     expect(keyOf({ latencyTargetMs: { origin: 'generated', tool: 'agent proposal' } })).toBe(
       keyOf({ latencyTargetMs: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }),
+    )
+    // A proposal is confirmed as a whole, and the key holds there too.
+    expect(keyOf({ '': { origin: 'generated', tool: 'agent proposal' } })).toBe(
+      keyOf({ '': { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }),
     )
   })
 })

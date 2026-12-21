@@ -1,7 +1,7 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
 import { originalReason, type Rule, type RuleContext } from '../../../rules/types.ts'
-import { restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
+import { elementUnconfirmed, restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
 
 type Asked = NonNullable<Parameters<RuleContext['raise']>[1]>
 /** A call that outlasts a caller, what to raise for it, and the plain words its saved key keeps when the result is unverified. */
@@ -66,10 +66,17 @@ export const timeoutBudget: Rule = {
           const plain = `${takes}, and ${who}. The caller ${GIVES_UP}`
           // The overrun is proven only when every number the finding speaks with was chosen: a wait or
           // a retry count that was inferred or generated — on this call, or on any caller it names —
-          // leaves the result unverified, naming what to confirm.
+          // leaves the result unverified, naming what to confirm. A proposal marks a connection as a
+          // whole, so there the doubt is named as the connection, not as numbers it may not have.
           const guesses = [
-            ...unconfirmedInputsOf(edge, ['timeoutMs', 'retries']).map((key) => (key === 'retries' ? 'the retries on this connection' : 'the time this connection waits')),
-            ...callers.flatMap((caller) => unconfirmedInputsOf(caller.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(caller.from)} waits for ${nameOf(block.id)}`)),
+            ...(elementUnconfirmed(edge)
+              ? ['the connection itself']
+              : unconfirmedInputsOf(edge, ['timeoutMs', 'retries']).map((key) => (key === 'retries' ? 'the retries on this connection' : 'the time this connection waits'))),
+            ...callers.flatMap((caller) =>
+              elementUnconfirmed(caller.waitsOn)
+                ? [`the connection from ${nameOf(caller.from)} to ${nameOf(block.id)}`]
+                : unconfirmedInputsOf(caller.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(caller.from)} waits for ${nameOf(block.id)}`),
+            ),
           ]
           if (guesses.length === 0) outlasts.push([edge, { severity: 'warn', why: plain }])
           // The reason carries the doubt, but the saved question key stays on the plain words, so a

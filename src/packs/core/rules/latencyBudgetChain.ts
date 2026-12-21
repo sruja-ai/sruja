@@ -1,7 +1,7 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
 import { originalReason, type Rule, type Target } from '../../../rules/types.ts'
-import { restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
+import { elementUnconfirmed, restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
 
 /** A whole number of milliseconds, said with its thousands: 1,250. */
 const said = (ms: number) => ms.toLocaleString('en')
@@ -52,11 +52,14 @@ export const latencyBudgetChain: Rule = {
       asked.add(edge.id)
       const plain = `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${behind.path.map((hop) => said(targetOf(hop)!)).join(', then ')}: ${said(behind.sum)} ms.`
       // The broken budget is proven only when the target here and every promise behind it was chosen: one
-      // unconfirmed guess among them leaves the result unverified, naming the connection to confirm.
-      const guesses = [edge, ...behind.path]
-        .filter((hop) => unconfirmedInputsOf(hop, ['latencyTargetMs']).length > 0)
-        .map((hop) => `${nameOf(hop.from)} to ${nameOf(hop.to)}`)
-      const rests = guesses.length > 0 ? ` ${restingOn(guesses.map((path) => `the promise on ${path}`))}` : ''
+      // unconfirmed guess among them leaves the result unverified, naming the connection to confirm. A
+      // proposal marks a connection as a whole, so there the doubt is named as the connection itself.
+      const guesses = [edge, ...behind.path].flatMap((hop) =>
+        elementUnconfirmed(hop)
+          ? [`the connection from ${nameOf(hop.from)} to ${nameOf(hop.to)}`]
+          : unconfirmedInputsOf(hop, ['latencyTargetMs']).map(() => `the promise on ${nameOf(hop.from)} to ${nameOf(hop.to)}`),
+      )
+      const rests = guesses.length > 0 ? ` ${restingOn(guesses)}` : ''
       // The reason carries the doubt, but the saved question key stays on the plain words, so a comment
       // or note written before the promise is confirmed still finds the question after.
       broken.push({

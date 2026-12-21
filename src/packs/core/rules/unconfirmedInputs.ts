@@ -2,14 +2,21 @@ import { needsConfirmation } from '../../../model/evidence.ts'
 import type { EvidenceRecord, ModelEdge, ModelNode } from '../../../model/types.ts'
 
 /**
+ * Whether the element itself is the guess: a proposal that adds or rewrites a block or connection is
+ * marked as a whole, and until a person confirms it, every number on it carries the same doubt.
+ */
+export function elementUnconfirmed(target: ModelNode | ModelEdge): boolean {
+  const entry = target.evidence?.['']
+  return entry !== undefined && needsConfirmation(entry)
+}
+
+/**
  * The named properties of a block or connection whose recorded values were inferred or generated and
  * never confirmed: the numbers a rule leans on that a person still has to check. A value with no
- * evidence of its own was entered or came from a default, so it is not a guess. A guess about the
- * element as a whole — the mark a new or rewritten proposal carries — covers every number on it.
+ * evidence of its own was entered or came from a default, so it is not a guess.
  */
 export function unconfirmedInputsOf(target: ModelNode | ModelEdge, keys: readonly string[]): string[] {
   const evidence: EvidenceRecord | undefined = target.evidence
-  if (evidence?.[''] !== undefined && needsConfirmation(evidence[''])) return [...keys]
   return keys.filter((key) => evidence?.[key] !== undefined && needsConfirmation(evidence[key]))
 }
 
