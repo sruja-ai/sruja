@@ -79,7 +79,7 @@ async function walk(browser, url) {
   const outside = []
   const wrong = []
   // Each visit is a browser with nothing kept in it: a fresh context carries no storage from the
-  // last one, which is what a person meets after a wipe.
+  // last one, which is what a person meets in a browser that was never used.
   const visit = async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
     context.setDefaultTimeout(8000)
@@ -203,7 +203,7 @@ async function walk(browser, url) {
   await page.close()
   await context.close()
 
-  // A browser with nothing kept in it, as after a wipe: both downloaded files are opened again
+  // A browser with nothing kept in it: both downloaded files are opened again
   // and each diagram is there. One file per diagram is what makes both come back, and the first
   // one stays kept while the second is open.
   const restore = await visit()

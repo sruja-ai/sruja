@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
-import { RELEASE_DIR, bundleName, clearViteEnv, packageStandalone, sha256 } from './package-standalone.mjs'
+import { RELEASE_DIR, bundleName, clearViteEnv, headCommit, packageStandalone, sha256 } from './package-standalone.mjs'
 
 const run = promisify(execFile)
 
@@ -125,5 +125,25 @@ it('describes the archive just packaged, so moving the pair always verifies', as
   } finally {
     await rm(bundle, { recursive: true, force: true })
     await rm(where.root, { recursive: true, force: true })
+  }
+})
+
+it('names the release tag, and marks a changed checkout', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'sruja-standalone-git-'))
+  try {
+    const git = (...args) => run('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args], { cwd: root })
+    await git('init', '-q')
+    await writeFile(join(root, 'one.txt'), 'one\n')
+    await git('add', '.')
+    await git('commit', '-q', '-m', 'one')
+    await git('tag', 'sruja-v0.0.1')
+    // Lightweight tags count, and a changed tree is marked.
+    expect(await headCommit(root)).toBe('sruja-v0.0.1')
+    await writeFile(join(root, 'one.txt'), 'changed\n')
+    expect(await headCommit(root)).toBe('sruja-v0.0.1-dirty')
+    await git('commit', '-q', '-am', 'two')
+    expect(await headCommit(root)).toMatch(/^sruja-v0\.0\.1-1-g[0-9a-f]+$/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })

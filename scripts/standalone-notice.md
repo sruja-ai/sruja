@@ -1,6 +1,6 @@
 # Sruja editor, standalone bundle {{VERSION}}
 
-Built from commit {{COMMIT}}.
+Built from {{COMMIT}}.
 
 This archive holds the Sruja editor as plain static files. It draws systems, runs the
 design-review questions, and saves each person's work in their own browser. It has no share

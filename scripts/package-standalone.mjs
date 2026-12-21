@@ -98,8 +98,12 @@ async function buildBundle(root, stage) {
   }
 }
 
-/** The commit this checkout is at: a release tag's name on one, short otherwise, marked `-dirty` where files are changed, or `unknown` where git cannot say. */
-async function headCommit(root) {
+/**
+ * The commit this checkout is at: a release tag's name on one, `tag-N-g<sha>` past it, the short
+ * hash where no tag reaches, `-dirty` when tracked files are changed, or `unknown` where git
+ * cannot say.
+ */
+export async function headCommit(root) {
   try {
     const { stdout } = await run('git', ['describe', '--tags', '--always', '--dirty'], { cwd: root })
     return stdout.trim()
