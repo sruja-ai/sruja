@@ -78,19 +78,28 @@ test('required gates remain visible on guidance and edited PRs', () => {
   assert.doesNotMatch(workflow, /^\s*(paths|branches)(-ignore)?:/m)
   assert.match(workflow, /types: \[opened, synchronize, reopened, edited\]/)
   assert.match(job('conventional-title'), /if: github.event_name == 'pull_request'\n.*\n.*\n    steps:/)
-  assert.doesNotMatch(job('check').split('    steps:')[0], /if:/)
   assert.ok(job('scope').includes('git diff --check "$RANGE" --'))
   assert.ok(job('check').includes('test "${{ needs.scope.outputs.documents }}" = success'))
   assert.ok(job('check').includes('- run: npm run lines'))
 })
 
-test('empty range enables all product checks and preserves main dependencies', () => {
-  const full = "if: needs.scope.outputs.range == ''"
-  for (const name of ['server', 'chromium', 'coveralls']) assert.ok(job(name).includes(full))
+test('a failed or timed-out scope cannot skip verification even if it emitted a range', () => {
+  const full = "(needs.scope.result != 'success' || needs.scope.outputs.range == '')"
+  assert.ok(job('check').startsWith('    needs: scope\n    if: ${{ !cancelled() }}\n'))
+  assert.ok(job('check').includes("DOCS_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.range != '' }}"))
+  assert.ok(job('check').includes("if: env.DOCS_ONLY == 'true'\n        run: test"))
+  for (const name of ['server', 'chromium']) {
+    assert.ok(job(name).startsWith('    needs: scope\n    if: ${{ !cancelled() && ' + full + ' }}\n'), name)
+  }
+  assert.ok(job('coveralls').includes("    if: ${{ !cancelled() && needs.check.result == 'success' && " + full +
+    " && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
   for (const step of ['run: npm ci ', 'run: npm ci --prefix server', 'run: npm run check',
     'name: Verify the MCP', 'run: npm run budget', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
-    assert.ok(job('check').includes(full + '\n        ' + step), step)
+    assert.ok(job('check').includes("if: env.DOCS_ONLY != 'true'\n        " + step), step)
   }
+})
+
+test('full verification preserves smoke tests, emulator tests and main dependencies', () => {
   assert.match(job('chromium'), /npm run smoke:perf/)
   assert.match(job('server'), /emulators:exec/)
   for (const name of ['publish', 'release']) {

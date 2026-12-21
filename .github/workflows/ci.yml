@@ -47,11 +47,14 @@ jobs:
 
   check:
     needs: scope
+    if: ${{ !cancelled() }}
+    env:
+      DOCS_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.range != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Require guidance to pass whitespace and conflict checks
-        if: needs.scope.outputs.range != ''
+        if: env.DOCS_ONLY == 'true'
         run: test "${{ needs.scope.outputs.documents }}" = success
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -59,11 +62,11 @@ jobs:
           # The one place the version of Node is written. `package.json` asks for the same.
           node-version-file: .nvmrc
           cache: npm
-      - if: needs.scope.outputs.range == ''
+      - if: env.DOCS_ONLY != 'true'
         run: npm ci --prefer-offline --no-audit --no-fund
       # The check type-checks the share service too, so its dependencies are installed here: the
       # server job installs them again for its own emulator run.
-      - if: needs.scope.outputs.range == ''
+      - if: env.DOCS_ONLY != 'true'
         run: npm ci --prefix server --prefer-offline --no-audit --no-fund
       - run: node --test scripts/docs-ci.test.mjs
       # A report of the files over the 400-line rule, printed to the log — above the check so a
@@ -72,7 +75,7 @@ jobs:
       # the ratchet's whole point.
       - run: npm run lines
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
-      - if: needs.scope.outputs.range == ''
+      - if: env.DOCS_ONLY != 'true'
         run: npm run check
         env:
           VITE_SHARE_SERVICE: ${{ vars.SHARE_SERVICE_URL }}
@@ -83,7 +86,7 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
-      - if: needs.scope.outputs.range == ''
+      - if: env.DOCS_ONLY != 'true'
         name: Verify the MCP client against source and a clean CLI install
         run: |
           python3 scripts/mcp-example.py
@@ -97,17 +100,17 @@ jobs:
       # ~15% headroom, a warning threshold rather than a target no change could meet. It reads the
       # build the step above just made, so no second build; elkjs is lazy-loaded, so it sits under
       # a warn-only budget and is only reported.
-      - if: needs.scope.outputs.range == ''
+      - if: env.DOCS_ONLY != 'true'
         run: npm run budget
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
       # here because this job runs no emulator, so those branches count as untouched.
-      - if: needs.scope.outputs.range == ''
+      - if: env.DOCS_ONLY != 'true'
         name: Record test coverage of both scopes
         run: |
           npm run coverage
           npm run coverage:server
-      - if: needs.scope.outputs.range == ''
+      - if: env.DOCS_ONLY != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-summaries
@@ -132,7 +135,7 @@ jobs:
   # there; the json summaries stay the durable record either way.
   coveralls:
     needs: [check, scope]
-    if: needs.scope.outputs.range == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -164,7 +167,7 @@ jobs:
 
   server:
     needs: scope
-    if: needs.scope.outputs.range == ''
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -183,7 +186,7 @@ jobs:
 
   chromium:
     needs: scope
-    if: needs.scope.outputs.range == ''
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
