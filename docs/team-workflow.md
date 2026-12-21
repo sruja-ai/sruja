@@ -41,13 +41,13 @@ Use the native **Feature** type for an outcome that needs several changes. Split
 
 A surface names behavior or a contract that can change across files. Reuse the same label (for example, `surface: viewport`) for all tasks changing that behavior. Include every affected surface. Ready items can overlap while they wait.
 
-Use the issue forms or put `Touches:` and `Acceptance:` on separate lines in the body. List comma-separated repository paths, directories or prefixes ending in `*`. Describe an observable result and how to verify it. Split work that requires another unfinished change or add a native blocked-by relationship and wait.
+Use the issue forms or put `Touches:` and `Acceptance:` on separate lines in the body. In both the issue and claim, separate repository paths, directories or prefixes ending in `*` with commas. Each path must fit on one line and contain no whitespace. A space or line break alone cannot separate paths. Describe an observable result and how to verify it. Split work that requires another unfinished change or add a native blocked-by relationship and wait.
 
 ## Claim a task
 
 1. Read the issue, dependencies, related claims and team base. Run `node scripts/audit-claims.mjs` from the checkout with authenticated GitHub CLI access. It reads paginated open issues and comments and exits nonzero on findings or API failure.
 2. Post one plain-text comment using the format below. Copy the agreed scope and name the exact team base commit. Keep the ready label until the claim is visible, then replace it with in progress.
-3. Before editing, reread the issue and comments, verify the base SHA is unchanged and rerun the audit. Wait for a clean result. The audit checks a snapshot and cannot lock issues. The earliest active comment wins on a leaf. Even writers sharing an account use distinct branches. Have the lead resolve duplicates and sequence shared files, directory prefixes and surfaces across teams.
+3. Before editing, reread the issue and comments, verify the base SHA is unchanged and rerun the audit. Verify that the audit completed and resolve findings affecting your leaf, files or surfaces with the team lead. Unrelated findings do not block work. The lead verifies disputed claims against team assignments before treating a comment as a reservation. The audit checks a snapshot and cannot lock issues. The earliest active comment wins on a leaf. Even writers sharing an account use distinct branches. Have the lead resolve duplicates and sequence shared files, directory prefixes and surfaces across teams.
 4. Repeat these checks after any scope or base change. Pause if the issue, branch or competing claims changed. Agree on revised scope with the planner before releasing and reclaiming.
 
 ```text

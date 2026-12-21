@@ -103,3 +103,42 @@ test('accepts existing space-delimited claims and rejects impersonation or unrel
   first.history.pop()
   assert.match(auditIssues([first]).join(), /mismatched claimant/)
 })
+
+test('reserves and releases legacy Unique branch and Files claims', () => {
+  const first = issue(1, 'docs/, src/editor')
+  const comment = first.history[0]
+  comment.body = comment.body.replaceAll(': ', ' ').replace('Branch ', 'Unique branch ')
+    .replace('Touches ', 'Files ')
+  assert.deepEqual(auditIssues([first]), [])
+  const second = issue(2, 'docs/index.md', 'guide')
+  second.history[0].body = second.history[0].body.replace('2-change', '1-change')
+  assert.match(auditIssues([first, second]).join(), /duplicate branch.*overlaps #1/)
+  first.labels[1].name = 'status: in review'
+  first.history.push({ user: comment.user, body: 'Release: task/1-change' })
+  assert.deepEqual(auditIssues([first, second]), [])
+})
+
+test('duplicate claims do not conflict with their own issue reservations', () => {
+  const first = issue()
+  first.history.push(issue().history[0])
+  assert.deepEqual(auditIssues([first]), ['#1 duplicate active claims'])
+})
+
+test('missing commas invalidate issue and claim scopes without hiding overlaps', () => {
+  for (const separator of [' ', '\t', '\r\n', '\n  ']) {
+    const scope = 'docs/' + separator + 'src/editor/map.ts'
+    const second = issue(2, scope, 'guide')
+    const errors = auditIssues([issue(), second])
+    assert.ok(errors.includes('#2 missing or invalid Touches'))
+    assert.ok(errors.includes('#2 missing or invalid claim Touches'))
+    assert.ok(errors.includes('#2 Touches overlaps #1'))
+    second.body = '### Touches\n\n' + scope + '\n\n### Acceptance\nVerify behavior'
+    assert.ok(auditIssues([second]).includes('#2 missing or invalid Touches'))
+  }
+})
+
+test('a repeated claim field cannot hide a conflicting path', () => {
+  const second = issue(2, 'docs/', 'guide')
+  second.history[0].body = second.history[0].body.replace('docs/', 'docs/\nTouches: src/editor')
+  assert.match(auditIssues([issue(), second]).join(), /invalid claim Touches.*overlaps #1/)
+})

@@ -12,13 +12,12 @@ permissions:
   contents: read
   issues: read
 
-concurrency:
-  group: audit-claims
-  cancel-in-progress: true
-
 jobs:
   audit:
     if: github.event.issue.pull_request == null
+    concurrency:
+      group: audit-claims
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

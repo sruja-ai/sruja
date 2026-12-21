@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
 function readPages(endpoint, execute) {
@@ -26,9 +27,30 @@ function field(body, name) {
 }
 
 function paths(body) {
-  return field(body, 'Touches').split(',').map(path =>
-    path.trim().replace(/^`|`$/g, '').replace(/^\.\//, '').replace(/\/$/, ''),
+  const entries = []
+  let reading = false
+  for (const line of body.split(/\r?\n/)) {
+    const start = line.match(/^(?:Touches:|### Touches:?(?=\s*$))(.*)$/i)
+    if (start) {
+      entries.push(start[1])
+      reading = true
+    } else if (/^(?:### |[\w -]+:)/.test(line)) {
+      reading = false
+    } else if (reading) {
+      entries[entries.length - 1] += '\n' + line
+    }
+  }
+  const parts = entries.flatMap(value => value.split(','))
+  const invalid = entries.length !== 1 || parts.some(part => !part.trim() || /\s/.test(part.trim()))
+  // Reserve recognizable paths even when a missing comma makes the list invalid.
+  const files = parts.flatMap(part => part.trim().split(/\s+/)).map(path =>
+    path.replace(/^`|`$/g, '').replace(/^\.\//, '').replace(/\/$/, ''),
   ).sort()
+  return {
+    files,
+    invalid: invalid || files.some(path =>
+      !path || path.startsWith('/') || /(^|\/)\.{1,2}(\/|$)|\*.+|^\*$/.test(path)),
+  }
 }
 
 function overlaps(left, right) {
@@ -45,7 +67,10 @@ function activeClaims(history) {
   for (const comment of history) {
     const author = comment.user.login.toLowerCase()
     // Existing claims used whitespace between keys and values.
-    const body = comment.body.trim().replace(/^(Team|Branch|Base SHA|Touches|Acceptance)[ \t]+/gm, '$1: ')
+    const body = comment.body.trim()
+      .replace(/^Unique branch[ \t]+/gim, 'Branch: ')
+      .replace(/^Files[ \t]+/gim, 'Touches: ')
+      .replace(/^(Team|Branch|Base SHA|Touches|Acceptance)[ \t]+/gim, '$1: ')
     const release = body.match(/^Release: (\S+)$/)
     if (release) {
       const index = claims.findIndex(claim => claim.branch === release[1] && claim.author === author)
@@ -81,9 +106,7 @@ export function auditIssues(issues) {
     if (teams.length !== 1) report('expected one team label')
     if (!surfaces.length) report('missing surface label')
     const scope = paths(issue.body || '')
-    if (scope.some(path => !path || path.startsWith('/') || /(^|\/)\.{1,2}(\/|$)|\*.+|^\*$/.test(path))) {
-      report('missing or invalid Touches')
-    }
+    if (scope.invalid) report('missing or invalid Touches')
     if (!field(issue.body || '', 'Acceptance')) report('missing Acceptance')
     if (statuses.includes('status: in progress') && !claims.length) report('missing active claim')
     if (claims.length > 1) report('duplicate active claims')
@@ -96,10 +119,12 @@ export function auditIssues(issues) {
       if (!/^\S+$/.test(branch)) report('missing or invalid Branch')
       if (!/^[a-f\d]{40}$/i.test(field(body, 'Base SHA'))) report('invalid Base SHA')
       if (!field(body, 'Acceptance')) report('missing claim Acceptance')
-      if (claim.paths.join(',') !== scope.join(',')) report('claim Touches differ from issue')
+      if (claim.paths.invalid) report('missing or invalid claim Touches')
+      if (claim.paths.files.join(',') !== scope.files.join(',')) report('claim Touches differ from issue')
 
-      const files = [...new Set([...scope, ...claim.paths].filter(Boolean))]
+      const files = [...new Set([...scope.files, ...claim.paths.files].filter(Boolean))]
       for (const other of reservations) {
+        if (other.id === id) continue
         if (branch && branch === other.branch) report('duplicate branch with ' + other.id)
         const surface = surfaces.find(label => other.surfaces.includes(label))
         if (surface) report('shares ' + surface + ' with ' + other.id)
@@ -114,7 +139,7 @@ export function auditIssues(issues) {
   return errors
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const issues = readIssues()
   const errors = auditIssues(issues)
   for (const error of errors) console.error(error)
