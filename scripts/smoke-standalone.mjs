@@ -2,10 +2,10 @@
  * Walks the standalone bundle the way a private network would meet it (issue #287): the archive is
  * unpacked and served from a folder of its own, the browser arrives fresh, and every request that
  * would leave the serving origin is blocked and counted. The walk creates, edits, saves, reloads,
- * exports and reimports a diagram, follows a deep link, opens an unknown path and a share link,
- * and passes only when nothing was asked of the outside and no page went wrong. Run
- * `node scripts/package-standalone.mjs` first, then `node scripts/smoke-standalone.mjs`; a bundle
- * made by hand is packaged with SMOKE_STANDALONE=<path to .tar.gz>.
+ * downloads and reimports a diagram, follows a deep link, opens an unknown path and a share link,
+ * and passes only when nothing was asked of the outside, no cloud row was offered and no page went
+ * wrong. Run `node scripts/package-standalone.mjs` first, then `node scripts/smoke-standalone.mjs`;
+ * a bundle made by hand is packaged with SMOKE_STANDALONE=<path to .tar.gz>.
  */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -91,6 +91,8 @@ async function walk(browser, url) {
   // Create, edit, save, reload: the work comes back from the browser's own storage.
   await page.goto(url)
   await page.locator('.topbar').waitFor()
+  // A build with no share service offers no Share row.
+  assert.equal(await page.getByRole('button', { name: /^(Share|Publish)$/ }).count(), 0, 'a Share row is on a build with no share service')
   await button('Add a block').press('Enter')
   await page.getByRole('textbox', { name: 'Search for a block to add' }).fill('Service')
   await page.keyboard.press('Enter')
@@ -114,18 +116,31 @@ async function walk(browser, url) {
   await linked.locator('.react-flow__node', { hasText: page_ }).waitFor()
   await linked.close()
 
-  // Export the diagram as a file, and open that file again.
+  // Download the diagram as a file, and open that file again.
   await button('More').click()
+  // A cloud build adds a Drive row here; an offline one must not.
+  assert.equal(await page.getByRole('button', { name: /^Save to Google Drive/ }).count(), 0, 'a Google Drive row is on a build with no Drive settings')
   const download = page.waitForEvent('download')
   // The row's name carries its hint and shortcut after the label, so the match is by how the name starts.
   await page.getByRole('button', { name: /^Download/ }).click()
-  const file = join(await mkdtemp(join(tmpdir(), 'smoke-standalone-')), 'diagram.json')
-  await (await download).saveAs(file)
-  const kept = await readFile(file, 'utf8')
+  const downloadDir = await mkdtemp(join(tmpdir(), 'smoke-standalone-'))
+  const file = join(downloadDir, 'diagram.json')
+  let kept
+  try {
+    await (await download).saveAs(file)
+    kept = await readFile(file, 'utf8')
+  } finally {
+    await rm(downloadDir, { recursive: true, force: true })
+  }
   assert(kept.includes(page_), 'the downloaded file does not carry the diagram drawn here')
   JSON.parse(kept)
 
-  // The Library button's name carries the system on show after it, so the match is by how the name starts.
+  // Open the file into an empty diagram, so the import is what puts it back. The Library button's
+  // name carries the system on show after it, so the match is by how the name starts.
+  await page.getByRole('button', { name: /^Library/ }).click()
+  assert.equal(await page.getByRole('button', { name: /^Open from Google Drive/ }).count(), 0, 'a Google Drive row is on a build with no Drive settings')
+  await button('New').click()
+  await page.locator('.react-flow__node', { hasText: page_ }).waitFor({ state: 'detached' })
   await page.getByRole('button', { name: /^Library/ }).click()
   await page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(kept) })
   await page.locator('.react-flow__node', { hasText: page_ }).waitFor()
@@ -156,7 +171,7 @@ try {
   try {
     await walk(browser, url)
     console.log(`smoke-standalone: the bundle at ${tarball} walked clean at ${url}`)
-    console.log('smoke-standalone: no request left the serving origin; create, edit, save, reload, deep link, export, reimport, unknown path and share link all held')
+    console.log('smoke-standalone: no request left the serving origin; create, edit, save, reload, deep link, download, reimport, unknown path and share link all held')
   } finally {
     await browser.close()
     server.close()
