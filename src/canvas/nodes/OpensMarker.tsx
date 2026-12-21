@@ -18,8 +18,10 @@ import type { CSSProperties } from 'react'
 /**
  * The mark on a block or a group that opens another diagram. It says so at a glance, and a click
  * opens that diagram. One whose diagram is not in this browser is drawn hollow, and says where it
- * meant to go. On a block it hangs on the bottom corner, so it takes no room from the words; and
- * it is never drawn smaller than it can be made out, however far out the canvas is zoomed. While
+ * meant to go. On a block it hangs on the bottom corner, so it takes no room from the words; the
+ * canvas lets it grow past its drawn size where the zoom runs out, kept within the block it hangs
+ * on — where the block is short, that gives up the legibility floor rather than swallow the words.
+ * While
  * the talk is in another diagram, only one on the way back does anything: any other is drawn quiet.
  * It also says how many levels lie beneath; and what is there shows in a card, whether the pointer
  * rests on the marker (a mouse or a pen hovers; a touch never does), Space is pressed with the block

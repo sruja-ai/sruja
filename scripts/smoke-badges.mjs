@@ -71,7 +71,7 @@ const marksOf = async (page, name) => {
       const r = el.getBoundingClientRect()
       return { x: r.x, y: r.y, w: r.width, h: r.height }
     }
-    return { block: { x: r.x, y: r.y, w: r.width, h: r.height }, name: pick('.block__name'), badge: pick('.block__badge'), marker: pick('.opens-marker') }
+    return { block: { x: r.x, y: r.y, w: r.width, h: r.height }, name: pick('.block__name'), summary: pick('.block__summary'), badge: pick('.block__badge'), marker: pick('.opens-marker'), chip: pick('.block__lock') }
   }, name)
   assert(marks, `a block named ${name} is drawn`)
   return marks
@@ -113,6 +113,7 @@ try {
       'the mark hangs on the bottom edge of its block',
     )
     assert(Math.abs(marks.badge.y + marks.badge.h / 2 - marks.block.y) < 3, 'the count of questions hangs on the top corner')
+    if (marks.summary) assert(apart(marks.marker, marks.summary), 'the mark stands clear of the summary')
     said.push(`${LABEL}: at a desk, the mark hangs on the bottom edge and the count keeps the top corner.`)
 
     // A selected block keeps its resize corner at every zoom: the handle answers over the mark's
@@ -233,6 +234,13 @@ try {
       Math.abs(locked.marked - locked.plain) < 1,
       `locking asks a marked block for no more room than a plain one (marked ${locked.marked}, plain ${locked.plain})`,
     )
+    const lockedMarks = await marksOf(page, 'Alpha')
+    assert(lockedMarks.chip, 'the locked block carries the lock chip')
+    assert(
+      Math.abs(lockedMarks.chip.x + lockedMarks.chip.w - (lockedMarks.block.x + lockedMarks.block.w - 6)) < 3,
+      'the chip keeps the bottom corner it always had',
+    )
+    assert(lockedMarks.marker.x + lockedMarks.marker.w <= lockedMarks.chip.x + 0.5, 'the mark stands left of the chip')
     await toggleLock('Alpha', 'Unlock')
     await toggleLock('Beta', 'Unlock')
     const back = await heights()
@@ -258,6 +266,26 @@ try {
     assert(marks.marker.h <= marks.block.h * 0.4 + 2, 'the mark is drawn within its block')
     assert(apart(marks.marker, marks.name), 'the mark stands clear of the name')
     if (marks.badge) assert(apart(marks.badge, marks.name), 'the count of questions stands clear of the name')
+    if (marks.summary) {
+      assert(apart(marks.marker, marks.summary), 'the mark stands clear of the summary')
+      if (marks.badge) assert(apart(marks.badge, marks.summary), 'the count stands clear of the summary')
+      // What stands under the middle of the summary is the summary's own, as the name's is.
+      const overSummary = await page.evaluate(() => {
+        const block = [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes('Orders API'))
+        const summary = block.querySelector('.block__summary')
+        if (!summary) return null
+        const r = summary.getBoundingClientRect()
+        const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+        if (!el) return null
+        const chain = []
+        for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
+        return chain
+      })
+      if (overSummary) {
+        assert(!overSummary.some((className) => String(className).includes('opens-marker')), 'the middle of the summary is not a mark')
+        assert(!overSummary.some((className) => String(className).includes('block__badge')), 'the middle of the summary is not the count')
+      }
+    }
 
     // What stands under the middle of the name is the name's own, not a mark's room to press.
     const under = await page.evaluate(() => {
