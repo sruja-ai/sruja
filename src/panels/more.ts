@@ -69,6 +69,8 @@ export type MoreView = {
   phone?: boolean
   /** The diagram is only being looked at, so the phone's switch offers editing. */
   viewOnly?: boolean
+  /** The overview is on show: the bar hides the drawing's controls there, and so does this sheet. */
+  overviewOpen?: boolean
 }
 
 export const CMD = 'Ctrl/Cmd'
@@ -103,8 +105,9 @@ export function moreItems(view: MoreView): MoreSection[] {
   // canvas is the canvas menu's and Ctrl/Cmd+A's: none of them are said twice here.
   return [
     // On a phone the bar keeps the overview and the review, and leaves the switch between looking and drawing here,
-    // at the top of the sheet, where the row says in words what the eye and the pencil could only hint at.
-    ...(view.phone ? [{ items: [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] }] : []),
+    // at the top of the sheet, where the row says in words what the eye and the pencil could only hint at. The overview
+    // is not the drawing, so the row stands only while the drawing is on show, as the bar's own switch does.
+    ...(view.phone && !view.overviewOpen ? [{ items: [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] }] : []),
     {
       title: 'File',
       items: [

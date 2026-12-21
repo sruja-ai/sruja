@@ -71,6 +71,7 @@ function MoreRows() {
     hasDriveProvider: availableProviders().some((provider) => provider.id === 'drive'),
     phone: usePhoneWindow(),
     viewOnly: useUi((state) => state.viewOnly),
+    overviewOpen: useUi((state) => state.overview),
   })
   // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
   const [folded, setFolded] = useState<string | null>('View')

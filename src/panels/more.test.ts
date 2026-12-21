@@ -97,6 +97,8 @@ describe('what the More sheet offers', () => {
     // On a wide window the bar has the switch itself, so the sheet does not say it twice.
     expect(labels(moreItems(everything))).not.toContain('Edit diagram')
     expect(labels(moreItems(everything))).not.toContain('View only')
+    // The overview is not the drawing: the bar hides the drawing's controls there, and so does the sheet.
+    expect(labels(moreItems({ ...everything, phone: true, viewOnly: true, overviewOpen: true }))).not.toContain('Edit diagram')
   })
 
   it('offers Save with the linked file when the diagram is linked, and Download otherwise', () => {
