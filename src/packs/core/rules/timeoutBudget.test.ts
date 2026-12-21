@@ -318,6 +318,34 @@ describe(rule, () => {
     expect(targets(balancer)).toEqual([])
   })
 
+  // Only a service or a job is read in the middle, so what the block is is part of the proof. An agent's
+  // proposal that turns a load balancer into one is marked as a whole, and until a person confirms the
+  // block, the overrun that lets the rule see is unverified, naming the block.
+  it('returns unverified, naming the block, when what the block is came from an agent and nobody confirmed it', () => {
+    const generated = { origin: 'generated', tool: 'agent proposal' } as const
+    const drawing = (type: string, evidence?: EvidenceRecord) =>
+      model(
+        [node('a', 'service'), { ...node('m', type), ...(evidence === undefined ? {} : { evidence }) }, node('c', 'service')],
+        [edge('a', 'm', { timeoutMs: 100 }), edge('m', 'c', { timeoutMs: 600 })],
+      )
+
+    // As drawn: a load balancer waits on its own settings, so nothing is asked of it.
+    expect(targets(drawing('loadBalancer'))).toEqual([])
+
+    // Proposed: a service now, on the agent's word. The overrun is asked about, and is not proven.
+    const proposed = askedBy(rule, drawing('service', { '': generated }))
+    expect(proposed.map((f) => [f.targetId, f.outcome])).toEqual([['m->c', 'unverified']])
+    expect(proposed[0]?.why).toContain('This rests on m being a service, which nobody has confirmed.')
+
+    // Confirmed: the same overrun, proven.
+    const confirmed = askedBy(rule, drawing('service', { '': { ...generated, confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
+    expect(confirmed.map((f) => [f.targetId, f.outcome])).toEqual([['m->c', 'violated']])
+    expect(confirmed[0]?.why).not.toContain('rests on')
+
+    // A job is read in the middle too, and named as what it is.
+    expect(askedBy(rule, drawing('job', { '': generated }))[0]?.why).toContain('This rests on m being a job, which nobody has confirmed.')
+  })
+
   // Both of Service B's waiting calls can outlast it: the long one to Service C, and its write to the database.
   it('asks about the two calls of the trap drawing that outlast what their caller waits', async () => {
     expect(asked(await openedTrap())).toEqual([

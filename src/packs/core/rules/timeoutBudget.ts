@@ -17,8 +17,9 @@ const GIVES_UP = 'gives up first, and every attempt after that is work nobody is
  * A block often has several callers that wait different lengths. A call that outlasts every one of them is asked plainly.
  * One that outlasts only the least patient is asked gently and names both, since nothing in a drawing says whose requests
  * reach it. The plain one is `unverified` rather than proven when the comparison rests on a number, or on
- * whether a line waits, that was inferred or generated and nobody confirmed: the reason names it, so the
- * review knows what to check.
+ * whether a line waits, that was inferred or generated and nobody confirmed, or on what the block in the
+ * middle is when a proposal made it and nobody confirmed the block: the reason names it, so the review
+ * knows what to check.
  */
 export const timeoutBudget: Rule = {
   id: 'core-timeout-budget',
@@ -38,7 +39,13 @@ export const timeoutBudget: Rule = {
 
     const outlasts: Outlast[] = []
     for (const block of nodes) {
-      if (!isA(block, 'service') && !isA(block, 'job')) continue
+      const service = isA(block, 'service')
+      if (!service && !isA(block, 'job')) continue
+      // Only a service or a job is read in the middle, so what the block is is part of the proof. A
+      // block that is itself a guess, as one an agent added or retyped is marked as a whole, leaves
+      // every overrun behind it unverified, naming what the block is said to be.
+      const kind = service ? 'service' : 'job'
+      const blockDoubted = elementUnconfirmed(block) ? [`${nameOf(block.id)} being a ${kind}`] : []
       // What each caller waits for this block, least patient first, with the connection the wait was read from.
       const callers = edges
         .filter((edge) => edge.to === block.id && waits(edge))
@@ -70,8 +77,9 @@ export const timeoutBudget: Rule = {
           // — on this call, or on any caller it names — leaves the result unverified, naming what to
           // confirm, and so does a guess of what one of those connections does. A proposal marks a
           // connection as a whole, so there the doubt is named as the connection, not as numbers it
-          // may not have.
+          // may not have; and a block it made is named as what the block is said to be.
           const guesses = [
+            ...blockDoubted,
             ...(elementUnconfirmed(edge)
               ? ['the connection itself']
               : [

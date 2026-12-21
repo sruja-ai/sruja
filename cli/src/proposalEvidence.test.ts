@@ -127,4 +127,18 @@ describe('a marked proposal at the gate', () => {
       'core-unconfirmed-evidence@worker:unverified',
     ])
   })
+
+  it('does not prove an overrun by a block the agent turned from a load balancer into a service', async () => {
+    const file = model([node('a', 'service'), node('m', 'loadBalancer'), node('c', 'service')], [edge('a', 'm', { timeoutMs: 100 }), edge('m', 'c', { timeoutMs: 600 })])
+    // The lines and their times are the file's own. Only what the middle block is came from the agent.
+    const marked = markProposalEvidence(file, { version: 1, nodes: [file.nodes[0]!, { ...file.nodes[1]!, type: 'service' }, file.nodes[2]!], edges: file.edges })
+    const bytes = new TextEncoder().encode(JSON.stringify(marked))
+    const review = await reviewDiagram(marked, nodeRegistry(), { path: 'proposal.json', bytes, revision: revisionOf(bytes) })
+
+    expect(review.blocking.map((finding) => `${finding.ruleId}@${finding.targetId}:${finding.outcome}`).sort()).toEqual([
+      'core-timeout-budget@m->c:unverified',
+      'core-unconfirmed-evidence@m:unverified',
+    ])
+    expect(review.findings.find((finding) => finding.ruleId === 'core-timeout-budget')?.why).toContain('This rests on m being a service, which nobody has confirmed.')
+  })
 })
