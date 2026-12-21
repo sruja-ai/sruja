@@ -33,6 +33,7 @@ class Piece extends EventTarget {
   isConnected = true
   focus = vi.fn()
   isTrigger = false
+  isField = false
   private within = new Set<Piece>()
 
   holds(piece: Piece) {
@@ -45,7 +46,9 @@ class Piece extends EventTarget {
   }
 
   closest(selector: string) {
-    return selector === '#legend-trigger' && this.isTrigger ? this : null
+    if (selector === '#legend-trigger' && this.isTrigger) return this
+    if (selector === 'input, textarea, select, [contenteditable]:not([contenteditable="false"])' && this.isField) return this
+    return null
   }
 }
 
@@ -103,8 +106,10 @@ function fixture(page = new Page()) {
     Object.defineProperty(event, 'target', { value: piece })
     page.dispatchEvent(event)
   }
-  const key = (name: string) => {
+  const key = (name: string) => keyOn(name, page as unknown as Piece)
+  const keyOn = (name: string, piece: Piece) => {
     const event = Object.assign(new Event('keydown', { cancelable: true }), { key: name })
+    Object.defineProperty(event, 'target', { value: piece })
     page.dispatchEvent(event)
     return event
   }
@@ -114,7 +119,7 @@ function fixture(page = new Page()) {
     button.onClick()
   }
 
-  return { page, draw, press, key, close, shown: () => useUi.getState().legendShown }
+  return { page, draw, press, key, keyOn, close, shown: () => useUi.getState().legendShown }
 }
 
 /** A system with a service in it, so the key has something to explain. */
@@ -217,6 +222,25 @@ describe('the key to the diagram, put away again', () => {
     expect(legend.shown()).toBe(true)
 
     page.overThePage = null
+    legend.key('Escape')
+    expect(legend.shown()).toBe(false)
+  })
+
+  it('stays while the keys are held by a field, and while a name is being typed on the canvas', () => {
+    const legend = fixture()
+    legend.draw()
+    const field = new Piece()
+    field.isField = true
+
+    const escape = legend.keyOn('Escape', field)
+    expect(legend.shown()).toBe(true)
+    expect(escape.defaultPrevented).toBe(false)
+
+    useUi.setState({ renaming: 'svc' })
+    legend.key('Escape')
+    expect(legend.shown()).toBe(true)
+
+    useUi.setState({ renaming: null })
     legend.key('Escape')
     expect(legend.shown()).toBe(false)
   })

@@ -79,6 +79,7 @@ export async function checkLegend(browser, url) {
     await desktop.getByRole('button', { name: 'Present a scenario', exact: true }).focus()
     await desktop.keyboard.press('Enter')
     await desktop.locator('.present').waitFor()
+    assert.notEqual(await desktop.evaluate(() => document.activeElement?.id ?? ''), 'legend', 'the talk pulled the focus into the key')
     await desktop.getByRole('button', { name: 'Stop presenting' }).click()
     await desktop.locator('.present').waitFor({ state: 'detached' })
     assert.equal(await desktop.locator('.legend').count(), 1, 'the key went away with the talk')
@@ -134,19 +135,23 @@ export async function checkLegend(browser, url) {
       assert(sheet.x >= -0.5 && sheet.x + sheet.width <= width + 0.5, `the key stands past a side of the window: ${JSON.stringify(sheet)}`)
       assert(sheet.width > width * 0.8, `the key is ${sheet.width} wide on a ${width}-wide canvas: not a readable sheet`)
 
-      // Rolled to the foot of the sheet, and nothing of it cut out of reach: scrolled to the end, its last line
-      // stands inside the sheet's own visible box.
+      // Rolled to the foot of the sheet, and nothing of it cut out of reach: whatever of it overflows is
+      // scrolled, its last line stands inside the sheet's own visible box, and the close control stood at
+      // its top through the scroll.
       const rolled = await phone.evaluate(() => {
         const sheet = document.querySelector('.legend')
+        const overflowed = sheet.scrollHeight > sheet.clientHeight + 1
         sheet.scrollTop = sheet.scrollHeight
         const box = sheet.getBoundingClientRect()
         const items = [...sheet.querySelectorAll('.legend__item')].map((item) => item.getBoundingClientRect())
-        return { box, items, close: sheet.querySelector('.icon-button')?.getBoundingClientRect() }
+        return { box, overflowed, scroll: sheet.scrollTop, items, close: sheet.querySelector('.icon-button')?.getBoundingClientRect() }
       })
       assert(rolled.items.length > 0, 'the key holds no lines on the phone')
       const last = rolled.items.at(-1)
       assert(last.bottom <= rolled.box.bottom + 0.5, `the key's last line reaches past the sheet: ${JSON.stringify(last)}`)
-      assert(rolled.close && rolled.close.width >= 43.5 && rolled.close.height >= 43.5, `the key's close control is ${rolled.close.width} by ${rolled.close.height}: too small for a finger`)
+      if (rolled.overflowed) assert(rolled.scroll > 0, `the sheet held more than it showed, and the scroll did not reach the end at ${width} wide`)
+      assert(rolled.close.width >= 43.5 && rolled.close.height >= 43.5, `the key's close control is ${rolled.close.width} by ${rolled.close.height}: too small for a finger`)
+      assert(rolled.close.top >= rolled.box.top - 0.5 && rolled.close.bottom <= rolled.box.bottom + 0.5, `the key's close control left the top of the sheet on the scroll: ${JSON.stringify({ close: rolled.close, box: rolled.box })}`)
 
       await phone.locator('.legend__header .icon-button').click()
       await phone.locator('.legend').waitFor({ state: 'detached' })
