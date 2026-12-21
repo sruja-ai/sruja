@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { GROUP_KIND_LABEL } from '../model/groups.ts'
 import { LINE_MEANING, legendLines, legendOf, OPENS_MEANING } from '../model/legend.ts'
+import { IconButton } from '../panels/IconButton.tsx'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { IconButton } from '../panels/IconButton.tsx'
 import { BlockIcon, OpensIcon } from './icons.tsx'
 
 /**
@@ -28,9 +28,13 @@ export function LegendPanel() {
   }, [])
 
   // A sheet over the canvas: a press outside it, except on the button that owns it, puts it away, and Escape puts it
-  // away and gives the focus back to that button. While a presentation is on, or a sheet, a menu, the quick-add box or
-  // a rename holds the keys, they are that surface's to take: it closes first, and the key stays.
+  // away and gives the focus back to that button. The listeners read the page in the capture phase, so they see the
+  // page as the key was pressed, before the surface the keys belong to has answered it: while a presentation is on,
+  // or a sheet, a menu, the quick-add box, a rename or a field holds the keys, they are that surface's to take — it
+  // closes first, and the key stays for the next press. A press whose work is already done stands ahead of them too.
   useEffect(() => {
+    const holdsTheKeys = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
     const onPointerDown = (event: PointerEvent) => {
       if (useUi.getState().presenting !== null) return
       if (!(event.target instanceof Node)) return
@@ -39,18 +43,24 @@ export function LegendPanel() {
       useUi.getState().setLegendShown(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented || holdsTheKeys(event.target)) return
       const ui = useUi.getState()
-      if (ui.presenting !== null || ui.morePage !== null || ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail || ui.quickAdd || ui.renaming) return
+      // The flags are the page's own ledger of what holds the keys, and the page's sheets, menus and dialogs are
+      // read from the document, as the canvas's own keys read them: a name shown over the page that carries no
+      // flag of its own, such as the More menu, stands ahead of the key all the same.
+      const aSurfaceHolds =
+        ui.presenting !== null || ui.morePage !== null || ui.renaming !== null || ui.quickAdd !== null || ui.exporting || ui.removing !== null || ui.deleting !== null || ui.detail !== null ||
+        document.querySelector('.popover, [role="dialog"], [role="menu"]') !== null
+      if (aSurfaceHolds) return
       event.preventDefault()
       ui.setLegendShown(false)
       document.getElementById('legend-trigger')?.focus()
     }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
     }
   }, [])
 
@@ -66,9 +76,9 @@ export function LegendPanel() {
   }
 
   return (
-    <aside className="legend" id="legend" ref={root} tabIndex={-1} aria-label="Legend" data-handles-escape hidden={!explains}>
+    <aside className="legend" id="legend" ref={root} tabIndex={-1} aria-labelledby="legend-caption" data-handles-escape hidden={!explains}>
       <header className="legend__header">
-        <h2 className="legend__caption">Legend</h2>
+        <h2 className="legend__caption" id="legend-caption">Legend</h2>
         <IconButton label="Close the legend" onClick={putAway}>
           <X size={16} />
         </IconButton>

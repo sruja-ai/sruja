@@ -7,6 +7,8 @@
   height: 100%;
   /* Use the available canvas size to arrange floating controls. */
   container-type: size;
+  /* The height of the small map at the foot, which the key to the diagram stands above. */
+  --map-h: 104px;
   background: var(--canvas);
 }
 
@@ -98,7 +100,7 @@
 /* Raised a little so it does not cover React Flow's credit in the corner. */
 .canvas__minimap {
   width: 152px;
-  height: 104px;
+  height: var(--map-h);
   margin-bottom: var(--space-24);
 }
 
@@ -125,7 +127,9 @@
   max-width: min(340px, calc(100% - var(--space-16) * 2));
   max-height: 45%;
   overflow-y: auto;
-  padding: var(--space-10) var(--space-12);
+  /* No room at the top: the name of the key and its close control stand there, and stay there while the
+     rest of it is scrolled (the header holds them in place below). */
+  padding: 0 var(--space-12) var(--space-10);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
   background: var(--panel);
@@ -140,6 +144,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
+  /* Over the room the key leaves at its sides, so the name and the close control stand while the parts of
+     the key scroll under them, and not a line of what they explain between them and the top. */
+  position: sticky;
+  top: 0;
+  margin: 0 calc(-1 * var(--space-12));
+  padding: var(--space-10) var(--space-12) var(--space-4);
+  background: var(--panel);
 }
 
 /* A key the diagram gives nothing to explain stands, but shows nothing: it is mounted for the button that names it. */
@@ -167,13 +178,12 @@
   max-height: 224px;
 }
 
-/* With the small map at the foot of the canvas, the key stands above it, and not over it. The map is drawn only
-   while it is asked for and the canvas is wide enough for it, so the raise asks for the same room and no more. */
-@container (width >= 560px) {
-  .canvas:has(.react-flow__minimap) .legend {
-    /* The map is 104px tall, a margin of its own below, and a gap again above. */
-    bottom: calc(104px + var(--space-24) + var(--space-16));
-  }
+/* With the small map at the foot of the canvas, the key stands above it, and not over it: the map is as tall
+   as --map-h, with a margin of its own below and a gap again above. The map is drawn only while it is asked
+   for and never in a talk, so this reads nothing then; on a canvas too narrow for the map, the sheet rule
+   below hands the foot of the canvas back to the key. */
+.canvas:has(.react-flow__minimap) .legend {
+  bottom: calc(var(--map-h) + var(--space-24) + var(--space-16));
 }
 
 /* On a canvas too narrow for the key beside the diagram, as where the small map is hidden, the key is a sheet along the
@@ -186,6 +196,11 @@
     bottom: var(--space-8);
     max-width: none;
     max-height: 60%;
+  }
+
+  /* The map is drawn but hidden here, and the raise above would stand the sheet off the foot for it: the foot is the sheet's. */
+  .canvas:has(.react-flow__minimap) .legend {
+    bottom: var(--space-8);
   }
 
   .legend__header .icon-button {

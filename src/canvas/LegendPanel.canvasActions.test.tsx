@@ -53,9 +53,15 @@ class Page extends EventTarget {
   body = new Piece()
   activeElement: Piece = this.body
   trigger = Object.assign(new Piece(), { isTrigger: true })
+  /** Nothing over the page by default; a test that needs a surface standing over the key names one here. */
+  overThePage: Piece | null = null
 
   getElementById(id: string) {
     return id === 'legend-trigger' ? this.trigger : null
+  }
+
+  querySelector(selector: string) {
+    return selector === '.popover, [role="dialog"], [role="menu"]' ? this.overThePage : null
   }
 }
 
@@ -126,8 +132,8 @@ describe('the key to the diagram, put away again', () => {
 
   it('carries its name and a close button of its own', () => {
     const { markup } = fixture().draw()
-    expect(markup).toContain('aria-label="Legend"')
-    expect(markup).toContain('>Legend</h2>')
+    expect(markup).toContain('aria-labelledby="legend-caption"')
+    expect(markup).toContain('id="legend-caption">Legend</h2>')
     expect(markup).toContain('aria-label="Close the legend"')
   })
 
@@ -197,6 +203,20 @@ describe('the key to the diagram, put away again', () => {
     expect(legend.shown()).toBe(true)
 
     useUi.setState({ quickAdd: null })
+    legend.key('Escape')
+    expect(legend.shown()).toBe(false)
+  })
+
+  it('stays while a menu stands over the page that no flag of the page names', () => {
+    const legend = fixture()
+    legend.draw()
+    const page = legend.page
+    page.overThePage = new Piece()
+
+    legend.key('Escape')
+    expect(legend.shown()).toBe(true)
+
+    page.overThePage = null
     legend.key('Escape')
     expect(legend.shown()).toBe(false)
   })

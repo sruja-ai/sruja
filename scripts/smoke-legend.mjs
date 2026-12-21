@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 
 /**
  * The key to the diagram, as the issue asks for it: at the width of a laptop it opens above the Legend button at the
- * right end of the line under the canvas, moving no block and no zoom; Escape puts it away and gives the focus back to
- * that button; a press on the button again puts it away too; and a visit starts with it closed. On a canvas too narrow
+ * right end of the line under the canvas, moving no block and no zoom; the Escape of a quick-add box, a menu or a talk
+ * is that surface's own and leaves the key standing; Escape puts it away and gives the focus back to that button; a
+ * press outside it or on the button again puts it away too; and a visit starts with it closed. On a canvas too narrow
  * for it beside the diagram (390 and 320 wide, touched) it is a sheet along the foot, every line of it reachable, with
- * a close control a finger can hit.
+ * a close control a finger can hit. With the small map drawn, the key stands above it, and not over it.
  */
 export async function checkLegend(browser, url) {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
@@ -35,13 +36,16 @@ export async function checkLegend(browser, url) {
 
     await desktop.locator('#legend-trigger').click()
     await desktop.locator('.legend').waitFor()
-    // Opening the key is no reason for the view to move: the zoom stays, and the blocks stay where they stood.
+    // Opening the key is no reason for the view to move: the zoom stays, and the blocks stay where they stood,
+    // at once and a moment later, for whatever the page settles of its own after the key arrives.
     assert.equal(await zoomOf(), zoomBefore, 'opening the key moved the view')
     const nodeAfter = await firstNode()
     assert(
       Math.abs(nodeAfter.x - nodeBefore.x) < 0.5 && Math.abs(nodeAfter.y - nodeBefore.y) < 0.5,
       `opening the key moved a block: ${JSON.stringify({ before: nodeBefore, after: nodeAfter })}`,
     )
+    await desktop.waitForTimeout(400)
+    assert.equal(await zoomOf(), zoomBefore, 'the view moved after the key opened')
 
     const legend = await desktop.locator('.legend').boundingBox()
     const trigger = await desktop.locator('#legend-trigger').boundingBox()
@@ -54,7 +58,35 @@ export async function checkLegend(browser, url) {
     assert(legend.y + legend.height <= trigger.y + 1, `the key does not stand above the line under the canvas: ${JSON.stringify({ legend, trigger })}`)
     assert(legend.width > 200, `the key is ${legend.width} wide on a laptop: too cramped to read`)
 
-    // Escape puts it away, and the focus goes back to the button that asked for it.
+    // The keys belong first to whatever else holds them: the quick-add box, the More menu and a talk each take
+    // the Escape that would put the key away, and the key stands for the next press. Each is opened with the
+    // keys, so that no press outside the key puts it away on the way in.
+    await desktop.keyboard.press('a')
+    await desktop.locator('.quick-add').waitFor()
+    await desktop.keyboard.press('Escape')
+    await desktop.locator('.quick-add').waitFor({ state: 'detached' })
+    assert.equal(await desktop.locator('.legend').count(), 1, 'the key went away with the quick-add box')
+
+    await desktop.getByRole('button', { name: 'More', exact: true }).focus()
+    await desktop.keyboard.press('Enter')
+    await desktop.locator('.popover').waitFor()
+    await desktop.keyboard.press('Escape')
+    await desktop.locator('.popover').waitFor({ state: 'detached' })
+    assert.equal(await desktop.locator('.legend').count(), 1, 'the key went away with the More menu')
+
+    // A talk takes the keys, and the key stands through it. It is begun with the keys, and left by its own
+    // control: a press outside the key while a talk is on is the talk's, and puts no key away.
+    await desktop.getByRole('button', { name: 'Present a scenario', exact: true }).focus()
+    await desktop.keyboard.press('Enter')
+    await desktop.locator('.present').waitFor()
+    await desktop.getByRole('button', { name: 'Stop presenting' }).click()
+    await desktop.locator('.present').waitFor({ state: 'detached' })
+    assert.equal(await desktop.locator('.legend').count(), 1, 'the key went away with the talk')
+
+    // Escape puts it away, and the focus goes back to the button that asked for it. The talk above gave the
+    // focus back to its own button on the way out, so the key is spoken to again first: with the focus on it,
+    // Escape is the key's, and not the canvas's own clearing of the selection.
+    await desktop.locator('.legend').focus()
     await desktop.keyboard.press('Escape')
     await desktop.locator('.legend').waitFor({ state: 'detached' })
     assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'legend-trigger', 'Escape did not give the focus back to the Legend button')
@@ -102,18 +134,18 @@ export async function checkLegend(browser, url) {
       assert(sheet.x >= -0.5 && sheet.x + sheet.width <= width + 0.5, `the key stands past a side of the window: ${JSON.stringify(sheet)}`)
       assert(sheet.width > width * 0.8, `the key is ${sheet.width} wide on a ${width}-wide canvas: not a readable sheet`)
 
-      // Rolled to the foot of the canvas, and nothing of it cut out of reach: scrolled to the end, its last line
-      // stands inside the window.
+      // Rolled to the foot of the sheet, and nothing of it cut out of reach: scrolled to the end, its last line
+      // stands inside the sheet's own visible box.
       const rolled = await phone.evaluate(() => {
         const sheet = document.querySelector('.legend')
         sheet.scrollTop = sheet.scrollHeight
-        const canvas = document.querySelector('.canvas').getBoundingClientRect()
+        const box = sheet.getBoundingClientRect()
         const items = [...sheet.querySelectorAll('.legend__item')].map((item) => item.getBoundingClientRect())
-        return { canvas, items, close: sheet.querySelector('.icon-button')?.getBoundingClientRect() }
+        return { box, items, close: sheet.querySelector('.icon-button')?.getBoundingClientRect() }
       })
       assert(rolled.items.length > 0, 'the key holds no lines on the phone')
       const last = rolled.items.at(-1)
-      assert(last.bottom <= rolled.canvas.bottom + 0.5, `the key's last line reaches past the canvas: ${JSON.stringify(last)}`)
+      assert(last.bottom <= rolled.box.bottom + 0.5, `the key's last line reaches past the sheet: ${JSON.stringify(last)}`)
       assert(rolled.close && rolled.close.width >= 43.5 && rolled.close.height >= 43.5, `the key's close control is ${rolled.close.width} by ${rolled.close.height}: too small for a finger`)
 
       await phone.locator('.legend__header .icon-button').click()
@@ -123,5 +155,33 @@ export async function checkLegend(browser, url) {
     } finally {
       await phone.close()
     }
+  }
+
+  // With the small map drawn, the key stands above it, and not over it, at the same right edge.
+  const mapped = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  mapped.setDefaultTimeout(4000)
+  try {
+    const wrong = []
+    mapped.on('pageerror', (error) => wrong.push(error.message))
+    await mapped.goto(`${url}?example=orders`, { waitUntil: 'load' })
+    await mapped.locator('.react-flow__node').nth(6).waitFor()
+    await mapped.getByRole('button', { name: 'More', exact: true }).click()
+    await mapped.locator('.popover').waitFor()
+    await mapped.getByRole('button', { name: /mini-map/i }).first().click()
+    await mapped.keyboard.press('Escape')
+    await mapped.locator('.react-flow__minimap').waitFor()
+    await mapped.locator('#legend-trigger').click()
+    await mapped.locator('.legend:not([hidden])').waitFor()
+    const at = await mapped.evaluate(() => ({
+      legend: document.querySelector('.legend').getBoundingClientRect(),
+      map: document.querySelector('.react-flow__minimap').getBoundingClientRect(),
+    }))
+    const clearance = at.map.y - (at.legend.y + at.legend.height)
+    assert(clearance >= 8, `the key stands ${clearance.toFixed(1)}px over the small map, and not above it: ${JSON.stringify(at)}`)
+    assert(Math.abs(at.legend.x + at.legend.width - (at.map.x + at.map.width)) <= 2, 'the key and the small map do not share the same right edge')
+    assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
+    console.log('1440 by 900 with the small map drawn: the key stands above it and not over it, at the same right edge.')
+  } finally {
+    await mapped.close()
   }
 }

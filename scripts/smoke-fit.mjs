@@ -24,18 +24,16 @@ export async function checkFit(browser, url) {
       }, saved)
       await page.goto(url)
       await page.locator('.react-flow__node').nth(3).waitFor()
-      // The key to the diagram is asked for from the line under the canvas, before the fit: the fit is then
-      // made with it showing, and leaves room for it as for everything at the foot of the canvas.
+      const fit = page.locator('.react-flow__controls-fitview')
+      if (!await fit.isVisible()) await page.getByRole('button', { name: 'Edit diagram' }).click()
+      // The key to the diagram is asked for after the bar is in its editing state, for a press anywhere outside
+      // the key puts it away, a press on the bar among them. A press anywhere outside it also puts it away when
+      // the Fit button is pressed, so the fit is asked for with the keys instead, which leave the key standing.
       if (width === 681) {
         await page.locator('#legend-trigger').click()
         await page.locator('.legend').waitFor()
-      }
-      const fit = page.locator('.react-flow__controls-fitview')
-      if (!await fit.isVisible()) await page.getByRole('button', { name: 'Edit diagram' }).click()
-      // A press anywhere outside the key puts it away, a press on the Fit button among them; the fit is asked
-      // for with the keys instead, which leave the key standing while the view is made to fit it.
-      if (width === 681) {
         await fit.focus()
+        await page.locator('.legend').waitFor()
         await page.keyboard.press('Enter')
       } else {
         await fit.click()
