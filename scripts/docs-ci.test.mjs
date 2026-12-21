@@ -230,6 +230,19 @@ test('full verification preserves smoke tests, emulator tests and main dependenc
   }
 })
 
+// The gate condition must be structurally exactly this: one `if:` line whose
+// scalar, optionally wrapped in `${{ }}`, is this expression. Substring
+// matching alone let a tightened condition (`&& false`, negation) through.
+const gateCondition = "env.DOCS_ONLY != 'true'"
+function gateIfValue(step) {
+  const lines = step.split('\n').filter(line => /^\s*(-\s+)?if:/.test(line))
+  assert.equal(lines.length, 1, `the gate must have exactly one one-line if, saw: ${lines.length}`)
+  const value = lines[0].replace(/^\s*(-\s+)?if: */, '').trim()
+  assert.ok(value && !/^[|>]/.test(value), `the gate if must be a plain scalar on one line, saw: ${value}`)
+  const scalar = value.replace(/\s+/g, ' ').replace(/^\$\{\{|\}\}$/g, '').trim()
+  assert.equal(scalar, gateCondition, `the gate if must be exactly ${gateCondition}, saw: ${value}`)
+}
+
 test('both coverage measurements stay non-blocking behind a required gate', () => {
   for (const id of ['coverage', 'coverageServer']) {
     const coverage = checkStep('id: ' + id + '\n')
@@ -239,7 +252,9 @@ test('both coverage measurements stay non-blocking behind a required gate', () =
   assert.ok(gate.includes('${{ steps.coverage.outcome }}'))
   assert.ok(gate.includes('${{ steps.coverageServer.outcome }}'))
   assert.doesNotMatch(gate, /^\s*['"]?continue-on-error['"]?\s*:/m, 'the final gate must stay blocking')
-  assert.ok(gate.includes("if: env.DOCS_ONLY != 'true'"))
+  assert.doesNotMatch(gate, /^\s*\?\s*['"]?continue-on-error['"]?\s*$/m,
+    'the final gate must stay blocking (explicit-key spelling)')
+  gateIfValue(gate)
 })
 
 test('the check job itself cannot become non-blocking', () => {
@@ -247,6 +262,8 @@ test('the check job itself cannot become non-blocking', () => {
   // coveralls run on a failed coverage gate. Job keys sit at four-space
   // indent; step keys sit deeper, so only the job level matches.
   assert.doesNotMatch(job('check'), /^ {4}['"]?continue-on-error['"]?\s*:/m)
+  assert.doesNotMatch(job('check'), /^ {4}\?\s*['"]?continue-on-error['"]?\s*$/m,
+    'the check job must stay blocking (explicit-key spelling)')
 })
 
 shellTest('coverage gate fails for every outcome combination except success/success', () => {
