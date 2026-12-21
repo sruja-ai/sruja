@@ -6,6 +6,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
 import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
+import { runRules } from '../rules/engine.ts'
 import { comparisonUnavailableOf, deltaBetween, deltaCountOf, deltaSince, readSnapshot, structuralSnapshot } from './reviewDelta.ts'
 
 const base = (): Model =>
@@ -101,6 +102,32 @@ describe('deltaBetween (roadmap #173)', () => {
     expect(delta.connections.some((line) => line.includes('Audit log') && line.includes('Orders DB'))).toBe(true)
     // A store written by another service is asked about: the new question is named.
     expect(delta.questions.new.length).toBeGreaterThan(0)
+  })
+
+  // A finding is known by what it is, not by how it came out: confirming a guess proves the overrun
+  // the rule already asked about, and answers the evidence question alone. The question that only
+  // changed its outcome is neither new nor no longer asked — otherwise a confirmation, the very
+  // thing this change asks people to do, would read as one question come and another gone.
+  it('says nothing new or gone about a question a confirmation only proved', () => {
+    const pair = (confirmed: boolean) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c1', 'service'), node('c2', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: 100 }),
+          edge('b', 'c1', { timeoutMs: 60000, retries: 3 }),
+          {
+            ...edge('b', 'c2', { timeoutMs: 60000, retries: 3 }),
+            evidence: confirmed ? { retries: { origin: 'inferred', confirmedBy: 'Asha', confirmedAt: '2026-12-21T00:00:00Z' } } : { retries: { origin: 'inferred' } },
+          },
+        ],
+      )
+    const unconfirmed = pair(false)
+    const evidenceAsked = runRules(unconfirmed, [core]).find((finding) => finding.ruleId === 'core-unconfirmed-evidence')!.question
+
+    const delta = deltaBetween(unconfirmed, pair(true), [core])
+
+    expect(delta.questions.new).toEqual([])
+    expect(delta.questions.resolved).toEqual([evidenceAsked])
   })
 
   it('names a rename as one change, not a removal and an addition', () => {

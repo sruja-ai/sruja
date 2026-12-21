@@ -12,6 +12,7 @@ const WRITING = ['writes', 'read-write']
 export const multiTenantShared: Rule = {
   id: 'core-multi-tenant-shared',
   severity: 'high',
+  kind: 'advisory',
   question: 'How does one tenant\u2019s data stay apart from another\u2019s?',
   why: 'This store is drawn for many tenants, and more than one service writes it. Without something that keeps tenants apart, whatever one tenant writes is there for another to read, and a mistake of theirs is a leak of yours.',
   suggestion: 'Say how entries are kept apart per tenant: a tenant key on everything that is stored, partitions per tenant, or a store per tenant.',

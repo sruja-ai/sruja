@@ -4,7 +4,7 @@ import type { Model } from '../model/types.ts'
 import { otherPacksOf, packsOfModel } from '../packs/appRegistry.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { severityLabel } from '../rules/severity.ts'
-import { questionKey } from '../rules/engine.ts'
+import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 
 /*
@@ -25,7 +25,7 @@ function ComparisonGroup({ title, questions, names, empty }: { title: string; qu
       ) : (
         <ul className="compare__list">
           {questions.map((question) => (
-            <li key={questionKey(question)} className="compare__row">
+            <li key={presentationKey(question)} className="compare__row">
               <span className={`compare__severity is-${question.severity}`}>{severityLabel(question.severity)}</span>
               <span className="compare__question">
                 {question.question}

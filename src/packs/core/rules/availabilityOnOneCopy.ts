@@ -8,6 +8,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const availabilityOnOneCopy: Rule = {
   id: 'core-availability-on-one-copy',
   severity: 'high',
+  kind: 'advisory',
   question: 'How does it meet its availability target with one copy?',
   why: 'The target says how little of the year it may be down. One copy is down for every deploy, and for as long as a lost node takes to be noticed and replaced, so the minutes of a year it is allowed are spent a few deploys in.',
   suggestion: 'Run at least two copies that fail over, and check the target still holds while one of them is down.',

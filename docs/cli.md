@@ -150,6 +150,27 @@ chose. Confirming the value keeps its origin and ends the question. Changing the
 its confirmation, since it was given for the old one. A confirmed contradiction still blocks,
 as `violated`.
 
+The numeric invariants read the same evidence. When the timeout overrun, the stacked retries
+or the broken latency chain rests on a value nobody confirmed, the finding they raise is
+`unverified` too, naming what to check; with every number supplied or confirmed it is
+`violated`. Whether a line waits is read from one property alone: what the connection does
+when it says, and otherwise whether the caller waits, as a file written before that was
+recorded says it. A guess left on the other is not a doubt. The timeout overrun rests on what
+the block in the middle is too, so a call made by a block that is itself a guess is
+`unverified` until the block is confirmed. It rests on a caller being left out of the
+comparison as well, when that is a guess the proof needs: a caller said not to wait, or to
+wait no chosen time or a time nobody confirmed, is named until each of those values is, where
+that caller, waiting as long as the call, would have made the question the gentle one. What
+an agent proposes through the MCP tools is marked generated as a whole, so a proposed call is
+`unverified` until a person confirms it, never a proven violation. Either way `check` exits 1, and a finding that carries the doubt
+keeps the plain words of its question as its saved key, so comments and notes written before
+a confirmation still find it after. Where a shorter path that is proven is shown in place of
+a longer one that rests on a guess, the saved key keeps the words of the longest path, so
+confirming the longer one, which changes what the card says, does not make it another
+question. `diff --gate` decides whether an invariant is new by its rule, its subject and its
+property, leaving out how it came out, so confirming a value is not reported as a new
+invariant. The name it reports still says how the invariant came out, as it always has.
+
 A legacy diagram with no evidence is read exactly as before.
 
 ## Revisions

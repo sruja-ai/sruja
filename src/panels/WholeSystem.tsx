@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
-import { questionKey } from '../rules/engine.ts'
+import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
 import { severityLabel } from '../rules/severity.ts'
@@ -40,7 +40,7 @@ export function WholeSystem({ system, focus }: { system: SystemReview; focus: Re
                 key={reviewQuestionKey(group.diagramId, question)}
                 group={group}
                 question={question}
-                marked={focus?.keys.includes(questionKey(question)) === true}
+                marked={focus?.keys.includes(presentationKey(question)) === true}
               />
             ))}
           </ul>

@@ -9,6 +9,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const rateOnOneInstance: Rule = {
   id: 'core-rate-on-one-instance',
   severity: 'high',
+  kind: 'advisory',
   question: 'What happens when the peak arrives and it has one instance?',
   why: 'The peak it is sized for arrives at one copy. Whatever that copy takes in a second is the whole take, and a deploy or a lost node stops it entirely while the peak keeps coming.',
   suggestion: 'Run at least two copies for the peak to split over, or switch on autoscaling with a minimum of two.',

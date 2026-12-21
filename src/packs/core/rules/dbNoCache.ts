@@ -11,6 +11,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const dbNoCache: Rule = {
   id: 'core-db-no-cache',
   severity: 'warn',
+  kind: 'advisory',
   question: 'What happens at ten times read traffic?',
   why: 'Reads from the connected services go straight to this store. A store scales far less cheaply than a cache, so it is usually the first thing to saturate when read traffic rises.',
   suggestion: 'Put a cache in front of the reads, or confirm the store can absorb the expected peak without one.',

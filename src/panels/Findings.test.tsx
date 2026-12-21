@@ -2,14 +2,17 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
-import { questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import { createRegistry } from '../packs/registry.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
+import type { Rule } from '../rules/types.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node, openedTrap } from '../testing/fixtures.ts'
 import { coreFindings, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { summariesOf } from '../io/diagrams.ts'
-import { saveSaved } from '../io/storage.ts'
+import { loadSaved, saveSaved } from '../io/storage.ts'
 import type { StoredDiagram, SystemRecord } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { reviewQuestionKey, systemReviewOf } from '../io/systemReview.ts'
@@ -23,6 +26,8 @@ vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts'))
 
 import { Findings } from './Findings.tsx'
 import { FindingCard, QuestionTargets } from './FindingCard.tsx'
+import { jumpTo } from './overviewJump.ts'
+import { questionRowsOf } from './overviewOps.ts'
 
 /** Four data stores that hold personal data, with no retention period on any. The healthcare pack asks of each. */
 const fourStores = () =>
@@ -87,9 +92,41 @@ describe('the review', () => {
     expect(words(html)).toContain('2 connections')
   })
 
+  // A rule whose questions are advisory by default can prove something about one of its targets. The
+  // review draws the question a person answers and the fact the gate blocks on as two cards, whichever
+  // was raised first, each known on screen by its own name.
+  it('draws an advisory card and an invariant card of one rule apart, whichever is raised first', async () => {
+    const mixed: Rule = {
+      id: 'mixed',
+      severity: 'warn',
+      kind: 'advisory',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => [...raise([nodes[0]!]), ...raise([nodes[1]!], { kind: 'invariant' })],
+    }
+    const invariantFirst: Rule = { ...mixed, evaluate: ({ raise, nodes }) => [...raise([nodes[0]!], { kind: 'invariant' }), ...raise([nodes[1]!])] }
+    const packOf = (rule: Rule): PackManifest => ({ id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [rule] })
+
+    for (const rule of [mixed, invariantFirst]) {
+      useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(packOf(rule)) }])), true)
+      await useDiagram.getState().open(model([node('alpha', 'service'), node('beta', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+      useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null })
+      const html = renderToStaticMarkup(<Findings />)
+      const cards = html.match(/<li class="finding [^"]*" data-question="one:[^"]*"/g) ?? []
+
+      // Two cards of this rule, each about one block: not one card that says it is about two.
+      expect(cards, rule === mixed ? 'advisory raised first' : 'invariant raised first').toHaveLength(2)
+      expect(new Set(cards).size).toBe(2)
+      const said = words(html)
+      expect(said).toContain('alpha')
+      expect(said).toContain('beta')
+      expect(said).not.toContain('2 blocks')
+    }
+  })
+
   it("keeps a card's list open while one of its blocks is looked at, so the review can be come back to", () => {
     const closed = renderToStaticMarkup(<Findings />)
-    useUi.getState().setReviewOpen([questionKey(retentionAsked())])
+    useUi.getState().setReviewOpen([presentationKey(retentionAsked())])
     const opened = renderToStaticMarkup(<Findings />)
 
     expect(closed).not.toContain('What the question is about')
@@ -104,7 +141,7 @@ describe('the review', () => {
     useUi.setState({ selected: { nodes: [], edges: [] }, reviewOpen: [], reviewFocus: null })
     expect(renderToStaticMarkup(<Findings />)).not.toContain('is-marked')
 
-    useUi.getState().showQuestions({ node: 'curated' }, [questionKey(question)])
+    useUi.getState().showQuestions({ node: 'curated' }, [presentationKey(question)])
     const html = renderToStaticMarkup(<Findings />)
     const cards = (of: string) => (of.match(/<li class="finding [^"]*"/g) ?? []).filter((card) => card.includes('is-marked'))
 
@@ -146,7 +183,7 @@ describe('the review', () => {
 
   it("stays open, and goes on listing what is left, when one of its blocks is put aside from the list", () => {
     const question = retentionAsked()
-    useUi.getState().setReviewOpen([questionKey(question)])
+    useUi.getState().setReviewOpen([presentationKey(question)])
 
     useDiagram.getState().setDismissed([findingKey(question.findings[0]!)], true)
     const html = renderToStaticMarkup(<Findings />)
@@ -498,12 +535,36 @@ describe('the review of the whole system', () => {
   it('marks the row a canvas badge stands for, as a card is marked', async () => {
     useUi.setState({ reviewScope: 'system' })
     const review = systemReviewOf(await twoSystems(), 'root')
-    const key = questionKey(review.diagrams[0]!.questions[0]!)
+    const key = presentationKey(review.diagrams[0]!.questions[0]!)
     useUi.setState({ reviewFocus: { target: 'lb', keys: [key], byKeys: false, at: Date.now() } })
 
     const html = renderToStaticMarkup(<Findings />)
     expect(html).toContain('is-marked')
     expect(html).toContain(`data-question="root::${key}"`)
+  })
+
+  // The overview's Review tab builds its rows from the review of the system, and a press on one of a
+  // row's targets follows the question with the key that row carries (overviewOps → overviewJump).
+  // The card it lands on is to open, be marked and be scrolled to, in either scope.
+  it('marks and opens the card a question of the overview lands on, in both scopes', async () => {
+    const members = loadSaved(backing).saved!.diagrams
+    const rows = questionRowsOf(systemReviewOf(members, 'root').diagrams, members)
+    const row = rows[0]!
+    const target = row.targets[0]!
+
+    await jumpTo(row.diagramId, target.targetId, target.key, members)
+    expect(useUi.getState().reviewOpen).toEqual([target.key])
+
+    // This diagram's review: the card the key names is the one marked, and it is opened.
+    const marked = (html: string) => (html.match(/<li class="finding [^"]*is-marked"/g) ?? [])
+    const diagramView = renderToStaticMarkup(<Findings />)
+    expect(marked(diagramView)).toEqual([`<li class="finding is-${row.severity} is-marked"`])
+    expect(diagramView).toContain(`data-question="${target.key}"`)
+
+    // The whole system: the row it is asked in is marked the same way.
+    useUi.setState({ reviewScope: 'system' })
+    const systemView = renderToStaticMarkup(<Findings />)
+    expect(systemView).toContain(`<li class="finding is-${row.severity} is-marked" data-question="${row.diagramId}::${target.key}">`)
   })
 
   it('opens a question about several things to its blocks, each leading to its own place', async () => {

@@ -5,6 +5,7 @@ import type { Rule } from '../../../rules/types.ts'
 export const retryNotIdempotent: Rule = {
   id: 'core-retry-not-idempotent',
   severity: 'warn',
+  kind: 'advisory',
   question: 'What happens if this goes through twice?',
   why: 'A retry is sent when no answer came back, which is also what happens when the first attempt did its work. Without care, a payment is taken twice or an order is placed twice.',
   suggestion: 'Make the request safe to repeat, with a key the one receiving it remembers, and say so on this connection.',

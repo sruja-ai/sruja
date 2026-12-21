@@ -1,4 +1,4 @@
-import { mergeFindings, questionKey, runRules } from '../rules/engine.ts'
+import { mergeFindings, presentationKey, questionKey, runRules } from '../rules/engine.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
@@ -23,10 +23,15 @@ export type DiagramStats = { id: string; name: string; raised: number; putAside:
 
 export type ReviewStats = { generatedAt: string; totals: { raised: number; putAside: number; resolved: number }; diagrams: DiagramStats[] }
 
-/** What was raised by one diagram: the questions asked of it, counting those put aside. */
-function raisedOf(model: Model, packs: readonly PackManifest[]): Set<string> {
+/** What one diagram asks, counting what is put aside: each card by its on-screen name, and the saved key its question keeps. */
+function askedOf(model: Model, packs: readonly PackManifest[]): Map<string, string> {
   const questions = mergeFindings(runRules(model, packs, { includeDismissed: true }))
-  return new Set(questions.map(questionKey))
+  return new Map(questions.map((question) => [presentationKey(question), questionKey(question)]))
+}
+
+/** What was raised by one diagram: the cards asked of it, counting those put aside. */
+function raisedOf(model: Model, packs: readonly PackManifest[]): Set<string> {
+  return new Set(askedOf(model, packs).keys())
 }
 
 /** The counts of one diagram, read from what it holds. */
@@ -38,21 +43,24 @@ export function statsOfDiagram(model: Model, packs: readonly PackManifest[]): { 
 
 /**
  * What a change settled, per diagram, while this page has been open: each question that was open before a change of
- * the diagram and is gone after it, and not put aside. A question is one question however often it goes and comes
- * back — an undo brings it back, a redo settles it again, and it is still counted once — so what is kept is the
- * questions themselves, and one that comes back is taken out again.
+ * the diagram and is gone after it, and not put aside. A question is its saved key, the same one however it came
+ * out: gone means no card carries that key, so a card that only changed its on-screen name — a confirmation
+ * merging an unverified card into its proven twin — is still asked. A question is one question however often it
+ * goes and comes back — an undo brings it back, a redo settles it again, and it is still counted once — so its
+ * key is taken out again as soon as any card carries it, under whatever name and outcome it returns.
  */
 const settled = new Map<string, Set<string>>()
-/** What the diagram on screen asked at its last change: what the next change is read against. Nothing until a diagram is seen. */
-let asking: Set<string> | undefined
+/** What the diagram on screen asked at its last change: each card's name, with the saved key its question keeps. Nothing until a diagram is seen. */
+let asking: Map<string, string> | undefined
 
 /** Reads one change of the diagram on screen: what it asks now, against what it asked at the change before. */
 export function observeModel(id: string, model: Model, packs: readonly PackManifest[]): void {
-  const now = raisedOf(model, packs)
+  const now = askedOf(model, packs)
   if (asking) {
+    const askedNow = new Set(now.values())
     const kept = settled.get(id) ?? new Set<string>()
-    for (const key of asking) if (!now.has(key)) kept.add(key)
-    for (const key of now) kept.delete(key)
+    for (const saved of new Set(asking.values())) if (!askedNow.has(saved)) kept.add(saved)
+    for (const saved of askedNow) kept.delete(saved)
     if (kept.size > 0) settled.set(id, kept)
     else settled.delete(id)
   }
@@ -61,7 +69,7 @@ export function observeModel(id: string, model: Model, packs: readonly PackManif
 
 /** Reads a diagram put on screen — another one opened, not a change of this one — so the next change is read against it, and nothing is counted. */
 export function observeOpened(model: Model, packs: readonly PackManifest[]): void {
-  asking = raisedOf(model, packs)
+  asking = askedOf(model, packs)
 }
 
 /** What this session has seen settle for a diagram. A diagram never opened here says nothing was settled in it: the session cannot know. */

@@ -1,7 +1,7 @@
 import { useInternalNode, useViewport } from '@xyflow/react'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { severityLabel } from '../rules/severity.ts'
-import { questionKey, questionsAbout } from '../rules/engine.ts'
+import { presentationKey, questionsAbout } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { beside, boxOnCanvas } from './focus.ts'
@@ -51,7 +51,7 @@ export function QuestionTip() {
       </p>
       <ul className="question-tip__list">
         {shown.map((question) => (
-          <li key={questionKey(question)} className={`question-tip__item is-${question.severity}`}>
+          <li key={presentationKey(question)} className={`question-tip__item is-${question.severity}`}>
             <span className="question-tip__severity">{severityLabel(question.severity)}</span>
             <span className="question-tip__question">{question.question}</span>
           </li>
