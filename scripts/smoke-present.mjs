@@ -14,7 +14,8 @@ export async function checkPresent(browser, url) {
     ['phone', { width: 390, height: 844 }, true],
   ]) {
     // Less motion makes the camera land at once, so the zoom is read after the step rather than during the move.
-    const page = await browser.newPage({ viewport: size, hasTouch: touch, reducedMotion: 'reduce', ...(touch ? { isMobile: true } : {}) })
+    // Firefox has no mobile emulation to ask for, and is given the touch alone, as the smoke suite gives it.
+    const page = await browser.newPage({ viewport: size, hasTouch: touch, reducedMotion: 'reduce', ...(touch && browser.browserType().name() !== 'firefox' ? { isMobile: true } : {}) })
     page.setDefaultTimeout(5000)
     try {
       const wrong = []
@@ -41,7 +42,7 @@ export async function checkPresent(browser, url) {
           marks: [...ticks.querySelectorAll('.present__tick')].map((tick) => {
             const box = tick.getBoundingClientRect()
             const paint = getComputedStyle(tick, '::before')
-            return { top: Math.round(box.top), left: box.left, right: box.right, height: parseFloat(paint.height) }
+            return { top: Math.round(box.top), left: box.left, right: box.right, width: box.width, end: tick.classList.contains('present__tick--end'), height: parseFloat(paint.height) }
           }),
         }
       })
@@ -52,38 +53,61 @@ export async function checkPresent(browser, url) {
         assert(mark.left >= marks.left - 0.5 && mark.right <= marks.right + 0.5, 'a progress mark stands outside its row')
         assert(mark.height <= 8, `a progress mark is painted ${mark.height}px tall: the whole target, not a mark`)
       }
+      // A finger reaches the end as it reaches the step on screen.
+      if (touch) {
+        const end = marks.marks.find((mark) => mark.end)
+        assert(end && end.width >= 43.5, `the end's target is ${end?.width}px wide: too small for a finger`)
+      }
       // The end is a mark of the row like the others, and named for what it is.
       assert.equal(await page.locator('.present__ticks .present__tick--end').count(), 1, 'the end has no mark')
       assert.match(await page.locator('.present__tick--end').getAttribute('aria-label'), /end/i)
 
-      // The caption card is no taller than its words and the room they are given.
+      // The caption card is no taller than its words, all of them, and the room they are given.
       const caption = await page.locator('.present__caption').evaluate((card) => {
         const style = getComputedStyle(card)
+        const parts = [...card.children].map((child) => child.getBoundingClientRect().height)
+        const gap = parseFloat(style.rowGap) || 0
         return {
           card: card.getBoundingClientRect().height,
-          text: card.querySelector('.present__text').getBoundingClientRect().height,
+          words: parts.reduce((sum, height) => sum + height, 0) + gap * Math.max(0, parts.length - 1),
           padding: parseFloat(style.paddingTop) + parseFloat(style.paddingBottom),
         }
       })
-      assert(caption.card <= caption.text + caption.padding + 12, `the caption card is ${caption.card}px for ${caption.text}px of words: empty rows under them`)
+      assert(caption.card <= caption.words + caption.padding + 8, `the caption card is ${caption.card}px for ${caption.words}px of words: empty rows under them`)
 
       // A step fills the view with what it lights, rather than showing the whole diagram at the desk's margin.
-      await page.getByRole('button', { name: 'Next' }).click()
+      const first = await page.locator('.present__count').innerText()
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
       await page.waitForTimeout(150)
       const stepZoom = await zoomOf(page)
+      const second = await page.locator('.present__count').innerText()
       const lit = await page.locator('.react-flow__node.is-lit').first().boundingBox()
+      assert.notEqual(second, first, 'Next did not move to the next step')
       assert(stepZoom > 0.5, `a step is shown at ${stepZoom}: the whole diagram's size, not the step's`)
       assert(lit && lit.width >= 80, `the step's block is ${lit?.width}px wide on screen: too small to read`)
+
+      // Back from the step after it returns to this one, at the size a step is shown at. The first step is the whole
+      // diagram, so the way back is walked between two steps.
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
+      await page.waitForTimeout(150)
+      await page.getByRole('button', { name: 'Back', exact: true }).click()
+      await page.waitForTimeout(150)
+      const backZoom = await zoomOf(page)
+      assert.equal(await page.locator('.present__count').innerText(), second, 'Back did not return to the step before')
+      assert(backZoom > stepZoom * 0.9, `going back is shown at ${backZoom}, smaller than the step at ${stepZoom}`)
 
       // The bar stands inside the window, its marks above its own border.
       const bar = await page.locator('.present').boundingBox()
       assert(bar && bar.y >= 0 && bar.y + bar.height <= size.height + 0.5, `the bar stands past the window: ${JSON.stringify(bar)}`)
 
-      // The keys move the talk along, and Esc puts it away again.
-      const count = await page.locator('.present__count').innerText()
+      // The keys move the talk along, and Esc puts it away again. The focus is taken off the controls first, so Space
+      // is the talk's key and not a button's own.
+      const stepNow = () => page.locator('.present__count').innerText().then((text) => Number(text.split('/')[0]))
+      const now = await stepNow()
+      await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
       await page.keyboard.press('Space')
       await page.waitForTimeout(150)
-      assert.notEqual(await page.locator('.present__count').innerText(), count, 'Space did not move to the next step')
+      assert.equal(await stepNow(), now + 1, 'Space did not move to the next step')
       await page.keyboard.press('Escape')
       // A browser that gave the talk the whole screen takes the first Esc to leave it; the next leaves the talk.
       await page.waitForTimeout(400)

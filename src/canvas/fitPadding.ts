@@ -24,8 +24,8 @@ export const roomAtTheSide = (padding: Padding, pixels: number) => reserve(paddi
 export function roomForWindow(padding: FitViewOptions['padding'], phone: boolean): FitViewOptions['padding'] {
   if (!phone || padding === undefined) return padding
   const box = typeof padding === 'object' ? padding : sides(padding)
-  const cap = (side: typeof box.top, most: number) => (typeof side === 'number' ? Math.min(side, most) : side)
-  return { ...box, top: cap(box.top, 56), right: cap(box.right, 16), bottom: cap(box.bottom, 24), left: cap(box.left, 16) }
+  const capAt = (side: typeof box.top, most: number) => (typeof side === 'number' ? Math.min(side, most) : side)
+  return { ...box, top: capAt(box.top, 56), right: capAt(box.right, 16), bottom: capAt(box.bottom, 24), left: capAt(box.left, 16) }
 }
 
 // Reserve at least a quarter of each axis for the diagram on short canvases.
