@@ -1,6 +1,7 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge, ModelNode } from '../../../model/types.ts'
 import { originalReason, type Rule } from '../../../rules/types.ts'
+import { restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
 
 /** Past this many tries of one call along one path, the question is asked. */
 const MOST_TRIES = 4
@@ -11,14 +12,16 @@ const WHY =
 const DETAIL_LIMIT = 3
 
 /** Share the prefix of the saved question key across downstream calls. */
-type Arrival = { tries: number; retryCount: number; caller: string | null; details: string }
-const INITIAL: Arrival = { tries: 1, retryCount: 0, caller: null, details: '' }
+type Arrival = { tries: number; retryCount: number; caller: string | null; details: string; guesses: string[] }
+const INITIAL: Arrival = { tries: 1, retryCount: 0, caller: null, details: '', guesses: [] }
 
 /**
  * Retries stacked on retries along a path of calls that wait. Each line multiplies what arrives at it by the number of times
  * it is tried, and a path is asked about where that comes to more than four: of the line that retries and takes it there,
  * and of any line below that retries again. A circuit breaker and a line safe to repeat each stop another question, not
- * this one. No path goes twice round a circle of calls, which is asked about by its own question.
+ * this one. No path goes twice round a circle of calls, which is asked about by its own question. Where a retry count
+ * on the path was inferred or generated and nobody confirmed it, the result is `unverified` rather than proven, and
+ * names every connection the doubt comes from.
  */
 export const retryAmplification: Rule = {
   id: 'core-retry-amplification',
@@ -56,6 +59,8 @@ export const retryAmplification: Rule = {
             retryCount: before.retryCount + 1,
             caller: before.caller ?? nameOf(id),
             details: before.details ? `${before.details}, ${describe(edge)}` : describe(edge),
+            // A retry count nobody confirmed takes its doubt with it down the path.
+            guesses: unconfirmedInputsOf(edge, ['retries']).length === 0 ? before.guesses : [...before.guesses, `${nameOf(edge.from)} to ${nameOf(edge.to)}`],
           })
         }
       }
@@ -72,12 +77,17 @@ export const retryAmplification: Rule = {
       const details = before.details ? `${before.details}, and ${last}` : last
       const original = `${details}, so one call from ${caller} can reach ${target} ${total} times. ${WHY}`
       const count = before.retryCount + 1
-      if (count <= DETAIL_LIMIT && total <= Number.MAX_SAFE_INTEGER) return raise([edge], { why: original })
+      // The count is proven only when every retry count on its path was chosen; one unconfirmed guess
+      // anywhere above leaves the whole result unverified, naming where the doubt comes from.
+      const guesses = [...before.guesses, ...unconfirmedInputsOf(edge, ['retries']).map(() => `${nameOf(edge.from)} to ${nameOf(edge.to)}`)]
+      const rests = guesses.length > 0 ? ` ${restingOn(guesses.map((path) => `the retries on ${path}`))}` : ''
+      const asked = guesses.length > 0 ? { outcome: 'unverified' as const } : {}
+      if (count <= DETAIL_LIMIT && total <= Number.MAX_SAFE_INTEGER) return raise([edge], { why: `${original}${rests}`, ...asked })
 
       // Keep distinct paths separate even if their summaries happen to read the same.
       const amount = total > Number.MAX_SAFE_INTEGER ? 'over 9 quadrillion' : String(total)
-      const why = `With retries on ${count} ${count === 1 ? 'connection' : 'connections'}, one call from ${caller} can reach ${target} ${amount} times. ${last}.`
-      return raise([edge], { why }).map(finding => ({ ...finding, [originalReason]: original }))
+      const why = `With retries on ${count} ${count === 1 ? 'connection' : 'connections'}, one call from ${caller} can reach ${target} ${amount} times. ${last}.${rests}`
+      return raise([edge], { why, ...asked }).map(finding => ({ ...finding, [originalReason]: original }))
     })
   },
 }

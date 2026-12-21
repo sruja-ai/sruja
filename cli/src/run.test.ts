@@ -219,18 +219,16 @@ describe('sruja on the command line', () => {
     expect(out.join('\n')).toContain('violated')
   })
 
-  it('never leaves a proven violation alone on an unconfirmed input', async () => {
+  it('marks a guess-made overrun unverified, beside the guess itself', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', '--json', join(dir, 'guessed-contradiction.json')], io)).toBe(1)
     const [review] = JSON.parse(out.join('\n')) as { blocking: { ruleId: string; outcome: string }[] }[]
-    // The contradiction is proven from the numbers as recorded, and the guess beside it is named as unverified:
-    // a valid-looking number nobody chose cannot quietly carry a blocking rule by itself.
-    expect(review?.blocking).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ ruleId: 'core-timeout-budget', outcome: 'violated' }),
-        expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', outcome: 'unverified' }),
-      ]),
-    )
+    // The overrun rests on a retry count nobody confirmed, and the count is unverified beside it:
+    // nothing here is proven, and nothing passes. Exactly two findings, both unverified.
+    expect(review?.blocking.map((finding) => `${finding.ruleId}:${finding.outcome}`).sort()).toEqual([
+      'core-timeout-budget:unverified',
+      'core-unconfirmed-evidence:unverified',
+    ])
   })
 
   it('blocks a valid guessed value on the unverified finding alone', async () => {

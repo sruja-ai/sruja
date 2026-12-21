@@ -119,6 +119,40 @@ describe(rule, () => {
     expect(targets(within)).toEqual([])
   })
 
+  it('returns unverified, naming the input, when the retries were inferred and nobody confirmed them', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', { timeoutMs: 100 }), { ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }), evidence: { retries: { origin: 'inferred', tool: 'outline import' } } }],
+    ))
+
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({ kind: 'invariant', outcome: 'unverified', targetId: 'b->c' })
+    expect(findings[0]?.why).toContain('This rests on the retries on this connection, which nobody has confirmed.')
+    // The tool is shown beside the value elsewhere; it is not part of this question.
+    expect(findings[0]?.why).not.toContain('outline import')
+  })
+
+  it('returns unverified when the wait it compares against was generated', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [{ ...edge('a', 'b', { timeoutMs: 100 }), evidence: { timeoutMs: { origin: 'generated' } } }, edge('b', 'c', { timeoutMs: 60000, retries: 3 })],
+    ))
+
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'unverified']])
+    expect(findings[0]?.why).toContain('This rests on the time that a waits for b, which nobody has confirmed.')
+  })
+
+  it('proves the overrun once every number it compares is confirmed', () => {
+    const confirmed = { origin: 'inferred' as const, confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' }
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', { timeoutMs: 100 }), { ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }), evidence: { retries: confirmed } }],
+    ))
+
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'violated']])
+    expect(findings[0]?.why).not.toContain('rests on')
+  })
+
   it('asks nothing of a block that nothing calls within a chosen time', () => {
     expect(targets(model([node('b', 'service'), node('c', 'service')], [edge('b', 'c', { timeoutMs: 60000 })]))).toEqual([])
   })

@@ -1,5 +1,6 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
+import { unconfirmedInputsOf, restingOn } from './unconfirmedInputs.ts'
 import type { Rule, RuleContext } from '../../../rules/types.ts'
 
 type Asked = NonNullable<Parameters<RuleContext['raise']>[1]>
@@ -13,7 +14,8 @@ const GIVES_UP = 'gives up first, and every attempt after that is work nobody is
  *
  * A block often has several callers that wait different lengths. A call that outlasts every one of them is asked plainly.
  * One that outlasts only the least patient is asked gently and names both, since nothing in a drawing says whose requests
- * reach it.
+ * reach it. The plain one is `unverified` rather than proven when the comparison rests on a number that was inferred or
+ * generated and nobody confirmed: the reason names it, so the review knows what to check.
  */
 export const timeoutBudget: Rule = {
   id: 'core-timeout-budget',
@@ -34,11 +36,11 @@ export const timeoutBudget: Rule = {
     const outlasts: [edge: ModelEdge, asked: Asked][] = []
     for (const block of nodes) {
       if (!isA(block, 'service') && !isA(block, 'job')) continue
-      // What each caller waits for this block, least patient first.
+      // What each caller waits for this block, least patient first, with the connection the wait was read from.
       const callers = edges
         .filter((edge) => edge.to === block.id && waits(edge))
-        .map((edge) => ({ from: edge.from, ms: chosen(edge) }))
-        .filter((caller): caller is { from: string; ms: number } => caller.ms !== null)
+        .map((edge) => ({ from: edge.from, ms: chosen(edge), waitsOn: edge }))
+        .filter((caller): caller is { from: string; ms: number; waitsOn: ModelEdge } => caller.ms !== null)
         .toSorted((a, b) => a.ms - b.ms)
       const hasty = callers[0]
       if (!hasty) continue
@@ -59,7 +61,15 @@ export const timeoutBudget: Rule = {
             callers.length === 1
               ? `${nameOf(hasty.from)} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}`
               : `no caller of ${nameOf(block.id)} waits more than ${inTime(patient.ms)} for it`
-          outlasts.push([edge, { severity: 'warn', why: `${takes}, and ${who}. The caller ${GIVES_UP}` }])
+          // The overrun is proven only when every number it compares was chosen: a wait or a retry
+          // count that was inferred or generated leaves the result unverified, naming what to confirm.
+          const guesses = [
+            ...unconfirmedInputsOf(edge, ['timeoutMs', 'retries']).map((key) => (key === 'retries' ? 'the retries on this connection' : 'the time this connection waits')),
+            ...unconfirmedInputsOf(patient.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(patient.from)} waits for ${nameOf(block.id)}`),
+          ]
+          const asked: Asked = { severity: 'warn', why: `${takes}, and ${who}. The caller ${GIVES_UP}${guesses.length > 0 ? ` ${restingOn(guesses)}` : ''}` }
+          if (guesses.length > 0) asked.outcome = 'unverified'
+          outlasts.push([edge, asked])
         } else {
           const impatient = nameOf(hasty.from)
           outlasts.push([

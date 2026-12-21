@@ -31,6 +31,29 @@ describe(rule, () => {
       [edge('a', 'b', target(800)), edge('b', 'c', target(500)), edge('c', 'd', { latencyTargetMs: 900, interaction: 'sends' })],
     ))).toEqual([])
   })
+
+  it('returns unverified, naming the promise, when a target behind was generated and nobody confirmed it', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', target(300)), { ...edge('b', 'c', target(500)), evidence: { latencyTargetMs: { origin: 'generated', tool: 'agent proposal' } } }],
+    ))
+
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({ kind: 'invariant', outcome: 'unverified', targetId: 'a->b' })
+    expect(findings[0]?.why).toContain('This rests on the promise on b to c, which nobody has confirmed.')
+    // The tool is shown beside the value elsewhere; it is not part of this question.
+    expect(findings[0]?.why).not.toContain('agent proposal')
+  })
+
+  it('proves the broken chain once the promise behind is confirmed', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', target(300)), { ...edge('b', 'c', target(500)), evidence: { latencyTargetMs: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } } }],
+    ))
+
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['a->b', 'violated']])
+    expect(findings[0]?.why).not.toContain('rests on')
+  })
 })
 
 describe('the words the question is asked in', () => {

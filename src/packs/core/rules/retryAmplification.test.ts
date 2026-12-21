@@ -47,6 +47,41 @@ describe(rule, () => {
     expect(asked(own)).toEqual([['a->b', `a retries b up to 4 times, so one call from a can reach b 5 times. ${WHY}`]])
   })
 
+  it('returns unverified, naming the path, when a retry count on it was inferred and nobody confirmed it', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', retried(3)), { ...edge('b', 'c', retried(3)), evidence: { retries: { origin: 'inferred', tool: 'outline import' } } }],
+    ))
+
+    expect(findings).toHaveLength(1)
+    expect(findings[0]).toMatchObject({ kind: 'invariant', outcome: 'unverified', targetId: 'b->c' })
+    expect(findings[0]?.why).toContain('This rests on the retries on b to c, which nobody has confirmed.')
+    // The tool is shown beside the value elsewhere; it is not part of this question.
+    expect(findings[0]?.why).not.toContain('outline import')
+  })
+
+  it('stays unverified when the guess is above the line it asks about', () => {
+    // The count that was guessed is the one arriving at b; the line it asks about was chosen.
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [{ ...edge('a', 'b', retried(3)), evidence: { retries: { origin: 'generated' } } }, edge('b', 'c', retried(1))],
+    ))
+
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'unverified']])
+    expect(findings[0]?.why).toContain('This rests on the retries on a to b, which nobody has confirmed.')
+  })
+
+  it('proves the stacking once every count on the path is confirmed', () => {
+    const confirmed = { origin: 'inferred' as const, confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' }
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', retried(3)), { ...edge('b', 'c', retried(3)), evidence: { retries: confirmed } }],
+    ))
+
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'violated']])
+    expect(findings[0]?.why).not.toContain('rests on')
+  })
+
   // The plan asks for this: a circuit breaker and a line safe to repeat each stop a different question, not this one.
   it('asks even where a circuit breaker is set and every line is said to be safe to repeat', () => {
     const safe = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', retried(3, { circuitBreaker: true, idempotent: true })), edge('b', 'c', retried(3, { circuitBreaker: true, idempotent: true }))])

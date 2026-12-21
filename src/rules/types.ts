@@ -37,7 +37,7 @@ export type Finding = {
   suggestion?: string
   /** Where the rule comes from, for orientation only. */
   ref?: string
-  /** Left out when the rule is an advisory question, which is the usual case. */
+  /** Whether what it asks is decidable or advisory. Every core rule declares it; a rule of another pack left without one asks advisory questions. */
   kind?: FindingKind
   /** For an invariant: whether it is proven or waits on unconfirmed evidence. Left out for an advisory. */
   outcome?: FindingOutcome

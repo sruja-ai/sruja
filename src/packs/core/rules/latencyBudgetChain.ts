@@ -1,6 +1,7 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
 import type { Rule, Target } from '../../../rules/types.ts'
+import { restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
 
 /** A whole number of milliseconds, said with its thousands: 1,250. */
 const said = (ms: number) => ms.toLocaleString('en')
@@ -10,7 +11,8 @@ const said = (ms: number) => ms.toLocaleString('en')
  * for the next — already promises more in sum than it does. Only calls that wait are followed, and only the targets that
  * are given are added, so a path is asked about only when the numbers known already exceed: it cannot be asked by mistake.
  * Asked once for each connection with a target, naming the path that is longest. A block with several calls out of it
- * gives several paths, each followed on its own.
+ * gives several paths, each followed on its own. Where the target here or a promise behind it was inferred or generated
+ * and nobody confirmed it, the result is `unverified` rather than proven, and names the connection to confirm.
  */
 export const latencyBudgetChain: Rule = {
   id: 'core-latency-budget-chain',
@@ -25,22 +27,22 @@ export const latencyBudgetChain: Rule = {
       const said = propsOf(edge).latencyTargetMs
       return typeof said === 'number' ? said : null
     }
-    // The longest sum of given targets behind a call, and the amounts along it. A call without a target ends a path.
-    const longestBehind = (id: string, seen: ReadonlySet<string>): { sum: number; path: number[] } => {
-      let best = { sum: 0, path: [] as number[] }
+    // The longest sum of given targets behind a call, and the promises along it. A call without a target ends a path.
+    const longestBehind = (id: string, seen: ReadonlySet<string>): { sum: number; path: ModelEdge[] } => {
+      let best = { sum: 0, path: [] as ModelEdge[] }
       for (const edge of edges) {
         if (edge.from !== id || callOf(edge) !== 'sync' || seen.has(edge.to)) continue
         const target = targetOf(edge)
         if (target == null) continue
         const behind = longestBehind(edge.to, new Set([...seen, edge.to]))
-        const candidate = { sum: behind.sum + target, path: [target, ...behind.path] }
+        const candidate = { sum: behind.sum + target, path: [edge, ...behind.path] }
         if (candidate.sum > best.sum) best = candidate
       }
       return best
     }
 
     const asked = new Set<string>()
-    const broken: { target: Target; why: string }[] = []
+    const broken: { target: Target; why: string; outcome?: 'unverified' }[] = []
     for (const edge of edges) {
       if (asked.has(edge.id) || callOf(edge) !== 'sync') continue
       const target = targetOf(edge)
@@ -48,11 +50,18 @@ export const latencyBudgetChain: Rule = {
       const behind = longestBehind(edge.to, new Set([edge.from, edge.to]))
       if (behind.sum <= target) continue
       asked.add(edge.id)
+      // The broken budget is proven only when the target here and every promise behind it was chosen: one
+      // unconfirmed guess among them leaves the result unverified, naming the connection to confirm.
+      const guesses = [edge, ...behind.path]
+        .filter((hop) => unconfirmedInputsOf(hop, ['latencyTargetMs']).length > 0)
+        .map((hop) => `${nameOf(hop.from)} to ${nameOf(hop.to)}`)
+      const rests = guesses.length > 0 ? ` ${restingOn(guesses.map((path) => `the promise on ${path}`))}` : ''
       broken.push({
         target: edge,
-        why: `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${behind.path.map(said).join(', then ')}: ${said(behind.sum)} ms.`,
+        why: `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${behind.path.map((hop) => said(targetOf(hop)!)).join(', then ')}: ${said(behind.sum)} ms.${rests}`,
+        ...(guesses.length > 0 ? { outcome: 'unverified' as const } : {}),
       })
     }
-    return broken.flatMap(({ target, why }) => raise([target], { why }))
+    return broken.flatMap(({ target, why, outcome }) => raise([target], { why, ...(outcome === undefined ? {} : { outcome }) }))
   },
 }
