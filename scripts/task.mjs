@@ -26,13 +26,14 @@ export function runTask(args, execute = execFileSync) {
     const claims = issue.comments ? activeClaims(pages('/issues/' + id + '/comments?per_page=100')) : []
     const blockers = pages('/issues/' + id + '/dependencies/blocked_by?per_page=100')
     return [summary(issue), issue.html_url, issue.state, ...labels(issue).filter(name => name.startsWith('status:')),
-      'Parent: ' + (issue.parent_issue_url || 'none'),
+      'Parent: ' + (issue.parent_issue_url?.replace('https://api.github.com/repos/', 'https://github.com/') || 'none'),
       ...blockers.filter(item => item.state === 'open').map(item => 'Blocked by: ' + item.html_url),
       ...claims.map(claim => `Claim: @${claim.author} ${claim.branch}`), issue.body].join('\n')
   }
 
   if (command !== 'next' || args.length !== 1) throw new Error('Usage: npm run task -- next | context NUMBER')
   const candidates = readyIssues(readIssues(execute))
+  // One listing per open PR keeps path checks current without a shared cache.
   const files = pages('/pulls?state=open&per_page=100').flatMap(pr => {
     const changed = pages('/pulls/' + pr.number + '/files?per_page=100')
     if (changed.length >= 3000) throw new Error('Cannot verify all paths for PR #' + pr.number)

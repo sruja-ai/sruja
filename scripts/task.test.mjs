@@ -38,7 +38,9 @@ test('next ranks three eligible leaves and excludes both sides of a rename', () 
 
 test('context reads one issue and only shows active claims and open blockers', () => {
   const result = runTask(['context', '1'], github({
-    '/issues/1': { ...issue(1), comments: 2 },
+    '/issues/1': { ...issue(1), comments: 2,
+      html_url: 'https://github.com/example/project/issues/1',
+      parent_issue_url: 'https://api.github.com/repos/example/project/issues/42' },
     '/issues/1/comments': [
       { user: { login: 'owner' }, body: 'Claimed by @owner\nBranch: task/1' },
       { user: { login: 'owner' }, body: 'other discussion' },
@@ -47,7 +49,22 @@ test('context reads one issue and only shows active claims and open blockers', (
       { state: 'open', html_url: 'needed' }, { state: 'closed', html_url: 'finished' },
     ],
   }))
+  assert.ok(result.includes('Parent: https://github.com/example/project/issues/42\n'))
   assert.match(result, /needed[\s\S]*@owner task\/1[\s\S]*Verify recovery/)
   assert.doesNotMatch(result, /finished|other discussion/)
   assert.throws(() => runTask(['context', '../'], github({})), /Usage/)
+})
+
+test('equal priorities favor more work unblocked, then the lower issue number', () => {
+  const issues = [3, 2, 1].map(issue)
+  for (const item of issues) item.labels.pop()
+  issues[0].issue_dependencies_summary.blocking = 2
+  const result = runTask(['next'], github({ '/issues': issues, '/pulls': [] }))
+  assert.deepEqual(result.split('\n').map(line => line.slice(0, 2)), ['#3', '#1', '#2'])
+})
+
+test('next reports an empty shortlist and context rejects PRs', () => {
+  const execute = github({ '/issues': [], '/pulls': [], '/issues/9': { pull_request: {} } })
+  assert.equal(runTask(['next'], execute), 'No available tasks.')
+  assert.throws(() => runTask(['context', '9'], execute), /Expected an issue/)
 })
