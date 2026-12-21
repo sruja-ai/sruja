@@ -26,4 +26,4 @@ body:
       required: true
   - type: markdown
     attributes:
-      value: After filing, add the native parent, dependencies and team label. Only verified leaves with surface labels can become ready.
+      value: After filing, link the parent and any blocking issues. Only verified leaves with surface labels can become ready.

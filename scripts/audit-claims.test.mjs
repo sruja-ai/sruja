@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { auditIssues, readIssues } from './audit-claims.mjs'
+import { auditIssues, readIssues, readyIssues } from './audit-claims.mjs'
 
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
 
@@ -10,10 +10,9 @@ function issue(number = 1, path = 'src/editor', surface = 'canvas') {
     parent_issue_url: 'parent',
     sub_issues_summary: { total: 0 },
     issue_dependencies_summary: { blocked_by: 0 },
-    labels: ['team: delivery', 'status: in progress', 'surface: ' + surface].map(name => ({ name })),
+    labels: ['status: in progress', 'surface: ' + surface].map(name => ({ name })),
     body: `Touches: ${path}\nAcceptance: Verify behavior`,
     history: [{ user: { login: 'koladilip' }, body: `Claimed by @koladilip
-Team: delivery
 Branch: task/${number}-change
 Base SHA: 2582d3a186e37d31475b4451f48d6dd6cbcd239c
 Touches: ${path}
@@ -24,7 +23,7 @@ Acceptance: Run tests.` }],
 test('accepts form headings and ignores unclaimed ready scope and queued legacy work', () => {
   const ready = issue(2)
   ready.type.name = 'Bug'
-  ready.labels[1].name = 'status: ready'
+  ready.labels[0].name = 'status: ready'
   ready.history = []
   ready.body = '### Touches\r\n\r\nsrc/editor/\r\n\r\n### Acceptance\r\n\r\nVerify behavior'
   assert.deepEqual(auditIssues([issue(), ready, { ...issue(3), labels: [], body: null }]), [])
@@ -32,11 +31,9 @@ test('accepts form headings and ignores unclaimed ready scope and queued legacy 
   assert.match(auditIssues([ready]).join(), /Acceptance/)
 })
 
-test('reports files, directories and trailing wildcards across teams at path boundaries', () => {
+test('reports files, directories and trailing wildcards across claims at path boundaries', () => {
   for (const path of ['src/editor/', 'src/editor/map.ts', 'src/edit*']) {
     const second = issue(2, path, 'map')
-    second.labels[0].name = 'team: editor'
-    second.history[0].body = second.history[0].body.replace('delivery', 'editor')
     assert.match(auditIssues([issue(), second]).join(), /overlaps #1/)
   }
   assert.deepEqual(auditIssues([issue(), issue(2, 'src/editorial', 'map')]), [])
@@ -57,15 +54,15 @@ test('rejects non-leaves, blocked work and incomplete metadata', () => {
     [{ sub_issues_summary: { total: 1 } }, /leaf/],
     [{ issue_dependencies_summary: { blocked_by: 1 } }, /blocked/],
     [{ body: '' }, /Touches.*Acceptance/],
-    [{ labels: [{ name: 'status: blocked' }] }, /blocked.*team.*surface/],
+    [{ labels: [{ name: 'status: blocked' }] }, /blocked.*surface/],
     [{ history: [] }, /missing active/],
-    [{ history: [{ user: { login: 'koladilip' }, body: 'Claimed by @writer' }] }, /Team.*Branch.*Base SHA.*Acceptance.*Touches/],
+    [{ history: [{ user: { login: 'koladilip' }, body: 'Claimed by @writer' }] }, /Branch.*Base SHA.*Acceptance.*Touches/],
   ]) assert.match(auditIssues([{ ...issue(), ...patch }]).join(), reason)
 })
 
 test('only a standalone release clears an earlier matching branch', () => {
   const first = issue()
-  first.labels[1].name = 'status: in review'
+  first.labels[0].name = 'status: in review'
   const release = { user: { login: 'koladilip' }, body: 'Release: task/1-change' }
   first.history.push({ user: { login: 'koladilip' }, body: release.body + '\nnotes' }, { user: { login: 'koladilip' }, body: 'Release: task/2-change' })
   assert.ok(auditIssues([first, issue(2)]).length)
@@ -93,7 +90,7 @@ test('releasing one comment preserves an earlier claim by the same account on th
   const first = issue()
   const claim = first.history[0]
   claim.id = 1234567891
-  first.history.push({ ...claim, id: 1234567890, body: claim.body.replace('Team: delivery', 'Team: editor') },
+  first.history.push({ ...claim, id: 1234567890, body: claim.body.replace('src/editor', 'other/') },
     { user: claim.user, body: 'Release comment: 1234567890' })
   assert.deepEqual(auditIssues([first]), [])
 })
@@ -136,7 +133,7 @@ test('reserves and releases legacy Unique branch and Files claims', () => {
   const second = issue(2, 'docs/index.md', 'guide')
   second.history[0].body = second.history[0].body.replace('2-change', '1-change')
   assert.match(auditIssues([first, second]).join(), /duplicate branch.*overlaps #1/)
-  first.labels[1].name = 'status: in review'
+  first.labels[0].name = 'status: in review'
   first.history.push({ user: comment.user, body: 'Release: task/1-change' })
   assert.deepEqual(auditIssues([first, second]), [])
 })
@@ -171,4 +168,39 @@ test('equivalent path separators do not hide overlapping files', () => {
   for (const alias of ['docs//team-workflow.md', './docs///team-workflow.md', 'docs\\team-workflow.md']) {
     assert.match(auditIssues([first, issue(2, alias, 'guide')]).join(), /overlaps #1/)
   }
+})
+
+test('ready queue excludes claimed work, shared scopes, invalid leaves and blocked issues', () => {
+  const active = issue(1)
+  active.history[0].body += '\nTeam: delivery'
+  const ready = (number, path, surface) => ({
+    ...issue(number, path, surface),
+    labels: [{ name: 'status: ready' }, { name: 'surface: ' + surface }],
+    history: [],
+  })
+  const free = ready(2, 'docs/', 'guidance')
+  const busy = ready(3, 'src/editor/a.ts', 'files')
+  const shared = ready(4, 'src/map', 'canvas')
+  const blocked = { ...free, number: 5, issue_dependencies_summary: { blocked_by: 1 } }
+  const claimed = issue(6, 'tools/', 'tools')
+  claimed.labels[0].name = 'status: ready'
+  const all = [free, busy, shared, blocked, claimed, active]
+  assert.deepEqual(readyIssues(all), [free])
+  assert.deepEqual(auditIssues([active, free]), [])
+  active.history.push({ user: active.history[0].user, body: 'Release: task/1-change' })
+  active.labels[0].name = 'status: blocked'
+  assert.deepEqual(readyIssues(all), [free, busy, shared])
+})
+
+test('work in review or missing an active claim stays out of the shortlist', () => {
+  const busy = issue()
+  busy.history = []
+  const candidate = issue(2, 'src/editor/a.ts', 'inspector')
+  candidate.history = []
+  candidate.labels[0].name = 'status: ready'
+  assert.deepEqual(readyIssues([busy, candidate]), [])
+  busy.labels[0].name = 'status: in review'
+  assert.deepEqual(readyIssues([candidate, busy]), [])
+  busy.state = 'closed'
+  assert.deepEqual(readyIssues([candidate, busy]), [candidate])
 })
