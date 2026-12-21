@@ -198,11 +198,37 @@ if (PERF) {
   // there honestly. CI runs this pass with the measurements printed and the margins not asserted;
   // the gate itself is the developer's `npm run smoke:perf` on the machine the spec speaks of.
   const REPORT_ONLY = process.env.SMOKE_PERF_REPORT === '1'
+  // How long a setup step waits; outside both timing margins.
+  const SETUP_TIMEOUT = 10_000
 
   /** The page's own clock, read across the wire. A start is taken before the event is dispatched and
    * an end where the condition holds, so one clock speaks for the whole span and none of it is
    * measured from outside the page. */
   const pageNow = (page) => page.evaluate(() => performance.now())
+
+  /** Whether a pointer can reach the marker: drawn, visible, accepting pointer events, and not
+   * covered by another element at its centre. */
+  const markerReachable = (marker) =>
+    marker.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      if (box.width === 0 || box.height === 0) return false
+      const style = getComputedStyle(element)
+      if (style.visibility === 'hidden' || style.pointerEvents === 'none') return false
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return hit !== null && (hit === element || element.contains(hit))
+    })
+
+  /** Asserts the seeded save was read directly as a current save, with no migration written or
+   * shown. Setup failures are assertions, so they stop the run even in CI report mode. */
+  const noMigration = async (page) => {
+    const left = await page.evaluate(() => ({
+      flag: localStorage.getItem('sruja.migrated-report-pending'),
+      backups: Object.keys(localStorage).filter((key) => key.startsWith('sruja.backup.')),
+    }))
+    assert.equal(left.flag, null, 'the seeded save still has a migration report pending')
+    assert.deepEqual(left.backups, [], 'the seeded save triggered a migration backup')
+    assert.equal(await page.locator('.migration').count(), 0, 'a migration report is standing over the seeded canvas')
+  }
 
   /** One timed attempt. `run` hands back the milliseconds it measured — from before the event it
    * dispatched to the condition holding — or null when the wait ran out, which is the only thing the
@@ -293,6 +319,8 @@ if (PERF) {
       // pointer — the leave that follows would call the rest off before it had run. The measurements start once the
       // marker stands still.
       await page.locator('.opens-marker').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {}))))
+      await noMigration(page)
+      assert.equal(await markerReachable(page.locator('.opens-marker')), true, 'the seeded marker is not reachable on the canvas')
     }
     // The first load opens the seeded system; the reload is the state the measurements stand on, the way a
     // returning visit lands on what this browser keeps.
@@ -301,6 +329,15 @@ if (PERF) {
 
     const marker = page.locator('.opens-marker')
     assert.equal(await marker.count(), 1, 'the seeded system did not come up with its one marker')
+    const beneath = page.locator(`.react-flow__node[data-id="${CHILD_FIRST_ID}"]`)
+
+    // Setup, outside the timed margins: one click proves the marker opens the child at all, so a
+    // broken seed or overlay stops the run as a setup failure even in CI report mode rather than
+    // being recorded as a slow measurement.
+    await marker.click({ timeout: SETUP_TIMEOUT })
+    const opened = await beneath.waitFor({ timeout: SETUP_TIMEOUT }).then(() => true, () => false)
+    assert.equal(opened, true, 'the seeded marker did not open the child diagram')
+    await arrive()
 
     // The peek card: the clock is taken in the page first, and only then is the hover dispatched —
     // so the sending of the pointer and the rest it holds are both inside the measurement, and the
@@ -308,6 +345,7 @@ if (PERF) {
     // committed margin.
     const card = page.locator('.peek-card')
     const peek = await timed('the peek card', PEEK_MARGIN, arrive, async () => {
+      assert.equal(await markerReachable(marker), true, 'the marker is not reachable before the peek hover')
       const start = await pageNow(page)
       await marker.hover()
       await card.waitFor({ timeout: PEEK_MARGIN })
@@ -320,7 +358,6 @@ if (PERF) {
     // The move between levels: the clock is taken in the page before the click is dispatched, and
     // runs to a block of the diagram beneath on the canvas — dispatch to landed, nothing left out —
     // asserted under 300 ms the same way.
-    const beneath = page.locator(`.react-flow__node[data-id="${CHILD_FIRST_ID}"]`)
     const move = await timed('the move between levels', MOVE_MARGIN, arrive, async () => {
       // A race on the way back to the seed: the reload can land with the browser's own state for the
       // last measured move still on the entry, and the app then comes up on that diagram instead of
@@ -340,6 +377,7 @@ if (PERF) {
       const replaces = await page.evaluate(() => window.__replaces ?? [])
       for (const [index, one] of replaces.entries()) console.log(`${LABEL}: REPLACE ${index + 1}: id ${one.id} — ${one.stack}`)
       assert.equal(await beneath.count(), 0, 'the block of the diagram beneath was on the canvas before the marker was clicked')
+      assert.equal(await markerReachable(marker), true, 'the marker is not reachable before the click')
       const start = await pageNow(page)
       await marker.click()
       await beneath.waitFor({ timeout: MOVE_MARGIN })
