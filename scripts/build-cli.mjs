@@ -10,7 +10,7 @@ await build({
   publicDir: false,
   build: {
     ssr: 'cli/src/main.ts',
-    target: 'node24',
+    target: 'node26',
     outDir,
     emptyOutDir: true,
     rolldownOptions: { output: { entryFileNames: 'sruja.js', banner: '#!/usr/bin/env node' } },
