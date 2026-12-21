@@ -498,7 +498,7 @@ describe('the review of the whole system', () => {
   it('marks the row a canvas badge stands for, as a card is marked', async () => {
     useUi.setState({ reviewScope: 'system' })
     const review = systemReviewOf(await twoSystems(), 'root')
-    const key = questionKey(review.diagrams[0]!.questions[0]!)
+    const key = presentationKey(review.diagrams[0]!.questions[0]!)
     useUi.setState({ reviewFocus: { target: 'lb', keys: [key], byKeys: false, at: Date.now() } })
 
     const html = renderToStaticMarkup(<Findings />)

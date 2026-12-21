@@ -468,7 +468,7 @@ describe('mergeFindings', () => {
     ...(outcome === undefined ? {} : { outcome }),
   })
 
-  it('keeps findings of one rule together while they read the same, whatever their outcome', () => {
+  it('keeps findings of one rule together while they read the same', () => {
     const questions = mergeFindings([findingOf('t1', 'violated'), findingOf('t2', 'violated')])
 
     expect(questions).toHaveLength(1)
@@ -498,6 +498,9 @@ describe('mergeFindings', () => {
     ])
     // The saved key keeps the plain words, so a comment or note still finds both cards.
     expect(questionKey(cards[0]!)).toBe(questionKey(cards[1]!))
+    // On screen the two cards keep their own names, as do they against a proven one.
+    const names = [cards[0]!, cards[1]!, mergeFindings([{ ...findingOf('t3', 'violated'), why: 'Because.' }])[0]!].map(presentationKey)
+    expect(new Set(names).size).toBe(3)
   })
 })
 
@@ -528,8 +531,9 @@ describe('what an answer answers', () => {
     expect(openOf(drawing([family]))).toEqual([])
   })
 
-  it('takes an answer given to a card as answering that card alone', () => {
-    const unverified = keys().find(([outcome]) => outcome === 'unverified')!
-    expect(openOf(drawing([unverified[2]]))).toEqual(['b->c2'])
+  it('asks both cards again once the answer is gone, whatever each came out as', () => {
+    const [, family] = keys()[0]!
+    const answered = drawing([family])
+    expect(openOf({ ...answered, comments: [] })).toEqual(['b->c1', 'b->c2'])
   })
 })

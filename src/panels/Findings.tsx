@@ -47,26 +47,24 @@ export function Findings() {
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
   // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
-  // review groups it into, and by how that card came out: an answer given to one certainty of a question is not taken
-  // for an answer to another, while an answer kept under the question's own key by an older version answers the family.
+  // review groups it into, which is the key an answer is kept under.
   const { putAside, answered } = useMemo(() => {
     const dismissed = new Set(model.dismissed)
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
     const included = runRules(model, packs, { includeDismissed: true })
-    const cardOf = new Map<string, string[]>()
+    const cardOf = new Map<string, string>()
     for (const question of mergeFindings(included)) {
-      const keys = [questionKey(question), presentationKey(question)]
-      for (const finding of question.findings) cardOf.set(findingKey(finding), keys)
+      const key = questionKey(question)
+      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
     }
     return {
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
-      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && (cardOf.get(findingKey(finding)) ?? []).some((key) => answeredKeys.has(key))),
+      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
     }
   }, [model, packs])
-  // The answer of a card, when there is one: the one given to how it came out, or, from an older
-  // version, the one given to the question as a whole.
-  const answerOf = (question: Question): Comment | undefined =>
-    (model.comments ?? []).find((comment) => comment.target === presentationKey(question)) ?? (model.comments ?? []).find((comment) => comment.target === questionKey(question))
+  // The answer of a question, when there is one. An answer belongs to the question, however each of
+  // its cards came out, so both read it and either can carry it on.
+  const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
   const groups = useMemo(() => groupFindings(open, packs), [open, packs])
   // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])

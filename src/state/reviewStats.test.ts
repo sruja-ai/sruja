@@ -26,6 +26,26 @@ describe('the counts of one diagram', () => {
     expect(putAside.putAside).toBe(open.putAside + 1)
   })
 
+  it('counts two certainties of one question as two cards, so what is put aside never goes below nothing', () => {
+    // The same overrun asked twice, proven on one call and resting on a guess on the other: two
+    // cards of one question family, so raised and open must count the same way.
+    const pair = () =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c1', 'service'), node('c2', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: 100 }),
+          edge('b', 'c1', { timeoutMs: 60000, retries: 3 }),
+          { ...edge('b', 'c2', { timeoutMs: 60000, retries: 3 }), evidence: { retries: { origin: 'inferred' } } },
+        ],
+      )
+
+    const whole = statsOfDiagram(pair(), [core])
+    expect(whole.putAside).toBe(0)
+    const half = statsOfDiagram({ ...pair(), dismissed: ['core-timeout-budget:b->c1'] }, [core])
+    expect(half.raised).toBe(whole.raised)
+    expect(half.putAside).toBe(whole.putAside + 1)
+  })
+
   it('asks nothing of a diagram with nothing in it', () => {
     const said = statsOfDiagram(model([]), [core])
 

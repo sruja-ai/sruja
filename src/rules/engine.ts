@@ -37,13 +37,14 @@ export function questionKey(question: Question): string {
 }
 
 /**
- * The key a card is known by while it is on screen: the saved key, and how the question came out. Two
- * cards of one question that differ in certainty keep their own place in the review, their own focus
- * and their own answer, so an answer given to one is not taken for an answer to the other. Nothing
- * saved carries it; comments and notes find their question by `questionKey`.
+ * The key a card is known by while it is on screen: the saved key, how the question came out, and the
+ * words it says beyond the plain ones. Everything the grouping distinguishes is here, so two cards
+ * never share a name: each keeps its own place in the review, its own focus and its own state while
+ * the list around it changes. Nothing saved carries it; comments and notes find their question by
+ * `questionKey`.
  */
 export function presentationKey(question: Question): string {
-  return `${questionKey(question)}:${question.outcome ?? ''}`
+  return `${questionKey(question)}:${question.outcome ?? ''}:${question.why}`
 }
 
 /**

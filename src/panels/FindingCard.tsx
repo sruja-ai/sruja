@@ -64,13 +64,13 @@ export function FindingCard({
     question.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
   )
 
-  // The words answer the question as it came out on this card: they are kept as a comment pinned to
-  // that, so the card leaves the open ones, sits under Answered, and its answer goes with the file
-  // and a link. The certainty of a sibling card is not answered with it.
+  // The words answer the question: they are kept as a comment pinned to it, so the question leaves
+  // the open ones, sits under Answered, and its answer goes with the file, the design notes, the map
+  // and the block's own panel. An answer belongs to the question, however the card came out.
   const saveAnswer = () => {
     const said = answerWords.trim()
     if (said === '') return
-    addComment(presentationKey(question), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
+    addComment(questionKey(question), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
     useUi.getState().setAuthor(answerWho.trim())
     setAnswering(false)
     setAnswerWords('')
