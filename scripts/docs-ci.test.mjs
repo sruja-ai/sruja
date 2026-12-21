@@ -238,7 +238,7 @@ test('both coverage measurements stay non-blocking behind a required gate', () =
   const gate = checkStep('name: Require both coverage gates')
   assert.ok(gate.includes('${{ steps.coverage.outcome }}'))
   assert.ok(gate.includes('${{ steps.coverageServer.outcome }}'))
-  assert.doesNotMatch(gate, /continue-on-error:\s*true/, 'the final gate must stay blocking')
+  assert.doesNotMatch(gate, /^\s*continue-on-error:/m, 'the final gate must stay blocking')
   assert.ok(gate.includes("if: env.DOCS_ONLY != 'true'"))
 })
 
