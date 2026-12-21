@@ -141,8 +141,7 @@ jobs:
           server="${{ steps.coverageServer.outcome }}"
           echo "page, CLI and scripts: $root"
           echo "share service: $server"
-          test "$root" = success
-          test "$server" = success
+          test "$root" = success && test "$server" = success
       # What the build made is handed on, so that the site put out is the one that was checked. The file that keeps Jekyll
       # from running has a name that starts with a dot, and is left out unless asked for.
       - uses: actions/upload-artifact@v7
