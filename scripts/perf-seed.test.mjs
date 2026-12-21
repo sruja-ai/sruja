@@ -18,7 +18,12 @@ describe('the 300-block system the perf run seeds', () => {
     expect(error).toBeUndefined()
     expect(saved?.version).toBe(3)
     expect(saved?.open).toBe(PARENT_ID)
+    expect(saved?.prefs).toEqual({})
     expect(saved?.diagrams.map((diagram) => diagram.model.nodes.length)).toEqual([PARENT_BLOCKS, CHILD_BLOCKS])
+    expect(saved?.diagrams.map((diagram) => diagram.viewport)).toEqual([{ x: -10, y: -10, zoom: 1 }, { x: -10, y: -10, zoom: 1 }])
+    expect(saved?.diagrams.map((diagram) => Object.keys(diagram.model.layout).sort())).toEqual(
+      saved?.diagrams.map((diagram) => diagram.model.nodes.map((node) => node.id).sort()),
+    )
     expect(saved?.diagrams[0]).toMatchObject({ id: PARENT_ID, systemId: PARENT_ID, parent: null })
     expect(saved?.diagrams[1]).toMatchObject({ id: CHILD_ID, systemId: PARENT_ID, parent: { diagramId: PARENT_ID, blockId: HUB_ID } })
     expect(saved?.diagrams[0].model.nodes.find((node) => node.id === HUB_ID)?.opens).toBe(CHILD_ID)

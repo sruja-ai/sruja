@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { chromium, firefox, webkit } from 'playwright'
+import { chromium, errors, firefox, webkit } from 'playwright'
 import { checkDrill } from './smoke-drill.mjs'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
@@ -243,8 +243,9 @@ if (PERF) {
       if (error instanceof assert.AssertionError) {
         throw new Error(`the run's setup did not hold, before any timing could mean anything: ${error.message}`, { cause: error })
       }
-      // Anything else a wait threw — the engine's own running out — is the timing miss itself.
-      return null
+      // Only a wait that ran out is the timing miss itself; anything else is a setup failure.
+      if (error instanceof errors.TimeoutError) return null
+      throw error
     }
     return taken !== null && taken < margin ? taken : null
   }
