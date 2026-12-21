@@ -372,6 +372,25 @@
     translate: -50% -50%;
   }
 
+  /* The mark is also counter-scaled by its own, so the room round it divides by that too: the
+     two scales never multiply, and the room stays 44 on the screen. Like the fine-pointer room,
+     it grows from the mark's own top-left corner, away from the block's words. */
+  .opens-marker::before {
+    width: calc(44px / (var(--zoom, 1) * var(--mark-scale, 1)));
+    height: calc(44px / (var(--zoom, 1) * var(--mark-scale, 1)));
+    top: 0;
+    left: 0;
+    translate: none;
+  }
+
+  /* The count of questions hangs on the top corner: its room grows upwards from its bottom
+     edge, clear of the block's words beneath it. */
+  .block__badge::before {
+    top: auto;
+    bottom: 0;
+    translate: -50% 0;
+  }
+
   .opens-marker {
     position: relative;
   }
@@ -396,8 +415,9 @@
     translate: -50% -50%;
   }
 
-  /* Shift the 44px hit area down at low zoom so its top stays clear of the marker. */
+  /* Shift the 44px hit area up at low zoom so its bottom stays clear of the mark, which now
+     hangs on the bottom edge of the block. */
   .block:has(.opens-marker) .block__connect::before {
-    top: max(50%, calc(22px / var(--zoom, 1) - 12px));
+    top: min(50%, calc(100% - 22px / var(--zoom, 1) + 12px));
   }
 }

@@ -44,6 +44,7 @@
     "smoke:crash": "VITE_SMOKE_CRASH=1 vite build --emptyOutDir --outDir dist-crash && SMOKE_DIST=dist-crash SMOKE_BROWSER=chromium node scripts/smoke-crash.mjs",
     "smoke:dialog": "VITE_SMOKE_DIALOG=1 vite build --emptyOutDir --outDir dist-dialog && SMOKE_DIST=dist-dialog SMOKE_BROWSER=chromium node scripts/smoke-dialog.mjs",
     "smoke:overview": "vite build --emptyOutDir --outDir dist-overview && SMOKE_DIST=dist-overview SMOKE_BROWSER=chromium node scripts/smoke-overview.mjs",
+    "smoke:badges": "vite build --emptyOutDir --outDir dist-badges && SMOKE_DIST=dist-badges SMOKE_BROWSER=chromium node scripts/smoke-badges.mjs",
     "smoke:firefox": "SMOKE_BROWSER=firefox node scripts/smoke-webkit.mjs",
     "smoke:perf": "vite build --minify false --emptyOutDir --outDir dist-perf && SMOKE_PERF=1 SMOKE_DIST=dist-perf SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
     "acceptance": "node scripts/phase3-acceptance.mjs",

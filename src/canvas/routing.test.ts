@@ -358,6 +358,19 @@ describe('the badge of a connection’s questions', () => {
     expect(routeLinks(hanging, [asked('ab', 'a', 'b')]).get('ab')?.badge).toEqual({ x: 300 - 9, y: 45 - 9, w: 18, h: 18 })
   })
 
+  it('keeps the words and badge of a line that crosses a block off the block it crosses', () => {
+    // A straight line that runs through the middle of another block: no place along the line is
+    // clear of it, so the words and badge step above or below the block they would cover, as the
+    // words of a too-short stretch go over the blocks they join.
+    const shapes = [shape('a'), shape('web', 280, 0), shape('b', 560, 0)]
+    const route = routeLinks(shapes, [asked('ab', 'a', 'b', 'reads and writes')]).get('ab')!
+    const web = { x: 280, y: 0, w: 200, h: 64 }
+    for (const box of [route.label, route.badge]) {
+      const apart = box!.x + box!.w <= web.x || web.x + web.w <= box!.x || box!.y + box!.h <= web.y || web.y + web.h <= box!.y
+      expect(apart, `${JSON.stringify(box)} stands on the block it crosses`).toBe(true)
+    }
+  })
+
   // The billing fixture as tidy lays it out: one service, the store and the queue it hands work to,
   // each line carrying its own badge. Nothing of one line may stand on anything of another, or the
   // two cannot be told apart or picked apart.

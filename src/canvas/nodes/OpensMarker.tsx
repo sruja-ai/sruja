@@ -10,9 +10,10 @@ import { useDiagram } from '../../state/store.ts'
 import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
-import { markScale } from '../markSize.ts'
+import { markScaleWithin } from '../markSize.ts'
 import { PeekCard } from '../../panels/PeekCard.tsx'
 import { LONG_PRESS, PEEK_DELAY } from '../../state/peek.ts'
+import type { CSSProperties } from 'react'
 
 /**
  * The mark on a block or a group that opens another diagram. It says so at a glance, and a click
@@ -35,6 +36,8 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const originalGone = (missingOriginals ?? []).includes(id)
   const away = useUi((state) => state.presenting?.away ?? null)
   const zoom = useViewportStore((state) => state.transform[2])
+  // How tall the block it hangs on is drawn, so the mark keeps within it at a far-out zoom.
+  const height = useDiagram((state) => state.model.layout[id]?.h)
   // One card at a time is the store's own keeping: whatever way asked for it, the same slot answers.
   const peeking = useUi((state) => state.peekBlock === id)
   const wrap = useRef<HTMLSpanElement>(null)
@@ -111,6 +114,8 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const levels =
     beneath && beneath.levels > 0 ? `${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : null
   const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
+  // The mark's own scale: the counter-scale the zoom asks for, kept within the block it hangs on.
+  const scale = corner ? markScaleWithin(zoom, height ?? Infinity) : 1
 
   return (
     <span
@@ -156,8 +161,18 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
                   ? `Open "${target.name}", ${count} open questions`
                   : `Open "${target.name}"`
         }
-        // Drawn about its middle, so it stays on the corner however much it is enlarged.
-        style={corner ? { transform: `scale(${markScale(zoom)})` } : undefined}
+        // Drawn about its middle, so it stays on the corner however much it is enlarged; and never
+        // drawn larger than the block it sits on allows, so at a far-out zoom it cannot swallow the
+        // block it stands on. The mark's own scale goes with it, so the room to press divides by
+        // both scales and stays the hand's breadth the styles promise.
+        style={
+          corner
+            ? ({
+                '--mark-scale': scale,
+                transform: `scale(${scale})`,
+              } as CSSProperties)
+            : undefined
+        }
         title={
           still
             ? 'While presenting, use Next or Back to leave this diagram.'

@@ -248,31 +248,37 @@
   color: var(--accent);
 }
 
-/* Position the wrapper so the menu stays anchored to the marker. Keep the marker
-   clear of the connection handle and leave room for a question badge when present. */
+/* Position the wrapper so the menu stays anchored to the marker. The corner mark hangs
+   straddling the bottom edge, right of the resize corner, clear of the connection handles
+   and of the question badge that keeps the top corner to itself. */
 .block > .opens-marker-wrap {
   position: absolute;
-  top: 0;
-  right: 0;
-}
-
-.block:has(.block__badge) > .opens-marker-wrap {
-  right: 32px;
+  bottom: -9px;
+  right: 12px;
 }
 
 .opens-marker--corner {
-  right: -9px;
-  top: -9px;
   width: 20px;
   height: 20px;
   box-shadow: 0 0 0 2px var(--canvas);
   animation: block-badge-in var(--dur) var(--ease);
 }
 
+/* A locked block's chip sits in the bottom corner the mark hangs on: where the block carries a
+   mark too, the chip steps left of it, and the words stop short of both. */
+.block--locked:has(> .opens-marker-wrap) .block__lock {
+  right: 40px;
+}
+
+.block--locked:has(> .opens-marker-wrap) .block__text {
+  padding-right: 62px;
+}
+
 /* A room round the mark, so it can be pressed at any zoom: on the screen it is never smaller than a
    hand's breadth, whatever the zoom, and never smaller than the mark itself. It is drawn in the
-   canvas's own units divided by the zoom, which the canvas tells its styles as a number. Nothing of
-   this is seen: it is only room to press. */
+   canvas's own units divided by the zoom, which the canvas tells its styles as a number, and by the
+   mark's own counter-scale, so the two never multiply. Nothing of this is seen: it is only room to
+   press. */
 .opens-marker {
   position: relative;
 }
@@ -282,9 +288,19 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: max(100%, calc(24px / var(--zoom, 1)));
-  height: max(100%, calc(24px / var(--zoom, 1)));
+  width: max(100%, calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))));
+  height: max(100%, calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))));
   translate: -50% -50%;
+}
+
+/* A room that keeps its hand's breadth on the screen swells in canvas units as the zoom falls, and
+   anchored to the middle of the mark it would swallow the words it stands beside at a far-out zoom.
+   The corner mark's room grows from its own top-left corner instead: away from the block's words,
+   out to the right and down over the edge the mark hangs on. */
+.opens-marker--corner::before {
+  top: 0;
+  left: 0;
+  translate: none;
 }
 
 /* Ownership and operational links hover card on a block (spec 19, N.5). */

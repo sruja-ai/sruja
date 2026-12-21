@@ -131,7 +131,10 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     // Where the stretch does not hold them, they are set on lines no wider than it has room for, so that they do not go
     // under a block.
     const stretch = sidewaysStretch(route)
-    let at = placeBox({ w: words + withBadge, h: WORDS.height }, route, blocks, placed, others)
+    // The words that do not fit the longest stretch are folded onto lines no wider than it (below);
+    // only where they already fit can their box step over a block it would stand on, since folding
+    // keeps the words on their line where the room is tight.
+    let at = placeBox({ w: words + withBadge, h: WORDS.height }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding))
     let set: string[] = [link.label]
     let whole = true
     if (stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
@@ -143,7 +146,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
       // The box that lines take up with the badge after them.
       const sized = (lines: readonly string[]): Size => ({ w: Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding + withBadge, h: lines.length * WORDS.height })
       if (near.whole) {
-        at = placeBox(sized(near.lines), route, blocks, placed, others)
+        at = placeBox(sized(near.lines), route, blocks, placed, others, false)
         set = near.lines
       } else {
         // No whole word for the gap. Before any is left out, the words stand over the two blocks the line joins, above them
@@ -158,7 +161,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
             whole = near.whole
           }
         } else {
-          at = placeBox(sized(near.lines), route, blocks, placed, others)
+          at = placeBox(sized(near.lines), route, blocks, placed, others, false)
           set = near.lines
           whole = near.whole
         }
@@ -500,10 +503,11 @@ function longestFirst(route: Route): [Point, Point][] {
  * Finds a place on a connection's line for a box as wide as the words on it and `h` tall: in the
  * middle of the longest stretch of it, kept clear of the block it leaves and of the arrow it
  * arrives at. Where a block, another line or words already placed cover that place, the box steps
- * along the line, and then stands beside it. The place is `clear` when nothing covers it; where
- * nothing is, the middle of the line is as good as anywhere.
+ * along the line, and then stands beside it. When `steppable`, and no place along the line is
+ * clear, it steps just over or under a block it would stand on; where nothing is clear, the
+ * middle of the line is as good as anywhere.
  */
-function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[]): { box: Rect; clear: boolean } {
+function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[], steppable: boolean): { box: Rect; clear: boolean } {
   const { w, h } = size
   const candidates = longestFirst(route).flatMap(([from, to]) => {
     const middle = onStretch(from, to, 1 / 2, w, h)
@@ -511,7 +515,22 @@ function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: rea
   })
   const clear = (box: Rect) => !touching(box, blocks, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3)
   const found = candidates.find(clear)
-  return { box: found ?? candidates[0]!, clear: found !== undefined }
+  if (found) return { box: found, clear: true }
+  const middle = candidates[0]!
+  if (!steppable) return { box: middle, clear: false }
+  // Only a box that sits well inside a block — further in on both axes than the half of the
+  // padding a word may go under a block where it still fits its stretch — steps aside.
+  const deep = (block: Rect) =>
+    Math.min(middle.x + middle.w, block.x + block.w) - Math.max(middle.x, block.x) > WORDS.padding / 2 &&
+    Math.min(middle.y + middle.h, block.y + block.h) - Math.max(middle.y, block.y) > WORDS.padding / 2
+  const covered = blocks.filter(deep)
+  const step = BADGE.size / 2 + WORDS.fromBlock
+  const stepped = covered.flatMap((block) => [
+    { ...middle, y: block.y - step - h },
+    { ...middle, y: block.y + block.h + step },
+  ])
+  const steppedClear = stepped.find(clear)
+  return { box: steppedClear ?? middle, clear: steppedClear !== undefined }
 }
 
 /** A box of words with its middle at a given point of a straight piece of a line, kept clear of both ends of the piece: the arrow counts for more than a corner. */
