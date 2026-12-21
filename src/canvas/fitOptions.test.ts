@@ -18,6 +18,12 @@ describe('the first fit of a diagram', () => {
     expect(options.minZoom).toBeUndefined()
     expect(options.maxZoom).toBe(1)
   })
+
+  it('has no floor on a phone, where 0.6 would crop the drawing rather than show it whole', () => {
+    expect(firstFitOptions(false, true)).toEqual({ padding: 80, maxZoom: 1, minZoom: 0 })
+    // The room a fit leaves is still asked for: the key, the small map and the controls stand on a phone too.
+    expect(firstFitOptions(false, true).padding).toBe(80)
+  })
 })
 
 /*
