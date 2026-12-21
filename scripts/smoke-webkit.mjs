@@ -218,6 +218,16 @@ if (PERF) {
       return hit !== null && (hit === element || element.contains(hit))
     })
 
+  /** Runs a pointer action as setup: a marker that cannot be hovered or clicked fails the run as
+   * setup rather than being counted as a slow measurement. */
+  const setupAction = async (what, run) => {
+    try {
+      await run()
+    } catch (error) {
+      assert.fail(`${what} did not work before any timing could mean anything: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
   /** Asserts the seeded save was read directly as a current save, with no migration written or
    * shown. Setup failures are assertions, so they stop the run even in CI report mode. */
   const noMigration = async (page) => {
@@ -258,12 +268,10 @@ if (PERF) {
   async function timed(what, margin, arrive, run) {
     await arrive()
     const warm = await attempt(margin, run)
-    await arrive()
     const tries = []
     for (let count = 0; count < 3; count++) {
-      const taken = await attempt(margin, run)
-      tries.push(taken)
-      if (taken === null) await arrive()
+      await arrive()
+      tries.push(await attempt(margin, run))
     }
     const held = tries.filter((one) => one !== null && one < margin)
     if (!REPORT_ONLY) {
@@ -308,7 +316,9 @@ if (PERF) {
         await page.evaluate(([key, tipsKey, saved]) => {
           localStorage.setItem(key, saved)
           localStorage.setItem(tipsKey, 'put away')
+          sessionStorage.clear()
         }, ['sruja', 'sruja:tips', JSON.stringify(perfSaved())])
+        await page.goto('about:blank')
         const again = await arrived(page, url)
         assert(again.length === 0, `the page went wrong on the reload: ${again.join(' | ')}`)
         assert((await page.locator('.opens-marker').count()) === 1, 'the seeded system did not come up with its one marker, even after a re-seed')
@@ -336,7 +346,13 @@ if (PERF) {
     // broken seed or overlay stops the run as a setup failure even in CI report mode rather than
     // being recorded as a slow measurement.
     await marker.click({ timeout: SETUP_TIMEOUT })
-    const opened = await beneath.waitFor({ timeout: SETUP_TIMEOUT }).then(() => true, () => false)
+    const opened = await beneath.waitFor({ timeout: SETUP_TIMEOUT }).then(
+      () => true,
+      (error) => {
+        if (error instanceof errors.TimeoutError) return false
+        throw error
+      },
+    )
     assert.equal(opened, true, 'the seeded marker did not open the child diagram')
     await arrive()
 
@@ -348,7 +364,7 @@ if (PERF) {
     const peek = await timed('the peek card', PEEK_MARGIN, arrive, async () => {
       assert.equal(await markerReachable(marker), true, 'the marker is not reachable before the peek hover')
       const start = await pageNow(page)
-      await marker.hover()
+      await setupAction('the marker hover', () => marker.hover({ timeout: SETUP_TIMEOUT }))
       await card.waitFor({ timeout: PEEK_MARGIN })
       return (await pageNow(page)) - start
     })
@@ -360,27 +376,17 @@ if (PERF) {
     // runs to a block of the diagram beneath on the canvas — dispatch to landed, nothing left out —
     // asserted under 300 ms the same way.
     const move = await timed('the move between levels', MOVE_MARGIN, arrive, async () => {
-      // A race on the way back to the seed: the reload can land with the browser's own state for the
-      // last measured move still on the entry, and the app then comes up on that diagram instead of
-      // the parent. The seed is written again and the page reloaded once; if the parent still does
-      // not stand, the attempt says so rather than measuring the wrong drawing.
-      if ((await beneath.count()) !== 0 || (await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('sruja') ?? '{}').open } catch { return null } })) !== PARENT_ID) {
-        console.log(`${LABEL}: the page did not come up on the seeded parent; the seed is written again and the page reloaded once.`)
-        await page.evaluate(([key, tipsKey, saved]) => {
-          localStorage.setItem(key, saved)
-          localStorage.setItem(tipsKey, 'put away')
-          sessionStorage.clear()
-        }, ['sruja', 'sruja:tips', JSON.stringify(perfSaved())])
-        const again = await arrived(page, url)
-        assert(again.length === 0, `the page went wrong on the reload: ${again.join(' | ')}`)
-        assert.equal(await beneath.count(), 0, 'the block of the diagram beneath is still on the canvas after the re-seed and reload')
-      }
       const replaces = await page.evaluate(() => window.__replaces ?? [])
       for (const [index, one] of replaces.entries()) console.log(`${LABEL}: REPLACE ${index + 1}: id ${one.id} — ${one.stack}`)
       assert.equal(await beneath.count(), 0, 'the block of the diagram beneath was on the canvas before the marker was clicked')
+      assert.equal(
+        await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('sruja') ?? '{}').open } catch { return null } }),
+        PARENT_ID,
+        'the page did not come up on the seeded parent before the timed click',
+      )
       assert.equal(await markerReachable(marker), true, 'the marker is not reachable before the click')
       const start = await pageNow(page)
-      await marker.click()
+      await setupAction('the marker click', () => marker.click({ timeout: SETUP_TIMEOUT }))
       await beneath.waitFor({ timeout: MOVE_MARGIN })
       return (await pageNow(page)) - start
     })
