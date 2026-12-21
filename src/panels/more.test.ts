@@ -91,6 +91,16 @@ describe('what the More sheet offers', () => {
     expect(menu).not.toContain('nothing left to ask')
   })
 
+  it('offers the looking-or-drawing switch on a phone, where the bar has no room to name it', () => {
+    expect(labels(moreItems({ ...everything, phone: true, viewOnly: true }))).toContain('Edit diagram')
+    expect(labels(moreItems({ ...everything, phone: true, viewOnly: false }))).toContain('View only')
+    // On a wide window the bar has the switch itself, so the sheet does not say it twice.
+    expect(labels(moreItems(everything))).not.toContain('Edit diagram')
+    expect(labels(moreItems(everything))).not.toContain('View only')
+    // The overview is not the drawing: the bar hides the drawing's controls there, and so does the sheet.
+    expect(labels(moreItems({ ...everything, phone: true, viewOnly: true, overviewOpen: true }))).not.toContain('Edit diagram')
+  })
+
   it('offers Save with the linked file when the diagram is linked, and Download otherwise', () => {
     const unlinked = items({ ...everything, file: null }).find((item) => item.action === 'download')
     expect(unlinked).toEqual({ label: 'Download', action: 'download', shortcut: 'Ctrl/Cmd+S', hint: 'The diagram as a file' })
@@ -216,6 +226,15 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('theme:dark').action)
 
     expect(useUi.getState()).toMatchObject({ theme: 'dark', morePage: 'main' })
+  })
+
+  it('switches between looking and drawing, and closes the sheet', () => {
+    useUi.setState({ viewOnly: true, morePage: 'main' })
+
+    carryOut('edit-mode')
+
+    expect(useUi.getState().viewOnly).toBe(false)
+    expect(useUi.getState().morePage).toBe(null)
   })
 })
 

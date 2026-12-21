@@ -39,7 +39,9 @@ export async function checkCanvasFocus(browser, url) {
       await page.locator('.react-flow__node').nth(6).waitFor()
       await press(tab)
       if (width === 375) {
-        await reach('[aria-label="Edit diagram"]')
+        await reach('[aria-label="More"]')
+        await press('Enter')
+        await reach('.popover button:has-text("Edit diagram")')
         await press('Enter')
         await reach('.skip-navigation button:first-child', true)
       }

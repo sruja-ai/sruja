@@ -44,9 +44,9 @@ const TIP_GAP = 6
 const TIP_EDGE = 8
 
 /**
- * Where a list `size` big stands beside a badge on a canvas `canvas` big. The badge is placed from the canvas's
- * top-left corner, and so is the answer. Under the badge, with the middle of the list over the middle of the badge;
- * over the badge where there is no room under it; and never past the sides of the canvas.
+ * Where a list `size` big stands beside a badge on a canvas `canvas` big, both placed from its top-left corner:
+ * under the badge, the middle of the list over the middle of the badge, or over it where there is no room under it,
+ * and never past the sides of the canvas.
  */
 export function beside(badge: Rect, canvas: { w: number; h: number }, size: { w: number; h: number }): Point {
   const far = Math.max(TIP_EDGE, canvas.w - TIP_EDGE - size.w)
@@ -130,10 +130,9 @@ export function centreOfView(flow: ReactFlowInstance): { x: number; y: number } 
 }
 
 /**
- * Selects a block or a connection the way a click on the canvas does, so that it is picked out,
- * and leaves open the tab that is open: a question shows what it is about without taking away the
- * review it was read in, which then offers the properties. If the target is not fully on screen,
- * the view moves so that it is, without zooming in.
+ * Selects a block or a connection the way a click on the canvas does, so that it is picked out, and leaves open
+ * the tab that is open: a question shows what it is about without taking away the review it was read in, which then
+ * offers the properties. If the target is not fully on screen, the view moves so that it is, without zooming in.
  */
 export function revealTarget(targetId: string, flow: ReactFlowInstance, model: Model): void {
   const node = model.nodes.find((candidate) => candidate.id === targetId)
@@ -191,10 +190,9 @@ export function whollyInView(flow: ReactFlowInstance, nodeIds: readonly string[]
 }
 
 /**
- * Says whether the view goes on following the whole diagram, for a diagram that has just gone on screen. One that opens on a fit
- * follows. One that opens on a view that was saved follows where that view has the whole diagram in it, for a fit is saved as the
- * view: a diagram fitted last time is the one to go on following. One moved by hand has part of the diagram off screen, and is
- * left as it was left.
+ * Says whether the view goes on following the whole diagram, for one that has just gone on screen: one that opens on a fit
+ * follows, and so does one whose saved view has the whole diagram in it, for a fit is saved as the view. One moved by hand
+ * has part of the diagram off screen, and is left as it was left.
  */
 export function followFromOpening(flow: ReactFlowInstance, ids: readonly string[], saved: boolean): void {
   if (!ids.length || !flowElement()) return
@@ -202,10 +200,9 @@ export function followFromOpening(flow: ReactFlowInstance, ids: readonly string[
 }
 
 /**
- * Keeps the whole diagram on show while the canvas changes size, as the legend does when it is switched on: where every block
- * was inside a canvas the size it was (`before`), the view fits all of it again, in the canvas as it is sized now, moving for
- * `duration` milliseconds. A view that was already looking at part of the diagram is left where it is. Whether the view goes on
- * following the whole diagram is for the canvas to say, which knows what moved the view.
+ * Keeps the whole diagram on show while the canvas changes size, as the legend does when switched on: where every block
+ * was inside a canvas the size it was, the view fits all of it again in the canvas as it is now, moving for `duration`
+ * milliseconds. A view already looking at part of it is left; whether it goes on following is the canvas's to say.
  */
 export function keepWhole(flow: ReactFlowInstance, before: { w: number; h: number }, duration: number): void {
   const ids = flow.getNodes().map((node) => node.id)
@@ -215,9 +212,9 @@ export function keepWhole(flow: ReactFlowInstance, before: { w: number; h: numbe
 }
 
 /**
- * True when every block named is fully on screen, give or take a margin in pixels. What stands over
- * the canvas — the legend, the small map and the zoom buttons at its foot, and the review panel
- * while it floats over the right of it — is not on show, though it is in view.
+ * True when every block named is fully on screen, give or take a margin in pixels. What stands over the canvas
+ * — the legend, the small map and the zoom buttons at its foot, and the review panel while it floats over the
+ * right of it — is not on show, though it is in view.
  */
 export function fullyOnScreen(flow: ReactFlowInstance, nodeIds: readonly string[], margin: number): boolean {
   if (!whollyInView(flow, nodeIds, margin)) return false
@@ -238,8 +235,8 @@ export function fullyOnScreen(flow: ReactFlowInstance, nodeIds: readonly string[
 /**
  * How far a thing `wide` must move along one side to be on show, `room` in from the edge of a canvas
  * `across` wide that it stands `at` pixels into: by as much as brings it in from the edge it is past,
- * and nothing while both its edges are that far in. Where there is not the room on both sides, it
- * goes to the middle of what there is. Where it is as wide as the canvas, it is shown from its left
+ * and nothing while both its edges are that far in. Where there is not the room on both sides it
+ * goes to the middle of what there is; where it is as wide as the canvas, it is shown from its left
  * edge, or from its top, since that is where its name stands.
  */
 function bringIn(at: number, wide: number, across: number, room: number): number {
@@ -251,9 +248,8 @@ function bringIn(at: number, wide: number, across: number, room: number): number
 /**
  * How far the view must move, in pixels, for a thing drawn on the canvas to be on show: `room` in
  * from every edge of a canvas `size` across, and clear of what stands at the foot of it. Nothing
- * to move when it already is. The thing is given where it is on the canvas now, in pixels. Where
- * the canvas has not the room for it, it is shown whole from the middle of what there is, and as
- * much of it as the canvas holds where it is as big as the canvas.
+ * to move when it already is. Where the canvas has not the room, it is shown whole from the middle
+ * of what there is, and as much of it as the canvas holds where it is as big as the canvas.
  */
 export function shiftToShow(shown: Rect, size: { w: number; h: number }, room: number, atFoot: readonly Rect[] = []): Point {
   const right = shown.x + shown.w
@@ -312,9 +308,13 @@ export function showBlock(flow: ReactFlowInstance, id: string, duration = 250): 
  * floor of 0.6 under it — a big drawing is better panned than shrunk into illegibility — and the
  * usual ceiling of 1 over it. A talk keeps its own room, with no floor of its own. Only the
  * automatic first fit takes the floor: a view the person saved is theirs, at whatever zoom.
+ * On a phone the floor would crop the drawing, so there it is none, as it is for Fit View.
  */
-export function firstFitOptions(presenting: boolean): FitViewOptions {
-  return presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: 0.6 }
+export function firstFitOptions(presenting: boolean, phone = phoneWindow()): FitViewOptions {
+  // The room is asked for as the fit runs, when the key and the small map are on the page.
+  return presenting
+    ? roomFor(WHOLE_VIEW)
+    : { get padding() { return withFootRoom(FIT_ROOM) }, maxZoom: 1, minZoom: phone ? 0 : 0.6 }
 }
 
 /** Explicit Fit can zoom below the manual limit to show the entire diagram. */

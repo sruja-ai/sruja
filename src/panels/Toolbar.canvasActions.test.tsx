@@ -95,17 +95,25 @@ function click(label: string) {
   onClick()
 }
 
-it('returns from the phone overview and restores editing and the Review controls', () => {
+/** A button that is named in words on the page rather than by an aria-label, such as the overview's one. */
+function clickClass(className: string) {
+  const button = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { className?: string }).className?.includes(className))
+  if (!button) throw new Error(`Missing toolbar button ".${className}"`)
+  const { onClick } = button[1] as { onClick: () => void }
+  onClick()
+}
+
+it('returns from the phone overview with the bar as it was, and keeps the Review controls', () => {
   phone = true
   draw()
-  click('View only')
-  expect(draw()).not.toContain('aria-label="Undo"')
-  click('System overview')
-  expect(draw()).not.toContain('aria-label="Review panel"')
-  click('Back to the diagram')
-  draw()
-  click('Edit diagram')
   expect(draw()).toContain('aria-label="Undo"')
+  // The looking-or-drawing switch is a named row of More now; the row sets the same state.
+  useUi.getState().toggleViewOnly()
+  expect(draw()).not.toContain('aria-label="Undo"')
+  clickClass('topbar__overview')
+  expect(draw()).not.toContain('aria-label="Review panel"')
+  clickClass('topbar__overview')
+  draw()
   click('Review panel')
   expect(draw()).toMatch(/aria-label="Review panel" aria-pressed="true"/)
   click('Library — Orders')

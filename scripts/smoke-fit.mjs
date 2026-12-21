@@ -38,7 +38,10 @@ export async function checkFit(browser, url) {
       await page.goto(url)
       await page.locator('.react-flow__node').nth(3).waitFor()
       const fit = page.locator('.react-flow__controls-fitview')
-      if (!await fit.isVisible()) await page.getByRole('button', { name: 'Edit diagram' }).click()
+      if (!await fit.isVisible()) {
+        await page.getByRole('button', { name: 'More', exact: true }).click()
+        await page.getByRole('button', { name: 'Edit diagram', exact: true }).click()
+      }
       // The key to the diagram is asked for after the bar is in its editing state, for a press anywhere outside
       // the key puts it away, a press on the bar among them. A press anywhere outside it also puts it away when
       // the Fit button is pressed, so the fit is asked for with the keys instead, which leave the key standing.
@@ -87,6 +90,34 @@ export async function checkFit(browser, url) {
     }
   }
 
+  // A first open on a phone with nothing saved: the whole drawing is framed, not a cropped corner held at the
+  // readable floor of 0.6. The Orders drawing needs less than that on a 390-wide canvas, so the floor would crop it.
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(4000)
+    try {
+      await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
+      await page.locator('.react-flow__node').nth(6).waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      await settled(page)
+      const seen = await page.evaluate(() => {
+        const canvas = document.querySelector('.react-flow').getBoundingClientRect()
+        const nodes = [...document.querySelectorAll('.react-flow__node')].map(node => node.getBoundingClientRect())
+        const zoom = Number(document.querySelector('.react-flow__viewport').style.transform.match(/scale\(([^)]+)\)/)?.[1])
+        return { canvas, nodes, zoom }
+      })
+      const outside = seen.nodes.filter(node =>
+        node.left < seen.canvas.left - 0.5 || node.top < seen.canvas.top - 0.5 ||
+        node.right > seen.canvas.right + 0.5 || node.bottom > seen.canvas.bottom + 0.5,
+      )
+      assert.equal(outside.length, 0, `${outside.length} of ${seen.nodes.length} blocks stand outside the canvas on a phone's first open`)
+      assert(seen.zoom < 0.6, `a phone's first open kept the readable floor: ${seen.zoom}`)
+      console.log('390 by 844 on a phone, nothing saved: the first view framed the whole drawing.')
+    } finally {
+      await page.close()
+    }
+  }
+
   // The first Fit with the key open and the small map drawn, asked for with the keys as the report on the
   // issue walked it (1200 by 650 and 1200 by 900, reduced motion, no press outside the key on the way):
   // the room the fit leaves is measured from the key as it stands mounted, the key's height above the map
@@ -103,7 +134,10 @@ export async function checkFit(browser, url) {
       await settled(page)
 
       const fit = page.locator('.react-flow__controls-fitview')
-      if (!await fit.isVisible()) await page.getByRole('button', { name: 'Edit diagram' }).click()
+      if (!await fit.isVisible()) {
+        await page.getByRole('button', { name: 'More', exact: true }).click()
+        await page.getByRole('button', { name: 'Edit diagram', exact: true }).click()
+      }
       await fit.waitFor()
       await page.getByRole('button', { name: 'More', exact: true }).click()
       await page.locator('.popover').waitFor()

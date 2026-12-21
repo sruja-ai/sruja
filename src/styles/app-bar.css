@@ -333,6 +333,37 @@
   background: var(--line);
 }
 
+/* The way between the drawing and the overview on a phone, where the bar has room for one button and names it in words
+   rather than leaving a telescope to be decoded. It says where it goes: to the overview, or back to the drawing. */
+.topbar__overview {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--control-l);
+  min-width: var(--control-l);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.topbar__overview:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.topbar__overview[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
 /* An icon button that explains itself on hover. */
 .icon-button {
   position: relative;

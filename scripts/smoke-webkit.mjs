@@ -449,7 +449,7 @@ if (PERF) {
     assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
 
     // While the diagram is only looked at, the bar is one row and its controls are a finger's size.
-    await phone.getByRole('button', { name: 'Edit diagram' }).waitFor()
+    await phone.getByRole('button', { name: 'System overview' }).waitFor()
     const bar = await phone.locator('.topbar').boundingBox()
     assert(bar.height < 70, `the bar is more than one row while the diagram is only looked at: ${bar.height} tall`)
     for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
@@ -461,7 +461,10 @@ if (PERF) {
       ['Library', 'viewing', '.dialog'],
       ['More', 'editing', '.popover'],
     ]) {
-      if (look === 'editing' && (await phone.getByRole('button', { name: 'Edit diagram' }).count()) > 0) await phone.getByRole('button', { name: 'Edit diagram' }).click()
+      if (look === 'editing' && (await phone.getByRole('button', { name: 'Undo' }).count()) === 0) {
+        await phone.getByRole('button', { name: 'More', exact: true }).click()
+        await phone.getByRole('button', { name: 'Edit diagram', exact: true }).click()
+      }
       await phone.getByRole('button', { name: name === 'Library' ? /^Library/ : name, exact: name !== 'Library' }).click()
       await phone.locator(sheetSelector).waitFor()
       const sheet = await phone.locator(sheetSelector).boundingBox()
@@ -471,10 +474,17 @@ if (PERF) {
       await phone.locator(sheetSelector).waitFor({ state: 'detached' })
     }
 
-    // While the diagram is drawn in, the bar has every button, each a finger's size.
-    if ((await phone.getByRole('button', { name: 'View only' }).count()) === 0) await phone.getByRole('button', { name: 'Edit diagram' }).click()
-    for (const name of ['Undo', 'Redo', 'Present a scenario', 'Review panel', 'View only', 'More']) {
+    // While the diagram is drawn in, the bar keeps the drawing's own tools and the review, each a finger's size.
+    if ((await phone.getByRole('button', { name: 'Undo' }).count()) === 0) {
+      await phone.getByRole('button', { name: 'More', exact: true }).click()
+      await phone.getByRole('button', { name: 'Edit diagram', exact: true }).click()
+    }
+    for (const name of ['Undo', 'Redo', 'Review panel', 'More']) {
       assert.equal(await phone.getByRole('button', { name, exact: true }).count(), 1, `${name} is not on the bar while the diagram is drawn in`)
+    }
+    // The rest is named in the More sheet now, where a phone can read it.
+    for (const name of ['Present a scenario', 'View only']) {
+      assert.equal(await phone.getByRole('button', { name, exact: true }).count(), 0, `${name} is still on the bar while the diagram is drawn in`)
     }
     for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
     assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
