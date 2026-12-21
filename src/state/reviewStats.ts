@@ -43,11 +43,11 @@ export function statsOfDiagram(model: Model, packs: readonly PackManifest[]): { 
 
 /**
  * What a change settled, per diagram, while this page has been open: each question that was open before a change of
- * the diagram and is gone after it, and not put aside. Gone means no card carries it under any name: a card that
- * only changed its on-screen name — a confirmation merging an unverified card into its proven twin — has its
- * question still asked, and is not a question the change settled. A question is one question however often it
- * goes and comes back — an undo brings it back, a redo settles it again, and it is still counted once — so what
- * is kept is the questions themselves, and one that comes back is taken out again.
+ * the diagram and is gone after it, and not put aside. A question is its saved key, the same one however it came
+ * out: gone means no card carries that key, so a card that only changed its on-screen name — a confirmation
+ * merging an unverified card into its proven twin — is still asked. A question is one question however often it
+ * goes and comes back — an undo brings it back, a redo settles it again, and it is still counted once — so its
+ * key is taken out again as soon as any card carries it, under whatever name and outcome it returns.
  */
 const settled = new Map<string, Set<string>>()
 /** What the diagram on screen asked at its last change: each card's name, with the saved key its question keeps. Nothing until a diagram is seen. */
@@ -57,10 +57,10 @@ let asking: Map<string, string> | undefined
 export function observeModel(id: string, model: Model, packs: readonly PackManifest[]): void {
   const now = askedOf(model, packs)
   if (asking) {
+    const askedNow = new Set(now.values())
     const kept = settled.get(id) ?? new Set<string>()
-    const savedNow = new Set(now.values())
-    for (const [key, saved] of asking) if (!now.has(key) && !savedNow.has(saved)) kept.add(key)
-    for (const key of now.keys()) kept.delete(key)
+    for (const saved of new Set(asking.values())) if (!askedNow.has(saved)) kept.add(saved)
+    for (const saved of askedNow) kept.delete(saved)
     if (kept.size > 0) settled.set(id, kept)
     else settled.delete(id)
   }

@@ -126,6 +126,32 @@ describe('a question settled by a change', () => {
 
     expect(resolvedOf('d1')).toBe(1)
   })
+
+  // A question is known by its saved key when it is counted as settled and when it is counted as back.
+  // Under the card's name it would stay settled for the rest of the session as soon as it returned
+  // having come out another way: proven, fixed, then back on a guess.
+  it('stops counting a question as settled as soon as it is asked again, however it came out this time', () => {
+    // The same call throughout; only what its caller waits, and whether its retries are confirmed, differ.
+    const overrun = (state: 'proven' | 'fixed' | 'on a guess') =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: state === 'fixed' ? 300000 : 100 }),
+          {
+            ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }),
+            ...(state === 'on a guess' ? { evidence: { retries: { origin: 'inferred' } } } : {}),
+          },
+        ],
+      )
+
+    observeModel('d1', overrun('proven'), [core])
+    observeModel('d1', overrun('fixed'), [core])
+    expect(resolvedOf('d1')).toBe(1)
+
+    // The same question is asked again, as unverified: it is not one the session settled.
+    observeModel('d1', overrun('on a guess'), [core])
+    expect(resolvedOf('d1')).toBe(0)
+  })
 })
 
 describe('a question settled as the app is used', () => {
