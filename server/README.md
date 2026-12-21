@@ -65,7 +65,7 @@ replaced. The bucket is never public; only the Cloud Run service account can rea
 
 ## Run it from here
 
-You need Node 24 or newer, and the Firestore emulator for the limiter tests (`gcloud emulators firestore start`).
+You need Node 26 or newer, and the Firestore emulator for the limiter tests (`gcloud emulators firestore start`).
 
 ```sh
 npm install

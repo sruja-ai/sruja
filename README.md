@@ -39,7 +39,7 @@ can trigger three more calls from Orders to Payments.
 
 ## Run it
 
-To run a local copy, install Node.js 24 or newer and run these commands from the repository root.
+To run a local copy, install Node.js 26 or newer and run these commands from the repository root.
 
 ```sh
 npm install
