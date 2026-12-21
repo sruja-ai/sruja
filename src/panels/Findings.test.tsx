@@ -9,7 +9,7 @@ import { useUi } from '../state/ui.ts'
 import { edge, model, node, openedTrap } from '../testing/fixtures.ts'
 import { coreFindings, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { summariesOf } from '../io/diagrams.ts'
-import { saveSaved } from '../io/storage.ts'
+import { loadSaved, saveSaved } from '../io/storage.ts'
 import type { StoredDiagram, SystemRecord } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { reviewQuestionKey, systemReviewOf } from '../io/systemReview.ts'
@@ -23,6 +23,8 @@ vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts'))
 
 import { Findings } from './Findings.tsx'
 import { FindingCard, QuestionTargets } from './FindingCard.tsx'
+import { jumpTo } from './overviewJump.ts'
+import { questionRowsOf } from './overviewOps.ts'
 
 /** Four data stores that hold personal data, with no retention period on any. The healthcare pack asks of each. */
 const fourStores = () =>
@@ -504,6 +506,30 @@ describe('the review of the whole system', () => {
     const html = renderToStaticMarkup(<Findings />)
     expect(html).toContain('is-marked')
     expect(html).toContain(`data-question="root::${key}"`)
+  })
+
+  // The overview's Review tab builds its rows from the review of the system, and a press on one of a
+  // row's targets follows the question with the key that row carries (overviewOps → overviewJump).
+  // The card it lands on is to open, be marked and be scrolled to, in either scope.
+  it('marks and opens the card a question of the overview lands on, in both scopes', async () => {
+    const members = loadSaved(backing).saved!.diagrams
+    const rows = questionRowsOf(systemReviewOf(members, 'root').diagrams, members)
+    const row = rows[0]!
+    const target = row.targets[0]!
+
+    await jumpTo(row.diagramId, target.targetId, target.key, members)
+    expect(useUi.getState().reviewOpen).toEqual([target.key])
+
+    // This diagram's review: the card the key names is the one marked, and it is opened.
+    const marked = (html: string) => (html.match(/<li class="finding [^"]*is-marked"/g) ?? [])
+    const diagramView = renderToStaticMarkup(<Findings />)
+    expect(marked(diagramView)).toEqual([`<li class="finding is-${row.severity} is-marked"`])
+    expect(diagramView).toContain(`data-question="${target.key}"`)
+
+    // The whole system: the row it is asked in is marked the same way.
+    useUi.setState({ reviewScope: 'system' })
+    const systemView = renderToStaticMarkup(<Findings />)
+    expect(systemView).toContain(`<li class="finding is-${row.severity} is-marked" data-question="${row.diagramId}::${target.key}">`)
   })
 
   it('opens a question about several things to its blocks, each leading to its own place', async () => {
