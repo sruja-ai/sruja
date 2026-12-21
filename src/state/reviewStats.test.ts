@@ -105,6 +105,27 @@ describe('a question settled by a change', () => {
 
     expect(resolvedOf('d1')).toBe(1)
   })
+
+  it('counts a confirmation as settling the evidence question alone, on a call that has no proven twin', () => {
+    // The same with one call only: its unverified card changes its on-screen name when the guess is
+    // confirmed, and the timeout question is still asked, more firmly. Only the evidence question is gone.
+    const call = (confirmed: boolean) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [
+          edge('a', 'b', { timeoutMs: 100 }),
+          {
+            ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }),
+            evidence: confirmed ? { retries: { origin: 'inferred', confirmedBy: 'Asha', confirmedAt: '2026-12-21T00:00:00Z' } } : { retries: { origin: 'inferred' } },
+          },
+        ],
+      )
+
+    observeModel('d1', call(false), [core])
+    observeModel('d1', call(true), [core])
+
+    expect(resolvedOf('d1')).toBe(1)
+  })
 })
 
 describe('a question settled as the app is used', () => {
