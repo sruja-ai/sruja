@@ -235,9 +235,26 @@ test('full verification preserves smoke tests, emulator tests and main dependenc
 // matching alone let a tightened condition (`&& false`, negation) through.
 const gateCondition = "env.DOCS_ONLY != 'true'"
 function gateIfValue(step) {
-  const lines = step.split('\n').filter(line => /^\s*(-\s+)?if:/.test(line))
-  assert.equal(lines.length, 1, `the gate must have exactly one one-line if, saw: ${lines.length}`)
-  const value = lines[0].replace(/^\s*(-\s+)?if: */, '').trim()
+  const lines = step.split('\n')
+  const index = lines.findIndex(line => /^\s*(-\s+)?if:/.test(line))
+  assert.ok(index >= 0, 'the gate must set an if condition')
+  assert.equal(lines.filter((line, i) => i !== index && /^\s*(-\s+)?if:/.test(line)).length, 0,
+    'the gate must have exactly one if line')
+  const line = lines[index]
+  // checkStep strips the `      - ` dash prefix, so sibling keys (name, run)
+  // mark the step's key column in the step text. A YAML plain scalar folds
+  // across lines, so a more-indented continuation after the if line would
+  // silently extend the condition (`&& false`). Only a sibling key at the
+  // same indentation or a dedent may follow the if line.
+  const nameLine = lines.find(l => /^ *name: /.test(l))
+  assert.ok(nameLine, 'the gate must have a name key')
+  const siblingIndent = nameLine.length - nameLine.trimStart().length
+  const next = lines[index + 1]
+  if (next !== undefined && next.trim() !== '') {
+    assert.ok(next.length - next.trimStart().length <= siblingIndent,
+      `the gate if must end on its line, not fold onto a continuation: ${next}`)
+  }
+  const value = line.replace(/^\s*(-\s+)?if: */, '').trim()
   assert.ok(value && !/^[|>]/.test(value), `the gate if must be a plain scalar on one line, saw: ${value}`)
   const scalar = value.replace(/\s+/g, ' ').replace(/^\$\{\{|\}\}$/g, '').trim()
   assert.equal(scalar, gateCondition, `the gate if must be exactly ${gateCondition}, saw: ${value}`)
@@ -252,7 +269,7 @@ test('both coverage measurements stay non-blocking behind a required gate', () =
   assert.ok(gate.includes('${{ steps.coverage.outcome }}'))
   assert.ok(gate.includes('${{ steps.coverageServer.outcome }}'))
   assert.doesNotMatch(gate, /^\s*['"]?continue-on-error['"]?\s*:/m, 'the final gate must stay blocking')
-  assert.doesNotMatch(gate, /^\s*\?\s*['"]?continue-on-error['"]?\s*$/m,
+  assert.doesNotMatch(gate, /^\s*\?\s*['"]?continue-on-error['"]?\s*(?:#.*)?$/m,
     'the final gate must stay blocking (explicit-key spelling)')
   gateIfValue(gate)
 })
@@ -262,7 +279,7 @@ test('the check job itself cannot become non-blocking', () => {
   // coveralls run on a failed coverage gate. Job keys sit at four-space
   // indent; step keys sit deeper, so only the job level matches.
   assert.doesNotMatch(job('check'), /^ {4}['"]?continue-on-error['"]?\s*:/m)
-  assert.doesNotMatch(job('check'), /^ {4}\?\s*['"]?continue-on-error['"]?\s*$/m,
+  assert.doesNotMatch(job('check'), /^ {4}\?\s*['"]?continue-on-error['"]?\s*(?:#.*)?$/m,
     'the check job must stay blocking (explicit-key spelling)')
 })
 
