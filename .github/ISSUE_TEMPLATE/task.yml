@@ -1,0 +1,29 @@
+name: Task
+description: One independently verifiable change
+type: Task
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Describe the change and what stays out of scope.
+    validations:
+      required: true
+  - type: textarea
+    id: touches
+    attributes:
+      label: Touches
+      description: List comma-separated repository paths or directories.
+      placeholder: src/editor/, docs/editor.md
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: What observable result proves completion? Include verification steps.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: After filing, add the native parent, dependencies and team label. Only verified leaves with surface labels can become ready.

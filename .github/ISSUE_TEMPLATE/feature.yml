@@ -1,0 +1,21 @@
+name: Feature
+description: A roadmap outcome with child issues
+type: Feature
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Describe the outcome and proposed independently testable children.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: What observable result proves completion? Include verification steps.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: After filing, add the native parent, dependencies and team label. Only verified leaves with surface labels can become ready.
