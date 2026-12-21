@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 
-function readPages(endpoint, execute) {
+export function readPages(endpoint, execute) {
   const output = execute('gh', [
     'api', '--method', 'GET', '--paginate', '--slurp', endpoint,
   ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -26,7 +26,7 @@ function field(body, name) {
   return value === '_No response_' ? '' : value || ''
 }
 
-function paths(body) {
+export function paths(body) {
   const entries = []
   let reading = false
   for (const line of body.split(/\r?\n/)) {
@@ -53,7 +53,7 @@ function paths(body) {
   }
 }
 
-function overlaps(left, right) {
+export function overlaps(left, right) {
   function covers(path, other) {
     return path.endsWith('*') ? other.startsWith(path.slice(0, -1))
       : other === path || other.startsWith(path + '/')
@@ -61,7 +61,7 @@ function overlaps(left, right) {
   return covers(left, right) || covers(right, left)
 }
 
-function activeClaims(history) {
+export function activeClaims(history) {
   const claims = []
   // GitHub returns issue comments oldest first. A later reuse of a branch is a new claim.
   for (const comment of history) {
