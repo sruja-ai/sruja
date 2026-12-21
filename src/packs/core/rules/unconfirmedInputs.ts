@@ -1,3 +1,4 @@
+import { interactionOf } from '../../../model/connections.ts'
 import { needsConfirmation } from '../../../model/evidence.ts'
 import type { EvidenceRecord, ModelEdge, ModelNode } from '../../../model/types.ts'
 
@@ -21,18 +22,25 @@ export function unconfirmedInputsOf(target: ModelNode | ModelEdge, keys: readonl
 }
 
 /**
- * Whether a line waits is read from what the connection does and, in a file written before that was
- * recorded, from whether the caller waits. Every rule that follows a path of calls reads these.
+ * The property whether a line waits is read from: what the connection does when it says one of the
+ * known things, and otherwise whether the caller waits, as a file written before that was recorded
+ * says it. It is asked of the connection itself: whether the caller waits is what is read when
+ * changing it changes what the connection is read as.
  */
-const WAITING_KEYS = ['interaction', 'call']
+const waitingReadFrom = (edge: ModelEdge): 'interaction' | 'call' => {
+  const readAs = (call: 'sync' | 'async') => interactionOf({ props: { ...edge.props, call } })
+  return readAs('sync') === readAs('async') ? 'interaction' : 'call'
+}
 
 /**
  * The doubt a line carries when whether it waits is itself a guess, named for the reason of an
  * unverified result: nothing when the waiting was chosen, or comes from what a connection is read as
- * when nothing says.
+ * when nothing says. Only the property the waiting is read from is asked about: the form writes what
+ * a connection does beside whether the caller waits and leaves the evidence of the other as it was,
+ * so a guess left on that one is no doubt about what was chosen.
  */
 export function waitingGuessedOn(edge: ModelEdge, nameOf: (id: string) => string): string[] {
-  return unconfirmedInputsOf(edge, WAITING_KEYS).length === 0 ? [] : [`whether ${nameOf(edge.from)} waits for ${nameOf(edge.to)}`]
+  return unconfirmedInputsOf(edge, [waitingReadFrom(edge)]).length === 0 ? [] : [`whether ${nameOf(edge.from)} waits for ${nameOf(edge.to)}`]
 }
 
 /**

@@ -3,7 +3,8 @@ import { core } from '../../../packs/core/manifest.ts'
 import { unansweredFindings } from '../../../rules/answered.ts'
 import { mergeFindings, questionKey, runRules } from '../../../rules/engine.ts'
 import { originalReason } from '../../../rules/types.ts'
-import type { EvidenceRecord, ModelEdge } from '../../../model/types.ts'
+import type { EvidenceRecord, ModelEdge, Props } from '../../../model/types.ts'
+import { updateConnection } from '../../../model/ops.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
 
 const rule = 'core-retry-amplification'
@@ -91,7 +92,7 @@ describe(rule, () => {
       model(
         [node('a', 'service'), node('b', 'service'), node('c', 'service')],
         [
-          { ...edge('a', 'b', retried(3)), ...(guessed === 'a->b' ? { evidence: { interaction: { origin: 'inferred', tool: 'outline import' } } } : {}) },
+          { ...edge('a', 'b', { interaction: 'call', retries: 3 }), ...(guessed === 'a->b' ? { evidence: { interaction: { origin: 'inferred', tool: 'outline import' } } } : {}) },
           { ...edge('b', 'c', { interaction: 'call', retries: 1 }), ...(guessed === 'b->c' ? { evidence: { interaction: { origin: 'inferred', tool: 'outline import' } } } : {}) },
         ],
       )
@@ -108,7 +109,7 @@ describe(rule, () => {
   it('names the waiting and the retries when both were guessed on one line', () => {
     const findings = askedBy(rule, model(
       [node('a', 'service'), node('b', 'service'), node('c', 'service')],
-      [edge('a', 'b', retried(3)), { ...edge('b', 'c', retried(1)), evidence: { interaction: { origin: 'inferred' }, retries: { origin: 'generated' } } }],
+      [edge('a', 'b', retried(3)), { ...edge('b', 'c', { interaction: 'call', retries: 1 }), evidence: { interaction: { origin: 'inferred' }, retries: { origin: 'generated' } } }],
     ))
 
     expect(findings.map((f) => f.outcome)).toEqual(['unverified'])
@@ -127,6 +128,29 @@ describe(rule, () => {
     expect(askedBy(rule, older()).map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'violated']])
     expect(askedBy(rule, older({ call: { origin: 'inferred', tool: 'outline import' } })).map((f) => f.outcome)).toEqual(['unverified'])
     expect(askedBy(rule, older({ call: { origin: 'inferred', tool: 'outline import' } }))[0]?.why).toContain('This rests on whether b waits for c, which nobody has confirmed.')
+  })
+
+  // The form writes what a connection does beside whether the caller waits, and leaves the evidence of
+  // the older one as it was. The waiting is read from the one that says it: a guess left on the other
+  // is not a doubt about what was chosen, and a guess on the one read is a doubt whatever the other says.
+  it('reads the waiting from the property the connection is read by, and not from a guess left on the other', () => {
+    const older = (props: Props, evidence: EvidenceRecord) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [edge('a', 'b', { call: 'sync', retries: 3 }), { ...edge('b', 'c', { call: 'sync', retries: 1, ...props }), evidence }],
+      )
+
+    const guessed = older({}, { call: { origin: 'inferred', tool: 'outline import' } })
+    expect(askedBy(rule, guessed).map((f) => f.outcome)).toEqual(['unverified'])
+
+    const chosen = updateConnection(guessed, 'b->c', { interaction: 'call' })
+    expect(chosen.edges[1]?.evidence).toEqual({ call: { origin: 'inferred', tool: 'outline import' } })
+    expect(askedBy(rule, chosen).map((f) => f.outcome)).toEqual(['violated'])
+    expect(askedBy(rule, chosen)[0]?.why).not.toContain('rests on')
+
+    // The other way round: what the line does is the guess, and a confirmed older `call` beside it does not answer for it.
+    const leftOver = { call: { origin: 'inferred' as const, confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' }, interaction: { origin: 'inferred' as const } }
+    expect(askedBy(rule, older({ interaction: 'call' }, leftOver)).map((f) => f.outcome)).toEqual(['unverified'])
   })
 
   it('proves the stacking once what the line does is confirmed, under the same saved question key', () => {

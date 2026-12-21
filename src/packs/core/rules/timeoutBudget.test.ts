@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { EvidenceRecord } from '../../../model/types.ts'
+import type { EvidenceRecord, Props } from '../../../model/types.ts'
+import { updateConnection } from '../../../model/ops.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
 import { mergeFindings, questionKey } from '../../../rules/engine.ts'
 
@@ -188,6 +189,34 @@ describe(rule, () => {
     expect([guessed.outcome, confirmed.outcome]).toEqual(['unverified', 'violated'])
     expect(confirmed.why).not.toContain('rests on')
     expect(questionKey(mergeFindings([guessed])[0]!)).toBe(questionKey(mergeFindings([confirmed])[0]!))
+  })
+
+  // Whether a line waits is read from one property alone: what the connection does when it says one
+  // of the known things, and otherwise, in a file written before that was recorded, whether the caller
+  // waits. The form writes the one beside the other and leaves the evidence of the other as it was, so
+  // a guess left there is not a doubt about what was chosen.
+  it('reads the waiting from the property the connection is read by, and not from a guess left on the other', () => {
+    const outcomes = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => [f.targetId, f.outcome])
+    const older = (props: Props, evidence: EvidenceRecord) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [edge('a', 'b', { timeoutMs: 100 }), { ...edge('b', 'c', { timeoutMs: 120, call: 'sync', ...props }), evidence }],
+      )
+
+    // Nothing says what the line does, so whether the caller waits is what is read: a guess of it is a doubt.
+    const guessed = older({}, { call: { origin: 'inferred', tool: 'outline import' } })
+    expect(outcomes(guessed)).toEqual([['b->c', 'unverified']])
+    expect(askedBy(rule, guessed)[0]?.why).toContain('This rests on whether b waits for c, which nobody has confirmed.')
+
+    // A person then says what the line does: that it calls and waits. The older guess is left beside it and is no longer read.
+    const chosen = updateConnection(guessed, 'b->c', { interaction: 'call' })
+    expect(chosen.edges[1]?.evidence).toEqual({ call: { origin: 'inferred', tool: 'outline import' } })
+    expect(outcomes(chosen)).toEqual([['b->c', 'violated']])
+    expect(askedBy(rule, chosen)[0]?.why).not.toContain('rests on')
+
+    // The other way round: what the line does is the guess, and a confirmed older `call` beside it does not answer for it.
+    const leftOver = { call: { origin: 'inferred' as const, confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' }, interaction: { origin: 'inferred' as const } }
+    expect(outcomes(older({ interaction: 'call' }, leftOver))).toEqual([['b->c', 'unverified']])
   })
 
   it('counts a read and not a message, whatever is said of the evidence for what the line does', () => {
