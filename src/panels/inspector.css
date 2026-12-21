@@ -550,9 +550,16 @@ select.text-input {
 }
 
 .policy__said {
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: var(--text-s);
   color: var(--ink-500);
+}
+
+.policy__said summary {
+  cursor: pointer;
+  align-content: center;
+  min-height: 44px;
 }
 
 .policy__said--wrong {
