@@ -18,6 +18,20 @@ const stepChanged = (page, was) =>
 const zoomOf = (page) =>
   page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a)
 
+/** The zoom of the view once it has stopped moving: read until two takes agree, or the wait runs
+    out. A fixed wait read the camera mid-move on a loaded runner, where a step's fit took longer
+    than the wait gave it, so the step read at the whole diagram's zoom. */
+const settledZoom = async (page) => {
+  let last = await zoomOf(page)
+  for (let at = 0; at < 20; at += 1) {
+    await page.waitForTimeout(100)
+    const now = await zoomOf(page)
+    if (Math.abs(now - last) < 1e-6) return now
+    last = now
+  }
+  return last
+}
+
 /**
  * Waits for the camera to land and returns the zoom it settled at. `from` is the zoom the walk read before the
  * step: within ten drawn frames of the step changing, the zoom must leave `from` — the camera is commanded in the
