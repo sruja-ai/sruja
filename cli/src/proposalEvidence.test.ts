@@ -174,4 +174,37 @@ describe('a marked proposal at the gate', () => {
     expect((await gate(markProposalEvidence(file, leftOut[0]!))).why).toContain('This rests on whether steady waits for b, which nobody has confirmed.')
     expect((await gate(markProposalEvidence(file, leftOut[2]!))).why).toContain('This rests on the time that steady waits for b, which nobody has confirmed.')
   })
+
+  it('does not prove an overrun by two changes to a caller together, the waiting and the time', async () => {
+    // The call takes 600 ms. The hasty caller waits 100 ms and the steady one 1,000 ms, so the question is the gentle one.
+    const file = model(
+      [node('hasty', 'service'), node('steady', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('hasty', 'b', { timeoutMs: 100 }), edge('steady', 'b', { timeoutMs: 1000 }), edge('b', 'c', { timeoutMs: 600 })],
+    )
+    const gate = async (ofTheLine: Record<string, unknown>) => {
+      // The agent says the steady caller sends, and that it waits 50 ms. `ofTheLine` says more of the line itself.
+      const proposal = markProposalEvidence(file, {
+        version: 1,
+        nodes: file.nodes,
+        edges: [file.edges[0]!, { ...file.edges[1]!, ...ofTheLine, props: { interaction: 'sends', timeoutMs: 50 } }, file.edges[2]!],
+      })
+      const bytes = new TextEncoder().encode(JSON.stringify(proposal))
+      const review = await reviewDiagram(proposal, nodeRegistry(), { path: 'proposal.json', bytes, revision: revisionOf(bytes) })
+      return {
+        blocking: review.blocking.map((finding) => `${finding.ruleId}@${finding.targetId}:${finding.outcome}`).sort(),
+        why: review.findings.find((finding) => finding.ruleId === 'core-timeout-budget')?.why ?? '',
+      }
+    }
+    // Either change alone leaves the question gentle or names one doubt. Together they used to leave a proven
+    // overrun, the short time being taken as one that could not wait the call out. The evidence question is
+    // asked once for each value nobody confirmed: the two properties here, and the line itself below.
+    const evidenceAsked = (times: number) => Array<string>(times).fill('core-unconfirmed-evidence@steady->b:unverified')
+    const both = await gate({})
+    expect(both.blocking).toEqual(['core-timeout-budget@b->c:unverified', ...evidenceAsked(2)])
+    expect(both.why).toContain('This rests on whether steady waits for b, the time that steady waits for b, which nobody has confirmed.')
+    // On a line the agent relabelled as well, the whole connection is the agent's, and is named as the connection.
+    const relabelled = await gate({ label: 'fires and forgets' })
+    expect(relabelled.blocking).toEqual(['core-timeout-budget@b->c:unverified', ...evidenceAsked(3)])
+    expect(relabelled.why).toContain('This rests on the connection from steady to b, which nobody has confirmed.')
+  })
 })

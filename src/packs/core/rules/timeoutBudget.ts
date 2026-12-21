@@ -75,21 +75,23 @@ export const timeoutBudget: Rule = {
               ? `${nameOf(hasty.from)} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}`
               : `no caller of ${nameOf(block.id)} waits more than ${inTime(patient.ms)} for it`
           const plain = `${takes}, and ${who}. The caller ${GIVES_UP}`
-          // A caller is left out on a guess when the waiting or the time it is left out for was inferred or
+          // A caller is left out on a guess when the waiting, or the time it is left out for, was inferred or
           // generated and nobody confirmed it. It is named when the proof needs it left out: were that line
           // to wait, or to wait a time of its own, it would wait this call out, and the question would be
-          // the gentle one. A line that could not wait this call out, or one left out by what was chosen,
-          // changes nothing. A proposal marks a connection as a whole, and there the connection is named.
+          // the gentle one. A time nobody confirmed may be any time, short or long, so only a chosen one says
+          // the line could not wait this call out; a line left out by what was chosen changes nothing. A
+          // proposal marks a connection as a whole, and there the connection is named.
           const needed = leftOut.flatMap((line) => {
             const whole = elementUnconfirmed(line)
             const time = chosen(line)
+            const timeGuessed = whole || unconfirmedInputsOf(line, ['timeoutMs']).length > 0
             const mayWait = waits(line) || whole || waitingGuessedOn(line, nameOf).length > 0
-            const mayWaitLong = time !== null ? time >= longest : whole || unconfirmedInputsOf(line, ['timeoutMs']).length > 0
+            const mayWaitLong = timeGuessed || (time !== null && time >= longest)
             if (!mayWait || !mayWaitLong) return []
             if (whole) return [`the connection from ${nameOf(line.from)} to ${nameOf(block.id)}`]
             return [
               ...(waits(line) ? [] : waitingGuessedOn(line, nameOf)),
-              ...(time === null ? [`the time that ${nameOf(line.from)} waits for ${nameOf(block.id)}`] : []),
+              ...(time === null || timeGuessed ? [`the time that ${nameOf(line.from)} waits for ${nameOf(block.id)}`] : []),
             ]
           })
           // The overrun is proven only when every number the finding speaks with was chosen, and the

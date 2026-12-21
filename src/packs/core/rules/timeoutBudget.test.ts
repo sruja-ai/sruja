@@ -349,6 +349,47 @@ describe(rule, () => {
       expect(said(drawing(steady({ call: 'async', timeoutMs: 1000 })))).toEqual(proven)
       expect(said(drawing(steady({ call: 'sync', timeoutMs: 0 })))).toEqual(proven)
     })
+
+    it('does not take a short time that is itself a guess as one that could not wait the call out', () => {
+      // Both are the agent's: that the caller sends, and that it waits 50 ms. A time nobody confirmed may be
+      // any time at all, so the caller may wait the call out after all, and the proof needs both left out.
+      const both = steady({ interaction: 'sends', timeoutMs: 50 }, { interaction: generated, timeoutMs: generated })
+      for (const first of [false, true]) {
+        expect(said(drawing(both, first)), `first ${first}`).toEqual(doubted)
+        expect(askedBy(rule, drawing(both, first))[0]?.why, `first ${first}`).toBe(`This call can take up to 600 ms, and hasty waits only 100 ms for b. ${WHY} This rests on whether steady waits for b, the time that steady waits for b, which nobody has confirmed.`)
+      }
+    })
+
+    it('names the connection when a short time and the waiting are both on a line the agent added', () => {
+      const added = drawing(steady({ interaction: 'sends', timeoutMs: 50 }, { '': generated }))
+      expect(said(added)).toEqual(doubted)
+      expect(askedBy(rule, added)[0]?.why).toContain('This rests on the connection from steady to b, which nobody has confirmed.')
+    })
+
+    it('proves the overrun again once either of the two guesses is confirmed, under the same saved question key', () => {
+      const confirmed = { ...generated, confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' }
+      const both = drawing(steady({ interaction: 'sends', timeoutMs: 50 }, { interaction: generated, timeoutMs: generated }))
+      const keyOf = (m: ReturnType<typeof model>) => questionKey(mergeFindings(askedBy(rule, m))[0]!)
+      // The time confirmed: were the line to wait, it would wait 50 ms, and the call outlasts it all the same.
+      const timeSure = drawing(steady({ interaction: 'sends', timeoutMs: 50 }, { interaction: generated, timeoutMs: confirmed }))
+      // The waiting confirmed: the caller is left out for good, whatever time it is then said to wait.
+      const waitingSure = drawing(steady({ interaction: 'sends', timeoutMs: 50 }, { interaction: confirmed, timeoutMs: generated }))
+      for (const [what, sure] of [
+        ['the time', timeSure],
+        ['the waiting', waitingSure],
+      ] as const) {
+        expect(said(sure), what).toEqual(proven)
+        expect(askedBy(rule, sure)[0]?.why, what).not.toContain('rests on')
+        expect(keyOf(sure), what).toBe(keyOf(both))
+      }
+    })
+
+    it('asks the gentle question again when the two changes are put right', () => {
+      // The proposal is corrected rather than confirmed: the caller waits 1,000 ms, as the file had it. The
+      // guesses the form leaves beside the values are no longer read as doubts, as the caller is counted.
+      expect(said(drawing(steady({ timeoutMs: 1000 }, { interaction: generated, timeoutMs: generated })))).toEqual(advisory)
+      expect(said(drawing(steady({ interaction: 'call', timeoutMs: 1000 }, { interaction: generated, timeoutMs: generated })))).toEqual(advisory)
+    })
   })
 
   it('names every input it rests on when two of them are guesses', () => {
