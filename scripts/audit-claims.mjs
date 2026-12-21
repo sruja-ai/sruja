@@ -44,7 +44,7 @@ function paths(body) {
   const invalid = entries.length !== 1 || parts.some(part => !part.trim() || /\s/.test(part.trim()))
   // Reserve recognizable paths even when a missing comma makes the list invalid.
   const files = parts.flatMap(part => part.trim().split(/\s+/)).map(path =>
-    path.replace(/^`|`$/g, '').replace(/^\.\//, '').replace(/\/$/, ''),
+    path.replace(/^`|`$/g, '').replace(/[\\/]+/g, '/').replace(/^\.\//, '').replace(/\/$/, ''),
   ).sort()
   return {
     files,

@@ -142,3 +142,10 @@ test('a repeated claim field cannot hide a conflicting path', () => {
   second.history[0].body = second.history[0].body.replace('docs/', 'docs/\nTouches: src/editor')
   assert.match(auditIssues([issue(), second]).join(), /invalid claim Touches.*overlaps #1/)
 })
+
+test('equivalent path separators do not hide overlapping files', () => {
+  const first = issue(1, 'docs/team-workflow.md')
+  for (const alias of ['docs//team-workflow.md', './docs///team-workflow.md', 'docs\\team-workflow.md']) {
+    assert.match(auditIssues([first, issue(2, alias, 'guide')]).join(), /overlaps #1/)
+  }
+})
