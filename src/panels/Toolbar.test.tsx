@@ -209,7 +209,7 @@ describe('the top bar', () => {
       useUi.setState({ viewOnly: true })
       const html = renderToStaticMarkup(<Toolbar />)
       // The overview is a button named in words now, not a telescope to decode; Review and More stay icons.
-      expect(barButtons(html)).toEqual(['Library — Orders system example', 'Review panel', 'More'])
+      expect(barButtons(html)).toEqual(['Library — Orders system example', 'System overview', 'Review panel', 'More'])
       expect(html).toContain('class="topbar__overview"')
       expect(html).toContain('<span>Overview</span>')
       // Share and Present are elsewhere on a phone: the Library, and the canvas itself.

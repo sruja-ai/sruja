@@ -87,7 +87,7 @@ export function Toolbar() {
             alone. On a phone the bar keeps its width, so the switch is one button, named in words,
             and it says where it goes: to the overview, or back to the drawing. */}
         {phone ? (
-          <button type="button" id="topbar-overview" className="topbar__overview" aria-pressed={overviewOpen} onClick={() => (overviewOpen ? resumeDiagram() : visitOverview())}>
+          <button type="button" id="topbar-overview" className="topbar__overview" aria-label={overviewOpen ? 'Back to the diagram' : 'System overview'} aria-pressed={overviewOpen} onClick={() => (overviewOpen ? resumeDiagram() : visitOverview())}>
             <Telescope size={16} aria-hidden="true" />
             <span>{overviewOpen ? 'Diagram' : 'Overview'}</span>
           </button>
