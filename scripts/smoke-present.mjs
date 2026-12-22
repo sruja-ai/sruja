@@ -1,8 +1,41 @@
 import assert from 'node:assert/strict'
 
-/** The zoom of the view, read from what the canvas has drawn. */
-const zoomOf = (page) =>
-  page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a)
+/**
+ * Waits for the talk to move to another step, so the camera's move is known to have been asked for before the
+ * walk reads where it landed. Fails the wait when the step does not change.
+ */
+const stepChanged = (page, was) =>
+  page.waitForFunction(
+    (was) => {
+      const text = document.querySelector('.present__count')?.textContent
+      return text !== undefined && text !== was
+    },
+    was,
+    { timeout: 5000 },
+  )
+
+/**
+ * Waits for the camera to land and returns the zoom it settled at: the zoom must hold across five drawn frames.
+ * A frame that moves resets the hold, so what the walk reads is the size the step settled at rather than a point
+ * of the move to it. Fails the wait when the camera never settles.
+ */
+const landedZoom = (page) =>
+  page.evaluate(async () => {
+    const zoom = () => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a
+    let seen = zoom()
+    let held = 0
+    let waited = 0
+    while (held < 5 && waited < 5000) {
+      const began = performance.now()
+      await new Promise((frame) => requestAnimationFrame(frame))
+      waited += performance.now() - began
+      const now = zoom()
+      held = now === seen ? held + 1 : 0
+      seen = now
+    }
+    if (held < 5) throw new Error('the camera never settled on a zoom')
+    return seen
+  })
 
 /**
  * A talk on a laptop and on a phone: the progress marks on one row that holds them all, each drawn as a slim bar, the
@@ -13,7 +46,7 @@ export async function checkPresent(browser, url) {
     ['desktop', { width: 1440, height: 900 }, false],
     ['phone', { width: 390, height: 844 }, true],
   ]) {
-    // Less motion makes the camera land at once, so the zoom is read after the step rather than during the move.
+    // Less motion keeps the camera's move short; the zoom is read only once the camera has landed on the step.
     // Firefox has no mobile emulation to ask for, and is given the touch alone, as the smoke suite gives it.
     const page = await browser.newPage({ viewport: size, hasTouch: touch, reducedMotion: 'reduce', ...(touch && browser.browserType().name() !== 'firefox' ? { isMobile: true } : {}) })
     page.setDefaultTimeout(5000)
@@ -78,8 +111,8 @@ export async function checkPresent(browser, url) {
       // A step fills the view with what it lights, rather than showing the whole diagram at the desk's margin.
       const first = await page.locator('.present__count').innerText()
       await page.getByRole('button', { name: 'Next', exact: true }).click()
-      await page.waitForTimeout(150)
-      const stepZoom = await zoomOf(page)
+      await stepChanged(page, first)
+      const stepZoom = await landedZoom(page)
       const second = await page.locator('.present__count').innerText()
       const lit = await page.locator('.react-flow__node.is-lit').first().boundingBox()
       assert.notEqual(second, first, 'Next did not move to the next step')
@@ -89,10 +122,11 @@ export async function checkPresent(browser, url) {
       // Back from the step after it returns to this one, at the size a step is shown at. The first step is the whole
       // diagram, so the way back is walked between two steps.
       await page.getByRole('button', { name: 'Next', exact: true }).click()
-      await page.waitForTimeout(150)
+      await stepChanged(page, second)
+      const third = await page.locator('.present__count').innerText()
       await page.getByRole('button', { name: 'Back', exact: true }).click()
-      await page.waitForTimeout(150)
-      const backZoom = await zoomOf(page)
+      await stepChanged(page, third)
+      const backZoom = await landedZoom(page)
       assert.equal(await page.locator('.present__count').innerText(), second, 'Back did not return to the step before')
       assert(backZoom > stepZoom * 0.9, `going back is shown at ${backZoom}, smaller than the step at ${stepZoom}`)
 
