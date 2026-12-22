@@ -11,7 +11,7 @@ import { storedDiagram, upsertDiagram } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, saveSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
 import { firstVisit, followPageLinks, followSharedLink, landAt, restore, welcome } from './startup.ts'
-import { putTipsAway } from './tips.ts'
+import { putTipsAway, tipsStillOpen } from './tips.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage. */
@@ -601,56 +601,76 @@ describe('landing on a diagram and block', () => {
 })
 
 describe('a first visit', () => {
-  const empty = { id: 'd1', name: 'Untitled diagram', viewport: null, listing: [], prefs }
+  // What a page with nothing saved starts with: a blank system whose one diagram holds no block (restore, above).
+  const empty = { id: 'd1', name: 'Untitled system overview', viewport: null, listing: [{ id: 'd1', name: 'Untitled system overview', savedAt: 1 }], prefs }
 
   beforeEach(() => {
     useUi.setState({ panelOpen: true, tab: 'review', panelsChosen: { palette: false, panel: false } })
   })
 
-  it('is one where nothing saved holds a diagram and the tips were never put away', () => {
+  it('is one where nothing saved holds a block: a page with nothing saved starts with a blank system, whose one diagram holds none', async () => {
     const kept = fakeStorage()
-    expect(firstVisit(empty, kept)).toBe(true)
+    const start = await restore(kept)
 
-    expect(firstVisit({ ...empty, listing: [{ id: 'd9', name: 'Kept', savedAt: 1 }] }, kept)).toBe(false)
+    expect(start.listing).toHaveLength(1)
+    expect(firstVisit(kept)).toBe(true)
   })
 
-  it('is over once the tips were put away, though every diagram has gone since', () => {
+  it('is one too where only empty diagrams are saved, and is over once a block is', () => {
+    const kept = fakeStorage()
+    kept.setItem(STORAGE_KEY, serializeSaved({ ...valid(), diagrams: [{ ...orders(), model: emptyModel() }] }))
+    expect(firstVisit(kept)).toBe(true)
+
+    kept.setItem(STORAGE_KEY, serializeSaved(valid()))
+    expect(firstVisit(kept)).toBe(false)
+  })
+
+  it('is over once the help was put away, though every diagram has gone since', () => {
     const kept = fakeStorage()
     putTipsAway(kept)
 
-    expect(firstVisit(empty, kept)).toBe(false)
+    expect(firstVisit(kept)).toBe(false)
   })
 
-  it('opens the small example in place of the empty canvas, on its review, and shows the tips', async () => {
+  it('is one where the browser gives a page no storage, and nothing is thrown', () => {
+    const giveBack = refusePageStorage()
+    try {
+      expect(firstVisit()).toBe(true)
+      expect(welcome(firstVisit(), false)).toBe(true)
+    } finally {
+      giveBack()
+    }
+  })
+
+  // The walkthrough is offered by choice (#243): the first visit is the blank canvas until the person asks for the sample.
+  it('offers the walkthrough and opens nothing: the blank canvas, its tab and its panels stay as they are', () => {
     const kept = fakeStorage()
     useDiagramStorage(kept)
     useDiagrams.getState().adopt(empty)
     useUi.setState({ panelOpen: false, tab: 'flows' })
 
-    expect(await welcome(true, false, kept)).toBe(true)
+    expect(welcome(firstVisit(kept), false, kept)).toBe(true)
 
     expect(useDiagrams.getState().id).toBe('d1')
-    expect(useDiagrams.getState().name).toBe('Orders system example')
-    expect(useDiagram.getState().model.nodes).toHaveLength(7)
-    expect(useUi.getState().tab).toBe('review')
-    // On show whatever the width of the window, since the questions are what the example is for.
-    expect(useUi.getState().panelOpen).toBe(true)
-    expect(useUi.getState().panelsChosen.panel).toBe(true)
+    expect(useDiagrams.getState().name).toBe('Untitled system overview')
+    expect(useDiagram.getState().model.nodes).toHaveLength(0)
+    expect(useUi.getState().tab).toBe('flows')
+    expect(useUi.getState().panelOpen).toBe(false)
+    // Said to have been shown, so a reload before it is put away offers it again.
+    expect(tipsStillOpen(kept)).toBe(true)
   })
 
-  it('leaves the example a link opened, and brings the review up all the same', async () => {
+  it('offers nothing where a link opened a diagram, and keeps nothing: the diagram the person came for stands alone', () => {
     const kept = fakeStorage()
     useDiagramStorage(kept)
     useDiagrams.getState().adopt(empty)
-    await useDiagrams.getState().importModel(model([node('svc1', 'service')]), 'From a link')
-    useUi.setState({ panelOpen: false, tab: 'properties' })
 
-    expect(await welcome(true, true, kept)).toBe(true)
+    expect(welcome(firstVisit(kept), true, kept)).toBe(false)
 
-    expect(useDiagrams.getState().name).toBe('From a link')
-    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    expect(useDiagrams.getState().id).toBe('d1')
+    expect(useDiagram.getState().model.nodes).toHaveLength(0)
     expect(useUi.getState().tab).toBe('review')
-    expect(useUi.getState().panelOpen).toBe(true)
+    expect(tipsStillOpen(kept)).toBe(false)
   })
 
   it('keeps cross-diagram scenario steps intact on reload when the referenced diagram is saved', async () => {
@@ -688,25 +708,25 @@ describe('a first visit', () => {
     expect(useUi.getState().toasts).toEqual([])
   })
 
-  it('keeps the tips on a reload until they are put away, without touching the diagram or panels', async () => {
+  it('keeps the offer on a reload until it is put away, without touching the diagram or panels', async () => {
     const kept = fakeStorage()
     useDiagramStorage(kept)
     useDiagrams.getState().adopt(empty)
-    expect(await welcome(true, false, kept)).toBe(true)
+    expect(welcome(firstVisit(kept), false, kept)).toBe(true)
 
     // The person drew their own diagram and reloaded without putting the tips away.
     useDiagrams.getState().adopt({ id: 'd2', name: 'Mine', viewport: null, listing: [{ id: 'd2', name: 'Mine', savedAt: 1 }] })
     await useDiagram.getState().open(model([node('svc1', 'service')]))
     useUi.setState({ panelOpen: false, tab: 'properties' })
 
-    expect(await welcome(false, false, kept)).toBe(true)
+    expect(welcome(firstVisit(kept), false, kept)).toBe(true)
     expect(useDiagram.getState().model.nodes).toHaveLength(1)
     expect(useUi.getState().tab).toBe('properties')
     expect(useUi.getState().panelOpen).toBe(false)
 
-    // Once put away, a reload keeps them away.
+    // Once put away, a reload keeps it away.
     putTipsAway(kept)
-    expect(await welcome(false, false, kept)).toBe(false)
+    expect(welcome(firstVisit(kept), false, kept)).toBe(false)
   })
 
   it('gives someone returning from before nothing of it', async () => {

@@ -21,8 +21,7 @@ import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import type { Landing } from './compare.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
-import { core } from '../packs/core/manifest.ts'
-import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
+import { openExampleLink } from '../state/examples.ts'
 import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable } from './storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
@@ -141,27 +140,25 @@ export async function landAt(here: Landing): Promise<void> {
 }
 
 /**
- * Whether this is a first visit: nothing saved here holds a diagram, and the tips were never put away in this browser.
- * The second matters to someone who has removed every diagram of theirs since: they are not starting again.
+ * Whether this is a first visit: nothing saved holds a block, and the help of a first visit was never put away in this
+ * browser. A page with nothing saved starts with a blank system, whose one diagram holds no block, so a diagram is not
+ * what is counted: a block is. The second part matters to someone who has removed every block of theirs since: they are
+ * not starting again. Every reaching of the browser's storage is guarded; where nothing can be read, nothing is saved.
  */
-export function firstVisit(start: Startup, storage: StorageLike = pageStorage()): boolean {
-  return start.listing.length === 0 && !tipsPutAway(storage)
+export function firstVisit(storage: StorageLike = pageStorage()): boolean {
+  return blockCount(loadSaved(storage)) === 0 && !tipsPutAway(storage)
 }
 
 /**
- * What a first visit gets, since 14 December. A small example stands in for the empty canvas, on its review, since the
- * questions the app asks are what it is for. Where a link has already opened a diagram, that one stands. The review is
- * brought up whatever the width of the window. Once shown, the tips stay open across reloads until they are put away,
- * without touching the diagram or panels of a returning visit. Says whether the tips are to be shown.
+ * What a first visit gets, since #243: an offer of the walkthrough, and nothing opened. The canvas stays blank until
+ * the person chooses the sample, and the offer stands until it is put away, without touching the diagram or the panels
+ * of a returning visit. Where a link has already opened a diagram, that one is what the person came for: nothing is
+ * offered over it, and nothing is kept, so their next visit of their own still counts as a first. Says whether the offer
+ * is to be shown.
  */
-export async function welcome(first: boolean, linkOpenedDiagram: boolean, storage: StorageLike = pageStorage()): Promise<boolean> {
+export function welcome(first: boolean, linkOpenedDiagram: boolean, storage: StorageLike = pageStorage()): boolean {
   if (!first) return tipsStillOpen(storage)
-  if (!linkOpenedDiagram) {
-    // The core example alone, so that no pack is loaded for it as part of the first page load.
-    const [orders] = examplesFor([core])
-    if (orders) await openExample(orders)
-  }
-  useUi.getState().showReview()
+  if (linkOpenedDiagram) return false
   markTipsShown(storage)
   return true
 }

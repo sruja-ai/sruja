@@ -129,7 +129,7 @@ export function App() {
       useUi.setState(uiPrefsOf(result.prefs, noRoomForPanels()))
       const { prefs: _preferences, ...open } = result
       useDiagrams.getState().adopt(open)
-      const first = firstVisit(result)
+      const first = firstVisit()
       // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
       const followed = await followPageLinks({ hash: window.location.hash, search: incomingSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
