@@ -64,7 +64,7 @@ describe('the drawing of the context', () => {
     const groups = [...shown.matchAll(/<g [^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/g>/g)]
     expect(groups).toHaveLength(6)
     for (const [, label, inside] of groups) {
-      const visible = inside!.replace(/<[^>]*>/g, '').trim()
+      const visible = inside!.split(/<[^>]*>/).join('').trim()
       expect(label!.replaceAll(',', '')).toContain(visible)
     }
     expect(shown).toContain('aria-label="Shopper, User, ')
