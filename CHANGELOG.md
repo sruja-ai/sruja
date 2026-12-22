@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.2](https://github.com/sruja-ai/sruja/compare/sruja-v0.6.1...sruja-v0.6.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **header:** keep the keyboard focus in the dialogs the system switcher opens ([#504](https://github.com/sruja-ai/sruja/issues/504)) ([59ac066](https://github.com/sruja-ai/sruja/commit/59ac066a9d58298ff3c4f1182219ca35b02f226f))
+* **ui:** use a dark surface for success and info toasts in dark mode ([#506](https://github.com/sruja-ai/sruja/issues/506)) ([7607e94](https://github.com/sruja-ai/sruja/commit/7607e943758cf92ea68b14b1a284ba8571eb8924))
+
 ## [0.6.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.6.0...sruja-v0.6.1) (2026-12-22)
 
 
