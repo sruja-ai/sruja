@@ -212,7 +212,7 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
                 </text>
                 {/* Without a space between them, the two lines are read as one run-on word, which the accessible name does not contain. */}
                 {' '}
-                <text className="overview-map__role" x={node.w / 2} y={node.h / 2 + (nameLines.length < 2 ? 16 : 20)} textAnchor="middle">
+                <text className="overview-map__role" x={node.w / 2} y={node.h / 2 + (nameLines.length < 2 ? 16 : 21)} textAnchor="middle">
                   {roleLine}
                 </text>
               </g>

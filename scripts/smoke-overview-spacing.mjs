@@ -80,9 +80,9 @@ export async function checkOverviewSpacing(browser, url) {
 
 /**
  * Every box of the context keeps its two texts clear of its edges and of each other. `longName` must be among them.
- * `overlap` is how far the lines may run into each other: a fallback font's line is taller than what it draws.
+ * `slack` is taken off both: a fallback font's line is taller than what it draws.
  */
-async function checkBoxes(page, longName, at, overlap = 0) {
+async function checkBoxes(page, longName, at, slack = 0) {
   const boxes = await page.locator('.overview-map__group').evaluateAll((groups) =>
     groups.map((group) => {
       const rect = (selector) => group.querySelector(selector).getBoundingClientRect()
@@ -93,7 +93,7 @@ async function checkBoxes(page, longName, at, overlap = 0) {
   )
   assert(boxes.some(({ said }) => said.startsWith(longName)), `${at}: the long name is not drawn`)
   for (const { said, clear, between } of boxes) {
-    assert(clear >= 6, `${at}: “${said}” has ${clear}px clear inside its box`)
-    assert(between >= -overlap, `${at}: the two texts of “${said}” overlap by ${-between}px`)
+    assert(clear >= 6 - slack, `${at}: “${said}” has ${clear}px clear inside its box`)
+    assert(between >= -slack, `${at}: the two texts of “${said}” overlap by ${-between}px`)
   }
 }
