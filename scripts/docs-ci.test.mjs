@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { guidanceRange } from './docs-ci.mjs'
+import { guidanceRange, scopeOutput } from './docs-ci.mjs'
 
 const { test } = process.env.VITEST ? await import('vitest') : await import('node:test')
 const before = 'a'.repeat(40)
@@ -103,6 +103,15 @@ test('retargeting a guidance edit to a base that renamed the guide changes the m
     writeFileSync(join(cwd, guide), 'updated guidance\n')
     git('add', guide)
     const head = snapshot('edit guide')
+    const eventPath = join(cwd, 'event.json')
+    const runner = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: eventPath }
+    assert.equal(scopeOutput(runner, cwd), 'range=\n')
+    writeFileSync(eventPath, '{')
+    assert.equal(scopeOutput(runner, cwd), 'range=\n')
+    writeFileSync(eventPath, JSON.stringify({ pull_request: { base: { sha: base }, head: { sha: head } } }))
+    assert.equal(scopeOutput(runner, cwd), `range=${base}..${head}\n`)
+    assert.equal(scopeOutput({ ...runner, GITHUB_EVENT_NAME: 'push' }, cwd), 'range=\n')
+
     function scope(action, sha, changes) {
       const pull_request = { base: { sha }, head: { sha: head } }
       return guidanceRange('pull_request', { action, pull_request, changes }, git)
