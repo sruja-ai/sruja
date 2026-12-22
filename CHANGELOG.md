@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.5.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.4.1...sruja-v0.5.0) (2026-12-22)
+
+
+### Features
+
+* **onboarding:** offer a walkthrough of a first review ([#453](https://github.com/sruja-ai/sruja/issues/453)) ([fc2f68a](https://github.com/sruja-ai/sruja/commit/fc2f68ac9eb4190dfa0229be98cacd04ed4b5b0f))
+* **tooling:** prioritize product tasks over routine maintenance ([#460](https://github.com/sruja-ai/sruja/issues/460)) ([ebcd417](https://github.com/sruja-ai/sruja/commit/ebcd417b603124c2a85445e3afc87d3c89ddd63a))
+
+
+### Bug Fixes
+
+* **canvas:** say one open question, and how many levels above a stand-in stands ([#479](https://github.com/sruja-ai/sruja/issues/479)) ([3c33417](https://github.com/sruja-ai/sruja/commit/3c33417c0756b2c7ce9216adf8d1987f18f9439b))
+* **canvas:** seed the quick-add from a held way key and end its hold ([#457](https://github.com/sruja-ai/sruja/issues/457)) ([7e8834f](https://github.com/sruja-ai/sruja/commit/7e8834fdcfbc8bb7a1dfe8aa2e736003483760f5)), closes [#330](https://github.com/sruja-ai/sruja/issues/330)
+* **dossier:** call a block by its type's label, never its key ([#478](https://github.com/sruja-ai/sruja/issues/478)) ([2d2b151](https://github.com/sruja-ai/sruja/commit/2d2b151e483e6b3c1977ada487b37c1dad9e41a3))
+* **map, peek:** say what the row's count counts, and how far above a stand-in stands ([#481](https://github.com/sruja-ai/sruja/issues/481)) ([65b2e6a](https://github.com/sruja-ai/sruja/commit/65b2e6a233fccc5cdd2e60002eaec09559f17ca0))
+* **more:** leave the drawing's rows out of the sheet under the overview ([#477](https://github.com/sruja-ai/sruja/issues/477)) ([8a98f8a](https://github.com/sruja-ai/sruja/commit/8a98f8a0a505c576864b3a7395ce26d70bc58148))
+* **overview:** play scenarios from the journeys list ([#475](https://github.com/sruja-ai/sruja/issues/475)) ([5f5d6e5](https://github.com/sruja-ai/sruja/commit/5f5d6e5e20a5b173ab28042058bd7b5168d0d8f5))
+* **present:** fit the step again when the canvas changes size under a talk ([#476](https://github.com/sruja-ai/sruja/issues/476)) ([369217c](https://github.com/sruja-ai/sruja/commit/369217cc0a1ef21626c8d2f50cb63c467664caa4))
+* **properties:** name Reset and Clear for their field, and keep Back to review at the top ([#480](https://github.com/sruja-ai/sruja/issues/480)) ([3e66455](https://github.com/sruja-ai/sruja/commit/3e66455a92cf56221d41d50cfa1fb589ca14d3b9))
+* **review:** keep card actions on show at rest, open the ways from the why, and put a phone's press on the canvas ([#454](https://github.com/sruja-ai/sruja/issues/454)) ([ab593c3](https://github.com/sruja-ai/sruja/commit/ab593c3553ee1c1c151daf43d8228da587e8228b))
+
 ## [0.4.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.4.0...sruja-v0.4.1) (2026-12-22)
 
 
