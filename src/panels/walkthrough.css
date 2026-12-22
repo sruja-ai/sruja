@@ -1,0 +1,18 @@
+/*
+ * The bar of the walkthrough of a first review (WalkthroughBar.tsx). It is the row of the tips (app-bar.css): the shell
+ * gives it a row of its own above the panels and the canvas, so it covers nothing and nothing covers it, and in a narrow
+ * window the floating review starts under it. The bar's own parts are here. Nothing in it moves, so reduced motion asks
+ * nothing of it, and its buttons are the tips' own: the height of a control, 44 px where a finger is the pointer.
+ */
+.walkthrough__text {
+  flex: 1 1 280px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.walkthrough__step {
+  margin-right: var(--space-8);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}

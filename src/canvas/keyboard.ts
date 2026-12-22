@@ -31,18 +31,16 @@ let pointer: { x: number; y: number } | null = null
  * key, by the pointer, or by the time running out.
  */
 let heldTool: (HeldTool & { timer: ReturnType<typeof setTimeout> }) | null = null
-/** A way key (U or M) held, to see whether a word is being typed with a capital. */
+/** A way key (U or M) held, to see whether a word is being typed with a capital. It is committed and dropped exactly as a tool key is. */
 let heldWay: { way: Way; letter: string; at: number; timer: ReturnType<typeof setTimeout> } | null = null
 
 function holdTool(tool: Tool, letter: string, at: number): void {
-  commitHeldTool()
-  commitHeldWay()
+  commitHeldKey()
   heldTool = { tool, letter, at, timer: setTimeout(commitHeldTool, TYPING_GAP) }
 }
 
 function holdWay(way: Way, letter: string, at: number): void {
-  commitHeldTool()
-  commitHeldWay()
+  commitHeldKey()
   heldWay = { way, letter, at, timer: setTimeout(commitHeldWay, TYPING_GAP) }
 }
 
@@ -64,8 +62,22 @@ function commitHeldWay(): void {
   else useUi.getState().setPaletteTab(useUi.getState().paletteTab === 'map' ? 'blocks' : 'map')
 }
 
+/** Commits whichever key is held, a tool key or a way key. At most one is: each hold commits the one before it. */
+function commitHeldKey(): void {
+  commitHeldTool()
+  commitHeldWay()
+}
+
+/** Forgets the key that is held without committing it: a word is being typed, so its first letter was a capital and not a key. */
+function dropHeldKey(): void {
+  clearTimeout(heldTool?.timer)
+  clearTimeout(heldWay?.timer)
+  heldTool = null
+  heldWay = null
+}
+
 /**
- * True when the key is a letter that follows a held tool key at once: the rest of a word being
+ * True when the key is a letter that follows a held key at once, a tool key or a way key: the rest of a word being
  * typed with a capital. The tool stays as it was, and the search opens with both letters.
  */
 function typedAfterTool(event: KeyboardEvent): boolean {
@@ -137,14 +149,15 @@ export function useShortcuts(): void {
       // A letter that follows a tool key at once is the rest of a word typed with a capital, such as the "i" of "BigQuery".
       if (typedAfterTool(event)) {
         event.preventDefault()
-        const letter = heldTool?.letter ?? key
-        clearTimeout(heldTool?.timer)
-        heldTool = null
+        // The key held may be a way key (U or M) as well as a tool key: its letter starts the word, and its hold ends here (issue #330).
+        // The word check is true only when a key is held, so the hold it proved is there is the seed.
+        const letter = (heldTool ?? heldWay)!.letter
+        dropHeldKey()
         openQuickAdd(flow, letter + key)
         return
       }
-      // Any other key means the tool key was one.
-      commitHeldTool()
+      // Any other key means the key held was one, a tool key or a way key.
+      commitHeldKey()
 
       // Ctrl/Cmd+K is the one modified chord that works wherever the focus has gone: from a tree
       // row it still reaches the map's filter box (spec 19, N.3). Every other modified command
@@ -231,15 +244,15 @@ export function useShortcuts(): void {
     // Leaving the page means the system clipboard may hold something else since.
     const onLeave = () => {
       copiedInTab.forget()
-      commitHeldTool()
+      commitHeldKey()
     }
 
     // The quick-add box opens where the pointer last was on the page.
     const onPointerMove = (event: PointerEvent) => {
       pointer = { x: event.clientX, y: event.clientY }
     }
-    // A press with the pointer, or a turn of its wheel, means a held tool key was a tool key: nobody types a capital and clicks in the same breath.
-    const onPointer = () => commitHeldTool()
+    // A press with the pointer, or a turn of its wheel, means a held key was one, a tool key or a way key: nobody types a capital and clicks in the same breath.
+    const onPointer = () => commitHeldKey()
 
     document.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('paste', onPaste)
