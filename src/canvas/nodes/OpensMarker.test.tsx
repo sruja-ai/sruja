@@ -187,10 +187,10 @@ describe('the mark as it is drawn', () => {
     expect(tools).not.toMatch(/\.opens-marker--corner[^{]*\{[^}]*top: -9px/)
     // The room round it is on at every zoom, and on the screen never smaller than a hand's breadth,
     // nor smaller than the mark itself — and it reads the mark's own counter-scale, so the two
-    // scales never multiply. Below 100% zoom the room is kept to a hand's breadth of the block's
-    // own units too, so it does not reach into a block beside or beneath.
+    // scales never multiply. Below 100% zoom the room is kept to 44 of the block's own units too,
+    // so it does not reach into a block beside or beneath.
     expect(tools).toMatch(
-      /\.opens-marker::before[^{]*\{[^}]*max\(100%, min\(calc\(24px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\), calc\(24px \/ var\(--mark-scale, 1\)\)\)\)/,
+      /\.opens-marker::before[^{]*\{[^}]*max\(100%, min\(calc\(24px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\), calc\(44px \/ var\(--mark-scale, 1\)\)\)\)/,
     )
     // The mark is drawn no taller or wider than its block allows, however far out the canvas is zoomed.
     expect(marker).toMatch(/markScaleWithin\(zoom, height \?\? Infinity, width \?\? Infinity\)/)

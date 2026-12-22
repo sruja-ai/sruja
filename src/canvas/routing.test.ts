@@ -466,4 +466,16 @@ describe('exitsOf', () => {
     )
     expect(exitsOf(m)).toEqual(new Map())
   })
+
+  it('says where connections given a lane each were drawn to leave, not where they asked', () => {
+    // Three parallel connections between the same two blocks: each is given its own place along
+    // the bottom edge before the lines are drawn, a link's width from the next, so that is where
+    // their badges hang and where the mark must step aside.
+    const m = withLayout(
+      [node('upper', 'service'), node('lower', 'service')],
+      [edge('upper', 'lower', {}, 'e1'), edge('upper', 'lower', {}, 'e2'), edge('upper', 'lower', {}, 'e3')],
+      { upper: at(0, 0, 140, 400), lower: at(0, 432, 140, 80) },
+    )
+    expect(exitsOf(m)).toEqual(new Map([['upper', [46, 70, 94]]]))
+  })
 })

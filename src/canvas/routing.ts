@@ -81,21 +81,12 @@ const sideways = (side: Position): boolean => side === Position.Left || side ===
 export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Map<string, Route> {
   const byId = new Map(shapes.map((shape) => [shape.id, shape] as const))
   const routes = new Map<string, Route>()
-  const live: { link: Link; from: Shape; to: Shape; a: Anchor; b: Anchor }[] = []
-
+  // A connection that runs into itself is drawn where it is, without a lane.
   for (const link of links) {
     const from = byId.get(link.from)
-    const to = byId.get(link.to)
-    // A block that is not there, or that has no size yet, has nothing for a connection to attach to.
-    if (!from || !to || from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0) continue
-    if (from === to) {
-      routes.set(link.id, looped(from))
-      continue
-    }
-    live.push({ link, from, to, a: port(from, to), b: port(to, from) })
+    if (from && from.w > 0 && from.h > 0 && link.from === link.to) routes.set(link.id, looped(from))
   }
-
-  giveRoom(live)
+  const live = attach(shapes, links)
 
   // The connections that turn are drawn once they have all been measured, so that those which
   // would run along the same stretch can be given a lane each.
@@ -221,19 +212,19 @@ export function routesOf(model: Model, asked: ReadonlySet<string> = new Set()): 
 
 /**
  * Where each block's connections leave or arrive along its bottom edge, as offsets from the
- * block's left edge, worked out the way the lines' own anchors are. The mark that hangs on the
- * bottom edge steps aside where a connection leaves there, so it does not stand on the badge
- * that the connection's questions carry (PR #444 review).
+ * block's left edge, worked out the way the lines themselves are drawn from — the room their
+ * edges need given, so that connections given a lane each are told apart where they stand. The
+ * mark that hangs on the bottom edge steps aside where a connection leaves there, so it does
+ * not stand on the badge that the connection's questions carry (PR #444 review).
  */
 export function exitsOf(model: Model): Map<string, number[]> {
-  const byId = new Map(model.nodes.map((node) => [node.id, { id: node.id, ...rectOf(model, node.id) }] as const))
+  const live = attach(
+    model.nodes.map((node) => ({ id: node.id, ...rectOf(model, node.id) })),
+    model.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, line: lineOf(edge), label: wordsOf(edge) })),
+  )
   const out = new Map<string, number[]>()
-  for (const edge of model.edges) {
-    const from = byId.get(edge.from)
-    const to = byId.get(edge.to)
-    // A block that is not there, or that has no size yet, or a loop, has no anchor of the kind a line is drawn from.
-    if (!from || !to || from.id === to.id || from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0) continue
-    for (const [shape, anchor] of [[from, port(from, to)], [to, port(to, from)]] as const) {
+  for (const { from, to, a, b } of live) {
+    for (const [shape, anchor] of [[from, a], [to, b]] as const) {
       if (anchor.side !== Position.Bottom) continue
       const list = out.get(shape.id) ?? []
       list.push(anchor.x - shape.x)
@@ -313,7 +304,28 @@ function meeting(from: number, length: number, otherFrom: number, otherLength: n
   return clamp(otherFrom + otherLength / 2, from + CORNER, from + length - CORNER)
 }
 
-type Attached = { from: Shape; to: Shape; a: Anchor; b: Anchor }
+type Attached = { link: Link; from: Shape; to: Shape; a: Anchor; b: Anchor }
+
+/**
+ * The ends of the connections that are drawn, each at the anchor it attaches at, with the room
+ * their edges need given: connections that would run along one stretch draw from their own
+ * places, so the anchors are where the lines are drawn from and the only places a badge can
+ * hang. A connection whose block is missing, has no size, or runs into itself is left out; the
+ * caller draws such a one as it can.
+ */
+function attach(shapes: readonly Shape[], links: readonly Link[]): Attached[] {
+  const byId = new Map(shapes.map((shape) => [shape.id, shape] as const))
+  const live: Attached[] = []
+  for (const link of links) {
+    const from = byId.get(link.from)
+    const to = byId.get(link.to)
+    // A block that is not there, or that has no size yet, has nothing for a connection to attach to.
+    if (!from || !to || from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0 || from === to) continue
+    live.push({ link, from, to, a: port(from, to), b: port(to, from) })
+  }
+  giveRoom(live)
+  return live
+}
 
 /**
  * Gives the connections that leave or arrive at the same edge of a block a point each, by moving

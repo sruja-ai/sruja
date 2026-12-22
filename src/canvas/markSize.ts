@@ -60,8 +60,20 @@ export function markAsideOf(exits: readonly number[], width: number, locked: boo
     .filter((d) => d > at - halfBadge && d < at + MARK_SIZE * scale + halfBadge)
   if (inTheWay.length === 0) return undefined
   // The drawn right edge steps half a badge and a word's step past the furthest right of them.
-  const drawnRight = Math.max(...inTheWay) + halfBadge + WORDS.fromBlock
+  let drawnRight = Math.max(...inTheWay) + halfBadge + WORDS.fromBlock
+  // The step is asked of every exit, not only those the standing span covered: where the span
+  // the mark moves onto would cover another connection's badge, the step is taken past that one
+  // too, until the mark stands clear of them all (or the block runs out).
+  for (;;) {
+    const under = exits.find((x) => {
+      const d = width - x
+      return d + halfBadge > drawnRight && d - halfBadge < drawnRight + MARK_SIZE * scale
+    })
+    if (under === undefined) break
+    drawnRight = width - under + halfBadge + WORDS.fromBlock
+  }
   // The mark is drawn about its middle, so the box sits scale−1 halves further out than its
-  // drawn right edge; the box's own left edge stays within the block.
-  return Math.min(drawnRight - MARK_SIZE / 2 + (MARK_SIZE / 2) * scale, width - MARK_SIZE)
+  // drawn right edge; and the drawn span, wider than the box by scale−1 halves each way, is
+  // kept within the block as well.
+  return Math.min(drawnRight - MARK_SIZE / 2 + (MARK_SIZE / 2) * scale, width - MARK_SIZE / 2 - (MARK_SIZE / 2) * scale)
 }

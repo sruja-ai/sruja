@@ -285,9 +285,10 @@
    hand's breadth, whatever the zoom, and never smaller than the mark itself. It is drawn in the
    canvas's own units divided by the zoom, which the canvas tells its styles as a number, and by the
    mark's own counter-scale, so the two never multiply. Below 100% zoom that room swells in the
-   block's own units, so it is kept to a hand's breadth of those as well: it may not reach into the
-   block beside or beneath, where another control of its own may stand. Nothing of this is seen: it
-   is only room to press. */
+   block's own units, so it is kept to 44 of those as well: it may not reach into the block beside
+   or beneath, where another control of its own may stand — at half zoom a hand's breadth on the
+   screen is 88 of the block's units, which necessarily crosses the 48 that fit between two blocks.
+   Nothing of this is seen: it is only room to press. */
 .opens-marker {
   position: relative;
 }
@@ -297,8 +298,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: max(100%, min(calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))), calc(24px / var(--mark-scale, 1))));
-  height: max(100%, min(calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))), calc(24px / var(--mark-scale, 1))));
+  width: max(100%, min(calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))), calc(44px / var(--mark-scale, 1))));
+  height: max(100%, min(calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))), calc(44px / var(--mark-scale, 1))));
   translate: -50% -50%;
 }
 
