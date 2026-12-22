@@ -96,6 +96,24 @@ describe('the blocks panel', () => {
     expect(said).toContain('Add Database, joined to svc')
   })
 
+  // An icon alone cannot say why its block is listed twice, so the rail leaves out what only repeats the categories.
+  it('offers each block of the categories once in the rail of icons, however lately it was used', () => {
+    useUi.setState({ paletteCompact: true, recent: ['database', 'service', 'client'] })
+    const said = offered(draw())
+
+    expect(said.filter((name) => name === 'Add Service')).toHaveLength(1)
+    expect(said.filter((name) => name === 'Add Database')).toHaveLength(1)
+    expect(groups(draw())).toEqual(CATEGORIES)
+  })
+
+  it('names the group of what comes next in the rail, and says on hover that it joins the block picked', () => {
+    useUi.setState({ paletteCompact: true, selected: { nodes: ['svc'], edges: [] }, recent: ['service'] })
+    const html = draw()
+
+    expect(groups(html)).toEqual([...CATEGORIES, 'Next'])
+    expect(html).toMatch(/title="Add Database, joined to svc\. [^"]+"/)
+  })
+
   it('says in its header, which stays put, where what comes after the selected block is listed', () => {
     expect(draw()).toContain('Drag onto the canvas, or click to add.')
 
