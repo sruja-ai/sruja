@@ -93,6 +93,35 @@ export async function checkEmptyCanvas(browser, url) {
   }
   await checkFirstExample(browser, url)
   await checkChosenPackKept(browser, url)
+  await checkSharedSystemKept(browser, url)
+}
+
+/** A blank system with a share link stays beside an example after a reload, under the id Stop sharing finds the link by. */
+async function checkSharedSystemKept(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('sruja')).diagrams.map(diagram => diagram.id))
+  try {
+    await page.goto(url)
+    await page.waitForFunction(() => localStorage.getItem('sruja') !== null)
+    const [shared] = await kept()
+    await page.evaluate(id => {
+      const share = { id: 'abcdefghij123456', key: 'k'.repeat(43), word: 'w'.repeat(43), expiresAt: '2099-01-01T00:00:00.000Z', of: 'a-b' }
+      localStorage.setItem('sruja:shares', JSON.stringify({ [id]: share }))
+    }, shared)
+    await page.reload()
+    await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(600)
+    assert.ok((await kept()).includes(shared), 'the shared system was replaced by the example')
+    await page.reload()
+    await page.locator('.react-flow__node').first().waitFor()
+    assert.ok((await kept()).includes(shared), 'the shared system is gone after a reload')
+    assert.ok(await page.evaluate(id => id in JSON.parse(localStorage.getItem('sruja:shares')), shared), 'the share record is gone')
+  } finally {
+    await context.close()
+  }
 }
 
 /** A blank system a pack was switched on for is somebody's: an example opens beside it, and both are there after a reload. */

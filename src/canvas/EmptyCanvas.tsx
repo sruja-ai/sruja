@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { isUntouchedSystem } from '../io/untouchedSystem.ts'
 import { startersOf } from '../packs/resolve.ts'
 import { focusReview } from '../panels/reviewFocus.ts'
+import { hasDiagramLink } from '../state/diagramLink.ts'
 import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES, bundledExamples, openExample, type Sample } from '../state/examples.ts'
 import { dropIn } from '../state/starters.ts'
@@ -26,7 +27,7 @@ function useUntouchedSystem(): boolean {
   const model = useDiagram((state) => state.model)
   const diagrams = useDiagramsKept()
   const systems = useSystemsKept()
-  return isUntouchedSystem({ id, name, model }, { diagrams, systems })
+  return !hasDiagramLink(id) && isUntouchedSystem({ id, name, model }, { diagrams, systems })
 }
 
 /** Let people try a review without changing how existing diagrams and shared links open. */

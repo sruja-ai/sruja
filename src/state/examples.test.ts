@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { shareServiceIs } from '../io/share.ts'
+import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { core } from '../packs/core/manifest.ts'
@@ -8,6 +10,7 @@ import { model, node } from '../testing/fixtures.ts'
 import { BUNDLED_SAMPLES, bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
 import { createDiagramsState, diagramsKept, systemsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
+import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
 
@@ -207,6 +210,57 @@ describe('opening an example on the blank system a first visit starts with', () 
     useDiagrams.getState().renameSystem(Object.keys(systemsKept().systems)[0]!, 'Payments')
     expect(await openExample(bundle)).toBe('new')
     expect(systemNames().toSorted()).toEqual(['Orders', 'Payments'])
+  })
+})
+
+describe('opening an example on a blank system that has a link', () => {
+  const example = { name: 'Data lake', model: model([node('raw', 'database')]) }
+  const share = { id: 'abcdefghij123456', key: 'k'.repeat(43), word: 'w'.repeat(43), expiresAt: '2099-01-01T00:00:00.000Z', of: 'a-b' }
+  let storage: StorageLike
+
+  beforeEach(async () => {
+    storage = standIn()
+    vi.stubGlobal('localStorage', storage)
+    useDiagramStorage(storage)
+    await useDiagrams.getState().create()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    shareServiceIs('')
+  })
+
+  it('keeps the system, so Stop sharing still ends its link', async () => {
+    const { id } = useDiagrams.getState()
+    expect(noteShare(id, share)).toBe(true)
+
+    expect(await openExample(example)).toBe('new')
+    expect(diagramsKept().map((diagram) => diagram.id)).toContain(id)
+
+    await useDiagrams.getState().open(id)
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+    shareServiceIs('https://share.example')
+    const fetched = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetched)
+    expect(await useDiagrams.getState().stopSharing()).toEqual({ ok: true })
+    expect(fetched).toHaveBeenCalledOnce()
+    expect(String(fetched.mock.calls[0]![0])).toContain(share.id)
+    expect(fetched.mock.calls[0]![1]?.method).toBe('DELETE')
+    expect(shareOf(id)).toBeNull()
+  })
+
+  it('keeps the system when it came from a team link or was published to one', async () => {
+    const { id } = useDiagrams.getState()
+    setOrigin(id, { share: share.id, version: 1 })
+
+    expect(await openExample(example)).toBe('new')
+    expect(diagramsKept().map((diagram) => diagram.id)).toContain(id)
+  })
+
+  it('takes the place of a blank system when only another diagram has a link', async () => {
+    noteShare('another', share)
+
+    expect(await openExample(example)).toBe('in place')
   })
 })
 

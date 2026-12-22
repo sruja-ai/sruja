@@ -13,6 +13,7 @@ import { packRegistry } from '../packs/appRegistry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { Example, PackManifest } from '../packs/types.ts'
+import { hasDiagramLink } from './diagramLink.ts'
 import { keptSave, localIdOf, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -114,8 +115,8 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }): Promise<'in place' | 'new' | 'refused'> {
   const diagram = useDiagram.getState()
   const diagrams = useDiagrams.getState()
-  // A blank diagram linked to a file is left alone, so the link to that file is not lost.
-  const inPlace = diagrams.file === null && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
+  // A blank diagram linked to a file, or with a share or team link, is left alone, so that link is not lost.
+  const inPlace = diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
 
   if (inPlace || (sample.others && sample.others.length > 0)) {
     const ok = await diagrams.openBundle(
