@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { JsonValue } from '../model/types.ts'
 import type { Option, PropField } from '../packs/types.ts'
+import { changeAndFocusField } from './fieldFocus.ts'
 import { numberProblem } from './numberField.ts'
 import type { NumberField } from './numberField.ts'
 import { useDraft } from './useDraft.ts'
@@ -25,6 +26,7 @@ export type FieldState = {
 
 /** The name of a property, and what is known about its value. */
 function FieldName({ label, state, htmlFor }: { label: string; state?: FieldState; htmlFor?: string }) {
+  const onReset = state?.onReset
   return (
     <span className="field__heading">
       {htmlFor ? <label className="field__label" htmlFor={htmlFor}>{label}</label> : <span className="field__label">{label}</span>}
@@ -32,9 +34,9 @@ function FieldName({ label, state, htmlFor }: { label: string; state?: FieldStat
         <span className="field__tag">Mixed</span>
       ) : state?.automatic ? (
         <span className="field__tag">default</span>
-      ) : state?.onReset ? (
+      ) : onReset ? (
         // The button is named for the field it resets, and for nothing more: its description is the label's own.
-        <button type="button" className="field__reset" aria-label={`Reset ${label}`} onClick={state.onReset}>
+        <button type="button" className="field__reset" aria-label={`Reset ${label}`} onClick={(event) => changeAndFocusField(event.currentTarget, onReset)}>
           Reset
         </button>
       ) : null}
@@ -242,7 +244,7 @@ function NumberInput({
           }}
         />
         {field.nullable && value !== null && (
-          <button type="button" className="number-input__clear" aria-label={`Clear ${field.label}`} onClick={() => onChange(null)}>
+          <button type="button" className="number-input__clear" aria-label={`Clear ${field.label}`} onClick={(event) => changeAndFocusField(event.currentTarget, () => onChange(null))}>
             Clear
           </button>
         )}

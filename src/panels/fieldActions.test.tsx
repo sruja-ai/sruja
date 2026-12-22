@@ -35,7 +35,7 @@ type Control = {
   'aria-label'?: string
   'aria-checked'?: boolean | 'mixed'
   'aria-invalid'?: boolean
-  onClick: () => void
+  onClick: (event: { currentTarget: unknown }) => void
   onChange: (event: { target: { value: string; files?: File[] } }) => void
   onBlur: () => void
   onKeyDown: (event: { key: string; ctrlKey?: boolean; metaKey?: boolean }) => void
@@ -79,10 +79,10 @@ function page(view: () => ReactElement) {
     }
     throw new Error(`Missing field “${label}”`)
   }
-  const click = (name: string) => {
+  const click = (name: string, currentTarget: unknown = { closest: () => null }) => {
     const button = control('button', name)
     expect(button.disabled).not.toBe(true)
-    button.onClick()
+    button.onClick({ currentTarget })
     return draw()
   }
   const change = (field: Control, value: string) => {
@@ -243,6 +243,17 @@ it('resets an inspector override and removes cleared values and obsolete layers 
   expect(db()?.locked).toBe(true)
   block.click('Unlock this block')
   expect(db()?.locked).not.toBe(true)
+})
+
+it.each(['Reset Replicas', 'Clear Data size (GB)'])('gives the focus to the field once “%s” has changed its value', (name) => {
+  useDiagram.setState({ model: model([node('db', 'database', { replicas: 3, dataSizeGb: 50 })]) })
+  const block = page(() => <BlockForm id="db" />)
+  const before = useDiagram.getState().model
+  const changedAtFocus: boolean[] = []
+  const input = { focus: () => changedAtFocus.push(useDiagram.getState().model !== before) }
+  const field = { querySelector: (selector: string) => (selector.includes('input') ? input : null) }
+  block.click(name, { closest: (selector: string) => (selector === '.field' ? field : null) })
+  expect(changedAtFocus).toEqual([true])
 })
 
 it('confirms inferred inspector evidence and ungroups without losing the contents', () => {
