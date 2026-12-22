@@ -582,6 +582,22 @@ describe('the reason a question was put aside', () => {
 
     expect(useDiagram.getState().model.dismissalNotes?.[questionKey(question)]).toBeUndefined()
   })
+
+  // The way back to the review, from a press on a card that showed its target on the canvas, lands where
+  // the press left. A card that was put aside lives in its own section, shut while it is not asked for:
+  // the way back opens it, so the card it lands on is there to be found.
+  it('opens the put-aside section for the card the way back lands on', async () => {
+    const question = singleInstanceAsked()
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
+    useDiagram.getState().setDismissed(question.findings.map(findingKey), true)
+    useUi.setState({ reviewReturn: presentationKey(question) })
+
+    const html = renderToStaticMarkup(<Findings />)
+    // The section stands open, with the card it lands on among those shown, and the words that say it can be shut.
+    expect(words(html)).toContain('Hide 1 put aside')
+    expect(html).toContain(`data-question="${presentationKey(question)}"`)
+  })
 })
 
 /*

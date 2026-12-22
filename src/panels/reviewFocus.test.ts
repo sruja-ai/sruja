@@ -1,6 +1,46 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useUi } from '../state/ui.ts'
-import { openFindingProperties } from './reviewFocus.ts'
+import { openFindingProperties, restoreReview } from './reviewFocus.ts'
+
+describe('coming back to the review where it was left', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('brings the card it left from into view and puts the focus in it', () => {
+    const frames: Array<() => void> = []
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frames.push(run), frames.length))
+    const firstMain = { focus: vi.fn() }
+    const leftMain = { focus: vi.fn() }
+    const first = { dataset: { question: 'kept-first' }, scrollIntoView: vi.fn(), querySelector: () => firstMain }
+    const left = { dataset: { question: 'kept-second' }, scrollIntoView: vi.fn(), querySelector: () => leftMain }
+    const stray = { focus: vi.fn() }
+    vi.stubGlobal('document', {
+      querySelectorAll: () => [first, left],
+      querySelector: () => stray,
+    })
+
+    restoreReview('kept-second')
+    frames.shift()!()
+
+    expect(left.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(leftMain.focus).toHaveBeenCalledOnce()
+    expect(first.scrollIntoView).not.toHaveBeenCalled()
+    expect(firstMain.focus).not.toHaveBeenCalled()
+    // The fallback that stands for a page with no such card is not asked for.
+    expect(stray.focus).not.toHaveBeenCalled()
+  })
+
+  it('puts the focus in the first card where the one it left from is gone', () => {
+    const frames: Array<() => void> = []
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frames.push(run), frames.length))
+    const stray = { focus: vi.fn() }
+    vi.stubGlobal('document', { querySelectorAll: () => [], querySelector: () => stray })
+
+    restoreReview('taken-away')
+    frames.shift()!()
+
+    expect(stray.focus).toHaveBeenCalledOnce()
+  })
+})
 
 describe('opening the properties of a finding', () => {
   afterEach(() => {

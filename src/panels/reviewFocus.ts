@@ -3,10 +3,35 @@ import { useUi } from '../state/ui.ts'
 
 /** The newly opened panel or diagram may replace the element that started the action. */
 export function focusReview() {
+  // The review may have left a word of where it was: a press on a card that showed what it is about, or a way followed to
+  // the properties. Coming back lands there, and not at the first card.
+  const back = useUi.getState().reviewReturn
+  if (back) {
+    useUi.getState().setReviewReturn(null)
+    restoreReview(back)
+    return
+  }
   requestAnimationFrame(() => {
     const first = document.querySelector<HTMLElement>('#inspector-panel .finding__main')
     const target = first ?? document.getElementById('tab-review')
     target?.focus()
+  })
+}
+
+/**
+ * Lands the review where it left from: the card known on screen by `returnKey` is brought into view and the focus goes
+ * into it, once the frame the review is drawn in has run. A card that is gone (answered away, or the diagram changed)
+ * leaves the way to the first card, so the review is not left with the focus nowhere.
+ */
+export function restoreReview(returnKey: string) {
+  requestAnimationFrame(() => {
+    for (const card of document.querySelectorAll<HTMLElement>('[data-question]')) {
+      if (card.dataset.question !== returnKey) continue
+      card.scrollIntoView({ block: 'nearest' })
+      card.querySelector<HTMLElement>('.finding__main')?.focus({ preventScroll: true })
+      return
+    }
+    document.querySelector<HTMLElement>('.finding__main')?.focus({ preventScroll: true })
   })
 }
 

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { downloadDesignNotes } from '../io/designNotes.ts'
-import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
+import { mergeFindings, presentationKey, questionKey, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -45,7 +45,10 @@ const names = new Map([
   ['lb1', 'Load balancer'],
   ['svc1', 'Service 1'],
   ['svc2', 'Service 2'],
+  ['db1', 'DB 1'],
+  ['c1', 'Cache 1'],
   ['svc1->db1', 'Service 1 → DB 1'],
+  ['svc1->c1', 'Service 1 → Cache 1'],
 ])
 const about = () => (question.findings.length === 1 ? names.get(question.findings[0]!.targetId) ?? question.findings[0]!.targetId : `${question.findings.length} services`)
 
@@ -75,7 +78,7 @@ beforeEach(async () => {
   cardOpen = false
   useDiagram.setState(createInitialState(), true)
   await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
-  useUi.setState({ panelOpen: true, tab: 'review', selected: { nodes: [], edges: [] }, toasts: [], reviewOpen: [], reviewFocus: null })
+  useUi.setState({ panelOpen: true, tab: 'review', selected: { nodes: [], edges: [] }, toasts: [], reviewOpen: [], reviewFocus: null, reviewReturn: null, reviewDrafts: {} })
   question = mergeFindings(runRules(useDiagram.getState().model, [core]))[0]!
 })
 
@@ -211,20 +214,51 @@ describe('the way into why a question is asked', () => {
     expect(useUi.getState().reviewField).toBe('timeoutMs')
   })
 
-  it('offers a question about several things the way for the one picked, and for none before', async () => {
+  it('offers a question about several things a way for each of them once the why is open, and for the picked one before', async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
     question = mergeFindings(runRules(useDiagram.getState().model, [core])).find((own) => own.findings.length > 1)!
     panel.reset()
 
-    // The card is not about the first of its blocks, so an open why offers none of them by name.
+    // The card is not about the first of its blocks, so a shut why offers none of them by name.
     panel.draw()
-    expect(waysToProperties(panel.click(/Why this question/))).toBe(0)
+    expect(waysToProperties(panel.draw())).toBe(0)
 
+    // With the why open, the way is offered for each of them by name, so no canvas detour is needed to reach the
+    // properties of any one of them.
+    const opened = panel.click(/Why this question/)
+    expect(waysToProperties(opened)).toBe(question.findings.length)
+    const ways = [...opened.matchAll(/<button[^>]*class="link-button finding__open"[^>]*>([\s\S]*?)<\/button>/g)].map(([, words]) => (words ?? '').trim())
+    expect(ways).toEqual(question.findings.map((finding) => `Open the properties of ${names.get(finding.targetId) ?? finding.targetId}`))
+
+    // A pick keeps its one way, and does not say it twice.
     useUi.setState({ selected: { nodes: [], edges: ['svc1->db1'] } })
     const picked = panel.draw()
     expect(waysToProperties(picked)).toBe(1)
     expect(buttonMarkup(picked, 'link-button finding__open')).toContain('Open the properties of Service 1 → DB 1')
+  })
+
+  it('opens the properties of the one of them the way is for, with the review kept and no canvas detour', async () => {
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+    vi.stubGlobal('document', { getElementById: () => null })
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
+    question = mergeFindings(runRules(useDiagram.getState().model, [core])).find((own) => own.findings.length > 1)!
+    panel.reset()
+    panel.draw()
+    panel.click(/Why this question/)
+
+    // The second of them, pressed the way a finger or a key would press it.
+    const ways = vi.mocked(jsxDEV).mock.calls.filter(([tag, props]) => tag === 'button' && (props as { className?: string }).className === 'link-button finding__open')
+    const second = ways.at(1)
+    if (!second) throw new Error('Missing the second way to the properties')
+    ;(second[1] as { onClick: (event: { detail: number }) => void }).onClick({ detail: 1 })
+
+    const ui = useUi.getState()
+    expect(ui.panelOpen).toBe(true)
+    expect(ui.selected).toEqual({ nodes: [], edges: ['svc1->c1'] })
+    expect(ui.tab).toBe('properties')
+    expect(ui.reviewField).toBe(question.findings[1]!.propertyKey ?? 'timeoutMs')
   })
 })
 
@@ -275,6 +309,105 @@ describe('answering a question', () => {
     page.activeElement = elsewhere
     panel.draw()
     expect(page.activeElement).toBe(elsewhere)
+  })
+})
+
+describe('the words of an answer while the review goes away', () => {
+  /** The one field of the form, found by the tag the last draw wrote it with. */
+  const field = (tag: 'textarea' | 'input') => {
+    const drawn = vi.mocked(jsxDEV).mock.calls.filter(([own]) => own === tag).at(-1)
+    if (!drawn) throw new Error(`Missing field: ${tag}`)
+    return drawn[1] as { value: string; onChange: (event: { target: { value: string } }) => void; onBlur: () => void }
+  }
+
+  beforeEach(() => vi.stubGlobal('document', page))
+
+  it('keeps them while the review is away, and they are saved once it is back', async () => {
+    phone = true
+    panel.draw()
+    panel.click('Answer with a comment')
+    const kept = useUi.getState().reviewDrafts[questionKey(question)]
+    expect(kept).toMatchObject({ answering: true })
+    expect(panel.draw()).toContain('finding__answer-form')
+    // The words are written into the field, and a press anywhere else leaves the field, which is when
+    // the words are handed over to the kept draft. The draw in between is the render the blur commits from.
+    field('textarea').onChange({ target: { value: 'Let the caller wait longer than the retries take.' } })
+    panel.draw()
+    field('textarea').onBlur()
+    field('input').onChange({ target: { value: 'Dilip' } })
+    panel.draw()
+    field('input').onBlur()
+
+    // A press on the card shows what it is about on the canvas, where the review covers it, and the review goes away.
+    const control = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { className?: string }).className === 'finding__main')
+    if (!control) throw new Error('Missing button: the card')
+    ;(control[1] as { onClick: (event: { detail: number }) => void }).onClick({ detail: 1 })
+    expect(useUi.getState().panelOpen).toBe(false)
+
+    // The review comes back: the form is still open, the words and the name as they were left.
+    useUi.setState({ panelOpen: true })
+    const back = panel.draw()
+    expect(back).toContain('finding__answer-form')
+    expect(back).toContain('Let the caller wait longer than the retries take.')
+    expect(back).toContain('value="Dilip"')
+
+    // Saved once: the comment is kept with the diagram, and the kept words are given up.
+    panel.click('Answer with these words')
+    const drafts = useUi.getState().reviewDrafts
+    const comments = useDiagram.getState().model.comments ?? []
+    expect(drafts[questionKey(question)]).toBeUndefined()
+    expect(comments).toHaveLength(1)
+    expect(comments[0]).toMatchObject({ text: 'Let the caller wait longer than the retries take.', author: 'Dilip' })
+  })
+
+  it('gives the words up when the answer is drawn back out of the form', () => {
+    panel.draw()
+    panel.click('Answer with a comment')
+    field('textarea').onChange({ target: { value: 'Half a draft.' } })
+    field('textarea').onBlur()
+    panel.click('Answer with a comment')
+    expect(useUi.getState().reviewDrafts[questionKey(question)]).toBeUndefined()
+    expect(panel.draw()).not.toContain('finding__answer-form')
+  })
+})
+
+describe('the way back to the card the review left from', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', page)
+    useUi.setState({ reviewReturn: null })
+  })
+
+  it('is left behind when the card shows what it is about on a phone, and when its way to the properties is followed', () => {
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+    phone = true
+    panel.draw()
+    const control = (className: string) => {
+      const drawn = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { className?: string }).className === className)
+      if (!drawn) throw new Error(`Missing button: .${className}`)
+      return (drawn[1] as { onClick: (event: { detail: number }) => void }).onClick
+    }
+    panel.draw()
+    control('finding__main')({ detail: 1 })
+    expect(useUi.getState().reviewReturn).toBe(presentationKey(question))
+
+    // The way to the properties leaves the same word behind, from the why or from a pick.
+    useUi.setState({ panelOpen: true, reviewReturn: null })
+    panel.draw()
+    panel.click(/Why this question/)
+    control('link-button finding__open')({ detail: 1 })
+    expect(useUi.getState().reviewReturn).toBe(presentationKey(question))
+  })
+
+  it('is not left behind where the review never went away', () => {
+    phone = false
+    panel.draw()
+    const control = (className: string) => {
+      const drawn = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { className?: string }).className === className)
+      if (!drawn) throw new Error(`Missing button: .${className}`)
+      return (drawn[1] as { onClick: (event: { detail: number }) => void }).onClick
+    }
+    control('finding__main')({ detail: 1 })
+    expect(useUi.getState().reviewReturn).toBeNull()
   })
 })
 

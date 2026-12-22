@@ -18,6 +18,7 @@ import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope } from '../state/ui.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard } from './FindingCard.tsx'
+import { restoreReview } from './reviewFocus.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
@@ -49,6 +50,9 @@ export function Findings() {
   const [showAside, setShowAside] = useState(false)
   // What a badge on the canvas was pressed for, while its cards are marked.
   const focus = useUi((state) => state.reviewFocus)
+  // The card the review left from, by its key on screen: a press on a card that showed what it is about, or a way followed
+  // to the properties. Coming back lands there.
+  const reviewReturn = useUi((state) => state.reviewReturn)
   // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
   // The walk behind both is one and the same, cached; only what is drawn differs by the scope.
   const scope = useUi((state) => state.reviewScope)
@@ -73,6 +77,10 @@ export function Findings() {
       blocking: included.filter((finding) => finding.kind === 'invariant').length,
     }
   }, [model, packs])
+  // The section of what was put aside stands open while the way back lands on one of them, so the card it lands on is
+  // there to be found. It is said here for the first draw, and kept by the state once the effect below has taken the word.
+  const backAside = reviewReturn !== null && mergeFindings(putAside).some((question) => presentationKey(question) === reviewReturn)
+  const asideShown = showAside || backAside
   // The answer of a question, when there is one. An answer belongs to the question, however each of
   // its cards came out, so both read it and either can carry it on.
   const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
@@ -119,6 +127,21 @@ export function Findings() {
     const goes = setTimeout(() => useUi.getState().setReviewFocus(null), MARK_HOLDS)
     return () => clearTimeout(goes)
   }, [focus])
+
+  // The way back: the card the review left from is brought into view and the focus goes into it, and a put-aside card's
+  // section is kept open for it. The word is taken once it was used, so the next press starts from where it is.
+  useEffect(() => {
+    if (!reviewReturn) return
+    useUi.getState().setReviewReturn(null)
+    const landsOnAside = mergeFindings(putAside).some((question) => presentationKey(question) === reviewReturn)
+    // The section of what was put aside is opened first, and the card is looked for once it is drawn in the frame after.
+    const goes = requestAnimationFrame(() => {
+      if (landsOnAside) setShowAside(true)
+      else restoreReview(reviewReturn)
+    })
+    const late = landsOnAside ? requestAnimationFrame(() => restoreReview(reviewReturn)) : 0
+    return () => { cancelAnimationFrame(goes); if (late) cancelAnimationFrame(late) }
+  }, [reviewReturn, putAside])
 
   return (
     <div className="review">
@@ -266,10 +289,10 @@ export function Findings() {
 
       {scope === 'diagram' && putAside.length > 0 && (
         <section className="review__aside">
-          <button type="button" className="link-button" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
-            {showAside ? 'Hide' : 'Show'} {putAside.length} put aside
+          <button type="button" className="link-button" aria-expanded={asideShown} onClick={() => setShowAside(!showAside)}>
+            {asideShown ? 'Hide' : 'Show'} {putAside.length} put aside
           </button>
-          {showAside && (
+          {asideShown && (
             <ul className="review__list">
               {mergeFindings(putAside).map((question) => (
                 <FindingCard
