@@ -59,6 +59,17 @@ describe('the drawing of the context', () => {
     expect(shown).toContain('External system')
   })
 
+  it('names each participant with the words drawn in its box, in the same order', () => {
+    const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
+    const groups = [...shown.matchAll(/<g [^>]*aria-label="([^"]*)"[^>]*>(.*?)<\/g>/g)]
+    expect(groups).toHaveLength(6)
+    for (const [, label, inside] of groups) {
+      const visible = inside!.replace(/<[^>]*>/g, '').trim()
+      expect(label!.replaceAll(',', '')).toContain(visible)
+    }
+    expect(shown).toContain('aria-label="Shopper, User, ')
+  })
+
   it('marks the indirect ones, the system, and the ones drawn alone', () => {
     const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
     expect(shown).toContain('is-indirect')
