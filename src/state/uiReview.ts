@@ -38,9 +38,11 @@ export type ReviewSlice = {
    */
   reviewReturn: string | null
   /**
-   * The answers being written, by the key a comment is kept under. The review of a phone covers the canvas, so showing
-   * what a card is about puts the review away, and with it the card that holds the words: they are kept here, so the
-   * person comes back to what they wrote, and nothing is lost without warning.
+   * The answers being written, by the key a comment is kept under. They belong to the diagram the review looks at: where
+   * another diagram takes the screen they are given up with the way back, and where their question is gone they are
+   * pruned. The review of a phone covers the canvas, so showing what a card is about puts the review away, and with it
+   * the card that holds the words: they are kept here, so the person comes back to what they wrote, and nothing is lost
+   * without warning. They are never saved with the diagram — a reload starts clean.
    */
   reviewDrafts: Record<string, { words: string; who: string; answering: boolean }>
   /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
@@ -55,6 +57,10 @@ export type ReviewSlice = {
   setReviewReturn: (key: string | null) => void
   /** Keeps or gives up the words of one answer being written. */
   setReviewDraft: (key: string, draft: { words: string; who: string; answering: boolean } | undefined) => void
+  /** Gives every kept answer up at once, with the way back: both belong to the diagram the review looks at. */
+  clearReviewDrafts: () => void
+  /** Gives up the words of questions that are no longer on the review, so nothing is kept with nobody to go back to. */
+  pruneReviewDrafts: (live: ReadonlySet<string>) => void
   /** Lists the questions of a badge beside it: the pointer has come to rest on it, or the keys have reached it. */
   restOnBadge: (target: string, anchor: Element) => void
   /** Ends that list: the pointer has left the badge, or the keys have moved on. The list of another badge is left alone. */
@@ -88,6 +94,15 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
       const reviewDrafts = { ...state.reviewDrafts }
       if (draft === undefined) delete reviewDrafts[key]
       else reviewDrafts[key] = draft
+      return { reviewDrafts }
+    }),
+  clearReviewDrafts: () => set({ reviewDrafts: {}, reviewReturn: null }),
+  pruneReviewDrafts: (live) =>
+    set((state) => {
+      const gone = Object.keys(state.reviewDrafts).filter((key) => !live.has(key))
+      if (gone.length === 0) return {}
+      const reviewDrafts = { ...state.reviewDrafts }
+      for (const key of gone) delete reviewDrafts[key]
       return { reviewDrafts }
     }),
   restOnBadge: (target, anchor) => set({ questionTip: { target, anchor } }),

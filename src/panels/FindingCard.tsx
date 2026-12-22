@@ -99,8 +99,11 @@ export function FindingCard({
   )
   // The way to the properties is offered for what is picked, and, once the why is open, for the one thing the question is
   // about: the reason is read, and the properties are the next thing asked of. A question about several things is not
-  // about the first of them, so there the ways wait in its why, one for each of them by name.
+  // about the first of them, so there the ways wait in its why, one for each of them by name — the picked one among them
+  // keeps its own way on the card, and the why offers the rest, so any of them is reached from here and not by a detour
+  // over the canvas.
   const propertiesOf = picked ?? (!several && whyOpen ? question.findings[0] : undefined)
+  const whyOffers = several && whyOpen ? question.findings.filter((finding) => finding !== picked) : []
   // Showing what it is about on the canvas asks the review to go away where it covers the canvas, and following the way to
   // the properties asks it to go over to another tab. Both leave a word of the card they left, so coming back lands there.
   const leaveAWord = () => useUi.getState().setReviewReturn(presentationKey(question))
@@ -239,17 +242,14 @@ export function FindingCard({
             </span>
           )}
           {/* A question about several things is not about the first of them: with the why open, each of them is offered by
-              name, so the properties of any one of them are reached from here and not by a detour over the canvas. Where
-              one of them is picked, its way already stands on the card, and it is not said twice. */}
-          {several && !picked && (
-            <div className="finding__opens">
-              {question.findings.map((finding) => (
-                <button key={finding.targetId} type="button" className="link-button finding__open" onClick={(event) => { leaveAWord(); openProperties(finding, event.detail > 0, model) }}>
-                  Open the properties of {nameOf(finding.targetId)}
-                </button>
-              ))}
+              name, the one already picked out excepted, since its way stands on the card above and is not said twice. */}
+          {whyOffers.map((finding) => (
+            <div className="finding__opens" key={finding.targetId}>
+              <button type="button" className="link-button finding__open" onClick={(event) => { leaveAWord(); openProperties(finding, event.detail > 0, model) }}>
+                Open the properties of {nameOf(finding.targetId)}
+              </button>
             </div>
-          )}
+          ))}
         </div>
       )}
       {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}

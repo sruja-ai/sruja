@@ -18,7 +18,7 @@ import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope } from '../state/ui.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard } from './FindingCard.tsx'
-import { restoreReview } from './reviewFocus.ts'
+import { beginReturn, restoreReview } from './reviewFocus.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
@@ -129,19 +129,26 @@ export function Findings() {
   }, [focus])
 
   // The way back: the card the review left from is brought into view and the focus goes into it, and a put-aside card's
-  // section is kept open for it. The word is taken once it was used, so the next press starts from where it is.
+  // section is kept open for it. The word is taken only once the card is landed on, so no redraw in between can call the
+  // landing off.
   useEffect(() => {
     if (!reviewReturn) return
-    useUi.getState().setReviewReturn(null)
     const landsOnAside = mergeFindings(putAside).some((question) => presentationKey(question) === reviewReturn)
-    // The section of what was put aside is opened first, and the card is looked for once it is drawn in the frame after.
-    const goes = requestAnimationFrame(() => {
-      if (landsOnAside) setShowAside(true)
-      else restoreReview(reviewReturn)
+    return beginReturn(reviewReturn, {
+      landsOnAside,
+      openAside: () => setShowAside(true),
+      land: restoreReview,
+      consume: () => useUi.getState().setReviewReturn(null),
     })
-    const late = landsOnAside ? requestAnimationFrame(() => restoreReview(reviewReturn)) : 0
-    return () => { cancelAnimationFrame(goes); if (late) cancelAnimationFrame(late) }
   }, [reviewReturn, putAside])
+
+  // The kept words belong to the questions on screen: where a question is gone (its block taken away, or the diagram's
+  // contents replaced), its words have nobody to go back to, and are given up. The words are known by the key a question
+  // is known by, so the live set is the questions themselves, put aside or not.
+  const liveKeys = useMemo(() => new Set([...mergeFindings(open), ...mergeFindings(putAside)].map(questionKey)), [open, putAside])
+  useEffect(() => {
+    useUi.getState().pruneReviewDrafts(liveKeys)
+  }, [liveKeys])
 
   return (
     <div className="review">

@@ -231,11 +231,49 @@ describe('the way into why a question is asked', () => {
     const ways = [...opened.matchAll(/<button[^>]*class="link-button finding__open"[^>]*>([\s\S]*?)<\/button>/g)].map(([, words]) => (words ?? '').trim())
     expect(ways).toEqual(question.findings.map((finding) => `Open the properties of ${names.get(finding.targetId) ?? finding.targetId}`))
 
-    // A pick keeps its one way, and does not say it twice.
+    // One of them picked out: its way stands once on the card, and the why offers the others — one way a target,
+    // nothing said twice, so the rest are still reached from the card after the way was followed and come back from.
     useUi.setState({ selected: { nodes: [], edges: ['svc1->db1'] } })
     const picked = panel.draw()
-    expect(waysToProperties(picked)).toBe(1)
-    expect(buttonMarkup(picked, 'link-button finding__open')).toContain('Open the properties of Service 1 → DB 1')
+    expect(waysToProperties(picked)).toBe(2)
+    expect([...picked.matchAll(/<button[^>]*class="link-button finding__open"[^>]*>([\s\S]*?)<\/button>/g)].map(([, said]) => (said ?? '').trim()))
+      .toEqual([
+        'Open the properties of Service 1 → Cache 1',
+        'Open the properties of Service 1 → DB 1',
+      ])
+  })
+
+  it('offers the one picked its way beside the others in the why, so the second of them needs no detour', async () => {
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+    vi.stubGlobal('document', { getElementById: () => null })
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
+    question = mergeFindings(runRules(useDiagram.getState().model, [core])).find((own) => own.findings.length > 1)!
+    panel.reset()
+    panel.draw()
+    panel.click(/Why this question/)
+
+    // The way for the first is followed: it is picked out on the canvas, and the tab goes over to the properties.
+    const first = vi.mocked(jsxDEV).mock.calls.filter(([tag, props]) => tag === 'button' && (props as { className?: string }).className === 'link-button finding__open').at(0)
+    if (!first) throw new Error('Missing the first way to the properties')
+    ;(first[1] as { onClick: (event: { detail: number }) => void }).onClick({ detail: 0 })
+    expect(useUi.getState().selected).toEqual({ nodes: [], edges: ['svc1->db1'] })
+    expect(useUi.getState().tab).toBe('properties')
+
+    // Coming back, the card is drawn again from the start (its why stands shut): its one way is the picked one.
+    useUi.getState().showReview()
+    panel.reset()
+    const back = panel.draw()
+    expect(waysToProperties(back)).toBe(1)
+    expect(buttonMarkup(back, 'link-button finding__open')).toContain('Open the properties of Service 1 → DB 1')
+
+    // Its why open again, the others are offered each by their name — the second needs no detour over the canvas.
+    const opened = panel.click(/Why this question/)
+    const said = [...opened.matchAll(/<button[^>]*class="link-button finding__open"[^>]*>([\s\S]*?)<\/button>/g)].map(([, words]) => (words ?? '').trim())
+    expect(said).toEqual([
+      'Open the properties of Service 1 → Cache 1',
+      'Open the properties of Service 1 → DB 1',
+    ])
   })
 
   it('opens the properties of the one of them the way is for, with the review kept and no canvas detour', async () => {
@@ -326,9 +364,6 @@ describe('the words of an answer while the review goes away', () => {
     phone = true
     panel.draw()
     panel.click('Answer with a comment')
-    const kept = useUi.getState().reviewDrafts[questionKey(question)]
-    expect(kept).toMatchObject({ answering: true })
-    expect(panel.draw()).toContain('finding__answer-form')
     // The words are written into the field, and a press anywhere else leaves the field, which is when
     // the words are handed over to the kept draft. The draw in between is the render the blur commits from.
     field('textarea').onChange({ target: { value: 'Let the caller wait longer than the retries take.' } })
@@ -344,8 +379,16 @@ describe('the words of an answer while the review goes away', () => {
     ;(control[1] as { onClick: (event: { detail: number }) => void }).onClick({ detail: 1 })
     expect(useUi.getState().panelOpen).toBe(false)
 
-    // The review comes back: the form is still open, the words and the name as they were left.
+    // The review comes back and the card is drawn as a new one — the real unmount a phone's close is. Its words are
+    // not in the card, they are in the review, so a card drawn fresh reads them where they were left. The same
+    // question in another grouped row keeps nothing on show: the words are the question's, not the row's.
     useUi.setState({ panelOpen: true })
+    putAside = true
+    panel.reset()
+    const row = panel.draw()
+    expect(row).not.toContain('finding__answer-form')
+    putAside = false
+    panel.reset()
     const back = panel.draw()
     expect(back).toContain('finding__answer-form')
     expect(back).toContain('Let the caller wait longer than the retries take.')

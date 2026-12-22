@@ -645,9 +645,12 @@ export function createDiagramsState(): DiagramsState {
     if (useDiagrams.getState().id !== diagram.id) playMove(afterTrail > beforeTrail ? 'down' : 'up')
     useUi.getState().markSeen(diagram.id)
     // Another diagram goes on screen: what was said about the one leaving goes with it, and so are the review lists left open
-    // in it, since its blocks are not this one's. What is said from here on is about the new one.
+    // in it, since its blocks are not this one's. What is said from here on is about the new one. The words of answers being
+    // written and the word of where the review left from are the leaving diagram's too, and go with it.
     useUi.getState().clearToasts()
     useUi.getState().setReviewOpen([])
+    useUi.getState().clearReviewDrafts()
+    useUi.getState().setReviewReturn(null)
     // So are the step chosen in the Flows tab and a recording on. Both name steps by their id, and a copy of the drawing has the
     // same ids: it would open with blocks lit that nobody chose there, and clicks would go into its scenario.
     if (!arrival.keepRecording) {
