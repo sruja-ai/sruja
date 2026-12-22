@@ -17,6 +17,7 @@ export type MoreAction =
   | 'tidy'
   | 'describe'
   | 'custom-blocks'
+  | 'walkthrough'
   | 'policy'
   | 'download'
   | 'save-drive'
@@ -155,6 +156,7 @@ export function moreItems(view: MoreView): MoreSection[] {
       title: 'Learn',
       items: [
         { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
+        { label: 'Walkthrough', action: 'walkthrough', hint: 'A first review, step by step, in a small sample' },
         { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
       ],
     },
@@ -222,6 +224,12 @@ export function carryOut(action: MoreAction): void {
   }
   if (action === 'help') {
     ui.setMorePage('shortcuts')
+    return
+  }
+  // The walkthrough's offer comes back, even where it was put away: the row is the way to find it again.
+  if (action === 'walkthrough') {
+    ui.setTips(true)
+    ui.setMorePage(null)
     return
   }
   // The sheet for sharing, or for publishing where the team link is this person's own, takes the whole
