@@ -474,7 +474,11 @@ function paymentsKept(): { saved: Saved; storage: StorageLike } {
 describe('the links a page was reached by', () => {
   const taken = vi.fn()
 
-  beforeEach(() => taken.mockReset())
+  beforeEach(() => {
+    taken.mockReset()
+    // What one link opens is kept, and must not lend its name to what the next test opens.
+    useDiagramStorage(fakeStorage())
+  })
 
   it('open the example one names before anything is shown, and come out of the address once it has', async () => {
     // As the app does first: the start it restored is taken on, here an empty diagram that was never named.
@@ -483,7 +487,7 @@ describe('the links a page was reached by', () => {
     expect(await followPageLinks({ hash: '', search: '?example=orders&present=1' }, taken)).toEqual({ talk: true, opened: true })
 
     expect(useDiagrams.getState().name).toBe('Orders system example')
-    expect(useDiagrams.getState().id).toBe('d1')
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).not.toContain('Untitled diagram')
     // Only what is left of the search goes back, with the hash as it was.
     expect(taken).toHaveBeenCalledOnce()
     expect(taken).toHaveBeenCalledWith('', true)

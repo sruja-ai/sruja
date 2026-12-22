@@ -174,6 +174,19 @@ describe('the diagrams refuse to write for a tab that fell behind', () => {
     expect(isStale()).toBe(false)
   })
 
+  it('does not drop an edit to the open diagram made while navigation waits for packs', async () => {
+    const where = keeping()
+    saveSaved(savedWith([stored('d1', 'Orders', [node('svc1', 'service')]), stored('d2', 'Stock', [node('sku1', 'service')])]), where)
+    useDiagramStorage(where)
+    openedOn('d1', 'Orders')
+    useDiagram.setState({ prepare: async () => void useDiagram.getState().addBlock('database', { x: 400, y: 0 }) })
+
+    await useDiagrams.getState().open('d2')
+
+    expect(useDiagrams.getState().id).toBe('d1')
+    expect(useDiagram.getState().model.nodes.map((one) => one.type)).toContain('database')
+  })
+
   it('writes nothing over what another tab saved of the open diagram', () => {
     const where = keeping()
     saveSaved(savedWith([stored('d1', 'Orders', [node('svc1', 'service')])]), where)

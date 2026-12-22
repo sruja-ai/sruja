@@ -1,15 +1,15 @@
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useState } from 'react'
-import { UNTITLED_SYSTEM } from '../io/diagrams.ts'
-import { UNTITLED_DIAGRAM } from '../io/storage.ts'
+import { isUntouchedSystem } from '../io/untouchedSystem.ts'
 import { startersOf } from '../packs/resolve.ts'
 import { focusReview } from '../panels/reviewFocus.ts'
+import { hasDiagramLink } from '../state/diagramLink.ts'
 import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES, bundledExamples, openExample, type Sample } from '../state/examples.ts'
 import { dropIn } from '../state/starters.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { centreOfView, fitWhole, openSample } from './focus.ts'
+import { centreOfView } from './focus.ts'
 import './empty-canvas.css'
 
 /** What each bundled sample shows, short enough for one line under its button. The sample's own description is its tooltip. */
@@ -20,19 +20,14 @@ const SAMPLE_LINES: Record<string, string> = {
   'gcp-data-lake': 'Sources, three zones and serving',
 }
 
-/** Whether the open diagram, already known to be empty, is the only one of a system nobody has named. */
+/** Whether the system on screen is still as it was made, so a new one would be a second just like it. */
 function useUntouchedSystem(): boolean {
   const id = useDiagrams((state) => state.id)
   const name = useDiagrams((state) => state.name)
+  const model = useDiagram((state) => state.model)
   const diagrams = useDiagramsKept()
   const systems = useSystemsKept()
-  const systemId = diagrams.find((diagram) => diagram.id === id)?.systemId
-  const system = systemId === undefined ? undefined : systems[systemId]
-  // A diagram not kept yet, or kept outside any system, has only its own name to go by.
-  if (system === undefined) return name === UNTITLED_DIAGRAM
-  // A second blank system is numbered, "Untitled system (2)", and its root is named after it.
-  const unnamed = system.name.replace(/ \(\d+\)$/, '') === UNTITLED_SYSTEM && (name === `${system.name} overview` || name === UNTITLED_DIAGRAM)
-  return unnamed && !diagrams.some((diagram) => diagram.id !== id && diagram.systemId === systemId)
+  return !hasDiagramLink(id) && isUntouchedSystem({ id, name, model }, { diagrams, systems })
 }
 
 /** Let people try a review without changing how existing diagrams and shared links open. */
@@ -57,7 +52,6 @@ export function EmptyCanvas() {
     if (opened === 'refused') return
     useUi.getState().showReview()
     if (keyboard) focusReview()
-    if (opened === 'in place') requestAnimationFrame(() => fitWhole(flow))
   }
 
   const addBlock = () => {
@@ -112,7 +106,7 @@ export function EmptyCanvas() {
                     title={sample.description}
                     aria-describedby={lineId}
                     disabled={!found}
-                    onClick={() => found && openSample(found, flow)}
+                    onClick={() => found && void openExample(found)}
                   >
                     {sample.name}
                   </button>

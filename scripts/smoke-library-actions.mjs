@@ -12,7 +12,8 @@ export async function checkLibraryActions(browser, url) {
     await page.locator('.react-flow__node').first().waitFor()
     await library.click()
     const original = await rows.locator('.library__name').allTextContents()
-    assert(original.length >= 3)
+    // The example took the place of the blank system a first visit starts with.
+    assert.deepEqual(original.toSorted(), ['Orders API, inside', 'Orders system example'])
 
     await actions.click()
     await page.getByRole('menuitem', { name: 'Rename' }).click()
