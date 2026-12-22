@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Trash } from 'lucide-react'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -24,7 +25,8 @@ function Ask({ request }: { request: DeleteRequest }) {
   const [typed, setTyped] = useState('')
   const close = () => useUi.getState().setDeleting(null)
   const go = () => {
-    close()
+    // Closed before anything is deleted, so the focus goes back to the control that asked while it is still in the page.
+    flushSync(close)
     const { deleteDiagrams, removeBlocksCascade, deleteSystem } = useDiagrams.getState()
     if (request.kind === 'blocks') void removeBlocksCascade(request.blocks.map((block) => block.id), request.edges)
     else if (request.kind === 'diagram') void deleteDiagrams([request.diagramId])

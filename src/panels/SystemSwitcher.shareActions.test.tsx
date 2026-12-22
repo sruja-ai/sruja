@@ -230,6 +230,25 @@ it('switches systems, selects the right diagram to move, and asks before deletio
   expect(loadSaved(storage).saved?.systems['payments-system']).toBeDefined()
 })
 
+it.each(['Move into a system…', 'Delete system'])('hands the focus to the switcher before “%s” opens its dialog, and leaves it to the dialog afterwards', (item) => {
+  const heldAtOpening: unknown[] = []
+  const stop = useUi.subscribe((state, previous) => {
+    if (state.deleting !== previous.deleting || state.movingInto !== previous.movingInto) heldAtOpening.push(page.activeElement)
+  })
+  draw()
+  click('System: Orders')
+  click(item)
+  stop()
+  expect(heldAtOpening).toHaveLength(1)
+  expect(heldAtOpening[0]).toBe(trigger)
+
+  // The dialog has the focus by the time the key that chose the item is let go.
+  page.activeElement = inside
+  events.dispatchEvent(Object.assign(new Event('keyup'), { key: 'Enter' }))
+  vi.runOnlyPendingTimers()
+  expect(page.activeElement).toBe(inside)
+})
+
 it('creates a system with the submitted name', async () => {
   draw()
   click('System: Orders')

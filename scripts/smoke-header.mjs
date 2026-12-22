@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkSwitcherDialogs } from './smoke-header-dialogs.mjs'
 
 const LONG_NAME = 'Regional appointment booking and reminders platform, all sites'
 
@@ -75,6 +76,7 @@ export async function checkHeader(browser, url) {
     }
   }
   await checkRenameToDiagramName(browser, url, saved)
+  await checkSwitcherDialogs(browser, url, saved)
   await checkPhoneRow(browser, url)
   await checkTidyCancel(browser, url)
   console.log('Header: one row that names the system once and the diagram whole on a desktop, nothing overlaps from 980 to 1440 or at 390, a rename that takes the switcher away keeps the focus in the bar, and Tidy can be cancelled.')
