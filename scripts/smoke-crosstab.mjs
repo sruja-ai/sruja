@@ -265,7 +265,7 @@ try {
   await restart(b, url, 'the second tab')
   // Leave only the final confirmation pending before queuing the edit in B.
   await a.locator('[aria-label="Map"]').click()
-  await a.locator('.system-switcher__trigger:not(.is-compact)').click()
+  await a.locator('.map-rail .system-switcher__trigger').click()
   await a.getByRole('menuitem', { name: 'Delete system' }).click()
   await a.locator('#delete-system-name').fill('Orders')
   await addBlock(b, 'Database')

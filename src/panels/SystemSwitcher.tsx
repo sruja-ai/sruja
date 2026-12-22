@@ -1,6 +1,6 @@
 import { plural } from '../model/summary.ts'
 import { useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, RefObject } from 'react'
 import { UNTITLED_SYSTEM } from '../io/diagrams.ts'
 import { formatCheckedDate } from '../model/checked.ts'
 import { initialsOf } from '../io/mapTree.ts'
@@ -27,8 +27,13 @@ type Asking = 'new' | 'rename' | null
  * The button that names the system the visitor is in, and the menu that opens under it. With
  * `compact`, the button carries the system's initials instead of its whole name (the rail's map
  * header says the name beside it); `initiallyOpen` starts with the menu showing, for the tests.
+ * `focusAfterRemoval` takes the focus where a rename makes the parent stop showing the switcher.
  */
-export function SystemSwitcher({ compact = false, initiallyOpen = false }: { compact?: boolean; initiallyOpen?: boolean } = {}) {
+export function SystemSwitcher({
+  compact = false,
+  initiallyOpen = false,
+  focusAfterRemoval,
+}: { compact?: boolean; initiallyOpen?: boolean; focusAfterRemoval?: RefObject<HTMLButtonElement | null> } = {}) {
   // The listing changes whenever a system is made, named or turned to, and the switcher reads what
   // is kept again for it: the counts of the open menu, and the name on the button.
   const listing = useDiagrams((state) => state.listing)
@@ -89,7 +94,7 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
   const putAway = () => {
     setAsking(null)
     setOpen(false)
-    const giveBack = () => trigger.current?.focus()
+    const giveBack = () => (trigger.current ?? focusAfterRemoval?.current)?.focus()
     const letGo = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Enter') return
       window.removeEventListener('keyup', letGo)
