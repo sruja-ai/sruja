@@ -202,6 +202,10 @@ try {
     const CORE = { id: 'core', version: '1.0.0' }
     const at = { w: 140, h: 80 }
     const tall = { w: 140, h: 400 }
+    // A tall block that is wide as well, so the cap of its mark's scale is asked of the height:
+    // at the narrowest width the cap falls exactly where a fixed offset would put the mark, and
+    // the chip clearance of a wide one is what tells the scale-aware step from a fixed one.
+    const wide = { w: 300, h: 400 }
     // The narrowest block there is, whose words fill it: three name lines and three summary lines
     // leave 15.5 units below them (blockText.ts).
     const full = { w: 140, h: 128 }
@@ -222,9 +226,9 @@ try {
         layout: {
           alpha: { x: 0, y: 0, ...at },
           beta: { x: 220, y: 0, ...at },
-          gamma: { x: 0, y: 260, ...tall },
-          delta: { x: 220, y: 260, ...tall },
-          epsilon: { x: 440, y: 260, ...full },
+          gamma: { x: 0, y: 260, ...wide },
+          delta: { x: 420, y: 260, ...tall },
+          epsilon: { x: 640, y: 260, ...full },
         },
         dismissed: [],
         packs: [CORE],
@@ -326,8 +330,8 @@ try {
       'the block whose words fill it is drawn with its summary and its mark at a far-out zoom',
     )
     assert(
-      Math.abs(wrapped.block.h / near.zoom - 128) < 1,
-      `the block is the 128-tall one three name lines and three summary lines make (drawn ${wrapped.block.h / near.zoom})`,
+      wrapped.summary.h / near.zoom > 20,
+      `the summary is drawn on more lines than one (${(wrapped.summary.h / near.zoom).toFixed(1)} units tall)`,
     )
     const reach = (wrapped.marker.y - (wrapped.summary.y + wrapped.summary.h)) / near.zoom
     assert(
@@ -346,10 +350,16 @@ try {
     said.push(`${LABEL}: on a block whose words fill it, the mark stays clear of the last line at a far-out zoom.`)
 
     await zoomOutTo(0.21)
+    const farView = await viewportOf(page)
+    assert(farView && farView.zoom <= 0.21, `the view stands at a far-out zoom (it reads ${farView?.zoom})`)
     const far = await marksOf(page, 'Gamma')
     assert(far.marker && far.marker.w > 0 && far.marker.h > 0, 'the mark is drawn on a tall locked block at a far-out zoom')
     assert(far.marker.x + far.marker.w <= far.chip.x + 0.5, 'the scaled mark clears the lock chip at a far-out zoom')
-    assert(far.marker.w <= far.block.w * 0.4 + 1, 'the locked mark is capped by the width of its tall narrow block')
+    assert(
+      (far.chip.x - (far.marker.x + far.marker.w)) / farView.zoom >= 10,
+      `the scaled mark clears the lock chip by ${((far.chip.x - (far.marker.x + far.marker.w)) / farView.zoom).toFixed(1)} units at zoom ${farView.zoom.toFixed(3)}: a step that did not grow with the scale would not`,
+    )
+    assert(far.marker.w <= far.block.w * 0.4 + 1, 'the locked mark is capped by its block')
     assert(
       far.marker.x >= far.block.x - 0.5 && far.marker.x + far.marker.w <= far.block.x + far.block.w + 0.5,
       'the locked mark stays inside its block from left to right at a far-out zoom',
@@ -361,7 +371,24 @@ try {
       loose.marker.x >= loose.block.x - 0.5 && loose.marker.x + loose.marker.w <= loose.block.x + loose.block.w + 0.5,
       'the unlocked mark stays inside its block from left to right at a far-out zoom',
     )
-    said.push(`${LABEL}: at a far-out zoom the scaled mark stays within a tall narrow block and clears the lock chip.`)
+    // The connection dot's room to press reaches further down as the zoom falls, over the mark's
+    // top edge. The mark keeps the press all the same: with the pointer resting on the mark, so
+    // the room is live, the mark's own top edge answers to the mark, and the diagram opens.
+    const markBox = await page.locator('.react-flow__node[data-id="gamma"] .opens-marker').boundingBox()
+    if (markBox) await page.mouse.move(markBox.x + markBox.width * 0.7, markBox.y + 2)
+    await page.waitForTimeout(150)
+    const pressed = await page.evaluate(() => {
+      const mark = document.querySelector('.react-flow__node[data-id="gamma"] .opens-marker')
+      if (!mark) return null
+      const r = mark.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width * 0.7, r.top + 2)
+      if (!hit) return 'nothing'
+      if (hit.closest('.opens-marker-wrap')) return 'mark'
+      if (hit.closest('.block__connect')) return 'connect'
+      return 'else'
+    })
+    assert.equal(pressed, 'mark', `a press on the top edge of the mark answers to the mark at a far-out zoom, not ${pressed}`)
+    said.push(`${LABEL}: at a far-out zoom the scaled mark stays in its block, clears the lock chip, and keeps a press on its own top edge.`)
     await context.close()
   }
 
@@ -436,18 +463,29 @@ try {
       const count = block?.querySelector('.block__badge')
       if (!count) return null
       const r = count.getBoundingClientRect()
-      const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-      if (!el) return null
-      const chain = []
-      for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
-      return chain
+      // One point would miss a room that only reaches one corner of the count, so all four are
+      // asked, a step inside each corner.
+      return [
+        [r.x + 1, r.y + 1],
+        [r.x + r.width - 1, r.y + 1],
+        [r.x + 1, r.y + r.height - 1],
+        [r.x + r.width - 1, r.y + r.height - 1],
+      ].map(([x, y]) => {
+        const el = document.elementFromPoint(x, y)
+        if (!el) return null
+        const chain = []
+        for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
+        return chain
+      })
     })
     assert(overCount, 'something stands under the count at the fit view of a phone')
-    assert(
-      overCount.some((className) => String(className).includes('block__badge')),
-      `the middle of the count answers to the count, not ${overCount[0]}`,
+    overCount.forEach((chain, at) =>
+      assert(
+        chain && chain.some((className) => String(className).includes('block__badge')),
+        `the count answers to itself at its corner ${at + 1} of 4, not ${chain?.[0] ?? 'nothing'}`,
+      ),
     )
-    said.push(`${LABEL}: in editing on a touch pointer, the count keeps its own middle to press.`)
+    said.push(`${LABEL}: in editing on a touch pointer, the count keeps every corner of its own to press.`)
 
     // What the view was, it stays: a reload keeps the drawing, the marks and the view. The view is
     // moved off the fit first, so a reload that reset it to the fit would not pass.
