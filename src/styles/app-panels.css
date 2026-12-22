@@ -902,6 +902,13 @@ kbd {
   display: none;
 }
 
+/* What comes next repeats blocks of the categories but joins them to the one selected, so its group keeps a name. */
+.palette--compact .palette__group--next .palette__category {
+  display: block;
+  padding-inline: 0;
+  text-align: center;
+}
+
 .palette--compact .palette__group + .palette__group {
   margin-top: var(--space-8);
   padding-top: var(--space-8);
