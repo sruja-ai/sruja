@@ -7,7 +7,7 @@ import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { routesOf } from './routing.ts'
+import { badgeReachesOf, routesOf } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 
 const NOTHING: ReadonlySet<string> = new Set()
@@ -61,9 +61,13 @@ export function useDrawnDiagram() {
   // Every connection's line is worked out from where the blocks sit: once for each change to the
   // diagram, and not again when only the selection changes.
   const routes = useMemo(() => routesOf(model, askedLinks), [model, askedLinks])
+  // The question badges that stand where a block's bottom-edge mark hangs, so the mark steps
+  // aside for them: once for each change to the diagram or the questions on the connections,
+  // like the lines the badges stand on.
+  const reaches = useMemo(() => badgeReachesOf(model, routes), [model, routes])
   const nodes = useMemo(
-    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down }, packs),
-    [model, pickedNodes, asked, marks, overlapping, packs],
+    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down }, packs, reaches),
+    [model, pickedNodes, asked, marks, overlapping, packs, reaches],
   )
   const edges = useMemo(
     () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling, playing: marks.playing }, routes, asked),

@@ -9,7 +9,7 @@ import { typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
 import { routesOf } from './routing.ts'
-import type { Route } from './routing.ts'
+import type { BadgeReach, Route } from './routing.ts'
 
 /**
  * Translates the diagram into what React Flow draws. Nothing here is stored: the model is the
@@ -23,7 +23,7 @@ type Questions = { count: number; severity: Severity }
 /** Which way a connection carries a dot for the step on show: out towards its target, or back towards its source. */
 type Going = 'call' | 'back' | 'timeout' | 'retry' | 'breaker'
 
-export type BlockFlowNode = Node<{ questions: Questions | null }, 'block'>
+export type BlockFlowNode = Node<{ questions: Questions | null; reaches?: BadgeReach[] }, 'block'>
 /** A group carries nothing of its own: it reads its name and kind from the diagram store, as a block does. */
 export type GroupFlowNode = Node<Record<string, never>, 'group'>
 /** A note, likewise: it reads its words from the diagram store. */
@@ -68,7 +68,7 @@ export type LinkMarks = {
   playing?: string | null
 }
 
-export function toFlowNodes(model: Model, selected: ReadonlySet<string>, findings: readonly Finding[] = [], marks: NodeMarks = {}, packs: readonly PackManifest[] = []): DiagramFlowNode[] {
+export function toFlowNodes(model: Model, selected: ReadonlySet<string>, findings: readonly Finding[] = [], marks: NodeMarks = {}, packs: readonly PackManifest[] = [], reaches: ReadonlyMap<string, BadgeReach[]> = new Map()): DiagramFlowNode[] {
   const questions = questionsByTarget(findings)
   // Groups sit behind everything else, and a group inside another one behind that.
   const depth = new Map<string, number>()
@@ -103,7 +103,15 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
     const classNames = [marks.dimmed?.has(node.id) ? 'is-dimmed' : null, marks.overlapping?.has(node.id) ? 'is-overlapping' : null, marks.lit?.has(node.id) ? 'is-lit' : null, down ? 'is-down' : null]
     const shade = classNames.filter(Boolean).join(' ')
     const marked = shade ? { className: shade } : {}
-    if (kind === 'block') return { ...common, ...marked, type: 'block', data: { questions: questions.get(node.id) ?? null } }
+    if (kind === 'block') {
+      const badgeReaches = reaches.get(node.id)
+      return {
+        ...common,
+        ...marked,
+        type: 'block',
+        data: { questions: questions.get(node.id) ?? null, ...(badgeReaches && badgeReaches.length > 0 ? { reaches: badgeReaches } : {}) },
+      }
+    }
     // A note carries no question, and is drawn with the blocks rather than behind them.
     if (kind === 'note') return { ...common, ...marked, type: 'note', data: {} }
 

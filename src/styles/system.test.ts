@@ -56,6 +56,7 @@ const BY_HAND: readonly (readonly [selector: string, what: string, length: strin
   ['.ovpage__tab', 'margin-bottom', '-1px', "the tab's own underline lies over the row's line, one pixel into it, so the two read as one"],
   ['.app:has(.selection-bar) .toasts', 'bottom', '2px', 'the border of the bar for a selection, which the messages stand above'],
   ['.layer-bands', 'z-index', '-1000', 'behind all that React Flow draws, which it numbers from a thousand'],
+  ['.block__resize-handle.bottom.right.react-flow__resize-control.handle', 'z-index', '10', 'above the room to press round the drill-down mark, so that corner of a selected block resizes at every zoom, the other handles left under the marks they sit by'],
   ['.switch__knob', 'background', '#fff', 'a physical knob stays light on the off track and on the accent track, in every theme'],
   ['.share__google', 'background', '#fff', "Google's sign-in branding keeps the button white in every theme"],
   ['.share__google', 'color', '#1f1f1f', "Google's sign-in branding keeps the words dark on the white button"],

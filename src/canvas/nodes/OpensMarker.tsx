@@ -10,22 +10,25 @@ import { useDiagram } from '../../state/store.ts'
 import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
-import { markScale } from '../markSize.ts'
+import { markAsideOf, markScaleWithin } from '../markSize.ts'
+import type { BadgeReach } from '../routing.ts'
 import { PeekCard } from '../../panels/PeekCard.tsx'
 import { LONG_PRESS, PEEK_DELAY } from '../../state/peek.ts'
+import type { CSSProperties } from 'react'
 
 /**
  * The mark on a block or a group that opens another diagram. It says so at a glance, and a click
  * opens that diagram. One whose diagram is not in this browser is drawn hollow, and says where it
- * meant to go. On a block it hangs on the bottom corner, so it takes no room from the words; and
- * it is never drawn smaller than it can be made out, however far out the canvas is zoomed. While
- * the talk is in another diagram, only one on the way back does anything: any other is drawn quiet.
+ * meant to go. On a block it hangs on the bottom corner, so it takes no room from the words; the
+ * canvas lets it grow past its drawn size where the zoom runs out, kept within the block it hangs
+ * on — where the block is short, that gives up the legibility floor rather than swallow the words.
+ * While the talk is in another diagram, only one on the way back does anything: any other is drawn quiet.
  * It also says how many levels lie beneath; and what is there shows in a card, whether the pointer
  * rests on the marker (a mouse or a pen hovers; a touch never does), Space is pressed with the block
  * selected, or a touch — or a pen — holds the marker still (N.2b). The marker is reached by the
  * keys, so the Space way is open to a keyboard alone.
  */
-export function OpensMarker({ id, corner = false }: { id: string; corner?: boolean }) {
+export function OpensMarker({ id, corner = false, reaches }: { id: string; corner?: boolean; reaches?: readonly BadgeReach[] }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
   const standIn = isStandIn(node ?? { standIn: undefined })
   const ref = standInRef(node ?? { standIn: undefined })
@@ -35,6 +38,9 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const originalGone = (missingOriginals ?? []).includes(id)
   const away = useUi((state) => state.presenting?.away ?? null)
   const zoom = useViewportStore((state) => state.transform[2])
+  // How tall and wide the block it hangs on is drawn, so the mark keeps within it at a far-out zoom.
+  const height = useDiagram((state) => state.model.layout[id]?.h)
+  const width = useDiagram((state) => state.model.layout[id]?.w)
   // One card at a time is the store's own keeping: whatever way asked for it, the same slot answers.
   const peeking = useUi((state) => state.peekBlock === id)
   const wrap = useRef<HTMLSpanElement>(null)
@@ -111,11 +117,27 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const levels =
     beneath && beneath.levels > 0 ? `${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : null
   const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
+  // The mark's own scale: the counter-scale the zoom asks for, kept within the block it hangs on.
+  const scale = corner ? markScaleWithin(zoom, height ?? Infinity, width ?? Infinity) : 1
+  // A connection's question badge standing where the mark hangs takes the mark's click: the mark
+  // steps left of it. The step is worked out at this zoom, from where the badges stand and how
+  // large the mark is drawn now; with none in the way, the mark keeps the place the styles give it.
+  const aside =
+    corner && reaches !== undefined && width !== undefined
+      ? markAsideOf(reaches, width, node?.locked === true, scale)
+      : undefined
 
   return (
     <span
       className="opens-marker-wrap"
       ref={wrap}
+      // The mark's own scale is told to the styles on the wrapper, where both its room to press and
+      // the locked step left of the chip read it; the step aside for a connection there as well.
+      style={
+        corner
+          ? ({ '--mark-scale': scale, '--mark-aside': aside === undefined ? undefined : `${aside}px` } as CSSProperties)
+          : undefined
+      }
       // The rest is a hovering pointer's way in, and only a mouse or a pen hovers: a pen goes where
       // a mouse goes. A touch never rests — its card would race the hold it is meant to wait for,
       // and a jitter's lift would then close the card and open the diagram in one, the very thing
@@ -156,8 +178,13 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
                   ? `Open "${target.name}", ${count} open questions`
                   : `Open "${target.name}"`
         }
-        // Drawn about its middle, so it stays on the corner however much it is enlarged.
-        style={corner ? { transform: `scale(${markScale(zoom)})` } : undefined}
+        // Drawn about its middle, so the steps the styles give its wrapper keep its top edge and its
+        // right edge where they were at 100% however much it is enlarged, with the rest hanging below
+        // the block; and never drawn larger than the block it sits on allows, so at a far-out zoom it
+        // cannot swallow the block it stands on. The mark's own scale is told to the wrapper, so the
+        // room to press and the steps divide by both scales and stay the hand's breadth the styles
+        // promise.
+        style={corner ? { transform: `scale(${scale})` } : undefined}
         title={
           still
             ? 'While presenting, use Next or Back to leave this diagram.'

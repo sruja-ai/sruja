@@ -171,14 +171,63 @@ describe('the mark as it is drawn', () => {
   })
 
   it('can be pressed at any zoom: the room round it is its own, in screen pixels (style pin)', () => {
-    const sheets = import.meta.glob<string>(['../tools.css', '../present.css'], { eager: true, query: '?raw', import: 'default' })
+    const sheets = import.meta.glob<string>(['../tools.css', '../present.css', '../nodes.css'], { eager: true, query: '?raw', import: 'default' })
     const tools = sheets['../tools.css']!
-    // The corner mark hangs on the top corner, as the count of questions does on the block.
-    expect(tools).toMatch(/\.opens-marker--corner[^{]*\{[^}]*top: -9px/)
-    expect(tools).not.toMatch(/\.opens-marker--corner[^{]*\{[^}]*bottom: -9px/)
+    // The corner mark hangs on the bottom edge of the block, clear of the count of questions at the top corner.
+    // Both steps grow with the mark's counter-scale, so at any zoom its top edge stays where it is at 100%
+    // (12 units above the edge, in the room a block keeps below its words) and its drawn right edge stays
+    // 12 units in from the block's right edge; at scale 1 they are the bottom: -9px and right: 12px they
+    // always were.
+    expect(tools).toMatch(
+      /\.block > \.opens-marker-wrap[^{]*\{[^}]*bottom: calc\(1px - 10px \* var\(--mark-scale, 1\)\)/,
+    )
+    expect(tools).toMatch(
+      /\.block > \.opens-marker-wrap[^{]*\{[^}]*right: max\(var\(--mark-aside, 0px\), calc\(2px \+ 10px \* var\(--mark-scale, 1\)\)\)/,
+    )
+    expect(tools).not.toMatch(/\.opens-marker--corner[^{]*\{[^}]*top: -9px/)
     // The room round it is on at every zoom, and on the screen never smaller than a hand's breadth,
-    // nor smaller than the mark itself.
-    expect(tools).toMatch(/\.opens-marker::before[^{]*\{[^}]*max\(100%, calc\(24px \/ var\(--zoom, 1\)\)\)/)
+    // nor smaller than the mark itself — and it reads the mark's own counter-scale, so the two
+    // scales never multiply. Below 100% zoom the room is kept to 44 of the block's own units too,
+    // so it does not reach into a block beside or beneath.
+    expect(tools).toMatch(
+      /\.opens-marker::before[^{]*\{[^}]*max\(100%, min\(calc\(24px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\), calc\(44px \/ var\(--mark-scale, 1\)\)\)\)/,
+    )
+    // The mark is drawn no taller or wider than its block allows, however far out the canvas is zoomed.
+    expect(marker).toMatch(/markScaleWithin\(zoom, height \?\? Infinity, width \?\? Infinity\)/)
+    expect(marker).toMatch(/'--mark-scale'/)
+    // A locked block's chip keeps the bottom corner it always had, so the mark steps left of the
+    // chip and the words keep the padding they already had — locking a marked block must not
+    // re-wrap its words and change its size. The step grows with the mark's own counter-scale, so
+    // the drawn mark keeps the same clearance from the chip at a far-out zoom.
+    expect(tools).toMatch(
+      /\.block--locked > \.opens-marker-wrap[^{]*\{[^}]*right: max\(var\(--mark-aside, 0px\), calc\(30px \+ 10px \* var\(--mark-scale, 1\)\)\)/,
+    )
+    expect(marker).toMatch(/className="opens-marker-wrap"[\s\S]{0,400}'--mark-scale'/)
+    expect(tools).not.toMatch(/padding-right: 62px/)
+    // The count of questions sits above the connection dot's room, which at low zoom reaches the
+    // top corner: a press on the count opens the review, not quick-add.
+    expect(sheets['../nodes.css']).toMatch(/\.block__badge \{[^}]*z-index: 1/)
+    // The bottom-right resize handle of a selected block sits above the mark's room: pressing that
+    // corner resizes instead of opening the diagram, however far out the canvas is zoomed. Only
+    // that handle is raised — the count keeps its top corner and the other handles stay under.
+    expect(sheets['../nodes.css']).toMatch(
+      /\.block__resize-handle\.bottom\.right\.react-flow__resize-control\.handle[^{]*\{[^}]*z-index: 10/,
+    )
+    expect(sheets['../nodes.css']).not.toMatch(
+      /\.block__resize-handle\.(?!bottom\.right\.)[^{]*\{[^}]*z-index/,
+    )
+    // On a coarse pointer the room round the mark reads its own scale too, so the two never multiply.
+    expect(sheets['../present.css']).toMatch(/\.opens-marker::before[^{]*\{[^}]*calc\(44px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\)/)
+    // A room that keeps its 44 on the screen swells in canvas units as the zoom falls; anchored to
+    // the middle of the mark it would swallow the words beside it. The corner mark's room grows
+    // from its own top-left corner, away from the block's words, and the count's room grows
+    // upwards from its bottom edge — on coarse pointers as on fine ones, and never for a mark
+    // that is not the corner one.
+    expect(tools).toMatch(/\.opens-marker--corner::before[^{]*\{[^}]*top: 0/)
+    expect(tools).toMatch(/\.opens-marker--corner::before[^{]*\{[^}]*left: 0/)
+    expect(sheets['../present.css']).toMatch(/\.block__badge::before[^{]*\{[^}]*bottom: 0/)
+    expect(sheets['../present.css']).toMatch(/\.opens-marker--corner::before[^{]*\{[^}]*top: 0/)
+    expect(sheets['../present.css']).not.toMatch(/\.opens-marker::before[^{]*\{[^}]*top: 0/)
   })
 
   // The rest of the pointer asks for the card, which is the menu, with the inside first and then the

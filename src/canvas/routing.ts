@@ -81,21 +81,12 @@ const sideways = (side: Position): boolean => side === Position.Left || side ===
 export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Map<string, Route> {
   const byId = new Map(shapes.map((shape) => [shape.id, shape] as const))
   const routes = new Map<string, Route>()
-  const live: { link: Link; from: Shape; to: Shape; a: Anchor; b: Anchor }[] = []
-
+  // A connection that runs into itself is drawn where it is, without a lane.
   for (const link of links) {
     const from = byId.get(link.from)
-    const to = byId.get(link.to)
-    // A block that is not there, or that has no size yet, has nothing for a connection to attach to.
-    if (!from || !to || from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0) continue
-    if (from === to) {
-      routes.set(link.id, looped(from))
-      continue
-    }
-    live.push({ link, from, to, a: port(from, to), b: port(to, from) })
+    if (from && from.w > 0 && from.h > 0 && link.from === link.to) routes.set(link.id, looped(from))
   }
-
-  giveRoom(live)
+  const live = attach(shapes, links)
 
   // The connections that turn are drawn once they have all been measured, so that those which
   // would run along the same stretch can be given a lane each.
@@ -131,7 +122,10 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     // Where the stretch does not hold them, they are set on lines no wider than it has room for, so that they do not go
     // under a block.
     const stretch = sidewaysStretch(route)
-    let at = placeBox({ w: words + withBadge, h: WORDS.height }, route, blocks, placed, others)
+    // The words that do not fit the longest stretch are folded onto lines no wider than it (below);
+    // only where they already fit can their box step over a block it would stand on, since folding
+    // keeps the words on their line where the room is tight.
+    let at = placeBox({ w: words + withBadge, h: WORDS.height }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding))
     let set: string[] = [link.label]
     let whole = true
     if (stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
@@ -143,7 +137,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
       // The box that lines take up with the badge after them.
       const sized = (lines: readonly string[]): Size => ({ w: Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding + withBadge, h: lines.length * WORDS.height })
       if (near.whole) {
-        at = placeBox(sized(near.lines), route, blocks, placed, others)
+        at = placeBox(sized(near.lines), route, blocks, placed, others, false)
         set = near.lines
       } else {
         // No whole word for the gap. Before any is left out, the words stand over the two blocks the line joins, above them
@@ -158,7 +152,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
             whole = near.whole
           }
         } else {
-          at = placeBox(sized(near.lines), route, blocks, placed, others)
+          at = placeBox(sized(near.lines), route, blocks, placed, others, false)
           set = near.lines
           whole = near.whole
         }
@@ -214,6 +208,50 @@ export function routesOf(model: Model, asked: ReadonlySet<string> = new Set()): 
     model.nodes.map((node) => ({ id: node.id, ...rectOf(model, node.id), group: isGroup(node) })),
     model.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, line: lineOf(edge), label: wordsOf(edge), badge: asked.has(edge.id) })),
   )
+}
+
+/**
+ * The x reach of each connection's question badge that may stand where a block's bottom-edge mark
+ * hangs, as distances from that block's right edge, from the badge's left edge to its right. The
+ * mark that hangs on the bottom edge steps aside for these, so it does not stand on the badge
+ * that a connection's questions carry (PR #444 review). A badge is one of these when it lies
+ * over the block, and within the band the mark is drawn in at any scale: its top stays
+ * MARK_DRAWN_TOP above the bottom edge whatever the scale, and below that the mark hangs at most
+ * a drawn mark's width by the greatest scale the block allows.
+ */
+export type BadgeReach = { left: number; right: number }
+
+/** How far above the bottom edge the drawn mark's top edge stays, whatever its scale (tools.css). */
+const MARK_DRAWN_TOP = 11
+/** How wide the mark is drawn at 100%, in canvas units (markSize.ts). */
+const MARK_DRAWN_SPAN = 20
+
+export function badgeReachesOf(model: Model, routes: ReadonlyMap<string, Route>): Map<string, BadgeReach[]> {
+  const blocks = model.nodes
+    .filter((node) => !isGroup(node))
+    .map((node) => ({ id: node.id, ...rectOf(model, node.id) }))
+  const out = new Map<string, BadgeReach[]>()
+  for (const route of routes.values()) {
+    const badge = route.badge
+    if (!badge) continue
+    for (const block of blocks) {
+      const mostScale = Math.min(block.w, block.h) * 2 / 5 / MARK_DRAWN_SPAN
+      // The band the mark is drawn in, from its pinned top to its hang at the greatest scale.
+      const bandTop = block.y + block.h - MARK_DRAWN_TOP
+      const bandBottom = bandTop + MARK_DRAWN_SPAN * mostScale
+      if (
+        badge.y < bandBottom &&
+        badge.y + BADGE.size > bandTop &&
+        badge.x < block.x + block.w &&
+        badge.x + BADGE.size > block.x
+      ) {
+        const list = out.get(block.id) ?? []
+        list.push({ left: block.x + block.w - badge.x - BADGE.size, right: block.x + block.w - badge.x })
+        out.set(block.id, list)
+      }
+    }
+  }
+  return out
 }
 
 /**
@@ -286,7 +324,28 @@ function meeting(from: number, length: number, otherFrom: number, otherLength: n
   return clamp(otherFrom + otherLength / 2, from + CORNER, from + length - CORNER)
 }
 
-type Attached = { from: Shape; to: Shape; a: Anchor; b: Anchor }
+type Attached = { link: Link; from: Shape; to: Shape; a: Anchor; b: Anchor }
+
+/**
+ * The ends of the connections that are drawn, each at the anchor it attaches at, with the room
+ * their edges need given: connections that would run along one stretch draw from their own
+ * places, so the anchors are where the lines are drawn from and the only places a badge can
+ * hang. A connection whose block is missing, has no size, or runs into itself is left out; the
+ * caller draws such a one as it can.
+ */
+function attach(shapes: readonly Shape[], links: readonly Link[]): Attached[] {
+  const byId = new Map(shapes.map((shape) => [shape.id, shape] as const))
+  const live: Attached[] = []
+  for (const link of links) {
+    const from = byId.get(link.from)
+    const to = byId.get(link.to)
+    // A block that is not there, or that has no size yet, has nothing for a connection to attach to.
+    if (!from || !to || from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0 || from === to) continue
+    live.push({ link, from, to, a: port(from, to), b: port(to, from) })
+  }
+  giveRoom(live)
+  return live
+}
 
 /**
  * Gives the connections that leave or arrive at the same edge of a block a point each, by moving
@@ -500,10 +559,11 @@ function longestFirst(route: Route): [Point, Point][] {
  * Finds a place on a connection's line for a box as wide as the words on it and `h` tall: in the
  * middle of the longest stretch of it, kept clear of the block it leaves and of the arrow it
  * arrives at. Where a block, another line or words already placed cover that place, the box steps
- * along the line, and then stands beside it. The place is `clear` when nothing covers it; where
- * nothing is, the middle of the line is as good as anywhere.
+ * along the line, and then stands beside it. When `steppable`, and no place along the line is
+ * clear, it steps just over or under a block it would stand on; where nothing is clear, the
+ * middle of the line is as good as anywhere.
  */
-function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[]): { box: Rect; clear: boolean } {
+function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[], steppable: boolean): { box: Rect; clear: boolean } {
   const { w, h } = size
   const candidates = longestFirst(route).flatMap(([from, to]) => {
     const middle = onStretch(from, to, 1 / 2, w, h)
@@ -511,7 +571,22 @@ function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: rea
   })
   const clear = (box: Rect) => !touching(box, blocks, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3)
   const found = candidates.find(clear)
-  return { box: found ?? candidates[0]!, clear: found !== undefined }
+  if (found) return { box: found, clear: true }
+  const middle = candidates[0]!
+  if (!steppable) return { box: middle, clear: false }
+  // Only a box that sits well inside a block — further in on both axes than the half of the
+  // padding a word may go under a block where it still fits its stretch — steps aside.
+  const deep = (block: Rect) =>
+    Math.min(middle.x + middle.w, block.x + block.w) - Math.max(middle.x, block.x) > WORDS.padding / 2 &&
+    Math.min(middle.y + middle.h, block.y + block.h) - Math.max(middle.y, block.y) > WORDS.padding / 2
+  const covered = blocks.filter(deep)
+  const step = BADGE.size / 2 + WORDS.fromBlock
+  const stepped = covered.flatMap((block) => [
+    { ...middle, y: block.y - step - h },
+    { ...middle, y: block.y + block.h + step },
+  ])
+  const steppedClear = stepped.find(clear)
+  return { box: steppedClear ?? middle, clear: steppedClear !== undefined }
 }
 
 /** A box of words with its middle at a given point of a straight piece of a line, kept clear of both ends of the piece: the arrow counts for more than a corner. */

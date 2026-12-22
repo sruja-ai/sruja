@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { LINK_GAP, linkInProgress, routeLinks, spreadOut } from './routing.ts'
+import { BADGE, LINK_GAP, linkInProgress, routeLinks, spreadOut, WORDS, badgeReachesOf, routesOf } from './routing.ts'
 import type { Link, Route, Shape } from './routing.ts'
 import { textWidth } from '../model/text.ts'
+import type { Layout, Model, ModelEdge, ModelNode } from '../model/types.ts'
+import { edge, node } from '../testing/fixtures.ts'
 import type { LineStyle } from '../model/types.ts'
 
 /** A block 200 wide and 64 tall, with its top-left corner where given. */
@@ -358,6 +360,47 @@ describe('the badge of a connection’s questions', () => {
     expect(routeLinks(hanging, [asked('ab', 'a', 'b')]).get('ab')?.badge).toEqual({ x: 300 - 9, y: 45 - 9, w: 18, h: 18 })
   })
 
+  it('keeps the words and badge of a line that crosses a block off the block it crosses', () => {
+    // A straight line that runs through the middle of another block: no place along the line is
+    // clear of it, so the words and badge step above or below the block they would cover, as the
+    // words of a too-short stretch go over the blocks they join.
+    const shapes = [shape('a'), shape('web', 280, 0), shape('b', 560, 0)]
+    const route = routeLinks(shapes, [asked('ab', 'a', 'b', 'reads and writes')]).get('ab')!
+    const web = { x: 280, y: 0, w: 200, h: 64 }
+    for (const box of [route.label, route.badge]) {
+      const apart = box!.x + box!.w <= web.x || web.x + web.w <= box!.x || box!.y + box!.h <= web.y || web.y + web.h <= box!.y
+      expect(apart, `${JSON.stringify(box)} stands on the block it crosses`).toBe(true)
+    }
+  })
+
+  it('does not step for a block the words only graze: they keep the place they would have had', () => {
+    // Two tall blocks lie over the line and cover every place along it, but the middle box only
+    // grazes each — four pixels in, not beyond the half of the padding a word may go under a block
+    // where it still fits its stretch. That shallow a cover is not worth moving the words for:
+    // with the blocks there or not, they land in exactly the same place.
+    const shapes = [shape('a'), shape('rTop', 230, -250, 300, 277), shape('rBottom', 230, 37, 300, 213), shape('b', 560, 0)]
+    const route = routeLinks(shapes, [asked('ab', 'a', 'b', 'reads and writes')]).get('ab')!
+    const open = routeLinks([shape('a'), shape('b', 560, 0)], [asked('ab', 'a', 'b', 'reads and writes')]).get('ab')!
+    expect(route.label).toEqual(open.label)
+    expect(route.badge).toEqual(open.badge)
+  })
+
+  it('steps a whole block off a tall block it crosses, and no further than one badge from its edge', () => {
+    // A tall block covers the middle deeply: the words step above its top edge — further from the
+    // line they belong to than a short block would put them, but the clear place a step finds. The
+    // step is bounded: one badge's half and the words' own distance from a block, and the words
+    // stay one line at the middle's place along the line.
+    const shapes = [shape('a'), shape('web', 280, -100, 200, 264), shape('b', 560, 0)]
+    const route = routeLinks(shapes, [asked('ab', 'a', 'b', 'reads and writes')]).get('ab')!
+    const web = { x: 280, y: -100, w: 200, h: 264 }
+    for (const box of [route.label, route.badge]) {
+      const apart = box!.x + box!.w <= web.x || web.x + web.w <= box!.x || box!.y + box!.h <= web.y || web.y + web.h <= box!.y
+      expect(apart, `${JSON.stringify(box)} stands on the tall block it crosses`).toBe(true)
+    }
+    expect(route.label!.h).toBe(18)
+    expect(Math.abs(web.y - (route.label!.y + route.label!.h) - (BADGE.size / 2 + WORDS.fromBlock))).toBeLessThan(0.5)
+  })
+
   // The billing fixture as tidy lays it out: one service, the store and the queue it hands work to,
   // each line carrying its own badge. Nothing of one line may stand on anything of another, or the
   // two cannot be told apart or picked apart.
@@ -395,5 +438,49 @@ describe('linkInProgress', () => {
 
   it('is one line when the pointer is straight out from the block', () => {
     expect(linkInProgress({ x: 0, y: 0, w: 200, h: 64 }, { x: 400, y: 40 })).toBe('M200 40L400 40')
+  })
+})
+
+describe('badgeReachesOf', () => {
+  /** A model whose blocks sit where given, the way a diagram's own layout does. */
+  const withLayout = (nodes: ModelNode[], edges: ModelEdge[], layout: Record<string, Layout>): Model => ({
+    version: 1, nodes, edges, layout, dismissed: [], packs: [],
+  })
+  const at = (x: number, y: number, w: number, h: number): Layout => ({ x, y, w, h })
+
+  it('says where a questioned connection’s badge stands over a block’s bottom band, from the block’s right edge', () => {
+    // Two aligned blocks one above the other: the line leaves the upper block's bottom edge at the
+    // middle they share, and its badge hangs there, half a badge each way of the middle.
+    const m = withLayout([node('upper', 'service'), node('lower', 'service')], [edge('upper', 'lower')], {
+      upper: at(0, 0, 140, 160),
+      lower: at(0, 208, 140, 80),
+    })
+    const routes = routesOf(m, new Set(['upper->lower']))
+    expect(badgeReachesOf(m, routes)).toEqual(new Map([['upper', [{ left: 70 - 9, right: 70 + 9 }]]]))
+  })
+
+  it('says nothing of a connection that is not asked about, or that runs beside a block, not under it', () => {
+    const m = withLayout(
+      [node('left', 'service'), node('right', 'service'), node('unplaced', 'service')],
+      [edge('left', 'right'), edge('unplaced', 'right')],
+      { left: at(0, 0, 200, 64), right: at(400, 0, 200, 64) },
+    )
+    // Asked, the badge of the line that runs beside stands over neither block's bottom band.
+    expect(badgeReachesOf(m, routesOf(m, new Set(['left->right', 'unplaced->right'])))).toEqual(new Map())
+  })
+
+  it('says where the badges of connections given a lane each were drawn to stand, not where they asked', () => {
+    // Three parallel connections between the same two blocks: each is given its own place along
+    // the bottom edge before the lines are drawn, a link's width from the next, so that is where
+    // their badges hang and where the mark must step aside.
+    const m = withLayout(
+      [node('upper', 'service'), node('lower', 'service')],
+      [edge('upper', 'lower', {}, 'e1'), edge('upper', 'lower', {}, 'e2'), edge('upper', 'lower', {}, 'e3')],
+      { upper: at(0, 0, 140, 400), lower: at(0, 432, 140, 80) },
+    )
+    const routes = routesOf(m, new Set(['e1', 'e2', 'e3']))
+    expect(badgeReachesOf(m, routes)).toEqual(
+      new Map([['upper', [{ left: 85, right: 103 }, { left: 61, right: 79 }, { left: 37, right: 55 }]]]),
+    )
   })
 })

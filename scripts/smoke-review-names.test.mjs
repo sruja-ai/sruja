@@ -8,7 +8,7 @@ import { openFindingProperties } from '../src/panels/reviewFocus.ts'
 import { useDiagram } from '../src/state/store.ts'
 import { useUi } from '../src/state/ui.ts'
 import { coreFindings } from '../src/testing/fixtures.ts'
-import { similarNames } from './smoke-review-names.mjs'
+import { similarNames } from './perf-seed.mjs'
 
 vi.mock('zustand', async original => (await import('../src/testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('@xyflow/react', async original => ({ ...await original(), useReactFlow: () => ({}) }))

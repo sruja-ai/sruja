@@ -150,7 +150,12 @@ export async function checkPresent(browser, url) {
       await stepChanged(page, third)
       const backZoom = await landedZoom(page, stepZoom)
       assert.equal(await page.locator('.present__count').innerText(), second, 'Back did not return to the step before')
-      assert(backZoom > stepZoom * 0.9, `going back is shown at ${backZoom}, smaller than the step at ${stepZoom}`)
+      // The wait's own landing tolerance is enforced here: the zoom read is returned when the
+      // wait runs out, so a back step shown even a little off the step's size must fail here.
+      assert(
+        Math.abs(backZoom - stepZoom) < 1e-3,
+        `going back is shown at ${backZoom}, not at the step's ${stepZoom}`,
+      )
 
       // The bar stands inside the window, its marks above its own border.
       const bar = await page.locator('.present').boundingBox()
