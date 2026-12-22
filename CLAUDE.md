@@ -41,7 +41,7 @@ Use the [task workflow](docs/team-workflow.md) to claim scoped work and hand it 
   Not: "the map's narrow ask unlocks the tree even when compact is kept".
 
 ### Before finishing any task
-- `npm run check` must pass: lint, typecheck, tests and build.
+- Choose [local checks by risk](CONTRIBUTING.md#choose-local-checks-by-risk). Required CI must pass before merge.
 - Don't add `any`, `@ts-ignore`, lint-disable comments or `console.log`.
 
 ### AI-session artifacts stay out of git

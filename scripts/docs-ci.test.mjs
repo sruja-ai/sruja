@@ -9,19 +9,23 @@ const { test } = process.env.VITEST ? await import('vitest') : await import('nod
 const before = 'a'.repeat(40)
 const after = 'b'.repeat(40)
 const ancestor = 'c'.repeat(40)
-const push = { ref: 'refs/heads/task/399-docs-ci', before, after }
+const proposal = { pull_request: { base: { sha: before }, head: { sha: after } } }
+function classify(diff) {
+  return guidanceRange('pull_request', proposal, (...args) => {
+    if (args[0] === 'merge-base') return before
+    assert.deepEqual(args, ['diff', '--no-renames', '--name-status', '-z', before + '..' + after, '--'])
+    return diff
+  })
+}
 const docs = 'M\0docs/agent-start.md\0M\0docs/team-workflow.md\0A\0docs/reviewer-rules.md\0M\0CLAUDE.md\0M\0CONTRIBUTING.md\0'
 
-test('task pushes compare both endpoints and retain unusual file names', () => {
-  assert.equal(guidanceRange('push', push, (...args) => {
-    assert.deepEqual(args, ['diff', '--no-renames', '--name-status', '-z', before + '..' + after, '--'])
-    return docs
-  }), before + '..' + after)
+test('PR guidance selection retains unusual file names', () => {
+  assert.equal(classify(docs), before + '..' + after)
   for (const path of [
     'README.md', 'src/main.ts', '.github/workflows/ci.yml', '.release-please-manifest.json',
     'package.json', 'scripts/write-schema.ts', 'docs/fixture.md', 'docs/team-workflow.md\n', 'docs/agent-start.md\n',
   ]) {
-    assert.equal(guidanceRange('push', push, () => docs + 'M\0' + path + '\0'), '', path)
+    assert.equal(classify(docs + 'M\0' + path + '\0'), '', path)
   }
 })
 
@@ -31,14 +35,14 @@ test('the agent starting guide alone or with other guidance uses lighter checks'
     'A\0docs/agent-start.md\0M\0docs/team-workflow.md\0',
     docs,
   ]) {
-    assert.equal(guidanceRange('push', push, () => diff), before + '..' + after)
+    assert.equal(classify(diff), before + '..' + after)
   }
   for (const diff of [
     'M\0docs/agent-start.md\0M\0src/main.ts\0',
     'D\0docs/agent-start.md\0',
     'R100\0docs/agent-start.md\0docs/fixture.md\0',
   ]) {
-    assert.equal(guidanceRange('push', push, () => diff), '')
+    assert.equal(classify(diff), '')
   }
 })
 
@@ -47,20 +51,18 @@ test('removals, moves, type changes and incomplete comparisons require full chec
     'D\0CLAUDE.md\0', 'D\0src/main.ts\0A\0CLAUDE.md\0', 'R100\0CLAUDE.md\0CONTRIBUTING.md\0',
     'T\0CLAUDE.md\0', '', docs.slice(0, -1), docs + 'M\0',
   ]) {
-    assert.equal(guidanceRange('push', push, () => diff), '')
+    assert.equal(classify(diff), '')
   }
-  assert.equal(guidanceRange('push', push, () => { throw new Error('missing object') }), '')
+  assert.equal(guidanceRange('pull_request', proposal, () => { throw new Error('missing object') }), '')
 })
 
-test('main, tags, team branches, new branches, forced pushes and non-branch events stay full', () => {
-  for (const change of [
-    { ref: 'refs/heads/main' }, { ref: 'refs/tags/v1' }, { ref: 'refs/heads/team/delivery' },
-    { created: true }, { before: '0'.repeat(40) }, { forced: true }, { deleted: true }, { after: null },
-  ]) {
-    assert.equal(guidanceRange('push', { ...push, ...change }, () => docs), '')
+test('invalid PR endpoints and non-PR events stay full', () => {
+  for (const sha of ['0'.repeat(40), null, 'HEAD']) {
+    const event = { pull_request: { ...proposal.pull_request, head: { sha } } }
+    assert.equal(guidanceRange('pull_request', event, () => docs), '')
   }
-  for (const event of ['schedule', 'workflow_dispatch', 'unknown']) {
-    assert.equal(guidanceRange(event, push, () => docs), '')
+  for (const event of ['push', 'schedule', 'workflow_dispatch', 'unknown']) {
+    assert.equal(guidanceRange(event, proposal, () => docs), '')
   }
 })
 
@@ -134,14 +136,18 @@ function checkStep(fragment) {
   return step
 }
 
-test('a later guidance push cannot cancel a product push on the same task branch', () => {
-  const group = workflow.match(/^  group: (.+)$/m)[1]
-  const taskRun = "${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/') && github.run_id || github.ref }}"
-  assert.equal(group, '${{ github.workflow }}-${{ github.event_name }}-' + taskRun)
-  const next = { ...push, before: after, after: ancestor }
-  assert.equal(guidanceRange('push', push, () => 'M\0src/main.ts\0'), '')
-  assert.equal(guidanceRange('push', next, () => docs), after + '..' + ancestor)
-  assert.notEqual(group.replace(taskRun, '101'), group.replace(taskRun, '102'))
+test('only main gets push checks and PRs retain all paths', () => {
+  assert.match(workflow, /on:\n  push:\n    branches: \[main\]\n  pull_request:\n    types: [^\n]+\n  workflow_dispatch:/)
+  assert.ok(workflow.includes('group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}'))
+})
+
+test('coverage runs the root tests once and local check still runs tests', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
+  assert.equal(scripts.check, 'npm run check:build && npm run test')
+  assert.doesNotMatch(scripts['check:build'], /npm run test|vitest/)
+  assert.match(scripts.coverage, /vitest run --coverage/)
+  assert.match(checkStep('id: coverage\n'), /run: npm run coverage$/)
+  assert.doesNotMatch(job('server'), /npm run typecheck/)
 })
 
 test('only a successful guidance step can export a range', () => {
@@ -198,7 +204,7 @@ shellTest('guidance runs the main classifier and discards output on failure', ()
 })
 
 test('required gates remain visible on guidance and edited PRs', () => {
-  assert.doesNotMatch(workflow, /^\s*(paths|branches)(-ignore)?:/m)
+  assert.doesNotMatch(workflow, /^\s*paths(-ignore)?:/m)
   assert.match(workflow, /types: \[opened, synchronize, reopened, edited\]/)
   assert.match(job('conventional-title'), /if: github.event_name == 'pull_request'\n.*\n.*\n    steps:/)
   assert.ok(job('scope').includes('git diff --check "$RANGE" --'))
@@ -216,14 +222,14 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
   }
   assert.ok(job('coveralls').includes("    if: ${{ !cancelled() && needs.check.result == 'success' && " + full +
     " && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
-  for (const step of ['run: npm ci ', 'run: npm ci --prefix server', 'run: npm run check',
+  for (const step of ['run: npm ci ', 'run: npm ci --prefix server', 'run: npm run check:build',
     'name: Verify the MCP', 'run: npm run budget', 'name: Record test coverage', 'uses: actions/upload-artifact']) {
     assert.ok(job('check').includes("if: env.DOCS_ONLY != 'true'\n        " + step), step)
   }
 })
 
 test('full verification preserves smoke tests, emulator tests and main dependencies', () => {
-  assert.match(job('chromium'), /npm run smoke:perf/)
+  assert.match(job('chromium'), /if: github.event_name != 'pull_request'\n        run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
   assert.match(job('server'), /emulators:exec/)
   for (const name of ['publish', 'release']) {
     assert.ok(job(name).startsWith("    needs: [check, server, chromium]\n    if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
