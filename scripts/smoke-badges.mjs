@@ -3,8 +3,8 @@
  * the mark of a diagram a block opens hangs on the block's bottom edge, clear of the count of its
  * open questions at the top corner, in the drawing as in the playback of a scenario; that at the
  * fit view of a phone the mark is drawn no taller than its block allows and its room to press —
- * and the count's — leaves the block's name standing and pressable; and that the view survives a
- * reload.
+ * and the count's — leaves the block's name standing and pressable, while the count keeps its own
+ * middle to press even in editing on a touch pointer; and that the view survives a reload.
  *
  * Run `npm run smoke:badges` (it builds into dist-badges first). The browser is Chromium unless
  * `SMOKE_BROWSER` names another (`npx playwright install chromium`).
@@ -79,6 +79,17 @@ const marksOf = async (page, name) => {
 
 const apart = (first, second) =>
   first.x + first.w <= second.x + 0.5 || second.x + second.w <= first.x + 0.5 || first.y + first.h <= second.y + 0.5 || second.y + second.h <= first.y + 0.5
+
+/** Where the canvas's view stands: its pan and zoom, as React Flow writes them on the viewport. */
+const viewportOf = (page) =>
+  page.evaluate(() => {
+    const viewport = document.querySelector('.react-flow__viewport')
+    if (!viewport) return null
+    const transform = getComputedStyle(viewport).transform
+    if (!transform || transform === 'none') return { x: 0, y: 0, zoom: 1 }
+    const matrix = new DOMMatrix(transform)
+    return { x: matrix.e, y: matrix.f, zoom: matrix.a }
+  })
 
 /** Closes the review panel where it stands open, so the canvas's controls are reachable. */
 const putAway = async (page) => {
@@ -184,6 +195,7 @@ try {
     // asks the plain one: the mark hangs on the edge and takes no room from the words.
     const CORE = { id: 'core', version: '1.0.0' }
     const at = { w: 140, h: 80 }
+    const tall = { w: 140, h: 200 }
     const model = { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [CORE], level: 'containers' }
     const root = {
       id: 'lock-root',
@@ -193,9 +205,10 @@ try {
         nodes: [
           { id: 'alpha', type: 'service', name: 'Alpha', props: {}, opens: 'in-alpha' },
           { id: 'beta', type: 'service', name: 'Beta', props: {} },
+          { id: 'gamma', type: 'service', name: 'Gamma', props: {}, opens: 'in-gamma' },
         ],
         edges: [],
-        layout: { alpha: { x: 0, y: 0, ...at }, beta: { x: 220, y: 0, ...at } },
+        layout: { alpha: { x: 0, y: 0, ...at }, beta: { x: 220, y: 0, ...at }, gamma: { x: 0, y: 260, ...tall } },
         dismissed: [],
         packs: [CORE],
         level: 'containers',
@@ -206,11 +219,12 @@ try {
       parent: null,
     }
     const inside = { ...root, id: 'in-alpha', name: 'Inside alpha', model, parent: { diagramId: 'lock-root', blockId: 'alpha' } }
+    const insideGamma = { ...root, id: 'in-gamma', name: 'Inside gamma', model, parent: { diagramId: 'lock-root', blockId: 'gamma' } }
     const saved = {
       version: 3,
       open: 'lock-root',
       prefs: { panelOpen: false, paletteOpen: false },
-      diagrams: [root, inside],
+      diagrams: [root, inside, insideGamma],
       systems: { 'lock-sys': { id: 'lock-sys', name: 'Lock', rootDiagramId: 'lock-root', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } },
       lastOpenedSystemId: 'lock-sys',
     }
@@ -264,6 +278,23 @@ try {
     const back = await heights()
     assert(Math.abs(back.marked - atRest.marked) < 1 && Math.abs(back.plain - atRest.plain) < 1, 'unlocking gives both blocks their size back')
     said.push(`${LABEL}: locking a marked block costs no more room than locking a plain one.`)
+
+    // At a far-out zoom the mark is counter-scaled up to keep it legible, so the locked step must
+    // grow with it: the drawn mark keeps clear of the lock chip even at the lowest zoom.
+    await toggleLock('Gamma', 'Lock')
+    const zoomOut = page.locator('.react-flow__controls-zoomout')
+    for (let at = 0; at < 20; at += 1) {
+      if (!(await zoomOut.isVisible())) break
+      const view = await viewportOf(page)
+      if (view && view.zoom <= 0.21) break
+      await zoomOut.click()
+      await page.waitForTimeout(120)
+    }
+    await page.waitForTimeout(300)
+    const far = await marksOf(page, 'Gamma')
+    assert(far.marker && far.marker.w > 0 && far.marker.h > 0, 'the mark is drawn on a tall locked block at a far-out zoom')
+    assert(far.marker.x + far.marker.w <= far.chip.x + 0.5, 'the scaled mark clears the lock chip at a far-out zoom')
+    said.push(`${LABEL}: at a far-out zoom the scaled mark still clears the lock chip.`)
     await context.close()
   }
 
@@ -279,14 +310,18 @@ try {
     await page.waitForTimeout(600)
 
     const marks = await marksOf(page, 'Orders API')
-    assert(marks.marker, 'the mark is drawn at the fit view of a phone')
+    assert(marks.marker && marks.marker.w > 0 && marks.marker.h > 0, 'the mark is drawn at the fit view of a phone')
     // The mark is drawn no taller than its block allows, so it cannot swallow the name beside it.
     assert(marks.marker.h <= marks.block.h * 0.4 + 2, 'the mark is drawn within its block')
     assert(apart(marks.marker, marks.name), 'the mark stands clear of the name')
-    if (marks.badge) assert(apart(marks.badge, marks.name), 'the count of questions stands clear of the name')
+    assert(
+      marks.badge && marks.badge.w > 0 && marks.badge.h > 0,
+      'the count of questions is drawn at the fit view of a phone',
+    )
+    assert(apart(marks.badge, marks.name), 'the count of questions stands clear of the name')
     if (marks.summary) {
       assert(apart(marks.marker, marks.summary), 'the mark stands clear of the summary')
-      if (marks.badge) assert(apart(marks.badge, marks.summary), 'the count stands clear of the summary')
+      assert(apart(marks.badge, marks.summary), 'the count stands clear of the summary')
       // What stands under the middle of the summary is the summary's own, as the name's is.
       const overSummary = await page.evaluate(() => {
         const block = [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes('Orders API'))
@@ -321,15 +356,60 @@ try {
     assert(!under.some((className) => className.includes('block__badge')), 'the middle of the name is not the count of questions')
     said.push(`${LABEL}: at the fit view of a phone, the marks leave the name standing and pressable.`)
 
-    // What the view was, it stays: a reload keeps the drawing and the zoom.
+    // The count is the primary action: in editing on a touch pointer the connection dot's room is
+    // live and reaches the count at low zoom, and a press on the middle of the count must still
+    // open the review, not quick-add.
+    const edit = page.getByRole('button', { name: 'Edit diagram' })
+    if (await edit.isVisible()) await edit.click()
+    if (await fit.isVisible()) await fit.click()
+    await page.waitForTimeout(600)
+    const viewAtFit = await viewportOf(page)
+    const overCount = await page.evaluate(() => {
+      const block = [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes('Orders API'))
+      const count = block?.querySelector('.block__badge')
+      if (!count) return null
+      const r = count.getBoundingClientRect()
+      const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      if (!el) return null
+      const chain = []
+      for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
+      return chain
+    })
+    assert(overCount, 'something stands under the count at the fit view of a phone')
+    assert(
+      overCount.some((className) => String(className).includes('block__badge')),
+      `the middle of the count answers to the count, not ${overCount[0]}`,
+    )
+    said.push(`${LABEL}: in editing on a touch pointer, the count keeps its own middle to press.`)
+
+    // What the view was, it stays: a reload keeps the drawing, the marks and the view. The view is
+    // moved off the fit first, so a reload that reset it to the fit would not pass.
+    const zoomIn = page.locator('.react-flow__controls-zoomin')
+    if (await zoomIn.isVisible()) await zoomIn.click()
+    await page.waitForTimeout(700)
     const nodes = await page.locator('.react-flow__node').count()
+    const viewBefore = await viewportOf(page)
+    assert(
+      viewAtFit && viewBefore && viewBefore.zoom > viewAtFit.zoom + 0.01,
+      `the view moved off the fit before the reload (fit ${viewAtFit?.zoom}, moved ${viewBefore?.zoom})`,
+    )
     await page.reload({ waitUntil: 'load' })
     await page.locator('.react-flow__node').first().waitFor()
     await page.waitForTimeout(600)
     assert.equal(await page.locator('.react-flow__node').count(), nodes, 'the drawing survives a reload')
     const after = await marksOf(page, 'Orders API')
-    assert(after.marker, 'the mark is drawn after a reload')
-    said.push(`${LABEL}: the drawing and its marks survive a reload.`)
+    assert(after.marker && after.marker.w > 0 && after.marker.h > 0, 'the mark is drawn after a reload')
+    const viewAfter = await viewportOf(page)
+    assert(viewBefore && viewAfter, 'the view can be read before and after a reload')
+    assert(
+      Math.abs(viewAfter.zoom - viewBefore.zoom) < 0.01,
+      `the zoom survives a reload (was ${viewBefore.zoom}, now ${viewAfter.zoom})`,
+    )
+    assert(
+      Math.abs(viewAfter.x - viewBefore.x) < 2 && Math.abs(viewAfter.y - viewBefore.y) < 2,
+      `the pan survives a reload (was ${viewBefore.x}, ${viewBefore.y}; now ${viewAfter.x}, ${viewAfter.y})`,
+    )
+    said.push(`${LABEL}: the drawing, its marks and its view survive a reload.`)
     await context.close()
   }
 
