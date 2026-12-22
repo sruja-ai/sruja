@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 const LONG_NAME = 'Regional appointment booking and reminders platform, all sites'
 
-/** What the bar of the Diagram view shows: its height, where each control stands, and whether the diagram's name is cut. */
+/** What the bar of the Diagram view shows: its height, where each control stands, whether the diagram's name is cut, and whether the row is full. */
 const readBar = (page) =>
   page.evaluate(() => {
     const bar = document.querySelector('.topbar')
@@ -13,7 +13,10 @@ const readBar = (page) =>
         return { name: (one.getAttribute('aria-label') ?? one.innerText).trim(), left, right, top, bottom }
       })
     const name = bar.querySelector('.topbar__diagram-name')
-    return { height: bar.offsetHeight, controls, name: name.textContent, cut: name.scrollWidth > name.clientWidth, switcher: bar.querySelector('.system-switcher__trigger') !== null }
+    const line = bar.querySelector('.topbar__line-row')
+    const free = bar.querySelector('.topbar__actions').getBoundingClientRect().left - line.getBoundingClientRect().right
+    const full = free <= 24 && line.offsetWidth <= parseFloat(getComputedStyle(line).minWidth) + 1
+    return { full, height: bar.offsetHeight, controls, name: name.textContent, cut: name.scrollWidth > name.clientWidth, switcher: bar.querySelector('.system-switcher__trigger') !== null }
   })
 
 const checkFits = ({ controls }, width, at) => {
@@ -47,7 +50,9 @@ export async function checkHeader(browser, url) {
         if (width >= 1180) {
           const middles = new Set(bar.controls.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
           assert.equal(middles.size, 1, `${at}: the controls stand on ${middles.size} lines`)
-          if (what !== 'an inner diagram') assert(!bar.cut, `${at}: “${bar.name}” is cut`)
+          // Fonts differ in width between systems, so at 1180 the long name may be cut, but only once the row has nothing left to give.
+          const mayBeCut = what === 'an inner diagram' || (what === 'a root with a long name' && width === 1180 && bar.full)
+          assert(!bar.cut || mayBeCut, `${at}: “${bar.name}” is cut`)
         }
 
         if (query === '?example=orders') {

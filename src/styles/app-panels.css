@@ -1081,10 +1081,11 @@ kbd {
   background: var(--accent);
 }
 
-/* The quiet line: where the diagram lives, and, at its end, the link to here. Its own box is 24 tall, the least a target may be. */
+/* The quiet line: where the diagram lives, and, at its end, the link to here. Its own box is 24 tall, the least a target may be.
+   The large shrink factor takes the line down to its min-width before the diagram's name loses anything. */
 .topbar__line-row {
   display: flex;
-  flex-shrink: 6;
+  flex-shrink: 1000;
   align-items: center;
   min-width: 96px;
 }
