@@ -157,6 +157,8 @@ jobs:
   # Posts the LCOV files the check job kept to Coveralls, one flag per scope, so the share service's
   # files are not read as the page's. A fork's pull request gets a read-only token, so it is skipped
   # there; the json summaries stay the durable record either way.
+  # The job only uploads: a red "Coverage decreased" status on a pull request is Coveralls' own verdict,
+  # set under its Repo Settings > Status Updates ("Coverage decrease threshold for failure"; empty: any drop fails).
   coveralls:
     needs: [check, scope]
     if: ${{ !cancelled() && needs.check.result == 'success' && (needs.scope.result != 'success' || needs.scope.outputs.range == '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
