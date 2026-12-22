@@ -8,6 +8,7 @@ import { uniqueNameInSystem } from '../io/systems.ts'
 import type { Saved, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import { plural } from '../model/summary.ts'
 import type { Model } from '../model/types.ts'
+import { hasDiagramLink } from './diagramLink.ts'
 import { tellOverlapping } from './overlaps.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -179,7 +180,13 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     saved = savedWithIds(saved, nextFileIds, nextSystemIds)
     const [main] = made
     if (!main) return null
-    if (!(await show(main.model, main, saved, { history: 'replace' }))) return null
+    // A share can start while the packs load, after the caller chose to replace the diagram.
+    const nowLinked = () => {
+      if (options?.replaceId === undefined || !hasDiagramLink(options.replaceId)) return false
+      useUi.getState().toast('info', 'The diagram on screen was shared while another was opening. Please try again.')
+      return true
+    }
+    if (!(await show(main.model, main, saved, { history: 'replace', stale: nowLinked }))) return null
     fileIds = nextFileIds
     systemIds = nextSystemIds
     return { main, made }
