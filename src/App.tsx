@@ -185,7 +185,15 @@ export function App() {
           // talk is on, the page is put away instead (the bar above goes with it); the overview
           // state itself stands, but the page component remounts when the talk ends, so anything
           // held only in its local state — a draft being typed there, say — is lost across a talk.
-          <Suspense fallback={<div className="app--loading">Opening the overview…</div>}>
+          <Suspense
+            fallback={
+              <div className="ovpage-loading">
+                <div className="ovpage__scroll">
+                  <p className="overview__empty">Opening the overview…</p>
+                </div>
+              </div>
+            }
+          >
             <SystemOverview />
           </Suspense>
         ) : (

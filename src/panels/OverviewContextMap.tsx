@@ -1,5 +1,6 @@
 import { Maximize, Minus, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { wrapText } from '../model/text.ts'
 import { type ContextLayoutEdge, contextLayoutOf, contextLayoutVerticalOf } from './overviewLayout.ts'
 import type { OverviewTarget, SystemContext } from './systemOverview.ts'
 import { IconButton } from './IconButton.tsx'
@@ -21,6 +22,13 @@ const ROLE_WORD: Record<SystemContext['participants'][number]['role'], string> =
   system: 'This system',
   external: 'External system',
 }
+
+/** The sizes the two texts of a box are set in, as overview.css has them, and the space kept clear on each side of them. */
+const NAME_SIZE = 13
+const ROLE_SIZE = 12
+const BOX_PAD = 8
+/** From one line of a name to the next. */
+const NAME_LEADING = 16
 
 /** The picture of who and what surrounds the system, sized to its own drawing. A drawing wider
     than the room it has stands in rows one under another instead, so its words never shrink. */
@@ -145,6 +153,8 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
                   : 'overview-map__box'
             const roleWords = one.role === 'system' ? ROLE_WORD.system : (one.typeLabel ?? ROLE_WORD[one.role])
             const said = `${one.name}, ${roleWords}${one.indirect ? ', reached through another' : ''}${one.unconnected ? ', drawn with no connection' : ''}`
+            const nameLines = wrapText(one.name, NAME_SIZE, node.w - 2 * BOX_PAD, 2)
+            const firstLineY = node.h / 2 - (nameLines.length < 2 ? 4 : 12)
             return (
               <g
                 key={node.id}
@@ -169,13 +179,22 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
                 }}
               >
                 <rect className={kind} width={node.w} height={node.h} rx={8} />
-                <text className="overview-map__name" x={node.w / 2} y={one.typeLabel === null ? node.h / 2 + 4 : node.h / 2 - 4} textAnchor="middle">
-                  {one.name}
+                <text className="overview-map__name" x={node.w / 2} y={firstLineY} textAnchor="middle">
+                  {nameLines.length < 2
+                    ? nameLines[0]
+                    : nameLines.map((line, at) => (
+                        <Fragment key={at}>
+                          {at > 0 && ' '}
+                          <tspan x={node.w / 2} y={firstLineY + at * NAME_LEADING}>
+                            {line}
+                          </tspan>
+                        </Fragment>
+                      ))}
                 </text>
                 {/* Without a space between them, the two lines are read as one run-on word, which the accessible name does not contain. */}
                 {' '}
-                <text className="overview-map__role" x={node.w / 2} y={node.h / 2 + 16} textAnchor="middle">
-                  {roleWords}
+                <text className="overview-map__role" x={node.w / 2} y={node.h / 2 + (nameLines.length < 2 ? 16 : 20)} textAnchor="middle">
+                  {wrapText(roleWords, ROLE_SIZE, node.w - 2 * BOX_PAD, 1)[0]}
                 </text>
               </g>
             )
@@ -209,7 +228,7 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
           <Maximize size={16} />
         </IconButton>
       </div>
-      <figcaption className="overview-map__details" aria-live="polite" aria-atomic="true">
+      <figcaption className={join || participant ? 'overview-map__details' : 'overview-map__details is-hint'} aria-live="polite" aria-atomic="true">
         {join ? (
           <span className="overview-map__words">{describe(join)}</span>
         ) : participant ? (
