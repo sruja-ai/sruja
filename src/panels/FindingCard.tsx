@@ -1,17 +1,30 @@
 import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
+import type { ReactFlowInstance } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
-import type { Comment } from '../model/types.ts'
+import type { Comment, Model } from '../model/types.ts'
 import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
+import { phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { TextAreaField, TextField } from './fields.tsx'
 import { openFindingProperties } from './reviewFocus.ts'
 import './finding-details.css'
+
+/**
+ * Shows what a question is about on the canvas, picked out as a press on the canvas picks it. In a phone window the review
+ * covers the whole canvas, so a press with a pointer puts the review away first, and the bar's Review panel brings it back.
+ * The keys keep it: the card they pressed is in the review, and would go with it, the focus with that.
+ */
+function showOnCanvas(targetId: string, pressedByPointer: boolean, flow: ReactFlowInstance, model: Model): void {
+  const ui = useUi.getState()
+  if (pressedByPointer && phoneWindow() && ui.panelOpen) ui.togglePanel()
+  revealTarget(targetId, flow, model)
+}
 
 export function FindingCard({
   open,
@@ -100,7 +113,7 @@ export function FindingCard({
       <button
         type="button"
         className="finding__main"
-        onClick={() => (several ? onToggle() : revealTarget(question.findings[0]!.targetId, flow, model))}
+        onClick={(event) => (several ? onToggle() : showOnCanvas(question.findings[0]!.targetId, event.detail > 0, flow, model))}
         title={several ? 'Show the blocks it is about' : 'Select it on the canvas'}
         aria-expanded={several ? shown : undefined}
       >
@@ -259,7 +272,7 @@ export function QuestionTargets({ question, nameOf, putAside, marked }: { questi
         const key = findingKey(finding)
         return (
           <li key={finding.targetId} className={marked === finding.targetId ? 'finding__target-row is-marked' : 'finding__target-row'}>
-            <button type="button" className="finding__target-name" aria-label={`Show ${name} on the canvas`} onClick={() => revealTarget(finding.targetId, flow, model)}>
+            <button type="button" className="finding__target-name" aria-label={`Show ${name} on the canvas`} onClick={(event) => showOnCanvas(finding.targetId, event.detail > 0, flow, model)}>
               {name}
             </button>
             {putAside ? (

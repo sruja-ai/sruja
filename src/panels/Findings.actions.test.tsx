@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { downloadDesignNotes } from '../io/designNotes.ts'
-import { mergeFindings, runRules } from '../rules/engine.ts'
+import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -36,8 +36,9 @@ vi.mock('../state/layout.ts', async (original) => ({
 /** The card on its own, as the review draws it among the others. */
 let question: Question
 let putAside = false
+let cardOpen = false
 function Card() {
-  return <FindingCard open={false} onToggle={() => {}} question={question} about={about()} putAside={putAside} nameOf={(id) => names.get(id) ?? id} />
+  return <FindingCard open={cardOpen} onToggle={() => useUi.getState().setReviewOpen([presentationKey(question)])} question={question} about={about()} putAside={putAside} nameOf={(id) => names.get(id) ?? id} />
 }
 
 const names = new Map([
@@ -71,6 +72,7 @@ beforeEach(async () => {
   panel.reset()
   phone = false
   putAside = false
+  cardOpen = false
   useDiagram.setState(createInitialState(), true)
   await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
   useUi.setState({ panelOpen: true, tab: 'review', selected: { nodes: [], edges: [] }, toasts: [], reviewOpen: [], reviewFocus: null })
@@ -265,5 +267,77 @@ describe('the head of the review', () => {
     const row = ruleOf('inspector.css', '.review__toolbar')
     expect(row).toMatch(/display:\s*flex;/)
     expect(row).toMatch(/justify-content:\s*space-between;/)
+  })
+})
+
+/** Opens the drawing of one service something calls, with the question the core rules ask of it. */
+const oneServiceAsked = async () => {
+  useDiagram.setState(createInitialState(), true)
+  await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
+  question = mergeFindings(runRules(useDiagram.getState().model, [core]))[0]!
+  expect(question.findings.map((finding) => finding.targetId)).toEqual(['svc1'])
+}
+
+describe('showing a question on the canvas from a phone window', () => {
+  /** A control of the last draw, found by the class it carries. */
+  const control = (className: string) => {
+    const found = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { className?: string }).className === className)
+    if (!found) throw new Error(`Missing button .${className}`)
+    return (found[1] as { onClick: (event: { detail: number }) => void }).onClick
+  }
+
+  // Showing something on the canvas asks the page what stands there; here nothing does.
+  beforeEach(() => vi.stubGlobal('document', page))
+
+  beforeEach(oneServiceAsked)
+
+  it('puts the review away first when the card is pressed with a pointer, and still picks out what it is about', () => {
+    phone = true
+    panel.draw()
+    // A pointer's click carries a count of its presses; a key's carries none.
+    control('finding__main')({ detail: 1 })
+    expect(useUi.getState().panelOpen).toBe(false)
+    expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+  })
+
+  it('keeps the review when the card is pressed by the keys, since the card the focus is on would go with it', () => {
+    phone = true
+    panel.draw()
+    control('finding__main')({ detail: 0 })
+    expect(useUi.getState().panelOpen).toBe(true)
+    expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+  })
+
+  it('leaves the review where it is in a window with room for it beside the canvas, and where it is away already', () => {
+    phone = false
+    panel.draw()
+    control('finding__main')({ detail: 1 })
+    expect(useUi.getState().panelOpen).toBe(true)
+
+    phone = true
+    useUi.setState({ panelOpen: false })
+    control('finding__main')({ detail: 1 })
+    expect(useUi.getState().panelOpen).toBe(false)
+  })
+
+  it('does the same for a row of what a question about several things is about, and not for the card that opens its list', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
+    question = mergeFindings(runRules(useDiagram.getState().model, [core])).find((own) => own.findings.length > 1)!
+    cardOpen = true
+    phone = true
+    panel.reset()
+    panel.draw()
+
+    control('finding__target-name')({ detail: 1 })
+    expect(useUi.getState().panelOpen).toBe(false)
+    expect(useUi.getState().selected).toEqual({ nodes: [], edges: ['svc1->db1'] })
+
+    // The card itself opens the list of what it is about, in the review: nothing goes away.
+    useUi.setState({ panelOpen: true })
+    panel.draw()
+    control('finding__main')({ detail: 1 })
+    expect(useUi.getState().panelOpen).toBe(true)
+    expect(useUi.getState().reviewOpen).toEqual([presentationKey(question)])
   })
 })

@@ -59,7 +59,8 @@ export async function checkKeyboardReview(browser, url) {
       await page.locator('.finding__main:focus').waitFor()
       await reach(question.locator('.finding__main'), 'first question', 0)
       await press('Enter')
-      await reach(question.locator('.finding__open'), 'properties link', 3)
+      // From the card's button: the way into the why, Answer and Put aside, then the link. The two actions are stops now that they are on show at rest.
+      await reach(question.locator('.finding__open'), 'properties link', 4)
       await press('Enter')
       const timeout = page.getByLabel('Timeout (ms)', { exact: true })
       await page.locator('[data-review-field] input:focus').waitFor()

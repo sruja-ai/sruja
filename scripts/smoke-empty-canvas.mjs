@@ -62,7 +62,16 @@ export async function checkEmptyCanvas(browser, url) {
         const target = question.locator('.finding__target')
         assert.match(await target.innerText(), /Email provider/)
         assert(await target.evaluate(el => el.scrollWidth <= el.clientWidth), 'the connection name is clipped')
+        // A press on the card puts the review away on a phone, where it covers the canvas, so the connection it is about is on show.
         await question.locator('.finding__main').tap()
+        await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
+        const connection = page.locator('.react-flow__edge.selected')
+        await connection.waitFor()
+        const shown = await connection.boundingBox()
+        assert(shown && shown.x >= -0.5 && shown.y >= -0.5 && shown.x + shown.width <= width + 0.5 && shown.y + shown.height <= height + 0.5, `the connection is not on show: ${JSON.stringify(shown)}`)
+        // The bar brings the review back, on the same card and with the connection still picked, so its way to the properties is there.
+        await button('Review panel').tap()
+        await question.locator('.finding__open').waitFor()
         await question.locator('.finding__open').tap()
         await page.getByLabel('Timeout (ms)', { exact: true }).waitFor()
         assert.equal(await page.locator('.toast.is-success').count(), 0, 'opening message remains over the form')
