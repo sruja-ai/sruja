@@ -27,6 +27,7 @@ describe('what the More sheet offers', () => {
       'Check against a policy',
       'Custom blocks',
       'Challenges',
+      'Walkthrough',
       'Keyboard shortcuts',
       'Match the computer',
       'Light',
@@ -45,7 +46,7 @@ describe('what the More sheet offers', () => {
     expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Learn', 'View', undefined])
     expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
     expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
-    expect(labels([sections[2]!])).toEqual(['Challenges', 'Keyboard shortcuts'])
+    expect(labels([sections[2]!])).toEqual(['Challenges', 'Walkthrough', 'Keyboard shortcuts'])
     // The view's choices fold, so the menu is short until they are wanted.
     expect(sections[3]!.fold).toBe(true)
     expect(sections[4]!.title).toBeUndefined()
@@ -211,6 +212,14 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('help').action)
 
     expect(useUi.getState().morePage).toBe('shortcuts')
+  })
+
+  it('brings the walkthrough back, and closes the sheet so the offer and the diagram are in view', () => {
+    useUi.setState({ tips: false, morePage: 'main' })
+
+    carryOut(row('walkthrough').action)
+
+    expect(useUi.getState()).toMatchObject({ tips: true, morePage: null })
   })
 
   it('downloads the open diagram as a file, and closes the sheet', () => {

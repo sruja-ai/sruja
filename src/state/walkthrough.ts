@@ -1,0 +1,44 @@
+import { create } from 'zustand'
+
+/*
+ * The walkthrough of a first review (#243): how far it is, and the diagram it opened. Nothing here outlives the page.
+ * Whether its offer was put away is kept under `sruja:tips` (io/tips.ts); whether the offer is on show is `tips` in the
+ * ui store, which the start-up sets.
+ */
+
+/** The steps of the walkthrough, in order. The last is not a step but what the bar says once the question is gone. */
+export const WALKTHROUGH_STAGES = ['question', 'properties', 'timeout', 'done'] as const
+export type WalkthroughStage = (typeof WALKTHROUGH_STAGES)[number]
+
+type WalkthroughState = {
+  /** The furthest step reached, as its place in `WALKTHROUGH_STAGES`. Null when no walkthrough is on. */
+  at: number | null
+  /** The diagram the walkthrough opened, so a step can bring the sample back when another is on screen. */
+  sampleId: string | null
+  /** The browser could not keep the sample, so the walkthrough could not start. */
+  sampleRefused: boolean
+  /** Starts the walkthrough at its first step, on the diagram named. */
+  start: (sampleId: string) => void
+  /** Reaches a step. An earlier one is never gone back to. */
+  reach: (stage: WalkthroughStage) => void
+  refuseSample: () => void
+  /** Ends the walkthrough, wherever it is. */
+  end: () => void
+}
+
+export const useWalkthrough = create<WalkthroughState>()((set) => ({
+  at: null,
+  sampleId: null,
+  sampleRefused: false,
+
+  start: (sampleId) => set({ at: 0, sampleId, sampleRefused: false }),
+  reach: (stage) =>
+    set((state) => {
+      if (state.at === null) return state
+      const at = Math.max(state.at, WALKTHROUGH_STAGES.indexOf(stage))
+      // A step already reached says nothing new, so the store is left as it was.
+      return at === state.at ? state : { at }
+    }),
+  refuseSample: () => set({ sampleRefused: true }),
+  end: () => set({ at: null, sampleId: null, sampleRefused: false }),
+}))

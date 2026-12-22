@@ -1,0 +1,468 @@
+import { jsxDEV } from 'react/jsx-dev-runtime'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+// Before anything that imports React (state/diagrams.ts does): the mock of React below is made from the harness.
+import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import { exampleModel } from '../io/example.ts'
+import { putTipsAway } from '../io/tips.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { core } from '../packs/core/manifest.ts'
+import { mergeFindings, presentationKey, runRules } from '../rules/engine.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { WALKTHROUGH_STAGES, useWalkthrough } from '../state/walkthrough.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { TIPS } from './tips.ts'
+import { WalkthroughBar } from './WalkthroughBar.tsx'
+import { WALKTHROUGH_AWAY, WALKTHROUGH_REFUSED, showWalkthroughQuestion, showWalkthroughTimeoutField, walkthroughConnection, walkthroughQuestion, walkthroughStage, walkthroughWords } from './walkthrough.ts'
+
+vi.mock('react/jsx-dev-runtime', { spy: true })
+// The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  ...panelReactHooks(() => panel.slots()),
+}))
+vi.mock('../io/tips.ts', () => ({ putTipsAway: vi.fn() }))
+
+const panel = panelTest(() => renderToStaticMarkup(<WalkthroughBar />))
+/** What the bar says, without its markup. */
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replaceAll('&#x27;', "'").replace(/\s+/g, ' ')
+
+/** A browser that keeps what it is given. */
+function keptStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+/** A browser that keeps nothing it is given, as one set to block what sites keep does. */
+function noStorage(): StorageLike {
+  return {
+    getItem: () => null,
+    setItem: () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError')
+    },
+    removeItem: () => undefined,
+  }
+}
+
+/** The sample the walkthrough opens, and what it asks. */
+const sample = exampleModel([core])
+const asked = runRules(sample, [core])
+/** The connection the walkthrough is about, and its card as the review knows it. */
+const connection = walkthroughConnection(sample)
+const card = connection === null ? null : walkthroughQuestion(asked, connection)
+const connectionName = 'Notification service → Email provider'
+
+/** Takes the offer: the walkthrough opens the sample and stands at its first step. */
+async function taken() {
+  useUi.setState({ tips: true })
+  panel.draw()
+  panel.click('Take the walkthrough')
+  await vi.waitFor(() => expect(useWalkthrough.getState().at).toBe(0))
+  return panel.draw()
+}
+
+beforeEach(() => {
+  panel.reset()
+  vi.mocked(putTipsAway).mockClear()
+  useDiagram.setState(createInitialState(), true)
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagramStorage(keptStorage())
+  useWalkthrough.setState({ at: null, sampleId: null, sampleRefused: false })
+  useUi.setState({ tips: false, presenting: null, panelOpen: true, tab: 'review', reviewField: undefined, selected: { nodes: [], edges: [] }, reviewFocus: null, viewOnly: false, morePage: null })
+  vi.stubGlobal('HTMLElement', class {})
+  vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => {
+    run(0)
+    return 0
+  })
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null, getElementById: () => null, querySelector: vi.fn(() => null), documentElement: { style: { setProperty: vi.fn() } } }))
+  panel.draw()
+})
+
+afterEach(() => {
+  panel.dispose()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('what the walkthrough is about, in the sample', () => {
+  it('is the connection from Notification service to Email provider, and the card of the question about it', () => {
+    expect(connection).toBe('e6')
+    const [question] = mergeFindings(asked.filter((finding) => finding.targetId === 'e6'))
+    expect(question).toBeDefined()
+    expect(card).toBe(presentationKey(question!))
+    expect(question!.question).toBe('What happens when the downstream hangs?')
+  })
+
+  it('is at its question step until the connection is selected, at properties then, at the timeout once Properties is on show, and done once the call has a timeout', () => {
+    expect(walkthroughStage(sample, { nodes: [], edges: [] }, 'review', 'e6')).toBe('question')
+    expect(walkthroughStage(sample, { nodes: [], edges: ['e6'] }, 'review', 'e6')).toBe('properties')
+    expect(walkthroughStage(sample, { nodes: [], edges: ['e6'] }, 'properties', 'e6')).toBe('timeout')
+
+    const fixed = { ...sample, edges: sample.edges.map((edge) => (edge.id === 'e6' ? { ...edge, props: { ...edge.props, timeoutMs: 1500 } } : edge)) }
+    expect(walkthroughStage(fixed, { nodes: [], edges: [] }, 'review', 'e6')).toBe('done')
+  })
+
+  // The stage reads the diagram, not the review: putting the question aside only takes it off the list, so it settles nothing.
+  it('is not done while the question is only put aside', () => {
+    expect(walkthroughStage(sample, { nodes: [], edges: ['e6'] }, 'properties', 'e6')).toBe('timeout')
+  })
+
+  it('says what to do at each step, naming the connection as the card does', () => {
+    expect(walkthroughWords('question', connectionName, 9)).toBe(`In Review, find the question about ${connectionName} and press its card: that selects the connection on the canvas.`)
+    expect(walkthroughWords('properties', connectionName, 9)).toBe(`Press "Open the properties of ${connectionName}" on the card. Show the question brings the card back.`)
+    expect(walkthroughWords('timeout', connectionName, 9)).toBe('Set Timeout (ms) to 1500. The question leaves the review once the call has a timeout.')
+    expect(walkthroughWords('done', connectionName, 8)).toBe('The question is gone: the call has a timeout now. That is a review: a question, the connection it is about, a change, and the result. 8 questions remain in the sample.')
+    expect(walkthroughWords('done', connectionName, 1)).toContain('1 question remains in the sample')
+  })
+})
+
+describe('the offer of the walkthrough', () => {
+  it('is shown on a first visit, and opens nothing until it is chosen', () => {
+    useUi.setState({ tips: true })
+
+    const said = words(panel.draw())
+
+    expect(said).toContain('Take the walkthrough')
+    expect(said).toContain('Not now')
+    expect(useDiagram.getState().model.nodes).toHaveLength(0)
+    expect(useDiagrams.getState().listing).toEqual([])
+    expect(useWalkthrough.getState().at).toBeNull()
+  })
+
+  it('is not shown on a returning visit, nor while a talk is on', () => {
+    expect(panel.draw()).toBe('')
+
+    useUi.setState({ tips: true, presenting: { flowId: 'order', index: 0, away: null } })
+    expect(panel.draw()).toBe('')
+  })
+
+  it('goes for good with Not now: kept in the browser, and off the canvas', () => {
+    useUi.setState({ tips: true })
+    panel.draw()
+
+    panel.click('Not now')
+
+    expect(putTipsAway).toHaveBeenCalledOnce()
+    expect(useUi.getState().tips).toBe(false)
+    expect(panel.draw()).toBe('')
+  })
+})
+
+describe('the walkthrough, chosen', () => {
+  it('opens the sample as a diagram of its own, on its review, leaving what was there kept', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [{ id: 'd1', name: 'Mine', savedAt: 1 }] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    useUi.setState({ panelOpen: false, tab: 'flows' })
+
+    await taken()
+
+    expect(useDiagrams.getState().name).toBe('Orders system example')
+    expect(useDiagram.getState().model.nodes).toHaveLength(7)
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toContain('Mine')
+    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState().panelOpen).toBe(true)
+    expect(useWalkthrough.getState().sampleId).toBe(useDiagrams.getState().id)
+  })
+
+  // Where the browser keeps nothing, the app cannot open a diagram of its own: the bar says so and stays on its offer.
+  it('says where the sample could not be opened, and stays on the offer', async () => {
+    useDiagramStorage(noStorage())
+    useUi.setState({ tips: true })
+    panel.draw()
+    panel.click('Take the walkthrough')
+    await vi.waitFor(() => expect(useWalkthrough.getState().sampleRefused).toBe(true))
+
+    const said = words(panel.draw())
+    expect(said).toContain(WALKTHROUGH_REFUSED)
+    expect(said).toContain('Take the walkthrough')
+    expect(useWalkthrough.getState().at).toBeNull()
+    expect(useDiagram.getState().model.nodes).toHaveLength(0)
+  })
+
+  it('leads the focus to its next action once the sample is open', async () => {
+    const action = { focus: vi.fn() }
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.walkthrough__action' ? (action as unknown as Element) : null))
+
+    await taken()
+
+    expect(document.querySelector).toHaveBeenCalledWith('.walkthrough__action')
+    expect(action.focus).toHaveBeenCalledOnce()
+  })
+
+  it('shows the question by the review’s own mark, with the keys following, and leaves selecting the connection to the person', async () => {
+    await taken()
+
+    await showWalkthroughQuestion(true)
+
+    expect(useUi.getState().reviewFocus).toMatchObject({ target: 'e6', keys: [card], byKeys: true })
+    expect(useUi.getState().selected.edges).toEqual([])
+    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState().panelOpen).toBe(true)
+  })
+
+  it('brings the sample back when another diagram is on screen, then shows the question', async () => {
+    await taken()
+    const sampleId = useDiagrams.getState().id
+    await useDiagrams.getState().create('Mine')
+    expect(useDiagrams.getState().id).not.toBe(sampleId)
+
+    await showWalkthroughQuestion(false)
+
+    expect(useDiagrams.getState().id).toBe(sampleId)
+    expect(useUi.getState().reviewFocus).toMatchObject({ target: 'e6', keys: [card], byKeys: false })
+  })
+
+  it('shows the Timeout field of the connection', async () => {
+    await taken()
+
+    await showWalkthroughTimeoutField(true)
+
+    expect(useUi.getState().tab).toBe('properties')
+    expect(useUi.getState().reviewField).toBe('timeoutMs')
+    expect(useUi.getState().selected.edges).toEqual(['e6'])
+  })
+
+  it('brings the sample back when another diagram is on screen, then shows the Timeout field', async () => {
+    await taken()
+    const sampleId = useDiagrams.getState().id
+    await useDiagrams.getState().create('Mine')
+    expect(useDiagrams.getState().id).not.toBe(sampleId)
+
+    await showWalkthroughTimeoutField(false)
+
+    expect(useDiagrams.getState().id).toBe(sampleId)
+    expect(useUi.getState().tab).toBe('properties')
+    expect(useUi.getState().reviewField).toBe('timeoutMs')
+    expect(useUi.getState().selected.edges).toEqual(['e6'])
+  })
+
+  it('brings the panel back when it was put away, so the Timeout field can be shown', async () => {
+    await taken()
+    useUi.setState({ panelOpen: false })
+
+    await showWalkthroughTimeoutField(true)
+
+    expect(useUi.getState().panelOpen).toBe(true)
+    expect(useUi.getState().tab).toBe('properties')
+    expect(useUi.getState().reviewField).toBe('timeoutMs')
+  })
+})
+
+describe("the walkthrough's step", () => {
+  it('changes nothing when the step was already reached, so nothing is told again', () => {
+    useWalkthrough.setState({ at: 2, sampleId: 'sample', sampleRefused: false })
+    const before = useWalkthrough.getState()
+
+    useWalkthrough.getState().reach('properties')
+
+    expect(useWalkthrough.getState()).toBe(before)
+  })
+})
+
+describe('the bar of the walkthrough', () => {
+  it('says the step the diagram is at, and never goes back to an earlier one', async () => {
+    await taken()
+    expect(words(panel.draw())).toMatch(/Step 1 of 3/)
+
+    // The person pressed the card: the connection is selected on the canvas.
+    useUi.getState().select({ edges: ['e6'] }, { keepTab: true })
+    expect(words(panel.draw())).toMatch(/Step 2 of 3/)
+
+    // Selecting something else is not going back.
+    useUi.getState().select({})
+    expect(words(panel.draw())).toMatch(/Step 2 of 3/)
+    expect(words(panel.draw())).not.toMatch(/Step 1 of 3/)
+
+    useUi.getState().select({ edges: ['e6'] })
+    expect(words(panel.draw())).toMatch(/Step 3 of 3/)
+    expect(words(panel.draw())).toContain('Show the Timeout field')
+  })
+
+  it('says when another diagram is on screen, keeps its step, and its button brings the sample back', async () => {
+    await taken()
+    await useDiagrams.getState().create('Mine')
+
+    const said = words(panel.draw())
+
+    expect(said).toContain(WALKTHROUGH_AWAY)
+    expect(said).toMatch(/Step 1 of 3/)
+    expect(said).toContain('Show the question')
+  })
+
+  it('confirms when the question is gone, with how many remain, and says where to go next', async () => {
+    await taken()
+    useDiagram.getState().setProperties([], ['e6'], { timeoutMs: 1500 })
+
+    const said = words(panel.draw())
+
+    expect(said).toContain('The question is gone: the call has a timeout now.')
+    expect(said).toContain('8 questions remain in the sample.')
+    for (const [name, text] of TIPS) expect(said).toContain(`${name} ${text}`)
+    expect(said).toContain('Start my own diagram')
+    expect(said).toContain('Done')
+  })
+
+  it('puts the walkthrough and the offer away for good with Done', async () => {
+    await taken()
+    useWalkthrough.getState().reach('done')
+    panel.draw()
+
+    panel.click('Done')
+
+    expect(putTipsAway).toHaveBeenCalledOnce()
+    expect(useUi.getState().tips).toBe(false)
+    expect(useWalkthrough.getState().at).toBeNull()
+    expect(panel.draw()).toBe('')
+  })
+
+  it('starts a blank system of the person’s own with its button, keeping the sample, and lets it be drawn in', async () => {
+    await taken()
+    useWalkthrough.getState().reach('done')
+    // A phone starts with the diagram only looked at; starting one of your own is the switch to drawing.
+    useUi.setState({ viewOnly: true })
+    panel.draw()
+
+    panel.click('Start my own diagram')
+    await vi.waitFor(() => expect(useDiagrams.getState().name).toBe('Untitled system overview'))
+
+    expect(useDiagram.getState().model.nodes).toHaveLength(0)
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toContain('Orders system example')
+    expect(useUi.getState().viewOnly).toBe(false)
+    expect(putTipsAway).toHaveBeenCalledOnce()
+    expect(useWalkthrough.getState().at).toBeNull()
+  })
+
+  it('can be put away at any step with its own button', async () => {
+    await taken()
+    // Every step but the last, which ends with Done (above).
+    for (const stage of WALKTHROUGH_STAGES.slice(0, -1)) {
+      useWalkthrough.getState().reach(stage)
+      panel.draw()
+      panel.button('Put the walkthrough away')
+    }
+
+    panel.click('Put the walkthrough away')
+
+    expect(putTipsAway).toHaveBeenCalledOnce()
+    expect(useWalkthrough.getState().at).toBeNull()
+    expect(panel.draw()).toBe('')
+  })
+
+  it('sends the keys back to where they were before the bar took them, and forgets it once put away', async () => {
+    // A real way back: the stub above would send every dismissal to the canvas.
+    class KeptElement {
+      focus = vi.fn()
+      isConnected = true
+    }
+    vi.stubGlobal('HTMLElement', KeptElement)
+    const canvasFocus = vi.fn()
+    const canvas = { focus: canvasFocus, classList: { add: vi.fn(), remove: vi.fn() } } as unknown as Element
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.app__canvas' ? canvas : null))
+    const insideCount = () => insideFocus.mock.calls.length
+    const insideFocus = vi.fn()
+    const inside = () => Object.assign(new KeptElement(), { focus: insideFocus })
+    await taken()
+    const sectionProps = () => vi.mocked(jsxDEV).mock.calls.find(([tag]) => tag === 'section')?.[1] as {
+      onKeyDown: (event: { key: string }) => void
+      onFocusCapture: (event: { relatedTarget: unknown; currentTarget: { contains: (other: unknown) => boolean } }) => void
+    }
+    const origin = new KeptElement()
+    // A focus that never left the bar is not a way back, even first: the keys fall to the canvas.
+    sectionProps().onFocusCapture({ relatedTarget: inside(), currentTarget: { contains: () => true } })
+    sectionProps().onKeyDown({ key: 'Escape' })
+    panel.draw()
+
+    expect(canvasFocus).toHaveBeenCalledOnce()
+    expect(origin.focus).not.toHaveBeenCalled()
+    expect(useWalkthrough.getState().at).toBeNull()
+
+    // Taken again: the keys came into the bar from the origin, so it is the way back...
+    await taken()
+    sectionProps().onFocusCapture({ relatedTarget: origin, currentTarget: { contains: () => false } })
+    sectionProps().onKeyDown({ key: 'Escape' })
+    panel.draw()
+
+    expect(origin.focus).toHaveBeenCalledOnce()
+    expect(canvasFocus).toHaveBeenCalledTimes(1)
+    expect(useWalkthrough.getState().at).toBeNull()
+
+    // ...and once put away it is gone: a focus inside the reopened bar sends the keys to the canvas again.
+    await taken()
+    sectionProps().onFocusCapture({ relatedTarget: inside(), currentTarget: { contains: () => true } })
+    sectionProps().onKeyDown({ key: 'Escape' })
+    panel.draw()
+
+    expect(origin.focus).toHaveBeenCalledTimes(1)
+    expect(insideCount()).toBe(0)
+    expect(canvasFocus).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends the keys back to the canvas after a dismissal from the keys', async () => {
+    const canvasFocus = vi.fn()
+    const canvas = { focus: canvasFocus, classList: { add: vi.fn(), remove: vi.fn() } } as unknown as Element
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.app__canvas' ? canvas : null))
+    await taken()
+
+    panel.click('Put the walkthrough away')
+
+    expect(canvasFocus).toHaveBeenCalledOnce()
+    expect(useWalkthrough.getState().at).toBeNull()
+  })
+
+  it("a pointer's dismissal leaves the focus where the person put it, and still puts the walkthrough away", async () => {
+    const canvasFocus = vi.fn()
+    const canvas = { focus: canvasFocus, classList: { add: vi.fn(), remove: vi.fn() } } as unknown as Element
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.app__canvas' ? canvas : null))
+    await taken()
+
+    const dismiss = panel.button('Put the walkthrough away').onClick as (event?: { detail: number }) => void
+    dismiss({ detail: 1 })
+    panel.draw()
+
+    expect(canvasFocus).not.toHaveBeenCalled()
+    expect(useWalkthrough.getState().at).toBeNull()
+  })
+
+  it('Escape puts the walkthrough away and sends the keys back', async () => {
+    const canvasFocus = vi.fn()
+    const canvas = { focus: canvasFocus, classList: { add: vi.fn(), remove: vi.fn() } } as unknown as Element
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.app__canvas' ? canvas : null))
+    await taken()
+
+    const section = vi.mocked(jsxDEV).mock.calls.find(([tag]) => tag === 'section')?.[1] as { onKeyDown?: (event: { key: string }) => void } | undefined
+    expect(section?.onKeyDown).toBeTruthy()
+    section?.onKeyDown?.({ key: 'Escape' })
+    panel.draw()
+
+    expect(canvasFocus).toHaveBeenCalledOnce()
+    expect(useWalkthrough.getState().at).toBeNull()
+    expect(panel.draw()).toBe('')
+  })
+
+  // The canvas reads Escape as its own unless the focused element says it handles it (canvas/keyboard.ts).
+  it('is put away by Escape inside the bar, which the canvas leaves alone', async () => {
+    await taken()
+    useUi.getState().select({ edges: ['e6'] }, { keepTab: true })
+    panel.draw()
+    const section = vi.mocked(jsxDEV).mock.calls.find(([tag]) => tag === 'section')?.[1] as { 'data-handles-escape'?: boolean; onKeyDown: (event: { key: string }) => void }
+
+    expect(section['data-handles-escape']).toBe(true)
+    section.onKeyDown({ key: 'Escape' })
+
+    expect(putTipsAway).toHaveBeenCalledOnce()
+    expect(useUi.getState().selected.edges).toEqual(['e6'])
+    expect(panel.draw()).toBe('')
+  })
+
+  it('has nothing that moves, so reduced motion asks nothing of it', () => {
+    const [sheet] = Object.values(import.meta.glob<string>('./walkthrough.css', { eager: true, query: '?raw', import: 'default' }))
+    expect(sheet).not.toMatch(/transition|animation|@keyframes/)
+  })
+})
