@@ -58,8 +58,7 @@ export function Palette() {
   const list = useRef<HTMLElement>(null)
   const header = useRef<HTMLElement>(null)
   const [query, setQuery] = useState('')
-  // In the rail an icon alone cannot say why its block is there twice, so the blocks used lately are left to the full list.
-  const groups = useMemo(() => groupPalette(packs, iconsOnly ? [] : recent), [packs, recent, iconsOnly])
+  const groups = useMemo(() => groupPalette(packs, recent), [packs, recent])
   const matches = useMemo(() => searchPalette(packs, query), [packs, query])
   const starters = useMemo(() => startersOf(packs), [packs])
   // The search of the blocks belongs to the diagram it was typed for: a diagram opened empties it and
@@ -239,10 +238,10 @@ export function Palette() {
 
               {next.length > 0 && (
                 <section className="palette__group palette__group--next" aria-label="Likely next">
-                  <h3 className="palette__category">{iconsOnly ? 'Next' : 'Likely next'}</h3>
+                  <h3 className="palette__category">Likely next</h3>
                   <ul className="palette__items">
                     {next.map(({ entry, reasons, joinedTo }) => (
-                      <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={iconsOnly ? `Add ${entry.label}, joined to ${joinedTo}. ${reasons.join(' ')}` : reasons.join(' ')} aria={`Add ${entry.label}, joined to ${joinedTo}`} />
+                      <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} aria={`Add ${entry.label}, joined to ${joinedTo}`} />
                     ))}
                   </ul>
                 </section>
