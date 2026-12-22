@@ -27,10 +27,8 @@ Use one isolated branch from the claimed main SHA. Stay within scope, add focuse
 
 Push the branch and open one PR to main. Link the issue without automatic closure. Record the tested SHA, results, evidence and remaining risks on the issue. Release your claim and mark the issue in review.
 
-The planner is the person or session coordinating the work. For a delegated task, return the issue and PR links, tested SHA and risks to the planner. It receives the handoff, starts the independent review, records the findings, verdict and both SHAs on the issue, and coordinates integration, deployment and closure.
+For delegated work, return the issue and PR links, tested SHA and risks to the planner. Only the planner requests review. For standalone work, coordinate the handoff yourself. Follow the [independent review rules](reviewer-rules.md) for risk classification, reviewer selection and incremental verification. Check existing assignments and verdicts before requesting review. Record the evidence, findings and covered SHAs on the issue.
 
-When you work standalone, you coordinate your own task, but the review rules do not change. Start a fresh read-only reviewer session, never resume or fork your own writer session: give it the issue, acceptance criteria, base and head SHAs and public evidence, without your implementation conversation. Record its findings, verdict and both SHAs on the issue. Fix what it finds and get a fresh review from a different reviewer after any head or base change before the merge is coordinated in #389.
-
-Both paths follow the [review rules](reviewer-rules.md). The reviewer inspects the exact change proposed for merge and returns findings; it never edits, merges or approves as a human. A writer never reviews or approves their own work, an agent verdict is not a GitHub approval, and a stale review or unresolved finding holds the merge. Never approve or merge your own PR: leave approval, merge, deployment and closure to the planner for delegated work, or to a maintainer for standalone work.
+Never review, approve or merge your own PR. An agent verdict cannot supply a GitHub approval. Leave approval, merge, deployment and closure to the planner for delegated work or to a maintainer for standalone work.
 
 If blocked after claiming, record the blocker and next action on the issue, release your claim and update the status. Keep private evidence local. Use GitHub Issues as the only tracker.
