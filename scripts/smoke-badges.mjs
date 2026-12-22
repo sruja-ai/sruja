@@ -583,6 +583,191 @@ try {
     await context.close()
   }
 
+  // — — — Two stacked blocks' rooms to press: each keeps to its own block — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    const page = await context.newPage()
+    // Two blocks the same width, 48 units apart, seen at half zoom on a touch: the upper one's mark
+    // hangs on its bottom edge, the lower one’s count keeps its top corner. Where the rooms to
+    // press swelled without bound below 100% zoom, each reached across the other's icon, and the
+    // press on one icon answered to the other block's action.
+    const CORE = { id: 'core', version: '1.0.0' }
+    const empty = { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [CORE], level: 'containers' }
+    const root = {
+      id: 'rooms-root',
+      name: 'Rooms system',
+      model: {
+        version: 1,
+        nodes: [
+          { id: 'upper', type: 'service', name: 'Upper', props: { instances: 3, stateless: true, autoscaling: true }, opens: 'in-upper' },
+          { id: 'lower', type: 'service', name: 'Lower', props: { instances: 1 } },
+        ],
+        edges: [{ id: 'e1', from: 'upper', to: 'lower', props: { call: 'sync', timeoutMs: 3000 } }],
+        layout: {
+          upper: { x: 0, y: 0, w: 200, h: 64 },
+          lower: { x: 0, y: 112, w: 200, h: 64 },
+        },
+        dismissed: [],
+        packs: [CORE],
+        level: 'containers',
+      },
+      viewport: { x: 145, y: 378, zoom: 0.5 },
+      savedAt: Date.now(),
+      systemId: 'rooms-sys',
+      parent: null,
+    }
+    const inside = { ...root, id: 'in-upper', name: 'Inside upper', model: empty, parent: { diagramId: 'rooms-root', blockId: 'upper' } }
+    const saved = {
+      version: 3,
+      open: 'rooms-root',
+      prefs: { panelOpen: false, paletteOpen: false },
+      diagrams: [root, inside],
+      systems: { 'rooms-sys': { id: 'rooms-sys', name: 'Rooms', rootDiagramId: 'rooms-root', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } },
+      lastOpenedSystemId: 'rooms-sys',
+    }
+    await page.addInitScript(data => {
+      if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', JSON.stringify(data))
+      localStorage.setItem('sruja:tips', 'put away')
+    }, saved)
+    await page.goto(url)
+    await page.locator('.react-flow__node').first().waitFor()
+    await putAway(page)
+    await page.waitForTimeout(400)
+    const view = await viewportOf(page)
+    assert(view && Math.abs(view.zoom - 0.5) < 0.02, `the view stands at half zoom (it reads ${view?.zoom})`)
+    const centres = await page.evaluate(() => {
+      const rect = (el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, w: r.width, h: r.height }
+      }
+      const under = (point) => {
+        if (!point) return null
+        const el = document.elementFromPoint(point.x, point.y)
+        if (!el) return null
+        const chain = []
+        for (let one = el; one; one = one.parentElement) chain.push(String(one.className ?? one.tagName))
+        return chain
+      }
+      const middle = (box) => box && { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+      const nodes = [...document.querySelectorAll('.react-flow__node')]
+      const upper = nodes.find((one) => one.getAttribute('data-id') === 'upper')
+      const lower = nodes.find((one) => one.getAttribute('data-id') === 'lower')
+      const markerBox = upper?.querySelector('.opens-marker')
+      const countBox = lower?.querySelector('.block__badge')
+      const marker = markerBox ? middle(rect(markerBox)) : null
+      const count = countBox ? middle(rect(countBox)) : null
+      return { marker, count, underMarker: under(marker), underCount: under(count) }
+    })
+    assert(centres.marker && centres.count, 'the upper mark and the lower count are both drawn')
+    assert(
+      centres.underCount?.some((className) => className.includes('block__badge')) &&
+        !centres.underCount?.some((className) => className.includes('opens-marker')),
+      `the count answers to its own middle, not ${centres.underCount?.[0] ?? 'nothing'}`,
+    )
+    assert(
+      centres.underMarker?.some((className) => className.includes('opens-marker')) &&
+        !centres.underMarker?.some((className) => className.includes('block__badge')),
+      `the mark answers to its own middle, not ${centres.underMarker?.[0] ?? 'nothing'}`,
+    )
+    said.push(`${LABEL}: two stacked blocks' rooms to press keep to their own blocks at half zoom.`)
+    await context.close()
+  }
+
+  // — — — A connection that leaves the bottom edge under the mark: the mark steps aside, and keeps its own press — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    // A locked service that opens another diagram, with a connection to a block the same width
+    // standing 48 units under it. The line leaves the bottom edge the mark hangs on, and the badge
+    // of the connection’s open question hangs on the line just under that edge. At a quarter zoom
+    // the mark is drawn 56 units across, and without a step aside it covers the whole badge and
+    // takes its click.
+    const CORE = { id: 'core', version: '1.0.0' }
+    const empty = { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [CORE], level: 'containers' }
+    const root = {
+      id: 'aside-root',
+      name: 'Aside system',
+      model: {
+        version: 1,
+        nodes: [
+          { id: 'alpha', type: 'service', name: 'Alpha', props: {}, opens: 'in-alpha', locked: true },
+          { id: 'below', type: 'service', name: 'Below', props: {} },
+        ],
+        edges: [{ id: 'e1', from: 'alpha', to: 'below', props: { call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false } }],
+        layout: {
+          alpha: { x: 0, y: 0, w: 140, h: 160 },
+          below: { x: 0, y: 208, w: 140, h: 64 },
+        },
+        dismissed: [],
+        packs: [CORE],
+        level: 'containers',
+      },
+      viewport: { x: 650, y: 314, zoom: 1 },
+      savedAt: Date.now(),
+      systemId: 'aside-sys',
+      parent: null,
+    }
+    const inside = { ...root, id: 'in-alpha', name: 'Inside alpha', model: empty, parent: { diagramId: 'aside-root', blockId: 'alpha' } }
+    const saved = {
+      version: 3,
+      open: 'aside-root',
+      prefs: { panelOpen: false, paletteOpen: false },
+      diagrams: [root, inside],
+      systems: { 'aside-sys': { id: 'aside-sys', name: 'Aside', rootDiagramId: 'aside-root', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } },
+      lastOpenedSystemId: 'aside-sys',
+    }
+    await page.addInitScript(data => {
+      if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', JSON.stringify(data))
+      localStorage.setItem('sruja:tips', 'put away')
+    }, saved)
+    await page.goto(url)
+    await page.locator('.react-flow__node').first().waitFor()
+    await putAway(page)
+    await page.waitForTimeout(400)
+    const zoomOut = page.locator('.react-flow__controls-zoomout')
+    for (let at = 0; at < 20; at += 1) {
+      const now = await viewportOf(page)
+      if (!now || now.zoom <= 0.251) break
+      await zoomOut.click()
+      await page.waitForTimeout(120)
+    }
+    await page.waitForTimeout(300)
+    const view = await viewportOf(page)
+    assert(view && view.zoom <= 0.26, `the view stands at a quarter zoom or less (it reads ${view?.zoom})`)
+
+    const there = (name) =>
+      page.evaluate((name) => Boolean([...document.querySelectorAll('.react-flow__node')].some((one) => one.textContent?.includes(name))), name)
+    const probe = await page.evaluate(() => {
+      const rect = (el) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, w: r.width, h: r.height }
+      }
+      const alpha = [...document.querySelectorAll('.react-flow__node')].find((one) => one.getAttribute('data-id') === 'alpha')
+      const marker = alpha?.querySelector('.opens-marker')
+      const badge = document.querySelector('.link__badge')
+      return { marker: marker ? rect(marker) : null, badge: badge ? rect(badge) : null }
+    })
+    assert(probe.marker, 'the locked block carries its mark at a quarter zoom')
+    assert(probe.badge, 'the connection that leaves under the mark carries the badge of its open question')
+    const covers = (box, point) => point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h
+    const badgeCenter = { x: probe.badge.x + probe.badge.w / 2, y: probe.badge.y + probe.badge.h / 2 }
+    assert(
+      !covers(probe.marker, badgeCenter),
+      `the mark's drawn size does not cover the badge (mark ${JSON.stringify(probe.marker)}, badge middle ${JSON.stringify(badgeCenter)})`,
+    )
+    await page.mouse.click(badgeCenter.x, badgeCenter.y)
+    await page.waitForTimeout(400)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(200)
+    assert(await there('Alpha'), 'a press where the badge hangs does not open the diagram the mark opens')
+    const markCenter = { x: probe.marker.x + probe.marker.w / 2, y: probe.marker.y + probe.marker.h / 2 }
+    await page.mouse.click(markCenter.x, markCenter.y)
+    await page.waitForTimeout(400)
+    assert(!(await there('Alpha')), 'a press on the mark’s own middle still opens the diagram it opens')
+    said.push(`${LABEL}: a connection leaving under the mark steps the mark aside, and the mark keeps its own press.`)
+    await context.close()
+  }
+
   for (const line of said) console.log(line)
   console.log(`${LABEL}: the marks and badges held — apart at a desk, in playback, and at the fit view of a phone, with the name pressable and the view kept over a reload.`)
 } finally {

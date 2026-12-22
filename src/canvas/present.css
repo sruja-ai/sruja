@@ -360,23 +360,27 @@
     min-height: var(--space-44);
   }
 
-  /* The count of a block's questions, and the mark that a block or a group opens another diagram. */
+  /* The count of a block's questions, and the mark that a block or a group opens another diagram.
+     Below 100% zoom the room swells in the block's own units, so it is kept to 44 of those as
+     well: it may not reach into the block beside or beneath, where another control of its own
+     may stand. */
   .block__badge::before,
   .opens-marker::before {
     content: '';
     position: absolute;
     top: 50%;
     left: 50%;
-    width: calc(44px / var(--zoom, 1));
-    height: calc(44px / var(--zoom, 1));
+    width: min(calc(44px / var(--zoom, 1)), 44px);
+    height: min(calc(44px / var(--zoom, 1)), 44px);
     translate: -50% -50%;
   }
 
   /* The mark is also counter-scaled by its own, so the room round it divides by that too: the
-     two scales never multiply, and the room stays 44 on the screen. */
+     two scales never multiply, and the room stays 44 on the screen. Kept to 44 of the block's
+     own units as well, on the same terms. */
   .opens-marker::before {
-    width: calc(44px / (var(--zoom, 1) * var(--mark-scale, 1)));
-    height: calc(44px / (var(--zoom, 1) * var(--mark-scale, 1)));
+    width: min(calc(44px / (var(--zoom, 1) * var(--mark-scale, 1))), calc(44px / var(--mark-scale, 1)));
+    height: min(calc(44px / (var(--zoom, 1) * var(--mark-scale, 1))), calc(44px / var(--mark-scale, 1)));
   }
 
   /* The corner mark's room grows from its own top-left corner, away from the block's words, as

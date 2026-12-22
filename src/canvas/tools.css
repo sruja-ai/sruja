@@ -259,7 +259,10 @@
 .block > .opens-marker-wrap {
   position: absolute;
   bottom: calc(1px - 10px * var(--mark-scale, 1));
-  right: calc(2px + 10px * var(--mark-scale, 1));
+  /* Where a connection leaves the bottom edge under the mark, the mark steps aside for it: the
+     node tells the step as --mark-aside, and the larger of it and the standing offset is taken —
+     the larger offset is the further left. With none told, the standing offset stands. */
+  right: max(var(--mark-aside, 0px), calc(2px + 10px * var(--mark-scale, 1)));
 }
 
 .opens-marker--corner {
@@ -275,14 +278,16 @@
    counter-scale, so its drawn right edge stays 40 units from the block's right edge (18 clear of
    the chip, which ends 22 in), however large the mark is drawn at a far-out zoom. */
 .block--locked > .opens-marker-wrap {
-  right: calc(30px + 10px * var(--mark-scale, 1));
+  right: max(var(--mark-aside, 0px), calc(30px + 10px * var(--mark-scale, 1)));
 }
 
 /* A room round the mark, so it can be pressed at any zoom: on the screen it is never smaller than a
    hand's breadth, whatever the zoom, and never smaller than the mark itself. It is drawn in the
    canvas's own units divided by the zoom, which the canvas tells its styles as a number, and by the
-   mark's own counter-scale, so the two never multiply. Nothing of this is seen: it is only room to
-   press. */
+   mark's own counter-scale, so the two never multiply. Below 100% zoom that room swells in the
+   block's own units, so it is kept to a hand's breadth of those as well: it may not reach into the
+   block beside or beneath, where another control of its own may stand. Nothing of this is seen: it
+   is only room to press. */
 .opens-marker {
   position: relative;
 }
@@ -292,8 +297,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: max(100%, calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))));
-  height: max(100%, calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))));
+  width: max(100%, min(calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))), calc(24px / var(--mark-scale, 1))));
+  height: max(100%, min(calc(24px / (var(--zoom, 1) * var(--mark-scale, 1))), calc(24px / var(--mark-scale, 1))));
   translate: -50% -50%;
 }
 

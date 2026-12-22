@@ -182,13 +182,16 @@ describe('the mark as it is drawn', () => {
       /\.block > \.opens-marker-wrap[^{]*\{[^}]*bottom: calc\(1px - 10px \* var\(--mark-scale, 1\)\)/,
     )
     expect(tools).toMatch(
-      /\.block > \.opens-marker-wrap[^{]*\{[^}]*right: calc\(2px \+ 10px \* var\(--mark-scale, 1\)\)/,
+      /\.block > \.opens-marker-wrap[^{]*\{[^}]*right: max\(var\(--mark-aside, 0px\), calc\(2px \+ 10px \* var\(--mark-scale, 1\)\)\)/,
     )
     expect(tools).not.toMatch(/\.opens-marker--corner[^{]*\{[^}]*top: -9px/)
     // The room round it is on at every zoom, and on the screen never smaller than a hand's breadth,
     // nor smaller than the mark itself — and it reads the mark's own counter-scale, so the two
-    // scales never multiply.
-    expect(tools).toMatch(/\.opens-marker::before[^{]*\{[^}]*max\(100%, calc\(24px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\)\)/)
+    // scales never multiply. Below 100% zoom the room is kept to a hand's breadth of the block's
+    // own units too, so it does not reach into a block beside or beneath.
+    expect(tools).toMatch(
+      /\.opens-marker::before[^{]*\{[^}]*max\(100%, min\(calc\(24px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\), calc\(24px \/ var\(--mark-scale, 1\)\)\)\)/,
+    )
     // The mark is drawn no taller or wider than its block allows, however far out the canvas is zoomed.
     expect(marker).toMatch(/markScaleWithin\(zoom, height \?\? Infinity, width \?\? Infinity\)/)
     expect(marker).toMatch(/'--mark-scale'/)
@@ -197,7 +200,7 @@ describe('the mark as it is drawn', () => {
     // re-wrap its words and change its size. The step grows with the mark's own counter-scale, so
     // the drawn mark keeps the same clearance from the chip at a far-out zoom.
     expect(tools).toMatch(
-      /\.block--locked > \.opens-marker-wrap[^{]*\{[^}]*right: calc\(30px \+ 10px \* var\(--mark-scale, 1\)\)/,
+      /\.block--locked > \.opens-marker-wrap[^{]*\{[^}]*right: max\(var\(--mark-aside, 0px\), calc\(30px \+ 10px \* var\(--mark-scale, 1\)\)\)/,
     )
     expect(marker).toMatch(/className="opens-marker-wrap"[\s\S]{0,400}'--mark-scale'/)
     expect(tools).not.toMatch(/padding-right: 62px/)

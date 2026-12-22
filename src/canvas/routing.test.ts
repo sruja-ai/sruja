@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { BADGE, LINK_GAP, linkInProgress, routeLinks, spreadOut, WORDS } from './routing.ts'
+import { BADGE, LINK_GAP, linkInProgress, routeLinks, spreadOut, WORDS, exitsOf } from './routing.ts'
 import type { Link, Route, Shape } from './routing.ts'
 import { textWidth } from '../model/text.ts'
+import type { Layout, Model, ModelEdge, ModelNode } from '../model/types.ts'
+import { edge, node } from '../testing/fixtures.ts'
 import type { LineStyle } from '../model/types.ts'
 
 /** A block 200 wide and 64 tall, with its top-left corner where given. */
@@ -436,5 +438,32 @@ describe('linkInProgress', () => {
 
   it('is one line when the pointer is straight out from the block', () => {
     expect(linkInProgress({ x: 0, y: 0, w: 200, h: 64 }, { x: 400, y: 40 })).toBe('M200 40L400 40')
+  })
+})
+
+describe('exitsOf', () => {
+  /** A model whose blocks sit where given, the way a diagram's own layout does. */
+  const withLayout = (nodes: ModelNode[], edges: ModelEdge[], layout: Record<string, Layout>): Model => ({
+    version: 1, nodes, edges, layout, dismissed: [], packs: [],
+  })
+  const at = (x: number, y: number, w: number, h: number): Layout => ({ x, y, w, h })
+
+  it('says where a connection leaves a block’s bottom edge, at the anchor the line itself is drawn from', () => {
+    // Two aligned blocks one above the other: the line leaves the upper block's bottom edge at the
+    // middle they share, and arrives at the lower one's top edge.
+    const m = withLayout([node('upper', 'service'), node('lower', 'service')], [edge('upper', 'lower')], {
+      upper: at(0, 0, 140, 160),
+      lower: at(0, 208, 140, 80),
+    })
+    expect(exitsOf(m)).toEqual(new Map([['upper', [70]]]))
+  })
+
+  it('says nothing of a connection that leaves a side, or of a block with no size yet', () => {
+    const m = withLayout(
+      [node('left', 'service'), node('right', 'service'), node('unplaced', 'service')],
+      [edge('left', 'right'), edge('unplaced', 'right')],
+      { left: at(0, 0, 200, 64), right: at(400, 0, 200, 64) },
+    )
+    expect(exitsOf(m)).toEqual(new Map())
   })
 })

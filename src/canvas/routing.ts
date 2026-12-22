@@ -220,6 +220,30 @@ export function routesOf(model: Model, asked: ReadonlySet<string> = new Set()): 
 }
 
 /**
+ * Where each block's connections leave or arrive along its bottom edge, as offsets from the
+ * block's left edge, worked out the way the lines' own anchors are. The mark that hangs on the
+ * bottom edge steps aside where a connection leaves there, so it does not stand on the badge
+ * that the connection's questions carry (PR #444 review).
+ */
+export function exitsOf(model: Model): Map<string, number[]> {
+  const byId = new Map(model.nodes.map((node) => [node.id, { id: node.id, ...rectOf(model, node.id) }] as const))
+  const out = new Map<string, number[]>()
+  for (const edge of model.edges) {
+    const from = byId.get(edge.from)
+    const to = byId.get(edge.to)
+    // A block that is not there, or that has no size yet, or a loop, has no anchor of the kind a line is drawn from.
+    if (!from || !to || from.id === to.id || from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0) continue
+    for (const [shape, anchor] of [[from, port(from, to)], [to, port(to, from)]] as const) {
+      if (anchor.side !== Position.Bottom) continue
+      const list = out.get(shape.id) ?? []
+      list.push(anchor.x - shape.x)
+      out.set(shape.id, list)
+    }
+  }
+  return out
+}
+
+/**
  * The line that follows the pointer while a connection is being drawn. It leaves its block the
  * way a finished connection does, so that what is drawn is what will be got.
  */

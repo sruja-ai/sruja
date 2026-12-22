@@ -10,7 +10,7 @@ import { useDiagram } from '../../state/store.ts'
 import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
-import { markScaleWithin } from '../markSize.ts'
+import { markAsideOf, markScaleWithin } from '../markSize.ts'
 import { PeekCard } from '../../panels/PeekCard.tsx'
 import { LONG_PRESS, PEEK_DELAY } from '../../state/peek.ts'
 import type { CSSProperties } from 'react'
@@ -27,7 +27,7 @@ import type { CSSProperties } from 'react'
  * selected, or a touch — or a pen — holds the marker still (N.2b). The marker is reached by the
  * keys, so the Space way is open to a keyboard alone.
  */
-export function OpensMarker({ id, corner = false }: { id: string; corner?: boolean }) {
+export function OpensMarker({ id, corner = false, exits }: { id: string; corner?: boolean; exits?: readonly number[] }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
   const standIn = isStandIn(node ?? { standIn: undefined })
   const ref = standInRef(node ?? { standIn: undefined })
@@ -118,14 +118,26 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
   // The mark's own scale: the counter-scale the zoom asks for, kept within the block it hangs on.
   const scale = corner ? markScaleWithin(zoom, height ?? Infinity, width ?? Infinity) : 1
+  // A connection leaving the block's bottom edge where the mark hangs carries its questions' badge
+  // there, which takes the mark's click: the mark steps left of it. The step is worked out at this
+  // zoom, from where the connection leaves and how large the mark is drawn now; with none in the
+  // way, the mark keeps the place the styles give it.
+  const aside =
+    corner && exits !== undefined && width !== undefined
+      ? markAsideOf(exits, width, node?.locked === true, scale)
+      : undefined
 
   return (
     <span
       className="opens-marker-wrap"
       ref={wrap}
       // The mark's own scale is told to the styles on the wrapper, where both its room to press and
-      // the locked step left of the chip read it.
-      style={corner ? ({ '--mark-scale': scale } as CSSProperties) : undefined}
+      // the locked step left of the chip read it; the step aside for a connection there as well.
+      style={
+        corner
+          ? ({ '--mark-scale': scale, '--mark-aside': aside === undefined ? undefined : `${aside}px` } as CSSProperties)
+          : undefined
+      }
       // The rest is a hovering pointer's way in, and only a mouse or a pen hovers: a pen goes where
       // a mouse goes. A touch never rests — its card would race the hold it is meant to wait for,
       // and a jitter's lift would then close the card and open the diagram in one, the very thing
