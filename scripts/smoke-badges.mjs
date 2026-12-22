@@ -768,6 +768,80 @@ try {
     await context.close()
   }
 
+  // — — — The list of a badge's questions: up while the badge is rested on, away once the review covers the canvas — — —
+  {
+    /** The middle of the first badge of a kind that nothing covers. */
+    const openBadge = (page, selector) =>
+      page.evaluate((wanted) => {
+        for (const badge of document.querySelectorAll(wanted)) {
+          const r = badge.getBoundingClientRect()
+          const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+          if (badge.contains(document.elementFromPoint(at.x, at.y))) return at
+        }
+        return null
+      }, selector)
+    const kinds = ['.link__badge', 'button.block__badge']
+
+    for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }]) {
+      const at = `${viewport.width}×${viewport.height}`
+      const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true })
+      const page = await context.newPage()
+      const tip = page.locator('.question-tip')
+      const panel = page.locator('#inspector-panel')
+      const toggle = page.getByRole('button', { name: 'Review panel', exact: true })
+      await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
+      await page.locator('.react-flow__node').first().waitFor()
+      await putAway(page)
+      await page.waitForTimeout(600)
+      for (const kind of kinds) {
+        const badge = await openBadge(page, kind)
+        assert(badge, `${at}: a ${kind} can be tapped`)
+        await page.touchscreen.tap(badge.x, badge.y)
+        await panel.waitFor()
+        await page.waitForTimeout(400)
+        assert.equal(await tip.count(), 0, `${at}: a tap on a ${kind} leaves no list over the review`)
+        await toggle.tap()
+        await panel.waitFor({ state: 'hidden' })
+        assert.equal(await tip.count(), 0, `${at}: closing the review brings no list back`)
+        await toggle.tap()
+        await panel.waitFor()
+        assert.equal(await tip.count(), 0, `${at}: opening the review again brings no list back`)
+        await toggle.tap()
+        await panel.waitFor({ state: 'hidden' })
+      }
+      await page.reload({ waitUntil: 'load' })
+      await page.locator('.react-flow__node').first().waitFor()
+      assert.equal(await tip.count(), 0, `${at}: a reload brings no list back`)
+      await context.close()
+    }
+
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const page = await context.newPage()
+    const tip = page.locator('.question-tip')
+    await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(600)
+    for (const kind of kinds) {
+      const badge = await openBadge(page, kind)
+      assert(badge, `a ${kind} can be pointed at`)
+      await page.mouse.move(badge.x, badge.y)
+      await tip.waitFor()
+      await page.mouse.click(badge.x, badge.y)
+      await page.waitForTimeout(200)
+      assert.equal(await tip.count(), 1, `at a desk, the list of a ${kind} stays while the pointer rests on it`)
+      await page.mouse.move(2, 2)
+      await page.evaluate(() => document.activeElement?.blur())
+      await tip.waitFor({ state: 'detached' })
+      await page.locator(kind).first().focus()
+      await tip.waitFor()
+      await page.keyboard.press('Enter')
+      await page.locator('.finding:focus-within').first().waitFor()
+      await tip.waitFor({ state: 'detached' })
+    }
+    said.push(`${LABEL}: a tap on a badge leaves no list over the review on a phone or a tablet, and at a desk the pointer and the keys still list its questions.`)
+    await context.close()
+  }
+
   for (const line of said) console.log(line)
   console.log(`${LABEL}: the marks and badges held — apart at a desk, in playback, and at the fit view of a phone, with the name pressable and the view kept over a reload.`)
 } finally {

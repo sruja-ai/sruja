@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { questionsAbout, presentationKey, groupFindings, mergeFindings } from '../rules/engine.ts'
@@ -152,5 +152,36 @@ describe('what pressing a badge does', () => {
     expect(cardsAbout('svc1').size).toBeGreaterThan(0)
     expect(cardsAbout('svc2->db1').size).toBeGreaterThan(0)
     expect([...(link.reviewFocus?.keys ?? [])].every((key) => drawn.has(key))).toBe(true)
+  })
+
+  describe('to the list beside it', () => {
+    const anchor = { isConnected: true } as Element
+    /** A window `width` pixels wide, for the layout's own width queries. */
+    const windowOf = (width: number) =>
+      vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: width <= Number(/max-width: (\d+)px/.exec(query)?.[1]) }) })
+
+    beforeEach(async () => {
+      await drawn()
+      useUi.setState({ questionTip: { target: 'cache', anchor } })
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    // A tap focuses the badge before it presses it, so the list is up when the review opens over the canvas.
+    it.each([390, 899])('puts it away in a window %i wide, where the review opens over the canvas', (width) => {
+      windowOf(width)
+      pressBadge({ node: 'cache' })
+      expect(useUi.getState().tab).toBe('review')
+      expect(useUi.getState().questionTip).toBeNull()
+
+      useUi.setState({ questionTip: { target: 'api->raw', anchor } })
+      pressBadge({ edge: 'api->raw' }, true)
+      expect(useUi.getState().questionTip).toBeNull()
+    })
+
+    it('keeps it in a wider window, where the review stands beside the canvas', () => {
+      windowOf(1280)
+      pressBadge({ node: 'cache' })
+      expect(useUi.getState().questionTip).toEqual({ target: 'cache', anchor })
+    })
   })
 })

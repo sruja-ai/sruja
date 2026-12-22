@@ -1,17 +1,14 @@
 import { roomAtTheFoot, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 import { getViewportForBounds } from '@xyflow/react'
 import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
-import { rectOf } from '../model/groups.ts'
-import type { Rect } from '../model/groups.ts'
+import { rectOf, type Rect } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
 import { presentationKey, questionsAbout } from '../rules/engine.ts'
-import { openExample } from '../state/examples.ts'
-import type { Sample } from '../state/examples.ts'
-import { phoneWindow } from '../state/layout.ts'
+import { openExample, type Sample } from '../state/examples.ts'
+import { narrowWindow, phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
-import { useUi } from '../state/ui.ts'
-import type { BadgeTarget } from '../state/ui.ts'
+import { useUi, type BadgeTarget } from '../state/ui.ts'
 
 /** The one React Flow container on the page. Nothing where there is no page to ask (as in a test). */
 function flowElement(): HTMLElement | null {
@@ -155,7 +152,10 @@ export function revealTarget(targetId: string, flow: ReactFlowInstance, model: M
  */
 export function pressBadge(target: BadgeTarget, byKeys = false): void {
   const { findings } = useDiagram.getState()
-  useUi.getState().showQuestions(target, questionsAbout(findings, 'node' in target ? target.node : target.edge).map(presentationKey), byKeys)
+  const id = 'node' in target ? target.node : target.edge
+  useUi.getState().showQuestions(target, questionsAbout(findings, id).map(presentationKey), byKeys)
+  // A tap leaves the focus on the badge, which keeps its list up. Where the review opens over the canvas, that list would cover its cards.
+  if (narrowWindow()) useUi.getState().leaveBadge(id)
 }
 
 /**

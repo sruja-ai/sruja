@@ -25,6 +25,7 @@ describe('the panel state', () => {
     ['following a finding', () => now().select({ edges: ['e1'] }, { keepTab: true })],
     ['opening properties', () => now().setTab('properties')],
     ['picking a block', () => now().setSelected('nodes', 'svc1', true)],
+    ['pressing a badge', () => now().showQuestions({ node: 'svc1' }, [])],
   ] as const)('dismisses only the example confirmation when %s', (_, inspect) => {
     now().toast('success', 'Example opened', { dismissOnInspect: true })
     now().toast('error', 'Save failed')
