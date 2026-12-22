@@ -113,15 +113,65 @@ export function FindingCard({
           <span className="visually-hidden">Show it on the canvas.</span>
         )}
       </button>
-      {/* The why and the suggestion open on demand, so a list of questions reads as a list of questions. */}
-      <button
-        type="button"
-        className="link-button finding__why-toggle"
-        aria-expanded={whyOpen}
-        onClick={() => setWhyOpen(!whyOpen)}
-      >
-        Why this question
-      </button>
+      {/* The way into the why and the suggestion stands under the question, so a list of questions reads as a list of questions,
+          and the actions stand beside it in the same row. They are there at rest, since a finger has no hover to show them with,
+          and in the row they never stand over the head, which keeps its whole width. */}
+      <div className="finding__row">
+        <button type="button" className="link-button finding__why-toggle" aria-expanded={whyOpen} onClick={() => setWhyOpen(!whyOpen)}>
+          Why this question
+        </button>
+        {!answer && (
+          <div className="finding__actions">
+            {putAside ? (
+              <button
+                type="button"
+                className="finding__action"
+                aria-label={several ? `Bring these ${question.findings.length} questions back` : 'Bring this question back'}
+                title="Bring back"
+                onClick={() => setDismissed(keys, false)}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                Bring back
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="finding__action finding__action--answer"
+                  aria-label={several ? 'Answer these with a comment' : 'Answer with a comment'}
+                  title="Answer"
+                  aria-expanded={answering}
+                  onClick={() => setAnswering(!answering)}
+                >
+                  <MessageCircleQuestionMark size={14} aria-hidden="true" />
+                  Answer
+                </button>
+                <button
+                  type="button"
+                  className="finding__action"
+                  aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
+                  title={several ? 'Put aside, for every block' : 'Put aside'}
+                  onClick={putAsideAll}
+                >
+                  <X size={14} aria-hidden="true" />
+                  Put aside
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {/* The answer is written where Answer stands: the form opens under the row, and the why and what else the card
+          holds follow it. */}
+      {!answer && answering && !putAside && (
+        <div className="finding__answer-form">
+          <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={setAnswerWords} />
+          <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={setAnswerWho} />
+          <button type="button" className="link-button" onClick={saveAnswer}>
+            Answer with these words
+          </button>
+        </div>
+      )}
       {whyOpen && (
         <div className="finding__details">
           <span className="finding__why">{question.why}</span>
@@ -153,7 +203,7 @@ export function FindingCard({
           Open the properties of {nameOf(picked.targetId)}
         </button>
       )}
-      {answer ? (
+      {answer && (
         <div className="finding__answer">
           <p className="finding__answer-words">{answer.text}</p>
           <span className="comments__meta">
@@ -173,51 +223,6 @@ export function FindingCard({
             </button>
           )}
         </div>
-      ) : (
-        <>
-          {answering && !putAside && (
-            <div className="finding__answer-form">
-              <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={setAnswerWords} />
-              <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={setAnswerWho} />
-              <button type="button" className="link-button" onClick={saveAnswer}>
-                Answer with these words
-              </button>
-            </div>
-          )}
-          {putAside ? (
-            <button
-              type="button"
-              className="finding__action"
-              aria-label={several ? `Bring these ${question.findings.length} questions back` : 'Bring this question back'}
-              title="Bring back"
-              onClick={() => setDismissed(keys, false)}
-            >
-              <RotateCcw size={14} />
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="finding__action finding__action--answer"
-                aria-label={several ? 'Answer these with a comment' : 'Answer with a comment'}
-                title="Answer"
-                aria-expanded={answering}
-                onClick={() => setAnswering(!answering)}
-              >
-                <MessageCircleQuestionMark size={14} />
-              </button>
-              <button
-                type="button"
-                className="finding__action"
-                aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
-                title={several ? 'Put aside, for every block' : 'Put aside'}
-                onClick={putAsideAll}
-              >
-                <X size={14} />
-              </button>
-            </>
-          )}
-        </>
       )}
     </li>
   )

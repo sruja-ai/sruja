@@ -1,6 +1,23 @@
+/* The row under the question: the way into the why at its start, and the actions at its end. Where the two do not fit on one
+   line the actions go on to a second, still at the end. */
+.finding__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  /* The way into the why begins under the first word of the question, and the last action ends where the head ends. */
+  padding: 0 var(--space-6) var(--space-8) var(--space-10);
+}
+
+.finding__actions {
+  display: flex;
+  gap: var(--space-4);
+  margin-left: auto;
+}
+
 .link-button.finding__why-toggle {
   text-align: left;
-  padding-inline: var(--space-14);
+  padding-inline: var(--space-4);
   min-height: var(--control-l);
   color: var(--ink-700);
   font-size: var(--text-s);

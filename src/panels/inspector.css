@@ -915,9 +915,8 @@ select.text-input {
 .finding__top {
   display: flex;
   min-height: calc(var(--control-s) - var(--space-4));
-  padding-right: calc(2 * var(--control-s) + var(--space-4));
   /* By their tops, not their baselines: a target that wraps onto three lines has its baseline on its second, which left the
-     severity beside the second line and the button to put the question beside the first. */
+     severity beside the second line. */
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-8);
@@ -986,32 +985,29 @@ select.text-input {
   text-align: left;
 }
 
+/* Answer, Put aside and Bring back: a quiet button with its icon and its word, in the row under the question. It is there at
+   rest, since a finger has no hover to bring it out, and in the row it never stands over the head, which keeps its whole width. */
 .finding__action {
-  position: absolute;
-  top: var(--space-8);
-  right: var(--space-8);
-  width: var(--control-s);
-  height: var(--control-s);
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: var(--control-s);
+  min-height: var(--control-s);
+  padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
   color: var(--ink-500);
-  opacity: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
   transition:
-    opacity var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease);
 }
 
-.finding:hover .finding__action,
-.finding__action:focus-visible,
-.finding.is-aside .finding__action {
-  opacity: 1;
-}
-
-.finding__action:hover {
+.finding__action:hover,
+.finding__action:focus-visible {
   background: var(--panel-quiet);
   color: var(--ink-900);
 }
