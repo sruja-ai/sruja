@@ -91,4 +91,35 @@ export async function checkEmptyCanvas(browser, url) {
       await page.close()
     }
   }
+  await checkFirstExample(browser, url)
+}
+
+/** On a first visit an example takes the place of the blank system, whichever way it is opened. */
+async function checkFirstExample(browser, url) {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    for (const [way, name] of [['Try a review', 'Orders system example'], ['GCP data lake', 'GCP data lake'], ['link', 'Orders system example']]) {
+      const context = await browser.newContext({ viewport, hasTouch: viewport.width < 900, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      page.setDefaultTimeout(10000)
+      const drawn = () => page.locator('.react-flow__node').first().waitFor()
+      const systems = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sruja')).systems).map(system => system.name))
+      const at = `${way} at ${viewport.width}×${viewport.height}`
+      try {
+        await page.goto(way === 'link' ? `${url}?example=orders` : url)
+        if (way !== 'link') {
+          const button = page.getByRole('button', { name: way, exact: true })
+          if (way !== 'Try a review') await page.locator('.canvas-empty summary').click()
+          await button.click()
+        }
+        await drawn()
+        await page.waitForTimeout(600)
+        assert.deepEqual(await systems(), [name], `${at}: only the example is kept`)
+        await page.reload()
+        await drawn()
+        assert.deepEqual(await systems(), [name], `${at}: only the example is kept after a reload`)
+      } finally {
+        await context.close()
+      }
+    }
+  }
 }

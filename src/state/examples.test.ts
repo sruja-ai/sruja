@@ -6,7 +6,7 @@ import { manifest as componentDesign } from '../packs/componentDesign/manifest.t
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { BUNDLED_SAMPLES, bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
-import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, diagramsKept, systemsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
@@ -91,9 +91,9 @@ describe('opening an example', () => {
     expect(await openExample(lake)).toBe('in place')
     expect(useDiagram.getState().model.nodes.length).toBe(27)
     expect(useDiagrams.getState().name).toBe(lake.name)
-    // The diagram is the same one, and the change can be taken back.
-    expect(useDiagrams.getState().id).toBe('d1')
-    expect(useDiagram.getState().history.past).toHaveLength(1)
+    // It has an id of its own, so the canvas mounts afresh and fits it, and the empty one is gone.
+    expect(useDiagrams.getState().id).not.toBe('d1')
+    expect(diagramsKept().map((diagram) => diagram.name)).toEqual([lake.name])
   })
 
   it('opens on the review, taking the place of the empty diagram', async () => {
@@ -127,6 +127,57 @@ describe('opening an example', () => {
 
     expect(await openExample(lake)).toBe('new')
     expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Mine, even though empty', lake.name])
+  })
+})
+
+describe('opening an example on the blank system a first visit starts with', () => {
+  const single = { name: 'Data lake', model: model([node('raw', 'database')]) }
+  const bundle = {
+    id: 'top',
+    name: 'Orders',
+    model: model([{ ...node('api', 'service'), opens: 'inside' }]),
+    others: [{ id: 'inside', name: 'Orders API, inside', model: model([node('part', 'service')]) }],
+  }
+  const systemNames = () => Object.values(systemsKept().systems).map((system) => system.name)
+  const diagramNames = () => diagramsKept().map((diagram) => diagram.name)
+
+  beforeEach(async () => {
+    await useDiagrams.getState().create()
+    expect(systemNames()).toEqual(['Untitled system'])
+  })
+
+  it('leaves only the example, with the system named after it', async () => {
+    expect(await openExample(single)).toBe('in place')
+    expect(systemNames()).toEqual(['Data lake'])
+    expect(diagramNames()).toEqual(['Data lake'])
+  })
+
+  it('leaves only the example when it has several diagrams', async () => {
+    expect(await openExample(bundle)).toBe('in place')
+    expect(systemNames()).toEqual(['Orders'])
+    expect(diagramNames().toSorted()).toEqual(['Orders', 'Orders API, inside'])
+  })
+
+  it.each([
+    ['one diagram', single, 'Data lake'],
+    ['several diagrams', bundle, 'Orders'],
+  ])('gives a second copy of an example with %s a name of its own', async (_, example, name) => {
+    await openExample(example)
+    await useDiagrams.getState().create()
+    expect(await openExample(example)).toBe('in place')
+    expect(systemNames().toSorted()).toEqual([name, `${name} (2)`])
+  })
+
+  it('keeps a blank system whose purpose is written', async () => {
+    useDiagram.getState().setOverviewWords({ purpose: 'Takes orders.' })
+    expect(await openExample(single)).toBe('new')
+    expect(systemNames().toSorted()).toEqual(['Data lake', 'Untitled system'])
+  })
+
+  it('keeps a blank system that was named', async () => {
+    useDiagrams.getState().renameSystem(Object.keys(systemsKept().systems)[0]!, 'Payments')
+    expect(await openExample(bundle)).toBe('new')
+    expect(systemNames().toSorted()).toEqual(['Orders', 'Payments'])
   })
 })
 
