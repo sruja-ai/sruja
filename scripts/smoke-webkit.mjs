@@ -38,6 +38,7 @@ import { checkLegend } from './smoke-legend.mjs'
 import { checkPresent } from './smoke-present.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkPolicyRetry } from './smoke-policy-retry.mjs'
+import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
   CHILD_FIRST_ID,
@@ -425,6 +426,7 @@ if (PERF) {
       await checkConnections(browser, url)
       await checkOutline(browser, url)
       await checkPolicyRetry(browser, url)
+      await checkPolicyDismiss(browser, url)
     }
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
