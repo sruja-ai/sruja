@@ -8,6 +8,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { PersonCheck } from './PersonCheck.tsx'
 import { NOTHING_ASKED } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
 import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
@@ -340,51 +341,5 @@ function ShareForm() {
     >
       {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
     </ShareSheet>
-  )
-}
-
-import { personCheck } from '../io/personCheck.ts'
-import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
-import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
-
-/** Cloudflare's check that a person is here, drawn where the share service asks for it. */
-function PersonCheck({ site, onProof, askAgain }: { site: string; onProof: (proof: string | null) => void; askAgain: number }) {
-  const holder = useRef<HTMLDivElement>(null)
-  const loaded = useRef<CheckApi | null>(null)
-  const widget = useRef<string | null>(null)
-  const [couldNotLoad, setCouldNotLoad] = useState(false)
-
-  useEffect(() => {
-    const at = holder.current
-    if (!at) return
-    let live = true
-    const theme = resolvedTheme(useUi.getState().theme, systemPrefersDark()) === 'dark' ? 'dark' : 'light'
-    void personCheck()
-      .then((check) => {
-        if (!live) return
-        loaded.current = check
-        // With nothing to show for a while, or when the check itself goes wrong, there is no proof to send.
-        widget.current = check.render(at, { sitekey: site, theme, callback: onProof, 'expired-callback': () => onProof(null), 'error-callback': () => onProof(null) })
-      })
-      .catch(() => {
-        if (live) setCouldNotLoad(true)
-      })
-    return () => {
-      live = false
-      if (loaded.current && widget.current !== null) loaded.current.remove(widget.current)
-    }
-  }, [site, onProof])
-
-  // A proof was used: the check is made again, and says so when there is another.
-  useEffect(() => {
-    if (askAgain > 0 && loaded.current && widget.current !== null) loaded.current.reset(widget.current)
-  }, [askAgain])
-
-  return couldNotLoad ? (
-    <p className="share__note is-warning" role="status">
-      The check that a person is here could not be loaded. Check the connection, then close this sheet and open it again.
-    </p>
-  ) : (
-    <div className="share__check" ref={holder} />
   )
 }
