@@ -16,9 +16,14 @@ export function openFindingProperties(finding: Finding, keyboard: boolean) {
     : finding.ruleId === 'core-single-instance-service' ? 'instances' : undefined
   const key = finding.propertyKey ?? hint
   useUi.getState().setTab('properties', key)
-  requestAnimationFrame(() => {
+  // The properties may not be drawn until a later frame, so the hand-off asks again until the tab stands there, and gives
+  // up after a few, since a page that never draws it has nothing to put the focus in.
+  const land = (left: number) => {
     const panel = document.getElementById('inspector-panel')
-    if (panel?.getAttribute('aria-labelledby') !== 'tab-properties') return
+    if (panel?.getAttribute('aria-labelledby') !== 'tab-properties') {
+      if (left > 0) requestAnimationFrame(() => land(left - 1))
+      return
+    }
     const group = panel.querySelector<HTMLElement>('[data-review-field]')
     if (keyboard) {
       const field = group?.querySelector<HTMLElement>(':is(input, select, textarea, [role="switch"], [role="radio"]):enabled')
@@ -27,5 +32,6 @@ export function openFindingProperties(finding: Finding, keyboard: boolean) {
     }
     if (group) group.scrollIntoView({ block: 'center' })
     else panel.scrollTop = 0
-  })
+  }
+  requestAnimationFrame(() => land(10))
 }
