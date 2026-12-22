@@ -17,6 +17,14 @@ function priority(issue) {
   return Number(labels(issue).join(',').match(/priority: P(\d+)/)?.[1] ?? 99)
 }
 
+function pickupGroup(issue) {
+  if (priority(issue) <= 1) return 0
+  const surfaces = labels(issue).filter(name => name.startsWith('surface:'))
+  const maintenance = surfaces.length > 0 &&
+    surfaces.every(name => name === 'surface: ci' || name === 'surface: coordination')
+  return maintenance && issue.issue_dependencies_summary.blocking === 0 ? 2 : 1
+}
+
 export function runTask(args, execute = execFileSync) {
   const [command, id] = args
   const pages = endpoint => readPages(root + endpoint, execute)
@@ -41,7 +49,7 @@ export function runTask(args, execute = execFileSync) {
   })
   return candidates
     .filter(issue => !paths(issue.body).files.some(path => files.some(file => overlaps(path, file))))
-    .sort((a, b) => priority(a) - priority(b) ||
+    .sort((a, b) => pickupGroup(a) - pickupGroup(b) || priority(a) - priority(b) ||
       b.issue_dependencies_summary.blocking - a.issue_dependencies_summary.blocking || a.number - b.number)
     .slice(0, 3).map(summary).join('\n') || 'No available tasks.'
 }
