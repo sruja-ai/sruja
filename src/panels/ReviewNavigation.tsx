@@ -34,6 +34,27 @@ export function BackToReview() {
   return <button type="button" className="link-button" onClick={goToReview}>Back to review</button>
 }
 
+/** The way back to the review, standing once at the top of the properties a finding opened, over the fields as they scroll. */
+export function ReviewReturn() {
+  return (
+    <div className="review-return">
+      <BackToReview />
+    </div>
+  )
+}
+
+/**
+ * The way back for the keyboard: in the order of the fields, right after the one the finding opened, where it always was, and
+ * out of sight until it is reached. The bar above is for the pointer and the eye.
+ */
+export function BackToReviewSkip() {
+  return (
+    <span className="review-return-skip">
+      <BackToReview />
+    </span>
+  )
+}
+
 /** WebKit skips scroll containers in the tab order unless explicitly focusable. */
 export function ReviewBlockName({ name }: { name: string }) {
   const ref = useRef<HTMLElement>(null)

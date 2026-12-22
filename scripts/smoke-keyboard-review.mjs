@@ -67,7 +67,9 @@ export async function checkKeyboardReview(browser, url) {
       await reach(timeout, 'Timeout', 0)
       await press('ControlOrMeta+a')
       await page.keyboard.type('1500')
-      const back = await reach(button('Back to review'), 'return to review', 4)
+      // The way back for the keyboard stands right after the field, out of sight until reached; the bar at the top is the
+      // pointer's. From the field it is the same few Tabs it always was.
+      const back = await reach(page.locator('[data-review-field]').getByRole('button', { name: 'Back to review', exact: true }), 'return to review', 4)
       await press('Enter')
       await page.locator('.finding__main:focus').waitFor()
       assert.equal(await question.count(), 0, 'the edited connection still has its timeout question')

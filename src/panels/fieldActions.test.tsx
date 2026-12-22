@@ -227,6 +227,9 @@ it('resets an inspector override and removes cleared values and obsolete layers 
   const db = () => useDiagram.getState().model.nodes[0]
   expect(block.draw()).toContain('legacy (not a layer in this diagram)')
   expect(block.control('input', 'Replicas').value).toBe('3')
+  // Each button says the field it acts on, and no more than that: not the field's description too.
+  expect(block.control('button', 'Reset Replicas')['aria-label']).toBe('Reset Replicas')
+  expect(block.control('button', 'Clear Data size (GB)')['aria-label']).toBe('Clear Data size (GB)')
   block.click('Reset')
   expect(block.control('input', 'Replicas').value).toBe('1')
   block.click('Clear')

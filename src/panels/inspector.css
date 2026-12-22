@@ -1191,6 +1191,48 @@ select.text-input {
   gap: var(--space-4);
 }
 
+/* The way back to the review, when a finding opened the properties. It stands over the fields as they scroll, reaching over
+   the panel's own padding so nothing scrolls past its edges, as the palette's header does: the panel's top room is taken
+   back in the margin at rest and in the offset when it sticks. */
+.review-return {
+  position: sticky;
+  top: calc(var(--space-14) * -1);
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  margin: calc(var(--space-14) * -1) calc(var(--space-16) * -1) var(--space-8);
+  padding: calc(var(--space-14) + var(--space-8)) var(--space-16) var(--space-4);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+/* The field a finding opened keeps clear of the bar above it, however it is scrolled into view: the bar's room, and a gap. */
+[data-review-field] {
+  scroll-margin-top: calc(var(--space-24) * 2 + var(--space-8));
+}
+
+/* The way back for the keyboard, right after the field the finding opened: out of sight until it holds the focus, then in
+   the field's own flow, as the bar's button is for the pointer. */
+.review-return-skip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.review-return-skip:focus-within {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: var(--space-4) 0 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  text-align: center;
+}
+
 .text-input[aria-invalid='true'] {
   border-color: var(--warn);
 }

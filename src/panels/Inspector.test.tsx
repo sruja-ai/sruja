@@ -131,6 +131,37 @@ describe('the inside of a block, in the properties', () => {
   })
 })
 
+describe('the way back to the review from the properties a finding opened', () => {
+  async function properties(reviewField: string | undefined) {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc1', 'service')], []))
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, reviewField, toasts: [] })
+    return renderToStaticMarkup(<Inspector />)
+  }
+
+  it('stands in a bar at the top of the properties, before the field it opened, and once more for the keyboard right after it', async () => {
+    const html = await properties('instances')
+
+    const bar = html.indexOf('class="review-return"')
+    const field = html.indexOf('data-review-field=')
+    expect(bar).toBeGreaterThan(-1)
+    expect(html).toContain('>Back to review<')
+    // The bar comes before the field, so the field’s own label is left its room.
+    expect(field).toBeGreaterThan(bar)
+    // The keyboard’s way back is in the field’s own flow, after it, and out of sight until it holds the focus.
+    const skip = html.indexOf('review-return-skip')
+    expect(skip).toBeGreaterThan(field)
+    // Once for the pointer in the bar, once for the keyboard after the field, and no more.
+    expect(html.match(/Back to review/g)).toHaveLength(2)
+  })
+
+  it('is not there when the properties were opened from the drawing', async () => {
+    const html = await properties(undefined)
+    expect(html).not.toContain('Back to review')
+    expect(html).not.toContain('review-return')
+  })
+})
+
 describe('the form of what is selected', () => {
   beforeEach(() => {
     useDiagram.setState(createInitialState(), true)

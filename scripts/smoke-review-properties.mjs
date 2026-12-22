@@ -52,7 +52,9 @@ export async function checkReviewProperties(browser, url) {
       }, [await identity.elementHandle(), await instances.elementHandle()])
       await instances.fill('2')
       await instances.press('Tab')
-      await activate(group.getByRole('button', { name: 'Back to review' }))
+      // A pointer and a touch take the bar at the top of the properties; the keyboard's way back is the field's own, which
+      // the keyboard walk follows.
+      await activate(panel.locator('.review-return').getByRole('button', { name: 'Back to review' }))
       await page.locator('.finding').first().waitFor()
       assert.equal(await finding.count(), 0)
       await page.reload()

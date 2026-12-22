@@ -18,7 +18,7 @@ import { factsOf } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { appearsIn } from '../io/systemSearch.ts'
 import { openSearchHit } from '../state/playback.ts'
-import { BackToReview, ReviewBlockName } from './ReviewNavigation.tsx'
+import { BackToReviewSkip, ReviewBlockName, ReviewReturn } from './ReviewNavigation.tsx'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
@@ -64,6 +64,8 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
 
   return (
     <form className="form" onSubmit={(event) => event.preventDefault()}>
+      {/* A finding opened these properties: the way back to it stands at the top, over the fields as they scroll. */}
+      {reviewField !== undefined && <ReviewReturn />}
       <header className="form__header">
         <span className="form__icon" style={{ '--block': colour } as CSSProperties}>
           <BlockIcon icon={iconOf(packs, node.type)} />
@@ -155,7 +157,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
                   onChange={(value: JsonValue) => set(field.key, value)}
                   state={stateOf(field.key)}
                 />
-                {reviewField === field.key && <BackToReview />}
+                {reviewField === field.key && <BackToReviewSkip />}
                 {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )

@@ -10,7 +10,7 @@ import { DEFAULT_LINE, LINE_STYLES, lineOf } from '../model/lines.ts'
 import type { JsonValue, LineStyle, ModelNode, Props } from '../model/types.ts'
 import { defaultsOfEdge, sectionKeyOf, sectionsOfEdge } from '../packs/properties.ts'
 import type { PropField } from '../packs/types.ts'
-import { BackToReview } from './ReviewNavigation.tsx'
+import { BackToReviewSkip, ReviewReturn } from './ReviewNavigation.tsx'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { FormSection, PropertyField } from './fields.tsx'
@@ -56,6 +56,8 @@ export function LinkForm({ id }: { id: string }) {
 
   return (
     <form className="form" onSubmit={(event) => event.preventDefault()}>
+      {/* A finding opened these properties: the way back to it stands at the top, over the fields as they scroll. */}
+      {reviewField !== undefined && <ReviewReturn />}
       <header className="form__header">
         <span className="form__icon form__icon--link" style={{ '--block': 'var(--accent)' } as CSSProperties}>
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -116,7 +118,7 @@ export function LinkForm({ id }: { id: string }) {
                   onChange={(value: JsonValue) => set(field.key, value)}
                   state={stateOf(field.key)}
                 />
-                {reviewField === field.key && <BackToReview />}
+                {reviewField === field.key && <BackToReviewSkip />}
                 {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )

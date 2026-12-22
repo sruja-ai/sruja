@@ -33,7 +33,8 @@ function FieldName({ label, state, htmlFor }: { label: string; state?: FieldStat
       ) : state?.automatic ? (
         <span className="field__tag">default</span>
       ) : state?.onReset ? (
-        <button type="button" className="field__reset" onClick={state.onReset}>
+        // The button is named for the field it resets, and for nothing more: its description is the label's own.
+        <button type="button" className="field__reset" aria-label={`Reset ${label}`} onClick={state.onReset}>
           Reset
         </button>
       ) : null}
@@ -241,7 +242,7 @@ function NumberInput({
           }}
         />
         {field.nullable && value !== null && (
-          <button type="button" className="number-input__clear" onClick={() => onChange(null)}>
+          <button type="button" className="number-input__clear" aria-label={`Clear ${field.label}`} onClick={() => onChange(null)}>
             Clear
           </button>
         )}
