@@ -11,6 +11,7 @@ import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
 import { markAsideOf, markScaleWithin } from '../markSize.ts'
+import type { BadgeReach } from '../routing.ts'
 import { PeekCard } from '../../panels/PeekCard.tsx'
 import { LONG_PRESS, PEEK_DELAY } from '../../state/peek.ts'
 import type { CSSProperties } from 'react'
@@ -27,7 +28,7 @@ import type { CSSProperties } from 'react'
  * selected, or a touch — or a pen — holds the marker still (N.2b). The marker is reached by the
  * keys, so the Space way is open to a keyboard alone.
  */
-export function OpensMarker({ id, corner = false, exits }: { id: string; corner?: boolean; exits?: readonly number[] }) {
+export function OpensMarker({ id, corner = false, reaches }: { id: string; corner?: boolean; reaches?: readonly BadgeReach[] }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
   const standIn = isStandIn(node ?? { standIn: undefined })
   const ref = standInRef(node ?? { standIn: undefined })
@@ -118,13 +119,12 @@ export function OpensMarker({ id, corner = false, exits }: { id: string; corner?
   const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
   // The mark's own scale: the counter-scale the zoom asks for, kept within the block it hangs on.
   const scale = corner ? markScaleWithin(zoom, height ?? Infinity, width ?? Infinity) : 1
-  // A connection leaving the block's bottom edge where the mark hangs carries its questions' badge
-  // there, which takes the mark's click: the mark steps left of it. The step is worked out at this
-  // zoom, from where the connection leaves and how large the mark is drawn now; with none in the
-  // way, the mark keeps the place the styles give it.
+  // A connection's question badge standing where the mark hangs takes the mark's click: the mark
+  // steps left of it. The step is worked out at this zoom, from where the badges stand and how
+  // large the mark is drawn now; with none in the way, the mark keeps the place the styles give it.
   const aside =
-    corner && exits !== undefined && width !== undefined
-      ? markAsideOf(exits, width, node?.locked === true, scale)
+    corner && reaches !== undefined && width !== undefined
+      ? markAsideOf(reaches, width, node?.locked === true, scale)
       : undefined
 
   return (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BADGE, LINK_GAP, linkInProgress, routeLinks, spreadOut, WORDS, exitsOf } from './routing.ts'
+import { BADGE, LINK_GAP, linkInProgress, routeLinks, spreadOut, WORDS, badgeReachesOf, routesOf } from './routing.ts'
 import type { Link, Route, Shape } from './routing.ts'
 import { textWidth } from '../model/text.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from '../model/types.ts'
@@ -441,33 +441,35 @@ describe('linkInProgress', () => {
   })
 })
 
-describe('exitsOf', () => {
+describe('badgeReachesOf', () => {
   /** A model whose blocks sit where given, the way a diagram's own layout does. */
   const withLayout = (nodes: ModelNode[], edges: ModelEdge[], layout: Record<string, Layout>): Model => ({
     version: 1, nodes, edges, layout, dismissed: [], packs: [],
   })
   const at = (x: number, y: number, w: number, h: number): Layout => ({ x, y, w, h })
 
-  it('says where a connection leaves a block’s bottom edge, at the anchor the line itself is drawn from', () => {
+  it('says where a questioned connection’s badge stands over a block’s bottom band, from the block’s right edge', () => {
     // Two aligned blocks one above the other: the line leaves the upper block's bottom edge at the
-    // middle they share, and arrives at the lower one's top edge.
+    // middle they share, and its badge hangs there, half a badge each way of the middle.
     const m = withLayout([node('upper', 'service'), node('lower', 'service')], [edge('upper', 'lower')], {
       upper: at(0, 0, 140, 160),
       lower: at(0, 208, 140, 80),
     })
-    expect(exitsOf(m)).toEqual(new Map([['upper', [70]]]))
+    const routes = routesOf(m, new Set(['upper->lower']))
+    expect(badgeReachesOf(m, routes)).toEqual(new Map([['upper', [{ left: 70 - 9, right: 70 + 9 }]]]))
   })
 
-  it('says nothing of a connection that leaves a side, or of a block with no size yet', () => {
+  it('says nothing of a connection that is not asked about, or that runs beside a block, not under it', () => {
     const m = withLayout(
       [node('left', 'service'), node('right', 'service'), node('unplaced', 'service')],
       [edge('left', 'right'), edge('unplaced', 'right')],
       { left: at(0, 0, 200, 64), right: at(400, 0, 200, 64) },
     )
-    expect(exitsOf(m)).toEqual(new Map())
+    // Asked, the badge of the line that runs beside stands over neither block's bottom band.
+    expect(badgeReachesOf(m, routesOf(m, new Set(['left->right', 'unplaced->right'])))).toEqual(new Map())
   })
 
-  it('says where connections given a lane each were drawn to leave, not where they asked', () => {
+  it('says where the badges of connections given a lane each were drawn to stand, not where they asked', () => {
     // Three parallel connections between the same two blocks: each is given its own place along
     // the bottom edge before the lines are drawn, a link's width from the next, so that is where
     // their badges hang and where the mark must step aside.
@@ -476,6 +478,9 @@ describe('exitsOf', () => {
       [edge('upper', 'lower', {}, 'e1'), edge('upper', 'lower', {}, 'e2'), edge('upper', 'lower', {}, 'e3')],
       { upper: at(0, 0, 140, 400), lower: at(0, 432, 140, 80) },
     )
-    expect(exitsOf(m)).toEqual(new Map([['upper', [46, 70, 94]]]))
+    const routes = routesOf(m, new Set(['e1', 'e2', 'e3']))
+    expect(badgeReachesOf(m, routes)).toEqual(
+      new Map([['upper', [{ left: 85, right: 103 }, { left: 61, right: 79 }, { left: 37, right: 55 }]]]),
+    )
   })
 })

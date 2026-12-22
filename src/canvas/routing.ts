@@ -211,24 +211,44 @@ export function routesOf(model: Model, asked: ReadonlySet<string> = new Set()): 
 }
 
 /**
- * Where each block's connections leave or arrive along its bottom edge, as offsets from the
- * block's left edge, worked out the way the lines themselves are drawn from — the room their
- * edges need given, so that connections given a lane each are told apart where they stand. The
- * mark that hangs on the bottom edge steps aside where a connection leaves there, so it does
- * not stand on the badge that the connection's questions carry (PR #444 review).
+ * The x reach of each connection's question badge that may stand where a block's bottom-edge mark
+ * hangs, as distances from that block's right edge, from the badge's left edge to its right. The
+ * mark that hangs on the bottom edge steps aside for these, so it does not stand on the badge
+ * that a connection's questions carry (PR #444 review). A badge is one of these when it lies
+ * over the block, and within the band the mark is drawn in at any scale: its top stays
+ * MARK_DRAWN_TOP above the bottom edge whatever the scale, and below that the mark hangs at most
+ * a drawn mark's width by the greatest scale the block allows.
  */
-export function exitsOf(model: Model): Map<string, number[]> {
-  const live = attach(
-    model.nodes.map((node) => ({ id: node.id, ...rectOf(model, node.id) })),
-    model.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, line: lineOf(edge), label: wordsOf(edge) })),
-  )
-  const out = new Map<string, number[]>()
-  for (const { from, to, a, b } of live) {
-    for (const [shape, anchor] of [[from, a], [to, b]] as const) {
-      if (anchor.side !== Position.Bottom) continue
-      const list = out.get(shape.id) ?? []
-      list.push(anchor.x - shape.x)
-      out.set(shape.id, list)
+export type BadgeReach = { left: number; right: number }
+
+/** How far above the bottom edge the drawn mark's top edge stays, whatever its scale (tools.css). */
+const MARK_DRAWN_TOP = 11
+/** How wide the mark is drawn at 100%, in canvas units (markSize.ts). */
+const MARK_DRAWN_SPAN = 20
+
+export function badgeReachesOf(model: Model, routes: ReadonlyMap<string, Route>): Map<string, BadgeReach[]> {
+  const blocks = model.nodes
+    .filter((node) => !isGroup(node))
+    .map((node) => ({ id: node.id, ...rectOf(model, node.id) }))
+  const out = new Map<string, BadgeReach[]>()
+  for (const route of routes.values()) {
+    const badge = route.badge
+    if (!badge) continue
+    for (const block of blocks) {
+      const mostScale = Math.min(block.w, block.h) * 2 / 5 / MARK_DRAWN_SPAN
+      // The band the mark is drawn in, from its pinned top to its hang at the greatest scale.
+      const bandTop = block.y + block.h - MARK_DRAWN_TOP
+      const bandBottom = bandTop + MARK_DRAWN_SPAN * mostScale
+      if (
+        badge.y < bandBottom &&
+        badge.y + BADGE.size > bandTop &&
+        badge.x < block.x + block.w &&
+        badge.x + BADGE.size > block.x
+      ) {
+        const list = out.get(block.id) ?? []
+        list.push({ left: block.x + block.w - badge.x - BADGE.size, right: block.x + block.w - badge.x })
+        out.set(block.id, list)
+      }
     }
   }
   return out
