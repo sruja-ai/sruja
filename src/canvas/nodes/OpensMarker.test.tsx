@@ -186,9 +186,16 @@ describe('the mark as it is drawn', () => {
     expect(marker).toMatch(/'--mark-scale'/)
     // A locked block's chip keeps the bottom corner it always had, so the mark steps left of the
     // chip and the words keep the padding they already had — locking a marked block must not
-    // re-wrap its words and change its size.
-    expect(tools).toMatch(/\.block--locked > \.opens-marker-wrap[^{]*\{[^}]*right: 40px/)
+    // re-wrap its words and change its size. The step grows with the mark's own counter-scale, so
+    // the drawn mark keeps the same clearance from the chip at a far-out zoom.
+    expect(tools).toMatch(
+      /\.block--locked > \.opens-marker-wrap[^{]*\{[^}]*right: calc\(30px \+ 10px \* var\(--mark-scale, 1\)\)/,
+    )
+    expect(marker).toMatch(/className="opens-marker-wrap"[\s\S]{0,400}'--mark-scale'/)
     expect(tools).not.toMatch(/padding-right: 62px/)
+    // The count of questions sits above the connection dot's room, which at low zoom reaches the
+    // top corner: a press on the count opens the review, not quick-add.
+    expect(sheets['../nodes.css']).toMatch(/\.block__badge \{[^}]*z-index: 1/)
     // The bottom-right resize handle of a selected block sits above the mark's room: pressing that
     // corner resizes instead of opening the diagram, however far out the canvas is zoomed. Only
     // that handle is raised — the count keeps its top corner and the other handles stay under.

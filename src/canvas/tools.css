@@ -267,9 +267,11 @@
 
 /* A locked block's chip keeps the bottom corner it always had: where the block carries a mark
    too, the mark steps left of the chip, and the words keep the padding they already had — the
-   mark never reaches the words, which end above the bottom edge. */
+   mark never reaches the words, which end above the bottom edge. The step grows with the mark's
+   counter-scale, so its drawn right edge stays 40 units from the block's right edge (18 clear of
+   the chip, which ends 22 in), however large the mark is drawn at a far-out zoom. */
 .block--locked > .opens-marker-wrap {
-  right: 40px;
+  right: calc(30px + 10px * var(--mark-scale, 1));
 }
 
 /* A room round the mark, so it can be pressed at any zoom: on the screen it is never smaller than a

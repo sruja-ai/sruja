@@ -122,6 +122,9 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
     <span
       className="opens-marker-wrap"
       ref={wrap}
+      // The mark's own scale is told to the styles on the wrapper, where both its room to press and
+      // the locked step left of the chip read it.
+      style={corner ? ({ '--mark-scale': scale } as CSSProperties) : undefined}
       // The rest is a hovering pointer's way in, and only a mouse or a pen hovers: a pen goes where
       // a mouse goes. A touch never rests — its card would race the hold it is meant to wait for,
       // and a jitter's lift would then close the card and open the diagram in one, the very thing
@@ -164,16 +167,10 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
         }
         // Drawn about its middle, so it stays on the corner however much it is enlarged; and never
         // drawn larger than the block it sits on allows, so at a far-out zoom it cannot swallow the
-        // block it stands on. The mark's own scale goes with it, so the room to press divides by
-        // both scales and stays the hand's breadth the styles promise.
-        style={
-          corner
-            ? ({
-                '--mark-scale': scale,
-                transform: `scale(${scale})`,
-              } as CSSProperties)
-            : undefined
-        }
+        // block it stands on. The mark's own scale is told to the wrapper, so the room to press and
+        // the step left of the lock chip divide by both scales and stay the hand's breadth the
+        // styles promise.
+        style={corner ? { transform: `scale(${scale})` } : undefined}
         title={
           still
             ? 'While presenting, use Next or Back to leave this diagram.'

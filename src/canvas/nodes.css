@@ -451,9 +451,12 @@
   outline: none;
 }
 
-/* How many open questions there are about this block. */
+/* How many open questions there are about this block. It sits above the connection dot's room,
+   which at low zoom reaches the top corner: the count is the primary action, so a press there
+   opens the review rather than quick-add. */
 .block__badge {
   position: absolute;
+  z-index: 1;
   top: -9px;
   right: -9px;
   min-width: 20px;
