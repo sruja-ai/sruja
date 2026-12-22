@@ -33,7 +33,7 @@ import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { StatusBar } from './panels/StatusBar.tsx'
 import { VersionBarFor } from './panels/VersionBar.tsx'
-import { Tips } from './panels/Tips.tsx'
+import { WalkthroughBar } from './panels/WalkthroughBar.tsx'
 import { TourBar } from './panels/TourBar.tsx'
 import { offerTourIfNew } from './state/tour.ts'
 import { Toasts } from './panels/Toasts.tsx'
@@ -89,7 +89,6 @@ export function App() {
   const overview = useUi((state) => state.overview)
   const describing = useUi((state) => state.describing)
   const deleting = useUi((state) => state.deleting)
-  const tips = useUi((state) => state.tips)
   // A selector must return the same value until the state really changes, so several settings are selected through a
   // comparison of their values: what is kept of the interface between visits changes only when one of them does.
   const prefs = useUi(useShallow(prefsOf))
@@ -192,7 +191,8 @@ export function App() {
         ) : (
           <>
         <div className="app__body">
-          {!presenting && tips && <Tips />}
+          {/* The walkthrough of a first review says itself when it is on show: offered on a first visit, running when chosen, and never in a talk. */}
+          <WalkthroughBar />
         {!presenting && <TourBar />}
           {/* The palette holds its place across diagram opens now (the systems change): the map's scroll and its tree stand
               as they were. The fresh start lives where it still applies, the blocks list below: its search is emptied with
