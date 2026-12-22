@@ -150,7 +150,8 @@ export function useShortcuts(): void {
       if (typedAfterTool(event)) {
         event.preventDefault()
         // The key held may be a way key (U or M) as well as a tool key: its letter starts the word, and its hold ends here (issue #330).
-        const letter = heldTool?.letter ?? heldWay?.letter ?? key
+        // The word check is true only when a key is held, so the hold it proved is there is the seed.
+        const letter = (heldTool ?? heldWay)!.letter
         dropHeldKey()
         openQuickAdd(flow, letter + key)
         return
