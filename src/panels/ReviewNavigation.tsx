@@ -30,8 +30,30 @@ export function SkipNavigation() {
   )
 }
 
-export function BackToReview() {
-  return <button type="button" className="link-button" onClick={goToReview}>Back to review</button>
+export function BackToReview({ name }: { name?: string } = {}) {
+  return <button type="button" className="link-button" aria-label={name} onClick={goToReview}>{name ?? 'Back to review'}</button>
+}
+
+/** The way back to the review, standing once at the top of the properties a finding opened, over the fields as they scroll. */
+export function ReviewReturn() {
+  return (
+    <div className="review-return">
+      <BackToReview />
+    </div>
+  )
+}
+
+/**
+ * The way back for the keyboard: in the order of the fields, right after the one the finding opened, where it always was, and
+ * out of sight until it is reached. It is named apart from the bar's button, which says the same words, so a reader hears
+ * two ways back and not one said twice; the name keeps the words the button shows.
+ */
+export function BackToReviewSkip() {
+  return (
+    <span className="review-return-skip">
+      <BackToReview name="Back to review from this field" />
+    </span>
+  )
 }
 
 /** WebKit skips scroll containers in the tab order unless explicitly focusable. */
