@@ -251,6 +251,17 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(useUi.getState().checkedPolicies).toEqual([policy.id, retryPolicy.id])
   })
 
+  it('names what a structured policy lacks, and lets the session stand for the retry', async () => {
+    await importPolicy(file(policy), openDialog)
+    const before = useUi.getState()
+
+    expect(await importPolicy(new File(['{}'], 'team.json'), openDialog)).toEqual({
+      ok: false,
+      said: expect.stringContaining('File: team.json — schemaVersion: is undefined, and this app reads 1'),
+    })
+    expect(useUi.getState()).toBe(before)
+  })
+
   it('refuses changed content at the same version and a different version at the same ID', async () => {
     vi.stubGlobal('fetch', async () => Response.json(policy))
     await importPolicy(url, openDialog)
