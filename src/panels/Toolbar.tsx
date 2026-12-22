@@ -123,7 +123,7 @@ export function Toolbar() {
 
 /**
  * Where the diagram is named, once: the way here above it — Up, the system's switcher, and the tree's
- * crumbs, folded where they do not fit — and under the name the quiet line that says where it stands
+ * crumbs, folded where they do not fit — and with the name the quiet line that says where it stands
  * and shares the way here.
  */
 function Place() {
@@ -155,6 +155,8 @@ function Crumbs() {
   // A window too narrow for the panels folds the way earlier: Up, the system and the diagram on
   // screen stay, and the ancestors are the fold's to tell.
   const narrow = useNarrowWindow()
+  // At the top of a system whose drawing carries the system's name, the name block beside this way already says it.
+  const switcher = system !== undefined && !(way.length === 0 && system.name === name)
   const segments = (system === undefined ? 0 : 1) + way.length
   const folded = segments > (narrow ? 1 : 4)
   const shown = folded ? (narrow ? [] : way.slice(0, 1)) : way
@@ -217,7 +219,7 @@ function Crumbs() {
           ›
         </span>
       </span>
-      {system !== undefined && (
+      {switcher && (
         <span className="topbar__stop">
           <SystemSwitcher />
           <span className="topbar__crumb-arrow" aria-hidden="true">
@@ -267,7 +269,7 @@ function Crumbs() {
   )
 }
 
-/** The name of the open diagram, the one button that opens the Library, and the quiet line under it. */
+/** The name of the open diagram, the one button that opens the Library, and the quiet line beside it, or under it in a narrow window. */
 function NameBlock() {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)

@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict'
+
+const LONG_NAME = 'Regional appointment booking and reminders platform, all sites'
+
+/** What the bar of the Diagram view shows: its height, where each control stands, and whether the diagram's name is cut. */
+const readBar = (page) =>
+  page.evaluate(() => {
+    const bar = document.querySelector('.topbar')
+    const controls = [...bar.querySelectorAll('button')]
+      .filter((one) => one.offsetParent !== null)
+      .map((one) => {
+        const { left, right, top, bottom } = one.getBoundingClientRect()
+        return { name: (one.getAttribute('aria-label') ?? one.innerText).trim(), left, right, top, bottom }
+      })
+    const name = bar.querySelector('.topbar__diagram-name')
+    return { height: bar.offsetHeight, controls, name: name.textContent, cut: name.scrollWidth > name.clientWidth, switcher: bar.querySelector('.system-switcher__trigger') !== null }
+  })
+
+const checkFits = ({ controls }, width, at) => {
+  for (const [index, one] of controls.entries()) {
+    assert(one.left >= 0 && one.right <= width, `${at}: “${one.name}” stands outside the window`)
+    for (const other of controls.slice(index + 1)) {
+      const apart = one.right <= other.left + 1 || other.right <= one.left + 1 || one.bottom <= other.top + 1 || other.bottom <= one.top + 1
+      assert(apart, `${at}: “${one.name}” and “${other.name}” overlap`)
+    }
+  }
+}
+
+/** The bar on a desktop is one row that names a system once and its diagram whole, and the Tidy dialog can be left by a button. */
+export async function checkHeader(browser, url) {
+  let saved = ''
+  for (const width of [1440, 1280, 1180, 980]) {
+    for (const [what, query] of [['a root', '?example=orders'], ['a root with a long name', ''], ['an inner diagram', '?example=payments-platform&d=pay-components']]) {
+      const at = `${width}px, ${what}`
+      const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
+      if (query === '') await context.addInitScript((value) => localStorage.setItem('sruja', value), saved)
+      const page = await context.newPage()
+      page.setDefaultTimeout(10000)
+      try {
+        await page.goto(url + query)
+        await page.locator('.react-flow__node').first().waitFor()
+        await page.locator('.topbar__diagram-name').waitFor()
+        const bar = await readBar(page)
+        checkFits(bar, width, at)
+        assert.equal(bar.height, 56, `${at}: the bar is ${bar.height}px tall`)
+        assert.equal(bar.switcher, what === 'an inner diagram', `${at}: the switcher in front of the name`)
+        if (width >= 1180) {
+          const middles = new Set(bar.controls.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
+          assert.equal(middles.size, 1, `${at}: the controls stand on ${middles.size} lines`)
+          if (what !== 'an inner diagram') assert(!bar.cut, `${at}: “${bar.name}” is cut`)
+        }
+
+        if (query === '?example=orders') {
+          await page.waitForFunction(() => localStorage.getItem('sruja')?.includes('Orders system example'))
+          saved = (await page.evaluate(() => localStorage.getItem('sruja'))).replaceAll('Orders system example', LONG_NAME)
+        }
+        if (width === 1440 && what === 'an inner diagram') {
+          // The keyboard meets the controls in the order they are seen.
+          const met = []
+          await page.getByRole('button', { name: 'Open the diagram above' }).focus()
+          for (const { left } of bar.controls) {
+            met.push(await page.evaluate(() => document.activeElement.getBoundingClientRect().left))
+            assert(Math.abs(met.at(-1) - left) < 1, `${at}: Tab does not follow the order on show`)
+            await page.keyboard.press('Tab')
+          }
+        }
+      } finally {
+        await context.close()
+      }
+    }
+  }
+  await checkTidyCancel(browser, url)
+  console.log('Header: one row that names the system once and the diagram whole on a desktop, nothing overlaps from 980 to 1440, and Tidy can be cancelled.')
+}
+
+async function checkTidyCancel(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  try {
+    await page.goto(`${url}?example=orders`)
+    await page.locator('.react-flow__node').first().waitFor()
+    const places = () => page.locator('.react-flow__node').evaluateAll((nodes) => nodes.map((node) => node.style.transform))
+    const before = await places()
+    // Opened with the keys, so the focus is given back to where it came from.
+    await page.getByRole('button', { name: 'More', exact: true }).press('Enter')
+    await page.locator('.more__row').filter({ hasText: 'Tidy' }).first().press('Enter')
+    const dialog = page.getByRole('dialog', { name: 'Tidy diagram' })
+    await dialog.getByRole('button', { name: 'Cancel' }).press('Enter')
+    await dialog.waitFor({ state: 'detached' })
+    assert.deepEqual(await places(), before, 'Cancel moved a block')
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'More', 'Cancel did not give the focus back')
+  } finally {
+    await context.close()
+  }
+}
