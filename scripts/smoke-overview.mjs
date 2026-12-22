@@ -591,11 +591,18 @@ try {
     const overview = page.locator('.ovpage')
     await overview.waitFor()
     assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'a system with no level 1 says so at the width of a phone too')
-    // The page starts view-friendly on a phone. Nothing asks to be written, and the way off the page is named for what
-    // it does: the page's button only returns to the drawing, so it does not carry the name the bar gives the one
-    // button that does start editing.
-    assert.equal(await page.getByRole('button', { name: /Improve this|Write what it is for/ }).count(), 0, 'nothing asks to be written where nothing can be edited')
-    assert.equal(await overview.getByRole('button', { name: 'Edit diagram' }).count(), 0, 'the page does not offer to edit where nothing can be edited')
+    // The page starts view-friendly on a phone. What the system is for can still be written, in its sheet, and doing so
+    // leaves that mode on. The way off the page is named for what it does: the page's button only returns to the drawing,
+    // so it does not carry the name the bar gives the one button that does start editing.
+    await overview.getByRole('button', { name: 'Improve this' }).tap()
+    const purpose = page.getByLabel("The system's purpose, in a sentence")
+    await purpose.fill('Books patients in with a doctor.')
+    await purpose.press('Enter')
+    await page.keyboard.press('Escape')
+    await purpose.waitFor({ state: 'detached' })
+    assert.equal(await overview.locator('.ovpage__purpose').innerText(), 'Books patients in with a doctor.', 'the purpose written on a phone is said')
+    assert.equal(await page.locator('.topbar--viewing').count(), 1, 'writing the purpose leaves view-only mode on')
+    assert.equal(await overview.getByRole('button', { name: 'Edit diagram' }).count(), 0, 'the page does not offer to edit the drawing in view-only mode')
     assert.equal(await overview.getByRole('button', { name: /Resume diagram/ }).count(), 1, 'the way off the page is named for the return it makes, and for the diagram it returns to')
     const clipping = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     assert(clipping <= 1, `the page holds the width of the phone (over by ${clipping}px)`)
@@ -612,6 +619,13 @@ try {
       await overview.locator('[role="tab"]', { hasText: tab }).click()
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       assert(over <= 1, `the ${tab} tab holds the width of the phone (over by ${over}px)`)
+      const row = await overview.locator('.ovpage__tabs').evaluate((el) => {
+        const [shown, on] = [el, el.querySelector('[aria-selected="true"]')].map((one) => one.getBoundingClientRect())
+        return { rows: new Set([...el.children].map((one) => one.offsetTop)).size, whole: on.left >= shown.left - 1 && on.right <= shown.right + 1, gap: Math.abs(shown.bottom - on.bottom) }
+      })
+      assert.equal(row.rows, 1, 'the tabs stand on one row')
+      assert(row.whole, `the ${tab} tab is brought into sight when it is chosen`)
+      assert(row.gap < 1, `the underline of the ${tab} tab lies on the line of the row (off by ${row.gap}px)`)
     }
     // Who owns a place stands with the place, on the Review tab that is on show. The words of an owner never drop onto
     // a line of their own while the two together would go on one, where they run into the next place and read as its.
