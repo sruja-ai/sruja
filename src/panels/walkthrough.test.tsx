@@ -228,6 +228,42 @@ describe('the walkthrough, chosen', () => {
     expect(useUi.getState().reviewField).toBe('timeoutMs')
     expect(useUi.getState().selected.edges).toEqual(['e6'])
   })
+
+  it('brings the sample back when another diagram is on screen, then shows the Timeout field', async () => {
+    await taken()
+    const sampleId = useDiagrams.getState().id
+    await useDiagrams.getState().create('Mine')
+    expect(useDiagrams.getState().id).not.toBe(sampleId)
+
+    await showWalkthroughTimeoutField(false)
+
+    expect(useDiagrams.getState().id).toBe(sampleId)
+    expect(useUi.getState().tab).toBe('properties')
+    expect(useUi.getState().reviewField).toBe('timeoutMs')
+    expect(useUi.getState().selected.edges).toEqual(['e6'])
+  })
+
+  it('brings the panel back when it was put away, so the Timeout field can be shown', async () => {
+    await taken()
+    useUi.setState({ panelOpen: false })
+
+    await showWalkthroughTimeoutField(true)
+
+    expect(useUi.getState().panelOpen).toBe(true)
+    expect(useUi.getState().tab).toBe('properties')
+    expect(useUi.getState().reviewField).toBe('timeoutMs')
+  })
+})
+
+describe("the walkthrough's step", () => {
+  it('changes nothing when the step was already reached, so nothing is told again', () => {
+    useWalkthrough.setState({ at: 2, sampleId: 'sample', sampleRefused: false })
+    const before = useWalkthrough.getState()
+
+    useWalkthrough.getState().reach('properties')
+
+    expect(useWalkthrough.getState()).toBe(before)
+  })
 })
 
 describe('the bar of the walkthrough', () => {
@@ -317,6 +353,55 @@ describe('the bar of the walkthrough', () => {
     expect(putTipsAway).toHaveBeenCalledOnce()
     expect(useWalkthrough.getState().at).toBeNull()
     expect(panel.draw()).toBe('')
+  })
+
+  it('sends the keys back to where they were before the bar took them, and forgets it once put away', async () => {
+    // A real way back: the stub above would send every dismissal to the canvas.
+    class KeptElement {
+      focus = vi.fn()
+      isConnected = true
+    }
+    vi.stubGlobal('HTMLElement', KeptElement)
+    const canvasFocus = vi.fn()
+    const canvas = { focus: canvasFocus, classList: { add: vi.fn(), remove: vi.fn() } } as unknown as Element
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.app__canvas' ? canvas : null))
+    const insideCount = () => insideFocus.mock.calls.length
+    const insideFocus = vi.fn()
+    const inside = () => Object.assign(new KeptElement(), { focus: insideFocus })
+    await taken()
+    const sectionProps = () => vi.mocked(jsxDEV).mock.calls.find(([tag]) => tag === 'section')?.[1] as {
+      onKeyDown: (event: { key: string }) => void
+      onFocusCapture: (event: { relatedTarget: unknown; currentTarget: { contains: (other: unknown) => boolean } }) => void
+    }
+    const origin = new KeptElement()
+    // A focus that never left the bar is not a way back, even first: the keys fall to the canvas.
+    sectionProps().onFocusCapture({ relatedTarget: inside(), currentTarget: { contains: () => true } })
+    sectionProps().onKeyDown({ key: 'Escape' })
+    panel.draw()
+
+    expect(canvasFocus).toHaveBeenCalledOnce()
+    expect(origin.focus).not.toHaveBeenCalled()
+    expect(useWalkthrough.getState().at).toBeNull()
+
+    // Taken again: the keys came into the bar from the origin, so it is the way back...
+    await taken()
+    sectionProps().onFocusCapture({ relatedTarget: origin, currentTarget: { contains: () => false } })
+    sectionProps().onKeyDown({ key: 'Escape' })
+    panel.draw()
+
+    expect(origin.focus).toHaveBeenCalledOnce()
+    expect(canvasFocus).toHaveBeenCalledTimes(1)
+    expect(useWalkthrough.getState().at).toBeNull()
+
+    // ...and once put away it is gone: a focus inside the reopened bar sends the keys to the canvas again.
+    await taken()
+    sectionProps().onFocusCapture({ relatedTarget: inside(), currentTarget: { contains: () => true } })
+    sectionProps().onKeyDown({ key: 'Escape' })
+    panel.draw()
+
+    expect(origin.focus).toHaveBeenCalledTimes(1)
+    expect(insideCount()).toBe(0)
+    expect(canvasFocus).toHaveBeenCalledTimes(2)
   })
 
   it('sends the keys back to the canvas after a dismissal from the keys', async () => {

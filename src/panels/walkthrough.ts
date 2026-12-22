@@ -133,11 +133,15 @@ export async function showWalkthroughQuestion(byKeys: boolean): Promise<void> {
 }
 
 /** Opens the properties of the connection at its Timeout field, the way the card's own link does once the connection is selected. */
-export function showWalkthroughTimeoutField(byKeys: boolean): void {
+export async function showWalkthroughTimeoutField(byKeys: boolean): Promise<void> {
+  const { sampleId } = useWalkthrough.getState()
+  if (sampleId !== null && useDiagrams.getState().id !== sampleId) await useDiagrams.getState().open(sampleId)
+  const ui = useUi.getState()
+  // The bar is outside the panels: with the panel put away, the field would have nowhere to be shown.
+  if (!ui.panelOpen) ui.togglePanel()
   const { model, findings } = useDiagram.getState()
   const connection = walkthroughConnection(model)
   if (connection === null) return
-  const ui = useUi.getState()
   ui.select({ edges: [connection] }, { keepTab: true })
   const finding = findings.find((one) => one.ruleId === QUESTION_RULE && one.targetId === connection)
   if (finding) openFindingProperties(finding, byKeys)

@@ -35,7 +35,9 @@ export const useWalkthrough = create<WalkthroughState>()((set) => ({
   reach: (stage) =>
     set((state) => {
       if (state.at === null) return state
-      return { at: Math.max(state.at, WALKTHROUGH_STAGES.indexOf(stage)) }
+      const at = Math.max(state.at, WALKTHROUGH_STAGES.indexOf(stage))
+      // A step already reached says nothing new, so the store is left as it was.
+      return at === state.at ? state : { at }
     }),
   refuseSample: () => set({ sampleRefused: true }),
   end: () => set({ at: null, sampleId: null, sampleRefused: false }),

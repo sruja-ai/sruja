@@ -36,6 +36,8 @@ export function WalkthroughBar() {
     putTheWalkthroughAway()
     if (!byKeys(event)) return
     restoreFocus(backTo.current)
+    // The way back is used once: a reopened bar captures its own again.
+    backTo.current = null
   }
 
   if (presenting || (at === null && !offered)) return null
@@ -46,7 +48,10 @@ export function WalkthroughBar() {
       aria-label="Walkthrough of a first review"
       data-handles-escape
       onFocusCapture={(event) => {
-        if (backTo.current === null) backTo.current = event.relatedTarget
+        if (backTo.current !== null) return
+        // Focus that never left the bar is not where the keys came from.
+        if (event.relatedTarget !== null && event.currentTarget.contains(event.relatedTarget as Node)) return
+        backTo.current = event.relatedTarget
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') dismiss()
@@ -125,7 +130,7 @@ function WalkthroughStep({ reached, dismiss }: { reached: number; dismiss: (even
         ) : (
           <>
             {stage === 'timeout' ? (
-              <button type="button" className="button walkthrough__action" onClick={(event) => showWalkthroughTimeoutField(byKeys(event))}>
+              <button type="button" className="button walkthrough__action" onClick={(event) => void showWalkthroughTimeoutField(byKeys(event))}>
                 Show the Timeout field
               </button>
             ) : (
