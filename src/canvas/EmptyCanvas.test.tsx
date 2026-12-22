@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { StoredDiagram } from '../io/storage.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { BUNDLED_SAMPLES } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { model } from '../testing/fixtures.ts'
+import { model, node } from '../testing/fixtures.ts'
 
 // The empty canvas offers to open an example and to drop in a piece, which need a view to move. Nothing here has one.
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
@@ -14,11 +17,39 @@ import { EmptyCanvas } from './EmptyCanvas.tsx'
 
 const draw = () => renderToStaticMarkup(<EmptyCanvas />)
 
+const ROOT: StoredDiagram = {
+  id: 'root',
+  name: 'Untitled system overview',
+  model: model([]),
+  viewport: { x: 0, y: 0, zoom: 1 },
+  savedAt: 1,
+  systemId: 'sys',
+  parent: null,
+}
+
+let saved: string | null = null
+const storage = { getItem: (key: string) => (key === 'sruja' ? saved : null), setItem: () => undefined, removeItem: () => undefined }
+
+/** Keeps one system with these diagrams and opens the one named. */
+function keepSystem({ systemName = 'Untitled system', diagrams = [ROOT], open = ROOT }: { systemName?: string; diagrams?: StoredDiagram[]; open?: StoredDiagram } = {}) {
+  saved = JSON.stringify({
+    version: 3,
+    open: open.id,
+    prefs: {},
+    diagrams,
+    systems: { sys: { id: 'sys', name: systemName, rootDiagramId: 'root', createdAt: '', updatedAt: '' } },
+  })
+  useDiagrams.setState({ id: open.id, name: open.name, listing: diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) })
+}
+
 describe('the empty canvas', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([]))
     useUi.setState({ paletteOpen: true })
+    useDiagramStorage(storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    keepSystem()
   })
 
   it('offers two first actions and keeps the rest behind a closed disclosure', () => {
@@ -28,7 +59,6 @@ describe('the empty canvas', () => {
     expect(start).toContain('Add a block')
     expect(more).toContain('<summary>More ways to start</summary>')
     expect(more).toContain('Describe your system')
-    expect(more).toContain('New system')
     expect(more).not.toContain('Show the blocks panel')
   })
 
@@ -52,5 +82,44 @@ describe('the empty canvas', () => {
     // Nothing can be opened before the packs are in, so the buttons wait, taken up.
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Orders on AWS<\/button>/)
     expect(html).toMatch(/<button[^>]*disabled[^>]*>GCP data lake<\/button>/)
+  })
+
+  it('describes each sample in words tied to its button', () => {
+    const html = draw()
+
+    for (const sample of BUNDLED_SAMPLES) {
+      const describedBy = html.match(new RegExp(`<button[^>]*aria-describedby="([^"]+)"[^>]*>${sample.name}</button>`))?.[1]
+      expect(describedBy, sample.name).toBeDefined()
+      expect(html).toMatch(new RegExp(`<p[^>]*id="${describedBy}"[^>]*>[^<]+</p>`))
+    }
+  })
+
+  describe('New system', () => {
+    it('is not offered on an untouched blank system, which is one already', () => {
+      expect(draw()).not.toContain('New system')
+    })
+
+    it('is not offered on a second blank system, whose name was numbered to tell it apart', () => {
+      const second = { ...ROOT, name: 'Untitled system (2) overview' }
+      keepSystem({ systemName: 'Untitled system (2)', diagrams: [second], open: second })
+      expect(draw()).not.toContain('New system')
+    })
+
+    it('is offered on an empty diagram of a system that has a block', () => {
+      const root = { ...ROOT, model: model([node('api', 'service')]) }
+      const inside: StoredDiagram = { ...ROOT, id: 'inside', name: 'api, inside', parent: { diagramId: 'root', blockId: 'api' } }
+      keepSystem({ diagrams: [root, inside], open: inside })
+      expect(draw()).toContain('New system')
+    })
+
+    it('is offered once the system or its diagram has a name of its own', () => {
+      const named = { ...ROOT, name: 'Payments overview' }
+      keepSystem({ systemName: 'Payments', diagrams: [named], open: named })
+      expect(draw()).toContain('New system')
+
+      const renamed = { ...ROOT, name: 'Checkout' }
+      keepSystem({ diagrams: [renamed], open: renamed })
+      expect(draw()).toContain('New system')
+    })
   })
 })

@@ -1,14 +1,39 @@
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useState } from 'react'
+import { UNTITLED_SYSTEM } from '../io/diagrams.ts'
+import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { startersOf } from '../packs/resolve.ts'
 import { focusReview } from '../panels/reviewFocus.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES, bundledExamples, openExample, type Sample } from '../state/examples.ts'
 import { dropIn } from '../state/starters.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { centreOfView, fitWhole, openSample } from './focus.ts'
 import './empty-canvas.css'
+
+/** What each bundled sample shows, short enough for one line under its button. The sample's own description is its tooltip. */
+const SAMPLE_LINES: Record<string, string> = {
+  'aws-orders': 'Load balancer, compute, cache and queue',
+  'azure-orders': 'The same order system on Azure',
+  'component-booking': 'One service in four layers',
+  'gcp-data-lake': 'Sources, three zones and serving',
+}
+
+/** Whether the open diagram, already known to be empty, is the only one of a system nobody has named. */
+function useUntouchedSystem(): boolean {
+  const id = useDiagrams((state) => state.id)
+  const name = useDiagrams((state) => state.name)
+  const diagrams = useDiagramsKept()
+  const systems = useSystemsKept()
+  const systemId = diagrams.find((diagram) => diagram.id === id)?.systemId
+  const system = systemId === undefined ? undefined : systems[systemId]
+  // A diagram not kept yet, or kept outside any system, has only its own name to go by.
+  if (system === undefined) return name === UNTITLED_DIAGRAM
+  // A second blank system is numbered, "Untitled system (2)", and its root is named after it.
+  const unnamed = system.name.replace(/ \(\d+\)$/, '') === UNTITLED_SYSTEM && (name === `${system.name} overview` || name === UNTITLED_DIAGRAM)
+  return unnamed && !diagrams.some((diagram) => diagram.id !== id && diagram.systemId === systemId)
+}
 
 /** Let people try a review without changing how existing diagrams and shared links open. */
 export function EmptyCanvas() {
@@ -17,6 +42,7 @@ export function EmptyCanvas() {
   const paletteOpen = useUi(state => state.paletteOpen)
   const adding = useUi(state => state.quickAdd !== null)
   const starters = startersOf(packs)
+  const untouchedSystem = useUntouchedSystem()
   const [samples, setSamples] = useState<Sample[]>([])
   useEffect(() => {
     void bundledExamples().then(setSamples)
@@ -64,9 +90,11 @@ export function EmptyCanvas() {
             <button type="button" className="button" onClick={() => useUi.getState().setDescribing(true)}>
               Describe your system
             </button>
-            <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
-              New system
-            </button>
+            {!untouchedSystem && (
+              <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
+                New system
+              </button>
+            )}
             {!paletteOpen && (
               <button type="button" className="button" onClick={() => useUi.getState().togglePalette()}>
                 Show the blocks panel
@@ -75,17 +103,23 @@ export function EmptyCanvas() {
             <h3>Sample diagrams</h3>
             {BUNDLED_SAMPLES.map(sample => {
               const found = samples.find(one => one.packId === sample.packId && one.id === sample.id)
+              const lineId = `empty-sample-${sample.id}`
               return (
-                <button
-                  key={`${sample.packId}:${sample.id}`}
-                  type="button"
-                  className="button"
-                  title={sample.description}
-                  disabled={!found}
-                  onClick={() => found && openSample(found, flow)}
-                >
-                  {sample.name}
-                </button>
+                <div key={`${sample.packId}:${sample.id}`} className="canvas-empty__sample">
+                  <button
+                    type="button"
+                    className="button"
+                    title={sample.description}
+                    aria-describedby={lineId}
+                    disabled={!found}
+                    onClick={() => found && openSample(found, flow)}
+                  >
+                    {sample.name}
+                  </button>
+                  <p id={lineId} className="canvas-empty__sample-line">
+                    {SAMPLE_LINES[sample.id] ?? sample.description}
+                  </p>
+                </div>
               )
             })}
             {starters.length > 0 && <h3>Start from a piece</h3>}

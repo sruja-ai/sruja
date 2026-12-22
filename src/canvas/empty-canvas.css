@@ -112,6 +112,20 @@
   margin: var(--space-8) 0 0;
 }
 
+.canvas-empty__sample {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.canvas-empty__sample-line {
+  margin: 0;
+  padding-inline: var(--space-16);
+  text-align: start;
+  font-size: var(--text-s);
+  line-height: var(--leading-tight);
+  color: var(--ink-700);
+}
+
 @keyframes canvas-empty-float {
   0%,
   100% {
