@@ -1,5 +1,5 @@
 import { ArrowUp, ChevronDown, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
@@ -10,7 +10,7 @@ import { wayTo } from '../io/systems.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { listWatching, sharingOn } from '../io/share.ts'
-import { originOf, ownedRecordOf } from '../state/teamLinks.ts'
+import { usePublishOffer } from '../state/publishOffer.ts'
 import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
@@ -68,8 +68,8 @@ export function Toolbar() {
           </>
         )}
         {/* Share, or Publish where the diagram's team link is this person's own: a labelled button, not an icon alone,
-            on the bar where the page has a service to share through. On a phone the Library offers the same, and the
-            bar keeps to the few things a small screen can name. */}
+            on the bar where the page has a service to share through. On a phone the More sheet offers the same, and
+            the bar keeps to the few things a small screen can name. */}
         {!overviewOpen && sharingOn() && !phone && (
           <IconButton label={publishOffer ? 'Publish' : 'Share'} onClick={() => (publishOffer ? useUi.getState().setPublishing(true) : useUi.getState().setSharing(true))}>
             {publishOffer ? <Upload size={16} /> : <Share2 size={16} />}
@@ -119,29 +119,6 @@ export function Toolbar() {
       </div>
     </header>
   )
-}
-
-/**
- * Whether the open diagram's team link is this person's own, confirmed: this browser published from
- * it, and a Workspace account is in. A matching title alone proves nothing, and where the ownership
- * or the sign-in is uncertain the bar offers Share, whose choice offers the sign-in. It is read
- * again whenever the sign-in changes, and whenever a sheet that may publish has closed.
- */
-function usePublishOffer(openId: string): boolean {
-  const sharing = useUi((state) => state.sharing)
-  const publishing = useUi((state) => state.publishing)
-  // Who is in now, and again whenever the sign-in changes under the bar.
-  const [who, setWho] = useState(() => firebaseAuth().current())
-  useEffect(() => firebaseAuth().whenChanged(setWho), [])
-
-  const from = useMemo(() => {
-    // Read so the offer is worked out again when a sheet that may publish has closed.
-    void sharing
-    void publishing
-    return originOf(openId)
-  }, [openId, sharing, publishing])
-  const record = from !== null ? ownedRecordOf(from.share) : null
-  return record !== null && Boolean(who?.hd)
 }
 
 /**

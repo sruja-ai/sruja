@@ -4,9 +4,11 @@ import { useReactFlow } from '@xyflow/react'
 import { challengeSample } from '../challenges/open.ts'
 import { openSample } from '../canvas/focus.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
+import { sharingOn } from '../io/share.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { usePhoneWindow } from '../state/layout.ts'
+import { usePublishOffer } from '../state/publishOffer.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
 import { HelpSheet } from './HelpSheet.tsx'
@@ -72,6 +74,8 @@ function MoreRows() {
     phone: usePhoneWindow(),
     viewOnly: useUi((state) => state.viewOnly),
     overviewOpen: useUi((state) => state.overview),
+    sharing: sharingOn(),
+    publishOffer: usePublishOffer(useDiagrams((state) => state.id)),
   })
   // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
   const [folded, setFolded] = useState<string | null>('View')
@@ -79,7 +83,7 @@ function MoreRows() {
   return (
     <>
       {sections.map((section) => (
-        <section key={section.title ?? 'actions'} aria-label={section.title}>
+        <section key={section.key} aria-label={section.title}>
           {section.title && (
             section.fold ? (
               <button

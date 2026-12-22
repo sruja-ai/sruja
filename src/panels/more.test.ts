@@ -101,6 +101,33 @@ describe('what the More sheet offers', () => {
     expect(labels(moreItems({ ...everything, phone: true, viewOnly: true, overviewOpen: true }))).not.toContain('Edit diagram')
   })
 
+  it('offers Share on a phone, where the bar cannot name it, and Publish to the owner of the team link', () => {
+    expect(items({ ...everything, phone: true, viewOnly: true, sharing: true })).toContainEqual(expect.objectContaining({ label: 'Share', action: 'share' }))
+    expect(items({ ...everything, phone: true, viewOnly: false, sharing: true, publishOffer: true })).toContainEqual(expect.objectContaining({ label: 'Publish', action: 'publish' }))
+    // The offer decides the row: Publish stands alone, so the sheet does not offer Share beside it.
+    expect(items({ ...everything, phone: true, viewOnly: false, sharing: true, publishOffer: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    // Where the page has no service to share through, or the bar has the button itself, the sheet does not say it twice.
+    expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'publish' }))
+    expect(items({ ...everything, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    // The overview is not the drawing: the bar hides Share there, and so does the sheet.
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+  })
+
+  it('keys each section of the sheet on its own, untitled ones included', () => {
+    const views: MoreView[] = [
+      everything,
+      { ...everything, phone: true, viewOnly: true },
+      { ...everything, phone: true, viewOnly: true, sharing: true, publishOffer: true },
+    ]
+    for (const view of views) {
+      const keys = moreItems(view).map((section) => section.key)
+      // More than one section can go untitled, so the title alone cannot be the key React tells sections apart by.
+      expect(keys.every((key) => key !== undefined)).toBe(true)
+      expect(new Set(keys).size).toBe(keys.length)
+    }
+  })
+
   it('offers Save with the linked file when the diagram is linked, and Download otherwise', () => {
     const unlinked = items({ ...everything, file: null }).find((item) => item.action === 'download')
     expect(unlinked).toEqual({ label: 'Download', action: 'download', shortcut: 'Ctrl/Cmd+S', hint: 'The diagram as a file' })
@@ -128,7 +155,7 @@ describe('the count of the watched links with something unseen', () => {
     expect(unseenCount([watched(9, 7)])).toBe(1)
   })
 
-  it('does not sit on a row of the More sheet at all: Share is the top bar\u2019s, and the count is the name button\u2019s', () => {
+  it('does not sit on a row of the More sheet on a wide window: Share is the top bar\u2019s there, and the count is the name button\u2019s', () => {
     expect(items(everything).find((item) => (item.action as string) === 'share')).toBeUndefined()
   })
 })
@@ -235,6 +262,19 @@ describe('doing what a row of the More sheet says', () => {
 
     expect(useUi.getState().viewOnly).toBe(false)
     expect(useUi.getState().morePage).toBe(null)
+  })
+
+  it('opens the Share or the Publish sheet, and closes the More sheet so the diagram is in view', () => {
+    useUi.setState({ sharing: false, publishing: false, morePage: 'main' })
+
+    carryOut('share')
+
+    expect(useUi.getState()).toMatchObject({ sharing: true, publishing: false, morePage: null })
+    useUi.setState({ sharing: false, morePage: 'main' })
+
+    carryOut('publish')
+
+    expect(useUi.getState()).toMatchObject({ publishing: true, sharing: false, morePage: null })
   })
 })
 
