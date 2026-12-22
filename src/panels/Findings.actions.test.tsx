@@ -193,6 +193,24 @@ describe('the way into why a question is asked', () => {
     expect(ui.reviewField).toBe(question.findings[0]!.propertyKey ?? 'instances')
   })
 
+  it('opens at the field the question asks of, here the time of the call that can outlast its caller', async () => {
+    vi.stubGlobal('document', page)
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('lb1', 'load balancer'), node('svc1', 'service'), node('db1', 'database')], [edge('lb1', 'svc1', { timeoutMs: 100 }), edge('svc1', 'db1', { timeoutMs: 500 })]))
+    question = mergeFindings(runRules(useDiagram.getState().model, [core])).find((own) => own.question.startsWith('What happens if this call takes longer'))!
+    expect(question.findings.map((finding) => finding.targetId)).toEqual(['svc1->db1'])
+    panel.reset()
+    panel.draw()
+    panel.click(/Why this question/)
+    const drawn = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { className?: string }).className === 'link-button finding__open')
+    if (!drawn) throw new Error('Missing button: the way to the properties')
+    ;(drawn[1] as { onClick: (event: { detail: number }) => void }).onClick({ detail: 1 })
+
+    // The rule leaves the key off the finding; the way still knows the field: the time the connection waits.
+    expect(useUi.getState().reviewField).toBe('timeoutMs')
+  })
+
   it('offers a question about several things the way for the one picked, and for none before', async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))

@@ -12,7 +12,7 @@ export function focusReview() {
 
 /** Navigation hints belong to the editor. Changing a finding's propertyKey changes review comparisons. */
 export function openFindingProperties(finding: Finding, keyboard: boolean) {
-  const hint = finding.ruleId === 'core-no-timeout' ? 'timeoutMs'
+  const hint = finding.ruleId === 'core-no-timeout' || finding.ruleId === 'core-timeout-budget' ? 'timeoutMs'
     : finding.ruleId === 'core-single-instance-service' ? 'instances' : undefined
   const key = finding.propertyKey ?? hint
   useUi.getState().setTab('properties', key)
