@@ -52,7 +52,7 @@ const countIn = (html: string, id: string): number => {
   if (at === -1) return -1
   const next = html.indexOf('data-id="', at + 1)
   const row = html.slice(html.lastIndexOf('<li', at), next === -1 ? html.length : html.lastIndexOf('<li', next))
-  return Number((/map-tree__questions">(\d+)</.exec(row) ?? ['0', '-1'])[1])
+  return Number((/map-tree__questions"[^>]*>(\d+)</.exec(row) ?? ['0', '-1'])[1])
 }
 
 describe('listsBundledPacks', () => {

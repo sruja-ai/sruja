@@ -145,3 +145,53 @@ describe('the freshness words on touch (PR review)', () => {
     expect(said).toContain('Reviewed by Asha on 2026-12-18 · 1 change since review')
   })
 })
+
+// The count beside a row: its own open questions, and those with the diagrams beneath, named for a pointer and a screen reader.
+describe('the count of a row', () => {
+  const base = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    name: 'Orders system example',
+    level: undefined,
+    from: null,
+    own: 0,
+    total: 0,
+    inside: [],
+    children: [],
+    ...over,
+  })
+  const noop = () => {}
+  const drawn = (row: Record<string, unknown>) =>
+    renderToStaticMarkup(
+      <MapTreeRow
+        row={row as never}
+        depth={0}
+        matched={false}
+        needle=""
+        folded={false}
+        current={false}
+        focused={false}
+        onRenameDone={noop}
+        onToggle={noop}
+        onOpen={noop}
+        onFocusRow={noop}
+        onMenu={noop}
+        onRename={noop}
+      />,
+    )
+
+  it('names its two numbers: the open questions of its own, and those with the diagrams beneath', () => {
+    const said = drawn(base({ own: 9, total: 10 }))
+    const words = '9 open questions of its own, 10 with the diagrams beneath'
+
+    // Both numbers carry the words for a pointer; the reader hears them once, from the first.
+    expect(said).toContain(`map-tree__questions" title="${words}" aria-label="${words}">9<`)
+    expect(said).toContain(`map-tree__total" title="${words}" aria-hidden="true">· 10<`)
+  })
+
+  it('names the one number alone where nothing lies beneath, and says one question in the singular', () => {
+    const said = drawn(base({ own: 1, total: 1 }))
+
+    expect(said).not.toContain('map-tree__total')
+    expect(said).toContain('map-tree__questions" title="1 open question" aria-label="1 open question">1<')
+  })
+})
