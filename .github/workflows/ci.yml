@@ -1,9 +1,10 @@
-# Task pushes and PRs limited to contributor guidance run document checks. Main always builds.
+# PRs limited to contributor guidance run document checks. Main always builds.
 # Scheduled and manual runs keep full checks. Only a successful main push can publish or release.
 name: Check
 
 on:
   push:
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
@@ -13,9 +14,8 @@ on:
 permissions:
   contents: read
 
-# Task pushes check only their own delta. A later docs push must leave product checks running.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/') && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,7 +28,7 @@ jobs:
     steps:
       - id: source
         uses: actions/checkout@v7
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/'))
+        if: github.event_name == 'pull_request'
         continue-on-error: true
         with:
           fetch-depth: 0
@@ -72,7 +72,9 @@ jobs:
       # server job installs them again for its own emulator run.
       - if: env.DOCS_ONLY != 'true'
         run: npm ci --prefix server --prefer-offline --no-audit --no-fund
-      - run: node --test scripts/docs-ci.test.mjs
+      # Product runs include these tests in Vitest coverage.
+      - if: env.DOCS_ONLY == 'true'
+        run: node --test scripts/docs-ci.test.mjs
       # A report of the files over the 400-line rule, printed to the log — above the check so a
       # red run still shows it. The debt the baseline in scripts/line-count-baseline.json names
       # never fails it; only a file that is over the limit and not in the baseline does, which is
@@ -80,7 +82,7 @@ jobs:
       - run: npm run lines
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
       - if: env.DOCS_ONLY != 'true'
-        run: npm run check
+        run: npm run check:build
         env:
           VITE_SHARE_SERVICE: ${{ vars.SHARE_SERVICE_URL }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
@@ -200,11 +202,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - name: Check the types of the share service, then test it
+      - name: Test the share service with Firestore
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npm run typecheck
           npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
 
   chromium:
@@ -233,7 +234,8 @@ jobs:
           else
             npx playwright install --with-deps chromium
           fi
-      - run: npm run build
+      # The check job already verifies TypeScript. Build here with smoke defaults.
+      - run: npx vite build
       - run: npm run smoke:chromium
       # The race of two tabs on one diagram (the change, cross-tab): the tab that fell behind keeps
       # its version, is refused, and writes nothing on the way out.
@@ -250,7 +252,8 @@ jobs:
       # margins on a development build (minify off) at 300 blocks. It builds into dist-perf, its own.
       # The rendering margin cannot hold on a shared runner (no GPU); CI records the numbers, the
       # gate itself is `npm run smoke:perf` on a development machine.
-      - run: SMOKE_PERF_REPORT=1 npm run smoke:perf
+      - if: github.event_name != 'pull_request'
+        run: SMOKE_PERF_REPORT=1 npm run smoke:perf
 
   publish:
     needs: [check, server, chromium]

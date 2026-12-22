@@ -24,9 +24,15 @@ You need Node 26 or newer. You can run the editor in your browser without signin
 
 ## Before a change is called done
 
-For major new functionality, add automated tests of the new behavior to the test suite. Cover relevant normal and edge cases, and run the whole check below before submitting.
+### Choose local checks by risk
 
-You must run `npm run check` locally before submitting. CI uses lighter checks for eligible `task/*` pushes or pull requests that only add or edit `docs/agent-start.md`, `docs/team-workflow.md`, `docs/reviewer-rules.md`, `CLAUDE.md`, or `CONTRIBUTING.md`. CI runs all checks on pushes to `main` or when it cannot verify eligibility.
+- For prose alone, read the changed text, check links and run `git diff --check` against the base.
+- For a bounded code change, add or update a regression test, run the affected tests and lint the changed files. Exercise the changed command or UI flow. For CI edits, lint the workflow and test its triggers and gates.
+- For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` after building when bundle size could change.
+
+Record the tested commit, results and gaps once. Reuse passing evidence for unchanged inputs. Let CI handle the remaining checks before merge.
+
+Open a PR for CI feedback. Feature branch pushes alone do not trigger Check. PRs that only add or edit `docs/agent-start.md`, `docs/team-workflow.md`, `docs/reviewer-rules.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks when CI can verify the range. Other PRs run the build, both coverage gates, Firestore tests and Chromium smoke tests. Main, scheduled and manual runs also collect performance numbers.
 
 ```sh
 npm run check      # lint, type-check, tests, the share service type-check, and build
@@ -44,7 +50,7 @@ The regular suite generates diagrams of 1 to 32 blocks and checks that renaming,
 npx vitest run src/model/editRoundTrip.test.ts -t 'seed 17$'
 ```
 
-Then look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it. The browser walks in `scripts/smoke-*.mjs` are for that. They need Playwright's browsers (`npx playwright install`) and are run one at a time, for example `npm run smoke:webkit`; `npm run check` does not run them.
+For visible changes, look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it. The browser walks in `scripts/smoke-*.mjs` are for that. They need Playwright's browsers (`npx playwright install`) and are run one at a time, for example `npm run smoke:webkit`; `npm run check` does not run them.
 
 A few things every change is held to:
 
@@ -77,7 +83,7 @@ Keep each pull request to one change, and give it a conventional-commit title th
 
 ## The site
 
-[sruja.ai](https://sruja.ai) is the latest commit on `main`. The workflow that checks every push and pull request, `.github/workflows/ci.yml`, builds the app after a push to `main` and publishes what it checked, if everything passed. There is one site and no staging site, so a change is live a few minutes after it is merged. It is static files served by GitHub Pages from this repository. The only thing that runs on a server is the share service, which is put out from `server/` onto Cloud Run and is told to the build by the `SHARE_SERVICE_URL` variable of the repository.
+[sruja.ai](https://sruja.ai) is the latest commit on `main`. The workflow that checks pull requests and pushes to `main`, `.github/workflows/ci.yml`, builds the app after a push to `main` and publishes what it checked, if everything passed. There is one site and no staging site, so a change is live a few minutes after it is merged. It is static files served by GitHub Pages from this repository. The only thing that runs on a server is the share service, which is put out from `server/` onto Cloud Run and is told to the build by the `SHARE_SERVICE_URL` variable of the repository.
 
 ## Licence
 
