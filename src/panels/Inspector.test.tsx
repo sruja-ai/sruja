@@ -64,6 +64,13 @@ describe('the level of the diagram, set with nothing selected', () => {
     expect(said).not.toContain('<option value="" selected')
   })
 
+  it('gives the name of the diagram the width of the panel', () => {
+    const [sheet] = Object.values(import.meta.glob<string>('./inspector.css', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(renderToStaticMarkup(<Inspector />)).toMatch(/<div class="empty-state"><p[^>]*>[^<]*<\/p><label class="field">/)
+    expect(sheet).toMatch(/\.empty-state > \.field,\s*\.empty-state > \.form-section \{\s*width: 100%;/)
+  })
+
   it('says nothing of a level while a block is selected', () => {
     useUi.setState({ selected: { nodes: ['svc1'], edges: [] } })
 
@@ -177,6 +184,16 @@ describe('the form of what is selected', () => {
     const said = renderToStaticMarkup(<Inspector />)
 
     expect(said.match(/>Comments<\/button>/g) ?? []).toHaveLength(1)
+  })
+
+  it('asks for the label of a connection once, before the settings of the packs', () => {
+    useUi.setState({ selected: { nodes: [], edges: ['svc1->db1'] } })
+    const said = renderToStaticMarkup(<Inspector />)
+    const labels = [...said.matchAll(/>Label</g)]
+
+    expect(labels).toHaveLength(1)
+    expect(labels[0]!.index).toBeGreaterThan(said.indexOf('>Joins<'))
+    expect(labels[0]!.index).toBeLessThan(said.indexOf('>What the connection does<'))
   })
 
   // The settings of the block's kind are what a question points at: following a single-instance

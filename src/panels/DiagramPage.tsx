@@ -78,7 +78,7 @@ function CheckedForm() {
   }
 
   return (
-    <div className="field empty-state__field">
+    <div className="field">
       <span className="field__label">Last checked</span>
       <p className={stale ? 'form__notice is-warning' : 'form__notice'}>
         {checked ? formatChecked(checked) : 'Not marked as checked yet.'}
@@ -110,7 +110,7 @@ function LevelForm() {
   const { setLevel } = useDiagram.getState()
 
   return (
-    <label className="field empty-state__field">
+    <label className="field">
       <span className="field__label">Level of the diagram</span>
       <select
         id="diagram-level"
