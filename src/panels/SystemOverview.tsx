@@ -14,6 +14,7 @@ import { OverviewEditor } from './OverviewEditor.tsx'
 import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 import { questionRowsOf } from './overviewOps.ts'
+import { revealSelectedTab } from './overviewTabs.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
 import { blockRowsOf, compactContextOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
@@ -181,13 +182,6 @@ export function SystemOverview() {
 function backToDiagram(): void {
   resumeDiagram()
   requestAnimationFrame(() => document.getElementById('topbar-overview')?.focus())
-}
-
-/** Scrolls the row sideways until the selected tab is whole. The page itself never moves, as scrollIntoView could make it. */
-function revealSelectedTab(row: HTMLElement): void {
-  const shown = row.getBoundingClientRect()
-  const { left, right } = row.querySelector('[aria-selected="true"]')?.getBoundingClientRect() ?? shown
-  row.scrollLeft += Math.min(0, left - shown.left) + Math.max(0, right - shown.right)
 }
 
 /** Left and right walk the tabs, the way a row of tabs is walked. */
