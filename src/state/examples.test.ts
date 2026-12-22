@@ -174,6 +174,35 @@ describe('opening an example on the blank system a first visit starts with', () 
     expect(systemNames().toSorted()).toEqual(['Data lake', 'Untitled system'])
   })
 
+  it('keeps a blank system a pack was switched on for, with the pack', async () => {
+    const { id } = useDiagrams.getState()
+    await useDiagram.getState().setPackActive(gcpDataLake.id, true)
+    expect(await openExample(single)).toBe('new')
+    expect(systemNames().toSorted()).toEqual(['Data lake', 'Untitled system'])
+    expect(diagramsKept().find((diagram) => diagram.id === id)?.model.packs.map((pack) => pack.id)).toEqual([core.id, gcpDataLake.id])
+  })
+
+  it.each<[string, () => unknown]>([
+    ['a block is added', () => useDiagram.getState().addBlock('service', { x: 0, y: 0 })],
+    ['a purpose is written', () => useDiagram.getState().setOverviewWords({ purpose: 'Takes orders.' })],
+    ['the diagram is renamed', () => useDiagrams.setState({ name: 'Checkout' })],
+  ])('keeps the blank system when %s while the packs of the example load', async (_, edit) => {
+    const { id } = useDiagrams.getState()
+    let loaded = () => {}
+    useDiagram.setState({ prepare: () => new Promise<void>((resolve) => (loaded = resolve)) })
+    const opening = openExample(single)
+    edit()
+    const { model: edited } = useDiagram.getState()
+    const { name } = useDiagrams.getState()
+    loaded()
+
+    expect(await opening).toBe('refused')
+    expect(systemNames()).toEqual(['Untitled system'])
+    expect(useDiagrams.getState()).toMatchObject({ id, name })
+    expect(useDiagram.getState().model).toBe(edited)
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('The diagram on screen changed while another was opening. Please try again.')
+  })
+
   it('keeps a blank system that was named', async () => {
     useDiagrams.getState().renameSystem(Object.keys(systemsKept().systems)[0]!, 'Payments')
     expect(await openExample(bundle)).toBe('new')

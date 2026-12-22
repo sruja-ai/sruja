@@ -92,6 +92,39 @@ export async function checkEmptyCanvas(browser, url) {
     }
   }
   await checkFirstExample(browser, url)
+  await checkChosenPackKept(browser, url)
+}
+
+/** A blank system a pack was switched on for is somebody's: an example opens beside it, and both are there after a reload. */
+async function checkChosenPackKept(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  // Each kept system, with the packs its root diagram lists besides core.
+  const kept = () =>
+    page.evaluate(() => {
+      const { systems, diagrams } = JSON.parse(localStorage.getItem('sruja'))
+      const packsOf = system => diagrams.find(diagram => diagram.id === system.rootDiagramId).model.packs.map(pack => pack.id).filter(id => id !== 'core')
+      return Object.fromEntries(Object.values(systems).map(system => [system.name, packsOf(system)]))
+    })
+  const both = { 'Untitled system': ['gcp-data-lake'], 'Orders on AWS': ['aws'] }
+  try {
+    await page.goto(url)
+    await page.getByRole('tab', { name: 'Properties' }).click()
+    const packs = page.getByRole('region', { name: 'Packs' })
+    if (!(await packs.isVisible())) await page.locator('summary').filter({ hasText: 'Packs' }).click()
+    await packs.getByRole('switch', { name: 'GCP data lake' }).click()
+    await page.waitForFunction(() => localStorage.getItem('sruja')?.includes('gcp-data-lake'))
+    await packs.getByRole('button', { name: 'Open the sample: Orders on AWS' }).click()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(600)
+    assert.deepEqual(await kept(), both, 'the system with the chosen pack is kept beside the example')
+    await page.reload()
+    await page.locator('.react-flow__node').first().waitFor()
+    assert.deepEqual(await kept(), both, 'the system with the chosen pack is kept after a reload')
+  } finally {
+    await context.close()
+  }
 }
 
 /** On a first visit an example takes the place of the blank system, whichever way it is opened. */

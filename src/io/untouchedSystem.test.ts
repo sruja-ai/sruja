@@ -45,7 +45,8 @@ describe('an untouched system', () => {
     ['a purpose', { overview: { purpose: 'Takes orders.' } }],
     ['an owner', { about: { owner: 'Payments team' } }],
     ['a level', { level: 'containers' }],
-  ])('is not one with %s written on it', (_, written) => {
+    ['a pack chosen', { packs: [...model([]).packs, { id: 'gcp-data-lake', version: '1.0.0' }] }],
+  ])('is not one with %s in it', (_, written) => {
     const { saved, diagram } = fresh()
     expect(isUntouchedSystem({ ...diagram, model: { ...diagram.model, ...written } }, saved)).toBe(false)
   })
