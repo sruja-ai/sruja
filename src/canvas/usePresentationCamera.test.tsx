@@ -1,6 +1,5 @@
 import type { ReactFlowInstance } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { StateCreator } from 'zustand'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -8,6 +7,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
 
 // Run the camera's subscriptions on a single server render and keep their unmount callbacks (as fitCamera.test.tsx does).
+// The stores are read as they stand now, as a client render reads them (testing/drawnOnce.ts).
 const cleanups = vi.hoisted(() => [] as Array<() => void>)
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -16,19 +16,7 @@ vi.mock('react', async (original) => ({
     if (cleanup) cleanups.push(cleanup)
   },
 }))
-
-// A server render reads a store's first state, so the camera would see no talk however the scene set the stores. Each store is
-// the real one, read in a render as it stands now, as a client render reads it.
-vi.mock('zustand', async (original) => {
-  const real = await original<typeof import('zustand')>()
-  const create = (createState?: StateCreator<unknown>) => {
-    if (!createState) return create
-    const api = real.createStore(createState)
-    const use = (selector: (state: unknown) => unknown = (state) => state) => selector(api.getState())
-    return Object.assign(use, api)
-  }
-  return { ...real, create } as unknown as typeof real
-})
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 /** How tall the talk's bar stands at the foot of the canvas: taller than the room a step's fit asks for, so the fit heeds it. */
 const BAR_HEIGHT = 300
