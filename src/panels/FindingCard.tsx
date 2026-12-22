@@ -7,6 +7,7 @@ import type { Comment, Model } from '../model/types.ts'
 import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
+import type { Finding } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
 import { phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
@@ -24,6 +25,14 @@ function showOnCanvas(targetId: string, pressedByPointer: boolean, flow: ReactFl
   const ui = useUi.getState()
   if (pressedByPointer && phoneWindow() && ui.panelOpen) ui.togglePanel()
   revealTarget(targetId, flow, model)
+}
+
+/** Opens the way to the properties of what the way is for. Where nothing is picked out on the canvas, the properties would
+    open with nothing to show, so the way picks its own out first; the tab is kept, since the way goes on to set it. */
+function openProperties(about: Finding, pressedByPointer: boolean, model: Model): void {
+  const edge = model.edges.some((one) => one.id === about.targetId)
+  useUi.getState().select(edge ? { edges: [about.targetId] } : { nodes: [about.targetId] }, { keepTab: true })
+  openFindingProperties(about, !pressedByPointer)
 }
 
 export function FindingCard({
@@ -226,7 +235,7 @@ export function FindingCard({
         />
       )}
       {propertiesOf && (
-        <button type="button" className="link-button finding__open" onClick={(event) => openFindingProperties(propertiesOf, event.detail === 0)}>
+        <button type="button" className="link-button finding__open" onClick={(event) => openProperties(propertiesOf, event.detail > 0, model)}>
           Open the properties of {nameOf(propertiesOf.targetId)}
         </button>
       )}

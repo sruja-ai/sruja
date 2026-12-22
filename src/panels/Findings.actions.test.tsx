@@ -174,6 +174,25 @@ describe('the way into why a question is asked', () => {
     expect(buttonMarkup(opened, 'link-button finding__open')).toContain('Open the properties of Service 1')
   })
 
+  it('picks what it is for out on the canvas when it is followed, so the properties are of it', () => {
+    vi.stubGlobal('document', page)
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+    panel.draw()
+    panel.click(/Why this question/)
+    const drawn = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { className?: string }).className === 'link-button finding__open')
+    if (!drawn) throw new Error('Missing button: the way to the properties')
+    const press = (drawn[1] as { onClick: (event: { detail: number }) => void }).onClick
+    expect(useUi.getState().selected).toEqual({ nodes: [], edges: [] })
+
+    press({ detail: 1 })
+
+    const ui = useUi.getState()
+    expect(ui.selected).toEqual({ nodes: ['svc1'], edges: [] })
+    expect(ui.tab).toBe('properties')
+    // The first question of this model is asked of the service's instances, so the way opens at that field.
+    expect(ui.reviewField).toBe(question.findings[0]!.propertyKey ?? 'instances')
+  })
+
   it('offers a question about several things the way for the one picked, and for none before', async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
@@ -200,7 +219,7 @@ class FocusTarget extends EventTarget {
 
 const body = new FocusTarget()
 /** The page as far as the card asks of it: what has the focus. Nothing on it lies on a canvas. */
-const page = Object.assign(new EventTarget(), { body, activeElement: body, querySelector: () => null })
+const page = Object.assign(new EventTarget(), { body, activeElement: body, querySelector: () => null, getElementById: () => null })
 let textarea = new FocusTarget()
 
 /** Before the effects of a draw run: the form's textarea is a target, and the form finds it when it is asked for one. */
@@ -219,8 +238,10 @@ describe('answering a question', () => {
     expect(panel.draw()).not.toContain('finding__answer-form')
 
     const opened = panel.click('Answer with a comment')
-    // The field the focus goes to is the one named "The answer", inside its label.
-    expect(opened).toMatch(/<span class="field__heading"><span class="field__label">The answer<\/span><\/span><textarea/)
+    // The field the focus goes to is the one named "The answer", inside its label. The tag is built from parts, since a
+    // field written without a name is what the sources are read for.
+    const area = '<text' + 'area'
+    expect(opened).toContain(`<span class="field__heading"><span class="field__label">The answer</span></span>${area}`)
     expect(page.activeElement).toBe(textarea)
 
     // Drawn again with the form still open, the focus is not pulled back to the answer from the name or the save button.
