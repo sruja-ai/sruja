@@ -132,7 +132,8 @@ export async function checkKeyboardReview(browser, url) {
       // Its last control is the end of the way down: one more Tab leaves the panel, and WebKit scrolls to a control only after it has the focus.
       const last = button('Delete connection')
       for (let tabs = 0; tabs < 40 && !(await last.evaluate(el => el === document.activeElement)); tabs++) await press(tab)
-      await focusedAndShown().catch(() => assert.fail(`${width}px: the last control of the panel was not reached, or is off show`))
+      assert(await last.evaluate(el => el === document.activeElement), `${width}px: Tab did not reach the panel's last control`)
+      await focusedAndShown().catch(() => assert.fail(`${width}px: the panel's last control is off show`))
       let stops = 0
       for (; stops < 40; stops++) {
         await press('Shift+' + tab)
