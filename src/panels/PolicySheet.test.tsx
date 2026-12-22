@@ -344,6 +344,27 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(useUi.getState()).toBe(before)
   })
 
+  it('says nothing when the body of a dismissed dialog\u2019s URL read cannot be read', async () => {
+    let respond!: (response: Response) => void
+    let read!: () => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => {
+      respond = (response) => {
+        vi.spyOn(response, 'text').mockImplementationOnce(() => new Promise<string>((_resolve, reject) => { read = () => reject(new TypeError('The response could not be read')) }))
+        resolve(response)
+      }
+    })))
+    const before = useUi.getState()
+    const dialog = new AbortController()
+
+    const loading = importPolicy(url, dialog.signal)
+    respond(Response.json(policy))
+    await new Promise<void>((done) => setTimeout(done, 0))
+    dialog.abort()
+    read()
+    expect(await loading).toBeNull()
+    expect(useUi.getState()).toBe(before)
+  })
+
   it('changes nothing when the dialog is dismissed before a file read settles', async () => {
     let read!: (text: string) => void
     const unreadable = file(policy)
