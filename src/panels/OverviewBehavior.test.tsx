@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,6 +6,7 @@ import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { visitOverview } from '../state/overviewNavigation.ts'
+import { stopPresenting } from '../state/playback.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
@@ -17,6 +19,7 @@ import { SystemOverview } from './SystemOverview.tsx'
  */
 
 // Keep React's renderer and hooks. Capture the event handlers it would attach in a browser.
+vi.mock('react', { spy: true })
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 afterEach(() => {
@@ -31,6 +34,7 @@ type Pressed = Clicked & { key: string }
 type Shown = {
   id?: string
   role?: string
+  'aria-label'?: string
   title?: string
   className?: string
   children?: unknown
@@ -47,6 +51,7 @@ type Drawn = {
   /** The last of those: the one nearest the end of the page. */
   control(className: string, text?: string): Shown
   byId(id: string): Shown
+  byLabel(label: string): Shown
   byTitle(title: string): Shown
 }
 
@@ -72,6 +77,7 @@ function draw(): Drawn {
       return last
     },
     byId: (id) => found((one) => one.id === id, id),
+    byLabel: (label) => found((one) => one['aria-label'] === label, label),
     byTitle: (title) => found((one) => one.title === title, title),
   }
 }
@@ -157,6 +163,42 @@ describe('walking the system overview page', () => {
     saved = paymentsSaved()
     saveSaved(saved, storage)
     useUi.setState({ overview: false, viewOnly: false, overviewTab: 'home', selected: { nodes: [], edges: [] } })
+  })
+
+  it('plays a journey on another diagram, returns to Journeys, and opens Flows only for Edit', async () => {
+    saved.diagrams[0]!.model.flows = [{
+      id: 'checkout',
+      name: 'Checkout',
+      steps: [{ id: 'intro', type: 'intro', caption: 'Pay for the order' }],
+    }]
+    saveSaved(saved, storage)
+    openOn('pay-components')
+    useUi.getState().setOverview(true, 'journeys')
+
+    draw().byLabel('Play Checkout').onClick!({})
+    await until(() => useUi.getState().presenting !== null, 'starts Checkout')
+    expect(useDiagrams.getState().id).toBe('pay-top')
+    expect(useUi.getState().presenting).toMatchObject({ flowId: 'checkout', index: 0 })
+
+    const escape = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' })
+    escape.preventDefault()
+    await stopPresenting()
+    expect(useDiagrams.getState().id).toBe('pay-components')
+
+    // Playback handled Escape in capture. The remounted Overview can see it during bubbling.
+    const documentEvents = Object.assign(new EventTarget(), { querySelector: () => null })
+    vi.stubGlobal('document', documentEvents)
+    vi.stubGlobal('requestAnimationFrame', vi.fn())
+    vi.mocked(useEffect).mockClear()
+    const returned = draw()
+    const cleanups = vi.mocked(useEffect).mock.calls.map(([effect]) => effect())
+    documentEvents.dispatchEvent(escape)
+    for (const cleanup of cleanups) cleanup?.()
+    expect(useUi.getState()).toMatchObject({ overview: true, overviewTab: 'journeys', presenting: null })
+
+    returned.byLabel('Edit Checkout').onClick!({})
+    await until(() => useUi.getState().flowId === 'checkout', 'opens Checkout for editing')
+    expect(useUi.getState()).toMatchObject({ overview: false, tab: 'flows', stepId: 'intro', presenting: null })
   })
 
   it('moves between the five parts on a click, and holds only the body of the part asked for', () => {
