@@ -26,6 +26,7 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // The review is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
+import { commentDate } from './commentDate.ts'
 import { Findings } from './Findings.tsx'
 import { FindingCard, QuestionTargets } from './FindingCard.tsx'
 import { jumpTo } from './overviewJump.ts'
@@ -519,6 +520,17 @@ describe('answering a question with a comment', () => {
     // It is no longer among what is open.
     const openPart = said.split('Answered')[0]!
     expect(openPart).not.toContain(question.question)
+  })
+
+  it('says when the question was answered as a readable date, and keeps the stored value for machines', async () => {
+    const question = await openQuestion()
+    const at = '2026-12-13T10:15:00.123Z'
+    useDiagram.getState().addComment(questionKey(question), 'Asha', 'Accepted risk.', at)
+
+    const html = renderToStaticMarkup(<Findings />)
+
+    expect(html).toMatch(new RegExp(`<time[^>]*dateTime="${at}"[^>]*>${commentDate(at)}</time>`))
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toContain(at)
   })
 
   it('brings the question back when its answer is taken away', async () => {
