@@ -444,12 +444,12 @@ The brief asked for the simplest option, recorded here.
   One that names a diagram with nothing to play opens it as it is, and says so. A link to a shared diagram
   comes before a link to an example, and starts a talk only where its diagram opened: never on the person's
   own.
-- **A first visit opens the order example, on its review, and offers a walkthrough of a first review, since 14
-  December.** Where nothing saved in the browser holds a diagram (a diagram is something drawn, so the empty
-  system a fresh browser mints does not count) and the offer was never put away, the core order example (seven
-  blocks, nine open questions, and two scenarios, one where the database is down) takes the place of the empty
-  canvas without loading any other pack, and the Review panel opens whatever the width of the window. Where a
-  link already opened a diagram, that diagram stands.
+- **A first visit opens nothing, and offers a walkthrough of a first review, since 14 December.** Where nothing
+  saved in the browser holds a diagram (a diagram is something drawn, so the empty system a fresh browser mints
+  does not count) and the offer was never put away, the canvas stays blank — the review panel with it — until the
+  person chooses. The order sample (seven blocks, nine open questions, and two scenarios, one where the database
+  is down) is what the walkthrough opens, when it is taken; the empty canvas keeps its own way to start, and
+  examples still stand in the Library.
 - **The walkthrough is offered, not forced, and opens nothing by itself, since the same day.** A bar above the
   panels and the canvas, in the row the tips had, says what it is — one question of the sample, resolved step
   by step — with a button to take it, one to put it away for good, and later a step of its own. Taking it opens

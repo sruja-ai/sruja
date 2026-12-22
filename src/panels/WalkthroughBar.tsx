@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
-import { useEffect } from 'react'
-import type { KeyboardEvent, MouseEvent } from 'react'
+import { useEffect, useRef } from 'react'
+import type { MouseEvent } from 'react'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -10,8 +10,14 @@ import { tipsFor } from './tips.ts'
 import { WALKTHROUGH_AWAY, WALKTHROUGH_OFFER, WALKTHROUGH_REFUSED, putTheWalkthroughAway, showWalkthroughQuestion, showWalkthroughTimeoutField, startOwnDiagramAfterWalkthrough, startWalkthrough, walkthroughConnection, walkthroughConnectionName, walkthroughStage, walkthroughStep, walkthroughWords } from './walkthrough.ts'
 import './walkthrough.css'
 
-/** Whether an activation came from the keys: a pointer's click has a count of its own, and the keys have none. */
-const byKeys = (event: MouseEvent<HTMLButtonElement>) => event.detail === 0
+/** Whether an activation came from the keys: a pointer's click has a count of its own, and the keys have none. Where nothing is given, the keys are assumed, as a sheet drawn plainly has no event to go by. */
+const byKeys = (event?: MouseEvent<HTMLButtonElement>) => (event?.detail ?? 0) === 0
+
+/** What the keys go back to after a dismissal from the keys: what had focus before the bar took it, or the canvas. */
+function restoreFocus(back: Element | null): void {
+  const target = back instanceof HTMLElement && back.isConnected ? back : document.querySelector<HTMLElement>('.app__canvas')
+  target?.focus()
+}
 
 /**
  * The bar of the first review (#243), in the row of the tips above the panels and the canvas, so it covers nothing and
@@ -24,18 +30,35 @@ export function WalkthroughBar() {
   const presenting = useUi((state) => state.presenting !== null)
   const at = useWalkthrough((state) => state.at)
   const sampleRefused = useWalkthrough((state) => state.sampleRefused)
+  // What had focus before the keys came into the bar, so a dismissal from the keys can send them back there.
+  const backTo = useRef<Element | null>(null)
+  const dismiss = (event?: MouseEvent<HTMLButtonElement>) => {
+    putTheWalkthroughAway()
+    if (!byKeys(event)) return
+    restoreFocus(backTo.current)
+  }
 
   if (presenting || (at === null && !offered)) return null
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
-    <section className="tips walkthrough" aria-label="Walkthrough of a first review" data-handles-escape onKeyDown={putAwayOnEscape}>
-      {at === null ? <WalkthroughOffer refused={sampleRefused} /> : <WalkthroughStep reached={at} />}
+    <section
+      className="tips walkthrough"
+      aria-label="Walkthrough of a first review"
+      data-handles-escape
+      onFocusCapture={(event) => {
+        if (backTo.current === null) backTo.current = event.relatedTarget
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') dismiss()
+      }}
+    >
+      {at === null ? <WalkthroughOffer refused={sampleRefused} dismiss={dismiss} /> : <WalkthroughStep reached={at} dismiss={dismiss} />}
     </section>
   )
 }
 
 /** The offer: what the walkthrough is, the way to take it, and the way to put it away for good. */
-function WalkthroughOffer({ refused }: { refused: boolean }) {
+function WalkthroughOffer({ refused, dismiss }: { refused: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
   return (
     <>
       <p className="walkthrough__text">{refused ? WALKTHROUGH_REFUSED : WALKTHROUGH_OFFER}</p>
@@ -43,7 +66,7 @@ function WalkthroughOffer({ refused }: { refused: boolean }) {
         <button type="button" className="button button--primary walkthrough__action" onClick={() => void startWalkthrough()}>
           Take the walkthrough
         </button>
-        <button type="button" className="button" onClick={putTheWalkthroughAway}>
+        <button type="button" className="button" onClick={dismiss}>
           Not now
         </button>
       </div>
@@ -52,7 +75,7 @@ function WalkthroughOffer({ refused }: { refused: boolean }) {
 }
 
 /** One step of the walkthrough: what to do, the way to be shown where, and the way out. */
-function WalkthroughStep({ reached }: { reached: number }) {
+function WalkthroughStep({ reached, dismiss }: { reached: number; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
   const model = useDiagram((state) => state.model)
   const findings = useDiagram((state) => state.findings)
   const selected = useUi((state) => state.selected)
@@ -95,7 +118,7 @@ function WalkthroughStep({ reached }: { reached: number }) {
             <button type="button" className="button button--primary walkthrough__action" onClick={() => void startOwnDiagramAfterWalkthrough()}>
               Start my own diagram
             </button>
-            <button type="button" className="button" onClick={putTheWalkthroughAway}>
+            <button type="button" className="button" onClick={dismiss}>
               Done
             </button>
           </>
@@ -110,7 +133,7 @@ function WalkthroughStep({ reached }: { reached: number }) {
                 Show the question
               </button>
             )}
-            <IconButton label="Put the walkthrough away" onClick={putTheWalkthroughAway}>
+            <IconButton label="Put the walkthrough away" onClick={dismiss}>
               <X size={16} />
             </IconButton>
           </>
@@ -118,9 +141,4 @@ function WalkthroughStep({ reached }: { reached: number }) {
       </div>
     </>
   )
-}
-
-/** Escape inside the bar puts it away; the canvas leaves the selection as it is. */
-function putAwayOnEscape(event: KeyboardEvent<HTMLElement>) {
-  if (event.key === 'Escape') putTheWalkthroughAway()
 }

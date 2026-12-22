@@ -153,12 +153,16 @@ export function firstVisit(storage: StorageLike = pageStorage()): boolean {
  * What a first visit gets, since #243: an offer of the walkthrough, and nothing opened. The canvas stays blank until
  * the person chooses the sample, and the offer stands until it is put away, without touching the diagram or the panels
  * of a returning visit. Where a link has already opened a diagram, that one is what the person came for: nothing is
- * offered over it, and nothing is kept, so their next visit of their own still counts as a first. Says whether the offer
- * is to be shown.
+ * offered over it — not now, and not on a reload of the same link — but a first visit's promise is kept for later, by
+ * marking the offer shown, so the next visit of their own is offered still. A put-away stays put away. Says whether
+ * the offer is to be shown.
  */
 export function welcome(first: boolean, linkOpenedDiagram: boolean, storage: StorageLike = pageStorage()): boolean {
+  if (linkOpenedDiagram) {
+    if (first && !tipsPutAway(storage)) markTipsShown(storage)
+    return false
+  }
   if (!first) return tipsStillOpen(storage)
-  if (linkOpenedDiagram) return false
   markTipsShown(storage)
   return true
 }

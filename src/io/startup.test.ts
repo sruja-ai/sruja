@@ -11,7 +11,7 @@ import { storedDiagram, upsertDiagram } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, saveSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
 import { firstVisit, followPageLinks, followSharedLink, landAt, restore, welcome } from './startup.ts'
-import { putTipsAway, tipsStillOpen } from './tips.ts'
+import { putTipsAway, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage. */
@@ -660,7 +660,7 @@ describe('a first visit', () => {
     expect(tipsStillOpen(kept)).toBe(true)
   })
 
-  it('offers nothing where a link opened a diagram, and keeps nothing: the diagram the person came for stands alone', () => {
+  it('offers nothing over a diagram a link opened, and marks the offer shown, so the next visit of their own is offered', () => {
     const kept = fakeStorage()
     useDiagramStorage(kept)
     useDiagrams.getState().adopt(empty)
@@ -670,7 +670,43 @@ describe('a first visit', () => {
     expect(useDiagrams.getState().id).toBe('d1')
     expect(useDiagram.getState().model.nodes).toHaveLength(0)
     expect(useUi.getState().tab).toBe('review')
-    expect(tipsStillOpen(kept)).toBe(false)
+    // The promise of a first visit is kept for later: what the link opened is what the person came for,
+    // so nothing is offered over it now, but the next visit of their own is still offered.
+    expect(tipsStillOpen(kept)).toBe(true)
+
+    // The reload through the same link: the offer is not put over it again.
+    expect(welcome(firstVisit(kept), true, kept)).toBe(false)
+
+    // The next visit of their own, ordinary: the offer comes, though the linked diagram's blocks are saved.
+    expect(welcome(false, false, kept)).toBe(true)
+  })
+
+  it('hides an offer still standing where a link opens a diagram, and does not put it away', async () => {
+    const kept = fakeStorage()
+    useDiagramStorage(kept)
+    useDiagrams.getState().adopt(empty)
+    expect(welcome(firstVisit(kept), false, kept)).toBe(true)
+    // The person drew and saved a block, then reloaded through the link.
+    useDiagrams.getState().adopt({ id: 'd2', name: 'Mine', viewport: null, listing: [{ id: 'd2', name: 'Mine', savedAt: 1 }] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+
+    expect(welcome(false, true, kept)).toBe(false)
+
+    // Not put away: the next ordinary visit offers again.
+    expect(tipsStillOpen(kept)).toBe(true)
+    expect(welcome(false, false, kept)).toBe(true)
+  })
+
+  it('does not bring the offer back for a linked visitor who put it away', () => {
+    const kept = fakeStorage()
+    useDiagramStorage(kept)
+    useDiagrams.getState().adopt(empty)
+    putTipsAway(kept)
+
+    expect(welcome(firstVisit(kept), true, kept)).toBe(false)
+    expect(welcome(firstVisit(kept), false, kept)).toBe(false)
+    // The put-away is terminal: a linked first visit does not overwrite it with shown.
+    expect(tipsPutAway(kept)).toBe(true)
   })
 
   it('keeps cross-diagram scenario steps intact on reload when the referenced diagram is saved', async () => {

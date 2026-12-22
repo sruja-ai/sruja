@@ -81,7 +81,7 @@ beforeEach(() => {
     run(0)
     return 0
   })
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null, getElementById: () => null, querySelector: vi.fn(() => null) }))
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null, getElementById: () => null, querySelector: vi.fn(() => null), documentElement: { style: { setProperty: vi.fn() } } }))
   panel.draw()
 })
 
@@ -315,6 +315,48 @@ describe('the bar of the walkthrough', () => {
     panel.click('Put the walkthrough away')
 
     expect(putTipsAway).toHaveBeenCalledOnce()
+    expect(useWalkthrough.getState().at).toBeNull()
+    expect(panel.draw()).toBe('')
+  })
+
+  it('sends the keys back to the canvas after a dismissal from the keys', async () => {
+    const canvasFocus = vi.fn()
+    const canvas = { focus: canvasFocus, classList: { add: vi.fn(), remove: vi.fn() } } as unknown as Element
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.app__canvas' ? canvas : null))
+    await taken()
+
+    panel.click('Put the walkthrough away')
+
+    expect(canvasFocus).toHaveBeenCalledOnce()
+    expect(useWalkthrough.getState().at).toBeNull()
+  })
+
+  it("a pointer's dismissal leaves the focus where the person put it, and still puts the walkthrough away", async () => {
+    const canvasFocus = vi.fn()
+    const canvas = { focus: canvasFocus, classList: { add: vi.fn(), remove: vi.fn() } } as unknown as Element
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.app__canvas' ? canvas : null))
+    await taken()
+
+    const dismiss = panel.button('Put the walkthrough away').onClick as (event?: { detail: number }) => void
+    dismiss({ detail: 1 })
+    panel.draw()
+
+    expect(canvasFocus).not.toHaveBeenCalled()
+    expect(useWalkthrough.getState().at).toBeNull()
+  })
+
+  it('Escape puts the walkthrough away and sends the keys back', async () => {
+    const canvasFocus = vi.fn()
+    const canvas = { focus: canvasFocus, classList: { add: vi.fn(), remove: vi.fn() } } as unknown as Element
+    vi.mocked(document.querySelector).mockImplementation((selector: string) => (selector === '.app__canvas' ? canvas : null))
+    await taken()
+
+    const section = vi.mocked(jsxDEV).mock.calls.find(([tag]) => tag === 'section')?.[1] as { onKeyDown?: (event: { key: string }) => void } | undefined
+    expect(section?.onKeyDown).toBeTruthy()
+    section?.onKeyDown?.({ key: 'Escape' })
+    panel.draw()
+
+    expect(canvasFocus).toHaveBeenCalledOnce()
     expect(useWalkthrough.getState().at).toBeNull()
     expect(panel.draw()).toBe('')
   })
