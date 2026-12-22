@@ -4,13 +4,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import { useUi } from '../state/ui.ts'
 import { PolicySheet } from './PolicySheet.tsx'
+import { policyAsideKey } from './policyStanding.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
-  ...panelReactHooks(() => panel.slots()),
-  useLayoutEffect: panelReactHooks(() => panel.slots()).useEffect,
+  ...panelReactHooks(() => panel.slots(), { ref: true }),
+  useLayoutEffect: panelReactHooks(() => panel.slots(), { ref: true }).useEffect,
 }))
 
 const panel = panelTest(() => renderToStaticMarkup(<PolicySheet />))
@@ -28,9 +29,29 @@ function change(id: string, target: { value?: string; files?: File[]; checked?: 
   return panel.draw()
 }
 
+/** Escape pressed inside the dialog card: the card closes itself, as it does in the app. */
+function escape() {
+  panel.draw()
+  const card = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'div' && (props as { role?: string }).role === 'dialog')
+  if (!card) throw new Error('Missing dialog')
+  const { onKeyDown } = card[1] as { onKeyDown: (event: { key: string; preventDefault: () => void; stopPropagation: () => void }) => void }
+  onKeyDown({ key: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() })
+}
+
+/** The sheet closed, its form gone: what React does to the hooks when it unmounts, then a form opened anew. */
+function reopen() {
+  panel.dispose()
+  panel.reset()
+  useUi.setState({ checking: true })
+  return panel.draw()
+}
+
 beforeEach(() => {
   panel.reset()
   vi.stubGlobal('HTMLElement', class {})
+  // The dialog closes on a press outside its card, and asks these two of what was pressed.
+  vi.stubGlobal('Node', EventTarget)
+  vi.stubGlobal('Element', class {})
   vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null, getElementById: () => null }))
   useUi.setState({ checking: true, checkedPolicies: [], importedPolicies: [], policyAside: {} })
   panel.draw()
@@ -94,4 +115,84 @@ it('guards a pending fetch while the button remains focusable', async () => {
   change('policy-file', { files: [new File(['{'], 'bad.json')] })
   await vi.waitFor(() => expect(panel.draw()).toContain('malformed JSON'))
   expect(panel.draw()).toContain('HTTP 503')
+})
+
+type Respond = (response: Response) => void
+type Refuse = (reason: unknown) => void
+/** How a read the test holds pending is made to settle, and with what. */
+const late: [outcome: string, settle: (respond: Respond, refuse: Refuse) => void][] = [
+  ['success', (respond) => respond(Response.json(policy))],
+  ['rejection', (_respond, refuse) => refuse(new TypeError('Network error'))],
+]
+const dismissals = [
+  ['Escape', escape],
+  ['a press outside the card', () => document.dispatchEvent(new Event('pointerdown'))],
+] as const
+/** Waits a turn, so that a read the test has just settled has run its course. */
+const flushReads = () => new Promise<void>((done) => setTimeout(done, 0))
+
+/** Starts a fetch that stays pending until the test settles it, and says which signal the form gave it. */
+function startSlowFetch(address: string) {
+  let respond!: Respond
+  let refuse!: Refuse
+  const request = vi.fn((_input: string, _options: { signal: AbortSignal }) => new Promise<Response>((resolve, reject) => { respond = resolve; refuse = reject }))
+  vi.stubGlobal('fetch', request)
+  change('policy-url', { value: address })
+  expect(panel.click('Fetch')).toContain('Reading…')
+  return { request, settle: (outcome: (respond: Respond, refuse: Refuse) => void) => outcome(respond, refuse), lifetime: request.mock.calls[0]![1].signal }
+}
+
+// A read still pending when the dialog is dismissed is not the reopened dialog's to report, and may not add or choose a
+// policy either. The address it was fetching is not kept, and what the session had chosen and noted stands (#387).
+it.each(dismissals.flatMap(([way, dismiss]) => late.map(([outcome, settle]) => ({ way, dismiss, outcome, settle }))))(
+  'ends a pending read when $way dismisses the dialog, ignores its late $outcome, and leaves the dialog reopened clean',
+  async ({ dismiss, settle }) => {
+    change('policy-choose-reliability-basics', { checked: true })
+    useUi.getState().setPolicyAside(policyAsideKey('reliability-basics', 'rel-no-backups'), 'Deferred until migration')
+    const chosen = useUi.getState().checkedPolicies
+    const slow = startSlowFetch('https://private.example/policy.json')
+    expect(slow.lifetime.aborted).toBe(false)
+
+    dismiss()
+    expect(useUi.getState().checking).toBe(false)
+    expect(panel.draw()).toBe('')
+    panel.dispose()
+    expect(slow.lifetime.aborted).toBe(true)
+    slow.settle(settle)
+    await flushReads()
+    expect(useUi.getState().importedPolicies).toEqual([])
+    expect(useUi.getState().checkedPolicies).toEqual(chosen)
+
+    slow.request.mockImplementationOnce(() => Promise.resolve(Response.json(policy)))
+    const reopened = reopen()
+    expect(reopened).not.toMatch(/Import complete|Could not import|Reading…|Team policy|private\.example/)
+    expect(reopened).toContain('Deferred until migration')
+    change('policy-url', { value: 'https://example.test/policy.json' })
+    panel.click('Fetch')
+    await vi.waitFor(() => expect(panel.draw()).toContain('Import complete.'))
+    expect(useUi.getState().checkedPolicies).toEqual([...chosen, policy.id])
+    expect(useUi.getState().importedPolicies.map(({ source }) => source)).toEqual(['URL: https://example.test/policy.json'])
+    expect(panel.draw()).toContain('Deferred until migration')
+  },
+)
+
+it('keeps the newer decision when a read dismissed earlier succeeds after a retry', async () => {
+  const slow = startSlowFetch('https://example.test/slow.json')
+  escape()
+  expect(panel.draw()).toBe('')
+  panel.dispose()
+  expect(slow.lifetime.aborted).toBe(true)
+
+  slow.request.mockImplementationOnce(() => Promise.resolve(Response.json(policy)))
+  reopen()
+  change('policy-url', { value: 'https://example.test/team.json' })
+  panel.click('Fetch')
+  await vi.waitFor(() => expect(panel.draw()).toContain('Import complete.'))
+  const afterRetry = useUi.getState()
+
+  slow.settle((respond) => respond(Response.json({ ...policy, id: 'stale-policy', name: 'Stale policy' })))
+  await flushReads()
+  expect(useUi.getState()).toBe(afterRetry)
+  expect(panel.draw()).toContain('Import complete.')
+  expect(panel.draw()).not.toContain('Stale policy')
 })

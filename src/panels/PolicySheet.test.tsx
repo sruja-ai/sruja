@@ -23,6 +23,8 @@ const policy = {
 }
 const file = (data: unknown, name = 'team.json') => new File([JSON.stringify(data)], name)
 const url = 'https://example.test/policy.json'
+/** The lifetime of a dialog nobody dismisses: the reads below are all allowed to finish. */
+const openDialog = new AbortController().signal
 
 /**
  * The sheet that checks a drawing against a policy (spec 04): the standard policies to choose
@@ -110,7 +112,7 @@ describe('the sheet that checks a drawing against a policy', () => {
         { ...policy.rules[0], defaultOff: true },
         { ...policy.rules[0], id: 'queue-owner', appliesTo: ['queue'], question: 'Who owns this queue?' },
       ],
-    }))
+    }), openDialog)
 
     const said = renderToStaticMarkup(<PolicySheet />)
     expect(said).toContain('No matching blocks or connections (1) · Disabled checks (1)')
@@ -146,7 +148,7 @@ describe('the sheet that checks a drawing against a policy', () => {
     await importPolicy(file({
       ...policy,
       rules: [{ ...policy.rules[0], appliesTo: ['edge'], when: { prop: 'owner', eq: 'ops' } }],
-    }))
+    }), openDialog)
 
     const said = renderToStaticMarkup(<PolicySheet />)
     expect(said).toContain('Missing information (1)')
@@ -167,7 +169,7 @@ describe('the sheet that checks a drawing against a policy', () => {
   })
 
   it('names set-aside and restore controls by question and scopes the notes to policy checks', async () => {
-    await importPolicy(file(policy))
+    await importPolicy(file(policy), openDialog)
     const active = renderToStaticMarkup(<PolicySheet />)
 
     expect(active).toContain('Set-aside notes apply only to policy checks.')
@@ -189,13 +191,13 @@ describe('the sheet that checks a drawing against a policy', () => {
     const fetchPolicy = vi.fn(async () => Response.json({ ...rest, version }))
     vi.stubGlobal('fetch', fetchPolicy)
 
-    expect(await importPolicy(file(policy))).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
+    expect(await importPolicy(file(policy), openDialog)).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
     useUi.getState().setPolicyAside(policyAsideKey(policy.id, 'owner'), 'Owned by operations')
     for (const source of [file(policy), url, url]) {
-      expect(await importPolicy(source)).toMatchObject({ ok: true, said: expect.stringContaining('already imported') })
+      expect(await importPolicy(source, openDialog)).toMatchObject({ ok: true, said: expect.stringContaining('already imported') })
     }
 
-    expect(fetchPolicy).toHaveBeenCalledWith(url)
+    expect(fetchPolicy).toHaveBeenCalledWith(url, { signal: openDialog })
     expect(useUi.getState().checkedPolicies).toEqual([policy.id])
     expect(useUi.getState().importedPolicies).toHaveLength(1)
     const said = renderToStaticMarkup(<PolicySheet />)
@@ -213,16 +215,16 @@ describe('the sheet that checks a drawing against a policy', () => {
     }, '— The response could not be read. Try fetching it again.'],
     ['malformed JSON', async () => new Response('{'), 'contains malformed JSON. Check that the address serves valid JSON, then try again.'],
   ] as const)('preserves the session and allows retry after %s during URL import', async (_reason, firstFetch, message) => {
-    await importPolicy(file(policy))
+    await importPolicy(file(policy), openDialog)
     useUi.getState().setPolicyAside(policyAsideKey(policy.id, 'owner'), 'Existing exception')
     const before = useUi.getState()
     const retryPolicy = { ...policy, id: 'retry-storage' }
     vi.stubGlobal('fetch', vi.fn().mockImplementationOnce(firstFetch).mockResolvedValueOnce(Response.json(retryPolicy)))
 
-    expect(await importPolicy(url)).toEqual({ ok: false, said: `URL: ${url} ${message}` })
+    expect(await importPolicy(url, openDialog)).toEqual({ ok: false, said: `URL: ${url} ${message}` })
     expect(useUi.getState()).toBe(before)
 
-    expect(await importPolicy(url)).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
+    expect(await importPolicy(url, openDialog)).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
     expect(useUi.getState().importedPolicies.map(({ policy }) => policy.id)).toEqual([policy.id, retryPolicy.id])
     expect(useUi.getState().checkedPolicies).toEqual([policy.id, retryPolicy.id])
     expect(renderToStaticMarkup(<PolicySheet />)).toContain('Existing exception')
@@ -237,27 +239,38 @@ describe('the sheet that checks a drawing against a policy', () => {
     }, 'could not be read. Select the file again or choose another copy.'],
     ['malformed JSON', () => new File(['{'], 'team.json'), 'contains malformed JSON. Fix the JSON and select the file again.'],
   ] as const)('preserves the session and allows retry after %s during file import', async (_reason, firstFile, message) => {
-    await importPolicy(file(policy))
+    await importPolicy(file(policy), openDialog)
     const before = useUi.getState()
     const retryPolicy = { ...policy, id: 'retry-storage' }
 
-    expect(await importPolicy(firstFile())).toEqual({ ok: false, said: `File: team.json ${message}` })
+    expect(await importPolicy(firstFile(), openDialog)).toEqual({ ok: false, said: `File: team.json ${message}` })
     expect(useUi.getState()).toBe(before)
 
-    expect(await importPolicy(file(retryPolicy))).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
+    expect(await importPolicy(file(retryPolicy), openDialog)).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
     expect(useUi.getState().importedPolicies.map(({ policy }) => policy.id)).toEqual([policy.id, retryPolicy.id])
     expect(useUi.getState().checkedPolicies).toEqual([policy.id, retryPolicy.id])
   })
 
+  it('names what a structured policy lacks, and lets the session stand for the retry', async () => {
+    await importPolicy(file(policy), openDialog)
+    const before = useUi.getState()
+
+    expect(await importPolicy(new File(['{}'], 'team.json'), openDialog)).toEqual({
+      ok: false,
+      said: expect.stringContaining('File: team.json — schemaVersion: is undefined, and this app reads 1'),
+    })
+    expect(useUi.getState()).toBe(before)
+  })
+
   it('refuses changed content at the same version and a different version at the same ID', async () => {
     vi.stubGlobal('fetch', async () => Response.json(policy))
-    await importPolicy(url)
+    await importPolicy(url, openDialog)
     const key = policyAsideKey(policy.id, 'owner')
     useUi.getState().setPolicyAside(key, 'Existing exception')
     const before = useUi.getState()
 
     for (const incoming of [{ ...policy, version: '2.0.0' }, { ...policy, rules: [{ ...policy.rules[0], question: 'Who maintains it?' }] }]) {
-      expect(await importPolicy(file(incoming))).toMatchObject({ ok: false, said: expect.stringContaining('Use a new ID') })
+      expect(await importPolicy(file(incoming), openDialog)).toMatchObject({ ok: false, said: expect.stringContaining('Use a new ID') })
       expect(useUi.getState()).toBe(before)
     }
     expect(renderToStaticMarkup(<PolicySheet />)).toContain(`v1.2.0 · URL: ${url}`)
@@ -269,7 +282,7 @@ describe('the sheet that checks a drawing against a policy', () => {
     const before = useUi.getState()
 
     for (const source of [url, file({ ...bundled, version: '2.0.0' })]) {
-      expect(await importPolicy(source)).toMatchObject({ ok: false, said: expect.stringContaining('Choose the built-in policy') })
+      expect(await importPolicy(source, openDialog)).toMatchObject({ ok: false, said: expect.stringContaining('Choose the built-in policy') })
       expect(useUi.getState()).toBe(before)
     }
   })
@@ -279,8 +292,8 @@ describe('the sheet that checks a drawing against a policy', () => {
     const pending = new Promise<Response>((resolve) => { respond = resolve })
     vi.stubGlobal('fetch', () => pending)
     useUi.getState().choosePolicy('dpdp-basics', true)
-    const loading = importPolicy(url)
-    await importPolicy(file(policy))
+    const loading = importPolicy(url, openDialog)
+    await importPolicy(file(policy), openDialog)
     useUi.getState().choosePolicy('dpdp-basics', false)
     useUi.getState().choosePolicy('reliability-basics', true)
     respond(Response.json({ ...policy, id: 'remote-storage' }))
@@ -294,8 +307,8 @@ describe('the sheet that checks a drawing against a policy', () => {
     let respond!: (response: Response) => void
     const pending = new Promise<Response>((resolve) => { respond = resolve })
     vi.stubGlobal('fetch', () => pending)
-    const loading = importPolicy(url)
-    await importPolicy(file(policy))
+    const loading = importPolicy(url, openDialog)
+    await importPolicy(file(policy), openDialog)
     const before = useUi.getState()
     respond(Response.json({ ...policy, version }))
 
@@ -303,9 +316,93 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(useUi.getState()).toBe(before)
   })
 
+  // A dialog dismissed while a read is pending takes the read with it (#387): one that settles afterwards, however it
+  // settles, must not add or choose a policy, since no form is left to say so.
+  it.each([
+    ['a late success', (respond: (response: Response) => void) => respond(Response.json(policy))],
+    ['a late rejection', (_respond: (response: Response) => void, reject: (reason: unknown) => void) => reject(new TypeError('Network error'))],
+  ] as const)('says nothing and changes nothing when the dialog is dismissed before a URL read settles with %s', async (_outcome, settle) => {
+    let respond!: (response: Response) => void
+    let reject!: (reason: unknown) => void
+    const fetchPolicy = vi.fn(() => new Promise<Response>((resolve, refuse) => { respond = resolve; reject = refuse }))
+    vi.stubGlobal('fetch', fetchPolicy)
+    useUi.getState().choosePolicy('reliability-basics', true)
+    useUi.getState().setPolicyAside(policyAsideKey('reliability-basics', 'rel-no-backups'), 'Taken by the platform')
+    const before = useUi.getState()
+    const dialog = new AbortController()
+
+    const loading = importPolicy(url, dialog.signal)
+    expect(fetchPolicy).toHaveBeenCalledWith(url, { signal: dialog.signal })
+    dialog.abort()
+    settle(respond, reject)
+    expect(await loading).toBeNull()
+    expect(useUi.getState()).toBe(before)
+    const said = renderToStaticMarkup(<PolicySheet />)
+    expect(said).toContain('Taken by the platform')
+    expect(said).not.toContain(policy.name)
+  })
+
+  it('says nothing when the browser stops the request of a dismissed dialog', async () => {
+    vi.stubGlobal('fetch', vi.fn((_input: string, { signal }: { signal: AbortSignal }) => new Promise<Response>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('The dialog was dismissed', 'AbortError')))
+    })))
+    const before = useUi.getState()
+    const dialog = new AbortController()
+
+    const loading = importPolicy(url, dialog.signal)
+    dialog.abort()
+    expect(await loading).toBeNull()
+    expect(useUi.getState()).toBe(before)
+  })
+
+  it('says nothing when the body of a dismissed dialog\u2019s URL read cannot be read', async () => {
+    let respond!: (response: Response) => void
+    let read!: () => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => {
+      respond = (response) => {
+        vi.spyOn(response, 'text').mockImplementationOnce(() => new Promise<string>((_resolve, reject) => { read = () => reject(new TypeError('The response could not be read')) }))
+        resolve(response)
+      }
+    })))
+    const before = useUi.getState()
+    const dialog = new AbortController()
+
+    const loading = importPolicy(url, dialog.signal)
+    respond(Response.json(policy))
+    await new Promise<void>((done) => setTimeout(done, 0))
+    dialog.abort()
+    read()
+    expect(await loading).toBeNull()
+    expect(useUi.getState()).toBe(before)
+  })
+
+  it('changes nothing when the dialog is dismissed before a file read settles', async () => {
+    let read!: (text: string) => void
+    const unreadable = file(policy)
+    vi.spyOn(unreadable, 'text').mockImplementationOnce(() => new Promise<string>((resolve) => { read = resolve }))
+    const before = useUi.getState()
+    const dialog = new AbortController()
+
+    const loading = importPolicy(unreadable, dialog.signal)
+    dialog.abort()
+    read(JSON.stringify(policy))
+    expect(await loading).toBeNull()
+    expect(useUi.getState()).toBe(before)
+  })
+
+  it('keeps a policy admitted before the dialog was dismissed', async () => {
+    vi.stubGlobal('fetch', async () => Response.json(policy))
+    const dialog = new AbortController()
+
+    expect(await importPolicy(url, dialog.signal)).toMatchObject({ ok: true })
+    dialog.abort()
+    expect(useUi.getState().importedPolicies.map(({ policy }) => policy.id)).toEqual([policy.id])
+    expect(useUi.getState().checkedPolicies).toEqual([policy.id])
+  })
+
   it('does not share a set-aside reason across different policy and check IDs', async () => {
-    await importPolicy(file({ ...policy, id: 'a:b', rules: [{ ...policy.rules[0], id: 'c' }] }))
-    await importPolicy(file({ ...policy, id: 'a', rules: [{ ...policy.rules[0], id: 'b:c', question: 'Who restores this store?' }] }))
+    await importPolicy(file({ ...policy, id: 'a:b', rules: [{ ...policy.rules[0], id: 'c' }] }), openDialog)
+    await importPolicy(file({ ...policy, id: 'a', rules: [{ ...policy.rules[0], id: 'b:c', question: 'Who restores this store?' }] }), openDialog)
     useUi.getState().setPolicyAside(policyAsideKey('a:b', 'c'), 'First policy only')
 
     const said = renderToStaticMarkup(<PolicySheet />)

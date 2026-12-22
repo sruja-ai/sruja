@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import { aboutOf, coverageOf } from '../io/policy.ts'
 import type { CheckResult } from '../io/policy.ts'
@@ -26,6 +26,15 @@ function PolicyForm() {
   const resultsId = useId()
   const [confirmation, setConfirmation] = useState<{ controlId: string; fallbackId: string; message: string }>()
 
+  // The reads this form still has pending. Dismissing the dialog — by Escape, the Close button or a press outside — ends
+  // them: a read that settles after the form is gone may not add or choose a policy, with no form left to report it.
+  const pendingReads = useRef(new Set<AbortController>())
+  // A layout effect, so they are ended in the very commit that takes the form away, before a read settling in a later task.
+  useLayoutEffect(() => () => {
+    for (const read of pendingReads.current) read.abort()
+    pendingReads.current.clear()
+  }, [])
+
   useLayoutEffect(() => {
     if (!confirmation) return
     focusPolicyElement(document.getElementById(confirmation.controlId) ?? document.getElementById(confirmation.fallbackId))
@@ -33,10 +42,18 @@ function PolicyForm() {
 
   const available = new Map([...standard.offered, ...imported].map((entry) => [entry.policy.id, entry]))
   const read = async (input: File | string) => {
-    const result = await importPolicy(input)
-    // Group by the displayed filename so editing a file does not leave its old error active.
-    const source = typeof input === 'string' ? `url:${input}` : `file:${input.name}`
-    setImportResults((seen) => [{ ...result, source }, ...seen])
+    const controller = new AbortController()
+    pendingReads.current.add(controller)
+    try {
+      const result = await importPolicy(input, controller.signal)
+      // A read ended by a dismissal says nothing: the form that would have shown it is gone.
+      if (!result) return
+      // Group by the displayed filename so editing a file does not leave its old error active.
+      const source = typeof input === 'string' ? `url:${input}` : `file:${input.name}`
+      setImportResults((seen) => [{ ...result, source }, ...seen])
+    } finally {
+      pendingReads.current.delete(controller)
+    }
   }
 
   const fromFile = async (event: ChangeEvent<HTMLInputElement>) => {

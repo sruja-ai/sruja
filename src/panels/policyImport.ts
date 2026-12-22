@@ -7,18 +7,24 @@ export const standard = standardPolicies()
 
 type ImportResult = { ok: boolean; said: string }
 
-/** Reads a policy and admits it against the session state at the time the read completes. */
-export async function importPolicy(input: File | string): Promise<ImportResult> {
+/**
+ * Reads a policy and admits it against the session state at the time the read completes. `signal` ends when the
+ * dialog that asked is dismissed: the read is stopped, and one that settles anyway returns null and changes nothing.
+ */
+export async function importPolicy(input: File | string, signal: AbortSignal): Promise<ImportResult | null> {
   const isUrl = typeof input === 'string'
   const source = isUrl ? `URL: ${input}` : `File: ${input.name}`
   let readable: File | Response
   if (isUrl) {
     let response: Response
     try {
-      response = await fetch(input)
+      response = await fetch(input, { signal })
     } catch {
+      if (signal.aborted) return null
       return { ok: false, said: `${source} could not be fetched. Check the address and your connection, then try again.` }
     }
+    // Checked before the outcome is read: a response that arrived as the dialog closed is not one to report.
+    if (signal.aborted) return null
     if (!response.ok) {
       return { ok: false, said: `${source} returned HTTP ${response.status}. Try again later or use another address.` }
     }
@@ -31,11 +37,13 @@ export async function importPolicy(input: File | string): Promise<ImportResult> 
   try {
     text = await readable.text()
   } catch {
+    if (signal.aborted) return null
     const message = isUrl
       ? '— The response could not be read. Try fetching it again.'
       : 'could not be read. Select the file again or choose another copy.'
     return { ok: false, said: `${source} ${message}` }
   }
+  if (signal.aborted) return null
 
   let data: unknown
   try {
