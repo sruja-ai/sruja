@@ -8,7 +8,7 @@ import { BUNDLED_SAMPLES, bundledExamples, openExample, type Sample } from '../s
 import { dropIn } from '../state/starters.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { centreOfView, openSample } from './focus.ts'
+import { centreOfView } from './focus.ts'
 import './empty-canvas.css'
 
 /** What each bundled sample shows, short enough for one line under its button. The sample's own description is its tooltip. */
@@ -105,7 +105,7 @@ export function EmptyCanvas() {
                     title={sample.description}
                     aria-describedby={lineId}
                     disabled={!found}
-                    onClick={() => found && openSample(found, flow)}
+                    onClick={() => found && void openExample(found)}
                   >
                     {sample.name}
                   </button>

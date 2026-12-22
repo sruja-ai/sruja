@@ -1,10 +1,9 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useReactFlow } from '@xyflow/react'
 import { challengeSample } from '../challenges/open.ts'
-import { openSample } from '../canvas/focus.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
+import { openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { usePhoneWindow } from '../state/layout.ts'
@@ -26,7 +25,6 @@ const PAGE_NAMES = { main: 'More', challenges: 'Challenges', shortcuts: 'Keyboar
  */
 export function MoreMenu() {
   const page = useUi((state) => state.morePage)
-  const flow = useReactFlow()
   const setPage = useUi((state) => state.setMorePage)
   const cleared = useUi((state) => state.cleared)
   const open = page !== null
@@ -46,7 +44,7 @@ export function MoreMenu() {
           <ChallengeList
             cleared={cleared}
             onOpen={(challenge) => {
-              openSample(challengeSample(challenge), flow)
+              void openExample(challengeSample(challenge))
               setPage(null)
             }}
           />

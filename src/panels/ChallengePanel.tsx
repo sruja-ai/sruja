@@ -1,16 +1,14 @@
 import { Circle, CircleCheck } from 'lucide-react'
 import { useState } from 'react'
-import { useReactFlow } from '@xyflow/react'
-import { openSample } from '../canvas/focus.ts'
 import { allMet } from '../challenges/goals.ts'
 import { nextChallenge } from '../challenges/levels.ts'
 import { challengeSample } from '../challenges/open.ts'
+import { openExample } from '../state/examples.ts'
 import { useChallengeProgress } from './challengeProgress.ts'
 
 /** The challenge of the diagram on screen: what it is about, what is left to do, and why it matters once it is done. */
 export function ChallengePanel() {
   const progress = useChallengeProgress()
-  const flow = useReactFlow()
   // How many hints of which challenge are on show: a new challenge starts with none of them.
   const [hints, setHints] = useState<{ of: string; shown: number }>({ of: '', shown: 0 })
   const cleared = allMet(progress?.states ?? [])
@@ -57,7 +55,7 @@ export function ChallengePanel() {
           <h3 className="challenge__heading">Challenge cleared</h3>
           <p className="challenge__debrief">{challenge.debrief}</p>
           {next && (
-            <button type="button" className="button button--primary" onClick={() => openSample(challengeSample(next), flow)}>
+            <button type="button" className="button button--primary" onClick={() => void openExample(challengeSample(next))}>
               Next: {next.name}
             </button>
           )}

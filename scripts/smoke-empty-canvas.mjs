@@ -109,7 +109,23 @@ async function checkFirstExample(browser, url) {
         if (way !== 'link') {
           const button = page.getByRole('button', { name: way, exact: true })
           if (way !== 'Try a review') await page.locator('.canvas-empty summary').click()
+          // The view is settled as soon as the example is drawn: a tap that comes at once must not find it still sliding there.
+          const view = () => page.locator('.react-flow__viewport').evaluate(element => element.style.transform)
           await button.click()
+          await drawn()
+          await page.waitForTimeout(150)
+          const opened = await view()
+          await page.waitForTimeout(600)
+          assert.equal(await view(), opened, `${at}: the view was still moving after the example opened`)
+          if (viewport.width < 600) {
+            // A phone opens on the whole diagram. A wider window keeps the names readable, so a large one can reach past it.
+            const offScreen = await page.evaluate(() => {
+              const canvas = document.querySelector('.react-flow').getBoundingClientRect()
+              const boxes = [...document.querySelectorAll('.react-flow__node')].map(block => block.getBoundingClientRect())
+              return boxes.filter(box => box.left < canvas.left - 1 || box.top < canvas.top - 1 || box.right > canvas.right + 1 || box.bottom > canvas.bottom + 1).length
+            })
+            assert.equal(offScreen, 0, `${at}: ${offScreen} blocks are off screen as the example opens`)
+          }
         }
         await drawn()
         await page.waitForTimeout(600)
