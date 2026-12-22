@@ -166,11 +166,12 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
                   ? `Open "${target.name}", ${count} open questions`
                   : `Open "${target.name}"`
         }
-        // Drawn about its middle, so it stays on the corner however much it is enlarged; and never
-        // drawn larger than the block it sits on allows, so at a far-out zoom it cannot swallow the
-        // block it stands on. The mark's own scale is told to the wrapper, so the room to press and
-        // the step left of the lock chip divide by both scales and stay the hand's breadth the
-        // styles promise.
+        // Drawn about its middle, so the steps the styles give its wrapper keep its top edge and its
+        // right edge where they were at 100% however much it is enlarged, with the rest hanging below
+        // the block; and never drawn larger than the block it sits on allows, so at a far-out zoom it
+        // cannot swallow the block it stands on. The mark's own scale is told to the wrapper, so the
+        // room to press and the steps divide by both scales and stay the hand's breadth the styles
+        // promise.
         style={corner ? { transform: `scale(${scale})` } : undefined}
         title={
           still

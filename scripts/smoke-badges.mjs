@@ -1,10 +1,12 @@
 /*
  * A smoke test of the marks and badges on a block (issue #371), against a build of the app: that
  * the mark of a diagram a block opens hangs on the block's bottom edge, clear of the count of its
- * open questions at the top corner, in the drawing as in the playback of a scenario; that at the
- * fit view of a phone the mark is drawn no taller than its block allows and its room to press —
- * and the count's — leaves the block's name standing and pressable, while the count keeps its own
- * middle to press even in editing on a touch pointer; and that the view survives a reload.
+ * open questions at the top corner, in the drawing as in the playback of a scenario; that at a
+ * far-out zoom the mark stays within its block, clear of the lock chip and of the last line of a
+ * block whose words fill it; that at the fit view of a phone the mark is drawn no taller than its
+ * block allows and its room to press — and the count's — leaves the block's name standing and
+ * pressable, while the count keeps its own middle to press even in editing on a touch pointer;
+ * and that the view survives a reload.
  *
  * Run `npm run smoke:badges` (it builds into dist-badges first, and leaves it there, ignored, as
  * the other smokes leave theirs). The browser is Chromium unless `SMOKE_BROWSER` names another
@@ -61,10 +63,12 @@ const engine = ENGINES[BROWSER]
 assert(engine, `SMOKE_BROWSER names no engine this smoke speaks: "${BROWSER}" (speak chromium, firefox or webkit)`)
 const LABEL = LABELS[BROWSER]
 
-/** Where the things of a block named so stand on the screen, in pixels. */
+/** Where the things of a block named so — or whose id is so — stand on the screen, in pixels. */
 const marksOf = async (page, name) => {
   const marks = await page.evaluate((name) => {
-    const block = [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes(name))
+    const block = [...document.querySelectorAll('.react-flow__node')].find(
+      (one) => one.textContent?.includes(name) || one.getAttribute('data-id') === name,
+    )
     if (!block) return null
     const r = block.getBoundingClientRect()
     const pick = (selector) => {
@@ -198,6 +202,9 @@ try {
     const CORE = { id: 'core', version: '1.0.0' }
     const at = { w: 140, h: 80 }
     const tall = { w: 140, h: 400 }
+    // The narrowest block there is, whose words fill it: three name lines and three summary lines
+    // leave 15.5 units below them (blockText.ts).
+    const full = { w: 140, h: 128 }
     const model = { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [CORE], level: 'containers' }
     const root = {
       id: 'lock-root',
@@ -209,6 +216,7 @@ try {
           { id: 'beta', type: 'service', name: 'Beta', props: {} },
           { id: 'gamma', type: 'service', name: 'Gamma', props: {}, opens: 'in-gamma' },
           { id: 'delta', type: 'service', name: 'Delta', props: {}, opens: 'in-delta' },
+          { id: 'epsilon', type: 'service', name: 'Customer Order Processing', props: { instances: 3, stateless: true, autoscaling: true }, opens: 'in-epsilon' },
         ],
         edges: [],
         layout: {
@@ -216,6 +224,7 @@ try {
           beta: { x: 220, y: 0, ...at },
           gamma: { x: 0, y: 260, ...tall },
           delta: { x: 220, y: 260, ...tall },
+          epsilon: { x: 440, y: 260, ...full },
         },
         dismissed: [],
         packs: [CORE],
@@ -229,11 +238,12 @@ try {
     const inside = { ...root, id: 'in-alpha', name: 'Inside alpha', model, parent: { diagramId: 'lock-root', blockId: 'alpha' } }
     const insideGamma = { ...root, id: 'in-gamma', name: 'Inside gamma', model, parent: { diagramId: 'lock-root', blockId: 'gamma' } }
     const insideDelta = { ...root, id: 'in-delta', name: 'Inside delta', model, parent: { diagramId: 'lock-root', blockId: 'delta' } }
+    const insideEpsilon = { ...root, id: 'in-epsilon', name: 'Inside epsilon', model, parent: { diagramId: 'lock-root', blockId: 'epsilon' } }
     const saved = {
       version: 3,
       open: 'lock-root',
       prefs: { panelOpen: false, paletteOpen: false },
-      diagrams: [root, inside, insideGamma, insideDelta],
+      diagrams: [root, inside, insideGamma, insideDelta, insideEpsilon],
       systems: { 'lock-sys': { id: 'lock-sys', name: 'Lock', rootDiagramId: 'lock-root', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } },
       lastOpenedSystemId: 'lock-sys',
     }
@@ -293,14 +303,49 @@ try {
     // the drawn mark stays inside a tall narrow block and clear of the lock chip even at the lowest zoom.
     await toggleLock('Gamma', 'Lock')
     const zoomOut = page.locator('.react-flow__controls-zoomout')
-    for (let at = 0; at < 20; at += 1) {
-      if (!(await zoomOut.isVisible())) break
-      const view = await viewportOf(page)
-      if (view && view.zoom <= 0.21) break
-      await zoomOut.click()
-      await page.waitForTimeout(120)
+    const zoomOutTo = async (least) => {
+      for (let at = 0; at < 20; at += 1) {
+        if (!(await zoomOut.isVisible())) break
+        const view = await viewportOf(page)
+        if (view && view.zoom <= least) break
+        await zoomOut.click()
+        await page.waitForTimeout(120)
+      }
+      await page.waitForTimeout(300)
+      return viewportOf(page)
     }
-    await page.waitForTimeout(300)
+
+    // The mark is drawn about its middle, and its top edge stays where it is at 100%, inside the
+    // room a block keeps below its words: however large it is drawn at a far-out zoom, it never
+    // reaches the last line of a block whose words fill it, nor takes a press on that line.
+    const near = await zoomOutTo(0.3)
+    assert(near, 'the view stands at a far-out zoom')
+    const wrapped = await marksOf(page, 'epsilon')
+    assert(
+      wrapped.summary && wrapped.marker && wrapped.marker.w > 0 && wrapped.marker.h > 0,
+      'the block whose words fill it is drawn with its summary and its mark at a far-out zoom',
+    )
+    assert(
+      Math.abs(wrapped.block.h / near.zoom - 128) < 1,
+      `the block is the 128-tall one three name lines and three summary lines make (drawn ${wrapped.block.h / near.zoom})`,
+    )
+    const reach = (wrapped.marker.y - (wrapped.summary.y + wrapped.summary.h)) / near.zoom
+    assert(
+      reach >= 3,
+      `the mark's top edge stands ${reach.toFixed(1)} units clear of the last line of the summary at zoom ${near.zoom.toFixed(3)} (below zero: over it)`,
+    )
+    const lastLine = await page.evaluate(() => {
+      const block = document.querySelector('.react-flow__node[data-id="epsilon"]')
+      if (!block) return { mark: false, block: false }
+      const r = block.getBoundingClientRect()
+      const zoom = new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a
+      const hit = document.elementFromPoint(r.right - 40 * zoom, r.bottom - 20 * zoom)
+      return { mark: Boolean(hit?.closest('.opens-marker-wrap')), block: Boolean(hit && block.contains(hit)) }
+    })
+    assert(!lastLine.mark && lastLine.block, 'a press on the last line of the summary reaches the block, not the mark')
+    said.push(`${LABEL}: on a block whose words fill it, the mark stays clear of the last line at a far-out zoom.`)
+
+    await zoomOutTo(0.21)
     const far = await marksOf(page, 'Gamma')
     assert(far.marker && far.marker.w > 0 && far.marker.h > 0, 'the mark is drawn on a tall locked block at a far-out zoom')
     assert(far.marker.x + far.marker.w <= far.chip.x + 0.5, 'the scaled mark clears the lock chip at a far-out zoom')

@@ -251,12 +251,14 @@
 /* Position the wrapper so the menu stays anchored to the marker. The corner mark hangs
    straddling the bottom edge, in from the right edge and left of the bottom-right resize
    corner, clear of the connection handles and of the question badge that keeps the top
-   corner to itself. The step grows with the mark's counter-scale, so its drawn right edge
-   stays 12 units in from the block's right edge however large the mark is drawn at a far-out
-   zoom. Where the block is locked, the mark steps left of the lock chip. */
+   corner to itself. The mark is drawn about its middle, so both steps grow with its
+   counter-scale: the top edge stays where it is at 100%, in the room a block keeps below its
+   words, and the rest of the mark hangs below the edge; and the drawn right edge stays 12
+   units in from the block's right edge, however far out the canvas is zoomed. Where the block
+   is locked, the mark steps left of the lock chip. */
 .block > .opens-marker-wrap {
   position: absolute;
-  bottom: -9px;
+  bottom: calc(1px - 10px * var(--mark-scale, 1));
   right: calc(2px + 10px * var(--mark-scale, 1));
 }
 

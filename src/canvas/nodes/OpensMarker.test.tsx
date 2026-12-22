@@ -174,9 +174,13 @@ describe('the mark as it is drawn', () => {
     const sheets = import.meta.glob<string>(['../tools.css', '../present.css', '../nodes.css'], { eager: true, query: '?raw', import: 'default' })
     const tools = sheets['../tools.css']!
     // The corner mark hangs on the bottom edge of the block, clear of the count of questions at the top corner.
-    expect(tools).toMatch(/\.block > \.opens-marker-wrap[^{]*\{[^}]*bottom: -9px/)
-    // The step grows with the mark's counter-scale, so its drawn right edge stays 12 units in from
-    // the block's right edge at any zoom, while at scale 1 it is the 12px it always was.
+    // Both steps grow with the mark's counter-scale, so at any zoom its top edge stays where it is at 100%
+    // (12 units above the edge, in the room a block keeps below its words) and its drawn right edge stays
+    // 12 units in from the block's right edge; at scale 1 they are the bottom: -9px and right: 12px they
+    // always were.
+    expect(tools).toMatch(
+      /\.block > \.opens-marker-wrap[^{]*\{[^}]*bottom: calc\(1px - 10px \* var\(--mark-scale, 1\)\)/,
+    )
     expect(tools).toMatch(
       /\.block > \.opens-marker-wrap[^{]*\{[^}]*right: calc\(2px \+ 10px \* var\(--mark-scale, 1\)\)/,
     )
