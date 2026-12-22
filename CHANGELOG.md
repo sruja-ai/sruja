@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.6.0...sruja-v0.6.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **examples:** let an example take the place of a first visit's blank system ([#490](https://github.com/sruja-ai/sruja/issues/490)) ([6d9efa9](https://github.com/sruja-ai/sruja/commit/6d9efa9f676d881a5d5d104d6306133f399fe0af))
+* **header:** keep the Diagram bar on one row and name the system once ([#498](https://github.com/sruja-ai/sruja/issues/498)) ([bd92a24](https://github.com/sruja-ai/sruja/commit/bd92a24a3242c0f9ae90f66ca8b101a340594285))
+* **overview:** give the loading line and the context boxes room ([#496](https://github.com/sruja-ai/sruja/issues/496)) ([1eb6127](https://github.com/sruja-ai/sruja/commit/1eb61272ce551cc8b5ca9b5582eac9ca66aae04a))
+* **overview:** keep phone tabs on one row and offer the description edit there ([#491](https://github.com/sruja-ai/sruja/issues/491)) ([3590c8d](https://github.com/sruja-ai/sruja/commit/3590c8d8b9693f745d147af252deef6b25f120b3))
+* **panels:** give the focus to the field after Reset or Clear ([#495](https://github.com/sruja-ai/sruja/issues/495)) ([17ef596](https://github.com/sruja-ai/sruja/commit/17ef596a47c2a229c81a4672cc8961eab95fefa6))
+* **panels:** show each block once in the icon rail and name the Next group ([#493](https://github.com/sruja-ai/sruja/issues/493)) ([bb50eb1](https://github.com/sruja-ai/sruja/commit/bb50eb1b6b3ea60b85a7c9bc2a4363b4812c0c13)), closes [#469](https://github.com/sruja-ai/sruja/issues/469)
+* **panels:** widen the diagram name and raise the connection label ([#492](https://github.com/sruja-ai/sruja/issues/492)) ([065bd3c](https://github.com/sruja-ai/sruja/commit/065bd3c0f57865c5d21ec2b6fb6abe89cf49af0e))
+* **review:** show an answered card's date in the reader's language ([#500](https://github.com/sruja-ai/sruja/issues/500)) ([0220d6f](https://github.com/sruja-ai/sruja/commit/0220d6fd37f02ecf5615b303159418d95ad9f661))
+
 ## [0.6.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.5.0...sruja-v0.6.0) (2026-12-22)
 
 
