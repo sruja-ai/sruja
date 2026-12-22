@@ -392,7 +392,7 @@ The app follows common conventions, and every shortcut appears in a searchable s
 
 ### Onboarding and empty states
 
-- First launch opens an example diagram, with a dismissible tip bar and no forced tour.
+- First launch opens an example diagram and offers a walkthrough of a first review — one question of the sample, resolved step by step — which opens nothing until it is chosen; the tip bar is dismissed with one press, and there is no forced tour.
 - An empty canvas shows a friendly prompt, with the quick add shortcut and a few example starters, such as a web service with a database.
 - A short examples gallery, including the data lake example, lets people see what good looks like.
 - Contextual hints appear once, the first time a feature is used, and can be turned off.
