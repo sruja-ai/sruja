@@ -175,14 +175,18 @@ describe('the mark as it is drawn', () => {
     const tools = sheets['../tools.css']!
     // The corner mark hangs on the bottom edge of the block, clear of the count of questions at the top corner.
     expect(tools).toMatch(/\.block > \.opens-marker-wrap[^{]*\{[^}]*bottom: -9px/)
-    expect(tools).toMatch(/\.block > \.opens-marker-wrap[^{]*\{[^}]*right: 12px/)
+    // The step grows with the mark's counter-scale, so its drawn right edge stays 12 units in from
+    // the block's right edge at any zoom, while at scale 1 it is the 12px it always was.
+    expect(tools).toMatch(
+      /\.block > \.opens-marker-wrap[^{]*\{[^}]*right: calc\(2px \+ 10px \* var\(--mark-scale, 1\)\)/,
+    )
     expect(tools).not.toMatch(/\.opens-marker--corner[^{]*\{[^}]*top: -9px/)
     // The room round it is on at every zoom, and on the screen never smaller than a hand's breadth,
     // nor smaller than the mark itself — and it reads the mark's own counter-scale, so the two
     // scales never multiply.
     expect(tools).toMatch(/\.opens-marker::before[^{]*\{[^}]*max\(100%, calc\(24px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\)\)/)
-    // The mark is drawn at most as tall as its block allows, however far out the canvas is zoomed.
-    expect(marker).toMatch(/markScaleWithin\(zoom/)
+    // The mark is drawn no taller or wider than its block allows, however far out the canvas is zoomed.
+    expect(marker).toMatch(/markScaleWithin\(zoom, height \?\? Infinity, width \?\? Infinity\)/)
     expect(marker).toMatch(/'--mark-scale'/)
     // A locked block's chip keeps the bottom corner it always had, so the mark steps left of the
     // chip and the words keep the padding they already had — locking a marked block must not

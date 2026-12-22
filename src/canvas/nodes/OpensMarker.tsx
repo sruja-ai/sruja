@@ -37,8 +37,9 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const originalGone = (missingOriginals ?? []).includes(id)
   const away = useUi((state) => state.presenting?.away ?? null)
   const zoom = useViewportStore((state) => state.transform[2])
-  // How tall the block it hangs on is drawn, so the mark keeps within it at a far-out zoom.
+  // How tall and wide the block it hangs on is drawn, so the mark keeps within it at a far-out zoom.
   const height = useDiagram((state) => state.model.layout[id]?.h)
+  const width = useDiagram((state) => state.model.layout[id]?.w)
   // One card at a time is the store's own keeping: whatever way asked for it, the same slot answers.
   const peeking = useUi((state) => state.peekBlock === id)
   const wrap = useRef<HTMLSpanElement>(null)
@@ -116,7 +117,7 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
     beneath && beneath.levels > 0 ? `${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : null
   const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
   // The mark's own scale: the counter-scale the zoom asks for, kept within the block it hangs on.
-  const scale = corner ? markScaleWithin(zoom, height ?? Infinity) : 1
+  const scale = corner ? markScaleWithin(zoom, height ?? Infinity, width ?? Infinity) : 1
 
   return (
     <span

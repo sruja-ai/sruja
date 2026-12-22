@@ -16,15 +16,18 @@ export function markScale(zoom: number): number {
   return Math.max(1, LEAST_SHOWN / (MARK_SIZE * zoom))
 }
 
-/** How much of the height of the block it stands on the drawn mark may take up. */
+/** How much of the height or width of the block it stands on the drawn mark may take up. */
 const SHARE_OF_BLOCK = 2 / 5
 
 /**
  * `markScale`, kept within the block it stands on: however far out the canvas is zoomed, the
- * drawn mark is never more than a share of the block's height in canvas units across, so it
- * cannot swallow the small block it sits on. It is never drawn smaller than the canvas would,
- * so where the block is very short the mark simply stays its natural size.
+ * drawn mark is never more than a share of the block's height or width in canvas units across, so
+ * it cannot swallow the small block it sits on. It is never drawn smaller than the canvas would,
+ * so where the block is very small the mark simply stays its natural size.
  */
-export function markScaleWithin(zoom: number, height: number): number {
-  return Math.max(1, Math.min(markScale(zoom), (height * SHARE_OF_BLOCK) / MARK_SIZE))
+export function markScaleWithin(zoom: number, height: number, width: number): number {
+  return Math.max(
+    1,
+    Math.min(markScale(zoom), (height * SHARE_OF_BLOCK) / MARK_SIZE, (width * SHARE_OF_BLOCK) / MARK_SIZE),
+  )
 }

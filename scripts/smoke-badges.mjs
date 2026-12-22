@@ -195,7 +195,7 @@ try {
     // asks the plain one: the mark hangs on the edge and takes no room from the words.
     const CORE = { id: 'core', version: '1.0.0' }
     const at = { w: 140, h: 80 }
-    const tall = { w: 140, h: 200 }
+    const tall = { w: 140, h: 400 }
     const model = { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [CORE], level: 'containers' }
     const root = {
       id: 'lock-root',
@@ -206,9 +206,15 @@ try {
           { id: 'alpha', type: 'service', name: 'Alpha', props: {}, opens: 'in-alpha' },
           { id: 'beta', type: 'service', name: 'Beta', props: {} },
           { id: 'gamma', type: 'service', name: 'Gamma', props: {}, opens: 'in-gamma' },
+          { id: 'delta', type: 'service', name: 'Delta', props: {}, opens: 'in-delta' },
         ],
         edges: [],
-        layout: { alpha: { x: 0, y: 0, ...at }, beta: { x: 220, y: 0, ...at }, gamma: { x: 0, y: 260, ...tall } },
+        layout: {
+          alpha: { x: 0, y: 0, ...at },
+          beta: { x: 220, y: 0, ...at },
+          gamma: { x: 0, y: 260, ...tall },
+          delta: { x: 220, y: 260, ...tall },
+        },
         dismissed: [],
         packs: [CORE],
         level: 'containers',
@@ -220,11 +226,12 @@ try {
     }
     const inside = { ...root, id: 'in-alpha', name: 'Inside alpha', model, parent: { diagramId: 'lock-root', blockId: 'alpha' } }
     const insideGamma = { ...root, id: 'in-gamma', name: 'Inside gamma', model, parent: { diagramId: 'lock-root', blockId: 'gamma' } }
+    const insideDelta = { ...root, id: 'in-delta', name: 'Inside delta', model, parent: { diagramId: 'lock-root', blockId: 'delta' } }
     const saved = {
       version: 3,
       open: 'lock-root',
       prefs: { panelOpen: false, paletteOpen: false },
-      diagrams: [root, inside, insideGamma],
+      diagrams: [root, inside, insideGamma, insideDelta],
       systems: { 'lock-sys': { id: 'lock-sys', name: 'Lock', rootDiagramId: 'lock-root', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } },
       lastOpenedSystemId: 'lock-sys',
     }
@@ -280,7 +287,8 @@ try {
     said.push(`${LABEL}: locking a marked block costs no more room than locking a plain one.`)
 
     // At a far-out zoom the mark is counter-scaled up to keep it legible, so the locked step must
-    // grow with it: the drawn mark keeps clear of the lock chip even at the lowest zoom.
+    // grow with it and the mark's scale must be capped by the block's width as well as its height:
+    // the drawn mark stays inside a tall narrow block and clear of the lock chip even at the lowest zoom.
     await toggleLock('Gamma', 'Lock')
     const zoomOut = page.locator('.react-flow__controls-zoomout')
     for (let at = 0; at < 20; at += 1) {
@@ -294,7 +302,19 @@ try {
     const far = await marksOf(page, 'Gamma')
     assert(far.marker && far.marker.w > 0 && far.marker.h > 0, 'the mark is drawn on a tall locked block at a far-out zoom')
     assert(far.marker.x + far.marker.w <= far.chip.x + 0.5, 'the scaled mark clears the lock chip at a far-out zoom')
-    said.push(`${LABEL}: at a far-out zoom the scaled mark still clears the lock chip.`)
+    assert(far.marker.w <= far.block.w * 0.4 + 1, 'the locked mark is capped by the width of its tall narrow block')
+    assert(
+      far.marker.x >= far.block.x - 0.5 && far.marker.x + far.marker.w <= far.block.x + far.block.w + 0.5,
+      'the locked mark stays inside its block from left to right at a far-out zoom',
+    )
+    const loose = await marksOf(page, 'Delta')
+    assert(loose.marker && loose.marker.w > 0 && loose.marker.h > 0, 'the mark is drawn on a tall unlocked block at a far-out zoom')
+    assert(loose.marker.w <= loose.block.w * 0.4 + 1, 'the unlocked mark is capped by the width of its tall narrow block')
+    assert(
+      loose.marker.x >= loose.block.x - 0.5 && loose.marker.x + loose.marker.w <= loose.block.x + loose.block.w + 0.5,
+      'the unlocked mark stays inside its block from left to right at a far-out zoom',
+    )
+    said.push(`${LABEL}: at a far-out zoom the scaled mark stays within a tall narrow block and clears the lock chip.`)
     await context.close()
   }
 
