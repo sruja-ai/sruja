@@ -291,6 +291,20 @@ describe('the way here in the bar', () => {
     expect(named, 'the open diagram named once, after the way').toBeGreaterThan(html.indexOf('topbar__trail'))
   })
 
+  it('leaves the switcher out at a root that carries the name of its system, and nowhere else', async () => {
+    await seedWay('top')
+    expect(strip(renderToStaticMarkup(<Toolbar />)), 'the names differ').toContain('system-switcher__trigger')
+
+    useDiagrams.getState().renameSystem('s1', 'Payments overview')
+    const same = renderToStaticMarkup(<Toolbar />)
+    expect(strip(same)).not.toContain('system-switcher__trigger')
+    expect(strip(same)).toContain('Open the diagram above')
+    expect(same.replace(/<[^>]*>/g, '\n').match(/^Payments overview$/gm)).toHaveLength(1)
+
+    await useDiagrams.getState().open('payment-api')
+    expect(strip(renderToStaticMarkup(<Toolbar />)), 'an inner diagram').toContain('system-switcher__trigger')
+  })
+
   // The name no longer ends the strip — it is the name block's to say, once — so the way folds one
   // stop later than it did: five stops of way and system, not four.
   it('folds the middle once the way is long', async () => {

@@ -234,7 +234,7 @@ try {
   // A dialog of the app's own: the ask before a system goes. What it marks `data-first` takes the
   // focus first, and the keys go round it without ever leaving the card.
   await page.locator('[aria-label="Map"]').click()
-  await page.locator('.system-switcher__trigger:not(.is-compact)').click()
+  await page.locator('.map-rail .system-switcher__trigger').click()
   await page.getByRole('menuitem', { name: 'Delete system' }).click()
   await page.locator('#delete-system-name').waitFor()
   assert.equal(await whereFocus(page), '#delete-system-name', 'the ask before a system goes did not start on what it marks `data-first`')
