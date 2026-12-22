@@ -286,6 +286,15 @@ mark.map-tree__hit {
   color: var(--ink-500);
 }
 
+/* The row's count: its own questions as a badge, and those with the diagrams beneath beside it. One wrapper, so one title
+   covers both for a pointer; the room between the two is the details' own. */
+.map-tree__count {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
 .map-tree__questions {
   flex: none;
   min-width: var(--space-18);

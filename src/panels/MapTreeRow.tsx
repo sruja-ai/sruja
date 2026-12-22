@@ -5,6 +5,12 @@ import { formatChecked } from '../model/checked.ts'
 import { indentOf } from '../io/mapTree.ts'
 import type { TreeRow } from '../io/mapTree.ts'
 
+/** What a row's count says: its own open questions, and those with the diagrams beneath it where there are any. */
+function countWordsOf(own: number, total: number): string {
+  const ownWords = `${own} open question${own === 1 ? '' : 's'}`
+  return own === total ? ownWords : `${ownWords} of its own, ${total} with the diagrams beneath`
+}
+
 /**
  * What the row menu asked for: to be shown or put away (`more`, `close`), or one of its items.
  * `delete` is asked before the diagram and everything beneath it go.
@@ -159,6 +165,9 @@ export function MapTreeRow({
 }) {
   const hasChildren = row.children.length > 0
   const checkedTitle = row.checked ? `${formatChecked(row.checked)}${row.stale ? ' (over 90 days ago)' : ''}` : undefined
+  // The count's two numbers in words: its own open questions, and those with the diagrams beneath it. A pointer reads them
+  // as the title of their wrapper; a reader, from a span out of sight, since both numbers on show are hidden from the reader.
+  const countWords = row.total > 0 ? countWordsOf(row.own, row.total) : undefined
   // The filter's words in the row's own words: the name says them first, then the block it expands,
   // and a row picked by a block drawn inside it says them nowhere on show.
   const nameAt = matched && needle !== '' ? saidAt(row.name, needle) : -1
@@ -230,11 +239,15 @@ export function MapTreeRow({
               90d+
             </span>
           )}
+          {/* The count's two numbers stand in one wrapper, so one title covers both for a pointer and the tooltip does not
+              start over between them. The numbers on show are hidden from the reader, who hears the words once, from a span
+              out of sight: a name put on a span with no role is prohibited (ARIA 1.2), and readers vary in what they make of it. */}
           {row.total > 0 && (
-            <>
-              <span className="map-tree__questions">{row.own}</span>
-              {row.total !== row.own && <span className="map-tree__total">· {row.total}</span>}
-            </>
+            <span className="map-tree__count" title={countWords}>
+              <span className="map-tree__questions" aria-hidden="true">{row.own}</span>
+              {row.total !== row.own && <span className="map-tree__total" aria-hidden="true">· {row.total}</span>}
+              <span className="visually-hidden">{countWords}</span>
+            </span>
           )}
           {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
             // The mark is never a press target: a press on a row is the row's own, and the freshness

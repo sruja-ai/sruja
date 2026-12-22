@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import { beneathOf, pictureOf } from '../state/peek.ts'
-import { useDiagramsKept } from '../state/diagrams.ts'
+import { isStandIn } from '../model/standIn.ts'
+import { beneathOf, levelsAbove, pictureOf } from '../state/peek.ts'
+import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
 import { openFromMarker } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -16,6 +18,10 @@ import { useUi } from '../state/ui.ts'
  */
 export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blockId: string; blockName: string; insideId?: string; views: readonly { label: string; diagram: string }[]; onClose: () => void }) {
   const kept = useDiagramsKept()
+  // The block the card is drawn for, and the way in to the open diagram, read for a stand-in: it stands for a block
+  // drawn in full in a diagram above, which the trail of the way in counts.
+  const block = useDiagram((state) => state.model.nodes.find((one) => one.id === blockId))
+  const trail = useDiagrams((state) => state.trail)
   const card = useRef<HTMLDivElement>(null)
   const picture = useMemo(() => {
     if (insideId === undefined) return ''
@@ -84,6 +90,10 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
   // Only views whose diagram is kept here are offered: one that is not kept would open nothing.
   const offered = views.filter((view) => kept.some((diagram) => diagram.id === view.diagram))
   const beneath = insideId === undefined ? null : beneathOf(kept, insideId)
+  // A stand-in stands for a block drawn in full in a diagram above: its card says how far up that is, and nothing of
+  // what lies beneath that diagram, which is the original's business and not the stand-in's.
+  const standIn = isStandIn(block ?? { standIn: undefined })
+  const above = standIn && insideId !== undefined ? levelsAbove(trail, insideId) : 0
   // Nothing kept to show: the views were filtered by the marker, so this cannot happen.
   if (!beneath && offered.length === 0) return null
 
@@ -93,7 +103,7 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
   }
 
   return (
-    <div popover="manual" className="peek-card nodrag nopan nowheel" role="dialog" aria-label={beneath ? `What is in "${beneath.name}"` : `The named views of "${blockName}"`} tabIndex={-1} ref={card}>
+    <div popover="manual" className="peek-card nodrag nopan nowheel" role="dialog" aria-label={beneath ? (standIn ? `Where "${blockName}" is drawn in full, "${beneath.name}"` : `What is in "${beneath.name}"`) : `The named views of "${blockName}"`} tabIndex={-1} ref={card}>
       {/* The picture is drawn from the saved model, so it matches the diagram without a screenshot.
           It goes in by the block, the same road the marker under it takes. */}
       {beneath && (
@@ -111,8 +121,9 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
           {beneath.level !== undefined && <p className="peek-card__level">{LEVEL_LABEL[beneath.level as keyof typeof LEVEL_LABEL]}</p>}
           <p className="peek-card__meta">
             {beneath.blocks} {beneath.blocks === 1 ? 'block' : 'blocks'}
-            {beneath.levels > 0 ? ` · ${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : ''}
-            {beneath.questions > 0 ? ` · ${beneath.questions} open ${beneath.questions === 1 ? 'question' : 'questions'}` : ''}
+            {standIn
+              ? (above > 0 ? ` · ${above} ${above === 1 ? 'level' : 'levels'} above` : '')
+              : `${beneath.levels > 0 ? ` · ${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : ''}${beneath.questions > 0 ? ` · ${beneath.questions} open ${beneath.questions === 1 ? 'question' : 'questions'}` : ''}`}
           </p>
           {beneath.owner !== '' && <p className="peek-card__owner">{beneath.owner}</p>}
         </div>

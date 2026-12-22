@@ -1,4 +1,4 @@
-import type { StoredDiagram } from '../io/storage.ts'
+import type { Stop, StoredDiagram } from '../io/storage.ts'
 import type { MapRow } from '../io/systemMap.ts'
 import { factsOf, systemMapOf } from '../io/systemMap.ts'
 import { aboutValueOf, resolveAbout } from '../model/about.ts'
@@ -35,6 +35,15 @@ export function beneathOf(diagrams: readonly StoredDiagram[], opensId: string): 
     blocks: target.model.nodes.length,
     owner: ownersOf(target.model),
   }
+}
+
+/**
+ * How many levels above the open one the diagram `opensId` stands on the way in, whose stops stand outermost first:
+ * one for the diagram the open one is the inside of, two for that one's own parent. Zero where it is not on the way in.
+ */
+export function levelsAbove(trail: readonly Stop[], opensId: string): number {
+  const at = trail.findIndex((stop) => stop.diagram === opensId)
+  return at >= 0 ? trail.length - at : 0
 }
 
 /** The About owners a diagram's blocks answer to — their own, or what they inherit (roadmap #166) —

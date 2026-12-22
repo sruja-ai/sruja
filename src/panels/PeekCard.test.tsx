@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The card is drawn once, the way a server draws a page, so each store is read as it is now (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 import { PeekCard } from './PeekCard.tsx'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -139,5 +142,73 @@ describe('the peek card with inherited owners (roadmap #166)', () => {
 
     expect(html).toContain('peek-card__owner')
     expect(html).toContain('Platform team')
+  })
+})
+
+// The card of a stand-in: the block stands for one drawn in full in a diagram above, so the card says how far up, and
+// nothing of what lies beneath that diagram.
+describe('the card of a stand-in', () => {
+  /** A system whose open diagram holds a block standing for one in the diagram `levels` above it on the way in, or in a diagram the way in does not hold. */
+  function standingIn(levels: 0 | 1 | 2) {
+    const standIn = { ...node('a', 'service'), opens: 'above', standIn: { diagram: 'above', block: 'orig' } }
+    const above = { ...node('orig', 'service'), name: 'The original' }
+    saveSaved(
+      {
+        version: 3,
+        systems: {},
+        open: 'deep',
+        prefs: {},
+        diagrams: [
+          { id: 'above', name: 'Above', model: model([above]), viewport: DEFAULT_VIEWPORT, savedAt: 2, systemId: '', parent: null },
+        ],
+      },
+      storage,
+    )
+    useDiagram.setState({ ...createInitialState(), model: model([standIn]) })
+    // The way in stands outermost first: the diagram the block is drawn in full, then any diagram between it and this one.
+    // With none above it on the way in, the way in holds some other diagram only.
+    useDiagrams.setState({
+      ...createDiagramsState(),
+      id: 'deep',
+      trail: [
+        ...(levels === 0 ? [{ diagram: 'elsewhere', name: 'Elsewhere', block: 'other' }] : [{ diagram: 'above', name: 'Above', block: 'orig' }]),
+        ...(levels === 2 ? [{ diagram: 'middle', name: 'Middle', block: 'm' }] : []),
+      ],
+      listing: [{ id: 'above', name: 'Above', savedAt: 2 }],
+    })
+    return renderToStaticMarkup(<PeekCard blockId="a" blockName="A" insideId="above" views={[]} onClose={() => {}} />)
+  }
+
+  it('says how many levels above the original is drawn, and nothing of what lies beneath', () => {
+    const html = standingIn(1)
+
+    expect(html).toContain('aria-label="Where &quot;A&quot; is drawn in full, &quot;Above&quot;"')
+    expect(html).toContain('1 level above')
+    expect(html).not.toContain('beneath')
+    expect(html).not.toMatch(/\d+ open question/)
+    expect(html).toContain('aria-label="Open &quot;Above&quot;"')
+  })
+
+  it('counts two levels above from an inside of an inside', () => {
+    expect(standingIn(2)).toContain('2 levels above')
+  })
+
+  it('says how many blocks there are and no direction when the original is not on the way in', () => {
+    const html = standingIn(0)
+
+    expect(html).toContain('aria-label="Where &quot;A&quot; is drawn in full, &quot;Above&quot;"')
+    expect(html).toContain('peek-card__meta">1 block</p>')
+    expect(html).not.toMatch(/levels? (above|beneath)/)
+  })
+
+  it('leaves the card of an opener as it was, with what lies beneath', () => {
+    saveSaved(savedWith(), storage)
+    useDiagrams.setState({ ...createDiagramsState(), id: 'top', trail: [], listing: [{ id: 'top', name: 'Top', savedAt: 1 }, { id: 'beneath', name: 'Beneath', savedAt: 2 }] })
+    useDiagram.setState({ ...createInitialState(), model: model([{ ...node('a', 'service'), opens: 'beneath' }]) })
+
+    const html = renderToStaticMarkup(<PeekCard blockId="a" blockName="A" insideId="beneath" views={[]} onClose={() => {}} />)
+
+    expect(html).toContain('aria-label="What is in &quot;Beneath&quot;"')
+    expect(html).not.toContain('level above')
   })
 })
