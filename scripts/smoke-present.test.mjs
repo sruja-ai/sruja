@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { checkPresent, landedZoom } from './smoke-present.mjs'
+import { cameraSettled, checkPresent, checkPresentClear, landedZoom } from './smoke-present.mjs'
 
 // The walk drives a browser; the unit suite has none. The pages here answer the way the app does under the walk's
 // reduced motion: the camera command carries no duration, so each move applies as one jump a frame after the step
@@ -167,4 +167,120 @@ it('fails bounded when the frames stop', async () => {
   const made = fakePage('instant')
   madePages.push(made)
   await expect(landedZoom(made.page, 0.4, 40)).rejects.toThrow(/the frames stopped with \d+ms left/)
+})
+
+/**
+ * The short-canvas walk's page (#342): a talk of two steps over a service block and a database block under it. The camera is
+ * modelled as the app's is where `refits` holds: a step, a resize with the following on, and the following turned back on
+ * each bring the lit blocks back above the bar a frame after the change; without it a resize leaves them under it, as a view
+ * zoomed by hand does while the following is off. What the walk reads at each look is kept, so the order of its looks is
+ * pinned here.
+ */
+function shortCanvasPage(refits = true) {
+  const state = { ready: false, present: false, step: 0, follow: true, clear: true, zoomed: false, dirty: false, log: [], looks: [] }
+  const count = () => `${state.step + 1}/2`
+  const lit = () => (state.step === 0 ? ['svc'] : ['svc', 'db'])
+  // The lit blocks as the walk reads them: what is lit, and whether each stands above the bar with its centre the block.
+  const litNodes = () => {
+    state.looks.push({ lit: lit(), clear: state.clear, step: state.step })
+    return lit().map((id) => ({
+      getBoundingClientRect: () => ({ left: 100, top: 100, width: 200, height: 60, bottom: state.clear ? 160 : 450 }),
+      contains: (hit) => hit === 'lit',
+      getAttribute: () => id,
+    }))
+  }
+  const documentEl = {
+    activeElement: null,
+    querySelector: (selector) => (selector === '.present__count' ? { get textContent() { return count() } } : selector === '.present' ? { getBoundingClientRect: () => ({ top: 400 }) } : null),
+    querySelectorAll: (selector) => (selector === '.react-flow__node.is-lit' ? litNodes() : []),
+  }
+  const page = {
+    setDefaultTimeout: () => {},
+    on: () => {},
+    close: async () => {},
+    addInitScript: async () => {},
+    goto: async () => { state.ready = true },
+    setViewportSize: async (size) => { state.log.push(`resize ${size.width}x${size.height}`); state.clear = false; state.dirty = true },
+    waitForFunction: async (hold, arg) => {
+      for (let tries = 0; tries < 5000; tries++) {
+        if (await hold(arg)) return
+        await new Promise((resolve) => setTimeout(resolve, 1))
+      }
+      throw new Error('the walk waited on something that never came')
+    },
+    keyboard: { press: async (key) => { state.log.push(key); if (key === 'f') state.follow = !state.follow } },
+    mouse: {
+      move: async () => {},
+      wheel: async (dx, dy) => { state.log.push(`wheel ${dx},${dy}`); state.clear = false; state.zoomed = true; state.dirty = true },
+    },
+    evaluate: async (read, arg) => read(arg),
+    locator: (selector) => ({
+      waitFor: async (wait) => {
+        if (selector === '.react-flow__node[data-id="db"]') { if (!state.ready) throw new Error('no diagram is on the canvas'); return }
+        if (selector === '.present' && (wait?.state === 'detached' ? state.present : !state.present)) throw new Error('not in the waited state')
+      },
+      isVisible: async () => selector === '.canvas-play',
+      click: async () => { if (selector === '.canvas-play') { state.present = true; state.log.push('play') } },
+      innerText: async () => count(),
+    }),
+    getByRole: (_kind, { name }) => ({
+      click: async () => {
+        state.log.push(name)
+        if (name === 'Next') state.step = Math.min(state.step + 1, 1)
+        else if (name === 'Back') state.step = Math.max(state.step - 1, 0)
+        else throw new Error(`the walk asked for a button the page does not hold: ${name}`)
+        state.clear = false
+        state.dirty = true
+      },
+    }),
+  }
+  return {
+    state, page, document: documentEl,
+    style: () => ({ transform: state.zoomed ? 'matrix(1.4, 0, 0, 1, 5, 5)' : 'matrix(1, 0, 0, 1, 10, 20)' }),
+    // One flush of the frame queue is one drawn frame: the camera comes back a frame after a change, where it follows.
+    advance: () => { if (refits && state.follow && state.dirty) { state.clear = true; state.zoomed = false; state.dirty = false } },
+  }
+}
+
+const shortBrowserOf = (refits) => ({
+  newPage: async () => { const made = shortCanvasPage(refits); madePages.push(made); return made.page },
+})
+
+/** The page the short-canvas walk reads: the document of its fake page, with what stands under a point. */
+function shortCanvasDocument() {
+  vi.stubGlobal('requestAnimationFrame', (frame) => frames.push(frame))
+  vi.stubGlobal('document', {
+    get activeElement() { return current()?.document?.activeElement ?? null },
+    querySelector: (selector) => current()?.document?.querySelector(selector) ?? null,
+    querySelectorAll: (selector) => current()?.document?.querySelectorAll(selector) ?? [],
+    elementFromPoint: () => (current()?.state.clear ? 'lit' : 'bar'),
+  })
+}
+
+it('the short-canvas walk looks at every lit block at each of its four moments, in order', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  shortCanvasDocument()
+  await checkPresentClear(shortBrowserOf(true), 'http://localhost:4173/')
+  const { state } = current()
+  expect(state.log).toEqual(['play', 'resize 1024x664', 'Next', 'Back', 'f', 'wheel 0,-240', 'f'])
+  // Both blocks lit after Next; the service alone on show, after Back, and after the following is turned back on.
+  expect(state.looks).toEqual([
+    { lit: ['svc'], clear: true, step: 0 },
+    { lit: ['svc', 'db'], clear: true, step: 1 },
+    { lit: ['svc'], clear: true, step: 0 },
+    { lit: ['svc'], clear: true, step: 0 },
+  ])
+})
+
+it('the short-canvas walk fails at its first look when the camera does not follow the shorter window', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  shortCanvasDocument()
+  await expect(checkPresentClear(shortBrowserOf(false), 'http://localhost:4173/')).rejects.toThrow(/the centre of svc is not the block/)
+})
+
+it('the settling wait asks for no move: a view that stands still is settled', async () => {
+  shortCanvasDocument()
+  const made = shortCanvasPage(true)
+  madePages.push(made)
+  await expect(cameraSettled(made.page, 200)).resolves.toMatch(/^matrix\(/)
 })

@@ -58,6 +58,34 @@ export const landedZoom = (page, from, limit = 5000) =>
   }, { from, limit })
 
 /**
+ * Waits for the camera to hold still and returns the view's transform as drawn. Unlike `landedZoom`, nothing has to move: a
+ * step fitted again in a canvas made shorter can keep its zoom and move only its place, and a view told of a size it already
+ * had moves nothing at all. The hold is eight equal drawn frames, bounded by the clock as above.
+ */
+export const cameraSettled = (page, limit = 5000) =>
+  page.evaluate(async (limit) => {
+    const read = () => getComputedStyle(document.querySelector('.react-flow__viewport')).transform
+    const began = performance.now()
+    let seen = read()
+    let held = 0
+    while (held < 8) {
+      const remaining = limit - (performance.now() - began)
+      if (remaining <= 0) throw new Error(`the camera had not settled within ${limit}ms`)
+      await Promise.race([
+        new Promise((resolve) => requestAnimationFrame(() => resolve())),
+        new Promise((resolve) => setTimeout(resolve, remaining)),
+      ])
+      const now = read()
+      if (now === seen) held += 1
+      else {
+        seen = now
+        held = 0
+      }
+    }
+    return seen
+  }, limit)
+
+/**
  * A talk on a laptop and on a phone: the progress marks on one row that holds them all, each drawn as a slim bar, the
  * caption card no taller than its words, and the view following a step to a size the step can be read at.
  */
@@ -180,5 +208,120 @@ export async function checkPresent(browser, url) {
     } finally {
       await page.close()
     }
+  }
+}
+
+/**
+ * A saved system for the short-canvas walk (#342): a service block with a database block stacked under it, joined by one
+ * connection, and a two-step scenario that lights the service and then the connection. Written into the browser's storage
+ * in the shape the app saves now (version 3), as `perfSaved` does for the timed run.
+ */
+function twoStepSaved() {
+  const savedAt = Date.now()
+  const kept = new Date(savedAt).toISOString()
+  const name = 'Two-step service and database'
+  const model = {
+    version: 1,
+    nodes: [
+      { id: 'svc', type: 'service', name: 'Orders API', props: { instances: 1 } },
+      { id: 'db', type: 'database', name: 'Orders DB', props: { replicas: 1, backups: true } },
+    ],
+    edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false, interaction: 'read-write' } }],
+    layout: { svc: { x: 40, y: 40, w: 210, h: 64 }, db: { x: 40, y: 300, w: 210, h: 64 } },
+    dismissed: [],
+    packs: [{ id: 'core', version: '1.0.0' }],
+    level: 'containers',
+    flows: [{
+      id: 'f1', name: 'Save an order', steps: [
+        { id: 's1', type: 'process', caption: 'The customer places an order.', nodes: ['svc'] },
+        { id: 's2', type: 'message', caption: 'The API saves the order in the database.', edge: 'e1' },
+      ],
+    }],
+  }
+  return {
+    version: 3, open: 'sys', prefs: {},
+    diagrams: [{ id: 'sys', name, model, viewport: { x: -10, y: -10, zoom: 1 }, savedAt, systemId: 'sys', parent: null }],
+    systems: { sys: { id: 'sys', name, rootDiagramId: 'sys', createdAt: kept, updatedAt: kept } },
+    lastOpenedSystemId: 'sys',
+  }
+}
+
+/**
+ * A talk on a canvas made shorter while it is on (#342): the talk starts at 1024 by 900, and the window is then made
+ * 1024 by 664, as a window dragged smaller, a phone turning, or a talk leaving the whole screen does. The camera follows
+ * the change, and at every step — on show, after Next, after Back, and after the following is turned off, the view zoomed
+ * by hand and the following turned back on — every lit block stands whole above the bar, and its centre is the block
+ * itself. The page refuses the talk's ask for the whole screen: a headless WebKit window that was given it cannot be made
+ * shorter, and the talk already runs in the window where the ask is refused.
+ */
+export async function checkPresentClear(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 900 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  try {
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.addInitScript(([key, tipsKey, saved]) => {
+      localStorage.setItem(key, saved)
+      localStorage.setItem(tipsKey, 'put away')
+      Element.prototype.requestFullscreen = function () { return Promise.reject(new Error('the walk keeps the window as it is')) }
+    }, ['sruja', 'sruja:tips', JSON.stringify(twoStepSaved())])
+    await page.goto(url, { waitUntil: 'load' })
+    await page.locator('.react-flow__node[data-id="db"]').waitFor()
+    const play = page.locator('.canvas-play')
+    if (await play.isVisible().catch(() => false)) await play.click()
+    else await page.getByRole('button', { name: 'Present a scenario' }).click()
+    await page.locator('.present').waitFor()
+
+    // Every lit block whole above the bar, and its centre the block itself.
+    const clear = async (at) => {
+      const lit = await page.evaluate(() => {
+        const bar = document.querySelector('.present').getBoundingClientRect()
+        return [...document.querySelectorAll('.react-flow__node.is-lit')].map((node) => {
+          const box = node.getBoundingClientRect()
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          return { id: node.getAttribute('data-id'), centre: hit !== null && node.contains(hit), foot: box.bottom, bar: bar.top }
+        })
+      })
+      assert(lit.length > 0, `${at}: no block is lit`)
+      for (const { id, centre, foot, bar } of lit) {
+        assert(centre, `${at}: the centre of ${id} is not the block: it is under the bar`)
+        assert(foot <= bar, `${at}: ${id} reaches ${Math.round(foot - bar)}px under the bar`)
+      }
+    }
+    const count = () => page.locator('.present__count').innerText()
+    const view = () => page.evaluate(() => getComputedStyle(document.querySelector('.react-flow__viewport')).transform)
+
+    await page.setViewportSize({ width: 1024, height: 664 })
+    await cameraSettled(page)
+    await clear('on the first step, the window made shorter')
+    const first = await count()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await stepChanged(page, first)
+    await cameraSettled(page)
+    await clear('after Next')
+    const second = await count()
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await stepChanged(page, second)
+    await cameraSettled(page)
+    await clear('after Back')
+
+    // The following is turned off and the view zoomed in by hand, so a lit block leaves its place; turned back on, the
+    // talk's camera comes back to the step. The focus is taken off the controls first, so F is the talk's key. The view
+    // is read once it has settled after the wheel: it is drawn a frame after the wheel is taken.
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+    await page.keyboard.press('f')
+    await page.mouse.move(512, 200)
+    const zoomedFrom = await view()
+    await page.mouse.wheel(0, -240)
+    const zoomedByHand = await cameraSettled(page)
+    assert(zoomedByHand !== zoomedFrom, 'the wheel did not zoom the view by hand')
+    await page.keyboard.press('f')
+    await cameraSettled(page)
+    await clear('after the following is turned back on')
+
+    assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
+    console.log('1024 by 664 under a talk: every lit block stands above the bar and its centre is the block, after the window was made shorter, after Next, after Back, and after the following is turned back on.')
+  } finally {
+    await page.close()
   }
 }
