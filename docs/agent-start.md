@@ -9,7 +9,7 @@ Give an implementation agent one of these prompts. In the assigned-task prompt, 
 
 Read the [working rules](../CLAUDE.md), [task workflow](team-workflow.md) and [task index](https://github.com/sruja-ai/sruja/issues/389). Use authenticated `gh` for GitHub and Git for pushes. Fetch current main and use a clean checkout without disturbing other contributors’ work.
 
-If assigned an issue, go straight to its context. Otherwise run `npm run --silent task -- next` and choose the first eligible task you can verify. If none is available, report that and stop.
+If assigned an issue, go straight to its context. Otherwise follow the [completion priorities](team-workflow.md) before new work, then run `npm run --silent task -- next` and choose the first eligible task you can verify. If none is available, report that and stop.
 
 Run `npm run --silent task -- context NUMBER` with the chosen number. Read the parent, relevant discussion, dependencies, scope and acceptance criteria. Keep the full backlog out of the conversation. Both commands are read-only.
 
