@@ -14,7 +14,13 @@ export async function makeTeamLink(
   storage: StorageLike = pageStorage(),
 ): Promise<{ ok: true; id: string; version: number; expiresAt: string } | { ok: false; trouble: string }> {
   return whileSharing(what.diagramId, async () => {
-    const token = await firebaseAuth().idToken(true)
+    let token: string | null
+    try {
+      token = await firebaseAuth().idToken(true)
+    } catch {
+      // A forced refresh asks the network, and rejects when it cannot be reached.
+      return { ok: false, trouble: 'Your sign-in could not be checked, so no link was made. Check the connection, then try again.' }
+    }
     if (!token) return { ok: false, trouble: 'Sign in with a Google Workspace account to make a team link.' }
     const id = newShareId()
     // A first make has seen no version, so it names none, and carries no note yet.
