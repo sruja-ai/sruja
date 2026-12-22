@@ -1,5 +1,6 @@
 import { ArrowUp, ChevronDown, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
+import type { RefObject } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
@@ -127,10 +128,11 @@ export function Toolbar() {
  * and shares the way here.
  */
 function Place() {
+  const nameButton = useRef<HTMLButtonElement>(null)
   return (
     <>
-      <Crumbs />
-      <NameBlock />
+      <Crumbs nameButton={nameButton} />
+      <NameBlock nameButton={nameButton} />
     </>
   )
 }
@@ -141,7 +143,7 @@ function Place() {
  * way five segments long folds its middle into one "…", which opens the names it stands for. The
  * diagram on screen is named once, by the name block beside this way — it is no crumb here.
  */
-function Crumbs() {
+function Crumbs({ nameButton }: { nameButton: RefObject<HTMLButtonElement | null> }) {
   const openId = useDiagrams((state) => state.id)
   const name = useDiagrams((state) => state.name)
   // The kept diagrams are read once here, not once per crumb; the systems with them.
@@ -221,7 +223,8 @@ function Crumbs() {
       </span>
       {switcher && (
         <span className="topbar__stop">
-          <SystemSwitcher />
+          {/* Renaming the system to this diagram's name takes the switcher away, so the name gets the focus. */}
+          <SystemSwitcher focusAfterRemoval={nameButton} />
           <span className="topbar__crumb-arrow" aria-hidden="true">
             ›
           </span>
@@ -270,7 +273,7 @@ function Crumbs() {
 }
 
 /** The name of the open diagram, the one button that opens the Library, and the quiet line beside it, or under it in a narrow window. */
-function NameBlock() {
+function NameBlock({ nameButton }: { nameButton: RefObject<HTMLButtonElement | null> }) {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
   const unseen = useUi((state) => state.unseenWatched)
@@ -288,7 +291,7 @@ function NameBlock() {
 
   return (
     <div className="topbar__named">
-      <button type="button" className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
+      <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
         <Logo />
         <span className="topbar__diagram-name">{name}</span>
         {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}

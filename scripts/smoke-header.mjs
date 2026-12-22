@@ -74,8 +74,60 @@ export async function checkHeader(browser, url) {
       }
     }
   }
+  await checkRenameToDiagramName(browser, url, saved)
+  await checkPhoneRow(browser, url)
   await checkTidyCancel(browser, url)
-  console.log('Header: one row that names the system once and the diagram whole on a desktop, nothing overlaps from 980 to 1440, and Tidy can be cancelled.')
+  console.log('Header: one row that names the system once and the diagram whole on a desktop, nothing overlaps from 980 to 1440 or at 390, a rename that takes the switcher away keeps the focus in the bar, and Tidy can be cancelled.')
+}
+
+/** A root named unlike its system shows the switcher. Renaming the system to the diagram's name takes it away, and the focus goes to the name. */
+async function checkRenameToDiagramName(browser, url, saved) {
+  const kept = JSON.parse(saved)
+  for (const system of Object.values(kept.systems)) system.name = 'Order handling'
+  for (const width of [1440, 980]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
+    await context.addInitScript((value) => localStorage.setItem('sruja', value), JSON.stringify(kept))
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    try {
+      await page.goto(url)
+      await page.locator('.react-flow__node').first().waitFor()
+      const switcher = page.locator('.topbar .system-switcher__trigger')
+      await switcher.press('Enter')
+      await page.getByRole('menuitem', { name: 'Rename system' }).press('Enter')
+      await page.locator('#system-rename-name').fill(LONG_NAME)
+      await page.keyboard.press('Enter')
+      await switcher.waitFor({ state: 'detached' })
+      const holds = (selector) => page.waitForFunction((one) => document.activeElement?.matches(one), selector, { timeout: 2000 }).then(() => true, () => false)
+      assert(await holds('.topbar__diagram'), `${width}px: renaming the system to its diagram's name lost the focus`)
+      await page.keyboard.press('Tab')
+      assert(await holds('.topbar__line'), `${width}px: Tab from the diagram's name does not go to the line beside it`)
+      await page.keyboard.press('Shift+Tab')
+      assert(await holds('.topbar__diagram'), `${width}px: Shift+Tab does not go back to the diagram's name`)
+    } finally {
+      await context.close()
+    }
+  }
+}
+
+/** On a phone the bar's controls stay on one row, inside the window. */
+async function checkPhoneRow(browser, url) {
+  for (const [what, query] of [['a root', '?example=orders'], ['an inner diagram', '?example=payments-platform&d=pay-components']]) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    try {
+      await page.goto(url + query)
+      await page.locator('.react-flow__node').first().waitFor()
+      const bar = await readBar(page)
+      const at = `390px, ${what}`
+      checkFits(bar, 390, at)
+      const middles = new Set(bar.controls.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
+      assert.equal(middles.size, 1, `${at}: the controls stand on ${middles.size} lines`)
+    } finally {
+      await context.close()
+    }
+  }
 }
 
 async function checkTidyCancel(browser, url) {
