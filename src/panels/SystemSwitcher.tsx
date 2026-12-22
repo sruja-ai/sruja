@@ -1,5 +1,5 @@
 import { plural } from '../model/summary.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject } from 'react'
 import { UNTITLED_SYSTEM } from '../io/diagrams.ts'
 import { formatCheckedDate } from '../model/checked.ts'
@@ -27,7 +27,7 @@ type Asking = 'new' | 'rename' | null
  * The button that names the system the visitor is in, and the menu that opens under it. With
  * `compact`, the button carries the system's initials instead of its whole name (the rail's map
  * header says the name beside it); `initiallyOpen` starts with the menu showing, for the tests.
- * `focusAfterRemoval` takes the focus where a rename makes the parent stop showing the switcher.
+ * `focusAfterRemoval` takes the focus where a rename or a deletion makes the parent stop showing the switcher.
  */
 export function SystemSwitcher({
   compact = false,
@@ -106,6 +106,25 @@ export function SystemSwitcher({
       if (document.activeElement === document.body) giveBack()
     }, 0)
   }
+
+  /** Puts the menu away and opens a dialog in its place. The button takes the focus first, at once: the dialog gives the
+   *  focus back to whatever held it before, and a later hand-back would take it from the dialog. */
+  const openInstead = (openDialog: () => void) => {
+    setAsking(null)
+    setOpen(false)
+    trigger.current?.focus()
+    openDialog()
+  }
+
+  // Deleting a system can take the button away after the dialog has given it the focus. The cleanup runs while the button
+  // is still in the page, so it can tell that the focus was there.
+  const focusFallback = useCallback(() => focusAfterRemoval?.current?.focus(), [focusAfterRemoval])
+  useLayoutEffect(() => {
+    const button = trigger.current
+    return () => {
+      if (button !== null && document.activeElement === button) focusFallback()
+    }
+  }, [focusFallback])
 
   const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // The keys are for the menu alone, so nothing behind it reads them: the tree's arrows, the
@@ -207,10 +226,7 @@ export function SystemSwitcher({
               type="button"
               role="menuitem"
               className="system-switcher__item"
-              onClick={() => {
-                putAway()
-                useUi.getState().setMovingInto({ childId: singleDiagramId })
-              }}
+              onClick={() => openInstead(() => useUi.getState().setMovingInto({ childId: singleDiagramId }))}
             >
               Move into a system…
             </button>
@@ -221,10 +237,9 @@ export function SystemSwitcher({
               role="menuitem"
               className="system-switcher__item system-switcher__item--danger"
               onClick={() => {
-                putAway()
                 // The ask carries the name and the count, and wants the name typed before anything goes.
                 const diagrams = diagramsKept().filter((diagram) => diagram.systemId === current.id).length
-                useUi.getState().setDeleting({ kind: 'system', systemId: current.id, name: current.name, diagrams })
+                openInstead(() => useUi.getState().setDeleting({ kind: 'system', systemId: current.id, name: current.name, diagrams }))
               }}
             >
               Delete system
