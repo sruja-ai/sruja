@@ -101,6 +101,15 @@ describe('the system dossier sheet (roadmap #164)', () => {
     expect(said).toContain('Fresh service')
   })
 
+  it('calls each block by its type’s label, and never its key', () => {
+    world()
+
+    const said = renderToStaticMarkup(<DossierSheet />)
+
+    expect(said).toContain('dossier__block-type">Service<')
+    expect(said).not.toContain('dossier__block-type">service<')
+  })
+
   it('says nothing to read yet when nothing is kept', () => {
     const said = renderToStaticMarkup(<DossierSheet />)
 

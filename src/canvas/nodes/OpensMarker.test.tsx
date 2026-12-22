@@ -8,7 +8,7 @@ import { OpensMarker } from './OpensMarker.tsx'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
-import { node, savedWith, stored, systemRecord } from '../../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../../testing/fixtures.ts'
 import { saveSaved } from '../../io/storage.ts'
 import type { StorageLike } from '../../io/storage.ts'
 
@@ -133,6 +133,72 @@ describe('the mark as it is drawn', () => {
     const html = draw()
     expect(html).toMatch(/aria-label="Open &quot;Payment API, inside&quot;(, \d+ open questions)?"/)
     expect(html).not.toMatch(/\d+L/)
+  })
+
+  /** Saves a system of these diagrams and opens `open` in it, the way in behind it, so a marker there is drawn as the app draws it. */
+  async function openSystem(storage: StorageLike, diagrams: ReturnType<typeof stored>[], open: string, trail: { diagram: string; name: string; block: string | null }[] = [], shown?: ReturnType<typeof model>) {
+    saveSaved(savedWith(diagrams, { systems: { s1: systemRecord('s1', 'Edge', 'top') }, open }), storage)
+    useDiagrams.getState().adopt({
+      id: open,
+      name: diagrams.find((diagram) => diagram.id === open)?.name ?? open,
+      viewport: null,
+      trail,
+      listing: diagrams.map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+    })
+    await useDiagram.getState().open(shown ?? diagrams.find((diagram) => diagram.id === open)?.model ?? model([]))
+  }
+
+  it('says one open question, and not one open questions', async () => {
+    // The inside asks one question, the load balancer's own: the mark on its block counts it in words.
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    const top = stored('top', 'Edge', [{ ...node('lb', 'loadBalancer'), opens: 'inside' }], { systemId: 's1' })
+    const inside = { ...stored('inside', 'Inside', [], { systemId: 's1', parent: { diagramId: 'top', blockId: 'lb' } }), model: model([node('lb2', 'loadBalancer'), node('svc', 'service')], [edge('lb2', 'svc', { timeoutMs: 200 })]) }
+    await openSystem(storage, [top, inside], 'top')
+
+    const html = draw('lb')
+
+    expect(html).toContain('aria-label="Open &quot;Inside&quot;, 1 open question"')
+    expect(html).not.toContain('1 open questions')
+  })
+
+  /** A system whose inside is open, each level holding a block that stands for the top's block: one level above the inside, two above the deep. */
+  async function standInWorld(storage: StorageLike, open: 'inside' | 'deep') {
+    const standInOf = (id: string) => ({ ...node(id, 'service'), opens: 'top', standIn: { diagram: 'top', block: 'api' } })
+    const top = stored('top', 'Edge', [{ ...node('api', 'service'), opens: 'inside' }], { systemId: 's1' })
+    const inside = { ...stored('inside', 'Inside', [], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } }), model: model([{ ...node('api2', 'service'), opens: 'deep' }, standInOf('copy')]) }
+    const deep = { ...stored('deep', 'Deep', [], { systemId: 's1', parent: { diagramId: 'inside', blockId: 'api2' } }), model: model([standInOf('copyDeep')]) }
+    await openSystem(
+      storage,
+      [top, inside, deep],
+      open,
+      [{ diagram: 'top', name: 'Edge', block: null }, ...(open === 'deep' ? [{ diagram: 'inside', name: 'Inside', block: 'api' }] : [])],
+      open === 'deep' ? deep.model : inside.model,
+    )
+  }
+
+  it('a stand-in’s name and hover say how many levels above it is drawn in full, and nothing of what lies beneath', async () => {
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    await standInWorld(storage, 'inside')
+
+    const html = draw('copy')
+
+    expect(html).toContain('aria-label="Go to the diagram where &quot;copy&quot; is drawn in full, &quot;Edge&quot;, 1 level above"')
+    expect(html).toContain('title="Drawn in full in &quot;Edge&quot; · 1 level above"')
+    // The reference goes up: the top’s own levels and questions are not spoken of as beneath it.
+    expect(html).not.toContain('beneath')
+    expect(html).not.toMatch(/\d+ open/)
+  })
+
+  it('counts two levels above from an inside of an inside', async () => {
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    await standInWorld(storage, 'deep')
+
+    const html = draw('copyDeep')
+
+    expect(html).toContain('title="Drawn in full in &quot;Edge&quot; · 2 levels above"')
   })
 
   it('a views-only mark says it shows the views, and which state the card is in', () => {

@@ -68,3 +68,19 @@ test('next reports an empty shortlist and context rejects PRs', () => {
   assert.equal(runTask(['next'], execute), 'No available tasks.')
   assert.throws(() => runTask(['context', '9'], execute), /Expected an issue/)
 })
+
+test('next keeps urgent work first and defers only routine maintenance', () => {
+  const [urgent, ci, coordination, product, mixed] = [1, 2, 3, 4, 5].map(issue)
+  for (const item of [urgent, ci, mixed]) item.labels[1].name = 'surface: ci'
+  coordination.labels[1].name = 'surface: coordination'
+  product.labels.pop()
+  mixed.labels.push({ name: 'surface: playback' })
+  const issues = [ci, coordination, product, mixed, urgent]
+  const next = () => runTask(['next'], github({ '/issues': issues, '/pulls': [] }))
+    .split('\n').map(line => line.split(' ')[0])
+  assert.deepEqual(next(), ['#1', '#5', '#4'])
+  ci.issue_dependencies_summary.blocking = 1
+  assert.deepEqual(next(), ['#1', '#2', '#5'])
+  issues.splice(3, 1)
+  assert.deepEqual(next(), ['#1', '#2', '#4'])
+})

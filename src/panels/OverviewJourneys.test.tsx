@@ -45,6 +45,8 @@ describe('the journeys section of the overview', () => {
     expect(shown).toContain('Someone taps pay.')
     expect(shown).toContain('Paid; the receipt follows.')
     expect(shown).toContain('in drawing order')
+    expect(shown).toContain('aria-label="Play A tap to a confirmation email"')
+    expect(shown).toContain('aria-label="Edit A tap to a confirmation email"')
   })
 
   it('traces the ways through when nothing is recorded, one per way a person reaches out', () => {
