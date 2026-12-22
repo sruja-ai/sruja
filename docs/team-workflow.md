@@ -19,6 +19,8 @@ For the one-week trial in [#295](https://github.com/sruja-ai/sruja/issues/295), 
 keeps three to five claimable product tasks prepared and coordinates at most two concurrent
 writers on independent changes. Count existing contributors first. Keep a single writer
 when changes interact. Agree on merge order in #389 before requesting final reviews.
+Keep at most three agents active across the project: up to two writers and one reviewer.
+The planner does not count. A required specialist review still happens and waits for a free slot.
 Follow the [review rules](reviewer-rules.md): small, safe changes can be CI-only, other PRs get
 one independent review, and high-risk changes also need a separate specialist.
 
