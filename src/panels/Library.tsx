@@ -1,14 +1,12 @@
 import { Check, ChevronDown, ChevronUp, Copy, Ellipsis, FolderOpen, Pencil, Plus, Trash } from 'lucide-react'
-import { useReactFlow } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { openSample } from '../canvas/focus.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { linkTo } from '../io/share.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import type { MyShare } from '../io/share.ts'
 import { sharingOn } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
+import { bundledExamples, bundledExamplesIfReady, openExample } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import { diagramsKept, recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
@@ -40,7 +38,6 @@ export function Library() {
 function LibrarySheet() {
   const close = () => useUi.getState().setLibrary(false)
   const fileInput = useRef<HTMLInputElement>(null)
-  const flow = useReactFlow()
   const linkedFile = useDiagrams((state) => state.file)
   const providers = availableProviders()
   const hasLocal = providers.some((provider) => provider.id === 'local')
@@ -98,7 +95,7 @@ function LibrarySheet() {
             <SampleList
               samples={samples}
               onOpen={(sample) => {
-                openSample(sample, flow)
+                void openExample(sample)
                 close()
               }}
             />

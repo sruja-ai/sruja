@@ -201,6 +201,18 @@ describe('the mark as it is drawn', () => {
     expect(html).toContain('title="Drawn in full in &quot;Edge&quot; · 2 levels above"')
   })
 
+  it('gives no levels above for an original that is not on the way in', async () => {
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    await standInWorld(storage, 'inside')
+    useDiagrams.setState({ trail: [] })
+
+    const html = draw('copy')
+
+    expect(html).toContain('title="Drawn in full in &quot;Edge&quot;"')
+    expect(html).not.toContain('above')
+  })
+
   it('a views-only mark says it shows the views, and which state the card is in', () => {
     // batch has named views and no inside: its press asks for the card, not for the first view.
     const html = draw('batch')

@@ -1,12 +1,11 @@
 import { CircleExclamationPoint, Package, Sparkles } from 'lucide-react'
-import { useReactFlow } from '@xyflow/react'
 import { useEffect, useState } from 'react'
-import { openSample } from '../canvas/focus.ts'
 import { core } from '../packs/core/manifest.ts'
 import { READINESS_RULES, readinessProfileOn } from '../packs/core/readiness.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import type { BundledPack, LeftOut } from '../packs/registry.ts'
 import { describeLeftOut } from '../packs/registry.ts'
+import { openExample } from '../state/examples.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Switch } from './fields.tsx'
@@ -21,7 +20,6 @@ import { Switch } from './fields.tsx'
 const NO_RULES: readonly string[] = []
 
 export function PacksPanel() {
-  const flow = useReactFlow()
   const listed = useDiagram((state) => state.model.packs)
   const activePacks = useDiagram((state) => state.packs)
   const enabledRules = useDiagram((state) => state.model.enabledRules ?? NO_RULES)
@@ -65,7 +63,7 @@ export function PacksPanel() {
                     key={example.id}
                     type="button"
                     className="pack__sample"
-                    onClick={() => openSample({ ...example, packId: entry.id, packName: entry.pack?.name ?? entry.id }, flow)}
+                    onClick={() => void openExample(example)}
                   >
                     <Sparkles size={14} aria-hidden="true" />
                     Open the sample: {example.name}

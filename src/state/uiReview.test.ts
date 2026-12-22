@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
-/** The sources of the two places where another diagram takes the screen, read as text for the wiring they hold. */
-const sources = import.meta.glob<string>(['./diagrams.ts', './examples.ts'], { eager: true, query: '?raw', import: 'default' })
+/** The source of the place where another diagram takes the screen, read as text for the wiring it holds. */
+const sources = import.meta.glob<string>('./diagrams.ts', { eager: true, query: '?raw', import: 'default' })
 
 const draft = (words = 'Half a thought.') => ({ words, who: 'Dilip', answering: true })
 
@@ -35,10 +35,8 @@ describe('the words of answers kept by the review', () => {
 describe('where another diagram takes the screen', () => {
   /** The wiring itself: the words and the word of where the review left belong to one diagram, so both go with it. */
   it('is where the review gives its kept words and its way back up', () => {
-    for (const [name, source] of [['diagrams.ts', sources['./diagrams.ts'] ?? ''], ['examples.ts', sources['./examples.ts'] ?? '']] as const) {
-      const after = source.split('setReviewOpen([])').slice(1).join('setReviewOpen([])')
-      expect(after.slice(0, 200).includes('clearReviewDrafts()'), `${name} gives the kept words up`).toBe(true)
-      expect(after.slice(0, 200).includes('setReviewReturn(null)'), `${name} gives the way back up`).toBe(true)
-    }
+    const after = (sources['./diagrams.ts'] ?? '').split('setReviewOpen([])').slice(1).join('setReviewOpen([])')
+    expect(after.slice(0, 200)).toContain('clearReviewDrafts()')
+    expect(after.slice(0, 200)).toContain('setReviewReturn(null)')
   })
 })

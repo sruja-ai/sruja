@@ -7,19 +7,20 @@ import type { ExampleBundleEntry } from '../io/example.ts'
 import { titleOf, drawingText } from '../io/drawings.ts'
 import type { ExampleLink } from '../io/exampleLink.ts'
 import { importDiagram } from '../io/importExport.ts'
-import { UNTITLED_DIAGRAM } from '../io/storage.ts'
+import { isUntouchedSystem } from '../io/untouchedSystem.ts'
 import { examplesOf } from '../packs/resolve.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { Example, PackManifest } from '../packs/types.ts'
-import { localIdOf, useDiagrams } from './diagrams.ts'
+import { hasDiagramLink } from './diagramLink.ts'
+import { keptSave, localIdOf, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
 /*
  * The example diagrams: a way in for someone new, and something to show. They are listed wherever
- * a diagram is started from. One opens in place of an empty, unnamed diagram, or as a new diagram
+ * a diagram is started from. One opens in place of a blank, unnamed system, or as a new system
  * beside the rest.
  */
 
@@ -106,39 +107,26 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
 }
 
 /**
- * Opens an example. An empty diagram that was never named has nothing in it to keep, so the
- * example takes its place and its name. Any other diagram is left as it is, and the example
+ * Opens an example. A blank system that was never named has nothing in it to keep, so the
+ * example takes its place and names it. Any other diagram is left as it is, and the example
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
  * One from a challenge opens on its Challenge tab; any other opens on the review.
  */
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }): Promise<'in place' | 'new' | 'refused'> {
   const diagram = useDiagram.getState()
   const diagrams = useDiagrams.getState()
-  const inPlace = diagram.model.nodes.length === 0 && diagram.model.edges.length === 0 && diagrams.name === UNTITLED_DIAGRAM
+  // A blank diagram linked to a file, or with a share or team link, is left alone, so that link is not lost.
+  const inPlace = diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
 
-  if (sample.others && sample.others.length > 0) {
+  if (inPlace || (sample.others && sample.others.length > 0)) {
     const ok = await diagrams.openBundle(
-      [{ id: sample.id ?? 'main', name: sample.name, model: sample.model }, ...sample.others],
+      [{ id: sample.id ?? 'main', name: sample.name, model: sample.model }, ...(sample.others ?? [])],
       inPlace ? { replaceId: diagrams.id } : undefined,
     )
     if (!ok) return 'refused'
     useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
     if (!inPlace) useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
     return inPlace ? 'in place' : 'new'
-  }
-
-  if (inPlace) {
-    await diagram.replace(sample.model)
-    // Another diagram's contents go on screen: what was said about the empty one goes with it, and so are the review lists
-    // and the words being written — the new contents are not what they were written about.
-    useUi.getState().clearToasts()
-    useUi.getState().setReviewOpen([])
-    useUi.getState().clearReviewDrafts()
-    useUi.getState().setReviewReturn(null)
-    useUi.getState().select({})
-    useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
-    diagrams.rename(sample.name)
-    return 'in place'
   }
 
   if (!(await diagrams.importModel(sample.model, sample.name))) return 'refused'

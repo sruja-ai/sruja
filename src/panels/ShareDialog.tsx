@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { askShareService, linkTo, listWatching, newShareId, sendTeamShare, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
+import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
-import { setOrigin, setTeamLinkRecord, originOf, teamLinkRecordOf, restoredTeamState } from '../state/teamLinks.ts'
+import { originOf, teamLinkRecordOf, restoredTeamState } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { PersonCheck } from './PersonCheck.tsx'
+import { makeTeamLink } from './makeTeamLink.ts'
 import { NOTHING_ASKED } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
 import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
@@ -194,26 +196,17 @@ function ShareForm() {
   }
 
   const makeTeam = async (what: { title: string; days: 30 | 90 | 365 }) => {
-    const token = await firebaseAuth().idToken(true)
-    if (!token) {
-      setSheet((sheet) => ({ ...sheet, trouble: 'Sign in with a Google Workspace account to make a team link.' }))
-      return
-    }
-    setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
     // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
-    const teamJson = useDiagrams.getState().toTeamJson(sheet.includeEvidence)
-    const id = newShareId()
-    // A first make has seen no version, so it names none, and carries no note yet.
-    const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: '', summary: '', lastSeen: null }, token)
+    const { id: diagramId, toTeamJson } = useDiagrams.getState()
+    const diagramJson = toTeamJson(sheet.includeEvidence)
+    setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
+    const made = await makeTeamLink({ diagramId, diagramJson, ...what })
     if (made.ok) {
-      // This browser's own team link: remembered with what went out, so the next change publishes as an update on it.
-      const version = made.value.version ?? 1
-      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days, publisherUid: firebaseAuth().current()?.uid })
-      setOrigin(useDiagrams.getState().id, { share: id, version })
+      const { id, version } = made
       teamId.current = id
       const own: TeamPublish = {
         url: linkTo(window.location.href, { id, key: null }),
-        until: made.value.expiresAt,
+        until: made.expiresAt,
         version,
         publishing: false,
         conflict: false,
@@ -225,11 +218,7 @@ function ShareForm() {
       void loadTeamHooks(id, onHooks)
       return
     }
-    setSheet((sheet) => ({
-      ...sheet,
-      doing: 'nothing',
-      trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason, 'link'),
-    }))
+    setSheet((sheet) => ({ ...sheet, doing: 'nothing', trouble: made.trouble }))
   }
 
   // The flow says each step as it happens, and the sheet follows: trouble is replaced only where the flow says one.
@@ -340,51 +329,5 @@ function ShareForm() {
     >
       {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
     </ShareSheet>
-  )
-}
-
-import { personCheck } from '../io/personCheck.ts'
-import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
-import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
-
-/** Cloudflare's check that a person is here, drawn where the share service asks for it. */
-function PersonCheck({ site, onProof, askAgain }: { site: string; onProof: (proof: string | null) => void; askAgain: number }) {
-  const holder = useRef<HTMLDivElement>(null)
-  const loaded = useRef<CheckApi | null>(null)
-  const widget = useRef<string | null>(null)
-  const [couldNotLoad, setCouldNotLoad] = useState(false)
-
-  useEffect(() => {
-    const at = holder.current
-    if (!at) return
-    let live = true
-    const theme = resolvedTheme(useUi.getState().theme, systemPrefersDark()) === 'dark' ? 'dark' : 'light'
-    void personCheck()
-      .then((check) => {
-        if (!live) return
-        loaded.current = check
-        // With nothing to show for a while, or when the check itself goes wrong, there is no proof to send.
-        widget.current = check.render(at, { sitekey: site, theme, callback: onProof, 'expired-callback': () => onProof(null), 'error-callback': () => onProof(null) })
-      })
-      .catch(() => {
-        if (live) setCouldNotLoad(true)
-      })
-    return () => {
-      live = false
-      if (loaded.current && widget.current !== null) loaded.current.remove(widget.current)
-    }
-  }, [site, onProof])
-
-  // A proof was used: the check is made again, and says so when there is another.
-  useEffect(() => {
-    if (askAgain > 0 && loaded.current && widget.current !== null) loaded.current.reset(widget.current)
-  }, [askAgain])
-
-  return couldNotLoad ? (
-    <p className="share__note is-warning" role="status">
-      The check that a person is here could not be loaded. Check the connection, then close this sheet and open it again.
-    </p>
-  ) : (
-    <div className="share__check" ref={holder} />
   )
 }

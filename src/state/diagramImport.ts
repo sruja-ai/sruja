@@ -4,9 +4,11 @@ import type { ImportResult } from '../io/importExport.ts'
 import { resolveOpens } from '../io/migrate.ts'
 import { describeLeftOut } from '../packs/registry.ts'
 import { DEFAULT_VIEWPORT, newDiagramId } from '../io/storage.ts'
+import { uniqueNameInSystem } from '../io/systems.ts'
 import type { Saved, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import { plural } from '../model/summary.ts'
 import type { Model } from '../model/types.ts'
+import { hasDiagramLink } from './diagramLink.ts'
 import { tellOverlapping } from './overlaps.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -111,13 +113,15 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
 
   // Imports one or more diagrams (a file bundle, share, or example), giving every diagram and every
   // carried system an independent local id and keeping the id maps only once the save is written.
+  // `replaceId` names a kept diagram to take away in the same save. What opens still gets an id of
+  // its own, so the canvas mounts afresh for it and fits it at once.
   async function importBundle(
     entries: readonly { id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null }[],
     options?: { replaceId?: string; systems?: readonly SystemRecord[] },
   ): Promise<{ main: StoredDiagram; made: StoredDiagram[] } | null> {
     if (entries.length === 0) return null
     const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name, systemId: entry.systemId, parent: entry.parent }))
-    const ids = new Map(entries.map((entry, index) => [entry.id, index === 0 && options?.replaceId ? options.replaceId : newDiagramId()] as const))
+    const ids = new Map(entries.map((entry) => [entry.id, newDiagramId()] as const))
     // An exported nested subtree may carry a parent pointing outside the slice; clear any dangling parent so it stands as a root.
     const normalized = asSaved.map((diagram) => (diagram.parent !== null && !ids.has(diagram.parent.diagramId) ? { ...diagram, parent: null } : diagram))
     const carriedSystems = options?.systems ?? []
@@ -150,11 +154,15 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     // Stand-ins in the set follow their originals once every diagram has its new id.
     const linked = followedDiagrams(arranged.diagrams)
     let saved = options?.replaceId ? removeDiagram(settled(), options.replaceId).saved : settled()
-    saved = { ...saved, systems: { ...saved.systems, ...arranged.systems } }
+    // A system made here for a root takes the next free name. One that was carried in keeps its own.
+    const systems = { ...saved.systems }
+    for (const system of Object.values(arranged.systems)) {
+      systems[system.id] = carries ? system : { ...system, name: uniqueNameInSystem(system.name, Object.values(systems).map((one) => one.name)) }
+    }
+    saved = { ...saved, systems }
     const made: StoredDiagram[] = []
-    for (const [index, diagram] of linked.entries()) {
-      const name = index === 0 && options?.replaceId ? diagram.name : uniqueDiagramName(saved, diagram.name)
-      const named = { ...diagram, name }
+    for (const diagram of linked) {
+      const named = { ...diagram, name: uniqueDiagramName(saved, diagram.name) }
       saved = upsertDiagram(saved, named)
       made.push(named)
     }
@@ -172,7 +180,13 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     saved = savedWithIds(saved, nextFileIds, nextSystemIds)
     const [main] = made
     if (!main) return null
-    if (!(await show(main.model, main, saved, { history: 'replace' }))) return null
+    // A share can start while the packs load, after the caller chose to replace the diagram.
+    const nowLinked = () => {
+      if (options?.replaceId === undefined || !hasDiagramLink(options.replaceId)) return false
+      useUi.getState().toast('info', 'The diagram on screen was shared while another was opening. Please try again.')
+      return true
+    }
+    if (!(await show(main.model, main, saved, { history: 'replace', stale: nowLinked }))) return null
     fileIds = nextFileIds
     systemIds = nextSystemIds
     return { main, made }

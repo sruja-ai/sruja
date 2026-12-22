@@ -43,6 +43,7 @@ import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { withNormalizedEvidenceKeys } from '../model/evidence.ts'
 import type { Model } from '../model/types.ts'
+import { sameDiagram } from './history.ts'
 import { useDiagram, watchHistory } from './store.ts'
 import { keptUndo } from './undoKeeper.ts'
 import { contentWentBack, contentWentForward, restoreContentSeqs, noteContentChange } from './editClock.ts'
@@ -592,6 +593,7 @@ export function createDiagramsState(): DiagramsState {
     // Load any packs listed by the diagram first, before writing or changing the screen, so a newer
     // navigation ask that arrives in the meantime can step in without leaving a stale write behind.
     const beforePrepare = read()
+    const screenBefore = { id: current().id, name: current().name, model: useDiagram.getState().model }
     await useDiagram.getState().prepare(model)
     if (arrival.stale?.()) return false
     // The pending write contains every diagram. A change to even a different diagram
@@ -599,6 +601,12 @@ export function createDiagramsState(): DiagramsState {
     const afterPrepare = read()
     if (beforePrepare !== afterPrepare && JSON.stringify(beforePrepare) !== JSON.stringify(afterPrepare)) {
       useUi.getState().toast('info', 'The saved diagrams changed while opening. Please try again.')
+      return false
+    }
+    // An edit made during the wait may not have been saved yet, so it is in neither read above. The
+    // pending write was built before it and would drop it, or remove its diagram altogether.
+    if (screenBefore.id !== current().id || screenBefore.name !== current().name || !sameDiagram(screenBefore.model, useDiagram.getState().model)) {
+      useUi.getState().toast('info', 'The diagram on screen changed while another was opening. Please try again.')
       return false
     }
     // A stand-in names the block it stands for and takes its name and type, so every child agrees with
