@@ -185,6 +185,11 @@
   animation: toast-in var(--dur) var(--ease);
 }
 
+[data-theme='dark'] .toast:is(.is-success, .is-info) {
+  --toast-bg: var(--raised);
+  --toast-text: var(--ink-900);
+}
+
 .toast.is-error {
   --toast-bg: var(--panel);
   --toast-text: var(--ink-900);
