@@ -143,7 +143,8 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
                 : one.role === 'system'
                   ? 'overview-map__box is-system'
                   : 'overview-map__box'
-            const said = `${one.name}, ${ROLE_WORD[one.role]}${one.indirect ? ', reached through another' : ''}${one.unconnected ? ', drawn with no connection' : ''}`
+            const roleWords = one.role === 'system' ? ROLE_WORD.system : (one.typeLabel ?? ROLE_WORD[one.role])
+            const said = `${one.name}, ${roleWords}${one.indirect ? ', reached through another' : ''}${one.unconnected ? ', drawn with no connection' : ''}`
             return (
               <g
                 key={node.id}
@@ -171,8 +172,10 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
                 <text className="overview-map__name" x={node.w / 2} y={one.typeLabel === null ? node.h / 2 + 4 : node.h / 2 - 4} textAnchor="middle">
                   {one.name}
                 </text>
+                {/* Without a space between them, the two lines are read as one run-on word, which the accessible name does not contain. */}
+                {' '}
                 <text className="overview-map__role" x={node.w / 2} y={node.h / 2 + 16} textAnchor="middle">
-                  {one.role === 'system' ? 'This system' : (one.typeLabel ?? ROLE_WORD[one.role])}
+                  {roleWords}
                 </text>
               </g>
             )

@@ -50,7 +50,7 @@ export function SystemOverview() {
   // A kept diagram that lists a bundled pack may be read before the pack arrives, as the review
   // and the map are; when the registry has everything, the reading happens again.
   const packsReady = usePacksReady()
-  const page = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLElement>(null)
   const tab = useUi((state) => state.overviewTab)
   const setTab = (next: TabId) => visitOverview(next)
   const [writing, setWriting] = useState(false)
@@ -88,11 +88,11 @@ export function SystemOverview() {
 
   if (read === null) {
     return (
-      <div className="ovpage" ref={page} tabIndex={-1}>
+      <main className="ovpage" ref={page} tabIndex={-1} aria-label="System overview">
         <div className="ovpage__scroll">
           <p className="overview__empty">Open a diagram, and the system it belongs to is read here: who uses it, what it reaches, and every diagram beneath it.</p>
         </div>
-      </div>
+      </main>
     )
   }
 
@@ -103,7 +103,7 @@ export function SystemOverview() {
   const questions = questionRowsOf(review.diagrams, members)
 
   return (
-    <div className="ovpage" ref={page} tabIndex={-1}>
+    <main className="ovpage" ref={page} tabIndex={-1} aria-label="System overview">
       <div className="ovpage__scroll">
         <header className="ovpage__head">
           <div className="ovpage__head-main">
@@ -169,7 +169,7 @@ export function SystemOverview() {
         </div>
       </div>
       {writing && <OverviewEditor words={words} all={recordedJourneysOf(members)} onClose={() => setWriting(false)} />}
-    </div>
+    </main>
   )
 }
 

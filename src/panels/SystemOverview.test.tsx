@@ -107,6 +107,19 @@ describe('the system overview page', () => {
     expect(shown).not.toContain('no owner recorded')
   })
 
+  it('is the one main landmark of the page while it is open, with a system to show or without one', () => {
+    openOn('pay-components')
+    const shown = renderToStaticMarkup(<SystemOverview />)
+    expect(shown.match(/<main\b/g)).toHaveLength(1)
+    expect(shown).toMatch(/^<main [^>]*aria-label="System overview"/)
+
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagramStorage(fakeStorage())
+    const empty = renderToStaticMarkup(<SystemOverview />)
+    expect(empty).toContain('Open a diagram, and the system it belongs to is read here')
+    expect(empty.match(/<main\b/g)).toHaveLength(1)
+  })
+
   it('says a context is derived when no level 1 is drawn', () => {
     saved = paymentsSaved(undefined)
     saveSaved(saved, storage)
