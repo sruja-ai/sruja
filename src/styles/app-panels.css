@@ -1021,12 +1021,12 @@ kbd {
 
 /* ---------- The name of the open diagram, the Library it opens, and the list of diagrams ---------- */
 
-/* Where the diagram is named: the name button on top — the way into the Library — and the quiet line under it. */
+/* Where the diagram is named: the name button — the way into the Library — and the quiet line beside it, on the bar's one row.
+   The name takes the room there is. When the row is full the line gives way first. */
 .topbar__named {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0;
+  align-items: center;
+  gap: var(--space-8);
   min-width: 0;
   margin-left: var(--space-6);
 }
@@ -1035,7 +1035,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
-  max-width: 280px;
+  min-width: 0;
   height: var(--control-l);
   padding: 0 var(--space-8) 0 var(--space-10);
   border: 0;
@@ -1081,21 +1081,21 @@ kbd {
   background: var(--accent);
 }
 
-/* The quiet line under the name: where the diagram lives, and, at its end, the link to here.
-   Its own box is 24 tall, the least a target may be, tucked tight under the name. */
+/* The quiet line: where the diagram lives, and, at its end, the link to here. Its own box is 24 tall, the least a target may be.
+   The large shrink factor takes the line down to its min-width before the diagram's name loses anything. */
 .topbar__line-row {
   display: flex;
+  flex-shrink: 1000;
   align-items: center;
-  min-width: 0;
+  min-width: 96px;
 }
 
 .topbar__line {
-  display: inline-flex;
-  align-items: center;
+  display: block;
   height: var(--control-s);
+  min-width: 0;
   max-width: 280px;
-  padding: 0 var(--space-10);
-  margin: 0 0 0 calc(var(--space-10) * -1);
+  padding: 0 var(--space-6);
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
@@ -1138,9 +1138,33 @@ kbd {
   outline: none;
 }
 
+/* With less room the line stands under the name, tucked tight, so the way here keeps its names. */
+@media (width < 1180px) {
+  .topbar__named {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .topbar__diagram {
+    max-width: 280px;
+  }
+
+  .topbar__line-row {
+    min-width: 0;
+  }
+
+  .topbar__line {
+    padding: 0 var(--space-10);
+    margin-left: calc(var(--space-10) * -1);
+  }
+}
+
 /* The diagrams above the open one, each a way back to it, ending at the diagram on screen — the strip's last name — so the line reads as a path. */
 .topbar__trail {
   display: flex;
+  flex-shrink: 4;
   align-items: center;
   min-width: 0;
 }
@@ -1149,6 +1173,12 @@ kbd {
   display: inline-flex;
   align-items: center;
   min-width: 0;
+}
+
+/* Up and the system keep their room, stop and all: in a stop narrower than itself either is drawn over the next one. */
+.topbar__stop:first-child,
+.topbar__stop:has(> .system-switcher) {
+  flex-shrink: 0;
 }
 
 /* The way above is a control of the bar itself, not a name: a finger finds it whole, so it never
@@ -1191,12 +1221,19 @@ kbd {
   font-size: var(--text-m);
 }
 
+.topbar__crumb-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The system segment of the way: the switcher itself, dressed as a crumb, so pressing it opens the
    systems from the bar — with the Map put away as well as shown. */
 .topbar__trail .system-switcher {
-  /* The segment holds at least what its trigger needs: the names of the way give way first. */
-  min-width: min-content;
-  max-width: 100%;
+  /* The segment holds what its trigger needs, up to a width that leaves room for the diagram's own name: the names of the way give way first. */
+  min-width: 0;
+  max-width: 180px;
 }
 
 .topbar__trail .system-switcher__trigger {

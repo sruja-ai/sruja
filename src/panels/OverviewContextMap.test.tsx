@@ -70,6 +70,26 @@ describe('the drawing of the context', () => {
     expect(shown).toContain('aria-label="Shopper, User, ')
   })
 
+  it('keeps the name clear of the line under it in every box, the system of a derived context included', () => {
+    const derived = systemContextOf([{ ...paymentsTop(), name: 'Orders', model: model([named('api', 'service', 'Orders API'), named('mail', 'externalSystem', 'Email provider')], [{ id: 'e1', from: 'api', to: 'mail', props: {} }]) }], packs)
+    const shown = renderToStaticMarkup(<OverviewContextMap context={derived} systemName="Orders" />)
+    const lines = [...shown.matchAll(/overview-map__name" x="[\d.]+" y="([\d.]+)".*?overview-map__role" x="[\d.]+" y="([\d.]+)"/g)]
+    expect(lines.length).toBeGreaterThan(1)
+    for (const [, nameAt, roleAt] of lines) expect(Number(roleAt) - Number(nameAt)).toBe(20)
+  })
+
+  it('sets a long name on two lines inside its box, and says the whole of it by name', () => {
+    const long = 'Regional appointment booking and reminders platform for every hospital'
+    const top = paymentsTop()
+    const wide = systemContextOf([{ ...top, model: { ...top.model, nodes: top.model.nodes.map((one) => (one.id === 'network' ? { ...one, name: long } : one)) } }], packs)
+    const shown = renderToStaticMarkup(<OverviewContextMap context={wide} systemName="Payments platform" />)
+    expect(shown).toContain(`aria-label="${long}, External system`)
+    const drawn = [...shown.matchAll(/<tspan[^>]*>(.*?)<\/tspan>/g)].map(([, line]) => line!)
+    expect(drawn).toHaveLength(2)
+    expect(drawn[0]).toBe('Regional appointment')
+    expect(drawn[1]).toMatch(/…$/)
+  })
+
   it('marks the indirect ones, the system, and the ones drawn alone', () => {
     const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
     expect(shown).toContain('is-indirect')

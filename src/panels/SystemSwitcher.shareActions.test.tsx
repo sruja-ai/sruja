@@ -17,7 +17,8 @@ vi.mock('react', async (original) => ({
   ...(await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots(), { ref: true }),
 }))
 
-const panel = panelTest(() => renderToStaticMarkup(<SystemSwitcher />), { nameOf: menuName, beforeEffects: attachFocusTargets })
+const afterTrigger = { current: null as HTMLButtonElement | null }
+const panel = panelTest(() => renderToStaticMarkup(<SystemSwitcher focusAfterRemoval={afterTrigger} />), { nameOf: menuName, beforeEffects: attachFocusTargets })
 const { draw, click } = panel
 
 type MenuControl = Control & {
@@ -29,7 +30,7 @@ function attachFocusTargets() {
   const items = new Map<string, FocusTarget>()
   for (const [tag, raw] of vi.mocked(jsxDEV).mock.calls) {
     const props = raw as MenuControl
-    if (tag === 'button' && props.ref) props.ref.current = trigger
+    if (tag === 'button' && props.ref) props.ref.current = triggerRemoved ? null : trigger
     if (tag === 'button' && (props.role === 'menuitem' || props.role === 'menuitemradio')) {
       const name = menuName(props)
       items.set(name, menuItems.get(name) ?? new FocusTarget())
@@ -54,6 +55,8 @@ class FocusTarget extends EventTarget {
 
 const body = new FocusTarget()
 const trigger = new FocusTarget()
+/** Whether the bar has taken the switcher away, as it does when the system gets the name of its root diagram. */
+let triggerRemoved = false
 const events = new EventTarget()
 const page = Object.assign(new EventTarget(), { body, activeElement: body })
 let menuItems = new Map<string, FocusTarget>()
@@ -112,6 +115,7 @@ beforeEach(() => {
   panel.reset()
   vi.useFakeTimers()
   page.activeElement = body
+  triggerRemoved = false
   menuItems = new Map()
   vi.stubGlobal('document', page)
   vi.stubGlobal('window', Object.assign(events, { setTimeout }))
@@ -192,6 +196,20 @@ it('cancels a draft name from the input or outside and saves a fresh rename on E
   events.dispatchEvent(Object.assign(new Event('keyup'), { key: 'Enter' }))
   expect(page.activeElement).toBe(trigger)
   expect(loadSaved(storage).saved?.systems['orders-system']?.name).toBe('Fulfillment')
+})
+
+it('gives the focus to the control named for it when a rename takes the switcher away', () => {
+  const diagramName = new FocusTarget()
+  afterTrigger.current = diagramName as unknown as HTMLButtonElement
+  draw()
+  click('System: Orders')
+  click('Rename system')
+  triggerRemoved = true
+  enterName('New name for Orders', 'Enter', 'Orders overview')
+  page.activeElement = body
+  vi.runOnlyPendingTimers()
+
+  expect(page.activeElement).toBe(diagramName)
 })
 
 it('switches systems, selects the right diagram to move, and asks before deletion', async () => {
