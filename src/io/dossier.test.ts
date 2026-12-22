@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
+import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { questionKey } from '../rules/engine.ts'
 import { structuralSnapshot } from './reviewDelta.ts'
@@ -52,6 +53,26 @@ describe('dossierOf (roadmap #164)', () => {
     expect(dossierMarkdown(dossier)).toContain('- View: Deployment → Orders deployed')
     // The filter finds a block by the label of a view it carries.
     expect(filterDossier(dossier, 'deployment').diagrams[0]?.blocks.map((entry) => entry.id)).toEqual(['svc1'])
+  })
+
+  it('calls a block by its type’s label, never its key, in the reading, the Markdown and the filter', () => {
+    const diagrams = system([
+      { ...node('lb1', 'loadBalancer'), name: 'Edge' },
+      { ...node('ext1', 'externalSystem'), name: 'Email provider' },
+      { ...node('model1', 'analyticsModel'), name: 'Risk model' },
+    ])
+    const types = (of: ReturnType<typeof dossierOf>) => of.diagrams[0]?.blocks.map((entry) => entry.type)
+    // A type of a pack that is not active here is said in words, as the key never is.
+    expect(types(dossierOf(diagrams, 'top', packsOf))).toEqual(['Load balancer', 'External system', 'Analytics Model'])
+    // With the pack that defines it on, its own label is used.
+    expect(types(dossierOf(diagrams, 'top', () => [core, healthcare]))).toEqual(['Load balancer', 'External system', 'Model or analytics'])
+
+    const dossier = dossierOf(diagrams, 'top', packsOf)
+    expect(dossierMarkdown(dossier)).toContain('### Edge · Load balancer')
+    expect(dossierMarkdown(dossier)).not.toMatch(/loadBalancer|externalSystem|analyticsModel/)
+    // The filter reads what is on show: a key finds nothing, its label finds the block.
+    expect(filterDossier(dossier, 'loadBalancer').diagrams).toHaveLength(0)
+    expect(filterDossier(dossier, 'Load balancer').diagrams[0]?.blocks.map((entry) => entry.id)).toEqual(['lb1'])
   })
 
   it('answers each block with its resolved owner and where it came from', () => {

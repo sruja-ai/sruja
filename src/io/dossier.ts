@@ -5,6 +5,7 @@ import type { DiagramLevel } from '../model/levels.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { typeLabel } from '../packs/resolve.ts'
 import type { StoredDiagram } from './storage.ts'
 import { askedQuestions, systemDiagrams } from './systemMap.ts'
 import { viewsOfBlock } from './systems.ts'
@@ -27,6 +28,7 @@ export type DossierView = { label: string; diagramId: string; diagramName?: stri
 export type DossierEntry = {
   id: string
   name: string
+  /** What the block's type is called — its pack's label, or the type in words — and not the type's key. */
   type: string
   /** The owner the block answers to, when any source does. */
   owner?: string
@@ -94,7 +96,8 @@ function diagramOf(diagram: StoredDiagram, members: readonly StoredDiagram[], pa
         return {
           id: node.id,
           name: node.name,
-          type: node.type,
+          // What the type is called, by the pack that defines it or in words: never the key.
+          type: typeLabel(packs, node.type),
           ...(ownerValue !== undefined ? { owner: ownerValue, ...(source && source.kind !== 'block' ? { ownerFrom: source.kind === 'diagram' ? 'the diagram' : `group “${source.name}”` } : {}) } : {}),
           links,
           ...(views.length > 0 ? { views } : {}),
