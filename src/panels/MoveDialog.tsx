@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import { flushSync } from 'react-dom'
 import { childOfBlock, descendantIds, pathOf } from '../io/systems.ts'
 import { keptSaved, useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
@@ -23,6 +25,7 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
   const all = keptSaved(listing)
   const systems = all.systems
   const kept = all.diagrams
+  const lead = useRef<HTMLParagraphElement>(null)
   if (moving === null) return null
 
   // The diagrams that go with the moving tree: the one asked for, and everything beneath it. They
@@ -31,6 +34,11 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
   // of another system may hold a block of the same id, and that one is free.
   const movingIds = new Set([moving.childId, ...descendantIds(moving.childId, kept)])
   const close = () => useUi.getState().setMovingInto(null)
+  // Each step takes away the button that led to it, so its first line takes the focus, which would otherwise leave the dialog.
+  const showStep = (systemId: string | null) => {
+    flushSync(() => useUi.setState({ movingIntoPicked: systemId }))
+    lead.current?.focus()
+  }
   const choose = async (diagramId: string, blockId: string) => {
     // A refusal is said in a word by the move itself; the choosing stays open to try another place.
     if (await useDiagrams.getState().setChildBlock(moving.childId, diagramId, blockId)) close()
@@ -69,11 +77,11 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
           <p className="move__empty">No other system is kept in this browser. Make one, and its blocks can take this tree.</p>
         ) : (
           <>
-            <p className="move__lead">Move &ldquo;{kept.find((diagram) => diagram.id === moving.childId)?.name ?? 'this diagram'}&rdquo; and everything beneath it into:</p>
+            <p className="move__lead" ref={lead} tabIndex={-1}>Move &ldquo;{kept.find((diagram) => diagram.id === moving.childId)?.name ?? 'this diagram'}&rdquo; and everything beneath it into:</p>
             <ul className="move__systems">
               {others.map((system) => (
                 <li key={system.id}>
-                  <button type="button" className="move__system" onClick={() => useUi.setState({ movingIntoPicked: system.id })}>
+                  <button type="button" className="move__system" onClick={() => showStep(system.id)}>
                     {system.name}
                   </button>
                 </li>
@@ -83,7 +91,7 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
         )
       ) : (
         <>
-          <p className="move__lead">
+          <p className="move__lead" ref={lead} tabIndex={-1}>
             A block of &ldquo;{chosen.name}&rdquo; with nothing inside it takes the tree, and everything beneath it.
           </p>
           {blocks.length === 0 ? (
@@ -100,7 +108,7 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
               ))}
             </ul>
           )}
-          <button type="button" className="link-button" onClick={() => useUi.setState({ movingIntoPicked: null })}>
+          <button type="button" className="link-button" onClick={() => showStep(null)}>
             Another system
           </button>
         </>

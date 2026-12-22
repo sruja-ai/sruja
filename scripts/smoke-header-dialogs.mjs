@@ -75,6 +75,51 @@ export async function checkSwitcherDialogs(browser, url, saved) {
       }
     }
 
+    // Choosing a system, and going back to the systems, each take away the button that was pressed.
+    await withPage(width, withBilling, async (page, switcher) => {
+      const at = `${width}px, Move into a system…`
+      const dialog = await openDialog(page, switcher, 'Move into a system…', at)
+      const staysInside = async (after) => {
+        const inside = () => page.evaluate(() => document.activeElement.closest('[role="dialog"]') !== null)
+        for (const key of [null, 'Tab', 'Shift+Tab', 'Shift+Tab']) {
+          if (key !== null) await page.keyboard.press(key)
+          assert(await inside(), `${at}: after ${after}${key === null ? '' : ` and ${key}`} the focus is on ${await focused(page)}`)
+        }
+      }
+      const tabTo = async (name) => {
+        const target = dialog.getByRole('button', { name, exact: true })
+        for (let press = 0; press < 30; press++) {
+          if (await target.evaluate((one) => one === document.activeElement)) return
+          await page.keyboard.press('Tab')
+        }
+        assert.fail(`${at}: Tab does not come to “${name}”`)
+      }
+      await tabTo(SYSTEM)
+      await page.keyboard.press('Enter')
+      await dialog.locator('.move__blocks').waitFor()
+      await staysInside('choosing a system')
+      await tabTo('Another system')
+      await page.keyboard.press('Enter')
+      await dialog.locator('.move__systems').waitFor()
+      await staysInside('going back to the systems')
+      await tabTo(SYSTEM)
+      await page.keyboard.press('Enter')
+      await dialog.locator('.move__blocks').waitFor()
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      assert(await comesTo(page, '.topbar .system-switcher__trigger'), `${at}: Escape from the blocks left the focus on ${await focused(page)}`)
+
+      await openDialog(page, switcher, 'Move into a system…', at)
+      await tabTo(SYSTEM)
+      await page.keyboard.press('Enter')
+      await dialog.locator('.move__blocks').waitFor()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+      await dialog.waitFor({ state: 'detached' })
+      await page.waitForTimeout(150)
+      assert(await comesTo(page, '.topbar .system-switcher__trigger, .topbar__diagram'), `${at}: a finished move left the focus on ${await focused(page)}`)
+    })
+
     const typeNameAndDelete = async (page, dialog, name) => {
       await page.keyboard.type(name)
       await dialog.getByRole('button', { name: /^Delete/ }).press('Enter')
@@ -98,5 +143,5 @@ export async function checkSwitcherDialogs(browser, url, saved) {
       assert(await comesTo(page, '.topbar__diagram'), `${at}: the focus was left on ${await focused(page)}`)
     })
   }
-  console.log('Header: the dialogs of the system switcher take the focus and give it back at 1440 and 980, and deleting a system keeps it in the bar.')
+  console.log('Header: the dialogs of the system switcher take the focus and give it back at 1440 and 980, Move keeps it from step to step, and deleting or moving a system leaves it in the bar.')
 }
