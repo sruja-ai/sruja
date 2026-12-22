@@ -1,5 +1,5 @@
 import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
 import type { Comment } from '../model/types.ts'
@@ -55,6 +55,12 @@ export function FindingCard({
   const [answerWords, setAnswerWords] = useState('')
   const remembered = useUi((state) => state.author)
   const [answerWho, setAnswerWho] = useState(remembered)
+  const answerForm = useRef<HTMLDivElement>(null)
+  // Opening the form puts the focus in the answer, where the words go. It is done when the form opens and not on every draw, so
+  // the focus stays where the person carries it in the form: to their name, or to the button that saves.
+  useEffect(() => {
+    if (answering) answerForm.current?.querySelector('textarea')?.focus()
+  }, [answering])
   // The why and the suggestion of the question, opened on demand and put away again.
   const [whyOpen, setWhyOpen] = useState(false)
   const keys = question.findings.map(findingKey)
@@ -172,7 +178,7 @@ export function FindingCard({
       {/* The answer is written where Answer stands: the form opens under the row, and the why and what else the card
           holds follow it. */}
       {!answer && answering && !putAside && (
-        <div className="finding__answer-form">
+        <div className="finding__answer-form" ref={answerForm}>
           <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={setAnswerWords} />
           <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={setAnswerWho} />
           <button type="button" className="link-button" onClick={saveAnswer}>

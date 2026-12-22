@@ -1,13 +1,23 @@
+import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
+import { downloadDesignNotes } from '../io/designNotes.ts'
 import { mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import type { Control } from '../testing/panelTest.ts'
+import { label, panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import { FindingCard } from './FindingCard.tsx'
+import { Findings } from './Findings.tsx'
+
+// The notes go to the browser's downloads, which nothing here has. What is said when they go is what is followed.
+vi.mock('../io/designNotes.ts', async (original) => ({
+  ...(await original<typeof import('../io/designNotes.ts')>()),
+  downloadDesignNotes: vi.fn(),
+}))
 
 // The review moves the view to what a card is about. Nothing here has a view to move.
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
@@ -38,7 +48,7 @@ const names = new Map([
 ])
 const about = () => (question.findings.length === 1 ? names.get(question.findings[0]!.targetId) ?? question.findings[0]!.targetId : `${question.findings.length} services`)
 
-const panel = panelTest(() => renderToStaticMarkup(<Card />))
+const panel = panelTest(() => renderToStaticMarkup(<Card />), { beforeEffects: attachFocusTargets })
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   ...panelReactHooks(() => panel.slots(), { ref: true }),
@@ -176,5 +186,84 @@ describe('the way into why a question is asked', () => {
     const picked = panel.draw()
     expect(waysToProperties(picked)).toBe(1)
     expect(buttonMarkup(picked, 'link-button finding__open')).toContain('Open the properties of Service 1 → DB 1')
+  })
+})
+
+/** Something that can hold the focus, as the page counts it. */
+class FocusTarget extends EventTarget {
+  focus() {
+    page.activeElement = this
+  }
+}
+
+const body = new FocusTarget()
+/** The page as far as the card asks of it: what has the focus. Nothing on it lies on a canvas. */
+const page = Object.assign(new EventTarget(), { body, activeElement: body, querySelector: () => null })
+let textarea = new FocusTarget()
+
+/** Before the effects of a draw run: the form's textarea is a target, and the form finds it when it is asked for one. */
+function attachFocusTargets() {
+  textarea = new FocusTarget()
+  for (const [tag, props] of vi.mocked(jsxDEV).mock.calls) {
+    const drawn = props as { ref?: { current: unknown } }
+    if (tag === 'div' && drawn.ref) drawn.ref.current = { querySelector: (selector: string) => (selector === 'textarea' ? textarea : null) }
+  }
+}
+
+describe('answering a question', () => {
+  it('puts the focus in the answer as soon as the form opens, and leaves it where it is carried after', () => {
+    vi.stubGlobal('document', page)
+    page.activeElement = body
+    expect(panel.draw()).not.toContain('finding__answer-form')
+
+    const opened = panel.click('Answer with a comment')
+    // The field the focus goes to is the one named "The answer", inside its label.
+    expect(opened).toMatch(/<span class="field__heading"><span class="field__label">The answer<\/span><\/span><textarea/)
+    expect(page.activeElement).toBe(textarea)
+
+    // Drawn again with the form still open, the focus is not pulled back to the answer from the name or the save button.
+    const name = new FocusTarget()
+    page.activeElement = name
+    panel.draw()
+    expect(page.activeElement).toBe(name)
+  })
+
+  it('leaves the focus where it was while the form is shut', () => {
+    vi.stubGlobal('document', page)
+    const elsewhere = new FocusTarget()
+    page.activeElement = elsewhere
+    panel.draw()
+    expect(page.activeElement).toBe(elsewhere)
+  })
+})
+
+describe('the head of the review', () => {
+  it('says when the design notes are downloaded', () => {
+    vi.mocked(jsxDEV).mockClear()
+    renderToStaticMarkup(<Findings />)
+    const notes = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && label((props as Control).children).trim() === 'Design notes')
+    if (!notes) throw new Error('Missing button: Design notes')
+    expect(useUi.getState().toasts).toEqual([])
+
+    ;(notes[1] as Control).onClick()
+
+    expect(downloadDesignNotes).toHaveBeenCalled()
+    expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone: 'success', message: 'Design notes downloaded.' })
+  })
+
+  it('sets the packs line and the design notes on one row, under the counts it leaves as they are', () => {
+    vi.mocked(jsxDEV).mockClear()
+    const html = renderToStaticMarkup(<Findings />)
+
+    const toolbar = html.match(/<div class="review__toolbar">[\s\S]*?<\/div>/)?.[0] ?? ''
+    expect(toolbar).toContain('<p class="review__packs">')
+    expect(toolbar).toContain('change packs')
+    expect(toolbar).toMatch(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Design notes<\/button>/)
+    expect(html.indexOf('<p class="review__summary">')).toBeGreaterThan(-1)
+    expect(html.indexOf('<p class="review__summary">')).toBeLessThan(html.indexOf('class="review__toolbar"'))
+
+    const row = ruleOf('inspector.css', '.review__toolbar')
+    expect(row).toMatch(/display:\s*flex;/)
+    expect(row).toMatch(/justify-content:\s*space-between;/)
   })
 })

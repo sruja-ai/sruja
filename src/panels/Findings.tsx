@@ -1,4 +1,4 @@
-import { Info, TriangleAlert } from 'lucide-react'
+import { Download, Info, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
@@ -24,6 +24,15 @@ import { ReviewStats } from './ReviewStats.tsx'
 
 /** How long the cards a badge on the canvas stands for stay marked. */
 const MARK_HOLDS = 5000
+
+/**
+ * The design notes as a file. The browser takes the file to its downloads without a word of its own, so the review says
+ * that they went, where the button that asked for them is.
+ */
+function downloadNotes(): void {
+  downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)
+  useUi.getState().toast('success', 'Design notes downloaded.')
+}
 
 /**
  * The review: the questions the rules raise about the diagram, grouped by the pack that raised
@@ -135,33 +144,36 @@ export function Findings() {
             <BlockingCount count={blocking} />
           </p>
         )}
-        {/* The packs that ask, and the one place their switches live: the diagram's own page, at the packs. */}
-        <p className="review__packs">
-          {open.length > 0 && <>Questions from {packs.map((pack) => pack.name).join(', ')} · </>}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              const ui = useUi.getState()
-              ui.select({ nodes: [], edges: [] })
-              ui.setTab('properties')
-            }}
-          >
-            change packs
-          </button>
-        </p>
-        {/* What someone takes to the design meeting: the questions, what was set aside and why, and what the
-            review leaves to the room. It is offered here, where the questions it carries are. */}
-        {scope === 'diagram' && (
-          <button
-            type="button"
-            className="link-button"
-            title="The questions, and what was put aside and why, as a Markdown file"
-            onClick={() => downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)}
-          >
-            Design notes
-          </button>
-        )}
+        {/* The packs that ask, with the one place their switches live, and what someone takes to the design meeting, on one
+            line of the head: the questions, what was set aside and why, and what the review leaves to the room. The notes
+            are offered here, where the questions they carry are. */}
+        <div className="review__toolbar">
+          <p className="review__packs">
+            {open.length > 0 && <>Questions from {packs.map((pack) => pack.name).join(', ')} · </>}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                const ui = useUi.getState()
+                ui.select({ nodes: [], edges: [] })
+                ui.setTab('properties')
+              }}
+            >
+              change packs
+            </button>
+          </p>
+          {scope === 'diagram' && (
+            <button
+              type="button"
+              className="link-button"
+              title="The questions, and what was put aside and why, as a Markdown file"
+              onClick={downloadNotes}
+            >
+              <Download size={14} aria-hidden="true" />
+              Design notes
+            </button>
+          )}
+        </div>
       </header>
 
       {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}

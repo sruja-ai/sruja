@@ -1466,9 +1466,26 @@ select.text-input {
   color: var(--ink-400);
 }
 
-/* The head of the review: the packs that ask, and the same way. */
+/* The head of the review, under its counts: the packs that ask at the start of the line, and the design notes at its end.
+   Where the two do not fit on one line the notes go on to a second, still at the end. */
+.review__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
+}
+
+/* The two are controls of the head, and no smaller than a control, which is a finger where a finger is the pointer. */
+.review__toolbar .link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--control-s);
+}
+
 .review__packs {
-  margin: var(--space-2) 0 0;
+  margin: 0;
   font-size: var(--text-xs);
   color: var(--ink-500);
 }
