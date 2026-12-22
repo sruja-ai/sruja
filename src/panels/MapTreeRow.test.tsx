@@ -179,19 +179,54 @@ describe('the count of a row', () => {
       />,
     )
 
+  /** The text a reader takes from the row's own content once everything hidden from the reader is left out, as one that
+   *  does not honour a name put on a span with no role takes it. Walks the markup's tags; no document is built. */
+  const heard = (html: string): string => {
+    const open: boolean[] = []
+    let text = ''
+    for (const [, closing, , attributes, words] of html.matchAll(/<(\/?)([\w-]+)([^>]*?)>|([^<]+)/g)) {
+      if (words !== undefined) {
+        if (!open.some(Boolean)) text += words + ' '
+      } else if (closing) {
+        open.pop()
+      } else if (!attributes?.endsWith('/')) {
+        open.push(/\baria-hidden="true"/.test(attributes ?? ''))
+      }
+    }
+    return text.replace(/\s+/g, ' ').trim()
+  }
+
   it('names its two numbers: the open questions of its own, and those with the diagrams beneath', () => {
     const said = drawn(base({ own: 9, total: 10 }))
     const words = '9 open questions of its own, 10 with the diagrams beneath'
 
-    // Both numbers carry the words for a pointer; the reader hears them once, from the first.
-    expect(said).toContain(`map-tree__questions" title="${words}" aria-label="${words}">9<`)
-    expect(said).toContain(`map-tree__total" title="${words}" aria-hidden="true">· 10<`)
+    // One wrapper holds the words for a pointer, once. The two numbers on show are hidden from the reader, who hears
+    // the words once, from a span out of sight: a name put on a span with no role is prohibited (ARIA 1.2) and dropped.
+    expect(said).toContain(
+      `map-tree__count" title="${words}"><span class="map-tree__questions" aria-hidden="true">9</span><span class="map-tree__total" aria-hidden="true">· 10</span><span class="visually-hidden">${words}</span></span>`,
+    )
+    expect(heard(said)).toContain(words)
+    expect(heard(said).match(/\b9\b/g)).toHaveLength(1)
+    expect(heard(said).match(/\b10\b/g)).toHaveLength(1)
   })
 
   it('names the one number alone where nothing lies beneath, and says one question in the singular', () => {
     const said = drawn(base({ own: 1, total: 1 }))
 
     expect(said).not.toContain('map-tree__total')
-    expect(said).toContain('map-tree__questions" title="1 open question" aria-label="1 open question">1<')
+    expect(said).toContain(
+      'map-tree__count" title="1 open question"><span class="map-tree__questions" aria-hidden="true">1</span><span class="visually-hidden">1 open question</span></span>',
+    )
+    expect(heard(said)).toContain('1 open question')
+  })
+
+  it('says none of its own by name when everything counted lies beneath', () => {
+    const said = drawn(base({ own: 0, total: 9 }))
+    const words = '0 open questions of its own, 9 with the diagrams beneath'
+
+    expect(said).toContain(`title="${words}"`)
+    expect(said).toContain('map-tree__questions" aria-hidden="true">0<')
+    expect(said).toContain('map-tree__total" aria-hidden="true">· 9<')
+    expect(heard(said)).toContain(words)
   })
 })

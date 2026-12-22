@@ -131,12 +131,15 @@ describe('the Map tab', () => {
 
     expect(html).toContain('map-tree__from">from Payment API')
     const rootRow = rowHtml(html, 'badge-top')
-    // The count's two numbers are named in words for a pointer and a screen reader.
-    expect(rootRow).toContain('map-tree__questions" title="2 open questions of its own, 9 with the diagrams beneath" aria-label="2 open questions of its own, 9 with the diagrams beneath">2</span>')
-    expect(rootRow).toContain('map-tree__total" title="2 open questions of its own, 9 with the diagrams beneath" aria-hidden="true">· 9</span>')
+    // The count's two numbers are said in words once: for a pointer, in the title of their wrapper; for a reader, in a
+    // span out of sight, since both numbers on show are hidden from the reader.
+    const words = '2 open questions of its own, 9 with the diagrams beneath'
+    expect(rootRow).toContain(
+      `map-tree__count" title="${words}"><span class="map-tree__questions" aria-hidden="true">2</span><span class="map-tree__total" aria-hidden="true">· 9</span><span class="visually-hidden">${words}</span></span>`,
+    )
     // Its own count is all the ledger's subtree asks, so one number stands for both.
     const dbRow = rowHtml(html, 'badge-db')
-    expect(dbRow).toContain('map-tree__questions" title="2 open questions" aria-label="2 open questions">2</span>')
+    expect(dbRow).toContain('map-tree__count" title="2 open questions"><span class="map-tree__questions" aria-hidden="true">2</span><span class="visually-hidden">2 open questions</span></span>')
     expect(dbRow).not.toContain('map-tree__total')
     // Nothing asked here or beneath: no badge at all.
     const quietRow = rowHtml(html, 'badge-quiet')

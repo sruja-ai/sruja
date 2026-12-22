@@ -38,8 +38,8 @@ export function beneathOf(diagrams: readonly StoredDiagram[], opensId: string): 
 }
 
 /**
- * How many diagrams lie between the open one and the diagram `opensId` on the way in, whose stops stand outermost first:
- * one for the diagram the open one is the inside of, two for that one's own parent. Nothing where it is not on the way in.
+ * How many levels above the open one the diagram `opensId` stands on the way in, whose stops stand outermost first:
+ * one for the diagram the open one is the inside of, two for that one's own parent. Zero where it is not on the way in.
  */
 export function levelsAbove(trail: readonly Stop[], opensId: string): number {
   const at = trail.findIndex((stop) => stop.diagram === opensId)
