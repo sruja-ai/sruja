@@ -1,5 +1,52 @@
 import assert from 'node:assert/strict'
 
+/** Reset and Clear go away once pressed: the field they acted on takes the focus, with its new value, on a connection and on a block. */
+export async function checkFieldActionFocus(browser, url) {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(5000)
+    const button = name => page.getByRole('button', { name, exact: true })
+    /** Types a value into the field, presses one of its buttons with the keyboard, and reads what then has the focus. */
+    const pressAfterTyping = async (label, typed, action) => {
+      const input = page.getByRole('textbox', { name: label, exact: true })
+      await input.fill(typed)
+      await input.press('Enter')
+      await button(`${action} ${label}`).focus()
+      await page.keyboard.press('Enter')
+      await button(`${action} ${label}`).waitFor({ state: 'detached' })
+      const focused = await page.evaluate(() => {
+        const el = document.activeElement
+        return { label: el.getAttribute('aria-label'), value: el.value, shown: el.matches(':focus-visible') }
+      })
+      assert.equal(focused.label, label, `${viewport.width}px: ${action} ${label} left the focus on ${focused.label ?? 'nothing'}`)
+      assert(focused.shown, `${viewport.width}px: ${label} is not shown as focused after ${action}`)
+      assert.equal(focused.value, await input.inputValue())
+      assert.notEqual(focused.value, typed, `${viewport.width}px: ${label} kept its value after ${action}`)
+      return focused.value
+    }
+    try {
+      await page.goto(url)
+      await button('Try a review').click()
+      const question = page.locator('.finding').filter({ hasText: 'Notification service' }).filter({ hasText: 'What happens when the downstream hangs?' })
+      await question.locator('.finding__main').click()
+      if (viewport.width < 600) await button('Review panel').click()
+      await question.locator('.finding__open').click()
+      assert.equal(await pressAfterTyping('Timeout (ms)', '1500', 'Clear'), '')
+      await pressAfterTyping('Timeout (ms)', '1500', 'Reset')
+
+      if (viewport.width < 600) await button('Review panel').click()
+      await page.locator('.react-flow__node').filter({ hasText: 'Orders DB' }).first().click()
+      const properties = page.locator('#tab-properties')
+      if (!(await properties.isVisible())) await button('Review panel').click()
+      await properties.click()
+      assert.equal(await pressAfterTyping('Replicas', '3', 'Reset'), '1')
+      console.log(`Reset and Clear at ${viewport.width}px: the field takes the focus with its new value, on a connection and on a block.`)
+    } finally {
+      await page.close()
+    }
+  }
+}
+
 /** Follow the review as a keyboard user. Never call focus() to bypass the tab order. */
 export async function checkKeyboardReview(browser, url) {
   for (const width of [1440, 375]) {
@@ -82,10 +129,10 @@ export async function checkKeyboardReview(browser, url) {
       // On down through the fields to the end of the panel, then back up the way a keyboard goes, across the top of the
       // panel where the bar stands: every control that comes back into view on the way is brought to the panel's top, and
       // must be shown there, not under the bar (WCAG 2.2 2.4.11). The walk ends on the bar's own button, the form's first stop.
-      const panel = page.locator('#inspector-panel')
-      const atEnd = () => panel.evaluate(el => el.scrollTop >= el.scrollHeight - el.clientHeight - 1)
-      for (let tabs = 0; tabs < 40 && !(await atEnd()); tabs++) await press(tab)
-      assert(await atEnd(), `${width}px: the panel did not reach its end on the way down`)
+      // Its last control is the end of the way down: one more Tab leaves the panel, and WebKit scrolls to a control only after it has the focus.
+      const last = button('Delete connection')
+      for (let tabs = 0; tabs < 40 && !(await last.evaluate(el => el === document.activeElement)); tabs++) await press(tab)
+      await focusedAndShown().catch(() => assert.fail(`${width}px: the last control of the panel was not reached, or is off show`))
       let stops = 0
       for (; stops < 40; stops++) {
         await press('Shift+' + tab)
