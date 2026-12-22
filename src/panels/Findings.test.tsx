@@ -205,8 +205,9 @@ describe('the review', () => {
   })
 
   // Found by hand: pressing a question picked its block on the canvas and swapped the review for that block's properties, so
-  // the list being read through was gone. The review now stays, and offers the properties from the card.
-  it('offers the properties of a block it is about once that block is picked, and nothing until then', async () => {
+  // the list being read through was gone. The review now stays, and offers the properties from the card: once the block is
+  // picked, and once "Why this question" is opened. A page drawn once cannot press it; Findings.actions.test.tsx follows that.
+  it('offers the properties of a block it is about once that block is picked, and nothing at rest', async () => {
     expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Open the properties of')
 
     // One of the four stores that a single card is about.
@@ -580,6 +581,22 @@ describe('the reason a question was put aside', () => {
     useDiagram.getState().setDismissalNote(questionKey(question), '')
 
     expect(useDiagram.getState().model.dismissalNotes?.[questionKey(question)]).toBeUndefined()
+  })
+
+  // The way back to the review, from a press on a card that showed its target on the canvas, lands where
+  // the press left. A card that was put aside lives in its own section, shut while it is not asked for:
+  // the way back opens it, so the card it lands on is there to be found.
+  it('opens the put-aside section for the card the way back lands on', async () => {
+    const question = singleInstanceAsked()
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
+    useDiagram.getState().setDismissed(question.findings.map(findingKey), true)
+    useUi.setState({ reviewReturn: presentationKey(question) })
+
+    const html = renderToStaticMarkup(<Findings />)
+    // The section stands open, with the card it lands on among those shown, and the words that say it can be shut.
+    expect(words(html)).toContain('Hide 1 put aside')
+    expect(html).toContain(`data-question="${presentationKey(question)}"`)
   })
 })
 

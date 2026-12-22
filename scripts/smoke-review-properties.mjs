@@ -15,6 +15,22 @@ export async function checkReviewProperties(browser, url) {
       const finding = page.locator('.finding').filter({ hasText: 'What happens when this instance dies?' })
       await activate(finding.locator('.finding__why-toggle'))
       await activate(finding.locator('.finding__main'))
+      if (touch) {
+        // On a phone the review covers the canvas, so a press on the card put it away. The block is on show, with nothing over it.
+        await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
+        const block = page.locator('.react-flow__node.selected')
+        await block.waitFor()
+        assert.equal(await block.filter({ hasText: 'Orders API' }).count(), 1, 'another block than the one asked about is picked out')
+        const shown = await block.boundingBox()
+        assert(shown && shown.x >= -0.5 && shown.y >= -0.5 && shown.x + shown.width <= viewport.width + 0.5 && shown.y + shown.height <= viewport.height + 0.5, `the block is not on show: ${JSON.stringify(shown)}`)
+        assert(await block.evaluate(el => {
+          const box = el.getBoundingClientRect()
+          return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+        }), 'something is drawn over the block')
+        // The bar brings the review back, on the same card, with the block still picked.
+        await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
+        await page.locator('#inspector-panel').waitFor()
+      }
       const open = finding.getByRole('button', { name: 'Open the properties of Orders API' })
       await open.evaluate(el => el.scrollIntoView({ block: 'start' }))
       const panel = page.locator('#inspector-panel')

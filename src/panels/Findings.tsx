@@ -1,4 +1,4 @@
-import { Info, TriangleAlert } from 'lucide-react'
+import { Download, Info, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
@@ -18,12 +18,22 @@ import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope } from '../state/ui.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard } from './FindingCard.tsx'
+import { beginReturn, restoreReview } from './reviewFocus.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
 
 /** How long the cards a badge on the canvas stands for stay marked. */
 const MARK_HOLDS = 5000
+
+/**
+ * The design notes as a file. The browser takes the file to its downloads without a word of its own, so the review says
+ * that they went, where the button that asked for them is.
+ */
+function downloadNotes(): void {
+  downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)
+  useUi.getState().toast('success', 'Design notes downloaded.')
+}
 
 /**
  * The review: the questions the rules raise about the diagram, grouped by the pack that raised
@@ -40,6 +50,9 @@ export function Findings() {
   const [showAside, setShowAside] = useState(false)
   // What a badge on the canvas was pressed for, while its cards are marked.
   const focus = useUi((state) => state.reviewFocus)
+  // The card the review left from, by its key on screen: a press on a card that showed what it is about, or a way followed
+  // to the properties. Coming back lands there.
+  const reviewReturn = useUi((state) => state.reviewReturn)
   // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
   // The walk behind both is one and the same, cached; only what is drawn differs by the scope.
   const scope = useUi((state) => state.reviewScope)
@@ -64,6 +77,10 @@ export function Findings() {
       blocking: included.filter((finding) => finding.kind === 'invariant').length,
     }
   }, [model, packs])
+  // The section of what was put aside stands open while the way back lands on one of them, so the card it lands on is
+  // there to be found. It is said here for the first draw, and kept by the state once the effect below has taken the word.
+  const backAside = reviewReturn !== null && mergeFindings(putAside).some((question) => presentationKey(question) === reviewReturn)
+  const asideShown = showAside || backAside
   // The answer of a question, when there is one. An answer belongs to the question, however each of
   // its cards came out, so both read it and either can carry it on.
   const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
@@ -111,6 +128,28 @@ export function Findings() {
     return () => clearTimeout(goes)
   }, [focus])
 
+  // The way back: the card the review left from is brought into view and the focus goes into it, and a put-aside card's
+  // section is kept open for it. The word is taken only once the card is landed on, so no redraw in between can call the
+  // landing off.
+  useEffect(() => {
+    if (!reviewReturn) return
+    const landsOnAside = mergeFindings(putAside).some((question) => presentationKey(question) === reviewReturn)
+    return beginReturn(reviewReturn, {
+      landsOnAside,
+      openAside: () => setShowAside(true),
+      land: restoreReview,
+      consume: () => useUi.getState().setReviewReturn(null),
+    })
+  }, [reviewReturn, putAside])
+
+  // The kept words belong to the questions on screen: where a question is gone (its block taken away, or the diagram's
+  // contents replaced), its words have nobody to go back to, and are given up. The words are known by the key a question
+  // is known by, so the live set is the questions themselves, put aside or not.
+  const liveKeys = useMemo(() => new Set([...mergeFindings(open), ...mergeFindings(putAside)].map(questionKey)), [open, putAside])
+  useEffect(() => {
+    useUi.getState().pruneReviewDrafts(liveKeys)
+  }, [liveKeys])
+
   return (
     <div className="review">
       <header className="review__header">
@@ -135,33 +174,36 @@ export function Findings() {
             <BlockingCount count={blocking} />
           </p>
         )}
-        {/* The packs that ask, and the one place their switches live: the diagram's own page, at the packs. */}
-        <p className="review__packs">
-          {open.length > 0 && <>Questions from {packs.map((pack) => pack.name).join(', ')} · </>}
-          <button
-            type="button"
-            className="link-button"
-            onClick={() => {
-              const ui = useUi.getState()
-              ui.select({ nodes: [], edges: [] })
-              ui.setTab('properties')
-            }}
-          >
-            change packs
-          </button>
-        </p>
-        {/* What someone takes to the design meeting: the questions, what was set aside and why, and what the
-            review leaves to the room. It is offered here, where the questions it carries are. */}
-        {scope === 'diagram' && (
-          <button
-            type="button"
-            className="link-button"
-            title="The questions, and what was put aside and why, as a Markdown file"
-            onClick={() => downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)}
-          >
-            Design notes
-          </button>
-        )}
+        {/* The packs that ask, with the one place their switches live, and what someone takes to the design meeting, on one
+            line of the head: the questions, what was set aside and why, and what the review leaves to the room. The notes
+            are offered here, where the questions they carry are. */}
+        <div className="review__toolbar">
+          <p className="review__packs">
+            {open.length > 0 && <>Questions from {packs.map((pack) => pack.name).join(', ')} · </>}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                const ui = useUi.getState()
+                ui.select({ nodes: [], edges: [] })
+                ui.setTab('properties')
+              }}
+            >
+              change packs
+            </button>
+          </p>
+          {scope === 'diagram' && (
+            <button
+              type="button"
+              className="link-button"
+              title="The questions, and what was put aside and why, as a Markdown file"
+              onClick={downloadNotes}
+            >
+              <Download size={14} aria-hidden="true" />
+              Design notes
+            </button>
+          )}
+        </div>
       </header>
 
       {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
@@ -254,10 +296,10 @@ export function Findings() {
 
       {scope === 'diagram' && putAside.length > 0 && (
         <section className="review__aside">
-          <button type="button" className="link-button" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
-            {showAside ? 'Hide' : 'Show'} {putAside.length} put aside
+          <button type="button" className="link-button" aria-expanded={asideShown} onClick={() => setShowAside(!showAside)}>
+            {asideShown ? 'Hide' : 'Show'} {putAside.length} put aside
           </button>
-          {showAside && (
+          {asideShown && (
             <ul className="review__list">
               {mergeFindings(putAside).map((question) => (
                 <FindingCard

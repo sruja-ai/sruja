@@ -1,17 +1,42 @@
 import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
+import type { ReactFlowInstance } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
-import type { Comment } from '../model/types.ts'
+import type { Comment, Model } from '../model/types.ts'
 import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
+import type { Finding } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
+import { phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { TextAreaField, TextField } from './fields.tsx'
 import { openFindingProperties } from './reviewFocus.ts'
 import './finding-details.css'
+
+/**
+ * Shows what a question is about on the canvas, picked out as a press on the canvas picks it. In a phone window the review
+ * covers the whole canvas, so a press with a pointer puts the review away first, and the bar's Review panel brings it back.
+ * The keys keep it: the card they pressed is in the review, and would go with it, the focus with that.
+ */
+function showOnCanvas(targetId: string, pressedByPointer: boolean, flow: ReactFlowInstance, model: Model, leaving?: () => void): void {
+  const ui = useUi.getState()
+  if (pressedByPointer && phoneWindow() && ui.panelOpen) {
+    ui.togglePanel()
+    leaving?.()
+  }
+  revealTarget(targetId, flow, model)
+}
+
+/** Opens the way to the properties of what the way is for. Where nothing is picked out on the canvas, the properties would
+    open with nothing to show, so the way picks its own out first; the tab is kept, since the way goes on to set it. */
+function openProperties(about: Finding, pressedByPointer: boolean, model: Model): void {
+  const edge = model.edges.some((one) => one.id === about.targetId)
+  useUi.getState().select(edge ? { edges: [about.targetId] } : { nodes: [about.targetId] }, { keepTab: true })
+  openFindingProperties(about, !pressedByPointer)
+}
 
 export function FindingCard({
   open,
@@ -50,11 +75,20 @@ export function FindingCard({
   const shown = putAside || open
   const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
   const { toast } = useUi.getState()
-  // The answer being written: opened by the Answer button, kept until it is given or given up.
-  const [answering, setAnswering] = useState(false)
-  const [answerWords, setAnswerWords] = useState('')
+  // The words being written are kept in the review's store, by the key the comment would be kept under: in a phone window
+  // the review of a card's own press goes away while the words are still unsaid, and they are to come back with it, not
+  // to be lost without warning. They are given up when the answer is saved, or drawn back out of the form.
+  const draft = useUi((state) => state.reviewDrafts[questionKey(question)])
+  const answering = draft?.answering ?? false
+  const answerWords = draft?.words ?? ''
   const remembered = useUi((state) => state.author)
-  const [answerWho, setAnswerWho] = useState(remembered)
+  const answerWho = draft?.who ?? remembered
+  const answerForm = useRef<HTMLDivElement>(null)
+  // Opening the form puts the focus in the answer, where the words go. It is done when the form opens and not on every draw, so
+  // the focus stays where the person carries it in the form: to their name, or to the button that saves.
+  useEffect(() => {
+    if (answering) answerForm.current?.querySelector('textarea')?.focus()
+  }, [answering])
   // The why and the suggestion of the question, opened on demand and put away again.
   const [whyOpen, setWhyOpen] = useState(false)
   const keys = question.findings.map(findingKey)
@@ -63,6 +97,19 @@ export function FindingCard({
   const picked = useUi((state) =>
     question.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
   )
+  // The way to the properties is offered for what is picked, and, once the why is open, for the one thing the question is
+  // about: the reason is read, and the properties are the next thing asked of. A question about several things is not
+  // about the first of them, so there the ways wait in its why, one for each of them by name — the picked one among them
+  // keeps its own way on the card, and the why offers the rest, so any of them is reached from here and not by a detour
+  // over the canvas.
+  const propertiesOf = picked ?? (!several && whyOpen ? question.findings[0] : undefined)
+  const whyOffers = several && whyOpen ? question.findings.filter((finding) => finding !== picked) : []
+  // Showing what it is about on the canvas asks the review to go away where it covers the canvas, and following the way to
+  // the properties asks it to go over to another tab. Both leave a word of the card they left, so coming back lands there.
+  const leaveAWord = () => useUi.getState().setReviewReturn(presentationKey(question))
+  // The words go into the kept draft as they are written; drawing the form back out of the row gives them up.
+  const writeDraft = (words: string, who: string, open: boolean) =>
+    useUi.getState().setReviewDraft(questionKey(question), open || words !== '' || who !== '' ? { words, who, answering: open } : undefined)
 
   // The words answer the question: they are kept as a comment pinned to it, so the question leaves
   // the open ones, sits under Answered, and its answer goes with the file, the design notes, the map
@@ -72,8 +119,7 @@ export function FindingCard({
     if (said === '') return
     addComment(questionKey(question), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
     useUi.getState().setAuthor(answerWho.trim())
-    setAnswering(false)
-    setAnswerWords('')
+    useUi.getState().setReviewDraft(questionKey(question), undefined)
   }
 
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
@@ -90,7 +136,7 @@ export function FindingCard({
       <button
         type="button"
         className="finding__main"
-        onClick={() => (several ? onToggle() : revealTarget(question.findings[0]!.targetId, flow, model))}
+        onClick={(event) => (several ? onToggle() : showOnCanvas(question.findings[0]!.targetId, event.detail > 0, flow, model, () => useUi.getState().setReviewReturn(presentationKey(question))))}
         title={several ? 'Show the blocks it is about' : 'Select it on the canvas'}
         aria-expanded={several ? shown : undefined}
       >
@@ -113,15 +159,73 @@ export function FindingCard({
           <span className="visually-hidden">Show it on the canvas.</span>
         )}
       </button>
-      {/* The why and the suggestion open on demand, so a list of questions reads as a list of questions. */}
-      <button
-        type="button"
-        className="link-button finding__why-toggle"
-        aria-expanded={whyOpen}
-        onClick={() => setWhyOpen(!whyOpen)}
-      >
-        Why this question
-      </button>
+      {/* The way into the why and the suggestion stands under the question, so a list of questions reads as a list of questions,
+          and the actions stand beside it in the same row. They are there at rest, since a finger has no hover to show them with,
+          and in the row they never stand over the head, which keeps its whole width. */}
+      <div className="finding__row">
+        <button type="button" className="link-button finding__why-toggle" aria-expanded={whyOpen} onClick={() => setWhyOpen(!whyOpen)}>
+          {whyOpen ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />}
+          {/* The words on the page stay as they are, so the row does not move; which way the button goes is said for a screen
+              reader, as the card's own button says it. */}
+          <span className="visually-hidden">{whyOpen ? 'Hide' : 'Show'}</span>
+          Why this question
+        </button>
+        {!answer && (
+          <div className="finding__actions">
+            {putAside ? (
+              <button
+                type="button"
+                className="finding__action"
+                aria-label={several ? `Bring these ${question.findings.length} questions back` : 'Bring this question back'}
+                title="Bring back"
+                onClick={() => setDismissed(keys, false)}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                Bring back
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="finding__action finding__action--answer"
+                  aria-label={several ? 'Answer these with a comment' : 'Answer with a comment'}
+                  title="Answer"
+                  aria-expanded={answering}
+                  onClick={() => {
+                    // Drawing the form back out of the row gives the words up: nothing is left half-kept without the form.
+                    if (answering) useUi.getState().setReviewDraft(questionKey(question), undefined)
+                    else writeDraft(answerWords, answerWho, true)
+                  }}
+                >
+                  <MessageCircleQuestionMark size={14} aria-hidden="true" />
+                  Answer
+                </button>
+                <button
+                  type="button"
+                  className="finding__action"
+                  aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
+                  title={several ? 'Put aside, for every block' : 'Put aside'}
+                  onClick={putAsideAll}
+                >
+                  <X size={14} aria-hidden="true" />
+                  Put aside
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {/* The answer is written where Answer stands: the form opens under the row, and the why and what else the card
+          holds follow it. */}
+      {!answer && answering && !putAside && (
+        <div className="finding__answer-form" ref={answerForm}>
+          <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={(said) => writeDraft(said, answerWho, true)} />
+          <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={(said) => writeDraft(answerWords, said, true)} />
+          <button type="button" className="link-button" onClick={saveAnswer}>
+            Answer with these words
+          </button>
+        </div>
+      )}
       {whyOpen && (
         <div className="finding__details">
           <span className="finding__why">{question.why}</span>
@@ -137,6 +241,15 @@ export function FindingCard({
               {question.ref}
             </span>
           )}
+          {/* A question about several things is not about the first of them: with the why open, each of them is offered by
+              name, the one already picked out excepted, since its way stands on the card above and is not said twice. */}
+          {whyOffers.map((finding) => (
+            <div className="finding__opens" key={finding.targetId}>
+              <button type="button" className="link-button finding__open" onClick={(event) => { leaveAWord(); openProperties(finding, event.detail > 0, model) }}>
+                Open the properties of {nameOf(finding.targetId)}
+              </button>
+            </div>
+          ))}
         </div>
       )}
       {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
@@ -148,12 +261,20 @@ export function FindingCard({
           onChange={(said) => setDismissalNote(questionKey(question), said)}
         />
       )}
-      {picked && (
-        <button type="button" className="link-button finding__open" onClick={event => openFindingProperties(picked, event.detail === 0)}>
-          Open the properties of {nameOf(picked.targetId)}
+      {propertiesOf && (
+        <button
+          type="button"
+          className="link-button finding__open"
+          onClick={(event) => {
+            // The way goes over to the properties, where the review's scroll and focus are not: the card it left from is said.
+            leaveAWord()
+            openProperties(propertiesOf, event.detail > 0, model)
+          }}
+        >
+          Open the properties of {nameOf(propertiesOf.targetId)}
         </button>
       )}
-      {answer ? (
+      {answer && (
         <div className="finding__answer">
           <p className="finding__answer-words">{answer.text}</p>
           <span className="comments__meta">
@@ -173,51 +294,6 @@ export function FindingCard({
             </button>
           )}
         </div>
-      ) : (
-        <>
-          {answering && !putAside && (
-            <div className="finding__answer-form">
-              <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={setAnswerWords} />
-              <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={setAnswerWho} />
-              <button type="button" className="link-button" onClick={saveAnswer}>
-                Answer with these words
-              </button>
-            </div>
-          )}
-          {putAside ? (
-            <button
-              type="button"
-              className="finding__action"
-              aria-label={several ? `Bring these ${question.findings.length} questions back` : 'Bring this question back'}
-              title="Bring back"
-              onClick={() => setDismissed(keys, false)}
-            >
-              <RotateCcw size={14} />
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="finding__action finding__action--answer"
-                aria-label={several ? 'Answer these with a comment' : 'Answer with a comment'}
-                title="Answer"
-                aria-expanded={answering}
-                onClick={() => setAnswering(!answering)}
-              >
-                <MessageCircleQuestionMark size={14} />
-              </button>
-              <button
-                type="button"
-                className="finding__action"
-                aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
-                title={several ? 'Put aside, for every block' : 'Put aside'}
-                onClick={putAsideAll}
-              >
-                <X size={14} />
-              </button>
-            </>
-          )}
-        </>
       )}
     </li>
   )
@@ -240,7 +316,12 @@ export function QuestionTargets({ question, nameOf, putAside, marked }: { questi
         const key = findingKey(finding)
         return (
           <li key={finding.targetId} className={marked === finding.targetId ? 'finding__target-row is-marked' : 'finding__target-row'}>
-            <button type="button" className="finding__target-name" aria-label={`Show ${name} on the canvas`} onClick={() => revealTarget(finding.targetId, flow, model)}>
+            <button
+              type="button"
+              className="finding__target-name"
+              aria-label={`Show ${name} on the canvas`}
+              onClick={(event) => showOnCanvas(finding.targetId, event.detail > 0, flow, model, () => useUi.getState().setReviewReturn(presentationKey(question)))}
+            >
               {name}
             </button>
             {putAside ? (

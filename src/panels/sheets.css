@@ -672,11 +672,6 @@
 
 /* ---------- Answers to questions, and the form that gives them ---------- */
 
-/* The Answer button stands beside the one that puts a question aside. */
-.finding__action--answer {
-  right: calc(var(--space-8) + var(--control-s) + var(--space-4));
-}
-
 .finding__answer {
   margin: var(--space-8) 0 0;
   padding: var(--space-8);

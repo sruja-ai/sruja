@@ -31,6 +31,20 @@ export type ReviewSlice = {
   reviewScope: ReviewScope
   /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
   reviewFocus: ReviewFocus | null
+  /**
+   * The card the review left from, by its key on screen, when something asked of the review put it away or went over to
+   * another tab: a press on a card that showed what it is about, or a way followed to the properties. Coming back to the
+   * review lands where it left, and the word is taken once it was used.
+   */
+  reviewReturn: string | null
+  /**
+   * The answers being written, by the key a comment is kept under. They belong to the diagram the review looks at: where
+   * another diagram takes the screen they are given up with the way back, and where their question is gone they are
+   * pruned. The review of a phone covers the canvas, so showing what a card is about puts the review away, and with it
+   * the card that holds the words: they are kept here, so the person comes back to what they wrote, and nothing is lost
+   * without warning. They are never saved with the diagram — a reload starts clean.
+   */
+  reviewDrafts: Record<string, { words: string; who: string; answering: boolean }>
   /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
   questionTip: BadgeHover | null
   /** The block whose marker's card is showing, from a rest of the pointer, the Space key or a long press. One at a time. */
@@ -40,6 +54,13 @@ export type ReviewSlice = {
   /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
   setReviewScope: (scope: ReviewScope) => void
   setReviewFocus: (focus: ReviewFocus | null) => void
+  setReviewReturn: (key: string | null) => void
+  /** Keeps or gives up the words of one answer being written. */
+  setReviewDraft: (key: string, draft: { words: string; who: string; answering: boolean } | undefined) => void
+  /** Gives every kept answer up at once, with the way back: both belong to the diagram the review looks at. */
+  clearReviewDrafts: () => void
+  /** Gives up the words of questions that are no longer on the review, so nothing is kept with nobody to go back to. */
+  pruneReviewDrafts: (live: ReadonlySet<string>) => void
   /** Lists the questions of a badge beside it: the pointer has come to rest on it, or the keys have reached it. */
   restOnBadge: (target: string, anchor: Element) => void
   /** Ends that list: the pointer has left the badge, or the keys have moved on. The list of another badge is left alone. */
@@ -59,12 +80,31 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
   reviewOpen: [],
   reviewScope: 'diagram',
   reviewFocus: null,
+  reviewReturn: null,
+  reviewDrafts: {},
   questionTip: null,
   peekBlock: null,
 
   setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
   setReviewScope: (reviewScope) => set({ reviewScope }),
   setReviewFocus: (reviewFocus) => set({ reviewFocus }),
+  setReviewReturn: (reviewReturn) => set({ reviewReturn }),
+  setReviewDraft: (key, draft) =>
+    set((state) => {
+      const reviewDrafts = { ...state.reviewDrafts }
+      if (draft === undefined) delete reviewDrafts[key]
+      else reviewDrafts[key] = draft
+      return { reviewDrafts }
+    }),
+  clearReviewDrafts: () => set({ reviewDrafts: {}, reviewReturn: null }),
+  pruneReviewDrafts: (live) =>
+    set((state) => {
+      const gone = Object.keys(state.reviewDrafts).filter((key) => !live.has(key))
+      if (gone.length === 0) return {}
+      const reviewDrafts = { ...state.reviewDrafts }
+      for (const key of gone) delete reviewDrafts[key]
+      return { reviewDrafts }
+    }),
   restOnBadge: (target, anchor) => set({ questionTip: { target, anchor } }),
   leaveBadge: (target) => set((state) => ({ questionTip: state.questionTip?.target === target ? null : state.questionTip })),
   restOnMarker: (peekBlock) => set({ peekBlock }),

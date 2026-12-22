@@ -129,9 +129,12 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
 
   if (inPlace) {
     await diagram.replace(sample.model)
-    // Another diagram's contents go on screen: what was said about the empty one goes with it, and so are the review lists.
+    // Another diagram's contents go on screen: what was said about the empty one goes with it, and so are the review lists
+    // and the words being written — the new contents are not what they were written about.
     useUi.getState().clearToasts()
     useUi.getState().setReviewOpen([])
+    useUi.getState().clearReviewDrafts()
+    useUi.getState().setReviewReturn(null)
     useUi.getState().select({})
     useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
     diagrams.rename(sample.name)
