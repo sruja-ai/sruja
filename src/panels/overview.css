@@ -4,8 +4,9 @@
  * in its own numbers, as the canvas is.
  */
 
-/* The page: a head that says what the system is for, a row of tabs, and the part asked for. */
-.ovpage {
+/* The page: a head that says what the system is for, a row of tabs, and the part asked for. What stands in for it while it loads is laid out alike. */
+.ovpage,
+.ovpage-loading {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -805,6 +806,11 @@
   font-size: var(--text-s);
   line-height: var(--leading-body);
   color: var(--ink-700);
+}
+
+/* The room above is held for the words of a join, so the page does not move from one to the next. The hint needs none of it. */
+.overview-map__details.is-hint {
+  height: auto;
 }
 
 .overview-map__details button {

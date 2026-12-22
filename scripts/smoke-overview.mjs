@@ -19,6 +19,7 @@ import { extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
+import { checkOverviewSpacing } from './smoke-overview-spacing.mjs'
 
 const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${process.env.SMOKE_DIST}` : '../dist-overview', import.meta.url)))
 
@@ -106,6 +107,7 @@ const { server, url } = await serve()
 const browser = await engine.launch()
 try {
   const said = []
+  await checkOverviewSpacing(browser, url)
 
   // — — — The payments system, entered at a block three levels down — — —
   {

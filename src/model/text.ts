@@ -98,6 +98,9 @@ export function textWidth(text: string, size: number): number {
   return (total * WEIGHT * size) / 1000
 }
 
+/** Returns how wide a text is at a font size. */
+export type MeasureText = (text: string, size: number) => number
+
 /** What joins the parts of a summary. It goes with the part after it, and is dropped where a line breaks. */
 const SEPARATORS = new Set(['·', '•'])
 
@@ -109,13 +112,13 @@ type Piece = { after: string; first: string }
  * where it stops fitting. A separator is joined to the piece after it, which goes without it
  * when it starts a line.
  */
-function pieces(text: string, size: number, width: number): Piece[] {
+function pieces(text: string, size: number, width: number, measure: MeasureText): Piece[] {
   const words: string[] = []
   for (const word of text.split(/\s+/).filter((word) => word !== '')) {
     let rest = [...word]
-    while (rest.length > 1 && textWidth(rest.join(''), size) > width) {
+    while (rest.length > 1 && measure(rest.join(''), size) > width) {
       let take = 1
-      while (take < rest.length && textWidth(rest.slice(0, take + 1).join(''), size) <= width) take += 1
+      while (take < rest.length && measure(rest.slice(0, take + 1).join(''), size) <= width) take += 1
       words.push(rest.slice(0, take).join(''))
       rest = rest.slice(take)
     }
@@ -137,9 +140,9 @@ function pieces(text: string, size: number, width: number): Piece[] {
  * A text with an ellipsis where its end had to be left out to be no wider than `width`. Nothing is
  * left out where it already is that narrow.
  */
-export function cutWithEllipsis(text: string, size: number, width: number): string {
+export function cutWithEllipsis(text: string, size: number, width: number, measure: MeasureText = textWidth): string {
   let end = text
-  while (end !== '' && textWidth(`${end}…`, size) > width) end = [...end].slice(0, -1).join('').trimEnd()
+  while (end !== '' && measure(`${end}…`, size) > width) end = [...end].slice(0, -1).join('').trimEnd()
   return `${end}…`
 }
 
@@ -147,20 +150,21 @@ export function cutWithEllipsis(text: string, size: number, width: number): stri
  * The lines a text breaks into within a width: as many words as fit on each, and never more than
  * `most`. What does not fit the last of them ends with an ellipsis. Where a line breaks at the
  * separator between two parts, the separator is left out, so that no line ends in a bare dot.
+ * `measure` is the estimate unless a caller with the font on hand gives its own.
  */
-export function wrapText(text: string, size: number, width: number, most = Number.POSITIVE_INFINITY): string[] {
+export function wrapText(text: string, size: number, width: number, most = Number.POSITIVE_INFINITY, measure: MeasureText = textWidth): string[] {
   if (text.trim() === '') return []
 
   const lines: string[] = []
-  for (const piece of pieces(text, size, width)) {
+  for (const piece of pieces(text, size, width, measure)) {
     const last = lines.at(-1)
-    if (last === undefined || textWidth(`${last} ${piece.after}`, size) > width) lines.push(piece.first)
+    if (last === undefined || measure(`${last} ${piece.after}`, size) > width) lines.push(piece.first)
     else lines[lines.length - 1] = `${last} ${piece.after}`
   }
 
   if (lines.length <= most) return lines
   const kept = lines.slice(0, most)
-  kept[most - 1] = cutWithEllipsis(kept.at(-1) ?? '', size, width)
+  kept[most - 1] = cutWithEllipsis(kept.at(-1) ?? '', size, width, measure)
   return kept
 }
 
