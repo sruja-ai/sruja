@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.4.0...sruja-v0.4.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **canvas:** hang the drill-down mark on the block's bottom edge and keep marks off zoomed-out blocks ([#444](https://github.com/sruja-ai/sruja/issues/444)) ([8db3cea](https://github.com/sruja-ai/sruja/commit/8db3cea79c2787b5c804787d81674dae3aa3363a))
+* **phone:** frame the whole drawing on first open and name the bar's actions ([#441](https://github.com/sruja-ai/sruja/issues/441)) ([a8650ed](https://github.com/sruja-ai/sruja/commit/a8650ed42666cbd496941f2dfc01554ff2d7f9ce))
+* **phone:** keep Share reachable in the More sheet and key its sections uniquely ([#447](https://github.com/sruja-ai/sruja/issues/447)) ([b4865d7](https://github.com/sruja-ai/sruja/commit/b4865d7eab622385e25be38724ed67b8190e5a29))
+* **policy:** stop an import that is still reading when its dialog is dismissed ([#452](https://github.com/sruja-ai/sruja/issues/452)) ([288d5ec](https://github.com/sruja-ai/sruja/commit/288d5ec96e624dbde6ce6f8c35c76e624364f507))
+* **present:** read the zoom only once the camera has landed ([#456](https://github.com/sruja-ai/sruja/issues/456)) ([8403c2f](https://github.com/sruja-ai/sruja/commit/8403c2f4ecf17fb15ecf8b0c2c2c0948e627785f))
+* **review:** say on each card whether the finding blocks CI, and count the blockers ([#450](https://github.com/sruja-ai/sruja/issues/450)) ([67990a2](https://github.com/sruja-ai/sruja/commit/67990a2efa560e7ec20501cc8ab2733fabfe1974)), closes [#449](https://github.com/sruja-ai/sruja/issues/449)
+* **standalone:** say a team link cannot open where this build has no sign-in ([ae5caed](https://github.com/sruja-ai/sruja/commit/ae5caed7b3bfcfaf10e0455028e4f5c38f28cdb8))
+
 ## [0.4.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.3.3...sruja-v0.4.0) (2026-12-21)
 
 
