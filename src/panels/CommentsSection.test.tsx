@@ -28,6 +28,13 @@ describe('the comments of one block or connection', () => {
     expect(said).toContain('Do we need a read replica before launch?')
   })
 
+  it('shows a stored time whose offset has no colon as a date, and gives machines the stored text', () => {
+    const at = '2026-12-13T10:15:00+0530'
+    useDiagram.getState().addComment('db1', 'Asha', 'From another tool.', at)
+
+    expect(renderToStaticMarkup(<CommentsSection target="db1" />)).toContain(`<time class="comments__when" dateTime="${at}">${commentDate('2026-12-13T10:15:00+05:30')}</time>`)
+  })
+
   it('shows a stored time that is no timestamp as it stands', () => {
     useDiagram.getState().addComment('db1', 'Asha', 'From an old file.', '0')
 

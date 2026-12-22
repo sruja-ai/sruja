@@ -533,6 +533,14 @@ describe('answering a question with a comment', () => {
     expect(html.replace(/<[^>]+>/g, ' ')).not.toContain(at)
   })
 
+  it('shows an answer whose offset has no colon as a date, and gives machines the stored text', async () => {
+    const question = await openQuestion()
+    const at = '2026-12-13T10:15:00+0530'
+    useDiagram.getState().addComment(questionKey(question), 'Asha', 'Accepted risk.', at)
+
+    expect(renderToStaticMarkup(<Findings />)).toContain(`<time class="comments__when" dateTime="${at}">${commentDate('2026-12-13T10:15:00+05:30')}</time>`)
+  })
+
   it.each(['0', '2026-02-30T12:00:00Z'])('shows a stored time of "%s" as it stands, and gives machines no date', async (at) => {
     const question = await openQuestion()
     useDiagram.getState().addComment(questionKey(question), 'Asha', 'Accepted risk.', at)
