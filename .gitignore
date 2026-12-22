@@ -11,6 +11,8 @@ dist-crash
 # The build with the walk's own dialog in it (npm run smoke:dialog).
 dist-dialog
 dist-overview
+# The build the marks smoke runs against (npm run smoke:badges).
+dist-badges
 
 # The versioned bundles the standalone packager makes (node scripts/package-standalone.mjs).
 release-standalone/

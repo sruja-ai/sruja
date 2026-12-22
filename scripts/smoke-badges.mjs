@@ -6,12 +6,14 @@
  * and the count's — leaves the block's name standing and pressable, while the count keeps its own
  * middle to press even in editing on a touch pointer; and that the view survives a reload.
  *
- * Run `npm run smoke:badges` (it builds into dist-badges first). The browser is Chromium unless
- * `SMOKE_BROWSER` names another (`npx playwright install chromium`).
+ * Run `npm run smoke:badges` (it builds into dist-badges first, and leaves it there, ignored, as
+ * the other smokes leave theirs). The browser is Chromium unless `SMOKE_BROWSER` names another
+ * (`npx playwright install chromium`). The script removes no folder when it is done: `SMOKE_DIST`
+ * may name any folder, the checkout itself included.
  */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { readFile, rm } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -503,5 +505,4 @@ try {
 } finally {
   await browser.close()
   server.close()
-  await rm(DIST, { recursive: true, force: true }).catch(() => {})
 }
