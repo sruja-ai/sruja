@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { UiState } from './ui.ts'
+import { toastsWhileInspecting } from './uiToasts.ts'
 
 /*
  * The review: what it has open, what it looks at, and what a badge on the canvas was pressed for —
@@ -117,5 +118,6 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
       selected: { nodes: 'node' in target ? [target.node] : [], edges: 'edge' in target ? [target.edge] : [] },
       reviewOpen: [...state.reviewOpen, ...keys.filter((key) => !state.reviewOpen.includes(key))],
       reviewFocus: { target: 'node' in target ? target.node : target.edge, keys: [...keys], byKeys, at: Date.now() },
+      toasts: toastsWhileInspecting(state.toasts),
     })),
 })

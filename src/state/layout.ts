@@ -48,6 +48,11 @@ export function phoneWindow(): boolean {
   return holds(PHONE_WINDOW)
 }
 
+/** True if, as the window is now, the review panel opens over the canvas instead of beside it (under 900 wide). Asked once, where the answer is wanted at a moment and not followed. */
+export function narrowWindow(): boolean {
+  return holds(NARROW_WINDOW)
+}
+
 /** True if, as the window is now, there is no room for both panels beside the canvas. Asked once, where the answer is wanted at a moment and not followed. */
 export function noRoomForPanels(): boolean {
   return holds(NO_ROOM_FOR_PANELS)
