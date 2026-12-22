@@ -15,28 +15,19 @@ function isCommit(value) {
   return typeof value === 'string' && /^[0-9a-f]{40}$/.test(value) && !/^0+$/.test(value)
 }
 
-function git(...args) {
-  return execFileSync('git', args, { encoding: 'utf8' })
+function gitIn(cwd) {
+  return (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
 // Return only a verified commit range. Empty output keeps every full check enabled.
-export function guidanceRange(eventName, event, run = git) {
+export function guidanceRange(eventName, event, run = gitIn(process.cwd())) {
   try {
-    let base, head
-    if (eventName === 'pull_request') {
-      base = event.pull_request.base.sha
-      head = event.pull_request.head.sha
-      if (!isCommit(base) || !isCommit(head)) return ''
-      // A diverged base can rename a guide into a fixture that receives the edit on merge.
-      if (run('merge-base', '--all', base, head).trim() !== base) return ''
-    } else if (eventName === 'push' && event.ref.startsWith('refs/heads/task/')) {
-      if (event.created || event.deleted || event.forced) return ''
-      base = event.before
-      head = event.after
-    } else {
-      return ''
-    }
+    if (eventName !== 'pull_request') return ''
+    const base = event.pull_request.base.sha
+    const head = event.pull_request.head.sha
     if (!isCommit(base) || !isCommit(head)) return ''
+    // A diverged base can rename a guide into a fixture that receives the edit on merge.
+    if (run('merge-base', '--all', base, head).trim() !== base) return ''
 
     // Without rename detection a move includes a deletion, which requires full CI.
     const range = base + '..' + head
@@ -51,7 +42,20 @@ export function guidanceRange(eventName, event, run = git) {
   }
 }
 
+// GitHub reads one output line. Missing or malformed event data must keep full checks.
+export function scopeOutput(env, cwd) {
+  let range = ''
+  if (env.GITHUB_EVENT_NAME === 'pull_request') {
+    try {
+      const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))
+      range = guidanceRange(env.GITHUB_EVENT_NAME, event, gitIn(cwd))
+    } catch {
+      return 'range=\n'
+    }
+  }
+  return 'range=' + range + '\n'
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
-  process.stdout.write('range=' + guidanceRange(process.env.GITHUB_EVENT_NAME, event) + '\n')
+  process.stdout.write(scopeOutput(process.env, process.cwd()))
 }

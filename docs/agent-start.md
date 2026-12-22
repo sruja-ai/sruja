@@ -21,7 +21,7 @@ If you lose a race, release only your own claim. For an assigned task, report th
 
 ## Implement and verify
 
-Use one isolated branch from the claimed main SHA. Stay within scope, add focused tests and recheck ownership if scope or base changes. Run `npm run check`, `npm run lines` and `npm run budget`. Verify the actual workflow, including desktop, phone, keyboard, recovery and reload for visible changes. For tooling, check the command and confirm the shipped app is unchanged.
+Use one isolated branch from the claimed main SHA. Stay within scope, add focused tests and recheck ownership if scope or base changes. Choose [local checks by risk](../CONTRIBUTING.md#choose-local-checks-by-risk). Verify the actual workflow, including desktop, phone, keyboard, recovery and reload for visible changes. For tooling, check the command and confirm the shipped app is unchanged.
 
 ## Hand off
 
