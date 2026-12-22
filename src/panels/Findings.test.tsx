@@ -533,6 +533,16 @@ describe('answering a question with a comment', () => {
     expect(html.replace(/<[^>]+>/g, ' ')).not.toContain(at)
   })
 
+  it.each(['0', '2026-02-30T12:00:00Z'])('shows a stored time of "%s" as it stands, and gives machines no date', async (at) => {
+    const question = await openQuestion()
+    useDiagram.getState().addComment(questionKey(question), 'Asha', 'Accepted risk.', at)
+
+    const html = renderToStaticMarkup(<Findings />)
+
+    expect(html).toContain(`<span class="comments__when">${at}</span>`)
+    expect(html).not.toContain('<time')
+  })
+
   it('brings the question back when its answer is taken away', async () => {
     const question = await openQuestion()
     useDiagram.getState().addComment(questionKey(question), 'Asha', 'Accepted risk.')

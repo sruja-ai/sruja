@@ -28,6 +28,12 @@ describe('the comments of one block or connection', () => {
     expect(said).toContain('Do we need a read replica before launch?')
   })
 
+  it('shows a stored time that is no timestamp as it stands', () => {
+    useDiagram.getState().addComment('db1', 'Asha', 'From an old file.', '0')
+
+    expect(renderToStaticMarkup(<CommentsSection target="db1" />)).toContain('<span class="comments__when">0</span>')
+  })
+
   it('says nothing of the comments that belong to another block', () => {
     useDiagram.getState().addComment('svc1', 'Dev', 'Words about the service.')
 

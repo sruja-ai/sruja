@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { questionsAbout, questionKey, runRules } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { commentDate } from './commentDate.ts'
+import { CommentTime } from './CommentTime.tsx'
 import { FoldingSection, TextAreaField, TextField } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 
@@ -52,7 +52,7 @@ export function CommentsSection({ target, about }: { target: string; about?: str
             <li key={comment.id} className="comments__row">
               <span className="comments__meta">
                 <span className="comments__author">{comment.author}</span>
-                <time className="comments__when" dateTime={comment.at}>{commentDate(comment.at)}</time>
+                <CommentTime at={comment.at} />
               </span>
               {changing === comment.id ? (
                 <>
