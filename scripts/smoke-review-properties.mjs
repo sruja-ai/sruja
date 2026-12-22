@@ -51,7 +51,8 @@ export async function checkReviewProperties(browser, url) {
         return visible(name) && visible(input)
       }, [await identity.elementHandle(), await instances.elementHandle()])
       await instances.fill('2')
-      await instances.press('Tab')
+      // The field keeps a draft until it is left: Enter commits the edit before the way back is taken.
+      await instances.press('Enter')
       // A pointer and a touch take the bar at the top of the properties; the keyboard's way back is the field's own, which
       // the keyboard walk follows.
       await activate(panel.locator('.review-return').getByRole('button', { name: 'Back to review' }))

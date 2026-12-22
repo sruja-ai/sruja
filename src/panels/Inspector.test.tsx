@@ -148,11 +148,13 @@ describe('the way back to the review from the properties a finding opened', () =
     expect(html).toContain('>Back to review<')
     // The bar comes before the field, so the field’s own label is left its room.
     expect(field).toBeGreaterThan(bar)
-    // The keyboard’s way back is in the field’s own flow, after it, and out of sight until it holds the focus.
+    // The keyboard’s way back is in the field’s own flow, after it, out of sight until it holds the focus, and named apart
+    // from the bar’s button, which says the same words.
     const skip = html.indexOf('review-return-skip')
     expect(skip).toBeGreaterThan(field)
-    // Once for the pointer in the bar, once for the keyboard after the field, and no more.
-    expect(html.match(/Back to review/g)).toHaveLength(2)
+    expect(html).toContain('aria-label="Back to review from this field"')
+    expect(html.match(/>Back to review</g)).toHaveLength(1)
+    expect(html.match(/>Back to review from this field</g)).toHaveLength(1)
   })
 
   it('is not there when the properties were opened from the drawing', async () => {

@@ -1206,9 +1206,12 @@ select.text-input {
   border-bottom: 1px solid var(--line);
 }
 
-/* The field a finding opened keeps clear of the bar above it, however it is scrolled into view: the bar's room, and a gap. */
-[data-review-field] {
-  scroll-margin-top: calc(var(--space-24) * 2 + var(--space-8));
+/* While the bar stands, the panel keeps its top room for it. A control brought back into view by the focus is scrolled by
+   the browser as the control itself, not as its group, and a scroll margin is not inherited: the panel's own padding is
+   what every scroll into view heeds, so the control lands below the bar and not under it. The room follows the bar: its
+   button's height, which a coarse pointer makes 44px, and the room around it, and a gap. */
+.inspector__body:has(.review-return) {
+  scroll-padding-top: calc(var(--control-s) + var(--space-24) + var(--space-16));
 }
 
 /* The way back for the keyboard, right after the field the finding opened: out of sight until it holds the focus, then in
@@ -1231,6 +1234,13 @@ select.text-input {
   clip-path: none;
   white-space: normal;
   text-align: center;
+}
+
+/* A finger finds the bar's button across the control's whole height, as it does every control. */
+@media (pointer: coarse) {
+  .review-return .link-button {
+    min-height: var(--control-s);
+  }
 }
 
 .text-input[aria-invalid='true'] {
