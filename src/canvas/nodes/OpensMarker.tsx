@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useDiagrams, useDiagramsKept } from '../../state/diagrams.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
-import { beneathOf, packsOf } from '../../state/peek.ts'
+import { beneathOf, levelsAbove, packsOf } from '../../state/peek.ts'
 import { factsOf } from '../../io/systemMap.ts'
 import { usePacksReady } from '../../state/packsReady.ts'
 import { useDiagram } from '../../state/store.ts'
@@ -94,12 +94,7 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
     void packsReady
     return opens === undefined || standIn ? null : beneathOf(kept, opens)
   }, [opens, standIn, kept, packsReady])
-  // A stand-in says how far up its original is: the diagrams on the way in stand outermost first, so the
-  // original's place among them counts the levels from the open one up to it.
-  const above = useMemo(() => {
-    const at = trail.findIndex((stop) => stop.diagram === opens)
-    return standIn && at >= 0 ? trail.length - at : 0
-  }, [standIn, trail, opens])
+  const above = standIn && opens !== undefined ? levelsAbove(trail, opens) : 0
   // The count on the mark is the opened diagram's own open questions, and nothing more: not the
   // total of everything beneath it, and not a number when there is nothing to count. Read from the
   // one diagram, under the packs it is drawn with, and cached there.
@@ -124,7 +119,7 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
   const levels =
     beneath && beneath.levels > 0 ? `${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : null
   const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
-  const levelsAbove = above > 0 ? `${above} ${above === 1 ? 'level' : 'levels'} above` : null
+  const aboveWords = above > 0 ? `${above} ${above === 1 ? 'level' : 'levels'} above` : null
   // The mark's own scale: the counter-scale the zoom asks for, kept within the block it hangs on.
   const scale = corner ? markScaleWithin(zoom, height ?? Infinity, width ?? Infinity) : 1
   // A connection's question badge standing where the mark hangs takes the mark's click: the mark
@@ -179,7 +174,7 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
             : standIn
               ? originalGone
                 ? `The block this stands for is no longer in "${target.name}"`
-                : `Go to the diagram where "${node?.name ?? id}" is drawn in full, "${target.name}"${levelsAbove ? `, ${levelsAbove}` : ''}`
+                : `Go to the diagram where "${node?.name ?? id}" is drawn in full, "${target.name}"${aboveWords ? `, ${aboveWords}` : ''}`
               : viewsOnly
                 ? `Show named views for "${node?.name ?? id}"`
                 : count > 0
@@ -200,7 +195,7 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
               ? 'The diagram this opens is not in this browser. It may have been removed, or came from a file saved on its own.'
               : standIn && originalGone
                 ? `The block this stands for is no longer drawn in full in "${target.name}". The name shown is the last one it had.`
-                : [said, standIn ? levelsAbove : levels, standIn ? null : questions].filter(Boolean).join(' · ')
+                : [said, standIn ? aboveWords : levels, standIn ? null : questions].filter(Boolean).join(' · ')
         }
         // A touch — or a pen — that holds the marker still asks for the card; a move or a lift before
         // it has shown cancels it. A mouse is never armed: held half a second it is only a slow
