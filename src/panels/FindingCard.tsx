@@ -6,7 +6,7 @@ import type { Comment } from '../model/types.ts'
 import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
-import { severityLabel } from '../rules/severity.ts'
+import { blockingLabel, severityLabel } from '../rules/severity.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { TextAreaField, TextField } from './fields.tsx'
@@ -102,6 +102,9 @@ export function FindingCard({
           </span>
           {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
+        {/* Whether it blocks a check and what kind it is. It is said here, where a screen reader names the button from what it
+            holds, because the severity does not stand in for it; and a put-aside invariant still blocks, so its card says so. */}
+        <span className="finding__kind">{blockingLabel(question)}</span>
         <span className="finding__question">{question.question}</span>
         {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
         {several ? (

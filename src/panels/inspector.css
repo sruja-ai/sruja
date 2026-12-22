@@ -942,6 +942,16 @@ select.text-input {
   color: var(--info);
 }
 
+/* Whether the question blocks a check and what kind it is, in the CLI's words. Said in text, so that a blocking invariant
+   is never told from an advisory question by the severity's colour alone. It wraps inside the card rather than widening it. */
+.finding__kind {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--ink-700);
+  overflow-wrap: anywhere;
+}
+
 .finding__target {
   min-width: 0;
   font-size: var(--text-s);

@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Model, ModelNode } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { createRegistry } from '../packs/registry.ts'
@@ -7,6 +8,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Rule } from '../rules/types.ts'
+import { blockingLabel } from '../rules/severity.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node, openedTrap } from '../testing/fixtures.ts'
@@ -56,6 +58,13 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 
 /** The name of every button drawn, in order. */
 const buttonNames = (html: string) => [...html.matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
+
+/**
+ * What each card's main button says, in order. The button has no name of its own, so a screen reader names it from its
+ * content, which is what is read here.
+ */
+const cardNames = (html: string) =>
+  [...html.matchAll(/<button\b[^>]*class="finding__main"[^>]*>([\s\S]*?)<\/button>/g)].map((match) => words(match[1]!).trim())
 
 describe('the review', () => {
   beforeEach(async () => {
@@ -314,6 +323,170 @@ describe('the review', () => {
     ])
   })
 })
+
+/*
+ * Whether a question blocks a check (#449). A card showed a finding's severity and its question, never its kind or
+ * outcome, so an invariant the CLI blocks on and an advisory it does not read alike but for the severity word. That word
+ * cannot stand in for the kind: a high advisory does not block, and a warn invariant does. The CLI's own words for the
+ * kind and the outcome are said on the card at rest and in the name a screen reader gives its button.
+ */
+describe('whether a question blocks a check', () => {
+  /** The fixture of #197's evidence: two callers of Orders wait 5 s and 100 ms; Orders waits 10 s on Payments and 1 s on Ledger. */
+  const mixedKinds = () =>
+    model(
+      [
+        service('patient', 'Patient caller'),
+        service('hasty', 'Hasty caller'),
+        service('orders', 'Orders'),
+        service('payments', 'Payments'),
+        service('ledger', 'Ledger'),
+      ],
+      [
+        call('patient', 'orders', 5000),
+        call('hasty', 'orders', 100),
+        call('orders', 'payments', 10000),
+        call('orders', 'ledger', 1000),
+      ],
+    )
+  const PAYMENTS_ASKED = 'core-timeout-budget:orders->payments'
+  const TIMEOUT_QUESTION = 'What happens if this call takes longer than its caller waits?'
+  /** The name of the fixture's card about a call out of Orders, as a screen reader gives its button. */
+  const callCardName = (severity: string, to: string, blocks: string) => `${severity} Orders → ${to} ${blocks} ${TIMEOUT_QUESTION} Show it on the canvas.`
+
+  /** Opens a drawing with one pack of its own that asks `rule` of it, in this diagram's own review. */
+  const askedBy = async (rule: Rule, drawing: Model) => {
+    const pack: PackManifest = { id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [rule] }
+    useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(pack) }])), true)
+    await useDiagram.getState().open(drawing)
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+  }
+
+  /** What the header counts, in the order it says it. */
+  const summaryOf = (html: string) => words(html.match(/<p class="review__summary">[\s\S]*?<\/p>/)?.[0] ?? '').trim()
+
+  it("gives each classification the CLI's words for it, and says whether it blocks", () => {
+    expect(blockingLabel({ kind: 'invariant', outcome: 'violated' })).toBe('Blocks CI · invariant · violated')
+    expect(blockingLabel({ kind: 'invariant', outcome: 'unverified' })).toBe('Blocks CI · invariant · unverified')
+    expect(blockingLabel({ kind: 'advisory' })).toBe('Does not block CI · advisory')
+    // A finding whose rule said no kind asks an advisory question, as the CLI reads it.
+    expect(blockingLabel({})).toBe('Does not block CI · advisory')
+  })
+
+  /** Opens the fixture with the core pack, as the app opens the file. */
+  const openMixedKinds = async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(mixedKinds())
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+  }
+
+  // The evidence on #197: `npm run cli -- check --json` exits 1 with `orders->payments` (warn · invariant · violated) in
+  // `blocking`, and `orders->ledger` (info · advisory) out of it. Each card says the same, without "Why this question" opened.
+  it("says on each card of the fixture whether it blocks CI, in the CLI's words, at rest and in its accessible name", async () => {
+    await openMixedKinds()
+
+    const html = renderToStaticMarkup(<Findings />)
+
+    expect(cardNames(html)).toEqual([
+      callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated'),
+      callCardName('Info', 'Ledger', 'Does not block CI · advisory'),
+    ])
+    // At rest: the reason is still behind "Why this question".
+    expect(html).not.toMatch(/class="finding__why"/)
+  })
+
+  // The one real flow that puts the advisory above the blocking card: the blocking one is put aside. The CLI still exits 1
+  // on it, so its card goes on saying so, and the header goes on counting it.
+  it('says the same on the blocking card once it is put aside, below the advisory, and still counts it in the header', async () => {
+    await openMixedKinds()
+    useDiagram.getState().setDismissed([PAYMENTS_ASKED], true)
+
+    const html = renderToStaticMarkup(<Findings />)
+
+    expect(summaryOf(html)).toBe('1 info 1 blocks CI')
+    expect(cardNames(html)).toEqual([callCardName('Info', 'Ledger', 'Does not block CI · advisory')])
+    expect(words(html)).toContain('Show 1 put aside')
+
+    // The card as the put-aside list draws it.
+    const asked = runRules(useDiagram.getState().model, [core], { includeDismissed: true }).filter((finding) => findingKey(finding) === PAYMENTS_ASKED)
+    expect(asked).toHaveLength(1)
+    const card = renderToStaticMarkup(<FindingCard question={mergeFindings(asked)[0]!} about="Orders → Payments" putAside open onToggle={() => undefined} nameOf={(id) => id} />)
+    expect(cardNames(card)).toEqual([callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated')])
+
+    // With the advisory put aside too, nothing is open and one still blocks: the header says so above the empty review.
+    useDiagram.getState().setDismissed(['core-timeout-budget:orders->ledger'], true)
+    const none = renderToStaticMarkup(<Findings />)
+    expect(summaryOf(none)).toBe('1 blocks CI')
+    expect(words(none)).toContain('Every question about this diagram has been put aside.')
+  })
+
+  it('counts how many findings block beside the severity counts, as the CLI counts them', async () => {
+    await openMixedKinds()
+    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 consider 1 info 1 blocks CI')
+
+    // With only the hasty caller, both calls outlast every caller: two proven overruns, both blocking.
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(
+      model(
+        [service('hasty', 'Hasty caller'), service('orders', 'Orders'), service('payments', 'Payments'), service('ledger', 'Ledger')],
+        [call('hasty', 'orders', 100), call('orders', 'payments', 10000), call('orders', 'ledger', 1000)],
+      ),
+    )
+    const html = renderToStaticMarkup(<Findings />)
+    expect(cardNames(html)).toEqual([
+      callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated'),
+      callCardName('Consider', 'Ledger', 'Blocks CI · invariant · violated'),
+    ])
+    expect(summaryOf(html)).toBe('2 consider 2 block CI')
+  })
+
+  // The strict pair: one rule at one severity, an invariant that is proven and one that is unverified, beside an advisory.
+  // The two invariants are told apart at rest by how they came out, and both say they block.
+  it("tells a violated and an unverified invariant of one rule apart at rest, and says of both that they block", async () => {
+    const mixed: Rule = {
+      id: 'mixed',
+      severity: 'warn',
+      kind: 'advisory',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => [
+        ...raise([nodes[0]!]),
+        ...raise([nodes[1]!], { kind: 'invariant' }),
+        ...raise([nodes[2]!], { kind: 'invariant', outcome: 'unverified' }),
+      ],
+    }
+    await askedBy(mixed, model([node('alpha', 'service'), node('beta', 'service'), node('gamma', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+
+    const html = renderToStaticMarkup(<Findings />)
+
+    // The pack is named on each card, since more than one is registered.
+    expect(cardNames(html)).toEqual([
+      'Consider alpha · One Does not block CI · advisory Why? Show it on the canvas.',
+      'Consider beta · One Blocks CI · invariant · violated Why? Show it on the canvas.',
+      'Consider gamma · One Blocks CI · invariant · unverified Why? Show it on the canvas.',
+    ])
+    expect(summaryOf(html)).toBe('3 consider 2 block CI')
+  })
+
+  // Severity cannot stand in for the kind: the CLI exits 0 on a drawing whose only finding is a high advisory.
+  it('says that a high advisory does not block, and that nothing blocks when every question is advisory', async () => {
+    await askedBy({ id: 'loud', severity: 'high', question: 'Why?', why: 'Because.', evaluate: ({ raise, nodes }) => raise([nodes[0]!]) }, model([node('alpha', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+
+    const html = renderToStaticMarkup(<Findings />)
+
+    expect(cardNames(html)).toEqual(['High alpha · One Does not block CI · advisory Why? Show it on the canvas.'])
+    expect(summaryOf(html)).toBe('1 high Nothing blocks CI')
+  })
+})
+
+/** A service of two stateless, autoscaling instances, as the fixture has them, so that nothing else is asked of it. */
+function service(id: string, name: string): ModelNode {
+  return { ...node(id, 'service', { instances: 2, stateless: true, autoscaling: true }), name }
+}
+
+/** A synchronous call that waits `timeoutMs`, without retries or a breaker. */
+function call(from: string, to: string, timeoutMs: number) {
+  return edge(from, to, { interaction: 'call', call: 'sync', timeoutMs, retries: 0, circuitBreaker: false })
+}
 
 describe('answering a question with a comment', () => {
   /** One open question of a service something calls, and the diagram it belongs to. */

@@ -47,8 +47,9 @@ export function Findings() {
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
   // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
-  // review groups it into, which is the key an answer is kept under.
-  const { putAside, answered } = useMemo(() => {
+  // review groups it into, which is the key an answer is kept under. How many block a check is counted here too, as the
+  // CLI counts them in `blocking`: every invariant, put aside or answered or not, since neither keeps a violation out of the gate.
+  const { putAside, answered, blocking } = useMemo(() => {
     const dismissed = new Set(model.dismissed)
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
     const included = runRules(model, packs, { includeDismissed: true })
@@ -60,6 +61,7 @@ export function Findings() {
     return {
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
       answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
+      blocking: included.filter((finding) => finding.kind === 'invariant').length,
     }
   }, [model, packs])
   // The answer of a question, when there is one. An answer belongs to the question, however each of
@@ -123,11 +125,14 @@ export function Findings() {
           value={scope}
           onChange={(value) => useUi.getState().setReviewScope(value as ReviewScope)}
         />
-        {scope === 'diagram' && open.length > 0 && (
+        {/* Said while there is anything to count. One that blocks is counted though it is put aside or answered: the check
+            still blocks on it, which the list below no longer says. */}
+        {scope === 'diagram' && (open.length > 0 || blocking > 0) && (
           <p className="review__summary">
             <SeverityCount severity="high" count={counts.high} />
             <SeverityCount severity="warn" count={counts.warn} />
             <SeverityCount severity="info" count={counts.info} />
+            <BlockingCount count={blocking} />
           </p>
         )}
         {/* The packs that ask, and the one place their switches live: the diagram's own page, at the packs. */}
@@ -333,6 +338,11 @@ function SeverityCount({ severity, count }: { severity: Severity; count: number 
       {count} {severityLabel(severity).toLowerCase()}
     </span>
   )
+}
+
+/** How many findings block a check, in the words the cards use, beside the severity counts. Said at zero too, since a high or warn severity does not say it. */
+function BlockingCount({ count }: { count: number }) {
+  return <span className="review__count">{count === 0 ? 'Nothing blocks CI' : `${count} ${count === 1 ? 'blocks' : 'block'} CI`}</span>
 }
 
 function countBySeverity(findings: readonly Finding[]) {
