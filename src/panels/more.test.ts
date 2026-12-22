@@ -71,6 +71,20 @@ describe('what the More sheet offers', () => {
     expect(labels(moreItems({ ...everything, hasLayers: false }))).not.toContain('Hide the layer bands')
   })
 
+  it('omits the drawing\u2019s own actions while the overview is on show, and keeps them on the drawing', () => {
+    // The overview is not the drawing: there is nothing to tidy there, and no bands, blocks panel, review panel or small
+    // map to show or hide. The bar hides the drawing's controls there, and so does the sheet.
+    const own = ['Tidy diagram', 'Hide the layer bands', 'Hide the blocks panel', 'Hide the review panel', 'Hide the mini-map']
+    const overview = labels(moreItems({ ...everything, overviewOpen: true }))
+    for (const label of own) expect(overview).not.toContain(label)
+    // Everything else stands: the file, the other tools, the learning and the themes.
+    expect(overview).toEqual(labels(moreItems(everything)).filter((label) => !own.includes(label)))
+    // The untitled section of show-and-hide rows goes with them, and is not left empty.
+    expect(moreItems({ ...everything, overviewOpen: true }).some((section) => section.key === 'showing')).toBe(false)
+    // On the drawing the same sheet still lists them.
+    expect(labels(moreItems(everything))).toEqual(expect.arrayContaining(own))
+  })
+
   it('offers to show the small map, which is off until asked for', () => {
     expect(labels(moreItems({ ...everything, miniMapShown: false }))).toContain('Show the mini-map')
     expect(labels(moreItems(everything))).not.toContain('Show the mini-map')

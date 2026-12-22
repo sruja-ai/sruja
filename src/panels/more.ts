@@ -142,7 +142,8 @@ export function moreItems(view: MoreView): MoreSection[] {
       title: 'Tools',
       items: [
         { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline or a Mermaid flowchart' },
-        { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
+        // Tidying lays out the drawing, which is not on show under the overview.
+        ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const, hint: 'Lay it out left to right, along its connections' }]),
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
         { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
         { label: 'System dossier', action: 'dossier', hint: 'Owners, runbooks, docs and open questions, diagram by diagram' },
@@ -168,7 +169,9 @@ export function moreItems(view: MoreView): MoreSection[] {
       choices: true,
       items: THEMES.map((theme) => ({ label: theme.label, action: `theme:${theme.value}`, hint: theme.hint, chosen: theme.value === view.theme })),
     },
-    { key: 'showing', items: showing },
+    // The bands, the panels and the small map are the drawing's, which is not on show under the overview: the section goes
+    // with them there, rather than standing empty.
+    ...(view.overviewOpen ? [] : [{ key: 'showing', items: showing }]),
   ]
 }
 
