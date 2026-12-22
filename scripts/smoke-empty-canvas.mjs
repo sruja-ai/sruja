@@ -91,4 +91,113 @@ export async function checkEmptyCanvas(browser, url) {
       await page.close()
     }
   }
+  await checkFirstExample(browser, url)
+  await checkChosenPackKept(browser, url)
+  await checkSharedSystemKept(browser, url)
+}
+
+/** A blank system with a share link stays beside an example after a reload, under the id Stop sharing finds the link by. */
+async function checkSharedSystemKept(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('sruja')).diagrams.map(diagram => diagram.id))
+  try {
+    await page.goto(url)
+    await page.waitForFunction(() => localStorage.getItem('sruja') !== null)
+    const [shared] = await kept()
+    await page.evaluate(id => {
+      const share = { id: 'abcdefghij123456', key: 'k'.repeat(43), word: 'w'.repeat(43), expiresAt: '2099-01-01T00:00:00.000Z', of: 'a-b' }
+      localStorage.setItem('sruja:shares', JSON.stringify({ [id]: share }))
+    }, shared)
+    await page.reload()
+    await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(600)
+    assert.ok((await kept()).includes(shared), 'the shared system was replaced by the example')
+    await page.reload()
+    await page.locator('.react-flow__node').first().waitFor()
+    assert.ok((await kept()).includes(shared), 'the shared system is gone after a reload')
+    assert.ok(await page.evaluate(id => id in JSON.parse(localStorage.getItem('sruja:shares')), shared), 'the share record is gone')
+  } finally {
+    await context.close()
+  }
+}
+
+/** A blank system a pack was switched on for is somebody's: an example opens beside it, and both are there after a reload. */
+async function checkChosenPackKept(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  // Each kept system, with the packs its root diagram lists besides core.
+  const kept = () =>
+    page.evaluate(() => {
+      const { systems, diagrams } = JSON.parse(localStorage.getItem('sruja'))
+      const packsOf = system => diagrams.find(diagram => diagram.id === system.rootDiagramId).model.packs.map(pack => pack.id).filter(id => id !== 'core')
+      return Object.fromEntries(Object.values(systems).map(system => [system.name, packsOf(system)]))
+    })
+  const both = { 'Untitled system': ['gcp-data-lake'], 'Orders on AWS': ['aws'] }
+  try {
+    await page.goto(url)
+    await page.getByRole('tab', { name: 'Properties' }).click()
+    const packs = page.getByRole('region', { name: 'Packs' })
+    if (!(await packs.isVisible())) await page.locator('summary').filter({ hasText: 'Packs' }).click()
+    await packs.getByRole('switch', { name: 'GCP data lake' }).click()
+    await page.waitForFunction(() => localStorage.getItem('sruja')?.includes('gcp-data-lake'))
+    await packs.getByRole('button', { name: 'Open the sample: Orders on AWS' }).click()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(600)
+    assert.deepEqual(await kept(), both, 'the system with the chosen pack is kept beside the example')
+    await page.reload()
+    await page.locator('.react-flow__node').first().waitFor()
+    assert.deepEqual(await kept(), both, 'the system with the chosen pack is kept after a reload')
+  } finally {
+    await context.close()
+  }
+}
+
+/** On a first visit an example takes the place of the blank system, whichever way it is opened. */
+async function checkFirstExample(browser, url) {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    for (const [way, name] of [['Try a review', 'Orders system example'], ['GCP data lake', 'GCP data lake'], ['link', 'Orders system example']]) {
+      const context = await browser.newContext({ viewport, hasTouch: viewport.width < 900, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      page.setDefaultTimeout(10000)
+      const drawn = () => page.locator('.react-flow__node').first().waitFor()
+      const systems = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sruja')).systems).map(system => system.name))
+      const at = `${way} at ${viewport.width}×${viewport.height}`
+      try {
+        await page.goto(way === 'link' ? `${url}?example=orders` : url)
+        if (way !== 'link') {
+          const button = page.getByRole('button', { name: way, exact: true })
+          if (way !== 'Try a review') await page.locator('.canvas-empty summary').click()
+          // The view is settled as soon as the example is drawn: a tap that comes at once must not find it still sliding there.
+          const view = () => page.locator('.react-flow__viewport').evaluate(element => element.style.transform)
+          await button.click()
+          await drawn()
+          await page.waitForTimeout(150)
+          const opened = await view()
+          await page.waitForTimeout(600)
+          assert.equal(await view(), opened, `${at}: the view was still moving after the example opened`)
+          if (viewport.width < 600) {
+            // A phone opens on the whole diagram. A wider window keeps the names readable, so a large one can reach past it.
+            const offScreen = await page.evaluate(() => {
+              const canvas = document.querySelector('.react-flow').getBoundingClientRect()
+              const boxes = [...document.querySelectorAll('.react-flow__node')].map(block => block.getBoundingClientRect())
+              return boxes.filter(box => box.left < canvas.left - 1 || box.top < canvas.top - 1 || box.right > canvas.right + 1 || box.bottom > canvas.bottom + 1).length
+            })
+            assert.equal(offScreen, 0, `${at}: ${offScreen} blocks are off screen as the example opens`)
+          }
+        }
+        await drawn()
+        await page.waitForTimeout(600)
+        assert.deepEqual(await systems(), [name], `${at}: only the example is kept`)
+        await page.reload()
+        await drawn()
+        assert.deepEqual(await systems(), [name], `${at}: only the example is kept after a reload`)
+      } finally {
+        await context.close()
+      }
+    }
+  }
 }

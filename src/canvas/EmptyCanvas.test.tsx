@@ -112,6 +112,16 @@ describe('the empty canvas', () => {
       expect(draw()).toContain('New system')
     })
 
+    it('is offered on a blank system that has a share link, which an example opens beside', () => {
+      const share = { id: 'abcdefghij123456', key: 'k'.repeat(43), word: 'w'.repeat(43), expiresAt: '2099-01-01T00:00:00.000Z', of: 'a-b' }
+      vi.stubGlobal('localStorage', { ...storage, getItem: (key: string) => (key === 'sruja:shares' ? JSON.stringify({ root: share }) : null) })
+      try {
+        expect(draw()).toContain('New system')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
     it('is offered once the system or its diagram has a name of its own', () => {
       const named = { ...ROOT, name: 'Payments overview' }
       keepSystem({ systemName: 'Payments', diagrams: [named], open: named })

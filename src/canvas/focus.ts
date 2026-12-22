@@ -5,7 +5,6 @@ import { rectOf, type Rect } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
 import { presentationKey, questionsAbout } from '../rules/engine.ts'
-import { openExample, type Sample } from '../state/examples.ts'
 import { narrowWindow, phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi, type BadgeTarget } from '../state/ui.ts'
@@ -383,14 +382,6 @@ export function putViewBack(flow: ReactFlowInstance, kept: Viewport | null, view
   const settling = canvas && 'getAnimations' in canvas ? canvas.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition) : []
   if (settling.length === 0) return fitViewNow(flow, wholeFit())
   void Promise.allSettled(settling.map((animation) => animation.finished)).then(() => fitViewNow(flow, wholeFit()))
-}
-
-/** Opens an example. When it takes the place of the empty diagram on screen, the view then fits it. */
-export function openSample(sample: Sample, flow: ReactFlowInstance): void {
-  void openExample(sample).then((where) => {
-    // The canvas is already there, so it is given a moment to measure the new blocks before the view moves.
-    if (where === 'in place') requestAnimationFrame(() => fitWhole(flow))
-  })
 }
 
 /** The view to start from when nothing was saved: everything a little inset from the top-left. */

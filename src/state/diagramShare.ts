@@ -7,6 +7,7 @@ import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
 import { forgetShare, shareDigest, noteShare, shareOf } from '../io/shareRecords.ts'
 import type { ShareRecord } from '../io/shareRecords.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
+import { whileSharing } from './diagramLink.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { useDiagrams } from './diagrams.ts'
@@ -111,27 +112,29 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     share: async (proof, page, includeEvidence = false) => {
       const { id } = ctx.current()
-      let text: string
-      try {
-        text = sharedText(ctx, includeEvidence)
-      } catch (error) {
-        // The same refusal the service would give, said here with the reason, so nothing is sent.
-        useUi.getState().toast('error', 'These diagrams could not be gathered for sharing, so nothing was sent.', { detail: error instanceof Error ? error.message : undefined })
-        return { ok: false, reason: 'shape' }
-      }
-      const plain = new TextEncoder().encode(text)
-      // Said here, with the reason, rather than by the service after sending half a megabyte for nothing.
-      if (plain.byteLength > SHARE_MAX_BYTES) return { ok: false, reason: 'size' }
-      // A diagram that was shared before keeps its share, and so its link.
-      const had = shareOf(id, ctx.storage())
-      const name = had?.id ?? newShareId()
-      const word = had?.word ?? newShareWord()
-      const sealed = await encryptShare(plain, had?.key)
-      const sent = await sendShare({ id: name, bytes: sealed.bytes, word }, proof)
-      if (!sent.ok) return sent
+      return whileSharing(id, async () => {
+        let text: string
+        try {
+          text = sharedText(ctx, includeEvidence)
+        } catch (error) {
+          // The same refusal the service would give, said here with the reason, so nothing is sent.
+          useUi.getState().toast('error', 'These diagrams could not be gathered for sharing, so nothing was sent.', { detail: error instanceof Error ? error.message : undefined })
+          return { ok: false, reason: 'shape' }
+        }
+        const plain = new TextEncoder().encode(text)
+        // Said here, with the reason, rather than by the service after sending half a megabyte for nothing.
+        if (plain.byteLength > SHARE_MAX_BYTES) return { ok: false, reason: 'size' }
+        // A diagram that was shared before keeps its share, and so its link.
+        const had = shareOf(id, ctx.storage())
+        const name = had?.id ?? newShareId()
+        const word = had?.word ?? newShareWord()
+        const sealed = await encryptShare(plain, had?.key)
+        const sent = await sendShare({ id: name, bytes: sealed.bytes, word }, proof)
+        if (!sent.ok) return sent
 
-      const record: ShareRecord = { id: name, key: sealed.key, word, expiresAt: sent.value.expiresAt, of: shareDigest(text) }
-      return { ok: true, link: linkTo(page, record), expiresAt: record.expiresAt, remembered: noteShare(id, record, ctx.storage()) }
+        const record: ShareRecord = { id: name, key: sealed.key, word, expiresAt: sent.value.expiresAt, of: shareDigest(text) }
+        return { ok: true, link: linkTo(page, record), expiresAt: record.expiresAt, remembered: noteShare(id, record, ctx.storage()) }
+      })
     },
 
     stopSharing: async () => {
