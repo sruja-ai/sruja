@@ -21,6 +21,7 @@ import { extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
+import { checkHeader } from './smoke-header.mjs'
 
 const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${process.env.SMOKE_DIST}` : '../dist-badges', import.meta.url)))
 
@@ -110,6 +111,7 @@ await run('npx', ['playwright', 'install', BROWSER]).catch(() => {})
 const { server, url } = await serve()
 const browser = await engine.launch()
 try {
+  await checkHeader(browser, url)
   const said = []
 
   // — — — The mark and the count on one block, at the width of a desk — — —

@@ -14,6 +14,7 @@ import { OverviewEditor } from './OverviewEditor.tsx'
 import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 import { questionRowsOf } from './overviewOps.ts'
+import { revealSelectedTab } from './overviewTabs.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
 import { blockRowsOf, compactContextOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
@@ -46,11 +47,11 @@ export function SystemOverview() {
   const kept = useDiagramsKept()
   const systems = useSystemsKept()
   const review = useSystemReview(true)
-  const viewOnly = useUi((state) => state.viewOnly)
   // A kept diagram that lists a bundled pack may be read before the pack arrives, as the review
   // and the map are; when the registry has everything, the reading happens again.
   const packsReady = usePacksReady()
   const page = useRef<HTMLElement>(null)
+  const tabRow = useRef<HTMLDivElement>(null)
   const tab = useUi((state) => state.overviewTab)
   const setTab = (next: TabId) => visitOverview(next)
   const [writing, setWriting] = useState(false)
@@ -79,6 +80,11 @@ export function SystemOverview() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [])
+
+  // On a narrow page the row of tabs is wider than the screen, so the one that is on is brought into sight.
+  useEffect(() => {
+    if (tabRow.current) revealSelectedTab(tabRow.current)
+  }, [tab])
 
 /** Shows the Journeys tab, with the traced path named opened as the reader lands. */
   const seeJourneys = (pathId?: string): void => {
@@ -113,12 +119,11 @@ export function SystemOverview() {
             ) : (
               <p className="ovpage__purpose ovpage__purpose--unknown">What this system is for is not written down yet.</p>
             )}
-            {!viewOnly && (
-              <button type="button" className="ovpage__improve" onClick={() => setWriting(true)}>
-                <Pencil size={14} aria-hidden="true" />
-                {words.purpose === null ? 'Write what it is for' : 'Improve this'}
-              </button>
-            )}
+            {/* Offered in view-only mode too, which a phone starts in: that mode guards the drawing, and these words have a sheet of their own. */}
+            <button type="button" className="ovpage__improve" onClick={() => setWriting(true)}>
+              <Pencil size={14} aria-hidden="true" />
+              {words.purpose === null ? 'Write what it is for' : 'Improve this'}
+            </button>
           </div>
           {/* This button only returns to the drawing, so it is named for the return and the diagram it returns to,
               never for the edit the bar's own button starts. */}
@@ -129,7 +134,7 @@ export function SystemOverview() {
           </button>
         </header>
 
-        <div className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab, setTab)}>
+        <div ref={tabRow} className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab, setTab)}>
           {TABS.map((one) => (
             <button
               key={one.id}

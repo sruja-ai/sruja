@@ -171,7 +171,8 @@ describe("the keys of the switcher's menu", () => {
    */
   const [source] = Object.values(import.meta.glob<string>('./SystemSwitcher.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-  it('keeps its keys to themselves, walks its items, and hands the focus back on Escape', () => {
+  // SystemSwitcher.shareActions.test.tsx checks that Escape gives the focus back.
+  it('keeps its keys to themselves and walks its items', () => {
     // The menu stops every key at its edge before it reads any of them.
     const menu = source!.slice(source!.indexOf('const onMenuKeyDown'))
     expect(menu.indexOf('event.stopPropagation()')).toBeGreaterThan(-1)
@@ -181,8 +182,6 @@ describe("the keys of the switcher's menu", () => {
     expect(menu).toContain('% items.length')
     // The walk reaches the checked rows too, not only the plain items.
     expect(source).toContain(`'[role="menuitem"], [role="menuitemradio"]'`)
-    // Esc puts the menu away, and the trigger takes the focus back.
-    expect(source).toMatch(/const putAway = \(\) => \{[\s\S]*?trigger\.current\?\.focus\(\)/)
     // The naming box keeps its keys to itself as well: Enter confirms, and nothing typed walks the menu.
     const box = source!.slice(source!.indexOf('const onNameKeyDown'))
     expect(box.indexOf('event.stopPropagation()')).toBeGreaterThan(-1)

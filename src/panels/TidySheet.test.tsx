@@ -58,4 +58,11 @@ describe('the sheet before anything is tidied', () => {
 
     expect(renderToStaticMarkup(<TidySheet />)).toContain('Tidy')
   })
+
+  it('offers Cancel before Tidy, in the row of actions the other dialogs have', () => {
+    useUi.setState({ tidying: true })
+
+    const actions = renderToStaticMarkup(<TidySheet />).split('class="dialog__actions"')[1] ?? ''
+    expect([...actions.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(([, words]) => words)).toEqual(['Cancel', 'Tidy'])
+  })
 })

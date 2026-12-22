@@ -6,6 +6,7 @@ import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/di
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
+import overviewCss from './overview.css?raw'
 import { SystemOverview } from './SystemOverview.tsx'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -141,7 +142,7 @@ describe('the system overview page', () => {
     expect(shown).toContain('A tap to a confirmation email')
   })
 
-  it('puts the writing in a sheet of its own, behind one quiet ask, and away from view-friendly readers', () => {
+  it('puts the writing in a sheet of its own, behind one quiet ask that view-only mode keeps', () => {
     saved = paymentsSaved('system-context', { purpose: 'Moves money.' })
     saveSaved(saved, storage)
     openOn('pay-components')
@@ -152,7 +153,20 @@ describe('the system overview page', () => {
     useUi.setState({ viewOnly: true })
     const viewing = renderToStaticMarkup(<SystemOverview />)
     expect(viewing).toContain('Moves money.')
-    expect(viewing).not.toContain('Improve this')
+    expect(viewing).toContain('Improve this')
+  })
+
+  it('offers to write a missing purpose in view-only mode, which is how a phone starts', () => {
+    useUi.setState({ viewOnly: true })
+    openOn('pay-components')
+    expect(renderToStaticMarkup(<SystemOverview />)).toMatch(/<button[^>]*class="ovpage__improve"[^>]*>.*?Write what it is for<\/button>/)
+  })
+
+  it('keeps the tabs on one row that scrolls sideways, at every width', () => {
+    const rules = [...overviewCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => /\.ovpage__tabs\s*$/.test(selector!)).map(([, , body]) => body!)
+    expect(rules.length).toBeGreaterThan(0)
+    expect(rules.join()).not.toMatch(/flex-wrap:\s*wrap|flex-flow:[^;]*\bwrap\b/)
+    expect(rules.join()).toMatch(/overflow-x:\s*auto/)
   })
 
   it('names the way back for what it does, in both modes: the return it makes, never the edit the bar\u2019s own button starts', () => {

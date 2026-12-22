@@ -104,6 +104,7 @@ export function LinkForm({ id }: { id: string }) {
         </div>
         {/* There is no one rule for which way an arrow points, so the connection says what it means, in a sentence. */}
         <p className="form__notice">{sentence}.</p>
+        <PropertyField field={LABEL_FIELD} value={edge.label ?? ''} onChange={(value) => updateEdge(id, { label: String(value) })} />
       </FormSection>
 
       {sectionsOfEdge(packs, edge, model).map((section) => (
@@ -138,7 +139,6 @@ export function LinkForm({ id }: { id: string }) {
           onChange={(value) => updateEdge(id, { line: value === DEFAULT_LINE ? null : (value as LineStyle) })}
           state={{ automatic: edge.line === undefined, onReset: edge.line !== undefined && edge.line !== DEFAULT_LINE ? () => updateEdge(id, { line: null }) : undefined }}
         />
-        <PropertyField field={LABEL_FIELD} value={edge.label ?? ''} onChange={(value) => updateEdge(id, { label: String(value) })} />
       </FormSection>
 
       <DeleteButton label="Delete connection" onDelete={() => requestRemoval([], [id])} />

@@ -88,9 +88,15 @@
   color: var(--ink-500);
 }
 
-/* The level of the diagram, set with nothing selected (spec 12), takes the width of the panel. */
-.empty-state__field {
+/* What is set with nothing selected takes the width of the panel, so a long name of the diagram has room. */
+.empty-state > .field,
+.empty-state > .form-section {
   width: 100%;
+}
+
+/* A name longer than the field says that it goes on, until it is being changed. */
+.empty-state > .field > .text-input:not(:focus) {
+  text-overflow: ellipsis;
 }
 
 .empty-state__icon {

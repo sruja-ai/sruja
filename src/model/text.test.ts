@@ -44,6 +44,14 @@ describe('wrapText', () => {
   it('gives nothing for a text of spaces', () => {
     expect(wrapText('   ', 13, 100)).toEqual([])
   })
+
+  it('fits lines, broken words and the ellipsis to the measure it is given', () => {
+    const wide = (text: string) => [...text].length * 10
+
+    expect(wrapText('ЖЖЖЖЖ', 10, 30, 2, wide)).toEqual(['ЖЖЖ', 'ЖЖ'])
+    expect(wrapText('ЖЖЖЖЖЖЖЖ', 10, 30, 2, wide)).toEqual(['ЖЖЖ', 'ЖЖ…'])
+    expect(wrapText('Ж Ж Ж', 10, 30, 2, wide)).toEqual(['Ж Ж', 'Ж'])
+  })
 })
 
 describe('wrapWholeWords', () => {
