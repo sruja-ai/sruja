@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.5.0...sruja-v0.6.0) (2026-12-22)
+
+
+### Features
+
+* **canvas:** describe each sample and drop New system on a blank system ([#485](https://github.com/sruja-ai/sruja/issues/485)) ([3a4dbe8](https://github.com/sruja-ai/sruja/commit/3a4dbe857f3cb522f082f24794d8e171b56cb7d1)), closes [#470](https://github.com/sruja-ai/sruja/issues/470)
+
+
+### Bug Fixes
+
+* **canvas:** put a badge's question list away when a tap opens Review over it ([#488](https://github.com/sruja-ai/sruja/issues/488)) ([0ca55a7](https://github.com/sruja-ai/sruja/commit/0ca55a776aa297bca4efc4f56cb4125e3836ebda)), closes [#440](https://github.com/sruja-ai/sruja/issues/440)
+* **overview:** make the page a main landmark and name participants as drawn ([#486](https://github.com/sruja-ai/sruja/issues/486)) ([fb66a72](https://github.com/sruja-ai/sruja/commit/fb66a727c1d1b83b90c783867e26259ad03bd477)), closes [#464](https://github.com/sruja-ai/sruja/issues/464)
+
 ## [0.5.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.4.1...sruja-v0.5.0) (2026-12-22)
 
 
