@@ -520,7 +520,7 @@ describe('the keys, pressed into the app itself', () => {
     vi.unstubAllGlobals()
   })
 
-  describe('a tool key held to see whether a word is being typed', () => {
+  describe('a tool key or a way key held to see whether a word is being typed', () => {
     it('a letter that follows a tool key at once is the rest of a word typed with a capital', () => {
       press('B', { shift: true, at: 1000 })
       press('i', { at: 1050 })
@@ -529,14 +529,26 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().quickAdd?.query).toBe('Bi')
     })
 
-    it('a letter that follows a way key at once is the rest of a word too', () => {
+    it('a letter that follows a way key at once is the rest of a word too, and the way never commits (issue #330)', () => {
       press('M', { shift: true, at: 1000 })
       press('a', { at: 1050 })
+      // The seed is the way key's letter and the typed one, not the typed one twice, and the map stays where
+      // it was: the hold ended with the word, so nothing fires when its timer would have.
+      expect(useUi.getState().quickAdd?.query).toBe('Ma')
       expect(useUi.getState().paletteTab).toBe('blocks')
-      // A found bug (keyboard.ts:140): the held way key's letter is dropped, so the search opens
-      // with the second letter twice ("aa") instead of the word's two letters ("Ma"). What is
-      // asserted is what the code does today; the way also still commits when its timer runs out.
-      expect(useUi.getState().quickAdd?.query).toBe('aa')
+      vi.advanceTimersByTime(TYPING_GAP + 1)
+      expect(useUi.getState().paletteTab).toBe('blocks')
+    })
+
+    it('a letter that follows Shift+U at once is the rest of a word too, and the level does not change', async () => {
+      useDiagram.setState({ model: drawing([block('c1')]) })
+      useDiagrams.setState({ id: 'd2', name: 'Child', trail: [{ diagram: 'd1', name: 'Root', block: 'b1' }] })
+      press('U', { shift: true, at: 1000 })
+      press('a', { at: 1050 })
+      expect(useUi.getState().quickAdd?.query).toBe('Ua')
+      await vi.advanceTimersByTimeAsync(TYPING_GAP + 1)
+      await settle()
+      expect(useDiagrams.getState().id).toBe('d2')
     })
 
     it('a letter that comes too late is a search on its own, and the tool key was one', () => {
@@ -590,6 +602,26 @@ describe('the keys, pressed into the app itself', () => {
       leaveThePage()
       expect(useUi.getState().tool).toBe('box')
       expect(copiedInTab.current()).toBeNull()
+    })
+
+    // A held way key ends the same ways a held tool key does, at once, so its timer never fires after the key or
+    // press that ended it (issue #330).
+    it('any other key commits a held way key at once', () => {
+      press('M', { shift: true, at: 1000 })
+      press('F1')
+      expect(useUi.getState().paletteTab).toBe('map')
+    })
+
+    it('a press with the pointer commits a held way key', () => {
+      press('M', { shift: true, at: 1000 })
+      pointerPress()
+      expect(useUi.getState().paletteTab).toBe('map')
+    })
+
+    it('leaving the page commits a held way key', () => {
+      press('M', { shift: true, at: 1000 })
+      leaveThePage()
+      expect(useUi.getState().paletteTab).toBe('map')
     })
 
     it('a tool key pressed and repeating holds nothing', () => {
