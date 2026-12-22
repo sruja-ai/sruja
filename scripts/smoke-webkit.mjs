@@ -35,7 +35,7 @@ import { checkKeyboardReview } from './smoke-keyboard-review.mjs'
 import { checkReviewProperties } from './smoke-review-properties.mjs'
 import { checkFit } from './smoke-fit.mjs'
 import { checkLegend } from './smoke-legend.mjs'
-import { checkPresent } from './smoke-present.mjs'
+import { checkPresent, checkPresentClear } from './smoke-present.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkPolicyRetry } from './smoke-policy-retry.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
@@ -438,6 +438,7 @@ if (PERF) {
     await checkFit(browser, url)
     await checkLegend(browser, url)
     await checkPresent(browser, url)
+    await checkPresentClear(browser, url)
     await checkEmptyCanvas(browser, url)
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
