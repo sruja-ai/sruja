@@ -1,20 +1,23 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { checkPresent } from './smoke-present.mjs'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { checkPresent, landedZoom } from './smoke-present.mjs'
 
-// The walk drives a browser; the unit suite has none. The page here answers the way the app does: the talk opens
-// with three steps, the marks, the caption and the lit block measure as the walk expects, and the camera eases
-// towards each step's zoom a frame at a time — one step keeps the camera where it was, the case a fixed delay
-// cannot tell from a move. It pins the walk's own choreography, so a change to the walk that skips a step fails
+// The walk drives a browser; the unit suite has none. The pages here answer the way the app does under the walk's
+// reduced motion: the camera command carries no duration, so each move applies as one jump a frame after the step
+// that asked for it. Three cameras are walked: one that lands at once, one that starts eight frames after the
+// counter moves — the delayed start a fixed read or a bare frame hold would misread — and one that never settles,
+// which must fail bounded. It pins the walk's own choreography, so a change to the walk that skips a step fails
 // here instead of only in a browser run.
 const ZOOMS = [0.4, 1.25, 1.25]
 const madePages = []
 const frames = []
 let easing
 
-function fakePage() {
-  const state = { ready: false, present: false, step: 0, zoom: ZOOMS[0], target: ZOOMS[0] }
+function fakePage(mode = 'instant') {
+  const state = { ready: false, present: false, opened: false, step: 0, zoom: ZOOMS[0], target: ZOOMS[0], hold: 0 }
   const count = () => `${Math.min(state.step + 1, ZOOMS.length)}/${ZOOMS.length}`
   const advance = () => {
+    if (mode === 'restless') { state.zoom += 0.013; return }
+    if (state.hold > 0) { state.hold -= 1; return }
     if (Math.abs(state.target - state.zoom) < 0.001) state.zoom = state.target
     else state.zoom += (state.target - state.zoom) * 0.5
   }
@@ -43,6 +46,7 @@ function fakePage() {
     activeElement: null,
     querySelector: (selector) => (selector === '.present__count' ? countEl : null),
   }
+  const open = () => { state.present = true; state.opened = true }
   const page = {
     setDefaultTimeout: () => {},
     waitForTimeout: async () => {},
@@ -59,16 +63,22 @@ function fakePage() {
     keyboard: {
       press: async (key) => {
         if (key === 'Space') state.step = Math.min(state.step + 1, ZOOMS.length - 1)
-        if (key === 'Escape') state.present = false
+        if (key === 'Escape') {
+          if (!state.present) throw new Error('Escape put away a talk that was not on show')
+          state.present = false
+        }
       },
     },
-    evaluate: async (read) => read(),
+    evaluate: async (read, arg) => read(arg),
     locator: (selector) => ({
       first: () => ({ boundingBox: async () => ({ x: 100, y: 200, width: 200, height: 60 }) }),
       nth: () => ({ waitFor: async () => { if (!state.ready) throw new Error('no example is on the canvas') } }),
-      waitFor: async (wait) => { if (wait?.state === 'detached' ? state.present : !state.ready) throw new Error('not in the waited state') },
+      waitFor: async (wait) => {
+        const gone = wait?.state === 'detached'
+        if (selector === '.present' ? gone ? state.present : !state.present : !state.ready) throw new Error('not in the waited state')
+      },
       isVisible: async () => selector === '.present' && state.present,
-      click: async () => { if (selector === '.canvas-play') state.present = true },
+      click: async () => { if (selector === '.canvas-play') open() },
       count: async () => 1,
       getAttribute: async (name) => (name === 'aria-label' ? 'the end of the talk' : null),
       innerText: async () => count(),
@@ -79,10 +89,16 @@ function fakePage() {
       isVisible: async () => false,
       getAttribute: async () => 'false',
       click: async () => {
-        if (name === 'Present a scenario') { state.present = true; state.step = 0; state.target = ZOOMS[0]; state.zoom = ZOOMS[0] }
-        else if (name === 'Next') { state.step = Math.min(state.step + 1, ZOOMS.length - 1); state.target = ZOOMS[state.step] }
-        else if (name === 'Back') { state.step = Math.max(state.step - 1, 0); state.target = ZOOMS[state.step] }
-        else throw new Error(`the walk asked for a button the page does not hold: ${name}`)
+        if ((name === 'Next' || name === 'Back') && !state.present) throw new Error(`a ${name} moved a talk that was not on show`)
+        if (name === 'Present a scenario') { open(); state.step = 0; state.target = ZOOMS[0]; state.zoom = ZOOMS[0] }
+        else if (name === 'Next') {
+          state.step = Math.min(state.step + 1, ZOOMS.length - 1)
+          state.target = ZOOMS[state.step]
+          if (mode === 'delayed' && state.step === 1) state.hold = 8
+        } else if (name === 'Back') {
+          state.step = Math.max(state.step - 1, 0)
+          state.target = ZOOMS[state.step]
+        } else throw new Error(`the walk asked for a button the page does not hold: ${name}`)
       },
     }),
   }
@@ -90,9 +106,13 @@ function fakePage() {
 }
 
 const current = () => madePages.at(-1)
+const browserOf = (mode) => ({
+  browserType: () => ({ name: () => 'chromium' }),
+  newPage: async () => { const made = fakePage(mode); madePages.push(made); return made.page },
+})
 
-// One flush of the frame queue is one drawn frame: the camera eases before the walk's frame callbacks run.
-it('the talk walk holds together on a desk and on a phone', async () => {
+beforeEach(() => {
+  // One flush of the frame queue is one drawn frame: the camera eases before the walk's frame callbacks run.
   easing = setInterval(() => {
     for (const made of madePages) made.advance()
     const due = [...frames]
@@ -100,28 +120,51 @@ it('the talk walk holds together on a desk and on a phone', async () => {
     for (const frame of due) frame()
   }, 4)
   vi.stubGlobal('document', {
-    get activeElement() { return current()?.document.activeElement ?? null },
-    querySelector: (selector) => current()?.document.querySelector(selector) ?? null,
+    get activeElement() { return current()?.document?.activeElement ?? null },
+    querySelector: (selector) => current()?.document?.querySelector(selector) ?? null,
   })
   vi.stubGlobal('HTMLElement', class HTMLElement {})
   vi.stubGlobal('DOMMatrix', class { constructor(transform) { this.a = Number(transform.match(/matrix\(([-\d.]+)/)[1]) } })
-  vi.stubGlobal('getComputedStyle', (el, at) => current().style(el, at))
-  vi.stubGlobal('requestAnimationFrame', (frame) => frames.push(frame))
-  const browser = {
-    browserType: () => ({ name: () => 'chromium' }),
-    newPage: async () => { const made = fakePage(); madePages.push(made); return made.page },
-  }
-  await checkPresent(browser, 'http://localhost:4173/')
-  expect(madePages).toHaveLength(2)
-  for (const { state } of madePages) {
-    expect(state.present).toBe(false)
-    expect(state.zoom).toBe(1.25)
-  }
+  vi.stubGlobal('getComputedStyle', (el, at) => current()?.style(el, at))
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
   madePages.length = 0
   frames.length = 0
-  if (easing) clearInterval(easing)
+  clearInterval(easing)
+})
+
+it('the talk walk holds together on a desk and on a phone', async () => {
+  vi.stubGlobal('requestAnimationFrame', (frame) => frames.push(frame))
+  await checkPresent(browserOf('instant'), 'http://localhost:4173/')
+  expect(madePages).toHaveLength(2)
+  for (const { state } of madePages) {
+    expect(state.opened).toBe(true)
+    expect(state.present).toBe(false)
+    expect(state.zoom).toBe(1.25)
+  }
+})
+
+it('the landing waits out a camera that starts eight frames after the step changed', async () => {
+  const said = vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.stubGlobal('requestAnimationFrame', (frame) => frames.push(frame))
+  await checkPresent(browserOf('delayed'), 'http://localhost:4173/')
+  const landed = said.mock.calls.filter(([line]) => /a step is shown at 1\.25/.test(line)).length
+  said.mockRestore()
+  expect(landed).toBe(2)
+})
+
+it('fails bounded when the camera never settles', async () => {
+  vi.stubGlobal('requestAnimationFrame', (frame) => frames.push(frame))
+  const made = fakePage('restless')
+  madePages.push(made)
+  await expect(landedZoom(made.page, 0.4, 60)).rejects.toThrow(/had not landed within 60ms/)
+})
+
+it('fails bounded when the frames stop', async () => {
+  vi.stubGlobal('requestAnimationFrame', () => {})
+  const made = fakePage('instant')
+  madePages.push(made)
+  await expect(landedZoom(made.page, 0.4, 40)).rejects.toThrow(/the frames stopped with \d+ms left/)
 })

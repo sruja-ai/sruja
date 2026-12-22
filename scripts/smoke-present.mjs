@@ -14,28 +14,48 @@ const stepChanged = (page, was) =>
     { timeout: 5000 },
   )
 
+/** The zoom of the view, read from what the canvas has drawn. */
+const zoomOf = (page) =>
+  page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a)
+
 /**
- * Waits for the camera to land and returns the zoom it settled at: the zoom must hold across five drawn frames.
- * A frame that moves resets the hold, so what the walk reads is the size the step settled at rather than a point
- * of the move to it. Fails the wait when the camera never settles.
- */
-const landedZoom = (page) =>
-  page.evaluate(async () => {
+ * Waits for the camera to land and returns the zoom it settled at. `from` is the zoom the walk read before the
+ * step: within ten drawn frames of the step changing, the zoom must leave `from` — the camera is commanded in the
+ * same commit that changed the step, and the reduced motion the walk asks for gives the command no duration, so
+ * xyflow applies it with no tween (its getD3Transition: a duration of zero returns the bare selection) on its
+ * next frame. A step whose camera is commanded where it already was never leaves `from`, and returns it once the
+ * grace is spent. Five equal frames after the zoom has left `from` are the landing: with no tween there are no
+ * mid-flight values to hold, so a hold can only stand where the camera landed. The bound is wall-clock and kept
+ * outside the frame callback, so frames that stop or a camera that never settles fail bounded instead of hanging. */
+export const landedZoom = (page, from, limit = 5000) =>
+  page.evaluate(async (bound) => {
     const zoom = () => new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a
+    const began = performance.now()
     let seen = zoom()
     let held = 0
-    let waited = 0
-    while (held < 5 && waited < 5000) {
-      const began = performance.now()
-      await new Promise((frame) => requestAnimationFrame(frame))
-      waited += performance.now() - began
+    let grace = 10
+    let moved = seen !== bound.from
+    let fired = 0
+    while (!(moved && held >= 5)) {
+      const remaining = bound.limit - (performance.now() - began)
+      if (remaining <= 0) throw new Error(`the camera had not landed within ${bound.limit}ms of the step`)
+      // The wait is bounded by the clock, not by the frame: a page whose frames stop fails now, not at some
+      // outer timeout.
+      await Promise.race([
+        new Promise((resolve) => requestAnimationFrame(() => { fired += 1; resolve() })),
+        new Promise((resolve) => setTimeout(resolve, remaining)),
+      ])
+      if (fired === 0) throw new Error(`the frames stopped with ${Math.ceil(remaining)}ms left to read the camera`)
       const now = zoom()
-      held = now === seen ? held + 1 : 0
-      seen = now
+      if (now !== seen) {
+        seen = now
+        held = 0
+        moved = moved || now !== bound.from
+      } else held += 1
+      if (!moved && --grace === 0) return bound.from
     }
-    if (held < 5) throw new Error('the camera never settled on a zoom')
     return seen
-  })
+  }, { from, limit })
 
 /**
  * A talk on a laptop and on a phone: the progress marks on one row that holds them all, each drawn as a slim bar, the
@@ -46,8 +66,9 @@ export async function checkPresent(browser, url) {
     ['desktop', { width: 1440, height: 900 }, false],
     ['phone', { width: 390, height: 844 }, true],
   ]) {
-    // Less motion keeps the camera's move short; the zoom is read only once the camera has landed on the step.
-    // Firefox has no mobile emulation to ask for, and is given the touch alone, as the smoke suite gives it.
+    // Less motion gives the camera's command no duration, so xyflow applies it with no tween and the walk can
+    // read the landing from the zoom alone (landedZoom). Firefox has no mobile emulation to ask for, and is given
+    // the touch alone, as the smoke suite gives it.
     const page = await browser.newPage({ viewport: size, hasTouch: touch, reducedMotion: 'reduce', ...(touch && browser.browserType().name() !== 'firefox' ? { isMobile: true } : {}) })
     page.setDefaultTimeout(5000)
     try {
@@ -110,9 +131,10 @@ export async function checkPresent(browser, url) {
 
       // A step fills the view with what it lights, rather than showing the whole diagram at the desk's margin.
       const first = await page.locator('.present__count').innerText()
+      const from = await zoomOf(page)
       await page.getByRole('button', { name: 'Next', exact: true }).click()
       await stepChanged(page, first)
-      const stepZoom = await landedZoom(page)
+      const stepZoom = await landedZoom(page, from)
       const second = await page.locator('.present__count').innerText()
       const lit = await page.locator('.react-flow__node.is-lit').first().boundingBox()
       assert.notEqual(second, first, 'Next did not move to the next step')
@@ -126,7 +148,7 @@ export async function checkPresent(browser, url) {
       const third = await page.locator('.present__count').innerText()
       await page.getByRole('button', { name: 'Back', exact: true }).click()
       await stepChanged(page, third)
-      const backZoom = await landedZoom(page)
+      const backZoom = await landedZoom(page, stepZoom)
       assert.equal(await page.locator('.present__count').innerText(), second, 'Back did not return to the step before')
       assert(backZoom > stepZoom * 0.9, `going back is shown at ${backZoom}, smaller than the step at ${stepZoom}`)
 
