@@ -63,6 +63,10 @@ export function FindingCard({
   const picked = useUi((state) =>
     question.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
   )
+  // The way to the properties is offered for what is picked, and, once the why is open, for the one thing the question is
+  // about: the reason is read, and the properties are the next thing asked of. A question about several things is not about
+  // the first of them, so there the way waits for the pick.
+  const propertiesOf = picked ?? (!several && whyOpen ? question.findings[0] : undefined)
 
   // The words answer the question: they are kept as a comment pinned to it, so the question leaves
   // the open ones, sits under Answered, and its answer goes with the file, the design notes, the map
@@ -118,6 +122,10 @@ export function FindingCard({
           and in the row they never stand over the head, which keeps its whole width. */}
       <div className="finding__row">
         <button type="button" className="link-button finding__why-toggle" aria-expanded={whyOpen} onClick={() => setWhyOpen(!whyOpen)}>
+          {whyOpen ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />}
+          {/* The words on the page stay as they are, so the row does not move; which way the button goes is said for a screen
+              reader, as the card's own button says it. */}
+          <span className="visually-hidden">{whyOpen ? 'Hide' : 'Show'}</span>
           Why this question
         </button>
         {!answer && (
@@ -198,9 +206,9 @@ export function FindingCard({
           onChange={(said) => setDismissalNote(questionKey(question), said)}
         />
       )}
-      {picked && (
-        <button type="button" className="link-button finding__open" onClick={event => openFindingProperties(picked, event.detail === 0)}>
-          Open the properties of {nameOf(picked.targetId)}
+      {propertiesOf && (
+        <button type="button" className="link-button finding__open" onClick={(event) => openFindingProperties(propertiesOf, event.detail === 0)}>
+          Open the properties of {nameOf(propertiesOf.targetId)}
         </button>
       )}
       {answer && (

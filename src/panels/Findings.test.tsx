@@ -205,8 +205,9 @@ describe('the review', () => {
   })
 
   // Found by hand: pressing a question picked its block on the canvas and swapped the review for that block's properties, so
-  // the list being read through was gone. The review now stays, and offers the properties from the card.
-  it('offers the properties of a block it is about once that block is picked, and nothing until then', async () => {
+  // the list being read through was gone. The review now stays, and offers the properties from the card: once the block is
+  // picked, and once "Why this question" is opened. A page drawn once cannot press it; Findings.actions.test.tsx follows that.
+  it('offers the properties of a block it is about once that block is picked, and nothing at rest', async () => {
     expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Open the properties of')
 
     // One of the four stores that a single card is about.

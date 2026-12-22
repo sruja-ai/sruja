@@ -30,7 +30,12 @@ function Card() {
   return <FindingCard open={false} onToggle={() => {}} question={question} about={about()} putAside={putAside} nameOf={(id) => names.get(id) ?? id} />
 }
 
-const names = new Map([['lb1', 'Load balancer'], ['svc1', 'Service 1'], ['svc2', 'Service 2']])
+const names = new Map([
+  ['lb1', 'Load balancer'],
+  ['svc1', 'Service 1'],
+  ['svc2', 'Service 2'],
+  ['svc1->db1', 'Service 1 → DB 1'],
+])
 const about = () => (question.findings.length === 1 ? names.get(question.findings[0]!.targetId) ?? question.findings[0]!.targetId : `${question.findings.length} services`)
 
 const panel = panelTest(() => renderToStaticMarkup(<Card />))
@@ -110,5 +115,66 @@ describe('the actions of a question card', () => {
     const aside = panel.draw()
     expect(buttonSaying(aside, 'Bring back')).toContain(`aria-label="Bring these ${question.findings.length} questions back"`)
     expect(aside).not.toContain('aria-label="Answer')
+  })
+})
+
+/** The markup of the one button of class `className`, as the last draw wrote it. Nothing, where there is no such button. */
+const buttonMarkup = (html: string, className: string) => html.match(new RegExp(`<button\\b[^>]*class="${escaped(className)}"[^>]*>[\\s\\S]*?</button>`))?.[0] ?? ''
+
+/** How many times a way to the properties is offered in a draw. */
+const waysToProperties = (html: string) => (html.match(/class="link-button finding__open"/g) ?? []).length
+
+describe('the way into why a question is asked', () => {
+  it('is a toggle that says which way it goes, with a chevron and for a screen reader', () => {
+    const closed = buttonMarkup(panel.draw(), 'link-button finding__why-toggle')
+    // The words on the page are the ones the card has always used, and the reason is not read until they are pressed.
+    expect(closed).toContain('aria-expanded="false"')
+    expect(closed).toContain('lucide-chevron-right')
+    expect(closed).toContain('>Show<')
+    expect(closed).toContain('Why this question')
+    expect(closed).not.toContain('lucide-chevron-down')
+
+    const opened = panel.click(/Why this question/)
+    const open = buttonMarkup(opened, 'link-button finding__why-toggle')
+    expect(open).toContain('aria-expanded="true"')
+    expect(open).toContain('lucide-chevron-down')
+    expect(open).toContain('>Hide<')
+    // The words stay where they were, so the row does not move.
+    expect(open).toContain('Why this question')
+    expect(opened).toContain('class="finding__why"')
+
+    expect(buttonMarkup(panel.click(/Why this question/), 'link-button finding__why-toggle')).toContain('aria-expanded="false"')
+  })
+
+  it('is a button and not a link: no underline that stays the same whether it is open or shut', () => {
+    const toggle = ruleOf('finding-details.css', '.link-button.finding__why-toggle')
+    expect(toggle).toMatch(/display:\s*inline-flex;/)
+    expect(toggle).toMatch(/text-decoration:\s*none;/)
+  })
+
+  it('offers the way to the properties of what the question is about as soon as the why is open, with nothing picked', () => {
+    // At rest the card offers no way to the properties: what it is about is shown on the canvas first.
+    expect(waysToProperties(panel.draw())).toBe(0)
+
+    const opened = panel.click(/Why this question/)
+    // One way, for the one thing the question is about.
+    expect(waysToProperties(opened)).toBe(1)
+    expect(buttonMarkup(opened, 'link-button finding__open')).toContain('Open the properties of Service 1')
+  })
+
+  it('offers a question about several things the way for the one picked, and for none before', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
+    question = mergeFindings(runRules(useDiagram.getState().model, [core])).find((own) => own.findings.length > 1)!
+    panel.reset()
+
+    // The card is not about the first of its blocks, so an open why offers none of them by name.
+    panel.draw()
+    expect(waysToProperties(panel.click(/Why this question/))).toBe(0)
+
+    useUi.setState({ selected: { nodes: [], edges: ['svc1->db1'] } })
+    const picked = panel.draw()
+    expect(waysToProperties(picked)).toBe(1)
+    expect(buttonMarkup(picked, 'link-button finding__open')).toContain('Open the properties of Service 1 → DB 1')
   })
 })

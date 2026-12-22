@@ -15,12 +15,23 @@
   margin-left: auto;
 }
 
+/* The way into the why: a button of the row, with a chevron that says whether the reason is on show. It is not a link, so it
+   carries no underline that would read the same open or shut. */
 .link-button.finding__why-toggle {
-  text-align: left;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
   padding-inline: var(--space-4);
   min-height: var(--control-l);
-  color: var(--ink-700);
-  font-size: var(--text-s);
+  color: var(--ink-500);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.link-button.finding__why-toggle:hover,
+.link-button.finding__why-toggle:focus-visible {
+  color: var(--ink-900);
 }
 
 .finding__details {
