@@ -7,10 +7,8 @@ import { edge, model, node } from '../testing/fixtures.ts'
 // The section is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
+import { commentDate } from './commentDate.ts'
 import { CommentsSection } from './CommentsSection.tsx'
-
-/** The time a comment is shown with, shortly: "13 Dec, 10:15". */
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 describe('the comments of one block or connection', () => {
   beforeEach(async () => {
@@ -22,11 +20,25 @@ describe('the comments of one block or connection', () => {
   it('lists the comments pinned here, each with who wrote it, when, and what they say', () => {
     useDiagram.getState().addComment('db1', 'Asha', 'Do we need a read replica before launch?', '2026-12-13T10:15:00Z')
 
-    const said = renderToStaticMarkup(<CommentsSection target="db1" />).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+    const html = renderToStaticMarkup(<CommentsSection target="db1" />)
+    const said = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
     expect(said).toContain('Asha')
-    expect(said).toContain(when('2026-12-13T10:15:00Z'))
+    expect(html).toMatch(new RegExp(`<time[^>]*dateTime="2026-12-13T10:15:00Z"[^>]*>${commentDate('2026-12-13T10:15:00Z')}</time>`))
     expect(said).toContain('Do we need a read replica before launch?')
+  })
+
+  it('shows a stored time whose offset has no colon as a date, and gives machines the stored text', () => {
+    const at = '2026-12-13T10:15:00+0530'
+    useDiagram.getState().addComment('db1', 'Asha', 'From another tool.', at)
+
+    expect(renderToStaticMarkup(<CommentsSection target="db1" />)).toContain(`<time class="comments__when" dateTime="${at}">${commentDate('2026-12-13T10:15:00+05:30')}</time>`)
+  })
+
+  it('shows a stored time that is no timestamp as it stands', () => {
+    useDiagram.getState().addComment('db1', 'Asha', 'From an old file.', '0')
+
+    expect(renderToStaticMarkup(<CommentsSection target="db1" />)).toContain('<span class="comments__when">0</span>')
   })
 
   it('says nothing of the comments that belong to another block', () => {

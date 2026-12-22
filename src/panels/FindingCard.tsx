@@ -12,6 +12,7 @@ import { blockingLabel, severityLabel } from '../rules/severity.ts'
 import { phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { CommentTime } from './CommentTime.tsx'
 import { TextAreaField, TextField } from './fields.tsx'
 import { openFindingProperties } from './reviewFocus.ts'
 import './finding-details.css'
@@ -279,7 +280,7 @@ export function FindingCard({
           <p className="finding__answer-words">{answer.text}</p>
           <span className="comments__meta">
             <span className="comments__author">{answer.author}</span>
-            <span className="comments__when">{answer.at}</span>
+            <CommentTime at={answer.at} />
           </span>
           <button type="button" className="link-button" onClick={() => removeComment(answer.id)}>
             Take the answer away

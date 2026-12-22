@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { questionsAbout, questionKey, runRules } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { CommentTime } from './CommentTime.tsx'
 import { FoldingSection, TextAreaField, TextField } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 
@@ -13,11 +14,6 @@ import { IconButton } from './IconButton.tsx'
  * and remembered by this browser; nothing says an author is who they say. One undo step for adding,
  * changing or taking a comment away — the store sees to that.
  */
-
-/** When a comment was written, shortly: "13 Dec, 10:15". */
-function when(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
 
 export function CommentsSection({ target, about }: { target: string; about?: string }) {
   const model = useDiagram((state) => state.model)
@@ -56,7 +52,7 @@ export function CommentsSection({ target, about }: { target: string; about?: str
             <li key={comment.id} className="comments__row">
               <span className="comments__meta">
                 <span className="comments__author">{comment.author}</span>
-                <span className="comments__when">{when(comment.at)}</span>
+                <CommentTime at={comment.at} />
               </span>
               {changing === comment.id ? (
                 <>
