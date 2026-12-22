@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { previewJourney } from '../state/diagramNav.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { playableOf, present, presentationOrigin } from '../state/playback.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 import { journeySummariesOf } from './overviewJourneys.ts'
 import type { DerivedPath, JourneySummary, OverviewWords } from './overviewJourneys.ts'
 import type { OverviewTarget } from './systemOverview.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 
 /*
- * How the system works for the people who use it: the scenarios its diagrams record, each opening
- * into the Flows tab and the canvas the way any scenario is opened there — and, for a system that
- * records none, a few paths traced from the drawn connections, said to be inferred, each hop
- * opening the drawing it is drawn in. A traced path is never saved as a scenario and never plays.
+ * Recorded journeys play from the list or open in Flows for editing.
+ * Inferred paths open the drawings their hops come from.
  */
 
 /** Opens a recorded journey: on the diagram that records it, chosen in the Flows tab, with its first
@@ -18,6 +19,31 @@ import type { StoredDiagram } from '../io/storage.ts'
 async function followJourney(journey: { diagramId: string; flowId: string }): Promise<void> {
   await useDiagrams.getState().open(journey.diagramId)
   previewJourney(journey.diagramId, journey.flowId)
+}
+
+// Overview unmounts for playback, so its replacement button restores focus on return.
+let journeyFocus: { key: string; clear: () => void } | null = null
+
+async function playJourney(journey: JourneySummary, key: string): Promise<void> {
+  const origin = presentationOrigin()
+  if (origin.diagramId !== journey.diagramId || !useDiagram.getState().putOnScreen) {
+    await useDiagrams.getState().open(journey.diagramId, { history: 'none' })
+  }
+  const { overview, overviewTab, presenting } = useUi.getState()
+  if (!overview || overviewTab !== 'journeys' || presenting || useDiagrams.getState().id !== journey.diagramId) return
+  if (!playableOf(useDiagram.getState().model).some((flow) => flow.id === journey.flowId)) return
+  present(journey.flowId, origin)
+  if (typeof document === 'undefined' || !useUi.getState().presenting) return
+
+  journeyFocus?.clear()
+  const unsubscribe = useUi.subscribe((state) => {
+    if (!state.overview || state.overviewTab !== 'journeys') clear()
+  })
+  function clear() {
+    unsubscribe()
+    journeyFocus = null
+  }
+  journeyFocus = { key, clear }
 }
 
 export function OverviewJourneys({
@@ -49,29 +75,47 @@ export function OverviewJourneys({
   return <p className="overview__note">No journeys are recorded, and no way through is drawn to trace.</p>
 }
 
-/** The recorded scenarios, each a way into the Flows tab and the canvas, as any scenario opens. */
+/** The recorded scenarios, with separate controls for playback and editing. */
 function JourneyList({ summaries, neutral }: { summaries: readonly JourneySummary[]; neutral: boolean }) {
   return (
     <ul className="overview__journeys">
-      {summaries.map((journey) => (
-        <li key={`${journey.diagramId}:${journey.flowId}`} className="overview__journey">
-          <button type="button" className="overview__journey-open" onClick={() => void followJourney(journey)}>
-            <span className="overview__journey-name">{journey.name}</span>
-            <span className="overview__journey-said">
-              {journey.diagramName} · {journey.steps} step{journey.steps === 1 ? '' : 's'}
-              {journey.variants > 0 ? ` · ${journey.variants} variant${journey.variants === 1 ? '' : 's'}` : ''}
-            </span>
-            {(journey.start !== null || journey.outcome !== null) && (
-              <span className="overview__journey-arc">
-                {journey.start !== null ? <span className="overview__journey-start">{journey.start}</span> : null}
-                {journey.start !== null && journey.outcome !== null && <span aria-hidden="true"> → </span>}
-                {journey.outcome !== null ? <span className="overview__journey-outcome">{journey.outcome}</span> : null}
+      {summaries.map((journey) => {
+        const key = JSON.stringify([journey.diagramId, journey.flowId])
+        return (
+          <li key={key} className="overview__journey">
+            <button
+              type="button"
+              className="overview__journey-open"
+              aria-label={`Play ${journey.name}`}
+              disabled={journey.steps === 0}
+              onClick={() => void playJourney(journey, key)}
+              ref={(button) => {
+                if (button && !useUi.getState().presenting && journeyFocus?.key === key) {
+                  journeyFocus.clear()
+                  button.focus()
+                }
+              }}
+            >
+              <span className="overview__journey-name">{journey.name}</span>
+              <span className="overview__journey-said">
+                {journey.diagramName} · {journey.steps} step{journey.steps === 1 ? '' : 's'}
+                {journey.variants > 0 ? ` · ${journey.variants} variant${journey.variants === 1 ? '' : 's'}` : ''}
               </span>
-            )}
-          </button>
-          {neutral && <span className="overview__journey-order">in drawing order</span>}
-        </li>
-      ))}
+              {(journey.start !== null || journey.outcome !== null) && (
+                <span className="overview__journey-arc">
+                  {journey.start !== null ? <span className="overview__journey-start">{journey.start}</span> : null}
+                  {journey.start !== null && journey.outcome !== null && <span aria-hidden="true"> → </span>}
+                  {journey.outcome !== null ? <span className="overview__journey-outcome">{journey.outcome}</span> : null}
+                </span>
+              )}
+            </button>
+            <button type="button" className="overview__choose" aria-label={`Edit ${journey.name}`} onClick={() => void followJourney(journey)}>
+              Edit
+            </button>
+            {neutral && <span className="overview__journey-order">in drawing order</span>}
+          </li>
+        )
+      })}
     </ul>
   )
 }

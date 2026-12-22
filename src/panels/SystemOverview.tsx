@@ -70,9 +70,9 @@ export function SystemOverview() {
   // The page takes the focus when it arrives, so a keyboard reader starts at its head; Escape
   // stands for the switch back, as long as no sheet of its own is open to answer first.
   useEffect(() => {
-    page.current?.focus()
+    if (page.current && !page.current.contains(document.activeElement)) page.current.focus()
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented) return
       if (document.querySelector('[role="dialog"], .popover') !== null) return
       backToDiagram()
     }
