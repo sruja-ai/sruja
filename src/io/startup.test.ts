@@ -589,7 +589,7 @@ describe('the links a page was reached by', () => {
     useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
     const openShared = vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async (_link, clear) => {
       useDiagrams.setState({ id: 'd9', name: 'Shared with me' })
-      clear()
+      clear([])
     })
     const link = `#s=abcdefghijklmnop&k=${'k'.repeat(43)}`
 
@@ -642,7 +642,7 @@ describe('landing on a diagram and block', () => {
     ]
     vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async (_link, clear) => {
       await useDiagrams.getState().openBundle(bundle)
-      clear()
+      clear([])
     })
     const taken = vi.fn()
 

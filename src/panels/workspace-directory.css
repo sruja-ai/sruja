@@ -33,3 +33,91 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* ---------- The directory in the Library ---------- */
+
+.directory {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.directory__search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.directory__search > input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.directory__search > select {
+  flex: 0 1 160px;
+  min-width: 0;
+}
+
+.directory__results,
+.directory__matches {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.directory__result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+  padding: var(--space-12) 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.directory__title {
+  font-weight: var(--weight-medium);
+  text-align: left;
+}
+
+.directory__facts {
+  font-size: var(--text-m);
+  color: var(--ink-500);
+}
+
+.directory__purpose {
+  margin: 0;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+.directory__matches {
+  gap: var(--space-4);
+  padding-left: var(--space-12);
+  border-left: 2px solid var(--line-strong);
+  font-size: var(--text-m);
+}
+
+.directory__matches .text-button {
+  text-align: left;
+}
+
+.directory__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.directory__more {
+  align-self: flex-start;
+}
+
+.directory__trouble {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-8);
+}

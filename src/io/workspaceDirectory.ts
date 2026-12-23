@@ -15,8 +15,11 @@ export type DirectoryListing = { listed: boolean; title: string; purpose: string
 /** A system found in the directory, with the blocks whose names matched. `matchCount` counts the ones left out as well. */
 export type DirectorySystem = { id: string; title: string; purpose: string; team: string; version: number; publishedAt: string; matches: DirectoryBlock[]; matchCount: number }
 
-/** One page of results. `cursor` asks for the next page, and is left out on the last one. */
-export type DirectoryPage = { systems: DirectorySystem[]; total: number; cursor?: string }
+/** What to look for: words in a title, team or block name, and one team to keep to. Empty finds everything. */
+export type DirectoryQuery = { words: string; team: string }
+
+/** One page of results. `teams` are all there are to filter by. `cursor` asks for the next page, and is left out on the last one. */
+export type DirectoryPage = { systems: DirectorySystem[]; total: number; teams: string[]; cursor?: string }
 
 /** Sends one directory request and returns the fields of its answer, or why there is none. */
 async function askDirectory(path: string, method: 'GET' | 'PUT' | 'DELETE', idToken: string): Promise<Reply<Record<string, unknown>>> {
@@ -43,14 +46,14 @@ export async function setDirectoryListed(id: string, isListed: boolean, idToken:
   return answer.ok ? { ok: true, value: undefined } : answer
 }
 
-/** Finds the listed systems of the caller's Workspace by title, team or block name. An empty query finds all of them. */
-export async function searchWorkspaceDirectory(query: string, cursor: string | null, idToken: string): Promise<Reply<DirectoryPage>> {
-  const asked = new URLSearchParams({ q: query, ...(cursor === null ? {} : { cursor }) })
+/** Finds the listed systems of the caller's Workspace, one page at a time. */
+export async function searchWorkspaceDirectory({ words, team }: DirectoryQuery, cursor: string | null, idToken: string): Promise<Reply<DirectoryPage>> {
+  const asked = new URLSearchParams({ q: words, ...(team === '' ? {} : { team }), ...(cursor === null ? {} : { cursor }) })
   const answer = await askDirectory(`/directory?${asked}`, 'GET', idToken)
   if (!answer.ok) return answer
-  const { systems, total, cursor: next } = answer.value
+  const { systems, total, teams, cursor: next } = answer.value
   if (!Array.isArray(systems) || !isNumber(total)) return { ok: false, reason: 'bad-answer' }
-  return { ok: true, value: { systems: systems.flatMap(readSystem), total, ...(isText(next) ? { cursor: next } : {}) } }
+  return { ok: true, value: { systems: systems.flatMap(readSystem), total, teams: Array.isArray(teams) ? teams.filter(isText) : [], ...(isText(next) ? { cursor: next } : {}) } }
 }
 
 const textOf = (value: unknown): string => (isText(value) ? value : '')
