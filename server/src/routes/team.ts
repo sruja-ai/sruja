@@ -28,7 +28,7 @@ export function signInIsFresh(who: Who, now: number): boolean {
  * Who may use a team link right now. Requires a Google Firebase sign-in, a Workspace `hd`, and a sign-in newer than
  * seven days — a refresh token keeps minting tokens with the old `hd` long after someone left the company.
  */
-async function signInForTeam(request: Request, env: Env, at: number): Promise<TeamWho | 'refused' | null> {
+export async function signInForTeam(request: Request, env: Env, at: number): Promise<TeamWho | 'refused' | null> {
   const auth = await signedIn(request, env)
   if (auth === 'refused') return 'refused'
   if (auth === null) return null
@@ -46,7 +46,7 @@ type TeamAccess = { record: ShareRecord; who: TeamWho } | Response
  * store TTL can lag by up to a day), the sign-in is valid and fresh, and the caller's Workspace matches
  * the link's. Returns the admitted record and caller, or the response to send.
  */
-async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
+export async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
   if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
   if (expired) return reply(404, allowed, { error: 'none' })
   const who = await signInForTeam(request, env, at)
@@ -273,6 +273,9 @@ export async function putTeam(
   if (!who.hd) return reply(403, allowed, { error: 'team' })
   if (existing && existing.mode === 'team' && existing.ownerUid !== who.uid) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
+  // The link keeps its history, watchers and channels, and all of them belong to the Workspace it was made in. An owner
+  // who has moved to another Workspace stops this link and makes a new one.
+  if (existing && existing.teamDomain !== who.hd) return reply(403, allowed, { error: 'team' })
   // Two people publishing at once must not silently lose one publish: the browser says what it last saw, and an
   // update that says nothing is refused the same way. A first make has nothing to lose. This check is the cheap
   // refusal; the transaction in the store re-reads the link and is the authority.
@@ -328,9 +331,9 @@ export async function putTeam(
   // A link made before this change has its drawing on the record and no history under it: the history is given that
   // drawing as a version-1 baseline first, so the first numbered update is a change from something the watchers can
   // open and a watcher who saw the link as version 1 sees the update as new.
-  if (existing && existing.version === undefined) {
-    await env.RECORDS.appendVersion(name, { n: 1, diagramJson: existing.diagramJson ?? 'null', note: '', summary: '', publishedAt: existing.updatedAt, publishedBy: '', expiresAt })
-  }
+  const baseline = existing && existing.version === undefined
+    ? { n: 1, diagramJson: existing.diagramJson ?? 'null', note: '', summary: '', publishedAt: existing.updatedAt, publishedBy: '', expiresAt }
+    : undefined
   // The link doc, its version doc and the one prune land in one transaction, which re-reads the link inside itself:
   // two publishes standing on the same version cannot both go through, and the one that finds the version moved is
   // answered 409, the same as the cheap If-Match check above says.
@@ -355,6 +358,7 @@ export async function putTeam(
     },
     previousN,
     20,
+    baseline,
   )
   if (published === 'stale') return reply(409, allowed, { error: 'version' })
   // The maker watches their own link from the first publish, and every publish of their own counts as seen at once.

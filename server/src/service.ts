@@ -1,6 +1,7 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER } from '../../src/io/shareProtocol.ts'
 import type { ShareStore } from './records.ts'
 import { allowedFrom, reply } from './http.ts'
+import { searchDirectory, teamListing } from './routes/directory.ts'
 import { answerConfig } from './routes/session.ts'
 import { answerSealed } from './routes/share.ts'
 import { putTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
@@ -71,8 +72,9 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   const { pathname } = new URL(request.url)
   if (pathname === '/config') return answerConfig(request, env, allowed)
+  if (pathname === '/directory' && request.method === 'GET') return searchDirectory(request, env, allowed, now)
 
-  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
+  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
   const name = route?.[1]
   const sub = route?.[3]
   const old = route?.[4] ? Number(route[4]) : null
@@ -82,12 +84,12 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
   if (request.method !== 'GET' && request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
 
-  // The team's small answers do not tell someone without a sign-in which ids are real. A watch, a channel or a
+  // The team's small answers do not tell someone without a sign-in which ids are real. A watch, a channel, a listing or a
   // numbered version asked with no Authorization at all is answered as a name nothing was kept under, before any
   // look in Firestore — a write without a token would otherwise cost 401 on a live team link against 404 on an id
   // that is not there. The bare gets of head and the version list are answered that way further down, each with
   // their own look (or none).
-  if ((sub === 'watch' || sub === 'hooks' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
+  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
     return reply(404, allowed, { error: 'none' })
   }
 
@@ -112,6 +114,11 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   if (sub === 'hooks' || hookN !== null) {
     const answered = await teamHooks(request, env, name, record, gone, allowed, now, sub, hookN)
+    if (answered !== null) return answered
+  }
+
+  if (sub === 'listing') {
+    const answered = await teamListing(request, env, name, record, gone, allowed, now)
     if (answered !== null) return answered
   }
 

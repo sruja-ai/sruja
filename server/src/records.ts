@@ -3,6 +3,8 @@
  * with the app, which never installs the Firestore library. `shareRecords.ts` is the implementation against Firestore.
  */
 
+import type { DirectoryEntry } from '../../src/io/directoryEntry.ts'
+
 export type ShareMode = 'link' | 'team'
 
 /** Where a team link's published version changed, so a notice can open right at the block. */
@@ -34,6 +36,8 @@ export type ShareRecord = {
   landing?: Landing
   /** When the newest version was published, for `team` shares. */
   publishedAt?: Date
+  /** The Workspace whose directory lists this link. Left out when it is unlisted. Read only: `list` and `unlist` change it. */
+  listedDomain?: string
   createdAt: Date
   updatedAt: Date
   expiresAt: Date
@@ -54,6 +58,12 @@ export type Hook = { n: number; url: string; failures: number; disabled: boolean
 /** What My links needs: names, titles, times and modes — never the diagram body. */
 export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
 
+/** What the directory reads of a listed link: never the diagram, its note or its owner. */
+export type ListedShare = Pick<ShareRecord, 'id' | 'mode' | 'title' | 'teamDomain' | 'publishedAt' | 'expiresAt'> & { version: number; entry: DirectoryEntry }
+
+/** What tells one link from another made later under the same id. */
+export type LinkIdentity = Pick<ShareRecord, 'mode' | 'ownerUid' | 'teamDomain' | 'createdAt'>
+
 export type ShareStore = {
   get(id: string): Promise<ShareRecord | null>
   put(id: string, record: Omit<ShareRecord, 'id'>): Promise<void>
@@ -62,14 +72,24 @@ export type ShareStore = {
   listFor(ownerUid: string): Promise<ShareSummary[]>
   /** Every published version of a team link, oldest first. */
   versions(id: string): Promise<TeamVersion[]>
-  /** Writes one version document and nothing else. A publish goes through `publishVersion`, which trims as it goes; this stays for the baseline of a link made before versions were kept. */
-  appendVersion(id: string, version: TeamVersion): Promise<void>
   /**
    * One publish, all at once: the link doc, the version doc beside it, and the one version that has fallen below the
    * `keep` line — or none. `'stale'` where the link was no longer standing on `previousN` when the transaction ran:
-   * another publish got there first, and this one must come back as 409 rather than overwrite it.
+   * another publish got there first, and this one must come back as 409 rather than overwrite it. The same goes for a
+   * link that was stopped and made again under this id. `baseline` is the first version of a link made before
+   * versions were kept.
    */
-  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number): Promise<'ok' | 'stale'>
+  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number, baseline?: TeamVersion): Promise<'ok' | 'stale'>
+  /**
+   * Lists a team link in the directory of its Workspace, which holds `limit` live links at most. Returns `'gone'` when
+   * the link has stopped, or is another one made under the same id since it was read. A publish keeps
+   * the listing as it stands when the publish lands.
+   */
+  list(id: string, link: LinkIdentity, limit: number, at: Date): Promise<'ok' | 'full' | 'gone'>
+  /** Takes a team link out of the directory. Does nothing when the link is gone, or is another one made under the same id since it was read. */
+  unlist(id: string, link: LinkIdentity): Promise<void>
+  /** Every link listed in a Workspace, expired ones included until they are deleted. Searches at the same time share one read. */
+  listedIn(domain: string): Promise<ListedShare[]>
   /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
   deleteTeam(id: string): Promise<void>
   /**

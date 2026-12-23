@@ -177,14 +177,15 @@ function aPublish(version: number, over: Partial<Omit<ShareRecord, 'id'>> = {}):
 }
 
 describe('share records against a fake db', () => {
-  it('appends a version and lists them oldest first', async () => {
+  it('writes the baseline of an old link with its first numbered version, and lists them oldest first', async () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     const first = aVersion(1)
     const second = aVersion(2)
 
-    await store.appendVersion(id, first)
-    await store.appendVersion(id, second)
+    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com' }))
+    const { n: _n, ...body } = second
+    expect(await store.publishVersion(id, { ...aPublish(2), ...body }, 1, 20, first)).toBe('ok')
     const kept = await store.versions(id)
 
     expect(kept).toEqual([first, second])
@@ -300,8 +301,8 @@ describe('share records against a fake db', () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com' }))
-    await store.appendVersion(id, aVersion(1))
-    await store.appendVersion(id, aVersion(2))
+    await store.publishVersion(id, aPublish(2), 1, 20, aVersion(1))
+    expect(await store.versions(id)).toHaveLength(2)
 
     await store.deleteTeam(id)
 
