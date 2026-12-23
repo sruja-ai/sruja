@@ -27,6 +27,7 @@ import { chromium, errors, firefox, webkit } from 'playwright'
 import { checkDrill } from './smoke-drill.mjs'
 import { checkCompare } from './smoke-compare.mjs'
 import { checkLinkPlaces } from './smoke-link-places.mjs'
+import { checkBlockLimit } from './smoke-block-limit.mjs'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
@@ -436,6 +437,7 @@ if (PERF) {
     await checkLibraryActions(browser, url)
     await checkCompare(browser, url)
     await checkLinkPlaces(browser, url)
+    await checkBlockLimit(browser, url)
     await checkPreview(browser, url)
     await checkKeyboardReview(browser, url)
     await checkReviewReturn(browser, url)

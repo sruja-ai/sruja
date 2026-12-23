@@ -200,6 +200,28 @@ describe('the diagrams kept in this browser', () => {
     expect(now().name).toBe('Orders')
     expect(now().listing).toHaveLength(1)
   })
+
+  it('refuses a file with more than twenty block types without touching anything, and opens a corrected copy', async () => {
+    const defining = (count: number, type: string) => ({
+      ...model([node('svc1', type)]),
+      blocks: Array.from({ length: count }, (_, at) => ({ type: `own${at + 1}`, label: `Own ${at + 1}`, extends: 'database', category: 'Data', colour: '#4F6BED' })),
+    })
+    const file = (value: object) => ({ name: 'archive.json', text: async () => JSON.stringify(value) }) as unknown as File
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const before = [savedNow(), useDiagram.getState().model, useDiagram.getState().history]
+
+    // Alone, and as the second diagram of a bundle.
+    for (const oversized of [defining(21, 'own21'), { diagrams: [{ id: 'a', name: 'First', model: model([node('svc1', 'service')]) }, { id: 'b', name: 'Second', model: defining(21, 'own21') }] }]) {
+      useUi.setState({ toasts: [] })
+      expect(await now().importFile(file(oversized))).toBe(false)
+      expect([savedNow(), useDiagram.getState().model, useDiagram.getState().history]).toEqual(before)
+      expect(useUi.getState().toasts).toEqual([expect.objectContaining({ tone: 'error', detail: expect.stringContaining('Own 21 (own21), used by 1 block'), returnFocusTo: expect.any(String) })])
+    }
+
+    expect(await now().importFile(file(defining(20, 'own20')))).toBe(true)
+    expect(useDiagram.getState().model.blocks).toHaveLength(20)
+    expect(useDiagram.getState().model.nodes[0]?.type).toBe('own20')
+  })
 })
 
 describe('a block that opens another diagram', () => {
@@ -1336,6 +1358,15 @@ describe('a copy opened from a team link', () => {
     expect(now().name).toBe('Orders (version 3)')
     expect(now().listing).toHaveLength(2)
     expect(originOf(now().id, storage)).toEqual({ share: LINK, version: 3 })
+  })
+
+  it('opens a version with more than twenty block types with all of them, since its reader has no file to correct', async () => {
+    const blocks = Array.from({ length: 22 }, (_, at) => ({ type: `own${at + 1}`, label: `Own ${at + 1}`, extends: 'database', category: 'Data', colour: '#4F6BED' }))
+
+    expect(await now().openTeamVersion('abcdefghijklmnop', 3, JSON.stringify({ ...model([node('svc1', 'own22')]), blocks }))).toBe(true)
+
+    expect(useDiagram.getState().model.blocks).toEqual(blocks)
+    expect(useUi.getState().toasts.map((toast) => toast.message).join()).toContain('22 custom block types')
   })
 
   it('opens none and changes nothing when the version is not a diagram this app can read', async () => {

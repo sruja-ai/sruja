@@ -38,12 +38,36 @@ describe('the blocks a file defines', () => {
     expect(result.ok && result.warnings.join(' ')).toContain('blocks[0]')
   })
 
-  it('keeps twenty at most, and says the rest were left out', async () => {
-    const many = { ...diagram(), blocks: Array.from({ length: 23 }, (_, at) => ({ ...block, type: `block${at}` })) }
-    const result = await parseModel(many, [core])
+  const defining = (count: number, inUse: string[] = []) => ({
+    ...diagram(),
+    nodes: [...diagram().nodes, ...inUse.map((type, at) => ({ id: `own${at}`, type, name: `Own ${at}` }))],
+    blocks: Array.from({ length: count }, (_, at) => ({ ...block, type: `block${at + 1}`, label: `Block ${at + 1}` })),
+  })
 
+  it('opens twenty types, those in use among them, and refuses more with which are over', async () => {
+    const full = await parseModel(defining(20, ['block20']), [core])
+    expect(full.ok && full.model.blocks).toHaveLength(20)
+    expect(full.ok && full.warnings).toEqual([])
+
+    const one = await parseModel(defining(21, ['block21']), [core])
+    expect(one).toEqual({ ok: false, errors: [expect.stringMatching(/^blocks: 21 custom block types, and 20 at most\.\nKeep this file\. In a copy, .* remove one type, and open the copy\.\nOver the limit: Block 21 \(block21\), used by 1 block\.$/)] })
+
+    const many = await parseModel(defining(27, ['block22', 'block22']), [core])
+    const said = many.ok ? '' : many.errors.join()
+    expect(said).toContain('Block 21 (block21), not used; Block 22 (block22), used by 2 blocks')
+    expect(said).toContain('Block 25 (block25), not used; and 2 more.')
+  })
+
+  it('counts only the well-formed types towards the limit, and still says which are not', async () => {
+    const result = await parseModel({ ...defining(20), blocks: [...defining(20).blocks, { type: 'noLabel' }] }, [core])
     expect(result.ok && result.model.blocks).toHaveLength(20)
-    expect(result.ok && result.warnings.join(' ')).toContain('3')
+    expect(result.ok && result.warnings.join(' ')).toContain('blocks[20]')
+  })
+
+  it('keeps every type of a diagram already in use when asked to', async () => {
+    const result = await parseModel(defining(23, ['block23']), [core], { keepExtraBlockTypes: true })
+    expect(result.ok && result.model.blocks).toHaveLength(23)
+    expect(result.ok && result.warnings).toEqual([])
   })
 })
 

@@ -278,6 +278,24 @@ describe('restore', () => {
   })
 })
 
+describe('a saved diagram with more block types than the limit', () => {
+  it('opens with every type, stays as it was saved, and says a downloaded copy has to be reduced', async () => {
+    storage = fakeStorage()
+    useDiagramStorage(storage)
+    const count = 23
+    const blocks = Array.from({ length: count }, (_, at) => ({ type: `own${at + 1}`, label: `Own ${at + 1}`, extends: 'database', category: 'Data', colour: '#4F6BED' }))
+    const kept: Saved = { ...valid(), diagrams: [{ ...orders(), model: { ...model([node('svc1', 'own23')]), blocks } }] }
+    saveSaved(kept, storage)
+
+    expect((await restore(storage)).name).toBe('Orders')
+
+    expect(useDiagram.getState().model.blocks).toEqual(blocks)
+    expect(parseSaved(storage.getItem(STORAGE_KEY)!).saved?.diagrams[0]?.model.blocks).toHaveLength(23)
+    expect(storage.getItem(UNREADABLE_KEY)).toBeNull()
+    expect(useUi.getState().toasts).toEqual([expect.objectContaining({ message: expect.stringContaining('23 custom block types'), detail: expect.stringContaining('once 3 are removed') })])
+  })
+})
+
 describe('the steps kept with the tab', () => {
   it('come back with the diagram that was open, so a reload takes nothing back', async () => {
     storage.setItem(STORAGE_KEY, serializeSaved(valid()))

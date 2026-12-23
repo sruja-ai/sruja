@@ -15,7 +15,7 @@ import { remember, screenOf } from '../state/navHistory.ts'
 import { landingFor, localRouteIn, overviewTabOf, searchFor } from './navLink.ts'
 import { newSystem, openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
-import { tellLeftOut } from './importExport.ts'
+import { tellLeftOut, tellOverBlockLimit } from './importExport.ts'
 import { packRefsOf } from '../packs/registry.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import type { Landing } from './compare.ts'
@@ -214,6 +214,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
         useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
         for (const leftOut of checked.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
         tellLeftOut(pick.name, checked.warnings)
+        tellOverBlockLimit(pick.name, checked.model)
         tellOverlapping(checked.model)
         // The way back to it as it was kept, so a reload, or a new tab, opens where the last one stood.
         const trail = wayBackTo(remaining, pick.id)
@@ -279,7 +280,7 @@ async function check(
   // The bundled packs are fetched only when the diagram uses one besides core, which is always on.
   if (besidesCore(listed).length > 0) await registry.whenLoaded()
   const active = registry.activeFor(listed)
-  const result = await parseModel(diagram.model, active.packs, around ? { around } : undefined)
+  const result = await parseModel(diagram.model, active.packs, { keepExtraBlockTypes: true, ...(around ? { around } : {}) })
   return result.ok ? { ok: true, model: result.model, leftOut: active.leftOut, warnings: result.warnings } : result
 }
 

@@ -4,7 +4,8 @@ import type { Registry } from '../packs/registry.ts'
 import type { StoredDiagram, SystemRecord } from './storage.ts'
 import { useUi } from '../state/ui.ts'
 import { parseDrawing } from './parseDrawing.ts'
-import type { ImportResult } from './parseDrawing.ts'
+import type { DrawingOptions, ImportResult } from './parseDrawing.ts'
+import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
 
 export type { ImportResult }
 
@@ -12,8 +13,8 @@ export type { ImportResult }
  * Reads the text of a .json file as a diagram, against the packs this copy of the app ships with.
  * The reading itself is `parseDrawing`, which takes its registry, so it works without the app.
  */
-export async function importDiagram(text: string, registry: Registry = packRegistry): Promise<ImportResult> {
-  return parseDrawing(text, registry)
+export async function importDiagram(text: string, registry: Registry = packRegistry, options?: DrawingOptions): Promise<ImportResult> {
+  return parseDrawing(text, registry, options)
 }
 
 /** Tells what a file named that is not in the diagram, so what is missing from the canvas is no surprise. */
@@ -25,6 +26,15 @@ export function tellLeftOut(source: string, warnings: readonly string[]): void {
   const rest = warnings.length - shown.length
   useUi.getState().toast('info', `"${source}" names ${warnings.length} ${one ? 'thing that is' : 'things that are'} not in the diagram, so ${one ? 'it was' : 'they were'} ignored.`, {
     detail: [...shown, ...(rest > 0 ? [`… and ${rest} more.`] : [])].join('\n'),
+  })
+}
+
+/** Says that a diagram kept with more block types than the limit has to be reduced before a downloaded copy of it opens. */
+export function tellOverBlockLimit(name: string, model: Model): void {
+  const defined = model.blocks?.length ?? 0
+  if (defined <= CUSTOM_BLOCK_LIMIT) return
+  useUi.getState().toast('info', `"${name}" defines ${defined} custom block types, over the limit of ${CUSTOM_BLOCK_LIMIT}. All of them are kept here.`, {
+    detail: `A downloaded copy opens again only once ${defined - CUSTOM_BLOCK_LIMIT} are removed.`,
   })
 }
 

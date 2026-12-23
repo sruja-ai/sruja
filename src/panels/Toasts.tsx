@@ -21,7 +21,10 @@ export function Toasts() {
 }
 
 function ToastItem({ toast }: { toast: Toast }) {
-  const dismiss = () => useUi.getState().dismissToast(toast.id)
+  const dismiss = () => {
+    useUi.getState().dismissToast(toast.id)
+    if (toast.returnFocusTo) document.querySelector<HTMLElement>(toast.returnFocusTo)?.focus()
+  }
 
   // A message about a problem stays until it is read; the rest go away after a few seconds.
   useEffect(() => {

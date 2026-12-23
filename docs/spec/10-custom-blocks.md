@@ -77,7 +77,8 @@ see them.
   with the warning there already is for a type nothing defines.
 - A block is checked as a pack's is when the file opens. One that is not well formed is left out
   and the message says which.
-- At most 20 custom blocks in a diagram.
+- At most 20 custom blocks in a diagram. A file with more is refused before anything changes, so none is lost
+  without a word.
 
 **Between diagrams.** A block copied to a diagram that lacks its type brings the type along. A share
 link carries the file, so it carries them. An exported picture shows the icon and the colour.
