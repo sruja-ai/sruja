@@ -17,6 +17,7 @@ import { shareOf } from '../io/shareRecords.ts'
 import { publishBundleOf, useDiagrams } from '../state/diagrams.ts'
 import { fileWriteCurrent } from '../state/diagramFiles.ts'
 import { originOf, ownedRecordOf } from '../state/teamLinks.ts'
+import { usePublishOffer, useTeamLinkRevision } from '../state/publishOffer.ts'
 import { useTeamHead } from '../state/teamHead.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -151,6 +152,8 @@ export function useWhereItLives() {
   // link made in it is followed the moment the sheet closes.
   const sheetOpen = useUi((state) => state.sharing)
   const publishing = useUi((state) => state.publishing)
+  const linkRevision = useTeamLinkRevision()
+  const canPublish = usePublishOffer(openId)
   const settingsFor = useUi((state) => state.linkSettings)
   const { record, changed } = useMemo(() => {
     // toShare reads the live model from the store. Sheet actions can change the stored link.
@@ -170,10 +173,11 @@ export function useWhereItLives() {
     void sheetOpen
     void publishing
     void settingsFor
+    void linkRevision
     const from = originOf(openId)
     if (from === null) return null
-    return { share: from.share, version: from.version, own: ownedRecordOf(from.share) !== null }
-  }, [openId, model, sheetOpen, publishing, settingsFor])
+    return { share: from.share, version: from.version, own: canPublish }
+  }, [openId, model, sheetOpen, publishing, settingsFor, linkRevision, canPublish])
   const head = useTeamHead((state) => state.head)
   // How much of what is on screen has not gone out, said only where the link's own last publish can
   // be read. Whether changes stand at all is the published bundle's own word: every drawing's name,
@@ -188,7 +192,7 @@ export function useWhereItLives() {
     void settingsFor
     if (origin === null || !origin.own) return undefined
     const record = ownedRecordOf(origin.share)
-    if (record === null) return undefined
+    if (record?.version !== origin.version) return undefined
     let bundle: { diagrams?: PublishedEntry[] }
     try {
       bundle = JSON.parse(record.diagramJson) as { diagrams?: PublishedEntry[] }

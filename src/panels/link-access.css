@@ -1,0 +1,58 @@
+.link-access {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+  overflow-wrap: anywhere;
+}
+
+.link-access__heading {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+.link-access__group,
+.link-access__list {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-8);
+}
+
+.link-access__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link-access__row,
+.link-access__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.link-access__person {
+  flex: 1 1 min-content;
+  min-width: 0;
+}
+
+.link-access__history {
+  margin-block-start: var(--space-8);
+  color: var(--ink-500);
+  font-size: var(--text-m);
+}
+
+.link-access summary {
+  min-height: var(--space-24);
+  cursor: pointer;
+}
+
+.link-access .text-button,
+.link-access-settings .text-button {
+  min-height: var(--space-24);
+}

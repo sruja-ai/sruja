@@ -7,8 +7,9 @@ import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { originOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
-import { LinkSettings, type LinkSettingsRow } from './LinkSettings.tsx'
+import { LinkSettingsBody, type LinkSettingsRow } from './LinkSettings.tsx'
 import { hookSlots } from '../testing/hookSlots.ts'
+import type { LinkAccess } from '../io/linkAccess.ts'
 import { worksUntil } from './share.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
@@ -37,6 +38,8 @@ const path = '/s/' + row.id
 const service = 'https://share.example'
 const teamUrl = 'https://sruja.test/?view=compact#s=' + row.id
 const diagram = 'diagram-one'
+const who = { uid: 'ana', email: 'ana@work.example', hd: 'work.example' }
+const owner: LinkAccess = { part: 'owner', owned: { audience: 'workspace', readers: [], publishers: [], changes: [] } }
 const originalAuth = firebaseAuth()
 const originalDiagram = useDiagrams.getState().id
 const disposals: (() => void)[] = []
@@ -61,7 +64,7 @@ type Control = {
   onFocus: (event: { currentTarget: { select: () => void } }) => void
 }
 
-function settings(initial = row) {
+function settings(initial = row, access: LinkAccess | null = null) {
   const hooks = hookSlots()
   const onClose = vi.fn()
   disposals.push(hooks.dispose)
@@ -71,7 +74,7 @@ function settings(initial = row) {
       hooks.reset()
       active = hooks
       try {
-        return LinkSettings({ row: current, onClose })
+        return LinkSettingsBody({ row: current, onClose, access: { uid: firebaseAuth().current()?.uid ?? null, access, busy: false, trouble: null, retryable: false, change: () => {}, retry: () => {} } })
       } finally {
         active = undefined
       }
@@ -101,7 +104,7 @@ function settings(initial = row) {
 
 function signIn(token: string | null = 'test-token') {
   const idToken = vi.fn(async () => token)
-  firebaseAuthIs({ ...originalAuth, available: true, idToken })
+  firebaseAuthIs({ ...originalAuth, available: true, current: () => who, idToken })
   return idToken
 }
 
@@ -141,9 +144,10 @@ afterEach(() => {
   useDiagrams.setState({ id: originalDiagram })
 })
 
-it('asks before stopping a team link and cancels without contacting the service', () => {
+it('asks before stopping a team link and cancels without sending a stop request', () => {
   const request = stubService(() => json(null))
-  const sheet = settings()
+  signIn()
+  const sheet = settings(row, owner)
   sheet.draw()
   expect(sheet.click('Stop sharing')).toContain('Stop this team link?')
   const kept = sheet.click('Keep it')
@@ -191,7 +195,8 @@ it.each([
   expect(saved()).toEqual(own ? origin : record)
 
   const request = stubService(async () => { throw new Error('offline') })
-  const sheet = settings({ ...row, mode })
+  const idToken = signIn(null)
+  const sheet = settings({ ...row, mode }, mode === 'team' ? owner : null)
   const markup = sheet.draw()
   if (mode === 'link') {
     expect(markup).not.toContain('settings-link')
@@ -199,14 +204,15 @@ it.each([
   }
   expect(sheet.click('Stop sharing')).toContain(mode === 'team' ? 'Stop this team link?' : 'Stop this link?')
 
-  const idToken = signIn(null)
   expect(sheet.click('Stop the link')).toContain('Stopping…')
   expect(sheet.button('Stopping…').disabled).toBe(true)
   await vi.waitFor(() => expect(sheet.draw()).toContain(missing))
   expect(request).not.toHaveBeenCalled()
 
+  await settle()
+  request.mockClear()
   idToken.mockResolvedValue('test-token')
-  expect(sheet.click('Stop the link')).not.toContain(missing)
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
   await vi.waitFor(() => expect(sheet.draw()).toContain('The share service did not answer'))
   expect(sheet.button('Stop the link').disabled).toBe(false)
   expect(saved()).toEqual(own ? origin : record)
@@ -259,27 +265,27 @@ it('ignores an older metadata response after the selected link changes', async (
   expect(sheet.draw(next)).toContain('Version 2 is what your team opens.')
 })
 
-it('shows the channel sign-in warning and reloads after sign-in', async () => {
-  ownerRecord()
-  const idToken = signIn(null)
-  const request = stubService((_method, url) => url === path
+it('shows owner controls after ownership is confirmed without a local record', async () => {
+  signIn()
+  stubService((_method, url) => url === path
     ? json({ expiresAt: row.expiresAt })
     : json({ hooks: [] }))
-  const sheet = settings()
-  sheet.draw()
-  await vi.waitFor(() => expect(sheet.draw()).toContain('Sign in with a Google Workspace account to make a team link.'))
-  expect(request).not.toHaveBeenCalled()
+  const sheet = settings(row, owner)
+  const html = sheet.draw()
+  expect(html).toContain('settings-title')
+  expect(html).toContain('Keep current lifetime')
+  expect(html).toContain('Stop sharing')
+  await vi.waitFor(() => expect(sheet.draw()).toContain('Tell a channel'))
+})
 
-  idToken.mockResolvedValue('test-token')
-  const updated = { ...row, title: 'Updated row' }
-  sheet.draw(updated)
-  await vi.waitFor(() => {
-    expect(request).toHaveBeenCalledTimes(2)
-    const markup = sheet.draw(updated)
-    expect(markup).toContain('Tell a channel')
-    expect(markup).not.toContain('Sign in with a Google Workspace account')
-    expect(markup).not.toContain('is what your team opens')
-  })
+it('hides owner controls from a publisher with a local record', () => {
+  ownerRecord()
+  signIn()
+  const html = settings(row, { part: 'publisher' }).draw()
+  expect(html).not.toContain('settings-title')
+  expect(html).not.toContain('settings-days')
+  expect(html).not.toContain('Tell a channel')
+  expect(html).not.toContain('Stop sharing')
 })
 
 it('edits the owner’s defaults and recovers from channel add, test and removal failures', async () => {
@@ -294,12 +300,12 @@ it('edits the owner’s defaults and recovers from channel add, test and removal
     if (method === 'GET' && url === hooks) return json({ hooks: list })
     throw new Error(`Unexpected request ${method} ${url}`)
   })
-  const sheet = settings()
+  const sheet = settings(row, owner)
   const field = (id: string) => sheet.control('input', 'settings-' + id)
   const typeUrl = (value: string) => field('hook-url').onChange({ target: { value } })
   sheet.draw()
   expect(field('title').value).toBe('Saved title')
-  expect(sheet.control('select', 'settings-days').value).toBe(30)
+  expect(sheet.control('select', 'settings-days').value).toBe('')
   field('title').onChange({ target: { value: 'New title' } })
   sheet.control('select', 'settings-days').onChange({ target: { value: '365' } })
   await vi.waitFor(() => expect(sheet.draw()).toContain('A hook that misses three times in a row is switched off.'))

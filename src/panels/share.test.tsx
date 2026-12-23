@@ -355,8 +355,8 @@ const TEAM_URL = 'https://sruja-ai.github.io/#s=abcdefghijklmnop'
 const TEAM_LINK = { url: TEAM_URL, until: UNTIL, version: 1, publishing: false, conflict: false, note: '', summary: null }
 
 /** The owner's sheet, where a Workspace is in and the team link is this person's own. */
-const inTeamMode = (sheet: Partial<Sheet> = {}) =>
-  renderToStaticMarkup(<PublishSheet sheet={{ ...standing, canTeam: true, teamReady: true, ...sheet }} actions={actions} />)
+const inTeamMode = (sheet: Partial<Sheet> = {}, lifetime?: 30 | 90 | 365) =>
+  renderToStaticMarkup(<PublishSheet lifetime={lifetime} sheet={{ ...standing, canTeam: true, teamReady: true, ...sheet }} actions={actions} />)
 
 describe('the owner\u2019s publish of the next version', () => {
   it('reads Publish update where this sheet\u2019s team link is already there, and stays Make a link where it is not', () => {
@@ -384,9 +384,9 @@ describe('the owner\u2019s publish of the next version', () => {
   })
 
   it('repeats how long a link lasts, and that publishing restarts it', () => {
-    expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Team links last 90 days by default. Publishing restarts that.')
-    expect(words(inTeamMode({ team: TEAM_LINK, teamDays: 30 }))).toContain('Works for 30 days. Publishing restarts that.')
-    expect(words(inTeamMode({ team: TEAM_LINK, teamDays: 365 }))).toContain('Works for 365 days. Publishing restarts that.')
+    expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Publishing renews the current lifetime.')
+    expect(words(inTeamMode({ team: TEAM_LINK }, 30))).toContain('Publishing renews this link for 30 days.')
+    expect(words(inTeamMode({ team: TEAM_LINK }, 365))).toContain('Publishing renews this link for 365 days.')
     // The first make says what it always said, in the choice that makes it.
     expect(words(draw({ canTeam: true, teamReady: true, mode: 'team' }))).toContain('Team links last 90 days by default. Your team is the Workspace you signed in to.')
   })
@@ -412,7 +412,7 @@ describe('the owner\u2019s publish of the next version', () => {
 
   it('holds the publish while it is on its way, and shows the link of its own where no sealed link stands', () => {
     expect(offered(inTeamMode({ team: TEAM_LINK }))).toContainEqual(['Publish update', false])
-    expect(offered(inTeamMode({ team: { ...TEAM_LINK, publishing: true } }))).toContainEqual(['Publishing\u2026', true])
+    expect(inTeamMode({ team: { ...TEAM_LINK, publishing: true } })).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Publishing…/)
     expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK, madeTeamHere: true }} actions={actions} />)).toContain(
       `value="${TEAM_URL}"`,
     )
@@ -527,7 +527,7 @@ describe('the channels the owner tells', () => {
   it('stands under the owner\u2019s own link only: the settings draw it where this browser publishes, and Publish does not', () => {
     // The block is behind the owner's gate in the settings, read from the source.
     const [settings] = Object.values(import.meta.glob<string>('./LinkSettings.tsx', { eager: true, query: '?raw', import: 'default' }))
-    expect(settings).toMatch(/\{isTeam && owner && \([\s\S]*?HooksBlock/)
+    expect(settings).toMatch(/\{owner && \([\s\S]*?HooksBlock/)
     // Publish carries no channels: they are the settings'.
     expect(words(inTeamMode({ team: TEAM_LINK, hooks: HOOKS }))).not.toContain('Tell a channel')
   })
@@ -576,7 +576,7 @@ describe('the channels the owner tells', () => {
     // The newest ask is the one whose answer lands: an answer to an ask another ask has got past
     // says nothing, so a slow load cannot set down a list older than a mutation just applied.
     expect(settings).toMatch(/const at = \+\+asks\.current/)
-    expect(settings).toMatch(/if \(at !== asks\.current\) return/)
+    expect(settings).toMatch(/if \(at !== asks\.current \|\| forUid !== firebaseAuth\(\)\.current\(\)\?\.uid\) return/)
     // The field is cleared only while it still holds what the ask sent: typing that landed while the
     // ask was out is kept.
     expect(settings).toMatch(/said\.url === '' && current\.url !== '' \? current\.url : said\.url/)
@@ -878,7 +878,7 @@ describe('the publish flow', () => {
     expect(dialog).toMatch(/restoredTeamState\(own\)/)
     // The lifetime is the service's to say: the record's publish time is not one, and the reopened
     // settings keep quiet until the service answers.
-    expect(dialog).toMatch(/until: '', version: own\.version/)
+    expect(dialog).toMatch(/until: '', version: home\.version/)
     expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
     // What a publish that went out says, and what it keeps, is the flow's to say.
     const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))

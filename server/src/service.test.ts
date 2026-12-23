@@ -736,6 +736,9 @@ describe('a team link', () => {
       versionDocs.set(id, previousN !== null && previousN >= keep ? keptVersions.filter((one) => one.n !== previousN + 1 - keep) : keptVersions)
       return 'ok' as const
     },
+    async feedback() {
+      return false as const
+    },
     async changeAccess() {
       return 'gone' as const
     },

@@ -8,7 +8,7 @@
 import { compareDesigns, diffDesigns, landingBlockOf, publishedTextOf, summarizeChanges } from '../io/compare.ts'
 import { otherPacksOf } from '../packs/appRegistry.ts'
 import type { DesignComparison, Landing, PublishedEntry } from '../io/compare.ts'
-import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook, shareRefusalReason } from '../io/share.ts'
+import { endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, sendTeamShare, shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
@@ -17,9 +17,13 @@ import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { setOrigin, forgetOrigin, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { setOrigin, forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import type { ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
+import { emptyHooks } from './teamChannels.ts'
+export { addChannel, emptyHooks, loadTeamHooks, removeChannel, testChannel } from './teamChannels.ts'
+export type { HooksSaid } from './teamChannels.ts'
+import type { ShareSheet as Sheet, TeamPublish } from './share.ts'
+import { PUBLISH_ACCESS_LOST } from './publishAccess.ts'
 
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
@@ -39,12 +43,6 @@ export const asksPerson = (check: Sheet['check']): check is string => check !== 
 
 /** What is said where an ask of the service wants a sign-in it did not get. */
 const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team link.'
-
-/** What is said where the address pasted for a channel is not one the service may send to: the channel's own incoming webhook url is what is wanted there. */
-const NOT_A_WEBHOOKS = 'That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.'
-
-/** The owner's channels block as it stands before anything is heard back: an empty list, an empty field, nothing said. */
-export const emptyHooks = (): TeamHooks => ({ list: [], adding: false, url: '', trouble: null })
 
 /** What is said where what this browser kept of its last publish cannot be read: nothing goes out blind, and the latest, fetched anew, takes its place. */
 const RECORD_UNREADABLE = 'What this browser kept of the last publish could not be read. Reload the latest, then publish again.'
@@ -70,21 +68,25 @@ export type TeamSaid = (team: TeamPublish, trouble?: string | null) => void
  * version and note it carried, so the next one stands on it.
  */
 export async function publishTeamUpdate(
-  what: { id: string; diagramId: string; title: string; days: 30 | 90 | 365; note: string; team: TeamPublish; includeEvidence?: boolean },
+  what: { id: string; diagramId: string; title: string; days?: 30 | 90 | 365; note: string; team: TeamPublish; includeEvidence?: boolean },
   say: TeamSaid,
   storage: StorageLike = pageStorage(),
 ): Promise<void> {
+  if (what.team.accessLost) return
   say({ ...what.team, publishing: true, conflict: false, summary: null })
+  const uid = firebaseAuth().current()?.uid
   try {
     const token = await firebaseAuth().idToken()
-    if (!token) {
+    if (!token || uid !== firebaseAuth().current()?.uid) {
       say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
       return
     }
-    let record = teamLinkRecordOf(what.id, storage)
+    let record = ownedRecordOf(what.id, storage)
     const prior = record
-    if (record === null || (what.team.version !== null && what.team.version > record.version)) {
-      let at = what.team.version ?? record?.version ?? null
+    const from = originOf(what.diagramId, storage)
+    const baseVersion = what.team.version ?? (from?.share === what.id ? from.version : null)
+    if (record === null || (baseVersion !== null && baseVersion !== record.version)) {
+      let at = baseVersion
       if (at === null) {
         const head = await fetchTeamHead(what.id, token)
         if (head.ok) at = head.value.version
@@ -93,13 +95,18 @@ export async function publishTeamUpdate(
         const was = await fetchTeamVersion(what.id, at, token)
         if (was.ok) {
           // A version's own answer carries no title or lifetime, so the record keeps what this browser knew, or what this sheet would send.
-          record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt, title: prior?.title ?? what.title, days: prior?.days ?? what.days }
+          record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt, title: prior?.title ?? what.title, days: prior?.days ?? what.days ?? 90, publisherUid: uid }
+          if (uid !== firebaseAuth().current()?.uid) return
           setTeamLinkRecord(what.id, record, storage)
+        } else if (was.reason === 'restricted') {
+          if (uid) forgetTeamLinkRecord(what.id, uid, storage)
+          say({ ...what.team, publishing: false, accessLost: true, summary: null }, PUBLISH_ACCESS_LOST)
+          return
         }
       }
     }
     // A link this sheet knows a version of is published on that version, never blind: where no base can be read for it, nothing goes out.
-    if (record === null && what.team.version !== null) {
+    if (baseVersion !== null && record?.version !== baseVersion) {
       say({ ...what.team, publishing: false }, RECORD_UNREADABLE)
       return
     }
@@ -178,6 +185,7 @@ export async function publishTeamUpdate(
     // What the watchers will be told stands on the sheet before the send goes out.
     say({ ...what.team, publishing: true, conflict: false, summary })
 
+    if (uid !== firebaseAuth().current()?.uid) return
     const made = await sendTeamShare(
       what.id,
       {
@@ -203,15 +211,27 @@ export async function publishTeamUpdate(
           ...(landing !== undefined ? { landing } : {}),
           diagramJson: teamJson,
           publishedAt: made.value.publishedAt ?? new Date().toISOString(),
-          title: what.title,
-          days: what.days,
-          publisherUid: firebaseAuth().current()?.uid,
+          title: made.value.title ?? (what.title || record?.title || ''),
+          days: what.days ?? record?.days ?? 90,
+          publisherUid: uid,
         },
         storage,
       )
       setOrigin(what.diagramId, { share: what.id, version }, storage)
       // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
       say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
+      return
+    }
+    if (made.reason === 'none' && record !== null) {
+      // The link is gone for everyone, so this copy can be shared again under a new one.
+      if (uid) forgetTeamLinkRecord(what.id, uid, storage)
+      forgetOrigin(what.diagramId, storage)
+      say({ ...what.team, publishing: false, accessLost: true, summary: null }, 'This team link no longer works, so nothing was published. Your copy and its changes are still here.')
+      return
+    }
+    if (made.reason === 'publish-access') {
+      if (uid) forgetTeamLinkRecord(what.id, uid, storage)
+      say({ ...what.team, publishing: false, accessLost: true, summary: null }, PUBLISH_ACCESS_LOST)
       return
     }
     if (made.reason === 'version') {
@@ -244,17 +264,19 @@ export function publishRefusalReason(reason: Refusal, isUpdate: boolean): string
  * comes to nothing leaves the conflict standing, so the way back is offered again.
  */
 export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, say: TeamSaid, storage: StorageLike = pageStorage()): Promise<void> {
+  const uid = firebaseAuth().current()?.uid
   const token = await firebaseAuth().idToken()
-  if (!token) {
+  if (!token || uid !== firebaseAuth().current()?.uid) {
     say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
     return
   }
   const fetched = await fetchTeamShare(what.id, token)
+  if (uid !== firebaseAuth().current()?.uid) return
   if (!fetched.ok) {
     say({ ...what.team }, shareRefusalReason(fetched.reason, 'open'))
     return
   }
-  const record = teamLinkRecordOf(what.id, storage)
+  const record = ownedRecordOf(what.id, storage)
   const version = fetched.value.version ?? record?.version ?? what.team.version ?? null
   if (version !== null) {
     setTeamLinkRecord(
@@ -268,7 +290,7 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
         // The link's own answer carries its title; the lifetime is not in the answer, so what the record kept stands.
         title: fetched.value.title || record?.title || '',
         days: record?.days ?? 90,
-        publisherUid: record?.publisherUid,
+        publisherUid: uid,
       },
       storage,
     )
@@ -278,76 +300,6 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
     { ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null },
     opened ? THE_LATEST_BESIDE : undefined,
   )
-}
-
-/** How the channels block hears of each step: the block as it now stands, with why an ask came to nothing said in it. */
-export type HooksSaid = (hooks: TeamHooks) => void
-
-/**
- * Brings the channels the owner's team link is told on onto the sheet. Asked once, where the owner's block is
- * shown; without a sign-in nothing can be asked of the service, and that is said where the block is — the block
- * itself is on the sheet already, put there beside the link, so the field takes typing whatever became of the ask.
- */
-export async function loadTeamHooks(id: string, say: HooksSaid): Promise<void> {
-  const token = await firebaseAuth().idToken()
-  if (!token) {
-    say({ ...emptyHooks(), trouble: SIGN_IN_FIRST })
-    return
-  }
-  const heard = await listTeamHooks(id, token)
-  say(
-    heard.ok
-      ? { list: heard.value, adding: false, url: '', trouble: null }
-      : { list: [], adding: false, url: '', trouble: shareRefusalReason(heard.reason, 'publish') },
-  )
-}
-
-/**
- * Tells the team link on one more channel, the webhook url taken from the field. On ok the channel joins the list
- * and the field is cleared. Where the service would not take the address, that is said where the block is, and the
- * field keeps what was pasted so it can be set right.
- */
-export async function addChannel(what: { id: string; hooks: TeamHooks }, say: HooksSaid): Promise<void> {
-  const url = what.hooks.url
-  say({ ...what.hooks, adding: true, trouble: null })
-  const token = await firebaseAuth().idToken()
-  if (!token) {
-    say({ ...what.hooks, adding: false, trouble: SIGN_IN_FIRST })
-    return
-  }
-  const made = await addTeamHook(what.id, url, token)
-  if (made.ok) {
-    say({ list: [...what.hooks.list, made.value], adding: false, url: '', trouble: null })
-    return
-  }
-  say({ ...what.hooks, adding: false, trouble: made.reason === 'word' ? NOT_A_WEBHOOKS : shareRefusalReason(made.reason, 'publish') })
-}
-
-/** Sends the test message to one channel, so its url can be tried without a publish. */
-export async function testChannel(what: { id: string; n: number; hooks: TeamHooks }, say: HooksSaid): Promise<void> {
-  const token = await firebaseAuth().idToken()
-  if (!token) {
-    say({ ...what.hooks, trouble: SIGN_IN_FIRST })
-    return
-  }
-  const back = await testTeamHook(what.id, what.n, token)
-  say(back.ok ? { ...what.hooks, trouble: null } : { ...what.hooks, trouble: shareRefusalReason(back.reason, 'publish') })
-}
-
-/** Takes one channel away, and brings the list back to what the service keeps now. */
-export async function removeChannel(what: { id: string; n: number; hooks: TeamHooks }, say: HooksSaid): Promise<void> {
-  const token = await firebaseAuth().idToken()
-  if (!token) {
-    say({ ...what.hooks, trouble: SIGN_IN_FIRST })
-    return
-  }
-  const gone = await removeTeamHook(what.id, what.n, token)
-  if (!gone.ok) {
-    say({ ...what.hooks, trouble: shareRefusalReason(gone.reason, 'publish') })
-    return
-  }
-  const heard = await listTeamHooks(what.id, token)
-  say(heard.ok ? { ...what.hooks, list: heard.value, trouble: null } : { ...what.hooks, trouble: shareRefusalReason(heard.reason, 'publish') })
 }
 
 /** The URL Copy link puts on the clipboard for the active mode, or null when that mode has no link yet. */
