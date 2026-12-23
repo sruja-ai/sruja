@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { addExternalLink, cleanExternalLinks, externalLinksOf, hasExternalLinks, otherPlacesOfLink, readExternalUrl, removeExternalLink, withoutExternalLinks } from './externalLinks.ts'
-import type { Model } from './types.ts'
+import { duplicateFlow, renameFlow } from './flows.ts'
+import type { Flow, Model } from './types.ts'
 import { parseModel } from './validate.ts'
 
 const BLOCK = { kind: 'block', id: 'svc1' } as const
 const CONNECTION = { kind: 'connection', id: 'e1' } as const
 const DIAGRAM = { kind: 'diagram' } as const
+const FLOW = { kind: 'flow', id: 'flow1' } as const
 
 const drawing = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
 
@@ -153,5 +155,45 @@ describe('the other places of a link', () => {
     expect(named(drawn, CONNECTION)).toEqual(['Checkout (svc1)', 'Checkout (db1)'])
     drawn.nodes[2]!.name = ' '
     expect(named(drawn, CONNECTION)).toEqual(['Checkout', 'db1'])
+  })
+
+  it('lists a scenario by name, and leaves it out when asked from it', () => {
+    const drawn = addExternalLink({ ...linked(), flows: [{ id: 'flow1', name: 'Pay', steps: [] }, { id: 'flow2', name: 'Refund', steps: [] }] }, FLOW, link)
+    expect(otherPlacesOfLink(drawn, url, BLOCK).at(-1)).toEqual({ target: FLOW, name: 'Scenario: Pay' })
+    expect(named(drawn, FLOW)).toEqual(['Checkout', 'Payments', 'Checkout → Payments'])
+  })
+})
+
+describe('links on a flow', () => {
+  const url = 'https://tracker.internal/42'
+  const link = { url, label: 'Plan' }
+  const withFlow = (externalLinks?: unknown): Model => ({ ...drawing(), flows: [{ id: 'flow1', name: 'Pay', steps: [], ...(externalLinks === undefined ? {} : { externalLinks }) } as Flow] })
+
+  it('are attached, survive renaming and copying the flow, and are taken away without a trace', () => {
+    const drawn = addExternalLink(withFlow(), FLOW, link)
+    const copied = duplicateFlow(renameFlow(drawn, 'flow1', 'Pay by card'), 'flow1')
+    expect(copied.flows?.map((flow) => flow.externalLinks)).toEqual([[link], [link]])
+    expect(copied.flows?.[1]?.externalLinks).not.toBe(copied.flows?.[0]?.externalLinks)
+    expect(removeExternalLink(drawn, FLOW, url)).toEqual(withFlow())
+    expect(addExternalLink(withFlow(), { kind: 'flow', id: 'gone' }, link)).toEqual(withFlow())
+  })
+
+  it('come back from a file, without the unsafe ones and without quoting them', async () => {
+    const read = await reopened(withFlow([link, { url: 'https://ann:hunter2@tracker.internal/1' }, { url: 'javascript:alert(1)' }, null]))
+    expect(externalLinksOf(read.model, FLOW)).toEqual([link])
+    expect(read.warnings.filter((warning) => warning.startsWith('flows[0].externalLinks['))).toHaveLength(3)
+    expect(read.warnings.join()).not.toMatch(/hunter2|alert/)
+    const malformed = await reopened(withFlow('no'))
+    expect(malformed.model.flows).toEqual([{ id: 'flow1', name: 'Pay', steps: [] }])
+    expect(malformed.warnings).toContain('flows[0].externalLinks: is not a list, so it is left out')
+  })
+
+  it.each(['no', [null, { url: 'javascript:alert(1)' }, link]])('are checked when read from a diagram an older version saved unchecked', (saved) => {
+    const drawn = withFlow(saved)
+    const links = externalLinksOf(drawn, FLOW)
+    expect(links).toEqual(Array.isArray(saved) ? [link] : [])
+    // The panel reads this on every change, so the same flow gives the same list.
+    expect(externalLinksOf(drawn, FLOW)).toBe(links)
+    expect(otherPlacesOfLink(drawn, url, BLOCK)).toHaveLength(links.length)
   })
 })

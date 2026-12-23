@@ -7,6 +7,7 @@ import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
+import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { IconButton } from './IconButton.tsx'
 import { useDraft } from './useDraft.ts'
 import { StepRow } from './StepRow.tsx'
@@ -287,6 +288,9 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
       {steps.length > 0 && base && flow.steps.length === 0 && <Otherwise model={model} base={base} flowId={flow.id} lastShared={steps.at(-1)} />}
 
       <p className="panel-hint">Choose a step to see it on the canvas. While recording, hold Shift for a step that happens at the same time as the last one.</p>
+
+      {/* While recording inside another diagram the store edits that diagram, and this scenario belongs to the one at home. */}
+      {!away && <ExternalLinksSection target={{ kind: 'flow', id: flow.id }} />}
     </section>
   )
 }

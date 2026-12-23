@@ -39,7 +39,7 @@ export function ExternalLinkPlaces({ url, name, target }: Props) {
 
   if (places.length === 0) return null
 
-  const drawn = [target, ...places.map((place) => place.target)].filter((one) => one.kind !== 'diagram')
+  const drawn = [target, ...places.map((place) => place.target)].filter((one) => one.kind === 'block' || one.kind === 'connection')
   const scrollClass = [
     'external-links__places-scroll',
     edges.above ? 'is-more-above' : '',

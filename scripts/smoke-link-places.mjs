@@ -209,6 +209,68 @@ async function checkScrollCueAndTooltips(browser, url, kept) {
   }
 }
 
+/** A link is added to a scenario, undone and redone on a desktop, and kept through a reload, then followed to a block with the same link and back, by keyboard on a desktop and by touch on a phone. */
+async function checkFlowLink(browser, url, { kept, one }) {
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const at = `${width}px, scenario`
+    const phone = width === 390
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone, reducedMotion: 'reduce' })
+    await context.addInitScript((value) => {
+      if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', value)
+    }, JSON.stringify(kept))
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    try {
+      await page.goto(url)
+      await page.locator('.react-flow__node').first().waitFor()
+      await openProperties(page, phone, one.id)
+      await act(page, phone, page.getByRole('tab', { name: 'Flows' }))
+      const [scenario] = (await keptOfOpen(page)).model.flows
+      const savedLinks = (count) => page.waitForFunction((wanted) => {
+        const all = JSON.parse(localStorage.getItem('sruja'))
+        return (all.diagrams.find((diagram) => diagram.id === all.open).model.flows[0].externalLinks ?? []).length === wanted
+      }, count)
+
+      await act(page, phone, page.getByRole('button', { name: 'Add a link' }))
+      await page.waitForFunction(() => document.activeElement?.getAttribute('type') === 'url')
+      await page.keyboard.type(ADDRESS)
+      await page.getByLabel('Label (optional)').fill(LABEL)
+      await page.getByLabel('Label (optional)').press('Enter')
+      await page.waitForFunction(() => document.activeElement?.textContent?.includes('Add a link'))
+      await savedLinks(1)
+      // On a phone the panel covers the undo buttons.
+      if (!phone) {
+        await act(page, phone, page.getByRole('button', { name: /^Undo/ }).first())
+        await savedLinks(0)
+        await act(page, phone, page.getByRole('button', { name: /^Redo/ }).first())
+        await savedLinks(1)
+      }
+      await page.reload()
+
+      const places = page.getByRole('list', { name: `Also linked from for ${LABEL}` })
+      const goTo = async (name, tab) => {
+        await act(page, phone, places.getByRole('button', { name, exact: true }))
+        await page.waitForFunction((address) => document.activeElement?.dataset.link === address, ADDRESS)
+        assert.equal(await page.getByRole('tab', { name: tab }).getAttribute('aria-selected'), 'true', `${at}: ${name} did not open in ${tab}`)
+      }
+      await page.locator('.react-flow__node').first().waitFor()
+      // The panel stays open through a reload on a phone.
+      const flowsTab = page.getByRole('tab', { name: 'Flows' })
+      if (!(await flowsTab.isVisible())) await act(page, phone, page.getByRole('button', { name: /review panel/i }).first())
+      await act(page, phone, flowsTab)
+      await goTo(one.name, 'Properties')
+      assert(await page.locator(`.react-flow__node[data-id="${one.id}"]`).evaluate((drawn) => drawn.classList.contains('selected')), `${at}: ${one.name} is not selected`)
+      await goTo(`Scenario: ${scenario.name}`, 'Flows')
+      assert.equal(await page.locator('.flows__pick.is-active .flows__pick-name').innerText(), scenario.name, `${at}: the scenario is not the one open`)
+      const overflow = await page.locator('#inspector-panel').evaluate((panel) => panel.scrollWidth - panel.clientWidth)
+      assert(overflow <= 0, `${at}: the panel scrolls sideways by ${overflow}px`)
+      await goTo('The diagram itself', 'Properties')
+    } finally {
+      await context.close()
+    }
+  }
+}
+
 /** A link used in several places lists them, goes to each and shows them all, by keyboard on a desktop and by touch on a phone, and changes nothing. */
 export async function checkLinkPlaces(browser, url) {
   const first = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -280,5 +342,6 @@ export async function checkLinkPlaces(browser, url) {
     }
     await checkOutOfSight(browser, url, { kept, one, other, far, connection, width, height })
   }
+  await checkFlowLink(browser, url, { kept, one })
   await checkScrollCueAndTooltips(browser, url, kept)
 }

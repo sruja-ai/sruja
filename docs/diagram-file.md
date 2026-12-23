@@ -174,7 +174,7 @@ again unchanged. This is its shape, key by key.
   reasoning. A `link` to an existing ADR is the record there; the ADR stays authoritative. Omitted
   when there are none.
 - `externalLinks` lists links to records kept elsewhere, such as an issue in any tracker, on a block, a
-  connection or the diagram itself: `[{ "url": "https://tracker.example.com/item/42", "label": "Retry the charge" }]`.
+  connection, a flow or the diagram itself: `[{ "url": "https://tracker.example.com/item/42", "label": "Retry the charge" }]`.
   `label` is optional. The address is kept exactly as it was pasted and is never fetched. One that is not
   HTTP or HTTPS, or that holds a user name or password, is left out when the file is read, with a warning.
   A file you download or save keeps the links. Share links, team links and the file offered while sharing

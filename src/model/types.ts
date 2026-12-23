@@ -292,6 +292,6 @@ export type Flow = {
   steps: Step[]
   base?: string
   branchAfter?: string
-  /** Links to records kept elsewhere, when the file gives them. */
+  /** Links to records kept elsewhere. */
   externalLinks?: ExternalLink[]
 }

@@ -1,4 +1,5 @@
 import { describeConnection } from './connections.ts'
+import { cleanExternalLinks } from './externalLinks.ts'
 import { isRecord, isText } from './guards.ts'
 import { isNote } from './notes.ts'
 import { isKindOf } from '../packs/resolve.ts'
@@ -135,6 +136,7 @@ export function duplicateFlow(model: Model, id: string): Model {
     return copy
   }
   const copy: Flow = { id: freshId(new Set(flows.map((own) => own.id)), 'flow'), name, steps: flow.steps.map(copied) }
+  if (flow.externalLinks) copy.externalLinks = structuredClone(flow.externalLinks)
 
   return { ...model, flows: [...flows, copy] }
 }
@@ -539,10 +541,12 @@ export function readFlows(value: unknown, model: FlowScope, warnings: string[], 
       warnings.push(`${where}: another flow already has the id "${entry.id}", so it is left out`)
       return
     }
-    const { id, name, steps, base, branchAfter, ...rest } = entry
+    const { id, name, steps, base, branchAfter, externalLinks, ...rest } = entry
     const flow: Flow = { ...rest, id, name, steps: readSteps(steps, `${where}.steps`, ids, home, warnings, options?.around) }
     if (isText(base)) flow.base = base
     if (isText(branchAfter)) flow.branchAfter = branchAfter
+    const links = cleanExternalLinks(externalLinks, `${where}.`, warnings)
+    if (links) flow.externalLinks = links
     flows.push(flow)
   })
 
