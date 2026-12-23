@@ -1,4 +1,4 @@
-import { isServiceSetting, serviceSettingStatus } from './serviceSettings.ts'
+import { isFromOutline, isServiceSetting, serviceSettingStatus } from './serviceSettings.ts'
 import type { EvidenceRecord, JsonValue, Props } from './types.ts'
 import { defaultsOfNode, fieldsOfNode } from '../packs/properties.ts'
 import { lineage } from '../packs/resolve.ts'
@@ -60,7 +60,7 @@ function serviceSummary(values: Props, stored: Props, evidence: EvidenceRecord |
     describe('instances', plural(count(values.instances), 'instance'), 'Instances unknown'),
     describe('stateless', values.stateless === false ? 'stateful' : 'stateless', 'Statefulness unknown'),
   ]
-  if (stored.autoscaling !== undefined || values.autoscaling === true || evidence?.autoscaling) {
+  if (values.autoscaling === true || evidence?.autoscaling || (stored.autoscaling === false && isFromOutline(evidence))) {
     parts.push(describe('autoscaling', values.autoscaling === true ? 'autoscaling on' : 'autoscaling off', 'Autoscaling unknown'))
   }
   return parts.join(' · ')

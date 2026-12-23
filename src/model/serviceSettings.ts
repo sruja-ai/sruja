@@ -7,10 +7,14 @@ export function isServiceSetting(packs: readonly PackManifest[], type: string, k
   return (key === 'instances' || key === 'stateless' || key === 'autoscaling') && isKindOf(packs, type, 'service')
 }
 
+export function isFromOutline(evidence: EvidenceRecord | undefined): boolean {
+  return evidence?.['']?.tool === OUTLINE_SOURCE || evidence?.type?.tool === OUTLINE_SOURCE
+}
+
 export function serviceSettingStatus(key: string, value: JsonValue | undefined, evidence: EvidenceRecord | undefined) {
   const entry = evidence?.[key]
   if (isConfirmed(entry)) return 'confirmed'
   if (entry && needsConfirmation(entry)) return entry.origin === 'generated' ? 'generated' : 'inferred'
   if (value !== undefined) return 'set'
-  return evidence?.['']?.tool === OUTLINE_SOURCE || evidence?.type?.tool === OUTLINE_SOURCE ? 'unknown' : 'default'
+  return isFromOutline(evidence) ? 'unknown' : 'default'
 }
