@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { Dialog } from './Dialog.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
@@ -11,11 +12,15 @@ import type { ShareActions, ShareSheet as Sheet } from './share.ts'
  * of the link — its title, its lifetime, its channels, its stopping — stand apart, in `LinkSettings`.
  */
 
-export function PublishSheet({ sheet, actions }: { sheet: Sheet; actions: ShareActions }) {
+export function PublishSheet({ sheet, actions, owner = true, lifetime }: { sheet: Sheet; actions: ShareActions; owner?: boolean; lifetime?: 30 | 90 | 365 }) {
   // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
   // which is worth knowing before the version goes out. Read before the guard: hooks do not wait.
   const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
   const own = sheet.team ?? null
+  const close = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (own?.accessLost && document.activeElement === document.body) close.current?.focus()
+  }, [own?.accessLost])
   if (own === null) return null
   const lines = own.summary?.split('\n').filter((line) => line !== '') ?? []
 
@@ -24,7 +29,7 @@ export function PublishSheet({ sheet, actions }: { sheet: Sheet; actions: ShareA
       <div className="share">
         {own.version !== null && (
           <p className="share__note">
-            Version {own.version} is what your team opens. Publishing makes the next one.
+            This copy is based on version {own.version}.
           </p>
         )}
         <label className="field">
@@ -38,11 +43,9 @@ export function PublishSheet({ sheet, actions }: { sheet: Sheet; actions: ShareA
             onChange={(event) => actions.setTeamNote(event.target.value)}
           />
         </label>
-        <p className="share__note">
-          {(sheet.teamDays ?? 90) === 90
-            ? 'Team links last 90 days by default. Publishing restarts that.'
-            : `Works for ${sheet.teamDays} days. Publishing restarts that.`}
-        </p>
+        {owner && !own.accessLost && (
+          <p className="share__note">{lifetime ? `Publishing renews this link for ${lifetime} days.` : 'Publishing renews the current lifetime.'}</p>
+        )}
         {lines.length > 0 && (
           <>
             <p className="share__note">Watchers will be told:</p>
@@ -84,17 +87,19 @@ export function PublishSheet({ sheet, actions }: { sheet: Sheet; actions: ShareA
             Share a copy…
           </button>
           <span className="dialog__spacer" />
-          <button type="button" className="button" onClick={actions.close}>
+          <button ref={close} type="button" className="button" onClick={actions.close}>
             Close
           </button>
-          <button
-            type="button"
-            className="button button--primary"
-            disabled={own.publishing || !sheet.teamReady}
-            onClick={() => actions.publishTeam(own.note)}
-          >
-            {own.publishing ? 'Publishing…' : 'Publish update'}
-          </button>
+          {!own.accessLost && (
+            <button
+              type="button"
+              className="button button--primary"
+              aria-disabled={own.publishing || !sheet.teamReady}
+              onClick={() => { if (!own.publishing && sheet.teamReady) actions.publishTeam(own.note) }}
+            >
+              {own.publishing ? 'Publishing…' : 'Publish update'}
+            </button>
+          )}
         </div>
       </div>
     </Dialog>

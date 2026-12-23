@@ -1,0 +1,55 @@
+import { isRecord, isText } from '../model/guards.ts'
+import type { AccessChange, AccessChangeKind, AccessRequest, LinkAccess } from './linkAccess.ts'
+import { sharePath } from './shareProtocol.ts'
+import { askShareServiceFor, readRefusal, WAIT_ASK } from './shareRequest.ts'
+import type { Reply } from './shareRequest.ts'
+
+const CHANGE_KINDS: readonly AccessChangeKind[] = ['invited', 'removed', 'accepted', 'declined', 'left', 'offered', 'withdrawn', 'refused-offer', 'took-over']
+
+function isChange(value: unknown): value is AccessChange {
+  return isRecord(value) && isText(value.at) && Number.isFinite(Date.parse(value.at)) && isText(value.by) &&
+    CHANGE_KINDS.some((kind) => kind === value.kind) && (value.who === undefined || isText(value.who))
+}
+
+function isPublisher(value: unknown): value is { email: string; accepted: boolean } {
+  return isRecord(value) && isText(value.email) && typeof value.accepted === 'boolean'
+}
+
+function readAccess(value: unknown): LinkAccess | null {
+  if (!isRecord(value)) return null
+  const { part, invitedBy, offeredBy, owned } = value
+  if (part === 'owner') {
+    if (!isRecord(owned) || !Array.isArray(owned.publishers) || !owned.publishers.every(isPublisher) ||
+      !Array.isArray(owned.changes) || !owned.changes.every(isChange)) return null
+    const { publishers, offeredTo, changes } = owned
+    return { part, owned: { publishers, changes, ...(isText(offeredTo) ? { offeredTo } : {}) } }
+  }
+  if (part !== 'publisher' && part !== 'invited' && part !== 'reader') return null
+  return {
+    part,
+    ...(part === 'invited' && isText(invitedBy) ? { invitedBy } : {}),
+    ...(isText(offeredBy) ? { offeredBy } : {}),
+  }
+}
+
+async function askTeamAccess(id: string, token: string, change?: AccessRequest): Promise<Reply<LinkAccess>> {
+  const response = await askShareServiceFor(`${sharePath(id)}/access`, {
+    method: change ? 'POST' : 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(change ? { 'Content-Type': 'application/json' } : {}) },
+    ...(change ? { body: JSON.stringify(change) } : {}),
+  }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await readRefusal(response), status: response.status }
+  const value = readAccess(await response.json().catch(() => null))
+  return value ? { ok: true, value } : { ok: false, reason: 'bad-answer' }
+}
+
+/** Reads what the signed-in teammate may know about access to this link. */
+export function fetchLinkAccess(id: string, token: string): Promise<Reply<LinkAccess>> {
+  return askTeamAccess(id, token)
+}
+
+/** Changes access once and returns what the signed-in teammate may know afterward. */
+export function changeLinkAccess(id: string, change: AccessRequest, token: string): Promise<Reply<LinkAccess>> {
+  return askTeamAccess(id, token, change)
+}
