@@ -93,6 +93,7 @@ describe('following a question to the diagram it is asked in', () => {
     expect(reveal.mock.calls[0]?.[0]).toBe('db1')
     expect(reveal.mock.calls[0]?.[1]).toBe(flow)
     expect(reveal.mock.calls[0]?.[2]?.nodes.map((one) => one.id)).toContain('db1')
+    expect(reveal.mock.calls[0]?.[3]).toEqual({ fromReview: true })
   })
 
   it('picks nothing and shows nothing where the ask is refused, the diagram being gone', async () => {
@@ -131,7 +132,7 @@ describe('the follow within the diagram the question is asked in', () => {
     const [system] = Object.values(import.meta.glob<string>('./WholeSystem.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(system).toMatch(
-      /const follow = \(finding: Finding\) => \{[\s\S]{0,200}?if \(useDiagrams\.getState\(\)\.id === group\.diagramId\) \{[\s\S]{0,80}?revealTarget\(finding\.targetId, flow, useDiagram\.getState\(\)\.model\)[\s\S]{0,40}?return[\s\S]{0,80}?void followTo\(group\.diagramId, finding\.targetId, flow\)/,
+      /const follow = \(finding: Finding\) => \{[\s\S]{0,200}?if \(useDiagrams\.getState\(\)\.id === group\.diagramId\) \{[\s\S]{0,80}?revealTarget\(finding\.targetId, flow, useDiagram\.getState\(\)\.model, \{ fromReview: true \}\)[\s\S]{0,40}?return[\s\S]{0,80}?void followTo\(group\.diagramId, finding\.targetId, flow\)/,
     )
   })
 })

@@ -1,0 +1,105 @@
+import type { ReactFlowInstance } from '@xyflow/react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, expect, it, vi } from 'vitest'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { revealTarget } from './focus.ts'
+import { useDrawnDiagram } from './useDrawnDiagram.ts'
+
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  useUi.setState(useUi.getInitialState(), true)
+  useDiagram.setState(useDiagram.getInitialState(), true)
+})
+
+const diagram = {
+  ...model([node('api', 'service'), node('db', 'database'), { ...node('worker', 'service'), layer: 'background' }], [
+    edge('api', 'db'),
+    edge('worker', 'db'),
+  ]),
+}
+
+function marks(drawing = diagram) {
+  useDiagram.setState({ model: drawing })
+  let dimmed: { nodes: string[]; edges: string[] } | undefined
+  function Diagram() {
+    const { nodes, edges } = useDrawnDiagram()
+    dimmed = {
+      nodes: nodes.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
+      edges: edges.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
+    }
+    return null
+  }
+  renderToStaticMarkup(<Diagram />)
+  return dimmed
+}
+
+it('dims unrelated items after a Review block jump and restores them on a regular selection', () => {
+  useUi.getState().select({ nodes: ['api'] }, { keepTab: true, fromReview: true })
+  expect(marks()).toEqual({ nodes: ['db', 'worker'], edges: ['api->db', 'worker->db'] })
+  useUi.getState().select({ nodes: ['api'] })
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+})
+
+it('keeps the Review connection and both endpoints at full strength until selection is cleared', () => {
+  useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
+  expect(marks()).toEqual({ nodes: ['worker'], edges: ['worker->db'] })
+  useUi.getState().select({})
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+})
+
+it.each(['projector', 'forced-colors', 'prefers-contrast'] as const)(
+  'restores full contrast after a Review jump from a highlighted layer in %s',
+  (setting) => {
+    if (setting === 'projector') useUi.getState().setTheme('projector')
+    else vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query.includes(setting) }) })
+    useUi.getState().setLayerFocus('background')
+    expect(marks()).toEqual({ nodes: ['api', 'db'], edges: ['api->db', 'worker->db'] })
+
+    useUi.getState().select({ nodes: ['api'] }, { keepTab: true, fromReview: true })
+    expect(marks()).toEqual({ nodes: [], edges: [] })
+    expect(useUi.getState().layerFocus).toBeNull()
+  },
+)
+
+it('replaces a retained step preview on a Review jump and preserves active playback', () => {
+  const drawing = {
+    ...diagram,
+    flows: [{ id: 'flow', name: 'Run worker', steps: [{ id: 'step', type: 'message' as const, caption: 'Save work', edge: 'worker->db' }] }],
+  }
+  useUi.getState().setFlow('flow')
+  useUi.getState().setStep('step')
+  expect(marks(drawing)).toEqual({ nodes: ['api'], edges: ['api->db'] })
+
+  useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
+  expect(marks(drawing)).toEqual({ nodes: ['worker'], edges: ['worker->db'] })
+  expect(useUi.getState().stepId).toBeNull()
+
+  const presenting = { flowId: 'flow', index: 0, away: null }
+  useUi.getState().setPresenting(presenting)
+  useUi.getState().setStep('step')
+  useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
+  expect(marks(drawing)).toEqual({ nodes: ['api'], edges: ['api->db'] })
+  expect(useUi.getState()).toMatchObject({ presenting, stepId: 'step' })
+})
+
+it('reveals an offscreen Review target without animating the camera in reduced motion', () => {
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) => selector === '.react-flow' ? { clientWidth: 100, clientHeight: 100 } : null,
+  })
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }))
+  const fitView = vi.fn()
+  const flow = {
+    getNodesBounds: () => ({ x: 200, y: 0, width: 100, height: 64 }),
+    getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+    getZoom: () => 1,
+    fitView,
+  } as unknown as ReactFlowInstance
+
+  revealTarget('api', flow, model([node('api', 'service')]), { fromReview: true })
+
+  expect(fitView).toHaveBeenCalledWith(expect.objectContaining({ nodes: [{ id: 'api' }], duration: 0 }))
+})

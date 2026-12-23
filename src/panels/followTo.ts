@@ -19,6 +19,6 @@ export async function followTo(diagramId: string, targetId: string, flow: ReactF
   // The blocks are drawn after the landing, so the view is moved on the turn after it.
   requestAnimationFrame(() => {
     if (useDiagrams.getState().id !== diagramId) return
-    revealTarget(targetId, flow, useDiagram.getState().model)
+    revealTarget(targetId, flow, useDiagram.getState().model, { fromReview: true })
   })
 }

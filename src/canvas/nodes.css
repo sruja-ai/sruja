@@ -809,11 +809,16 @@ button.block__badge {
   opacity: 0.4;
 }
 
-.react-flow__node.is-dimmed {
+/* Keyboard focus restores legibility immediately, even with the reduced-motion transition duration. */
+:is(.react-flow__node, .react-flow__edge).is-dimmed {
+  transition-property: none;
+}
+
+.react-flow__node.is-dimmed:not(:focus-within) {
   opacity: 0.22;
 }
 
-.react-flow__edge.is-dimmed {
+.react-flow__edge.is-dimmed:not(:focus-within) {
   opacity: 0.15;
 }
 
