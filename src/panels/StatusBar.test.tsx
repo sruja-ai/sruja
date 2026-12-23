@@ -9,9 +9,6 @@ import { saveSaved } from '../io/storage.ts'
 import type { StorageLike, StoredDiagram } from '../io/storage.ts'
 import { findingKey } from '../rules/types.ts'
 
-// The status line asks the canvas only how far it is zoomed. Nothing here has a canvas to zoom.
-vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useViewport: () => ({ x: 0, y: 0, zoom: 1 }) }))
-
 // The line is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 

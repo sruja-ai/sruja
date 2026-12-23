@@ -24,6 +24,7 @@ import { LegendPanel } from './LegendPanel.tsx'
 import { ContextMenu } from './ContextMenu.tsx'
 import { QuickAdd } from './QuickAdd.tsx'
 import { QuestionTip } from './QuestionTip.tsx'
+import { ZoomReadout } from './ZoomReadout.tsx'
 import { SelectionBar } from './SelectionBar.tsx'
 import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
@@ -248,7 +249,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.
               The small map is off until it is switched on under More: it takes the corner a diagram often reaches. */}
-          {!presenting && model.nodes.length > 0 && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitButtonOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole} />}
+          {!presenting && model.nodes.length > 0 && (
+            <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitButtonOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole}>
+              <ZoomReadout onReset={leaveWhole} />
+            </Controls>
+          )}
           {!presenting && miniMapShown && model.nodes.length > 0 && (
             <MiniMap
               position="bottom-right"

@@ -1,4 +1,3 @@
-import { useViewport } from '@xyflow/react'
 import { ExternalLink } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { MouseEvent } from 'react'
@@ -153,15 +152,9 @@ export function StatusBar() {
         >
           Legend
         </button>
-        <ZoomLevel />
       </span>
     </footer>
   )
-}
-
-function ZoomLevel() {
-  const { zoom } = useViewport()
-  return <span className="statusbar__zoom">{Math.round(zoom * 100)} %</span>
 }
 
 /* Where the last save went is said by the line under the name (the Library's design), said once, so

@@ -63,6 +63,7 @@
 
 /* The zoom controls are drawn like the tool dock at the other end of the canvas: the same panel, with the same buttons in it. */
 .react-flow__controls {
+  align-items: stretch;
   gap: var(--space-2);
   padding: var(--space-4);
   border: 1px solid var(--line);
@@ -78,10 +79,23 @@
 }
 
 .react-flow__controls-button {
-  width: var(--control-l);
+  width: auto;
+  min-width: var(--control-l);
   height: var(--control-l);
   padding: var(--space-8);
   border-radius: var(--radius-s);
+}
+
+.canvas__zoom-readout {
+  min-width: var(--space-44);
+  padding: 0 var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-none);
+  white-space: nowrap;
+  color: var(--ink-700);
 }
 
 .react-flow__controls-button svg {
