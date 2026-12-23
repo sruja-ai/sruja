@@ -47,9 +47,11 @@ type ComparisonResultProps = {
   otherName: string
   /** Lists the blocks and connections that differ above the questions. Left off for deployed files, which have a list of their own to accept from. */
   withDrawing?: boolean
+  /** Marks the differences on the open diagram. It is given the packs the other design was read with. */
+  onShow?: (otherPacks: readonly PackManifest[]) => void
 }
 
-export function ComparisonResult({ mine, other, packs, otherName, withDrawing = false }: ComparisonResultProps) {
+export function ComparisonResult({ mine, other, packs, otherName, withDrawing = false, onShow }: ComparisonResultProps) {
   // The other design is asked with the packs it reads — those of its list, and one made up for the block types it
   // defines. The packs of the build are read the first time something asks for one, so they are asked for here: the
   // drawing on screen may never have asked, and the other design is still read as it lists its packs.
@@ -78,7 +80,7 @@ export function ComparisonResult({ mine, other, packs, otherName, withDrawing = 
   }, [])
   return (
     <div className="compare__result" ref={at}>
-      {withDrawing && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} />}
+      {withDrawing && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} onShow={onShow && (() => onShow(otherPacks))} />}
       <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
       <ComparisonGroup title="Asked by both designs" questions={said.kept} names={mine} empty="The change answers none of the questions that stay." />
       <ComparisonGroup title={`Added by ${otherName}`} questions={said.added} names={other} empty="The change asks nothing new." />

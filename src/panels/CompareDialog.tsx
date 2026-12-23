@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
+import { comparisonMarks, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
+import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -22,6 +24,11 @@ export function CompareDialog() {
   return <CompareForm />
 }
 
+/** The saved drawing of a diagram in this browser, or null when it is no longer kept. */
+function modelOf(id: string): Model | null {
+  return loadSaved(pageStorage()).saved?.diagrams.find((diagram) => diagram.id === id)?.model ?? null
+}
+
 function CompareForm() {
   const mine = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
@@ -30,14 +37,24 @@ function CompareForm() {
   const mode = useUi((state) => state.compareMode)
   const others = listing.filter((diagram) => diagram.id !== openId)
   // The design picked to compare against: its summary while it is only a name, its drawing once read back.
-  const [picked, setPicked] = useState<DiagramSummary | null>(null)
-  const [other, setOther] = useState<Model | null>(null)
+  // It opens on the design marked on the canvas, if there is one, so the banner leads back to the same comparison.
+  const [picked, setPicked] = useState<DiagramSummary | null>(() => others.find((diagram) => diagram.id === useUi.getState().comparisonShown?.otherId) ?? null)
+  const [other, setOther] = useState<Model | null>(() => (picked ? modelOf(picked.id) : null))
 
   const pick = (summary: DiagramSummary) => {
-    const saved = loadSaved(pageStorage()).saved
-    const found = saved?.diagrams.find((diagram) => diagram.id === summary.id)
     setPicked(summary)
-    setOther(found?.model ?? null)
+    setOther(modelOf(summary.id))
+  }
+
+  const showOnDiagram = (otherPacks: readonly PackManifest[]) => {
+    if (!picked || !other) return
+    const ui = useUi.getState()
+    const design = { model: other, packs: otherPacks }
+    ui.setComparisonShown({ otherId: picked.id, otherName: picked.name, other: design })
+    // A difference outside the view would be marked where nobody sees it, so the view moves when one is.
+    const marked = markedBlocks(mine, comparisonMarks({ model: mine, packs }, design))
+    ui.setShowRequest(marked)
+    ui.setComparing(false)
   }
 
   return (
@@ -83,7 +100,7 @@ function CompareForm() {
               ))}
             </ul>
             {/* A pick of its own is a result of its own: brought into view from the first, and again for the next pick. */}
-            {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} withDrawing />}
+            {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} withDrawing onShow={showOnDiagram} />}
           </>
         )}
       </div>

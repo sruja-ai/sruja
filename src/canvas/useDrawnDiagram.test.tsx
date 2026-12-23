@@ -103,3 +103,43 @@ it('reveals an offscreen Review target without animating the camera in reduced m
 
   expect(fitView).toHaveBeenCalledWith(expect.objectContaining({ nodes: [{ id: 'api' }], duration: 0 }))
 })
+
+const otherDesign = { otherId: 'other', otherName: 'Other', other: { model: { ...diagram, nodes: diagram.nodes.filter((own) => own.id !== 'worker'), edges: [diagram.edges[0]!] }, packs: useDiagram.getInitialState().packs } }
+
+function differenceClasses() {
+  useDiagram.setState({ model: diagram })
+  let found: string[] = []
+  function Diagram() {
+    const { nodes, edges } = useDrawnDiagram()
+    found = [...nodes, ...edges].filter((item) => item.className?.includes('is-only-here')).map((item) => item.id)
+    return null
+  }
+  renderToStaticMarkup(<Diagram />)
+  return found
+}
+
+it('marks what is only in this design and dims what is the same in both', () => {
+  useUi.getState().setComparisonShown(otherDesign)
+  expect(differenceClasses()).toEqual(['worker', 'worker->db'])
+  expect(marks()).toEqual({ nodes: ['api'], edges: ['api->db'] })
+  useUi.getState().setComparisonShown(null)
+  expect(differenceClasses()).toEqual([])
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+})
+
+it.each(['projector', 'forced-colors', 'prefers-contrast'] as const)('keeps the outlines of a comparison and dims nothing in %s', (setting) => {
+  if (setting === 'projector') useUi.getState().setTheme('projector')
+  else vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query.includes(setting) }) })
+  useUi.getState().setComparisonShown(otherDesign)
+  expect(differenceClasses()).toEqual(['worker', 'worker->db'])
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+})
+
+it('shows no comparison to an audience or while a scenario is recorded', () => {
+  useUi.getState().setComparisonShown(otherDesign)
+  useUi.setState({ recording: true })
+  expect(differenceClasses()).toEqual([])
+  useUi.setState({ recording: false, presenting: { flowId: 'flow', index: 0, away: null } })
+  expect(differenceClasses()).toEqual([])
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+})

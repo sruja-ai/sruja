@@ -53,6 +53,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   return (
     <>
       <g mask={cut === null ? undefined : `url(#${cut})`}>
+        {data.difference && <path className={`link__difference is-${data.difference}`} d={d} />}
         {selected && <path className="link__halo" d={d} />}
         <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={`link link--${data.call}`} />
         {/* A wide, invisible line over the path, so a pointer can pick the connection without landing exactly on a hairline. */}

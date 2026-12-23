@@ -29,6 +29,7 @@ import { SelectionBar } from './SelectionBar.tsx'
 import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { LinkWordsCut } from './LinkWordsCut.tsx'
+import { ComparisonBanner } from './ComparisonBanner.tsx'
 import { RecordingBanner } from './RecordingBanner.tsx'
 import { PlayButton } from './PlayButton.tsx'
 import { useCanvasChangeHandlers } from './useCanvasChangeHandlers.ts'
@@ -89,7 +90,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const flow = useReactFlow()
   const surface = useRef<HTMLDivElement>(null)
 
-  const { nodes, edges, words, cutAround, blockColours } = useDrawnDiagram()
+  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison } = useDrawnDiagram()
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
@@ -285,12 +286,13 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
         </>
       )}
       {recording && <RecordingBanner />}
+      {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
       {!presenting && <QuestionTip />}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
-      {!presenting && !recording && <PlayButton />}
+      {!presenting && !recording && !comparison && <PlayButton />}
     </div>
   )
 }

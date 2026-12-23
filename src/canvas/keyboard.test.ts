@@ -1103,6 +1103,7 @@ describe('the keys, pressed into the app itself', () => {
         tool: 'connect',
         linkFrom: 'b2',
         layerFocus: 'l1',
+        comparisonShown: { otherId: 'o', otherName: 'Other', other: { model: useDiagram.getState().model, packs: [] } },
         stepId: 's1',
         recording: true,
       })
@@ -1112,6 +1113,7 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().tool).toBe('select')
       expect(useUi.getState().linkFrom).toBeNull()
       expect(useUi.getState().layerFocus).toBeNull()
+      expect(useUi.getState().comparisonShown).toBeNull()
       expect(useUi.getState().stepId).toBeNull()
       expect(useUi.getState().recording).toBe(false)
     })

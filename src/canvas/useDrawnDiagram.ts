@@ -8,6 +8,7 @@ import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { comparisonMarks } from './comparisonMarks.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 
@@ -40,6 +41,10 @@ export function useDrawnDiagram() {
   const shown = presenting || recording
   const pickedNodes = useMemo(() => (shown ? NOTHING : nodeSelection), [shown, nodeSelection])
   const pickedEdges = useMemo(() => (shown ? NOTHING : edgeSelection), [shown, edgeSelection])
+  const comparisonShown = useUi((state) => state.comparisonShown)
+  const compared = shown || stage ? null : comparisonShown
+  // Worked out again as the diagram is edited, so a mark goes once its difference does.
+  const comparison = useMemo(() => (compared ? comparisonMarks({ model, packs }, compared.other) : null), [compared, model, packs])
   const reviewFocus = shown || stage || projector || highContrast ? null : reviewSelection
   // Review uses the same dimming as layer and flow highlights. Playback takes precedence while a step is on show.
   const marks = useMemo(() => {
@@ -54,6 +59,8 @@ export function useDrawnDiagram() {
         }
       }
     }
+    // The outlines of a comparison are enough where dimming would cost contrast.
+    if (comparison && layerFocus === null && !projector && !highContrast) return { nodes: comparison.dimmed.blocks, edges: comparison.dimmed.connections }
     const inLayer = new Set(model.nodes.filter((node) => node.layer === layerFocus).map((node) => node.id))
     const spot = stage ? spotOf(model, stage.frame) : undefined
     return {
@@ -65,7 +72,7 @@ export function useDrawnDiagram() {
       // Which step is on show, so a connection's motion is begun again each time the step changes.
       playing: spot ? (stage?.frame.step?.id ?? null) : null,
     }
-  }, [model, layerFocus, stage, reviewFocus])
+  }, [model, layerFocus, stage, reviewFocus, comparison, projector, highContrast])
   // What sits on top of something else is outlined, so it can be found and moved.
   const overlapping = useOverlappingIds()
   // While an audience is watching, no question is counted on a block or a connection: the counts are for the people
@@ -81,12 +88,12 @@ export function useDrawnDiagram() {
   // like the lines the badges stand on.
   const reaches = useMemo(() => badgeReachesOf(model, routes), [model, routes])
   const nodes = useMemo(
-    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down }, packs, reaches),
-    [model, pickedNodes, asked, marks, overlapping, packs, reaches],
+    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
+    [model, pickedNodes, asked, marks, comparison, overlapping, packs, reaches],
   )
   const edges = useMemo(
-    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling, playing: marks.playing }, routes, asked),
-    [model, pickedEdges, marks, routes, asked],
+    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
+    [model, pickedEdges, marks, comparison, routes, asked],
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
   const words = useMemo(() => edges.flatMap((edge) => edge.data?.route?.label ?? []), [edges])
@@ -103,5 +110,5 @@ export function useDrawnDiagram() {
     [model, packs],
   )
 
-  return { nodes, edges, words, cutAround, blockColours }
+  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison }
 }

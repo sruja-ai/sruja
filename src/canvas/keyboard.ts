@@ -597,6 +597,7 @@ const KEY_HANDLERS: KeyHandler[] = [
         ui.select({})
         ui.setLinkFrom(null)
         ui.setLayerFocus(null)
+        ui.setComparisonShown(null)
         ui.setTool('select')
         // A step chosen in the Flows tab is no longer previewed, and recording stops.
         ui.setStep(null)

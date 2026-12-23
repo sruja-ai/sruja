@@ -25,8 +25,8 @@ export type ConnectionRow = { id: string; from: string; to: string; label?: stri
 /** One changed setting. `before` and `after` are left out where the values are too long to read in a row, as notes and web addresses are. */
 export type SettingChange = { label: string; before?: string; after?: string }
 
-/** A block or connection both diagrams have. `id` and `what` are those of the other diagram. */
-export type ChangedRow = { id: string; what: string; changes: SettingChange[] }
+/** A block or connection both diagrams have. `id` and `what` are those of the other diagram, `mineId` is the id in this one. */
+export type ChangedRow = { kind: 'block' | 'connection'; id: string; mineId: string; what: string; changes: SettingChange[] }
 
 export type DrawingDifferences = {
   onlyInMine: { blocks: BlockRow[]; connections: ConnectionRow[] }
@@ -51,10 +51,12 @@ export function drawingDifferences(mine: Design, other: Design): DrawingDifferen
   const otherIdOf = new Map(blocks.map((pair) => [pair.mine.id, pair.other.id]))
   const connections = pairConnections(mine, other, otherIdOf)
 
-  const changedBlocks = blocks.map((pair) => ({ id: pair.other.id, what: pair.other.name, changes: blockChanges(pair, mine, other, otherIdOf) }))
+  const changedBlocks = blocks.map((pair) => ({ kind: 'block' as const, id: pair.other.id, mineId: pair.mine.id, what: pair.other.name, changes: blockChanges(pair, mine, other, otherIdOf) }))
   const nameInOther = namesIn(other.model)
   const changedConnections = connections.map((pair) => ({
+    kind: 'connection' as const,
     id: pair.other.id,
+    mineId: pair.mine.id,
     // A label both have says which connection this is when several join the same blocks. A changed label is a change of its own.
     what: `${nameInOther(pair.other.from)} → ${nameInOther(pair.other.to)}${pair.other.label && pair.other.label === pair.mine.label ? ` “${pair.other.label}”` : ''}`,
     changes: connectionChanges(pair, mine.packs, other.packs),

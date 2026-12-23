@@ -668,6 +668,7 @@ export function createDiagramsState(): DiagramsState {
       useUi.getState().setRecording(false)
     }
     useUi.getState().setFocusRequest(null)
+    useUi.getState().setComparisonShown(null)
     const keptSteps = keptUndo(diagram.id)
     useDiagram.getState().openReady(model, keptSteps)
     // The steps the tab kept come back as the newest things in the order, so "take that back"
