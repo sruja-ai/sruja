@@ -62,6 +62,16 @@ export async function checkPolicyEditor(browser, url) {
       const row = page.getByRole('button', { name: 'Check against a policy' })
       if (!(await row.isVisible())) await open(page.getByRole('button', { name: /^Advanced/ }))
       await open(row)
+      // A fetch still running when the editor opens is stopped, and the list says so.
+      const address = new URL('slow-policy.json', url).href
+      await page.route(address, () => {})
+      await dialog.locator('#policy-url').fill(address)
+      await dialog.getByRole('button', { name: 'Fetch', exact: true }).click()
+      await act(button('New policy'))
+      await focused(field('Policy name'))
+      await act(button('Back to policies'))
+      await dialog.getByText('was not imported, because the policy editor was opened').waitFor()
+      await dialog.getByRole('button', { name: 'Fetch', exact: true }).waitFor()
       await act(button('New policy'))
       await focused(field('Policy name'))
       await act(button('Preview'))

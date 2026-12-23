@@ -1,3 +1,4 @@
+import { freshLinkText } from '../io/shareCrypto.ts'
 import { idProblem } from '../model/appliedPolicies.ts'
 import type { Condition } from '../rules/conditions.ts'
 import { parsePolicy, type Policy } from '../rules/policyFormat.ts'
@@ -21,9 +22,9 @@ export function newPart(): Part {
   return { prop: '', operator: 'isEmpty', type: 'boolean', value: 'true' }
 }
 
-export function newCheck(checks: CheckDraft[]): CheckDraft {
-  const id = availableId('check', new Set(checks.map(({ rule }) => rule.id)))
-  return { rule: { id, question: '', why: '', severity: 'warn', appliesTo: ['node'] }, mode: 'always', parts: [] }
+/** Returns an empty check. Its id was never used: a diagram keeps a dismissed question under the id, also after the check is removed. */
+export function newCheck(): CheckDraft {
+  return { rule: { id: `check-${freshLinkText(6)}`, question: '', why: '', severity: 'warn', appliesTo: ['node'] }, mode: 'always', parts: [] }
 }
 
 function partOf(condition: Condition): Part | undefined {
@@ -47,7 +48,7 @@ function checkOf(rule: ConditionRule): CheckDraft {
 
 export function draftOf(id: string, policy?: Policy): PolicyDraft {
   return policy ? { ...policy, id, rules: policy.rules.map(checkOf) } : {
-    schemaVersion: 1, id, name: '', version: '1.0.0', maintainer: '', description: '', rules: [newCheck([])],
+    schemaVersion: 1, id, name: '', version: '1.0.0', maintainer: '', description: '', rules: [newCheck()],
   }
 }
 

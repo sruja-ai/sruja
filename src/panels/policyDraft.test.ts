@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { draftOf, newCheck, newPart, readDraft } from './policyDraft.ts'
+import { idProblem } from '../model/appliedPolicies.ts'
 import type { Condition } from '../rules/conditions.ts'
 
 const rule = { id: 'owner', question: 'Who owns it?', why: 'We need a contact.', severity: 'warn' as const, appliesTo: ['database'], extra: 42 }
@@ -42,6 +43,11 @@ describe('policy drafts', () => {
     expect(problems.id).toContain('built-in')
     expect(problems['rules[1].id']).toContain('already used')
     expect(Object.keys(problems)).toEqual(expect.arrayContaining(['name', 'rules[0].question', 'rules[0].why', 'rules[0].part0.prop', 'rules[0].part0.value']))
-    expect(newCheck(draft.rules).rule.id).not.toBe(first.rule.id)
+  })
+
+  it('gives a new check an id no earlier check had, and one a diagram takes', () => {
+    const ids = Array.from({ length: 50 }, () => newCheck().rule.id)
+    expect(new Set(ids).size).toBe(50)
+    for (const id of ids) expect(idProblem(id), id).toBeNull()
   })
 })

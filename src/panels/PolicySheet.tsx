@@ -36,10 +36,10 @@ function PolicyForm() {
 
   // The reads this form still has pending. Dismissing the dialog — by Escape, the Close button or a press outside — ends
   // them: a read that settles after the form is gone may not add or choose a policy, with no form left to report it.
-  const pendingReads = useRef(new Set<AbortController>())
+  const pendingReads = useRef(new Map<AbortController, string>())
   // A layout effect, so they are ended in the very commit that takes the form away, before a read settling in a later task.
   useLayoutEffect(() => () => {
-    for (const read of pendingReads.current) read.abort()
+    for (const read of pendingReads.current.keys()) read.abort()
     pendingReads.current.clear()
   }, [])
 
@@ -51,13 +51,13 @@ function PolicyForm() {
   const available = new Map([...standard.offered, ...imported].map((entry) => [entry.policy.id, entry]))
   const read = async (input: File | string) => {
     const controller = new AbortController()
-    pendingReads.current.add(controller)
+    // Group by the displayed filename so editing a file does not leave its old error active.
+    const source = typeof input === 'string' ? `url:${input}` : `file:${input.name}`
+    pendingReads.current.set(controller, source)
     try {
       const result = await importPolicy(input, controller.signal)
       // A read ended by a dismissal says nothing: the form that would have shown it is gone.
       if (!result) return
-      // Group by the displayed filename so editing a file does not leave its old error active.
-      const source = typeof input === 'string' ? `url:${input}` : `file:${input.name}`
       setImportResults((seen) => [{ ...result, source }, ...seen])
     } finally {
       pendingReads.current.delete(controller)
@@ -80,6 +80,17 @@ function PolicyForm() {
     } finally {
       setFetching(false)
     }
+  }
+
+  /** Opens the editor. A read still pending could replace what is written in it, so it is stopped, and the list says so. */
+  const edit = (source?: Policy) => {
+    const stopped = [...pendingReads.current].map(([controller, source]): ImportAttempt => {
+      controller.abort()
+      return { source, ok: false, said: `${source.replace(/^url:/, 'URL: ').replace(/^file:/, 'File: ')} was not imported, because the policy editor was opened. Import it again.` }
+    })
+    pendingReads.current.clear()
+    if (stopped.length > 0) setImportResults((seen) => [...stopped, ...seen])
+    setEditor({ source })
   }
 
   const close = () => useUi.getState().setChecking(false)
@@ -114,7 +125,7 @@ function PolicyForm() {
           View policy results
         </button>
 
-        <button type="button" className="button policy__view-results" id="policy-new" onClick={() => setEditor({})}>New policy</button>
+        <button type="button" className="button policy__view-results" id="policy-new" onClick={() => edit()}>New policy</button>
         <div className="policy__fetch">
           <select id="policy-source" className="text-input" aria-label="Policy to copy" value={copy} onChange={(event) => setCopy(event.target.value)}>
             <option value="">Choose a policy to copy</option>
@@ -122,7 +133,7 @@ function PolicyForm() {
               <option key={keyOf(group, policy)} value={keyOf(group, policy)}>{group} · {policy.name} · v{policy.version}</option>
             ))}
           </select>
-          <button type="button" id="policy-copy" className="button" disabled={!source} onClick={() => setEditor({ source })}>Change a copy</button>
+          <button type="button" id="policy-copy" className="button" disabled={!source} onClick={() => edit(source)}>Change a copy</button>
         </div>
 
         <AppliedPolicies />

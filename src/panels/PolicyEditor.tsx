@@ -126,7 +126,7 @@ export function PolicyEditor({ source, leave, close, back }: {
           remove={() => change({ rules: draft.rules.filter((_, at) => at !== index) }, 'rules')} />
       ))}
       <button id="rules" type="button" className="button policy__view-results" aria-invalid={!!problems.rules} aria-describedby={problems.rules ? 'rules-error' : undefined}
-        onClick={() => change({ rules: [...draft.rules, newCheck(draft.rules)] }, `rules[${draft.rules.length}].question`)}>Add check</button>
+        onClick={() => change({ rules: [...draft.rules, newCheck()] }, `rules[${draft.rules.length}].question`)}>Add check</button>
       {problems.rules && <span id="rules-error" className="field__problem" role="alert">Add at least one check.</span>}
       <details>
         <summary>Turn off advisory questions ({off.length})</summary>
