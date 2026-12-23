@@ -285,4 +285,10 @@ describe('ownership wording', () => {
     const change = deltaBetween(owned('Sales'), owned('Finance'), [])
     expect(change.ownership).toEqual(['Orders is now owned by "Finance"'])
   })
+
+  it.each([{}, 'acme', [{ id: 'acme' }]])('does not read a baseline whose policies are %j', (policies) => {
+    const snapshot = JSON.stringify({ ...JSON.parse(structuralSnapshot(model([orders]))), policies })
+    expect(readSnapshot(snapshot)).toBeUndefined()
+    expect(deltaSince(snapshot, model([orders]), [])).toMatchObject({ ruleChanges: [] })
+  })
 })

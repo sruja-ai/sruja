@@ -4,6 +4,7 @@ import { diffDesigns, sameValue } from './compare.ts'
 import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
+import { cleanAppliedPolicies } from '../model/appliedPolicies.ts'
 import type { Finding } from '../rules/types.ts'
 
 /*
@@ -257,6 +258,10 @@ export function deltaSince(snapshot: string, live: Model, packs: readonly PackMa
 export function readSnapshot(snapshot: string): Model | undefined {
   try {
     const read = JSON.parse(snapshot) as Projection
+    // A file is checked when it opens, and the text of its baseline is not.
+    const problems: string[] = []
+    const policies = cleanAppliedPolicies(read.policies, problems)
+    if (problems.length > 0) return undefined
     return {
       version: 1,
       nodes: read.nodes.map((one) => ({
@@ -284,7 +289,7 @@ export function readSnapshot(snapshot: string): Model | undefined {
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
-      ...(read.policies !== undefined ? { policies: read.policies } : {}),
+      ...(policies !== undefined ? { policies } : {}),
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),
       packs: read.packs ?? [],

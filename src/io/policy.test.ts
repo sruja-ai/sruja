@@ -139,6 +139,12 @@ describe('what a policy covers', () => {
 
     expect(coverageOf(drawing, [core], read.policy).checks).toMatchObject([{ status: 'raised' }])
   })
+
+  it('checks a question that an applied policy turns off under the same id', () => {
+    const applied = { ...core, id: 'policy/other', rules: [], turnsOff: ['no-retention-period'] }
+
+    expect(coverageOf(model([node('db1', 'database')], []), [core, applied], read.policy).checks).toMatchObject([{ status: 'raised' }])
+  })
 })
 
 describe('a policy named as a pack', () => {

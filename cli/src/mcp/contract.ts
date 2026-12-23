@@ -80,7 +80,7 @@ const questions = list(object({
 }, ['ruleId', 'packId', 'severity', 'kind', 'question', 'why', 'targets']))
 const review = {
   trust, ...source, questions,
-  packs: list(object({ id: string, version: string, turnsOff: strings }, ['id', 'version'])),
+  packs: list(object({ id: string, version: string, name: string, turnsOff: strings }, ['id', 'version'])),
   blocking: list(object({ ...classification, targetId: string })),
 }
 const changedEntries = list(object({ id, fields: strings }))

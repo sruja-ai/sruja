@@ -157,7 +157,7 @@ describe('the MCP server over stdio', () => {
       const { text, isError } = await call('review_preview', { path: 'policy.json', baseRevision: revision, proposal: { ...DIAGRAM, policies } })
       expect(isError).toBe(false)
       const data = JSON.parse(text) as { packs: { id: string }[]; questions: { ruleId: string }[] }
-      expect(data.packs.filter((pack) => pack.id.startsWith('policy/'))).toEqual([{ id: 'policy/acme', version: '1.0.0', turnsOff: ['core-db-no-backup'] }])
+      expect(data.packs.filter((pack) => pack.id.startsWith('policy/'))).toEqual([{ id: 'policy/acme', version: '1.0.0', name: 'Acme rules 1.0.0', turnsOff: ['core-db-no-backup'] }])
       expect(data.questions.map((question) => question.ruleId)).toContain('acme/who')
     }
   })

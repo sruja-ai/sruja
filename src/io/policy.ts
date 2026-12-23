@@ -48,10 +48,14 @@ export type CheckResult =
   | RaisedCheck
   | (CheckDescription & CheckEvidence & { status: 'notRaised' })
 
+/**
+ * Returns what each check of a policy says of the diagram. The checks are read on their own: a question that another
+ * policy of the diagram turns off is still checked here.
+ */
 export function coverageOf(model: Model, packs: readonly PackManifest[], policy: Policy): { of: number; checks: CheckResult[] } {
   let runId = policy.id
   while (packs.some((pack) => pack.id === runId)) runId += ' (policy)'
-  const active = [...packs, asPack(policy, runId)]
+  const active = [...packs.map((pack) => ({ ...pack, turnsOff: undefined })), asPack(policy, runId)]
   const scope = ruleScope(model, active)
   const byRule = new Map<string, Finding[]>()
   // Review dismissals use rule IDs without a policy ID. The policy sheet has its own set-aside reasons.

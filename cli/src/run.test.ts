@@ -178,7 +178,19 @@ describe('sruja on the command line', () => {
     expect(await runCli(['check', path], io)).toBe(1)
     expect(out.join('\n')).toContain('core-timeout-budget')
     expect(out.join('\n')).toContain('acme/who')
-    expect(out.filter((line) => line.includes('not asked'))).toEqual(['  not asked, turned off by Acme rules 1.0.0: core-no-cache'])
+    expect(out).toContain('    From: Acme rules 1.0.0')
+    const notAsked = ['  not asked, turned off by Acme rules 1.0.0: core-no-cache']
+    expect(out.filter((line) => line.includes('not asked'))).toEqual(notAsked)
+
+    // A dismissed invariant is not among the questions, and it still blocks.
+    const asData = recorder()
+    await runCli(['check', '--json', path], asData.io)
+    const { blocking } = JSON.parse(asData.out.join('\n'))[0] as { blocking: { ruleId: string; targetId: string }[] }
+    await writeFile(path, JSON.stringify({ ...BLOCKING, policies: [policy], dismissed: blocking.map((one) => `${one.ruleId}:${one.targetId}`) }))
+    const again = recorder()
+    expect(await runCli(['check', path], again.io)).toBe(1)
+    expect(again.out.join('\n')).toContain('(dismissed in the drawing)')
+    expect(again.out.filter((line) => line.includes('not asked'))).toEqual(notAsked)
   })
 
   it('exits 0 when every question is advisory, however serious', async () => {
