@@ -89,6 +89,20 @@ export async function checkReviewReturn(browser, url) {
       return { firm, combined }
     }
     const back = async (page) => activate(page.locator('#inspector-panel .review-return').getByRole('button', { name: 'Back to review' }))
+    /** Opens the put aside where it is shut. */
+    const openAside = async (page) => {
+      const show = page.getByRole('button', { name: /^Show \d+ put aside$/ })
+      if ((await show.count()) > 0) await activate(show.first())
+    }
+    /** From the combined warning, which the way back landed on with its words: only the Email provider call is put aside, and the card goes on asking the other call. */
+    const combinedThenEmailAside = async (page) => {
+      const { combined } = await toCombined(page)
+      assert.equal(await saidIn(page).count(), 1, "the words do not stand on the card that kept its key")
+      const card = page.locator(itemOf(combined))
+      if ((await card.getByRole('button', { name: `Show ${EMAIL} on the canvas`, exact: true }).count()) === 0) await activate(card.locator('.finding__main'))
+      await activate(card.getByRole('button', { name: `Put the question about ${EMAIL} aside`, exact: true }))
+      return combined
+    }
     const open = async () => {
       const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: 'reduce' })
       page.setDefaultTimeout(5000)
@@ -288,6 +302,55 @@ export async function checkReviewReturn(browser, url) {
         // Its answer taken away: the card is an open question again, and the words go with it.
         await activate(page.locator(`${itemOf(landed)}`).getByRole('button', { name: 'Take the answer away', exact: true }))
         assert.equal(await saidIn(page).count(), 0, 'the words stayed once the card left the answered')
+      } finally {
+        await page.close()
+      }
+    }
+    // The review was stopped here (round 2): the words and the mark stayed on after only the Email provider call was put
+    // aside from the card, or after an undo, with the question asked elsewhere.
+    // A phone has no Undo control, so the undo is walked where the toolbar has one.
+    for (const action of touch ? ['put aside'] : ['put aside', 'undo']) {
+      const page = await open()
+      try {
+        const combined = action === 'put aside'
+          ? await combinedThenEmailAside(page)
+          : (await (async () => { const { combined } = await toCombined(page); assert.equal(await saidIn(page).count(), 1, 'the words do not stand on the card that kept its key'); return combined })())
+        if (action === 'undo') await activate(page.getByRole('button', { name: 'Undo', exact: true }))
+        // Asked elsewhere now, while the other call's warning stays open as the card of the same key.
+        assert.equal(await saidIn(page).count(), 0, `the words stayed after ${action}`)
+        assert.equal(await page.locator('.finding.is-marked').count(), 0, `a card is still marked after ${action}`)
+        const stillOpen = page.locator(`.review__group ${itemOf(combined)}`)
+        assert.equal(await stillOpen.count(), 1, "the other call's warning is gone from the open questions")
+        assert.equal(await stillOpen.locator('.finding__target').innerText(), DATABASE)
+        if (action === 'undo') assert.equal(await cardOf(page, HANGS, EMAIL).count(), 1, 'the call is not asked firmly again')
+      } finally {
+        await page.close()
+      }
+    }
+
+    // The review was stopped here (round 2): an unchanged return from the put aside lost its section, and the open card
+    // of the same words took the focus.
+    {
+      const page = await open()
+      try {
+        const combined = await combinedThenEmailAside(page)
+        await openAside(page)
+        // The card among the put aside asks of the Email provider call: followed from there, and nothing changed.
+        const asideCard = page.locator(`[data-section="aside"] ${itemOf(combined)}`)
+        await activate(asideCard.locator('.finding__main'))
+        await reviewBack(page)
+        await openAside(page)
+        await activate(asideCard.getByRole('button', { name: `Open the properties of ${EMAIL}`, exact: true }))
+        await back(page)
+        const inAside = (selector) => page.waitForFunction(([key, of]) => {
+          const active = document.activeElement
+          return active?.matches(of) && active.closest('[data-question]')?.dataset.question === key && active.closest('[data-section]')?.dataset.section === 'aside'
+        }, [combined, selector])
+        await inAside('.finding__main')
+        assert.equal(await saidIn(page).count(), 0, 'something is said of a question still asked as it was')
+        // The next Tab goes on from that card, there in the put aside.
+        await page.keyboard.press('Tab')
+        await inAside('.finding__why-toggle')
       } finally {
         await page.close()
       }
