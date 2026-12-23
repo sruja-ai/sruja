@@ -1,0 +1,108 @@
+import type { AccessChange, AccessChangeKind, AccessRequest, LinkAccess, LinkPart } from '../../src/io/linkAccess.ts'
+import type { AccessState, ShareRecord } from './records.ts'
+
+/*
+ * The rules of who may change a team link. Nothing here reads or writes: `shareRecords.ts` runs `changeAccess` inside
+ * a transaction, on the link as it is at that moment.
+ */
+
+const PUBLISHER_LIMIT = 20
+const CHANGES_KEPT = 50
+/** An invitation or offer nobody answered lapses, since a Workspace can give an address to someone else. */
+const OPEN_FOR = 30 * 24 * 60 * 60 * 1000
+
+export type Person = { uid: string; email: string }
+type LinkWithAccess = Pick<ShareRecord, 'ownerUid' | 'access'>
+export type AccessOutcome = { ok: true; ownerUid: string; access: AccessState } | { ok: false; reason: 'not-allowed' | 'nothing-open' | 'bad-request' | 'full' }
+
+const EMAIL = /^[^\s@<>(),;]{1,64}@[^\s@<>(),;]{1,190}$/
+const emailOf = (text: string): string => text.trim().toLowerCase()
+const NO_ACCESS: AccessState = { publishers: [], changes: [] }
+
+/** Returns the access of a link without the invitations and the offer that have lapsed. */
+function currentAccess(link: LinkWithAccess, now: number): AccessState {
+  const { publishers, offer, changes } = link.access ?? NO_ACCESS
+  const isOpen = (since: string) => now - Date.parse(since) < OPEN_FOR
+  return {
+    publishers: publishers.filter((one) => one.uid !== undefined || isOpen(one.since)),
+    ...(offer !== undefined && isOpen(offer.since) ? { offer } : {}),
+    changes,
+  }
+}
+
+function partOf(link: LinkWithAccess, access: AccessState, person: Person): LinkPart {
+  if (person.uid === link.ownerUid) return 'owner'
+  if (access.publishers.some((one) => one.uid === person.uid)) return 'publisher'
+  return access.publishers.some((one) => isOpenFor(one, person)) ? 'invited' : 'reader'
+}
+
+/** An address counts only until its invitation is accepted. From then on the account does. */
+const isOpenFor = (one: { email: string; uid?: string }, person: Person): boolean => one.uid === undefined && person.email !== '' && one.email === emailOf(person.email)
+
+/** Whether this account may publish a new version: the owner, or a publisher who has accepted. */
+export const mayPublish = (link: LinkWithAccess, uid: string): boolean => uid === link.ownerUid || (link.access?.publishers ?? []).some((one) => one.uid === uid)
+
+/** Returns what a person may know about the access of a link: their own part, and everything for the owner. */
+export function accessFor(link: LinkWithAccess, person: Person, now: number): LinkAccess {
+  const access = currentAccess(link, now)
+  const part = partOf(link, access, person)
+  const invitation = part === 'invited' ? access.publishers.find((one) => isOpenFor(one, person)) : undefined
+  const isOffered = part !== 'owner' && access.offer !== undefined && isOpenFor(access.offer, person)
+  return {
+    part,
+    ...(invitation ? { invitedBy: invitation.by } : {}),
+    ...(isOffered ? { offeredBy: access.offer!.by } : {}),
+    ...(part === 'owner'
+      ? {
+          owned: {
+            publishers: access.publishers.map((one) => ({ email: one.email, accepted: one.uid !== undefined })),
+            ...(access.offer ? { offeredTo: access.offer.email } : {}),
+            changes: access.changes.toReversed(),
+          },
+        }
+      : {}),
+  }
+}
+
+/** Returns the owner and access of a link after a change asked by a person, or why it is refused. */
+export function changeAccess(link: LinkWithAccess, person: Person, asked: AccessRequest, now: number): AccessOutcome {
+  const access = currentAccess(link, now)
+  const part = partOf(link, access, person)
+  const self = emailOf(person.email)
+  const at = new Date(now).toISOString()
+  const refused = (reason: 'not-allowed' | 'nothing-open' | 'bad-request' | 'full'): AccessOutcome => ({ ok: false, reason })
+  const changed = (kind: AccessChangeKind, next: Partial<AccessState>, who?: string, ownerUid = link.ownerUid): AccessOutcome => {
+    const change: AccessChange = { at, by: self, kind, ...(who === undefined ? {} : { who }) }
+    const { offer, ...rest } = { ...access, ...next }
+    return { ok: true, ownerUid, access: { ...rest, ...(offer ? { offer } : {}), changes: [...access.changes, change].slice(-CHANGES_KEPT) } }
+  }
+  const without = (email: string) => access.publishers.filter((one) => one.email !== email)
+
+  if (asked.action === 'invite' || asked.action === 'remove' || asked.action === 'offer' || asked.action === 'withdraw') {
+    if (part !== 'owner') return refused('not-allowed')
+    if (asked.action === 'withdraw') return access.offer ? changed('withdrawn', { offer: undefined }, access.offer.email) : refused('nothing-open')
+    const email = emailOf(asked.email)
+    if (!EMAIL.test(email) || (email === self && asked.action !== 'remove')) return refused('bad-request')
+    const known = access.publishers.find((one) => one.email === email)
+    if (asked.action === 'remove') return known ? changed('removed', { publishers: without(email) }, email) : refused('nothing-open')
+    if (asked.action === 'offer') return changed('offered', { offer: { email, by: self, since: at } }, email)
+    if (known?.uid !== undefined) return { ok: true, ownerUid: link.ownerUid, access }
+    if (!known && access.publishers.length >= PUBLISHER_LIMIT) return refused('full')
+    return changed('invited', { publishers: [...without(email), { email, by: self, since: at }] }, email)
+  }
+
+  if (asked.action === 'leave') return part === 'publisher' ? changed('left', { publishers: access.publishers.filter((one) => one.uid !== person.uid) }) : refused(part === 'owner' ? 'not-allowed' : 'nothing-open')
+
+  if (asked.action === 'accept-invitation' || asked.action === 'decline-invitation') {
+    const invitation = access.publishers.find((one) => isOpenFor(one, person))
+    if (part !== 'invited' || !invitation) return refused('nothing-open')
+    return asked.action === 'decline-invitation'
+      ? changed('declined', { publishers: without(invitation.email) })
+      : changed('accepted', { publishers: [...without(invitation.email), { ...invitation, uid: person.uid, since: at }] })
+  }
+
+  if (part === 'owner' || !access.offer || !isOpenFor(access.offer, person)) return refused('nothing-open')
+  if (asked.action === 'decline-ownership') return changed('refused-offer', { offer: undefined })
+  // The new owner needs no entry as a publisher. The earlier one keeps a reader's rights.
+  return changed('took-over', { offer: undefined, publishers: access.publishers.filter((one) => one.uid !== person.uid && one.email !== self) }, undefined, person.uid)
+}

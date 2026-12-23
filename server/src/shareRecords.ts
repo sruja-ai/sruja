@@ -1,5 +1,6 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
 import type { Hook, LinkIdentity, ListedShare, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import { mayPublish } from './accessRules.ts'
 import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
@@ -24,6 +25,9 @@ import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf
  * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
+ * Who else may publish, and the open offer of the ownership, are one JSON string in `access` on the link doc. A publish
+ * keeps it as it stands.
+ *
  * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
  * reads and writes it, so two at the same time conflict and the second counts again.
  *
@@ -87,9 +91,11 @@ const DIRECTORY_FIELDS = ['mode', 'title', 'teamDomain', 'version', 'publishedAt
 /** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
 const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
 
-/** Whether the link kept now is still the one the caller read, and not another made under the same id since. */
+/** Whether the link kept now is still the one the caller read, and not another made under the same id since. Its owner can have changed. */
 const isSameLink = (kept: Record<string, unknown>, read: LinkIdentity): boolean =>
-  kept.mode === read.mode && kept.ownerUid === read.ownerUid && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
+  kept.mode === read.mode && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
+
+const isSameOwner = (kept: Record<string, unknown>, read: LinkIdentity): boolean => isSameLink(kept, read) && kept.ownerUid === read.ownerUid
 
 export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => new Date()): ShareStore {
   // The store works the same on Firestore and on the ShareDb stand-in, so it speaks only ShareDb; the cast is the one
@@ -192,7 +198,9 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         const before = kept.data?.() ?? {}
         // The version alone does not tell: a link stopped and made again under this id starts at version 1 too, and may
         // belong to someone else or to another Workspace.
-        if (kept.exists && !isSameLink(before, record)) return 'stale'
+        if (kept.exists && !isSameOwner(before, record)) return 'stale'
+        // Read here for the same reason: the owner may have taken the publisher away since the request was let in.
+        if (kept.exists && !mayPublish(fromData(id, before), record.publisherUid)) return 'refused'
         // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
         // One that had expired gave up its place in the directory, so it starts unlisted again.
         const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
@@ -200,7 +208,8 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         // Only now is the time taken: a link that takes the place of an expired one after this conflicts with this publish.
         const isListed = wasListed && isLive(before, clock())
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), toVersionData(baseline))
-        await tx.set(doc, isListed ? withListing(toData(record)) : toData(record))
+        const data = { ...toData(record), ...(before.access === undefined ? {} : { access: before.access }) }
+        await tx.set(doc, isListed ? withListing(data) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), toVersionData(versionDataOf(record)))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
@@ -215,7 +224,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         const data = kept.data?.() ?? {}
         // Read again here: the link can stop, or be made again under its id, after the owner was let in.
         const domain = link.teamDomain
-        if (!kept.exists || domain === undefined || !isSameLink(data, link) || !isLive(data, now)) return 'gone'
+        if (!kept.exists || domain === undefined || !isSameOwner(data, link) || !isLive(data, now)) return 'gone'
         if (data.listedDomain === domain) return 'ok'
         // The count alone would not conflict with another listing, which writes a link of its own.
         await touchDirectory(tx, domain)
@@ -230,8 +239,19 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         const doc = at(id)
         const kept = await tx.get(doc)
         const { listedDomain, directoryEntry: _entry, ...unlisted } = kept.data?.() ?? {}
-        if (listedDomain === undefined || !isSameLink(unlisted, link)) return
+        if (listedDomain === undefined || !isSameOwner(unlisted, link)) return
         await tx.set(doc, unlisted)
+      })
+    },
+    async changeAccess(id, link, change) {
+      return dbr.runTransaction(async (tx) => {
+        const doc = at(id)
+        const kept = await tx.get(doc)
+        const data = kept.data?.() ?? {}
+        if (!kept.exists || !isSameLink(data, link) || !isLive(data, clock())) return 'gone'
+        const outcome = change(fromData(id, data))
+        if (outcome.ok) await tx.set(doc, { ...data, ownerUid: outcome.ownerUid, access: JSON.stringify(outcome.access) })
+        return outcome
       })
     },
     listedIn,

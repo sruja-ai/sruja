@@ -1,5 +1,5 @@
 import { TITLE_LIMIT, directoryEntryOf, directoryText } from '../../src/io/directoryEntry.ts'
-import type { Hook, Landing, ListedShare, ShareRecord, ShareSummary, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import type { AccessState, Hook, Landing, ListedShare, ShareRecord, ShareSummary, TeamPublish, TeamVersion, Watcher } from './records.ts'
 
 /* Converts records to and from the data of their Firestore docs. `shareRecords.ts` reads and writes the docs. */
 
@@ -22,7 +22,7 @@ export function listedShareOf(id: string, data: Record<string, unknown>): Listed
   return { id, mode, title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
 }
 
-/** The listing is not written from here: a record read earlier could list a link its owner has unlisted since. */
+/** The listing and the access are not written from here: a record read earlier could bring back what its owner has taken away since. */
 export function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown> {
   return {
     ownerUid: record.ownerUid,
@@ -63,6 +63,7 @@ export function fromData(id: string, data: Record<string, unknown>): ShareRecord
     ...(landing !== undefined ? { landing } : {}),
     ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
     ...(typeof data.listedDomain === 'string' ? { listedDomain: data.listedDomain } : {}),
+    ...(typeof data.access === 'string' ? { access: readJson(data.access) as AccessState } : {}),
     createdAt: when(data.createdAt),
     updatedAt: when(data.updatedAt),
     expiresAt: when(data.expiresAt),

@@ -736,6 +736,9 @@ describe('a team link', () => {
       versionDocs.set(id, previousN !== null && previousN >= keep ? keptVersions.filter((one) => one.n !== previousN + 1 - keep) : keptVersions)
       return 'ok' as const
     },
+    async changeAccess() {
+      return 'gone' as const
+    },
     async deleteTeam(id: string) {
       versionDocs.delete(id)
       for (const key of [...hookDocs.keys()]) {
@@ -1597,6 +1600,9 @@ describe('a team id and a sealed id cannot replace each other', () => {
     async publishVersion(id: string, record: Omit<ShareRecord, 'id'>) {
       records.set(id, { id, ...record })
       return 'ok' as const
+    },
+    async changeAccess() {
+      return 'gone' as const
     },
     async deleteTeam(id: string) {
       records.delete(id)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Firestore, Timestamp } from '@google-cloud/firestore'
 import { shareRecords } from './shareRecords.ts'
 import { aFakeDb } from '../test/shareDb.ts'
-import type { Hook, ShareRecord, TeamVersion } from './shareRecords.ts'
+import type { Hook, ShareRecord, TeamPublish, TeamVersion } from './shareRecords.ts'
 
 /*
  * `shares/{id}` is tried out against the Firestore emulator the way it is run in production. Without an emulator these
@@ -156,7 +156,7 @@ function aHook(n: number): Hook {
 }
 
 /** The link record of one publish, as `publishVersion` is handed it: the version's number names the drawing. */
-function aPublish(version: number, over: Partial<Omit<ShareRecord, 'id'>> = {}): Omit<ShareRecord, 'id'> & { publishedBy: string } {
+function aPublish(version: number, over: Partial<Omit<ShareRecord, 'id'>> = {}): TeamPublish {
   return {
     ownerUid: 'user-1',
     mode: 'team',
@@ -172,6 +172,7 @@ function aPublish(version: number, over: Partial<Omit<ShareRecord, 'id'>> = {}):
     updatedAt: MADE,
     expiresAt: new Date(MADE.getTime() + 365 * 24 * 60 * 60 * 1000),
     publishedBy: 'maker@example.com',
+    publisherUid: 'user-1',
     ...over,
   }
 }

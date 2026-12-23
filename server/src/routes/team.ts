@@ -3,6 +3,7 @@ import { DAY, counted, readToLimit, reply, signedIn, type Allowed, type Who } fr
 import { hookHostOk, hookMessage, hostOf, noticeLink } from '../words.ts'
 import type { Landing, ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
+import { mayPublish } from '../accessRules.ts'
 
 /*
  * The team routes: the head, the version history, one version, watching, the chat channels, the open link and the
@@ -52,6 +53,18 @@ export async function admitTeammate(request: Request, env: Env, record: ShareRec
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+  return { record, who }
+}
+
+/**
+ * Like `admitTeammate`, but checks the sign-in before the link, and answers someone from outside its Workspace as if
+ * the link did not exist, so that they cannot tell which ids are in use.
+ */
+export async function admitWithoutTelling(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
+  const who = await signInForTeam(request, env, at)
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (!who.hd) return reply(403, allowed, { error: 'team' })
+  if (!record || expired || record.mode !== 'team' || record.teamDomain !== who.hd) return reply(404, allowed, { error: 'none' })
   return { record, who }
 }
 
@@ -257,7 +270,7 @@ async function notifyHooks(env: Env, name: string, notice: { title: string; vers
   }
 }
 
-/** Team create and update: the body is JSON the server can read. No word; ownership is the Firebase user. */
+/** Team create and update: the body is JSON the server can read. No word: the owner and the publishers they named are Firebase users. */
 export async function putTeam(
   request: Request,
   env: Env,
@@ -271,7 +284,7 @@ export async function putTeam(
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   // Personal Gmail has no Workspace domain and cannot make a team link.
   if (!who.hd) return reply(403, allowed, { error: 'team' })
-  if (existing && existing.mode === 'team' && existing.ownerUid !== who.uid) return reply(403, allowed, { error: 'word' })
+  if (existing && existing.mode === 'team' && !mayPublish(existing, who.uid)) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
   // The link keeps its history, watchers and channels, and all of them belong to the Workspace it was made in. An owner
   // who has moved to another Workspace stops this link and makes a new one.
@@ -308,7 +321,9 @@ export async function putTeam(
   if (diagramJson.length > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
   const wanted = body.days === 30 || body.days === 90 || body.days === 365 ? body.days : null
-  const days = wanted ?? existing?.days ?? 90
+  // How long the link works is the owner's to choose. A publish by someone else renews it for as long as it was.
+  const isOwner = !existing || existing.ownerUid === who.uid
+  const days = (isOwner ? wanted : null) ?? existing?.days ?? 90
   const madeAt = at
   const expiresAt = new Date(madeAt + days * DAY)
   // Every successful put is a publish: the link keeps the newest version's number, and the history keeps its body.
@@ -340,7 +355,7 @@ export async function putTeam(
   const published = await env.RECORDS.publishVersion(
     name,
     {
-      ownerUid: who.uid,
+      ownerUid: existing?.ownerUid ?? who.uid,
       mode: 'team',
       title,
       teamDomain: who.hd,
@@ -355,11 +370,13 @@ export async function putTeam(
       updatedAt: new Date(madeAt),
       expiresAt,
       publishedBy: who.email ?? '',
+      publisherUid: who.uid,
     },
     previousN,
     20,
     baseline,
   )
+  if (published === 'refused') return reply(403, allowed, { error: 'word' })
   if (published === 'stale') return reply(409, allowed, { error: 'version' })
   // The maker watches their own link from the first publish, and every publish of their own counts as seen at once.
   // After they stop watching, the last-seen write says nothing, so a publish does not put them back.

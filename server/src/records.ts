@@ -4,11 +4,19 @@
  */
 
 import type { DirectoryEntry } from '../../src/io/directoryEntry.ts'
+import type { AccessChange } from '../../src/io/linkAccess.ts'
+import type { AccessOutcome } from './accessRules.ts'
 
 export type ShareMode = 'link' | 'team'
 
 /** Where a team link's published version changed, so a notice can open right at the block. */
 export type Landing = { diagram: string; block?: string }
+
+/** Someone named by address, with who named them and when. `uid` is the account that accepted: from then on the address gives nothing. */
+export type NamedPerson = { email: string; uid?: string; by: string; since: string }
+
+/** Who may publish to a team link besides its owner, who is offered the ownership, and the last changes, oldest first. */
+export type AccessState = { publishers: NamedPerson[]; offer?: NamedPerson; changes: AccessChange[] }
 
 export type ShareRecord = {
   /** The document id, so My links can open, update or stop a share. */
@@ -38,6 +46,8 @@ export type ShareRecord = {
   publishedAt?: Date
   /** The Workspace whose directory lists this link. Left out when it is unlisted. Read only: `list` and `unlist` change it. */
   listedDomain?: string
+  /** Who may publish besides the owner, for `team` shares. Read only: `changeAccess` changes it, and a publish keeps it. */
+  access?: AccessState
   createdAt: Date
   updatedAt: Date
   expiresAt: Date
@@ -46,8 +56,8 @@ export type ShareRecord = {
 /** One published version of a team link, kept at `shares/{id}/versions/{n}`. */
 export type TeamVersion = { n: number; diagramJson: string; note: string; summary: string; landing?: Landing; publishedAt: Date; publishedBy: string; expiresAt: Date }
 
-/** The record of one publish, with who published it: everything the link doc and the version doc beside it are told. */
-export type TeamPublish = Omit<ShareRecord, 'id'> & { publishedBy: string }
+/** The record of one publish, with the account and address that published it. */
+export type TeamPublish = Omit<ShareRecord, 'id'> & { publishedBy: string; publisherUid: string }
 
 /** One person watching a team link, kept at `shares/{id}/watchers/{uid}`. */
 export type Watcher = { uid: string; email: string; since: Date; lastSeenVersion: number; /** When their link stopped working as they watched it: the doc goes with the link. */ expiresAt: Date }
@@ -77,9 +87,11 @@ export type ShareStore = {
    * `keep` line — or none. `'stale'` where the link was no longer standing on `previousN` when the transaction ran:
    * another publish got there first, and this one must come back as 409 rather than overwrite it. The same goes for a
    * link that was stopped and made again under this id. `baseline` is the first version of a link made before
-   * versions were kept.
+   * versions were kept. `'refused'` where the publisher may not publish to the link any more.
    */
-  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number, baseline?: TeamVersion): Promise<'ok' | 'stale'>
+  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number, baseline?: TeamVersion): Promise<'ok' | 'stale' | 'refused'>
+  /** Changes who may publish to a link and who owns it, on the link as it is in the transaction. Returns `'gone'` when it has stopped or is another one under the same id. */
+  changeAccess(id: string, link: LinkIdentity, change: (link: ShareRecord) => AccessOutcome): Promise<AccessOutcome | 'gone'>
   /**
    * Lists a team link in the directory of its Workspace, which holds `limit` live links at most. Returns `'gone'` when
    * the link has stopped, or is another one made under the same id since it was read. A publish keeps
