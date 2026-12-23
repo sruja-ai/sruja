@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Policy } from '../rules/policyFormat.ts'
 import { coreFindings, model, node, stored } from '../testing/fixtures.ts'
+import { structuralSnapshot } from '../io/reviewDelta.ts'
 import { beneathOf } from './peek.ts'
 
 it('counts the questions of the policies applied to a diagram, and not the ones they turn off', () => {
@@ -15,4 +16,11 @@ it('counts the questions of the policies applied to a diagram, and not the ones 
 
   expect(questionsWith('asking', [policy])).toBe(usual + 1)
   expect(questionsWith('turning-off', [{ ...policy, turnsOff: [coreFindings(drawing).find((finding) => finding.kind !== 'invariant')!.ruleId] }])).toBe(usual)
+})
+
+it('shows a stored diagram on the map whose policies do not read', () => {
+  const drawing = model([node('db', 'database')])
+  const reviewed = { ...drawing, checked: { by: 'Asha', at: '2026-12-03' }, reviewBaseline: { by: 'Asha', at: '2026-12-03', snapshot: structuralSnapshot(drawing) } }
+  const unread = { ...reviewed, policies: [{}] } as unknown as typeof drawing
+  expect(beneathOf([stored('unread', 'Top', [], { model: unread })], 'unread')).toMatchObject({ blocks: 1 })
 })

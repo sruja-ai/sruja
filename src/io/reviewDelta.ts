@@ -3,8 +3,8 @@ import { diffDesigns, sameValue } from './compare.ts'
 import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
-import { packsOfEachSide, policyChanges, readRecordedPolicies, recordPolicies } from './policyBaseline.ts'
-import type { PolicyRecord } from './policyBaseline.ts'
+import { keepPolicies, packsOfEachSide, policyChanges, readKeptPolicies } from './policyBaseline.ts'
+import type { BaselineModel, KeptPolicies } from './policyBaseline.ts'
 import type { Finding } from '../rules/types.ts'
 
 /*
@@ -52,7 +52,7 @@ type Projection = {
   dismissalNotes?: Record<string, string>
   enabledRules?: string[]
   /** The policies applied, each with a checksum, so a check changed under the same version is seen. */
-  policies?: PolicyRecord[]
+  policies?: KeptPolicies
   packs: { id: string; version?: string }[]
 }
 
@@ -74,9 +74,6 @@ function evidenceOf(projected: EvidenceProjection | undefined): EvidenceRecord |
     Object.entries(projected).map(([key, entry]) => [key, { origin: entry.origin, ...(entry.confirmed === true ? { confirmed: true } : {}) }]),
   )
 }
-
-/** How long a baseline may get with its policies: under the 100,000 characters the command line takes in one text. */
-const BASELINE_ROOM = 90_000
 
 /** The drawing reduced to what it means, ignoring layout and anything a reviewer would not act on. */
 export function structuralSnapshot(modelLike: Model): string {
@@ -116,8 +113,8 @@ export function structuralSnapshot(modelLike: Model): string {
     ...(modelLike.enabledRules !== undefined ? { enabledRules: [...modelLike.enabledRules].sort() } : {}),
     packs: modelLike.packs,
   }
-  if (modelLike.policies !== undefined) projection.policies = recordPolicies(modelLike.policies, BASELINE_ROOM - JSON.stringify(projection).length)
-  return JSON.stringify(projection)
+  const policies = keepPolicies(modelLike, JSON.stringify(projection).length)
+  return JSON.stringify(policies === undefined ? projection : { ...projection, policies })
 }
 
 /** The baseline marking-as-checked recorded, when this version kept one. */
@@ -159,7 +156,7 @@ const ruleDiff = (before: readonly string[] | undefined, after: readonly string[
 }
 
 /** What changed between the baseline and the live drawing (roadmap #173). Pure; the words name blocks by name. */
-export function deltaBetween(before: Model, after: Model, packs: readonly PackManifest[]): ReviewDelta {
+export function deltaBetween(before: BaselineModel, after: Model, packs: readonly PackManifest[]): ReviewDelta {
   const diff = diffDesigns(before, after)
   const additions = diff.blocksAdded.map((node) => node.name)
   const removals = diff.blocksRemoved.map((node) => node.name)
@@ -240,12 +237,12 @@ export function deltaSince(snapshot: string, live: Model, packs: readonly PackMa
 }
 
 /** Reads a baseline snapshot back into a model to compare with the live drawing; undefined when the text is not one of ours. */
-export function readSnapshot(snapshot: string, live?: Model): Model | undefined {
+export function readSnapshot(snapshot: string, live?: Model): BaselineModel | undefined {
   try {
     const read = JSON.parse(snapshot) as Projection
     // A file is checked when it opens, and the text of its baseline is not.
-    const policies = readRecordedPolicies(read.policies, live?.policies)
-    if (policies === null) return undefined
+    const kept = readKeptPolicies(read.policies, live, snapshot.length)
+    if (kept === null) return undefined
     return {
       version: 1,
       nodes: read.nodes.map((one) => ({
@@ -273,7 +270,7 @@ export function readSnapshot(snapshot: string, live?: Model): Model | undefined 
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
-      ...(policies.length > 0 ? { policies } : {}),
+      ...kept,
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),
       packs: read.packs ?? [],
