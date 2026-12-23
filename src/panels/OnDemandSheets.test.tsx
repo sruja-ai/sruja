@@ -1,0 +1,80 @@
+import type { ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import { useUi } from '../state/ui.ts'
+import { ON_DEMAND_SHEETS } from './onDemandSheets.ts'
+import { OnDemandSheets } from './OnDemandSheets.tsx'
+
+const load = vi.hoisted(() => vi.fn())
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
+// The real one moves the focus, which scripts/smoke-sheet-loading.mjs checks in a browser.
+vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: ReactNode }) => <div role="dialog" aria-label={title}>{children}</div> }))
+vi.mock('./onDemandSheets.ts', async (original) => {
+  const real = await original<typeof import('./onDemandSheets.ts')>()
+  return { ...real, ON_DEMAND_SHEETS: [{ ...real.ON_DEMAND_SHEETS[0]!, load }], ALL: real.ON_DEMAND_SHEETS }
+})
+
+const panel = panelTest(() => renderToStaticMarkup(<OnDemandSheets />))
+const settled = () => new Promise((done) => setTimeout(done, 0))
+
+beforeEach(() => {
+  vi.stubGlobal('requestIdleCallback', vi.fn(() => 1))
+  vi.stubGlobal('cancelIdleCallback', vi.fn())
+  load.mockReset()
+  panel.reset()
+  useUi.setState({ customBlocks: false, toasts: [] })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('a sheet that is not in the first load', () => {
+  it('is fetched when it is opened, then drawn', async () => {
+    load.mockResolvedValue(() => <p>The sheet</p>)
+    expect(panel.draw()).toBe('')
+    expect(load).not.toHaveBeenCalled()
+
+    useUi.setState({ customBlocks: true })
+    const waiting = panel.draw()
+    expect(waiting).toContain('aria-label="Custom blocks"')
+    expect(waiting).toContain('Loading…')
+    await settled()
+    expect(panel.draw()).toBe('<p>The sheet</p>')
+  })
+
+  it('is fetched ahead of time once the page is idle, and says nothing when that does not work', async () => {
+    load.mockRejectedValue(new Error('offline'))
+    panel.draw()
+    vi.mocked(requestIdleCallback).mock.calls[0]![0]({ didTimeout: false, timeRemaining: () => 1 })
+    await settled()
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('closes and says what to do when it cannot be fetched, and tries again the next time', async () => {
+    load.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(() => <p>The sheet</p>)
+    useUi.setState({ customBlocks: true })
+    panel.draw()
+    await settled()
+    expect(useUi.getState().customBlocks).toBe(false)
+    expect(useUi.getState().toasts.map((toast) => toast.message).join()).toContain('"Custom blocks" could not be loaded.')
+
+    panel.draw()
+    useUi.setState({ customBlocks: true })
+    panel.draw()
+    await settled()
+    expect(panel.draw()).toContain('The sheet')
+  })
+})
+
+it('closes the sheet it opens, for every sheet', async () => {
+  const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
+  useUi.setState({ customBlocks: true, checking: true, describing: true, backstage: true, dossier: true, impact: { diagramId: 'd', blockId: 'b' }, sequencing: true })
+  for (const sheet of ALL) {
+    expect(sheet.isOpen(useUi.getState()), sheet.name).toBe(true)
+    sheet.close(useUi.getState())
+    expect(sheet.isOpen(useUi.getState()), sheet.name).toBe(false)
+    expect(await sheet.load(), sheet.name).toBeTypeOf('function')
+  }
+})
