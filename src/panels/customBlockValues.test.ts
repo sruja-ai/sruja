@@ -47,6 +47,16 @@ describe('a change to a type that blocks are drawn with', () => {
     expect(emptied).toEqual({ ok: false, problems: { 'prop-p2-kind': expect.stringContaining('"Quota"') } })
   })
 
+  it('is refused when a type that extends it starts with a value it would not take', () => {
+    const starting = (tier: string): Model => ({ ...model([node('b', 'auditLedger')]), blocks: [ledger, { ...auditLedger, defaults: { tier } }] })
+    const withoutGold = (draft: BlockDraft): BlockDraft => ({ ...draft, props: draft.props.map((prop) => ({ ...prop, options: prop.options.filter((one) => one.value !== 'gold') })) })
+
+    expect(save(starting('gold'), withoutGold)).toEqual({ ok: false, problems: { 'prop-p1-kind': expect.stringContaining('"Audit ledger" extends this one') } })
+    expect(save(starting('silver'), withoutGold)).toMatchObject({ ok: true })
+    // A value the type refused before the change does not stop it.
+    expect(save(starting('unknown'), withoutGold)).toMatchObject({ ok: true })
+  })
+
   it('is refused at the kind it extends when a field of that kind would not take a value', async () => {
     const drawn = drawing('ledger', { stateful: 'yes' })
     // Values of a custom type are not checked when a file opens. Those of the plain block it can later become are.

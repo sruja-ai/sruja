@@ -220,7 +220,10 @@ export function entryOf(draft: BlockDraft, context: DraftContext): DraftResult {
   if (misfit !== null) {
     const at = props.findIndex((field) => field.key === misfit.field.key)
     const place = at === -1 ? 'extends' : `prop-${draft.props[at]!.id}-kind`
-    return { ok: false, problems: { [place]: `The block "${misfit.blockName}" has a value for "${misfit.field.label}" that this change would not allow. Change or clear it on that block first.` } }
+    const problem = misfit.holder === 'block'
+      ? `The block "${misfit.name}" has a value for "${misfit.field.label}" that this change would not allow. Change or clear it on that block first.`
+      : `The block type "${misfit.name}" extends this one and starts with a value for "${misfit.field.label}" that this change would not allow. Keep what that value needs.`
+    return { ok: false, problems: { [place]: problem } }
   }
   return { ok: true, entry }
 }

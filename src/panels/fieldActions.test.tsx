@@ -193,6 +193,18 @@ it('rejects an invalid numeric draft, accepts the correction, and clears the opt
   expect(saved).toBeNull()
 })
 
+it.each([
+  [undefined, 'Not set'],
+  ['retired', 'retired'],
+])('shows that a choice holding %s has none of its options, so the first one can be chosen', (value, shown) => {
+  const options = ['gold', 'silver', 'tin'].map((one) => ({ value: one, label: one }))
+  const save = vi.fn()
+  const view = page(() => <PropertyField field={{ key: 'tier', label: 'Tier', type: 'enum', options }} value={value} onChange={save} />)
+  expect(view.draw()).toMatch(new RegExp(`<option value="${value ?? ''}" disabled=""[^>]*>${shown}</option>`))
+  view.change(view.control('select', 'Tier'), 'gold')
+  expect(save).toHaveBeenCalledWith('gold')
+})
+
 it('resolves mixed choices and only toggles the selected multienum item', () => {
   const options = [{ value: 'read', label: 'Read' }, { value: 'write', label: 'Write' }, { value: 'both', label: 'Both' }]
   const save = vi.fn()

@@ -34,15 +34,30 @@ export function heldValuesOf(model: Model, packs: readonly PackManifest[], entry
   return { keys, options }
 }
 
-/** Returns the first value on the canvas that its field would refuse once `entry` replaces the type with its id, or null. */
-export function findMisfit(nodes: readonly ModelNode[], packs: readonly PackManifest[], entry: PaletteEntry): { blockName: string; field: PropField } | null {
+/** A value a changed type would no longer take, and who has it: a drawn block, or a type that extends the changed one and starts its blocks with it. */
+export type Misfit = { holder: 'block' | 'type'; name: string; field: PropField }
+
+/** Returns the first value that its field would refuse once `entry` replaces the type with its id, or null. */
+export function findMisfit(nodes: readonly ModelNode[], packs: readonly PackManifest[], entry: PaletteEntry): Misfit | null {
   const changed = packs.map((pack) => (pack.palette ? { ...pack, palette: pack.palette.map((one) => (one.type === entry.type ? entry : one)) } : pack))
   for (const node of drawnOf(nodes, changed, entry.type)) {
     const field = fieldsOfNode(changed, node.type).find((one) => {
       const value = node.props[one.key]
       return value !== undefined && !fieldAccepts(one, value)
     })
-    if (field !== undefined) return { blockName: node.name, field }
+    if (field !== undefined) return { holder: 'block', name: node.name, field }
+  }
+  const subtypes = changed.flatMap((pack) => pack.palette ?? []).filter((one) => one.type !== entry.type && isKindOf(changed, one.type, entry.type))
+  for (const { type, label, defaults = {} } of subtypes) {
+    const before = fieldsOfNode(packs, type)
+    const field = fieldsOfNode(changed, type).find((one) => {
+      const value = defaults[one.key]
+      if (value === undefined || fieldAccepts(one, value)) return false
+      // A start value that was already refused is not the doing of this change.
+      const was = before.find((old) => old.key === one.key)
+      return was === undefined || fieldAccepts(was, value)
+    })
+    if (field !== undefined) return { holder: 'type', name: label, field }
   }
   return null
 }
