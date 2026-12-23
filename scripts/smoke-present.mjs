@@ -411,6 +411,8 @@ async function checkCaptionChange(browser, url) {
     child.parent = { diagramId: parent.id, blockId: 'svc' }
     saved.diagrams.push(child)
     parent.model.nodes[0].opens = child.id
+    const docs = `https://docs.example.com/${'a'.repeat(160)}`
+    parent.model.nodes[0].about = { docs }
     const flow = parent.model.flows[0]
     for (const step of flow.steps) step.caption = step.caption.repeat(30)
     await page.addInitScript((data) => {
@@ -449,12 +451,22 @@ async function checkCaptionChange(browser, url) {
     await home.tap()
     await page.locator('.opens-marker').waitFor()
     const region = await caption.elementHandle()
-    await caption.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    const context = caption.locator('.present__context')
+    assert((await context.innerText()).includes(docs))
+    const firstOverflow = await caption.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+      el.scrollLeft = el.scrollWidth
+      return el.scrollWidth - el.clientWidth
+    })
     assert(await caption.evaluate((el) => el.scrollTop > 0))
     await page.getByRole('button', { name: 'Next', exact: true }).tap()
     await caption.getByText(/The API saves/).waitFor()
     await cameraSettled(page)
     assert(await region.evaluate((el) => el.isConnected && el.scrollTop === 0), 'the next caption must start at the top of the same live region')
+    assert((await context.innerText()).includes(docs))
+    assert.equal(await caption.evaluate((el) => el.scrollLeft), 0, 'Next retained a sideways offset from the long URL')
+    assert.equal(firstOverflow, 0, 'the first step must wrap the full URL')
+    assert.equal(await caption.evaluate((el) => el.scrollWidth - el.clientWidth), 0, 'the next step must wrap the full URL')
   } finally {
     await page.close()
   }

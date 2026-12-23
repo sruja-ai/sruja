@@ -446,6 +446,7 @@
 .present__caption {
   display: flex;
   flex-direction: column;
+  overflow-wrap: anywhere;
   gap: var(--space-4);
   padding: var(--space-10) var(--space-14);
   border-radius: var(--radius-m);
@@ -467,7 +468,6 @@
   font-size: var(--text-3xl);
   line-height: var(--leading-tight);
   color: var(--ink-900);
-  overflow-wrap: anywhere;
 }
 
 .present__line {
