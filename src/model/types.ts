@@ -193,6 +193,9 @@ export type Decision = {
 /** What making a decision needs; the rest is the model's to give. */
 export type DecisionInput = Pick<Decision, 'statement'> & Partial<Pick<Decision, 'context' | 'tradeoffs' | 'link' | 'date'>>
 
+/** The block library a type was added from and its version there. The checksum is of the type as it was added, to tell when it was changed since. */
+export type BlockSource = { library: string; name: string; version: string; checksum: string }
+
 export type Model = {
   version: 1
   nodes: ModelNode[]
@@ -212,6 +215,8 @@ export type Model = {
   comments?: Comment[]
   /** Block types this drawing defines, each a kind of a core type. Twenty at most. */
   blocks?: PaletteEntry[]
+  /** The block library each defined type came from, by the id of the type. Left out when none came from one. */
+  blockSources?: Record<string, BlockSource>
   /** The id of the challenge the diagram was opened from. A version that does not know it keeps it as it is. */
   challenge?: string
   /** The level the diagram is drawn at, from C4: the system in its surroundings, its containers, or the parts of one. Left out when it is none of them. */
