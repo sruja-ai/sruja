@@ -1,5 +1,5 @@
 import type { AccessChange, AccessChangeKind, AccessRequest, LinkAccess, LinkPart } from '../../src/io/linkAccess.ts'
-import type { AccessState, ShareRecord } from './records.ts'
+import type { AccessState, NamedPerson, ShareRecord } from './records.ts'
 
 /*
  * The rules of who may change a team link. Nothing here reads or writes: `shareRecords.ts` runs `changeAccess` inside
@@ -18,6 +18,22 @@ export type AccessOutcome = { ok: true; ownerUid: string; access: AccessState } 
 const EMAIL = /^[^\s@<>(),;]{1,64}@[^\s@<>(),;]{1,190}$/
 const emailOf = (text: string): string => text.trim().toLowerCase()
 const NO_ACCESS: AccessState = { publishers: [], changes: [] }
+
+const isFields = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isTime = (value: unknown): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value))
+const isNamed = (value: unknown): value is NamedPerson =>
+  isFields(value) && typeof value.email === 'string' && EMAIL.test(value.email) && typeof value.by === 'string' && isTime(value.since) && (value.uid === undefined || (typeof value.uid === 'string' && value.uid !== ''))
+const isChange = (value: unknown): value is AccessChange => isFields(value) && isTime(value.at) && typeof value.by === 'string' && typeof value.kind === 'string' && (value.who === undefined || typeof value.who === 'string')
+
+/** Reads stored access. An entry that is not whole gives nobody anything, so it is left out. */
+export function readAccess(stored: unknown): AccessState {
+  const { publishers, offer, changes } = isFields(stored) ? stored : {}
+  return {
+    publishers: Array.isArray(publishers) ? publishers.filter(isNamed) : [],
+    ...(isNamed(offer) ? { offer } : {}),
+    changes: Array.isArray(changes) ? changes.filter(isChange) : [],
+  }
+}
 
 /** Returns the access of a link without the invitations and the offer that have lapsed. */
 function currentAccess(link: LinkWithAccess, now: number): AccessState {

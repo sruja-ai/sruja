@@ -6,12 +6,13 @@ import { aFakeDb } from '../../test/shareDb.ts'
 import type { Who } from '../http.ts'
 import { answer } from '../service.ts'
 import type { Env } from '../service.ts'
+import { watchingList } from './session.ts'
 import { shareRecords } from '../shareRecords.ts'
 
 const NOW = Date.UTC(2026, 11, 20)
 const DAY = 86_400_000
 const LINK = 'abcdefghijklmnop'
-const person = (uid: string, hd: string | undefined = 'acme.example'): Who => ({ uid, hd, authTime: NOW / 1000, signInProvider: 'google.com', email: `${uid}@${hd ?? 'mail.example'}` })
+const person = (uid: string, hd: string | undefined = 'acme.example'): Who => ({ uid, hd, authTime: NOW / 1000, signInProvider: 'google.com', email: `${uid}@${hd ?? 'mail.example'}`, emailVerified: true })
 const [ana, ben, cat] = [person('ana'), person('ben'), person('cat')]
 const eve = person('eve', 'other.example')
 const personal: Who = { ...person('pat'), hd: undefined }
@@ -19,7 +20,8 @@ const personal: Who = { ...person('pat'), hd: undefined }
 /** The service over one fake database, with a link that Ana made. */
 async function world() {
   let at = NOW
-  const records = shareRecords(aFakeDb(), () => new Date(at))
+  const db = aFakeDb()
+  const records = shareRecords(db, () => new Date(at))
   const call = async (who: Who | null, method: string, path = '', body?: unknown, headers: Record<string, string> = {}, more: Partial<Env> = {}) => {
     const fresh = who && who.authTime !== 0 ? { ...who, authTime: at / 1000 } : who
     const env: Env = { SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} }, RECORDS: records, verifyFirebase: async () => fresh, clientAddress: () => '192.0.2.1', ...more }
@@ -42,7 +44,7 @@ async function world() {
     await ask(who, { action: 'accept-invitation' })
   }
   await publish(ana, 'Checkout')
-  return { records, call, publish, access, ask, appoint, wait: (days: number) => (at += days * DAY) }
+  return { db, records, call, publish, access, ask, appoint, wait: (days: number) => (at += days * DAY) }
 }
 
 describe('publishers of a team link', () => {
@@ -56,7 +58,7 @@ describe('publishers of a team link', () => {
     expect((await ask(ben, { action: 'accept-invitation' })).body).toEqual({ part: 'publisher' })
     expect((await publish(ben, 'By Ben', 1, 365)).status).toBe(200)
     expect(await records.get(LINK)).toMatchObject({ title: 'By Ben', version: 2, ownerUid: 'ana', days: 30 })
-    expect((await records.versions(LINK)).map((one) => one.publishedBy)).toEqual(['ana@acme.example', 'ben@acme.example'])
+    expect((await records.versions(LINK, (await records.get(LINK))!)).map((one) => one.publishedBy)).toEqual(['ana@acme.example', 'ben@acme.example'])
 
     expect((await publish(ben, 'Old', 1)).status).toBe(409)
     for (const [method, path] of [['DELETE', ''], ['PUT', '/listing'], ['DELETE', '/listing'], ['GET', '/listing'], ['GET', '/hooks'], ['PUT', '/hooks']] as const) {
@@ -146,7 +148,7 @@ describe('handing a team link over', () => {
     expect(ownerUid).toBe('ben')
     expect(after).toEqual(kept)
     expect((await records.watchers(LINK)).map((one) => one.uid).toSorted()).toEqual(['ana', 'ben'])
-    expect(await records.versions(LINK)).toHaveLength(2)
+    expect(await records.versions(LINK, (await records.get(LINK))!)).toHaveLength(2)
     expect((await records.listedIn('acme.example')).map((one) => one.id)).toEqual([LINK])
 
     expect(await access(ana)).toEqual({ part: 'reader' })
@@ -181,6 +183,24 @@ describe('handing a team link over', () => {
     })
     expect((await publish(ana, 'Late', 1)).status).toBe(409)
     expect(await records.get(LINK)).toMatchObject({ title: 'Checkout', ownerUid: 'ben' })
+  })
+
+  it('does not let the earlier owner stop the link or change its channels after it', async () => {
+    const hook = { url: 'https://hooks.slack.com/services/a/bcde' }
+    for (const [write, method, path, body] of [['deleteTeam', 'DELETE', '', undefined], ['putHook', 'PUT', '/hooks', hook], ['deleteHook', 'DELETE', '/hooks/1', undefined]] as const) {
+      const { records, call, ask } = await world()
+      expect((await call(ana, 'PUT', '/hooks', hook)).status).toBe(201)
+      await ask(ana, { action: 'offer', email: 'ben@acme.example' })
+      const land = records[write].bind(records) as (...args: unknown[]) => Promise<'ok'>
+      vi.spyOn(records, write).mockImplementationOnce(async (...args: unknown[]) => {
+        await ask(ben, { action: 'accept-ownership' })
+        return land(...args)
+      })
+      expect(await call(ana, method, path, body), write).toEqual({ status: 403, body: { error: 'word' } })
+      const link = (await records.get(LINK))!
+      expect(link.ownerUid).toBe('ben')
+      expect((await records.hooks(LINK, link)).map((one) => one.n)).toEqual([1])
+    }
   })
 
   it('can be done by an operator for an owner who has left', async () => {
@@ -250,6 +270,33 @@ describe('who can ask about access', () => {
     expect((await ask(cat, { action: 'invite', email: 'ben@acme.example' })).status).toBe(404)
   })
 
+  it('takes no account whose address is not verified', async () => {
+    const { ask, access, publish } = await world()
+    await ask(ana, { action: 'invite', email: 'ben@acme.example' })
+    await ask(ana, { action: 'offer', email: 'ben@acme.example' })
+    for (const emailVerified of [false, undefined]) {
+      const unverified = { ...ben, emailVerified }
+      expect(await access(unverified)).toEqual({ part: 'reader' })
+      expect((await ask(unverified, { action: 'accept-ownership' })).status).toBe(400)
+      expect((await ask(unverified, { action: 'accept-invitation' })).status).toBe(400)
+      expect((await publish(unverified, 'Taken', 1)).status).toBe(403)
+    }
+  })
+
+  it('gives nothing for stored access that is not whole', async () => {
+    const { db, access, ask, publish } = await world()
+    const doc = db.collection('shares').doc(LINK)
+    const data = (await doc.get()).data!()!
+    const named = { email: 'cat@acme.example', by: 'ana@acme.example', since: new Date(NOW).toISOString() }
+    for (const stored of ['{}', 'null', '[]', 'not JSON', '{"publishers":{},"changes":{}}', '{"publishers":[{"uid":"cat"}]}', JSON.stringify({ publishers: [null, { ...named, uid: '' }, { ...named, uid: 'cat', since: 'soon' }], offer: { ...named, email: 4 }, changes: [null, {}] })]) {
+      await doc.set({ ...data, access: stored })
+      expect((await publish(cat, 'Taken', 1)).status, stored).toBe(403)
+      expect(await access(cat), stored).toEqual({ part: 'reader' })
+      expect((await ask(cat, { action: 'accept-ownership' })).status, stored).toBe(409)
+      expect((await access(ana)).owned, stored).toEqual({ publishers: [], changes: [] })
+    }
+  })
+
   it('keeps the last fifty changes', async () => {
     const { ask, access } = await world()
     for (let n = 0; n < 30; n += 1) {
@@ -257,5 +304,60 @@ describe('who can ask about access', () => {
       await ask(ana, { action: 'withdraw' })
     }
     expect((await access(ana)).owned.changes).toHaveLength(50)
+  })
+})
+
+describe('a link made again under the id of a stopped one', () => {
+  it('has nothing of the earlier link, whenever that was written', async () => {
+    const { db, records, call, publish, wait } = await world()
+    await call(ben, 'PUT', '/watch')
+    await call(ana, 'PUT', '/hooks', { url: 'https://hooks.slack.com/services/a/bcde' })
+    await publish(ana, 'Private to Acme', 1)
+    const earlier = (await records.get(LINK))!
+    // What a delete that did not finish would leave behind.
+    const under = ['versions', 'watchers', 'hooks'].map((name) => db.collection(`shares/${LINK}/${name}`))
+    const left = await Promise.all(under.map(async (one) => (await one.get()).docs.map(({ id, data }) => ({ id, data: data() }))))
+    expect(left.map((docs) => docs.length)).toEqual([2, 2, 1])
+    await call(ana, 'DELETE')
+    expect(await Promise.all(under.map(async (one) => (await one.get()).docs.length))).toEqual([0, 0, 0])
+
+    wait(1 / DAY)
+    for (const isMarked of [true, false]) {
+      for (const [at, docs] of left.entries()) for (const { id, data: { linkMadeAt, ...data } } of docs) await under[at]!.doc(id).set(isMarked ? { ...data, linkMadeAt } : data)
+      expect((await publish(eve, 'Other', undefined)).status).toBe(201)
+      expect((await call(eve, 'GET', '/versions')).body.versions.map((one: { n: number }) => one.n)).toEqual([1])
+      expect((await call(eve, 'GET', '/versions/2')).status).toBe(404)
+      expect((await call(eve, 'GET', '/hooks')).body).toEqual({ hooks: [] })
+      expect(await watchingList(records, 'ben', NOW)).toEqual([])
+      expect(await watchingList(records, 'eve', NOW)).toHaveLength(1)
+      await call(eve, 'DELETE')
+      wait(1 / DAY)
+    }
+
+    await publish(eve, 'Other', undefined)
+    const channel = { n: 1, url: 'https://hooks.slack.com/services/a/bcde', failures: 0, disabled: false, createdAt: new Date(NOW), expiresAt: earlier.expiresAt }
+    expect(await records.putHook(LINK, earlier, channel)).toBe('gone')
+    expect(await records.deleteTeam(LINK, earlier)).toBe('gone')
+    await records.watch(LINK, earlier, { uid: 'ben', email: '', since: new Date(NOW), lastSeenVersion: 1, expiresAt: earlier.expiresAt })
+    expect(await watchingList(records, 'ben', NOW)).toEqual([])
+  })
+
+  it('keeps its own history when the earlier one is still being cleared', async () => {
+    const { db, records, call, publish, wait } = await world()
+    const versions = db.collection(`shares/${LINK}/versions`)
+    const run = db.runTransaction.bind(db)
+    let runs = 0
+    vi.spyOn(db, 'runTransaction').mockImplementation(async (change) => {
+      runs += 1
+      // The first run removes the link, and the second would clear its first version.
+      if (runs === 2) {
+        wait(1 / DAY)
+        expect((await publish(eve, 'Other', undefined)).status).toBe(201)
+      }
+      return run(change)
+    })
+    expect((await call(ana, 'DELETE')).status).toBe(204)
+    expect(await records.versions(LINK, (await records.get(LINK))!)).toHaveLength(1)
+    expect((await versions.get()).docs).toHaveLength(1)
   })
 })

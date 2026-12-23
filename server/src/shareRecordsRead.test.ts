@@ -48,7 +48,7 @@ describe('reading stored share documents', () => {
       const head = await store.get('link')
       expect(head).toMatchObject({ mode: 'team', diagramJson: '{}' })
       expect(head).not.toHaveProperty('landing')
-      expect(await store.versions('link')).toStrictEqual([
+      expect(await store.versions('link', { createdAt: epoch })).toStrictEqual([
         { n: 1, diagramJson: '{}', publishedAt: epoch, publishedBy: '', note: '', summary: '', expiresAt: expires },
       ])
     },
@@ -59,7 +59,7 @@ describe('reading stored share documents', () => {
     const versions = db.collection('shares/link/versions')
     await versions.doc('2').set({ n: 2, landing: { diagram: 'orders' }, publishedAt: made, expiresAt: expires })
     await versions.doc('1').set({ n: 1 })
-    expect(await shareRecords(db).versions('link')).toStrictEqual([
+    expect(await shareRecords(db).versions('link', { createdAt: epoch })).toStrictEqual([
       { n: 1, diagramJson: '', publishedAt: epoch, publishedBy: '', note: '', summary: '', expiresAt: epoch },
       { n: 2, diagramJson: '', publishedAt: made, publishedBy: '', note: '', summary: '', expiresAt: expires, landing: { diagram: 'orders' } },
     ])

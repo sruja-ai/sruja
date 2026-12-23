@@ -1,6 +1,7 @@
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import { daysIn, readToLimit, reply, type Allowed } from '../http.ts'
 import type { Landing, ShareStore } from '../records.ts'
+import { belongsTo } from '../shareDocs.ts'
 import { startSession, type SessionDeps } from '../session.ts'
 import type { Env } from '../service.ts'
 
@@ -24,14 +25,14 @@ export type WatchingRow = { id: string; title: string; latestVersion: number; la
 
 /**
  * The list behind `GET /me/watching`: every live team link this person watches, the newest publish first. A watcher
- * doc can outlive its link for a while — a link that is gone, one that is not a team link, and one whose time ran
+ * doc can outlive its link for a while — a link that is gone or was made again under its id, one that is not a team link, and one whose time ran
  * out are all left out.
  */
 export async function watchingList(records: ShareStore, uid: string, at: number): Promise<WatchingRow[]> {
   const rows: WatchingRow[] = []
   for (const watch of await records.watchingFor(uid)) {
     const record = await records.get(watch.id)
-    if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= at) continue
+    if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= at || !belongsTo(record, watch.linkMadeAt, watch.watcher.since)) continue
     rows.push({
       id: watch.id,
       title: record.title,

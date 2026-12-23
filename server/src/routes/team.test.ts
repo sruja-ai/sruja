@@ -56,6 +56,7 @@ describe('team access', () => {
 describe('links created before version history', () => {
   it('uses version one consistently for the head, watch and open operations', async () => {
     const env = service()
+    await env.RECORDS.put(id, legacy)
     const head = await teamHead(request(), env, legacy, false, null, now)
     expect(await head.json()).toEqual({ version: 1, publishedAt: '', note: '' })
     const watching = await teamWatch(request('PUT'), env, id, legacy, false, null, now)
@@ -91,7 +92,7 @@ describe('links created before version history', () => {
     const record = await env.RECORDS.get(id)
     expect(record).toMatchObject({ title: legacy.title, version: 2, days: 90 })
     expect(record?.landing).toEqual(expected)
-    const versions = await env.RECORDS.versions(id)
+    const versions = await env.RECORDS.versions(id, legacy)
     expect(versions).toHaveLength(2)
     expect(versions.find(one => one.n === 1)).toMatchObject({ diagramJson: 'null', publishedAt: legacy.updatedAt })
     const versionTwo = versions.find(one => one.n === 2)
@@ -152,7 +153,8 @@ describe('team webhooks', () => {
     const env = service()
     const send = () => teamHooks(request('POST'), env, id, legacy, false, null, now, undefined, 1)
     expect((await send())?.status).toBe(404)
-    await env.RECORDS.putHook(id, {
+    await env.RECORDS.put(id, legacy)
+    await env.RECORDS.putHook(id, legacy, {
       n: 1, url: 'https://example.org/test', failures: 0, disabled: false,
       createdAt: new Date(now()), expiresAt: legacy.expiresAt,
     })
@@ -165,6 +167,6 @@ describe('team webhooks', () => {
     const env = service()
     const result = await teamHooks(request('PUT', body), env, id, legacy, false, null, now, 'hooks', null)
     expect(result?.status).toBe(400)
-    expect(await env.RECORDS.hooks(id)).toEqual([])
+    expect(await env.RECORDS.hooks(id, legacy)).toEqual([])
   })
 })

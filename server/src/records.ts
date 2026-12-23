@@ -74,14 +74,22 @@ export type ListedShare = Pick<ShareRecord, 'id' | 'mode' | 'title' | 'teamDomai
 /** What tells one link from another made later under the same id. */
 export type LinkIdentity = Pick<ShareRecord, 'mode' | 'ownerUid' | 'teamDomain' | 'createdAt'>
 
+type LinkMade = Pick<LinkIdentity, 'createdAt'>
+
+/** One link a person watches, with the time the link was made. That time is missing for a watcher kept before it was written. */
+export type Watching = { id: string; watcher: Watcher; linkMadeAt?: Date }
+
+/** Result of a change only the owner may make: `'gone'` when the link has stopped, `'refused'` when it has another owner now. */
+export type OwnerWrite = 'ok' | 'gone' | 'refused'
+
 export type ShareStore = {
   get(id: string): Promise<ShareRecord | null>
   put(id: string, record: Omit<ShareRecord, 'id'>): Promise<void>
   delete(id: string): Promise<void>
   /** Every share this owner made, soonest to expire first. No diagram bodies. */
   listFor(ownerUid: string): Promise<ShareSummary[]>
-  /** Every published version of a team link, oldest first. */
-  versions(id: string): Promise<TeamVersion[]>
+  /** Every published version of this link, oldest first. One left by an earlier link with the same id is not among them. */
+  versions(id: string, link: LinkMade): Promise<TeamVersion[]>
   /**
    * One publish, all at once: the link doc, the version doc beside it, and the one version that has fallen below the
    * `keep` line — or none. `'stale'` where the link was no longer standing on `previousN` when the transaction ran:
@@ -102,8 +110,8 @@ export type ShareStore = {
   unlist(id: string, link: LinkIdentity): Promise<void>
   /** Every link listed in a Workspace, expired ones included until they are deleted. Searches at the same time share one read. */
   listedIn(domain: string): Promise<ListedShare[]>
-  /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
-  deleteTeam(id: string): Promise<void>
+  /** Removes a team link with its versions, watchers and channels, if this person still owns it. Team links stop through this, never plain `delete`. */
+  deleteTeam(id: string, link: LinkIdentity): Promise<OwnerWrite>
   /**
    * Changes one doc under a link in one read-and-write, only where it is still there: `false` says it was gone, and
    * nothing is written — bookkeeping that lands after a removal must not bring the doc back.
@@ -111,18 +119,18 @@ export type ShareStore = {
   adjustIfKept(at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>): Promise<boolean>
   /** Every person watching a team link. */
   watchers(id: string): Promise<Watcher[]>
-  /** One person starts watching a link, or watches again without their first `since` being lost. */
-  watch(id: string, watcher: Watcher): Promise<void>
+  /** One person starts watching a link, or watches again without their first `since` being lost. Does nothing when the link has stopped. */
+  watch(id: string, link: LinkIdentity, watcher: Watcher): Promise<void>
   /** One person stops watching. */
   unwatch(id: string, uid: string): Promise<void>
   /** The watcher has opened the link up to this version. Nothing happens for someone who does not watch. */
   setLastSeen(id: string, uid: string, version: number): Promise<void>
-  /** Every link this person watches, each named by its share's id. */
-  watchingFor(uid: string): Promise<{ id: string; watcher: Watcher }[]>
-  /** Every chat channel of a team link, in the order they were added. */
-  hooks(id: string): Promise<Hook[]>
-  /** Adds one chat channel, or rewrites the one with this number. */
-  putHook(id: string, hook: Hook): Promise<void>
-  /** Takes one chat channel away, and says nothing where it was already gone. */
-  deleteHook(id: string, n: number): Promise<void>
+  /** Every link this person watches, each named by its share's id. The link there now can be a later one: `belongsTo` tells. */
+  watchingFor(uid: string): Promise<Watching[]>
+  /** Every chat channel of this link, in the order they were added. */
+  hooks(id: string, link: LinkMade): Promise<Hook[]>
+  /** Adds one chat channel, or rewrites the one with this number, if the link still has this owner. */
+  putHook(id: string, link: LinkIdentity, hook: Hook): Promise<OwnerWrite>
+  /** Takes one chat channel away, if the link still has this owner. Returns `'ok'` too where it was already gone. */
+  deleteHook(id: string, link: LinkIdentity, n: number): Promise<OwnerWrite>
 }

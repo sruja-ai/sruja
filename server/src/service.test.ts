@@ -3,7 +3,7 @@ import { fakeShareService } from '../../src/testing/shareService.ts'
 import { VERSION_HEADER } from '../../src/io/shareProtocol.ts'
 import { answer, hookHostOk, hookMessage, noticeLink, signInIsFresh, watchingList } from './service.ts'
 import type { Env } from './service.ts'
-import type { Hook, ShareRecord, TeamVersion, Watcher } from './records.ts'
+import type { Hook, LinkIdentity, ShareRecord, TeamVersion, Watcher } from './records.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
@@ -710,7 +710,7 @@ describe('a team link', () => {
     async listFor(ownerUid: string) {
       return [...records.values()].filter((one) => one.ownerUid === ownerUid)
     },
-    async versions(id: string) {
+    async versions(id: string, _link?: Pick<LinkIdentity, 'createdAt'>) {
       return [...(versionDocs.get(id) ?? [])].sort((a, b) => a.n - b.n)
     },
     // The same check the real store makes inside its transaction: the publish lands only where the link still
@@ -739,17 +739,18 @@ describe('a team link', () => {
     async changeAccess() {
       return 'gone' as const
     },
-    async deleteTeam(id: string) {
+    async deleteTeam(id: string, _link: LinkIdentity) {
       versionDocs.delete(id)
       for (const key of [...hookDocs.keys()]) {
         if (key.startsWith(`${id}/`)) hookDocs.delete(key)
       }
       records.delete(id)
+      return 'ok' as const
     },
     async watchers(id: string) {
       return [...watcherDocs.entries()].filter(([key]) => key.startsWith(`${id}/`)).map(([, one]) => ({ ...one }))
     },
-    async watch(id: string, watcher: Watcher) {
+    async watch(id: string, _link: LinkIdentity, watcher: Watcher) {
       const key = `${id}/${watcher.uid}`
       const kept = watcherDocs.get(key)
       watcherDocs.set(key, { ...watcher, since: kept?.since ?? watcher.since })
@@ -773,17 +774,19 @@ describe('a team link', () => {
         .filter(([, one]) => one.uid === uid)
         .map(([key, one]) => ({ id: key.split('/')[0]!, watcher: { ...one } }))
     },
-    async hooks(id: string) {
+    async hooks(id: string, _link?: Pick<LinkIdentity, 'createdAt'>) {
       return [...hookDocs.entries()]
         .filter(([key]) => key.startsWith(`${id}/`))
         .map(([, one]) => ({ ...one }))
         .sort((a, b) => a.n - b.n)
     },
-    async putHook(id: string, hook: Hook) {
+    async putHook(id: string, _link: LinkIdentity, hook: Hook) {
       hookDocs.set(`${id}/${hook.n}`, { ...hook })
+      return 'ok' as const
     },
-    async deleteHook(id: string, n: number) {
+    async deleteHook(id: string, _link: LinkIdentity, n: number) {
       hookDocs.delete(`${id}/${n}`)
+      return 'ok' as const
     },
     // The same one-read-and-write the real store makes: a doc that is gone stays gone, whatever was about to be written.
     async adjustIfKept(at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>) {
@@ -1604,7 +1607,7 @@ describe('a team id and a sealed id cannot replace each other', () => {
     async changeAccess() {
       return 'gone' as const
     },
-    async deleteTeam(id: string) {
+    async deleteTeam(id: string, _link: LinkIdentity) {
       records.delete(id)
     },
     async watchers() {

@@ -270,10 +270,10 @@ cannot claim a link, and an address in the right Workspace is not enough.
    cd server
    gcloud auth application-default login
    GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email>
-   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email> --confirm
+   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email> --confirm <account id the first run shows>
    ```
 
-The script refuses an account from another Workspace, a disabled account and a link that has expired. The link keeps its
+The script refuses an account from another Workspace, a disabled account, an address that is not verified and a link that has expired. The link keeps its
 id, history, listing, watchers and channels, and its list of changes says that an operator moved it. Tell the new owner
 to check the publishers and chat channels.
 

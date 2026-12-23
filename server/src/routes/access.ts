@@ -35,12 +35,13 @@ const REFUSALS: Record<Extract<AccessOutcome, { ok: false }>['reason'], [number,
 export async function teamAccess(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response | null> {
   const access = await admitWithoutTelling(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
-  const person = { uid: access.who.uid, email: access.who.email ?? '' }
+  // An invitation or an offer is for whoever holds the address, so one that is not verified counts as none.
+  const person = { uid: access.who.uid, email: (access.who.emailVerified && access.who.email) || '' }
   if (request.method === 'GET') return reply(200, allowed, accessFor(access.record, person, now()))
   if (request.method !== 'POST') return null
 
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `access:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
-  // Every change is recorded with an address, so an account without one can only read.
+  // Every change is recorded with an address, so an account without a verified one can only read.
   const asked = person.email === '' ? null : await readRequest(request)
   if (asked === null) return reply(400, allowed, { error: 'word' })
   const outcome = await env.RECORDS!.changeAccess(name, access.record, (link) => changeAccess(link, person, asked, now()))

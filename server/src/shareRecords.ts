@@ -1,7 +1,7 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { Hook, LinkIdentity, ListedShare, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { mayPublish } from './accessRules.ts'
-import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
+import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -30,6 +30,9 @@ import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf
  *
  * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
  * reads and writes it, so two at the same time conflict and the second counts again.
+ *
+ * Each version, watcher and channel has `linkMadeAt`, the time its link was made. An id can be used again once its link
+ * has stopped, by someone in another Workspace too, and nothing left from the earlier link counts for the new one.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers` and `hooks` collection
@@ -107,17 +110,25 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
   const hooksAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/hooks`)
   /** One doc under a link, named by its collection and id — the face `adjustIfKept` is asked with. */
   const under = (name: string, sub: string, doc: string) => dbr.collection(`${COLLECTION}/${name}/${sub}`).doc(doc)
-  const readVersions = async (id: string): Promise<TeamVersion[]> => {
-    const asked = await versionsAt(id).get()
-    return asked.docs.map((one) => fromVersionData(one.data())).sort((a, b) => a.n - b.n)
-  }
-  const readWatchers = async (id: string): Promise<Watcher[]> => {
-    const asked = await watchersAt(id).get()
-    return asked.docs.map((one) => fromWatcherData(one.data()))
-  }
-  const readHooks = async (id: string): Promise<Hook[]> => {
-    const asked = await hooksAt(id).get()
-    return asked.docs.map((one) => fromHookData(one.data())).sort((a, b) => a.n - b.n)
+  /** Runs a change only the owner may make, on the link as it is in the transaction: it can have stopped, or moved to someone else, after the request was let in. */
+  const asOwner = (id: string, link: LinkIdentity, change: (tx: ShareTransaction) => Promise<unknown>): Promise<OwnerWrite> =>
+    dbr.runTransaction(async (tx) => {
+      const kept = await tx.get(at(id))
+      const data = kept.data?.() ?? {}
+      if (!kept.exists || !isSameLink(data, link)) return 'gone'
+      if (!isSameOwner(data, link)) return 'refused'
+      await change(tx)
+      return 'ok'
+    })
+  /** Deletes what a stopped link leaves under its id. A link made again meanwhile keeps its own. */
+  const clear = async (link: LinkIdentity, name: string, writtenAt: string): Promise<void> => {
+    const under = dbr.collection(name)
+    for (const { id } of (await under.get()).docs) {
+      await dbr.runTransaction(async (tx) => {
+        const data = (await tx.get(under.doc(id))).data?.()
+        if (data !== undefined && belongsTo(link, data.linkMadeAt, data[writtenAt])) await tx.delete(under.doc(id))
+      })
+    }
   }
   const listedDocs = async (domain: string, ...fields: string[]) => (await dbr.collection(COLLECTION).select(...fields).where('listedDomain', '==', domain).get()).docs
   /** The directory read under way in each Workspace, and the one that starts after it. */
@@ -181,8 +192,9 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         .map((one) => summaryOf(one.id, one.data()))
         .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
     },
-    async versions(id) {
-      return readVersions(id)
+    async versions(id, link) {
+      const asked = (await versionsAt(id).get()).docs.map((one) => one.data())
+      return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.publishedAt)).map(fromVersionData).sort((a, b) => a.n - b.n)
     },
     async publishVersion(id, record, previousN, keep, baseline) {
       return dbr.runTransaction(async (tx) => {
@@ -207,10 +219,10 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         if (wasListed) await touchDirectory(tx, record.teamDomain!)
         // Only now is the time taken: a link that takes the place of an expired one after this conflicts with this publish.
         const isListed = wasListed && isLive(before, clock())
-        if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), toVersionData(baseline))
+        if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const data = { ...toData(record), ...(before.access === undefined ? {} : { access: before.access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
-        await tx.set(versionsAt(id).doc(String(record.version)), toVersionData(versionDataOf(record)))
+        await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
         if (previousN !== null && previousN >= keep) await tx.delete(versionsAt(id).doc(String(previousN + 1 - keep)))
@@ -255,30 +267,29 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
       })
     },
     listedIn,
-    async deleteTeam(id) {
-      // The history goes first, so the link never outlives its versions. The watchers and the chat channels go with
-      // them, taken at once rather than by the TTL policy, which may lag a day: a watcher doc left behind would put
-      // its person back on a link that is made again under the same id.
-      for (const one of await readVersions(id)) {
-        await versionsAt(id).doc(String(one.n)).delete()
-      }
-      for (const one of await readWatchers(id)) {
-        await watchersAt(id).doc(one.uid).delete()
-      }
-      for (const one of await readHooks(id)) {
-        await hooksAt(id).doc(String(one.n)).delete()
-      }
-      await at(id).delete()
+    async deleteTeam(id, link) {
+      // The link goes first: a publish, a watch or a channel that lands later finds none and writes nothing. What was
+      // written before is deleted here and not left to the TTL policy, which may lag a day.
+      const outcome = await asOwner(id, link, (tx) => tx.delete(at(id)))
+      if (outcome !== 'ok') return outcome
+      await clear(link, `${COLLECTION}/${id}/versions`, 'publishedAt')
+      await clear(link, `${COLLECTION}/${id}/watchers`, 'since')
+      await clear(link, `${COLLECTION}/${id}/hooks`, 'createdAt')
+      return 'ok'
     },
     async watchers(id) {
-      return readWatchers(id)
+      return (await watchersAt(id).get()).docs.map((one) => fromWatcherData(one.data()))
     },
-    async watch(id, watcher) {
-      const doc = watchersAt(id).doc(watcher.uid)
-      const kept = await doc.get()
-      // Watching again does not restart the clock: the day they first watched stands.
-      const since = kept.exists ? when((kept.data?.() ?? {}).since) : watcher.since
-      await doc.set(toWatcherData({ ...watcher, since }))
+    async watch(id, link, watcher) {
+      await dbr.runTransaction(async (tx) => {
+        const now = await tx.get(at(id))
+        if (!now.exists || !isSameLink(now.data?.() ?? {}, link)) return
+        const doc = watchersAt(id).doc(watcher.uid)
+        const kept = (await tx.get(doc)).data?.()
+        // Watching again does not restart the clock: the day they first watched stands.
+        const since = kept !== undefined && belongsTo(link, kept.linkMadeAt, kept.since) ? when(kept.since) : watcher.since
+        await tx.set(doc, madeFor(link, toWatcherData({ ...watcher, since })))
+      })
     },
     async unwatch(id, uid) {
       await watchersAt(id).doc(uid).delete()
@@ -293,20 +304,25 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         since: when(data.since),
         lastSeenVersion: version,
         ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
+        ...(data.linkMadeAt !== undefined ? { linkMadeAt: data.linkMadeAt } : {}),
       }))
     },
     async watchingFor(uid) {
       const asked = await dbr.collectionGroup('watchers').where('uid', '==', uid).get()
-      return asked.docs.map((one) => ({ id: one.ref.parent.parent.id, watcher: fromWatcherData(one.data()) }))
+      return asked.docs.map((one) => {
+        const data = one.data()
+        return { id: one.ref.parent.parent.id, watcher: fromWatcherData(data), ...(data.linkMadeAt === undefined ? {} : { linkMadeAt: when(data.linkMadeAt) }) }
+      })
     },
-    async hooks(id) {
-      return readHooks(id)
+    async hooks(id, link) {
+      const asked = (await hooksAt(id).get()).docs.map((one) => one.data())
+      return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.createdAt)).map(fromHookData).sort((a, b) => a.n - b.n)
     },
-    async putHook(id, hook) {
-      await hooksAt(id).doc(String(hook.n)).set(toHookData(hook))
+    async putHook(id, link, hook) {
+      return asOwner(id, link, (tx) => tx.set(hooksAt(id).doc(String(hook.n)), madeFor(link, toHookData(hook))))
     },
-    async deleteHook(id, n) {
-      await hooksAt(id).doc(String(n)).delete()
+    async deleteHook(id, link, n) {
+      return asOwner(id, link, (tx) => tx.delete(hooksAt(id).doc(String(n))))
     },
     adjustIfKept,
   }
