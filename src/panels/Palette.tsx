@@ -149,6 +149,7 @@ export function Palette() {
 
   const paletteTabs: readonly ('blocks' | 'map')[] = ['blocks', 'map']
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const index = paletteTabs.indexOf(paletteTab)
     if (index < 0) return
     let next = index
