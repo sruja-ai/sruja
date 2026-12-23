@@ -26,6 +26,8 @@ export async function checkReviewReturn(browser, url) {
   const API = 'Orders API'
   const DATABASE = 'Orders API → Orders DB'
   const itemOf = (key) => `[data-question=${JSON.stringify(key)}]`
+  // WebKit uses Option+Tab to include buttons when full keyboard access is off, as the keyboard walk presses it.
+  const nextTab = browser.browserType().name() === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const touch = viewport.width < 600
@@ -349,7 +351,7 @@ export async function checkReviewReturn(browser, url) {
         await inAside('.finding__main')
         assert.equal(await saidIn(page).count(), 0, 'something is said of a question still asked as it was')
         // The next Tab goes on from that card, there in the put aside.
-        await page.keyboard.press('Tab')
+        await page.keyboard.press(nextTab)
         await inAside('.finding__why-toggle')
       } finally {
         await page.close()
