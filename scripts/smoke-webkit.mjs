@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, errors, firefox, webkit } from 'playwright'
 import { checkDrill } from './smoke-drill.mjs'
+import { checkCompare } from './smoke-compare.mjs'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
@@ -432,6 +433,7 @@ if (PERF) {
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
     await checkLibraryActions(browser, url)
+    await checkCompare(browser, url)
     await checkPreview(browser, url)
     await checkKeyboardReview(browser, url)
     await checkReviewReturn(browser, url)
