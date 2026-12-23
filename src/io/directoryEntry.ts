@@ -28,10 +28,11 @@ const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
 const listOf = (value: unknown): Fields[] => (Array.isArray(value) ? value.filter(isFields) : [])
 const idOf = (value: unknown): string | undefined => (typeof value === 'string' && ID.test(value) ? value : undefined)
 
-/** Whether a word has an @ with something on both sides of it. */
+/** Whether a word has an @ with something on both sides of it. A search folds a full-width ＠ to @, so it counts as one. */
 const isAddress = (word: string): boolean => {
-  const at = word.indexOf('@', 1)
-  return at !== -1 && at < word.length - 1
+  const plain = word.normalize('NFKC')
+  const at = plain.indexOf('@', 1)
+  return at !== -1 && at < plain.length - 1
 }
 
 /** Returns text for the directory on one line, without email addresses: the directory names no person. Anything but text gives ''. */

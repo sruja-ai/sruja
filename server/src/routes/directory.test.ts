@@ -331,13 +331,13 @@ describe('searching the directory', () => {
   it('shows no email address, in the title, the cursor or a block', async () => {
     const { call, publish, list, search } = world()
     for (let n = 0; n < 21; n += 1) {
-      await publish(ana, n, `Checkout ${String(n).padStart(2, '0')} (ana@example.com)`, ['Ledger <bo@example.com>'])
+      await publish(ana, n, `Checkout ${String(n).padStart(2, '0')} (ana${n === 19 ? '＠' : '@'}example.com)`, ['Ledger <bo@example.com>'])
       await list(ana, n)
     }
     const found = await search(ben, 'ledger')
     expect(found.body.systems[0]).toMatchObject({ title: 'Checkout 00', matches: [{ name: 'Ledger' }] })
     expect(found.body.cursor).toBeTypeOf('string')
-    expect(JSON.stringify(found.body)).not.toContain('@')
+    expect(JSON.stringify(found.body)).not.toMatch(/[@＠]/)
     expect((await search(ben, 'ana@example')).body.total).toBe(0)
     expect((await search(ben, 'ledger', found.body.cursor)).body.systems).toMatchObject([{ title: 'Checkout 20' }])
     expect(JSON.stringify((await call(ana, 'GET', `/s/${idOf(1)}/listing`)).body)).not.toContain('@')
