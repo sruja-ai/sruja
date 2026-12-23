@@ -49,6 +49,8 @@ Save this as `inventory.json`. The observation time includes a time zone. `sourc
 ```
 
 Save this as `diagram.json`. The custom block extends `database`, so it also has the `replicas` property.
+The diagram already has a confirmation for `ledger/007`. Acme has since renamed the resource
+from “Orders Ledger v1” to “Orders Ledger”, and the diagram block is now called “Ledger Store”.
 
 ```json
 {
@@ -65,10 +67,21 @@ Save this as `diagram.json`. The custom block extends `database`, so it also has
     }
   ],
   "nodes": [
-    { "id": "orders", "type": "acmeLedger", "name": "Orders Ledger", "props": {} },
+    { "id": "orders", "type": "acmeLedger", "name": "Ledger Store", "props": {} },
     { "id": "billing", "type": "acmeLedger", "name": "Billing Ledger", "props": {} }
   ],
-  "edges": []
+  "edges": [],
+  "resourceMatches": [
+    {
+      "source": "acme-registry",
+      "environment": "production",
+      "resourceId": "ledger/007",
+      "block": "orders",
+      "name": "Orders Ledger v1",
+      "observedAt": "2026-12-23T08:00:00Z",
+      "revision": "export-41"
+    }
+  ]
 }
 ```
 
@@ -81,13 +94,19 @@ The first command checks the mapping file on its own. The second checks block ty
 
 ```text
 Inventory "acme-registry" / "production" observed at 2026-12-24T08:00:00Z (partial)
-Proposed "Orders Ledger" ("ledger/007") → "Orders Ledger" ("orders")
+Matched "Orders Ledger" ("ledger/007") → "Ledger Store" ("orders")
+  Resource name changed from "Orders Ledger v1" to "Orders Ledger"
   "replicas": attribute "copies" not stated
   "tier" differs: diagram "silver", inventory "gold"
 Unknown from partial inventory "Billing Ledger" ("billing")
 ```
 
 ## Read the result
+
+A confirmed match uses the saved resource and block IDs in the same source and environment,
+even after either name changes. A comparison reports a missing block or conflicting confirmations.
+If one resource is split into new IDs, the new resources need their own confirmations. An
+observation older than a confirmation in its scope is marked as older than confirmed.
 
 A proposed match pairs one resource and one block of the mapped type by name, ignoring case and punctuation. If more than one resource or block competes, the command lists the candidates. The CLI makes no confirmations. It counts unmapped types and skips people, client apps, external systems, groups, notes and stand-ins.
 

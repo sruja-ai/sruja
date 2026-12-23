@@ -1,8 +1,9 @@
-import type { Model, ModelNode } from '../../model/types.ts'
+import type { Model, ModelNode, ResourceMatch } from '../../model/types.ts'
 import { isStandIn } from '../../model/standIn.ts'
 import type { PackManifest } from '../../packs/types.ts'
 import { normalizeResourceName } from '../deployed/diff.ts'
-import { parseTimelineDate } from '../timeline.ts'
+import { parseIsoDate } from '../../model/isoDate.ts'
+import type { ResourceMatchConflict } from '../../model/resourceMatches.ts'
 import type { InventoryResource, ResourceInventory } from './resourceInventory.ts'
 import type { ResourceMapping } from './resourceMapping.ts'
 import { compareProperties, compareText, isInventoryBlockType, observeProperties, resolveResourceTypes } from './resourceProperties.ts'
@@ -10,17 +11,6 @@ import type { MappingProblem, ResourcePropertyDifference } from './resourcePrope
 
 export const DEFAULT_MAX_AGE_DAYS = 30
 const DAY_MS = 86_400_000
-
-/** A match a person confirmed against an observation from one source and environment. */
-export type ResourceBinding = {
-  source: string
-  environment: string
-  resourceId: string
-  block: string
-  name: string
-  observedAt: string
-  revision?: string
-}
 
 type ResourceRef = Pick<InventoryResource, 'id' | 'type' | 'name'>
 type BlockRef = Pick<ModelNode, 'id' | 'type' | 'name'>
@@ -51,7 +41,8 @@ type MatchInput = {
   packs: readonly PackManifest[]
   mapping: ResourceMapping
   inventory: ResourceInventory
-  bindings: readonly ResourceBinding[]
+  bindings: readonly ResourceMatch[]
+  conflicts?: readonly ResourceMatchConflict[]
   now: number
   maxAgeDays: number
 }
@@ -62,7 +53,7 @@ type Pending = {
   differences: (node: ModelNode) => ResourcePropertyDifference[]
 }
 
-type MissingBinding = { binding: ResourceBinding; block: ModelNode }
+type MissingBinding = { binding: ResourceMatch; block: ModelNode }
 
 const ref = ({ id, type, name }: BlockRef): BlockRef => ({ id, type, name })
 const byId = (a: { id: string }, b: { id: string }): number => compareText(a.id, b.id)
@@ -79,11 +70,24 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string
 }
 
 /** Compares one scoped inventory with a diagram. Only a recorded binding confirms a match. */
-export function matchResources({ model, packs, mapping, inventory, bindings, now, maxAgeDays }: MatchInput): ResourceMatches {
-  const scoped = bindings.filter((binding) => binding.source === inventory.source && binding.environment === inventory.environment)
+export function matchResources({ model, packs, mapping, inventory, bindings, conflicts = [], now, maxAgeDays }: MatchInput): ResourceMatches {
+  const inScope = ({ source, environment }: Pick<ResourceMatch, 'source' | 'environment'>) =>
+    source === inventory.source && environment === inventory.environment
+  const grouped = groupBy(bindings.filter(inScope), (binding) => binding.resourceId)
+  const conflictsById = new Map(conflicts.filter(inScope).map(({ resourceId, blocks }) => [resourceId, blocks]))
+  for (const [resourceId, group] of grouped) {
+    if (group.length > 1 || conflictsById.has(resourceId)) {
+      conflictsById.set(resourceId, [...(conflictsById.get(resourceId) ?? []), ...group.map(({ block }) => block)])
+      grouped.delete(resourceId)
+    }
+  }
+  const scoped = [...grouped.values()].flat()
   const result: ResourceMatches = {
     matched: [], proposed: [], ambiguous: [], notInDiagram: [], absent: [], unknown: [],
-    unmappedTypes: [], mappingProblems: [], bindingProblems: [], freshness: freshnessOf(inventory, scoped, now, maxAgeDays),
+    unmappedTypes: [], mappingProblems: [], freshness: freshnessOf(inventory, scoped, now, maxAgeDays),
+    bindingProblems: [...conflictsById].map(([resourceId, blocks]) => ({
+      kind: 'conflictingBindings', resourceId, blocks: [...new Set(blocks)].sort(compareText),
+    })),
   }
   const active = model.blocks?.length ? [...packs.filter((pack) => pack.id !== 'custom'), {
     id: 'custom', name: 'Custom blocks', version: '1.0.0', description: '', palette: model.blocks, rules: [],
@@ -93,9 +97,9 @@ export function matchResources({ model, packs, mapping, inventory, bindings, now
   const resources = new Map(inventory.resources.toSorted(byId).map((resource) => [resource.id, resource]))
   const nodes = new Map(model.nodes.toSorted(byId).map((node) => [node.id, node]))
   const eligible = new Map([...nodes].filter(([, node]) => isInventoryBlockType(active, node.type) && !isStandIn(node)))
-  const reserved = new Set(scoped.map((binding) => binding.block))
+  const reserved = new Set([...scoped.map(({ block }) => block), ...[...conflictsById.values()].flat()])
   const unobserved = inventory.complete === true ? result.absent : result.unknown
-  const { confirmed, missing, seen } = readBindings(scoped, nodes, eligible, resources, types, result.bindingProblems)
+  const { confirmed, missing } = readBindings(scoped, nodes, eligible, resources, types, result.bindingProblems)
   for (const { binding, block } of missing) unobserved.push({ resourceId: binding.resourceId, block: ref(block) })
   const unmapped = new Map<string, number>()
   const pending: Pending[] = []
@@ -116,7 +120,7 @@ export function matchResources({ model, packs, mapping, inventory, bindings, now
       const block = eligible.get(binding.block)!
       const nameChange = binding.name === resource.name ? {} : { nameChange: { from: binding.name, to: resource.name } }
       result.matched.push({ resource: ref(resource), block: ref(block), properties: differences(block), ...nameChange })
-    } else if (!seen.has(resource.id)) pending.push({ resource: ref(resource), type: type.block, differences })
+    } else if (!grouped.has(resource.id) && !conflictsById.has(resource.id)) pending.push({ resource: ref(resource), type: type.block, differences })
   }
 
   const offeredTypes = new Set([...types.values()].map((type) => type.block))
@@ -126,23 +130,18 @@ export function matchResources({ model, packs, mapping, inventory, bindings, now
     if (!reserved.has(block.id) && !considered.has(block.id)) unobserved.push({ block: ref(block) })
   }
   result.unmappedTypes = [...unmapped].toSorted(([a], [b]) => compareText(a, b)).map(([type, count]) => ({ type, count }))
+  result.bindingProblems.sort((a, b) => compareText(a.resourceId, b.resourceId))
   return result
 }
 
 function readBindings(
-  bindings: readonly ResourceBinding[], nodes: ReadonlyMap<string, ModelNode>, eligible: ReadonlyMap<string, ModelNode>,
+  bindings: readonly ResourceMatch[], nodes: ReadonlyMap<string, ModelNode>, eligible: ReadonlyMap<string, ModelNode>,
   resources: ReadonlyMap<string, InventoryResource>, types: ReadonlyMap<string, { block: string }>, problems: BindingProblem[],
 ) {
-  const groups = groupBy(bindings, (binding) => binding.resourceId)
-  const confirmed = new Map<string, ResourceBinding>()
+  const confirmed = new Map<string, ResourceMatch>()
   const missing: MissingBinding[] = []
-  for (const [resourceId, group] of [...groups].toSorted(([a], [b]) => compareText(a, b))) {
-    const [binding] = group
-    if (binding === undefined) continue
-    if (group.some((other) => other.block !== binding.block || other.name !== binding.name || other.observedAt !== binding.observedAt || other.revision !== binding.revision)) {
-      problems.push({ kind: 'conflictingBindings', resourceId, blocks: [...new Set(group.map((one) => one.block))].sort(compareText) })
-      continue
-    }
+  for (const binding of bindings.toSorted((a, b) => compareText(a.resourceId, b.resourceId))) {
+    const { resourceId } = binding
     const resource = resources.get(resourceId)
     const block = eligible.get(binding.block)
     if (!block) {
@@ -152,7 +151,7 @@ function readBindings(
       problems.push({ kind: 'wrongBlockType', resourceId, blocks: [block.id] })
     } else confirmed.set(resourceId, binding)
   }
-  return { confirmed, missing, seen: groups }
+  return { confirmed, missing }
 }
 
 const normalizedName = (name: string): string => /\P{ASCII}/u.test(name)
@@ -209,12 +208,12 @@ function splitSuggestions(group: Pending[], missing: readonly MissingBinding[]) 
   return alternatives
 }
 
-function freshnessOf(inventory: ResourceInventory, bindings: readonly ResourceBinding[], now: number, maxAgeDays: number): ResourceFreshness {
-  const observed = parseTimelineDate(inventory.observedAt) ?? now
+function freshnessOf(inventory: ResourceInventory, bindings: readonly ResourceMatch[], now: number, maxAgeDays: number): ResourceFreshness {
+  const observed = parseIsoDate(inventory.observedAt) ?? now
   let latest = observed
   let confirmedObservedAt: string | undefined
   for (const binding of bindings) {
-    const at = parseTimelineDate(binding.observedAt)
+    const at = parseIsoDate(binding.observedAt)
     if (at !== null && (at > latest || (at === latest && confirmedObservedAt !== undefined && binding.observedAt < confirmedObservedAt))) {
       latest = at
       confirmedObservedAt = binding.observedAt

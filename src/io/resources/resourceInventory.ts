@@ -1,17 +1,12 @@
 import { isRecord } from '../../model/guards.ts'
 import type { JsonValue } from '../../model/types.ts'
-import { parseTimelineDate } from '../timeline.ts'
+import { isResourceObservationTime, RESOURCE_ID_LIMIT, RESOURCE_NAME_LIMIT, RESOURCE_SCOPE_TEXT_LIMIT } from '../../model/resourceMatches.ts'
 import { isBoundedValue, itemsAt, MAX_ATTRIBUTE_NAME, objectAt, textAt, versionProblem } from './resourceFile.ts'
 import type { ResourceFileResult } from './resourceFile.ts'
 
 export const RESOURCE_INVENTORY_FORMAT = 'sruja.resource-inventory/1'
 export const MAX_INVENTORY_RESOURCES = 5000
 const MAX_ATTRIBUTES = 128
-const MAX_ID = 1024
-const MAX_NAME = 512
-const MAX_METADATA = 256
-const TIMESTAMP_ZONE = /T.*(?:Z|[+-]\d\d:?\d\d)$/
-
 export type InventoryResource = {
   id: string
   type: string
@@ -36,12 +31,12 @@ export function parseResourceInventory(input: unknown): ResourceFileResult<Resou
   if (problem !== undefined) return { ok: false, errors: [problem] }
   const errors: string[] = []
   const inventory = objectAt(input, 'the inventory', ['schemaVersion', 'source', 'environment', 'observedAt', 'revision', 'complete', 'resources'], errors)!
-  textAt(inventory.source, 'source', MAX_METADATA, errors)
-  textAt(inventory.environment, 'environment', MAX_METADATA, errors)
-  if (typeof inventory.observedAt !== 'string' || inventory.observedAt.length > 64 || !TIMESTAMP_ZONE.test(inventory.observedAt) || parseTimelineDate(inventory.observedAt) === null) {
+  textAt(inventory.source, 'source', RESOURCE_SCOPE_TEXT_LIMIT, errors)
+  textAt(inventory.environment, 'environment', RESOURCE_SCOPE_TEXT_LIMIT, errors)
+  if (!isResourceObservationTime(inventory.observedAt)) {
     errors.push('observedAt: must be an ISO date-time with a time zone')
   }
-  if (inventory.revision !== undefined) textAt(inventory.revision, 'revision', MAX_METADATA, errors)
+  if (inventory.revision !== undefined) textAt(inventory.revision, 'revision', RESOURCE_SCOPE_TEXT_LIMIT, errors)
   if (inventory.complete !== undefined && typeof inventory.complete !== 'boolean') errors.push('complete: must be a boolean')
   const ids = new Set<string>()
   itemsAt(inventory.resources, 'resources', MAX_INVENTORY_RESOURCES, errors).forEach((resource, at) => resourceProblems(resource, at, ids, errors))
@@ -52,12 +47,12 @@ function resourceProblems(input: unknown, at: number, ids: Set<string>, errors: 
   const where = `resources[${at}]`
   const resource = objectAt(input, where, ['id', 'type', 'name', 'attributes', 'sensitive'], errors)
   if (!resource) return
-  if (textAt(resource.id, `${where}.id`, MAX_ID, errors)) {
+  if (textAt(resource.id, `${where}.id`, RESOURCE_ID_LIMIT, errors)) {
     if (ids.has(resource.id)) errors.push(`${where}.id: is already used in this file`)
     ids.add(resource.id)
   }
   textAt(resource.type, `${where}.type`, MAX_ATTRIBUTE_NAME, errors)
-  textAt(resource.name, `${where}.name`, MAX_NAME, errors)
+  textAt(resource.name, `${where}.name`, RESOURCE_NAME_LIMIT, errors)
   if (resource.attributes !== undefined) attributeProblems(resource.attributes, `${where}.attributes`, errors)
   if (resource.sensitive !== undefined) {
     const path = `${where}.sensitive`
