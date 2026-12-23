@@ -128,12 +128,13 @@ export function WatchingList({ rows, said, onOpen, onStop }: { rows: readonly Wa
   )
 }
 
-/** The branded sign-in, for the sheet whose choice needs it: My links, and the team choice of Share. */
-export function SignInWithGoogle({ then }: { then?: () => void } = {}): ReactNode {
+/** The branded sign-in, for the sheet whose choice needs it: My links, and the team choice of Share. `quiet` sets it under
+    the sheet's own primary action, where the choice it serves is not the one on offer; the colours stay the brand's own. */
+export function SignInWithGoogle({ then, quiet = false }: { then?: () => void; quiet?: boolean } = {}): ReactNode {
   return (
     <button
       type="button"
-      className="share__google"
+      className={quiet ? 'share__google is-quiet' : 'share__google'}
       data-testid="sign-in"
       onClick={async () => {
         await firebaseAuth().signInWithGoogle()

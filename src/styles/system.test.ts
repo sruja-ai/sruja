@@ -58,8 +58,11 @@ const BY_HAND: readonly (readonly [selector: string, what: string, length: strin
   ['.layer-bands', 'z-index', '-1000', 'behind all that React Flow draws, which it numbers from a thousand'],
   ['.block__resize-handle.bottom.right.react-flow__resize-control.handle', 'z-index', '10', 'above the room to press round the drill-down mark, so that corner of a selected block resizes at every zoom, the other handles left under the marks they sit by'],
   ['.switch__knob', 'background', '#fff', 'a physical knob stays light on the off track and on the accent track, in every theme'],
-  ['.share__google', 'background', '#fff', "Google's sign-in branding keeps the button white in every theme"],
+  ['.share__google', 'background', '#fff', "Google's sign-in branding keeps the white button white — the light theme's button, and the loud way in on a dark sheet"],
   ['.share__google', 'color', '#1f1f1f', "Google's sign-in branding keeps the words dark on the white button"],
+  ["[data-theme='dark'] .share__google.is-quiet", 'background', '#131314', "Google's approved dark-theme button fill, the quiet way in on a dark sheet"],
+  ["[data-theme='dark'] .share__google.is-quiet", 'border-color', '#8e918f', "the dark-theme button's own stroke, as that spec draws it"],
+  ["[data-theme='dark'] .share__google.is-quiet", 'color', '#e3e3e3', "the dark-theme button's own words on its dark fill"],
   ['.flows__kind', 'line-height', 'var(--control-m)', 'a label standing where a control would be, as tall as that control'],
   // The link to here keeps its words small but reaches the height a finger is counted against
   // (TARGET, scripts/smoke-webkit.mjs): the padding is that reach less the words it grows from, and
@@ -235,6 +238,24 @@ describe('the look as a system', () => {
     expect(says('.present__flow', 'flex', '1 1 auto')).toBe(true)
     expect(says('.present__flow .text-input', 'min-width', '0')).toBe(true)
     expect(says('.present__tools', 'margin-left', 'auto')).toBe(true)
+  })
+
+  // The quiet sign-in waits on the choice it serves, and waits readable: Google's own themes are
+  // used for the quieting, never a fade, which dimmed the words below the contrast minimum on the
+  // light sheet and washed the standard-colour mark over the dark one (review of #552).
+  it('keeps the waiting sign-in opaque and readable in every theme, its colours Google\u2019s own', () => {
+    const sheet = Object.entries(sheets).find(([path]) => path.endsWith('sheets.css'))?.[1] ?? ''
+    const said = declarations(sheet, 'sheets.css')
+    const of = (selector: string, property: string) =>
+      said.find((rule) => rule.selector === selector && rule.property === property)?.value ?? ''
+
+    expect(of('.share__google.is-quiet', 'opacity')).toBe('')
+    // rgb reads six digits; the light button's fill is written short.
+    const six = (hex: string) => (hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex)
+    const light = contrast(rgb(six(of('.share__google', 'color'))), rgb(six(of('.share__google', 'background'))))
+    const dark = contrast(rgb(of("[data-theme='dark'] .share__google.is-quiet", 'color')), rgb(of("[data-theme='dark'] .share__google.is-quiet", 'background')))
+    expect(light, 'the light sheet').toBeGreaterThanOrEqual(4.5)
+    expect(dark, 'the dark sheet').toBeGreaterThanOrEqual(4.5)
   })
 
   it('keeps the count on the pill that starts a talk readable in every theme, as the words of the pill are', () => {
