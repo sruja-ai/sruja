@@ -298,6 +298,8 @@ export function Switch({
 
 /** A short list of choices side by side, one chosen: the review's scopes, a format, a size. */
 export function Segmented({ options, value, onChange, ariaLabel }: { options: readonly Option[]; value: string; onChange: (value: string) => void; ariaLabel?: string }) {
+  const active = options.findIndex((option) => option.value === value)
+  const tabStop = active >= 0 ? active : 0
   const move = (index: number, key: string, el: HTMLButtonElement) => {
     const n = options.length
     const next = key === 'ArrowRight' || key === 'ArrowDown' ? (index + 1) % n
@@ -316,7 +318,7 @@ export function Segmented({ options, value, onChange, ariaLabel }: { options: re
           type="button"
           role="radio"
           aria-checked={option.value === value}
-          tabIndex={option.value === value ? 0 : -1}
+          tabIndex={index === tabStop ? 0 : -1}
           className={option.value === value ? 'segmented__option is-active' : 'segmented__option'}
           onClick={() => onChange(option.value)}
           onKeyDown={(event) => { if (move(index, event.key, event.currentTarget)) event.preventDefault() }}

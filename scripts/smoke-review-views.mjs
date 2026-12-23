@@ -161,11 +161,13 @@ export async function checkReviewViews(browser, url) {
   assert.match(restoredSummary, /6 consider/)
   assert.match(restoredSummary, /4 block CI/)
 
-  // Phone viewport check: reopen Review drawer if responsive layout collapsed it, then confirm Conceptual view fits.
+  // Phone viewport check: reopen Review drawer after the responsive layout collapses it, then confirm Conceptual view fits.
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(100)
   if (!(await viewGroup.isVisible().catch(() => false))) {
     await page.getByRole('button', { name: /Review/ }).first().click()
   }
+  await viewGroup.waitFor()
   await conceptualRadio.click()
   const overflow = await page.evaluate(() => {
     const panel = document.getElementById('inspector-panel')
