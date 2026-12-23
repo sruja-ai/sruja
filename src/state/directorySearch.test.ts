@@ -74,6 +74,22 @@ it('reads every page on show again, without what has gone since', async () => {
   expect(titles()).not.toContain('System 00')
 })
 
+it.each([1, 2])('stops at page %i when the account changes with the Library closed, and never asks for the new account', async (page) => {
+  for (let at = 0; at < 45; at += 1) await team.list({ id: idOf(at), title: `System ${String(at).padStart(2, '0')}` })
+  await now().search(EVERYTHING)
+  await now().searchNextPage()
+  const tokens: (string | null)[] = []
+  shareFetchIs(async (input, init) => {
+    tokens.push(new Headers(init?.headers).get('Authorization'))
+    const answer = await team.service.request(input, init)
+    if (tokens.length === page) team.signIn({ ...BEN, uid: 'eve', hd: 'other.example' })
+    return answer
+  })
+  await now().refresh()
+  expect(tokens).toEqual(Array(page).fill('Bearer ben'))
+  expect(now()).toMatchObject({ owner: 'eve other.example', found: null, query: EVERYTHING, isSearching: false })
+})
+
 it('keeps the results when the service does not answer, and says why', async () => {
   await team.list({ id: idOf(1), title: 'Checkout' })
   await now().search(EVERYTHING)

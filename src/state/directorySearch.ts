@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import type { Refusal } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
@@ -50,22 +51,33 @@ function withPage(found: DirectoryPage | null, page: DirectoryPage): DirectoryPa
 }
 
 export const useDirectorySearch = create<DirectorySearchState>((set, get) => {
-  /** Reads pages after `from` until there are `count` systems or no more pages, and shows them all at once. */
+  /** Whether the search still belongs to who is signed in. Clears it when not: with the Library closed, nothing else notices a change. */
+  const isStillTheirs = (): boolean => {
+    const who = firebaseAuth().current()
+    if (ownerOf(who) === get().owner) return true
+    get().keepFor(who)
+    return false
+  }
+
+  /** Reads pages after `from` until there are `count` systems or no more pages, all with one token, and shows them at once. */
   const read = async (query: DirectoryQuery, from: DirectoryPage | null, count: number): Promise<void> => {
+    if (!isStillTheirs()) return
     const at = ++latest
     set({ query, isSearching: true, refusal: null })
-    let found = from
-    do {
-      const cursor = found?.cursor ?? null
-      const answer = (await withToken((token) => searchWorkspaceDirectory(query, cursor, token))) ?? ({ ok: false, reason: 'word' } as const)
-      if (at !== latest) return
-      if (!answer.ok) {
-        set({ isSearching: false, refusal: answer.reason })
-        return
-      }
-      found = withPage(found, answer.value)
-    } while (found.systems.length < count && found.cursor !== undefined)
-    set({ isSearching: false, found, foundFor: query })
+    const answer = await withToken(async (token) => {
+      let found = from
+      do {
+        // The token can be of a later sign-in than the one checked above, so it is checked again before each use.
+        if (at !== latest || !isStillTheirs()) return { ok: false, reason: 'no-answer' }
+        const page = await searchWorkspaceDirectory(query, found?.cursor ?? null, token)
+        if (!page.ok) return page
+        found = withPage(found, page.value)
+      } while (found.systems.length < count && found.cursor !== undefined)
+      return { ok: true, value: found }
+    })
+    if (at !== latest || !isStillTheirs()) return
+    if (answer?.ok) set({ isSearching: false, found: answer.value, foundFor: query })
+    else set({ isSearching: false, refusal: answer?.reason ?? 'word' })
   }
 
   return {

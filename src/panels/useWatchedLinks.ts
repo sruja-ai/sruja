@@ -3,23 +3,28 @@ import { listWatching, shareRefusalReason, unwatchTeam, watchTeam } from '../io/
 import { withToken } from '../io/withToken.ts'
 
 /**
- * Reads which team links the person watches, and starts or ends a watch. The set is null until it is known. It is read
- * again when `changes` goes up, and `onChanged` runs after a watch was changed here.
+ * Reads which team links the person watches, and starts or ends a watch. The set is null until it is known, and
+ * `isUnread` says that reading it came to nothing. It is read again when `changes` goes up or `readAgain` is called, and
+ * `onChanged` runs after a watch was changed here.
  */
 export function useWatchedLinks(changes: number, onChanged: () => void) {
   const [watchedIds, setWatchedIds] = useState<ReadonlySet<string> | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
+  const [isUnread, setIsUnread] = useState(false)
+  const [reads, setReads] = useState(0)
 
   useEffect(() => {
     let live = true
     void (async () => {
       const heard = await withToken(listWatching)
-      if (live && heard?.ok) setWatchedIds(new Set(heard.value.map((one) => one.id)))
+      if (!live) return
+      setIsUnread(heard?.ok !== true)
+      if (heard?.ok) setWatchedIds(new Set(heard.value.map((one) => one.id)))
     })()
     return () => {
       live = false
     }
-  }, [changes])
+  }, [changes, reads])
 
   const toggleWatch = (id: string) => {
     const isWatched = watchedIds?.has(id) === true
@@ -32,5 +37,5 @@ export function useWatchedLinks(changes: number, onChanged: () => void) {
     })()
   }
 
-  return { watchedIds, toggleWatch, trouble }
+  return { watchedIds, isUnread, readAgain: () => setReads((n) => n + 1), toggleWatch, trouble }
 }

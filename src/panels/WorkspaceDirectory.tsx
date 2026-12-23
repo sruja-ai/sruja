@@ -44,7 +44,7 @@ function DirectorySearch({ watchingChanges, onWatchingChanged }: { watchingChang
   const [words, setWords] = useState(query.words)
   // Read once, as the sheet opens: the row that takes the focus when the person comes back to the results.
   const [returnToId] = useState(() => useDirectorySearch.getState().returnToId)
-  const { watchedIds, toggleWatch, trouble } = useWatchedLinks(watchingChanges, onWatchingChanged)
+  const { watchedIds, isUnread, readAgain, toggleWatch, trouble } = useWatchedLinks(watchingChanges, onWatchingChanged)
 
   useEffect(() => {
     returnTo(null)
@@ -55,6 +55,11 @@ function DirectorySearch({ watchingChanges, onWatchingChanged }: { watchingChang
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void search({ ...query, words: words.trim() })
+  }
+
+  const retry = () => {
+    void refresh()
+    if (isUnread) readAgain()
   }
 
   const showMore = useCallback(async () => {
@@ -97,7 +102,8 @@ function DirectorySearch({ watchingChanges, onWatchingChanged }: { watchingChang
       <p className="share__note" role="status">
         {isSearching ? 'Searching…' : refusal === null && found !== null && countLine(found.total, isFiltered)}
       </p>
-      {!isSearching && refusal !== null && <SearchTrouble refusal={refusal} onRetry={() => void refresh()} />}
+      {!isSearching && refusal !== null && <SearchTrouble refusal={refusal} onRetry={retry} />}
+      {!isSearching && refusal === null && isUnread && <TryAgain said="Could not read which systems you watch." onRetry={readAgain} />}
       {trouble !== null && (
         <p className="share__note is-warning" role="status">
           {trouble}
@@ -137,14 +143,18 @@ function SearchTrouble({ refusal, onRetry }: { refusal: Refusal; onRetry: () => 
       </div>
     )
   }
+  return <TryAgain said={troubleLine(refusal)} onRetry={onRetry} />
+}
+
+function TryAgain({ said, onRetry }: { said: string; onRetry: () => void }) {
   return (
     <p className="share__note is-warning" role="status" ref={keepDialogFocus}>
-      {troubleLine(refusal)}{' '}
+      {said}{' '}
       <button
         type="button"
         className="text-button"
         onClick={(event) => {
-          // This button goes away as the search starts. The field stays, close to where the results come.
+          // This button goes away as the next try starts. The field stays, close to where the results come.
           event.currentTarget.closest('.directory')?.querySelector('input')?.focus()
           onRetry()
         }}

@@ -78,8 +78,24 @@ it('says that nothing is listed, and offers another try when the service does no
   await useDirectorySearch.getState().search({ words: '', team: '' })
   expect(draw()).toContain('The share service did not answer.')
   shareFetchIs(team.service.request)
-  ;(panel.button('Try again').onClick as (event: unknown) => void)({ currentTarget: { closest: () => null } })
+  tryAgain()
   expect(await settled()).toContain('Nothing is listed yet.')
+})
+
+const tryAgain = () => (panel.button('Try again').onClick as (event: unknown) => void)({ currentTarget: { closest: () => null } })
+
+it.each([
+  ['nothing', () => true],
+  ['only the directory', (url: string) => url.includes('/me/watching')],
+])('offers Watch after another try, when the service first answered %s', async (_name, isLost) => {
+  await team.list({ id: 'link000000000001', title: 'Checkout' })
+  shareFetchIs(async (input, init) => (isLost(String(input)) ? Promise.reject(new Error('offline')) : team.service.request(input, init)))
+  expect(await open()).not.toContain('Watch</button>')
+  shareFetchIs(team.service.request)
+  tryAgain()
+  draw()
+  expect(await settled()).toContain('Watch</button>')
+  expect(draw()).not.toContain('Try again')
 })
 
 it('asks for a new sign-in when the last one is too old', async () => {

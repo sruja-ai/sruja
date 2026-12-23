@@ -96,3 +96,15 @@ it('leaves a diagram alone that was opened while a stopped link was asked for', 
   expect(useUi.getState()).toMatchObject({ overview: false, selected: { nodes: [] } })
   expect(toasts().map((toast) => toast.message).join()).not.toContain('This is a copy')
 })
+
+it('does not open an earlier copy of a nested diagram that is no longer published', async () => {
+  const system = await find('ledger')
+  await openDirectorySystem(system, system.matches[0])
+  const earlier = useDiagrams.getState().id
+  await team.publish({ id: ID, title: 'Checkout', isNested: false })
+  await openDirectorySystem(system, system.matches[0])
+
+  expect(useDiagrams.getState().id).not.toBe(earlier)
+  expect(useDiagrams.getState().name).toBe('Checkout (2)')
+  expect(toasts().map((toast) => toast.message).join()).toContain('That diagram is no longer in the published system.')
+})
