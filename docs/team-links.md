@@ -13,7 +13,7 @@ Only the owner sees the reader list. You can name up to 20 readers. The first ti
 
 **Publish** shows who can open the link before you send an update. The owner sets the title and lifetime, manages access, listing and channels, and can stop the link. Channels stay saved but paused while the link is for named people. They resume on the next publish after you open the link to the Workspace.
 
-To invite a publisher or offer ownership, enter a teammate’s email in **Link settings**. If they can’t open the link yet, the same step adds them as a reader first. If the invitation or offer doesn’t go through, they stay a reader. You can retry just the invitation or offer.
+To invite a publisher or offer ownership, enter a teammate’s email in **Link settings**. If they can’t open the link yet, the same step also adds them as a reader. If it doesn’t go through, neither happens.
 
 Send your teammate the link. They can accept or decline in **Share** or **Link settings**. Invitations and offers expire after 30 days. An accepted publisher can publish from their copy. If another version is already out, they can open it beside their copy and choose what to bring over.
 

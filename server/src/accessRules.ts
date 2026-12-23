@@ -59,6 +59,17 @@ function currentAccess(link: LinkWithAccess, now: number): AccessState {
 /** Names the access as it stands. A link from before revisions is told by its last change. */
 const revisionOf = ({ revision, changes }: AccessState): string => revision ?? `${changes.length}:${changes.at(-1)?.at ?? ''}`
 
+/**
+ * Returns the changes to keep after one more. The last time the link was opened to the Workspace stays among them, since
+ * `isAudienceShown` goes by it.
+ */
+function changesWith(changes: readonly AccessChange[], change: AccessChange): AccessChange[] {
+  const all = [...changes, change]
+  const kept = all.slice(-CHANGES_KEPT)
+  const opened = all.findLast((one) => one.kind === 'opened')
+  return opened === undefined || kept.includes(opened) ? kept : [opened, ...kept.slice(1)]
+}
+
 function partOf(link: LinkWithAccess, access: AccessState, person: Person): LinkPart {
   if (person.uid === link.ownerUid) return 'owner'
   if (access.publishers.some((one) => one.uid === person.uid)) return 'publisher'
@@ -136,11 +147,11 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   const part = partOf(link, access, person)
   const self = emailOf(person.email)
   const at = new Date(now).toISOString()
-  const refused = (reason: 'not-allowed' | 'nothing-open' | 'bad-request' | 'full' | 'readers-full'): AccessOutcome => ({ ok: false, reason })
+  const refused = (reason: Extract<AccessOutcome, { ok: false }>['reason']): AccessOutcome => ({ ok: false, reason })
   const changed = (kind: AccessChangeKind, next: Partial<AccessState>, who?: string, ownerUid = link.ownerUid): AccessOutcome => {
     const change: AccessChange = { at, by: self, kind, ...(who === undefined ? {} : { who }) }
     const { offer, ...rest } = { ...access, ...next }
-    return { ok: true, ownerUid, access: { ...rest, ...(offer ? { offer } : {}), changes: [...access.changes, change].slice(-CHANGES_KEPT), revision: crypto.randomUUID() } }
+    return { ok: true, ownerUid, access: { ...rest, ...(offer ? { offer } : {}), changes: changesWith(access.changes, change), revision: crypto.randomUUID() } }
   }
   if (!mayRead(link, person.uid)) return refused('not-allowed')
   if (asked.action === 'settle') {
@@ -175,6 +186,8 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
     if (!EMAIL.test(email) || (email === self && asked.action !== 'remove')) return refused('bad-request')
     const known = access.publishers.find((one) => one.email === email)
     if (asked.action === 'remove') return known ? changed('removed', { publishers: without(email) }, email) : refused('nothing-open')
+    // Only a page from before named readers asks this. It did not say that the person would have to be named first.
+    if (needsReader(access, email)) return refused('changed')
     if (asked.action === 'offer') return changed('offered', { offer: { email, by: self, since: at } }, email)
     if (known?.uid !== undefined) return { ok: true, ownerUid: link.ownerUid, access }
     if (!known && access.publishers.length >= PUBLISHER_LIMIT) return refused('full')
@@ -239,7 +252,7 @@ export function moveByOperator(link: LinkWithAccess, shownOwnerUid: string, pers
       audience,
       readers: readers.filter((one) => isSomeoneElse(one, person)),
       publishers: publishers.filter((one) => isSomeoneElse(one, person)),
-      changes: [...changes, change].slice(-CHANGES_KEPT),
+      changes: changesWith(changes, change),
       revision: crypto.randomUUID(),
     },
   }

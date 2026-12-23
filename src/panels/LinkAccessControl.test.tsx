@@ -381,7 +381,7 @@ it('makes no change that arrives after its answer was given up, and says so', as
     throw new Error('timed out')
   })
   state.change({ action: 'set-audience', audience: 'workspace' })
-  await see('That change didn’t go through')
+  await see('We didn’t get an answer to that change')
   expect(state.access?.owned?.audience).toBe('named')
   expect((await arrive()).status).toBe(409)
   expect(await fetchTeamShare(ID, 'cam')).toEqual({ ok: false, reason: 'restricted' })
@@ -449,6 +449,50 @@ it('shows access but changes nothing on a service from before revisions', async 
   await see('share service is being updated')
   expect(draw()).toContain('Everyone in your Workspace')
   expect(changes).not.toHaveBeenCalled()
+})
+
+it('says who has access, not that nothing happened, when an unanswered offer was accepted', async () => {
+  draw()
+  await see('New owner’s email')
+  shareFetchIs(async (input, init) => {
+    const reply = await service.request(input, init)
+    if (actionOf(init) !== 'offer') return reply
+    shareFetchIs(service.request)
+    await changeLinkAccess(ID, { action: 'accept-ownership' }, 'ben')
+    throw new Error('offline')
+  })
+  state.change({ action: 'offer', email: 'ben@acme.example' })
+  await see('We didn’t get an answer to that change. This is who has access now.')
+  expect(state.access?.part).toBe('reader')
+  expect(draw()).not.toContain('New owner’s email')
+})
+
+it.each(['settling', 'a change'])('claims nothing when a service from before revisions cannot read %s', async (what) => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  for (const email of ['cam@acme.example', 'ben@acme.example']) await changeLinkAccess(ID, { action: 'add-reader', email }, 'ana')
+  await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')
+  draw()
+  await see('Remove reader cam@acme.example')
+  expect(await changeLinkAccess(ID, { action: 'accept-ownership' }, 'ben')).toMatchObject({ value: { part: 'owner' } })
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'POST') {
+      if (what === 'settling' && actionOf(init) !== 'settle') throw new Error('timed out')
+      return Response.json({ error: 'word' }, { status: 400 })
+    }
+    const { revision: _revision, ...told } = await (await service.request(input, init)).json() as { revision: string }
+    return Response.json(told)
+  })
+  state.change({ action: 'remove-reader', email: 'cam@acme.example' })
+  await see(what === 'settling' ? 'we can’t show who has access' : 'share service is being updated')
+  expect(draw()).not.toMatch(/acme.example|Recent access changes|Limit to named people/)
+  if (what === 'settling') {
+    state.retry()
+    await see('we can’t show who has access')
+  }
+  shareFetchIs(service.request)
+  state.retry()
+  await hide('being updated')
+  expect(draw()).not.toMatch(/cam@acme.example|Recent access changes/)
 })
 
 it('says nothing of access it could not confirm when the service cannot be reached', async () => {

@@ -198,6 +198,28 @@ describe('reader rights and ownership', () => {
     expect((await records.get(ID))?.version).toBe(3)
   })
 
+  it.each(['invite', 'offer'] as const)('refuses an %s from a page that did not say its person cannot open the link', async (action) => {
+    const { change, restrict, add } = await world()
+    await restrict()
+    expect(await change({ action, email: reader.email })).toEqual({ status: 409, body: { error: 'changed' } })
+    await add()
+    expect((await change({ action, email: reader.email })).status).toBe(200)
+  })
+
+  it('still knows after many changes that a link was opened to the Workspace', async () => {
+    const { change, add, remove, publish } = await world('named')
+    await change({ action: 'set-audience', audience: 'workspace' })
+    for (let n = 0; n < 30; n += 1) {
+      await add()
+      await remove()
+    }
+    expect(await publish(owner, 1)).toMatchObject({ status: 409, body: { error: 'audience' } })
+    const { owned } = (await change({ action: 'add-reader', email: reader.email })).body
+    expect(owned.changes).toHaveLength(50)
+    expect(owned.changes.at(-1).kind).toBe('opened')
+    expect((await publish(owner, 1, 'workspace')).status).toBe(200)
+  })
+
   it('returns no offer details when leaving ends the last read grant', async () => {
     const { call, change, restrict } = await world()
     await change({ action: 'invite', email: publisher.email })

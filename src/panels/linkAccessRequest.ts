@@ -18,7 +18,8 @@ export type AccessAnswer = {
 }
 
 const CHANGE_UNKNOWN = 'We couldn’t confirm that change, so we can’t show who has access.'
-const CHANGE_NOT_MADE = 'That change didn’t go through. This is who has access now.'
+const NO_ANSWER = 'We didn’t get an answer to that change. This is who has access now.'
+const SERVICE_UPDATING = 'The share service is being updated, so nothing was changed. Try again in a moment.'
 const ACCESS_CHANGED = 'Access to this link changed in the meantime, so nothing was changed now. Check it, then try again.'
 
 const done = (access: LinkAccess | null): AccessAnswer => ({ access, isDone: true, trouble: null, retryable: false })
@@ -89,6 +90,9 @@ function isAsAsked(asked: LinkAccessChange, { part, owned, invitedBy, offeredBy 
   }
 }
 
+/** What was typed cannot be used, or a list is full. The access shown still stands. Any other 400 is from a service that cannot read the request. */
+const isAboutInput = ({ reason }: Refused): boolean => reason === 'address' || reason === 'full' || reason === 'readers-full'
+
 const isUnanswered = (refused: Refused): boolean => refused.status === undefined || refused.status >= 500
 
 /** Reads the access of a link. Where a change to it was never answered, that change is settled first, so it cannot be made after this read. */
@@ -99,7 +103,7 @@ async function readAccess(id: string, key: string, token: string): Promise<Reply
     unsettledLinks.delete(key)
     return { ok: true, value: settled.value }
   }
-  if (settled.ok || isUnanswered(settled) || settled.status === 401 || settled.reason === 'often') return settled.ok ? { ok: false, reason: 'bad-answer' } : settled
+  if (settled.ok || isUnanswered(settled) || settled.status === 400 || settled.status === 401 || settled.reason === 'often') return settled.ok ? { ok: false, reason: 'bad-answer' } : settled
   // Refused for good: the link has stopped, or this person has no part in it left that a change could use.
   unsettledLinks.delete(key)
   return settled.status === 403 && settled.reason !== 'restricted' ? fetchLinkAccess(id, token) : settled
@@ -111,18 +115,19 @@ async function readAccess(id: string, key: string, token: string): Promise<Reply
  * shown through `withdraw` and ask the service again.
  */
 async function makeChange(id: string, key: string, asked: LinkAccessChange, shown: LinkAccess | null, token: string, withdraw: () => void): Promise<AccessAnswer> {
-  if (shown?.revision === undefined) return { isDone: false, trouble: 'The share service is being updated, so nothing was changed. Try again in a moment.', retryable: true }
+  if (shown?.revision === undefined) return { isDone: false, trouble: SERVICE_UPDATING, retryable: true }
   unsettledLinks.add(key)
   const reply = await changeLinkAccess(id, asked, token, shown.revision)
   const isUnknown = !reply.ok && isUnanswered(reply)
   if (!isUnknown) unsettledLinks.delete(key)
   if (reply.ok) return done(reply.value)
-  if (reply.reason === 'restricted' || reply.status === 404 || reply.status === 400) return refusedAnswer(reply, asked)
+  if (reply.reason === 'restricted' || reply.status === 404 || isAboutInput(reply)) return refusedAnswer(reply, asked)
   withdraw()
   const now = await readAccess(id, key, token)
   if (now.ok) {
     if (isUnknown && isAsAsked(asked, now.value)) return done(now.value)
-    return { access: now.value, isDone: false, ...(isUnknown ? { trouble: CHANGE_NOT_MADE, retryable: false } : accessTrouble(reply, asked)) }
+    if (now.value.revision === undefined) return { access: now.value, isDone: false, trouble: SERVICE_UPDATING, retryable: true }
+    return { access: now.value, isDone: false, ...(isUnknown ? { trouble: NO_ANSWER, retryable: false } : accessTrouble(reply, asked)) }
   }
   if (now.reason === 'restricted') return isUnknown && asked.action === 'leave' ? done(null) : DENIED
   if (now.status === 404) return refusedAnswer(now, asked)

@@ -5,18 +5,20 @@ import type { StorageLike } from '../io/storage.ts'
 /** Where the team links this browser asked for and has no answer about are kept, so that a reload does not lose them. */
 const PENDING_LINKS_KEY = 'sruja:pendingLinks'
 
-/** Longer than a request for a link waits for its answer. Until then, another tab may still be waiting. */
-const ANSWER_DUE = 2 * 60_000
+/** A team link asked for whose answer has not come. */
+type PendingLink = { id: string; uid: string; title: string }
 
-/** A team link asked for whose answer has not come. `isLost` says that nobody is waiting for it any more. */
-type PendingLink = { id: string; uid: string; title: string; askedAt: number; isLost: boolean }
+/** The links asked for in this page, also where the browser keeps nothing. */
+const askedHere = new Map<string, PendingLink>()
+/** Those of them whose request is still waiting for its answer. */
+const awaited = new Set<string>()
 
 function readPending(storage: StorageLike): PendingLink[] {
   try {
     const kept: unknown = JSON.parse(storage.getItem(PENDING_LINKS_KEY) ?? '[]')
     if (!Array.isArray(kept)) return []
     return kept.flatMap((one: unknown) => isRecord(one) && isText(one.id) && SHARE_ID.test(one.id) && isText(one.uid)
-      ? [{ id: one.id, uid: one.uid, title: isText(one.title) ? one.title : '', askedAt: typeof one.askedAt === 'number' ? one.askedAt : 0, isLost: one.isLost === true }]
+      ? [{ id: one.id, uid: one.uid, title: isText(one.title) ? one.title : '' }]
       : [])
   } catch {
     return []
@@ -31,16 +33,29 @@ function writePending(links: readonly PendingLink[], storage: StorageLike): void
   }
 }
 
-/** Keeps a link as asked for, in place of what was kept of it. */
-export function setPendingLink(link: PendingLink, storage: StorageLike): void {
-  writePending([...readPending(storage).filter(({ id }) => id !== link.id), link], storage)
+/** Keeps a link as asked for, from before the request is sent. */
+export function awaitPendingLink(link: PendingLink, storage: StorageLike): void {
+  askedHere.set(link.id, link)
+  awaited.add(link.id)
+  writePending([...readPending(storage), link], storage)
+}
+
+/** Says that the request for a link has ended without an answer. The link stays kept until it is settled. */
+export function endPendingWait(id: string): void {
+  awaited.delete(id)
 }
 
 export function forgetPendingLink(id: string, storage: StorageLike): void {
+  askedHere.delete(id)
+  awaited.delete(id)
   writePending(readPending(storage).filter((link) => link.id !== id), storage)
 }
 
-/** The links this account asked for that nobody is waiting for any more. */
-export function lostLinksOf(uid: string, storage: StorageLike, now = Date.now()): PendingLink[] {
-  return readPending(storage).filter((link) => link.uid === uid && (link.isLost || now - link.askedAt > ANSWER_DUE))
+/**
+ * The links this account asked for without an answer that this page is not waiting for. One another tab still waits for is
+ * among them, since it cannot be told from one lost in a reload.
+ */
+export function lostLinksOf(uid: string, storage: StorageLike): PendingLink[] {
+  const links = new Map([...readPending(storage), ...askedHere.values()].map((link) => [link.id, link]))
+  return [...links.values()].filter((link) => link.uid === uid && !awaited.has(link.id))
 }

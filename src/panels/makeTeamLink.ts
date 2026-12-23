@@ -5,7 +5,7 @@ import { fetchTeamShare, newShareId, sendTeamShare, shareRefusalReason } from '.
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { whileSharing } from '../state/diagramLink.ts'
-import { forgetPendingLink, lostLinksOf, setPendingLink } from '../state/pendingLinks.ts'
+import { awaitPendingLink, endPendingWait, forgetPendingLink, lostLinksOf } from '../state/pendingLinks.ts'
 import { setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 
 type NewLink = { audience?: Audience; diagramId: string; diagramJson: string; title: string; days: 30 | 90 | 365 }
@@ -62,13 +62,12 @@ export async function makeTeamLink(what: NewLink, storage: StorageLike = pageSto
       setOrigin(what.diagramId, { share: id, version }, storage)
       return { ok: true, id, version, expiresAt }
     }
-    const pending = { id, uid: uid ?? '', title: what.title, askedAt: Date.now(), isLost: false }
-    setPendingLink(pending, storage)
+    awaitPendingLink({ id, uid: uid ?? '', title: what.title }, storage)
     // A first make has seen no version, so it names none, and carries no note yet.
     const made = await sendTeamShare(id, { audience: what.audience ?? 'workspace', title: what.title, days: what.days, diagram: JSON.parse(what.diagramJson), note: '', summary: '', lastSeen: null }, token)
     if (made.ok) return remember(made.value.version ?? 1, made.value.expiresAt, made.value.publishedAt)
     if (isUnconfirmed(made.reason)) {
-      setPendingLink({ ...pending, isLost: true }, storage)
+      endPendingWait(id)
       const settled = await cancelTeamShare(id, token)
       if (!settled.ok) return UNCONFIRMED
       if (settled.value.made) {
@@ -79,6 +78,7 @@ export async function makeTeamLink(what: NewLink, storage: StorageLike = pageSto
       return { ok: false, trouble: 'The share service did not answer in time, so no link was made. Try again.' }
     }
     forgetPendingLink(id, storage)
-    return { ok: false, trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason === 'publish-access' ? 'word' : made.reason, 'link') }
+    if (made.reason === 'publish-access') return { ok: false, trouble: 'This try was given up from another tab, so no link was made. Try again.' }
+    return { ok: false, trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason, 'link') }
   })
 }

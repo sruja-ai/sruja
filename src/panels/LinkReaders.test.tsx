@@ -144,6 +144,17 @@ it('sends nothing when the account changes first, and remembers a link the servi
 const isMake = (init?: RequestInit) => init?.method === 'PUT'
 const offline = async (): Promise<Response> => { throw new Error('offline') }
 
+/** Makes links as the page does after a reload: another copy of the modules, with only the storage left. */
+async function reloaded(answers: typeof fetch = service.request) {
+  vi.resetModules()
+  const auth = await import('../io/firebaseAuth.ts')
+  auth.firebaseAuthIs({ ...original, available: true, current: () => owner, idToken: async () => owner.uid })
+  const share = await import('../io/share.ts')
+  share.shareServiceIs('https://share.example')
+  share.shareFetchIs(answers)
+  return (await import('./makeTeamLink.ts')).makeTeamLink
+}
+
 it('makes no link that arrives after its answer was given up, and another on the next try', async () => {
   let arrive = offline
   shareFetchIs(async (input, init) => {
@@ -173,18 +184,12 @@ it('settles an unconfirmed link after a reload before it makes another, and leav
   expect(lost).toEqual({ ok: false, trouble: expect.stringContaining('couldn’t confirm whether the link was made') })
   const sent = vi.fn(offline)
   shareFetchIs(sent)
-  // Another copy of the module stands for the page after a reload: only the storage is left.
-  vi.resetModules()
-  const { makeTeamLink: makeAgain } = await import('./makeTeamLink.ts')
-  const auth = await import('../io/firebaseAuth.ts')
-  auth.firebaseAuthIs({ ...original, available: true, current: () => owner, idToken: async () => owner.uid })
-  const share = await import('../io/share.ts')
-  share.shareServiceIs('https://share.example')
-  share.shareFetchIs(sent)
+  const makeAgain = await reloaded(sent)
   expect((await makeAgain({ ...creation, audience: 'named' })).ok).toBe(false)
   expect(sent.mock.calls).toHaveLength(1)
 
-  share.shareFetchIs(service.request)
+  const { shareFetchIs: answersAfterReload } = await import('../io/share.ts')
+  answersAfterReload(service.request)
   const told = await makeAgain({ ...creation, audience: 'named' })
   expect(told).toEqual({ ok: false, trouble: expect.stringContaining('An earlier try did make a link, “Open orders”') })
   const made = await makeAgain({ ...creation, title: 'Named orders', audience: 'named' })
@@ -218,7 +223,7 @@ it.each(['stopped', 'handed over'])('is not held up by an unconfirmed link that 
   expect(ownedRecordOf(first)).toBeNull()
 })
 
-it('leaves a link another tab is still waiting for alone', async () => {
+it('leaves a link this page is still waiting for alone', async () => {
   let answer = () => {}
   const waiting = new Promise<void>((resolve) => { answer = resolve })
   let isFirst = true
@@ -234,6 +239,38 @@ it('leaves a link another tab is still waiting for alone', async () => {
   expect((await makeTeamLink({ ...creation, diagramId: 'two' })).ok).toBe(true)
   answer()
   expect((await one).ok).toBe(true)
+})
+
+it('gives up a link still being made when the page was reloaded, so it is not made later', async () => {
+  let arrive = offline
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => { answer = resolve })
+  shareFetchIs(async (input, init) => {
+    if (!isMake(init)) return service.request(input, init)
+    arrive = () => service.request(input, init)
+    await waiting
+    return arrive()
+  })
+  const one = makeTeamLink(creation)
+  await vi.waitFor(() => expect(arrive).not.toBe(offline))
+  const made = await (await reloaded())({ ...creation, audience: 'named' })
+  if (!made.ok) throw new Error(made.trouble)
+  expect((await arrive()).status).toBe(403)
+  expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
+  // Where it was another tab and not a reload, that tab says so.
+  answer()
+  expect(await one).toEqual({ ok: false, trouble: expect.stringContaining('given up from another tab') })
+})
+
+it('settles an unconfirmed link where the browser keeps nothing', async () => {
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('full') }, removeItem: () => {} })
+  shareFetchIs(async (input, init) => {
+    if (isMake(init)) await service.request(input, init)
+    return offline()
+  })
+  expect((await makeTeamLink(creation)).ok).toBe(false)
+  shareFetchIs(service.request)
+  expect(await makeTeamLink({ ...creation, audience: 'named' })).toEqual({ ok: false, trouble: expect.stringContaining('An earlier try did make a link') })
 })
 
 it('asks for no version when the account changes while its token is on the way', async () => {

@@ -189,8 +189,8 @@ export async function sendTeamShare(
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) {
     const reason = await readRefusal(response)
-    // Expired or missing sign-in is 401. A 403 with one of these codes on an update means this account may not publish.
-    if (response.status === 403 && (reason === 'word' || reason === 'restricted') && share.lastSeen !== null) return { ok: false, reason: 'publish-access' }
+    // Expired or missing sign-in is 401. A 403 with one of these codes means that this account may not publish, or that a first publish was cancelled.
+    if (response.status === 403 && (reason === 'word' || reason === 'restricted')) return { ok: false, reason: 'publish-access' }
     if (response.status === 400 && reason === 'word' && share.lastSeen !== null) return { ok: false, reason: 'bad-answer' }
     return { ok: false, reason }
   }

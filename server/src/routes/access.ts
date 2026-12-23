@@ -41,7 +41,7 @@ const REFUSALS: Record<Extract<AccessOutcome, { ok: false }>['reason'], [number,
   'nothing-open': [409, 'none'],
   // The access is no longer the one this person was shown.
   changed: [409, 'changed'],
-  'bad-request': [400, 'word'],
+  'bad-request': [400, 'address'],
   full: [400, 'full'],
   'readers-full': [400, 'readers-full'],
 }
