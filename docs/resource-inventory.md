@@ -99,6 +99,7 @@ Matched "Orders Ledger" ("ledger/007") → "Ledger Store" ("orders")
   "replicas": attribute "copies" not stated
   "tier" differs: diagram "silver", inventory "gold"
 Unknown from partial inventory "Billing Ledger" ("billing")
+Resource "ledger/007" marks attribute "apiToken" as sensitive. Its value was skipped.
 ```
 
 ## Read the result
@@ -112,6 +113,6 @@ A proposed match pairs one resource and one block of the mapped type by name, ig
 
 Use `"complete": true` only when the file contains the whole inventory for that scope. Without it the file is partial. A partial inventory cannot show that something is gone. An absence in a complete file describes that observation. Use `--max-age-days N` to change when the command calls an observation old. The default is 30 days.
 
-Only mapped attributes are compared. `values` can translate strings, numbers, booleans or `null` using their text as keys. An unlisted translation uses the original value. Comparison uses the property as set on the block or its default. A missing attribute is reported as not stated. Mapping a sensitive attribute reports its name and skips its value.
+Only mapped attributes are compared. `values` can translate strings, numbers, booleans or `null` using their text as keys. An unlisted translation uses the original value. Comparison uses the property as set on the block or its default. A missing attribute is reported as not stated. Sensitive attributes are named and their values are omitted.
 
 A file can be up to 5 MiB. A mapping can hold up to 250 resource types with up to 64 fields each. An inventory can hold up to 5,000 resources with up to 128 attributes each. A result that repeats more than 20 million characters is refused with a message. Use `--json` for structured output. A completed comparison exits 0, including differences and open questions. Invalid input exits 2 with diagnostics on standard error. [CLI commands and exit codes](cli.md)

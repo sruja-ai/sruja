@@ -108,8 +108,15 @@ export function matchResources({ model, packs, mapping, inventory, bindings, con
     const mapped = mappedTypes.get(resource.type)
     if (!mapped) unmapped.set(resource.type, (unmapped.get(resource.type) ?? 0) + 1)
     const sensitive = new Set(resource.sensitive)
+    const mappedSensitive = new Set<string>()
     for (const { from, to } of (mapped?.fields ?? []).toSorted((a, b) => compareText(a.to, b.to))) {
-      if (sensitive.has(from)) result.mappingProblems.push({ kind: 'sensitiveAttribute', resourceId: resource.id, attribute: from, property: to })
+      if (sensitive.has(from)) {
+        mappedSensitive.add(from)
+        result.mappingProblems.push({ kind: 'sensitiveAttribute', resourceId: resource.id, attribute: from, property: to })
+      }
+    }
+    for (const attribute of [...sensitive].sort(compareText)) {
+      if (!mappedSensitive.has(attribute)) result.mappingProblems.push({ kind: 'sensitiveAttribute', resourceId: resource.id, attribute })
     }
     const type = types.get(resource.type)
     if (!type) continue

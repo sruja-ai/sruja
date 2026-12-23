@@ -37,6 +37,10 @@ const bindingProblemText = {
   conflictingBindings: 'there are conflicting confirmations',
 }
 
+export function bindingProblemLine({ kind, resourceId, blocks }: ResourceMatches['bindingProblems'][number]): string {
+  return `Confirmation for resource ${quote(resourceId)} (${blocks.map(quote).join(', ')}): ${bindingProblemText[kind]}.`
+}
+
 /** Formats the comparison for reading one line at a time. */
 export function resourceMatchLines(result: ResourceMatches, inventory: Pick<ResourceInventory, 'source' | 'environment' | 'observedAt' | 'complete'>): string[] {
   const observation = inventory.complete === true ? 'complete' : 'partial'
@@ -62,6 +66,6 @@ export function resourceMatchLines(result: ResourceMatches, inventory: Pick<Reso
     ...result.unknown.map(({ block, resourceId }) => `Unknown from partial inventory ${named(block)}${resourceId === undefined ? '' : `, confirmed resource ${quote(resourceId)}`}`),
     ...result.unmappedTypes.map(({ type, count }) => `Unmapped resource type ${quote(type)} (${count})`),
     ...result.mappingProblems.map(mappingProblemLine),
-    ...result.bindingProblems.map(({ kind, resourceId, blocks }) => `Confirmation for resource ${quote(resourceId)} (${blocks.map(quote).join(', ')}): ${bindingProblemText[kind]}.`),
+    ...result.bindingProblems.map(bindingProblemLine),
   ].map((line) => resourceLineText(line))
 }

@@ -3,10 +3,22 @@ import type { JsonValue } from '../../model/types.ts'
 
 export type ResourceFileResult<T> = { ok: true; value: T } | { ok: false; errors: string[] }
 
+export const MAX_RESOURCE_FILE_BYTES = 5 * 1024 * 1024
 export const MAX_ATTRIBUTE_NAME = 128
 export const MAX_VALUE_TEXT = 4096
 const MAX_VALUE_DEPTH = 12
 const MAX_VALUE_ITEMS = 128
+
+/** Reads JSON without exposing the excerpt that a parsing exception can include. */
+export function parseResourceText<T>(text: string, parse: (input: unknown) => ResourceFileResult<T>): ResourceFileResult<T> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { ok: false, errors: ['is not JSON'] }
+  }
+  return parse(parsed)
+}
 
 /** Checks the version before applying the rest of the format. The input version is never echoed. */
 export function versionProblem(input: unknown, root: string, format: string): string | undefined {

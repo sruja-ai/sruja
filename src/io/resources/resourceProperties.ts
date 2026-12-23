@@ -10,7 +10,8 @@ import type { ResourceFieldMapping, ResourceMapping } from './resourceMapping.ts
 export type MappingProblem =
   | { kind: 'unknownBlockType' | 'excludedBlockType'; resourceType: string; blockType: string }
   | { kind: 'unknownProperty' | 'invalidTranslation'; resourceType: string; blockType: string; attribute: string; property: string }
-  | { kind: 'sensitiveAttribute' | 'invalidAttribute'; resourceId: string; attribute: string; property: string }
+  | { kind: 'sensitiveAttribute'; resourceId: string; attribute: string; property?: string }
+  | { kind: 'invalidAttribute'; resourceId: string; attribute: string; property: string }
 
 type ResolvedField = ResourceFieldMapping & { property: PropField }
 type ResolvedType = { block: string; fields: ResolvedField[]; defaults: Props }

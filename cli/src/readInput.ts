@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
+import { MAX_RESOURCE_FILE_BYTES } from '../../src/io/resources/resourceFile.ts'
 
 /** The most one diagram file may be: an input past this is refused before it is read into memory. */
-export const MAX_FILE_BYTES = 5 * 1024 * 1024
+export const MAX_FILE_BYTES = MAX_RESOURCE_FILE_BYTES
 
 /** A command could not run: a usage error, or input that is unreadable, oversized or not a diagram. */
 export class InputError extends Error {
