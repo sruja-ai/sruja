@@ -225,7 +225,8 @@ describe('opening a version beside this one at its landing', () => {
         { status: 200 },
       )) as unknown as typeof fetch)
 
-    await openVersionAt('abcdefghijklmnop', 2)
+    const openedId = await openVersionAt('abcdefghijklmnop', 2)
+    expect(openedId).toBe(useDiagrams.getState().id)
 
     expect(useDiagrams.getState().name).toBe('Orders API')
     expect(useUi.getState().selected.nodes).toEqual(['db'])

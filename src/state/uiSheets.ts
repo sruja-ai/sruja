@@ -1,8 +1,21 @@
+import type { Viewport } from '@xyflow/react'
 import type { StateCreator } from 'zustand'
 import type { MigrationReport } from '../io/migrate.ts'
 import type { Policy } from '../io/policy.ts'
 import type { OverviewTab } from '../io/navLink.ts'
+import type { Stop } from '../io/storage.ts'
 import type { UiState } from './ui.ts'
+import type { Tab } from './uiTabs.ts'
+
+/** Original diagram visit saved before opening an older revision from the architecture timeline. */
+export type TimelinePresent = {
+  diagramId: string
+  trail: Stop[]
+  viewport: Viewport | null
+  selected: { nodes: string[]; edges: string[] }
+  tab: Tab
+  panelOpen: boolean
+}
 
 /*
  * The sheets, dialogs and choosers: whether each stands over the page, and the little state some of
@@ -32,6 +45,10 @@ export type SheetsSlice = {
   exporting: boolean
   /** Whether the sheet for comparing the open design with another (or deployed file) is open. */
   comparing: boolean
+  /** Whether the architecture evolution timeline dialog is open. */
+  timeline: boolean
+  /** Saved present visit keyed by opened revision copy ID, so independent chains never bleed into each other. */
+  timelineVisits: Record<string, TimelinePresent>
   /** Which tab CompareDialog opens on. */
   compareMode: 'diagrams' | 'deployed'
   /** Whether the sheet for tidying the drawing is open. */
@@ -93,6 +110,8 @@ export type SheetsSlice = {
   setMorePage: (page: MorePage | null) => void
   setExporting: (open: boolean) => void
   setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
+  setTimeline: (open: boolean) => void
+  setTimelineVisit: (copyId: string, present: TimelinePresent | null) => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
   /** Opens and shuts the choosing of a new place for a diagram. */
@@ -130,6 +149,8 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   morePage: null,
   exporting: false,
   comparing: false,
+  timeline: false,
+  timelineVisits: {},
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
@@ -163,6 +184,14 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setMorePage: (morePage) => set({ morePage }),
   setExporting: (exporting) => set({ exporting }),
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
+  setTimeline: (timeline) => set({ timeline }),
+  setTimelineVisit: (copyId, present) =>
+    set((state) => {
+      const next = { ...state.timelineVisits }
+      if (present === null) delete next[copyId]
+      else next[copyId] = present
+      return { timelineVisits: next }
+    }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
   // A new choosing begins with no system picked: the one the choosing before it had picked says

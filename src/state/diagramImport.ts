@@ -31,21 +31,43 @@ const LIBRARY_BUTTON = '.topbar__home, .topbar__diagram[aria-haspopup="dialog"]'
  * the preferences, so a reload or another file does not leave the map behind.
  */
 let fileIds = new Map<string, string>()
+/** Each imported local diagram id mapped back to its original file id, kept per copy across re-imports. */
+let sourceIds = new Map<string, string>()
 /** The systems a file named, mapped to the ids this browser gave them, kept with the same preferences. */
 let systemIds = new Map<string, string>()
 /** The maps as they will be stored with the next save, without changing module state yet. */
-function savedWithIds(saved: Saved, files: ReadonlyMap<string, string>, systems: ReadonlyMap<string, string>): Saved {
-  return { ...saved, prefs: { ...saved.prefs, fileIds: Object.fromEntries(files), systemIds: Object.fromEntries(systems) } }
+function savedWithIds(
+  saved: Saved,
+  files: ReadonlyMap<string, string>,
+  systems: ReadonlyMap<string, string>,
+  sources: ReadonlyMap<string, string>,
+): Saved {
+  return {
+    ...saved,
+    prefs: {
+      ...saved.prefs,
+      fileIds: Object.fromEntries(files),
+      sourceIds: Object.fromEntries(sources),
+      systemIds: Object.fromEntries(systems),
+    },
+  }
 }
-function rememberFileIds(map: ReadonlyMap<string, string>): void {
+function rememberFileIds(map: ReadonlyMap<string, string>, sources: ReadonlyMap<string, string>): void {
   const next = new Map(map)
-  if (!write(savedWithIds(read(), next, systemIds))) return
+  const nextSources = new Map(sources)
+  if (!write(savedWithIds(read(), next, systemIds, nextSources))) return
   fileIds = next
+  sourceIds = nextSources
 }
-/** Brings the file-id and system-id maps back after a reload. */
+/** Brings the file-id, source-id and system-id maps back after a reload. */
 export function adoptFileIds(saved: Saved): void {
   const kept = saved.prefs?.fileIds
   fileIds = new Map(Object.entries(kept ?? {}))
+  sourceIds = new Map(Object.entries(saved.prefs?.sourceIds ?? {}))
+  // Older saves only recorded the latest copy per file. Keep its source before a reimport replaces it.
+  for (const [fileId, localId] of fileIds) {
+    if (!sourceIds.has(localId)) sourceIds.set(localId, fileId)
+  }
   systemIds = new Map(Object.entries(saved.prefs?.systemIds ?? {}))
 }
 /** The system here that the file a link came from named, when one is known. */
@@ -54,6 +76,8 @@ export function localSystemOf(fileSystemId: string): string | undefined {
 }
 /** The id a diagram has in the file it was opened from, or the id it has here when nothing is known. */
 export function fileIdOf(id: string): string {
+  const recorded = sourceIds.get(id)
+  if (recorded !== undefined) return recorded
   for (const [fileId, localId] of fileIds) if (localId === id) return fileId
   return id
 }
@@ -110,7 +134,10 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
   // A file of one diagram: it is named after the file, without the file's ending.
   async function importOne(model: Model, source: string, fileId?: string): Promise<string | null> {
     if (!(await current().importModel(model, source.replace(/\.[^.]+$/, '')))) return null
-    if (fileId) rememberFileIds(new Map([...fileIds, [fileId, current().id]]))
+    if (fileId) {
+      const localId = current().id
+      rememberFileIds(new Map([...fileIds, [fileId, localId]]), new Map([...sourceIds, [localId, fileId]]))
+    }
     return `Opened "${source}": ${plural(model.nodes.length, 'block')}, ${plural(model.edges.length, 'connection')}.`
   }
 
@@ -178,9 +205,18 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
       const entry = linked[index]
       if (entry) byFile.set(entry.id, diagram.id)
     }
+    const fileByNew = new Map<string, string>()
+    for (const [fileId, newId] of ids) fileByNew.set(newId, fileId)
+    const byLocal = new Map<string, string>()
+    for (const [index, diagram] of made.entries()) {
+      const entry = linked[index]
+      if (!entry) continue
+      byLocal.set(diagram.id, fileByNew.get(entry.id) ?? entry.id)
+    }
     const nextFileIds = new Map([...fileIds, ...byFile])
+    const nextSourceIds = new Map([...sourceIds, ...byLocal])
     const nextSystemIds = carries ? new Map([...systemIds, ...sysIds]) : systemIds
-    saved = savedWithIds(saved, nextFileIds, nextSystemIds)
+    saved = savedWithIds(saved, nextFileIds, nextSystemIds, nextSourceIds)
     const [main] = made
     if (!main) return null
     // A share can start while the packs load, after the caller chose to replace the diagram.
@@ -191,6 +227,7 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     }
     if (!(await show(main.model, main, saved, { history: 'replace', stale: nowLinked }))) return null
     fileIds = nextFileIds
+    sourceIds = nextSourceIds
     systemIds = nextSystemIds
     return { main, made }
   }

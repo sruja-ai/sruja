@@ -21,7 +21,7 @@ import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
  * that a person is here, drawn where the service asks for it.
  */
 
-export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions: ShareActions; children?: ReactNode }) {
+export function ShareSheet({ sheet, actions, linkAccess, children }: { sheet: Sheet; actions: ShareActions; linkAccess?: ReactNode; children?: ReactNode }) {
   const { link } = sheet
   const name = useDiagrams((state) => state.name)
   // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
@@ -153,6 +153,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             )}
           </>
         )}
+        {linkAccess}
         {!nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />

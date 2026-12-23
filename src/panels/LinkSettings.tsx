@@ -1,12 +1,16 @@
 import { Check, Copy } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { fetchTeamShare, linkTo, shareRefusalReason, endOwnedShare, endTeamShare } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { forgetShareOfShare } from '../io/shareRecords.ts'
-import { forgetOrigin, originOf, restoredTeamState, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
+import type { ReactNode } from 'react'
+import type { LinkAccessState } from './useLinkAccess.ts'
+import { teamPublishPrefs, setTeamPublishPrefs } from './teamPublishPrefs.ts'
+import type { TeamPublishPrefs } from './teamPublishPrefs.ts'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
 import { worksUntil } from './share.ts'
 import { addChannel, loadTeamHooks, removeChannel, testChannel } from './shareFlows.ts'
@@ -30,6 +34,7 @@ export type LinkSettingsRow = {
 }
 
 const COPIED_FOR = 2000
+const LinkAccess = lazy(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
 
 /** The channels a publish is told on (W.4). The owner sets them, on their own link only; the url of
    a channel is a secret the service keeps, so a channel is named by its host and last four alone. */
@@ -82,17 +87,42 @@ export function HooksBlock({
 }
 
 export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: () => void }) {
+  if (row.mode !== 'team') return <LinkSettingsBody row={row} onClose={onClose} />
+  return (
+    <Suspense fallback={null}>
+      <LinkAccess id={row.id}>
+        {(access, controls) => <LinkSettingsBody row={row} onClose={onClose} access={access} controls={controls} />}
+      </LinkAccess>
+    </Suspense>
+  )
+}
+
+export function LinkSettingsBody({ row, onClose, access, controls }: {
+  row: LinkSettingsRow; onClose: () => void; access?: LinkAccessState; controls?: ReactNode
+}) {
   const isTeam = row.mode === 'team'
-  const record = teamLinkRecordOf(row.id)
-  const owner = record !== null
+  const owner = access?.access?.part === 'owner'
+  const uid = access?.uid ?? null
+  const record = owner ? ownedRecordOf(row.id) : null
+  const [draft, setDraft] = useState<{ id: string; uid: string; prefs: TeamPublishPrefs } | null>(null)
+  const prefs = draft?.id === row.id && draft.uid === uid ? draft.prefs : uid ? teamPublishPrefs(row.id, uid) : {}
+  const updatePrefs = (edit: TeamPublishPrefs) => {
+    if (!owner || uid === null) return
+    const next = { ...prefs, ...teamPublishPrefs(row.id, uid), ...edit }
+    setDraft({ id: row.id, uid, prefs: next })
+    setTeamPublishPrefs(row.id, uid, next)
+  }
   // What the service says of a team link: how far it has come, and when it stops. Read where it can be.
-  const [info, setInfo] = useState<{ expiresAt: string; title: string; version?: number } | null>(null)
+  const [details, setDetails] = useState<{ id: string; uid: string; info?: { expiresAt: string; title: string; version?: number }; trouble?: string } | null>(null)
+  const shownDetails = details?.id === row.id && details.uid === uid ? details : null
+  const info = shownDetails?.info ?? null
   const [trouble, setTrouble] = useState<string | null>(null)
-  const [title, setTitle] = useState(() => restoredTeamState(record).title)
-  const [days, setDays] = useState(() => restoredTeamState(record).days)
-  const [hooks, setHooks] = useState<TeamHooks | null>(null)
+  const [channels, setChannels] = useState<{ id: string; uid: string | null; hooks: TeamHooks } | null>(null)
+  const hooks = channels?.id === row.id && channels.uid === uid ? channels.hooks : null
   // The stop asks first: it cannot be undone.
-  const [stopping, setStopping] = useState(false)
+  const [stoppingFor, setStoppingFor] = useState<string | null>(null)
+  const stopKey = isTeam ? uid : row.id
+  const stopping = stopKey !== null && stoppingFor === stopKey
   const [ending, setEnding] = useState(false)
   const [copied, setCopied] = useState<'idle' | 'copied' | 'refused'>('idle')
   // The asks of the channels, counted: the newest ask is the one whose answer lands, so a slow load
@@ -103,30 +133,38 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
       field is cleared only while it still holds what the ask sent. */
   const askHooks = useCallback((run: (say: HooksSaid) => Promise<void>) => {
     const at = ++asks.current
+    const forUid = uid
     void run((said) => {
-      if (at !== asks.current) return
-      setHooks((current) => (current === null ? said : { ...said, url: said.url === '' && current.url !== '' ? current.url : said.url }))
+      if (at !== asks.current || forUid !== firebaseAuth().current()?.uid) return
+      setChannels((previous) => {
+        const current = previous?.uid === forUid && previous.id === row.id ? previous.hooks : null
+        return { id: row.id, uid: forUid, hooks: current === null ? said : { ...said, url: said.url === '' && current.url !== '' ? current.url : said.url } }
+      })
     })
-  }, [])
+  }, [row.id, uid])
+
+  const invalidateHooks = useCallback(() => { asks.current++ }, [])
 
   useEffect(() => {
     let live = true
-    if (isTeam && firebaseAuth().available) {
+    if (isTeam && uid) {
       void (async () => {
         const token = await firebaseAuth().idToken()
         if (!token || !live) return
         const heard = await fetchTeamShare(row.id, token)
-        if (!live) return
-        if (heard.ok) setInfo(heard.value)
-        else setTrouble(shareRefusalReason(heard.reason, 'open'))
-        if (heard.ok && !owner) setTitle(heard.value.title || row.title)
+        if (!live || uid !== firebaseAuth().current()?.uid) return
+        setDetails({ id: row.id, uid, ...(heard.ok ? { info: heard.value } : { trouble: shareRefusalReason(heard.reason, 'open') }) })
       })()
-      if (owner) askHooks((say) => loadTeamHooks(row.id, say))
     }
     return () => {
       live = false
     }
-  }, [askHooks, isTeam, owner, row.id, row.title])
+  }, [isTeam, row.id, uid])
+
+  useEffect(() => {
+    if (owner) askHooks((say) => loadTeamHooks(row.id, say))
+    return invalidateHooks
+  }, [askHooks, invalidateHooks, owner, row.id])
 
   useEffect(() => {
     if (copied !== 'copied') return
@@ -136,12 +174,12 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
 
   const url = row.mode === 'team' ? linkTo(window.location.href, { id: row.id, key: null }) : null
   const until = info?.expiresAt ?? row.expiresAt
-  const isThisDiagramsOwn = originOf(useDiagrams.getState().id)?.share === row.id
 
   const stop = async () => {
     setEnding(true)
     setTrouble(null)
-    if (isThisDiagramsOwn && isTeam) {
+    const diagramId = useDiagrams.getState().id
+    if (isTeam && originOf(diagramId)?.share === row.id) {
       // This diagram's own link goes the way the Share sheet stops it: the origin this browser kept goes too.
       const token = await firebaseAuth().idToken()
       if (!token) {
@@ -155,7 +193,8 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
         setTrouble(shareRefusalReason(ended.reason, 'stop'))
         return
       }
-      forgetOrigin(useDiagrams.getState().id)
+      if (uid) forgetTeamLinkRecord(row.id, uid)
+      forgetOrigin(diagramId)
       onClose()
       return
     }
@@ -173,6 +212,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
     }
     // The note this browser kept of the link goes too, so neither the line under the name nor the
     // Share sheet can offer to bring back what was stopped.
+    if (isTeam && uid) forgetTeamLinkRecord(row.id, uid)
     forgetShareOfShare(row.id)
     onClose()
   }
@@ -201,15 +241,18 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
           <p className="share__note">Version {info.version} is what your team opens.</p>
         )}
 
-        {isTeam && owner && (
+        {uid && controls}
+
+        {owner && (
           <>
             <label className="field">
               <span className="field__label">Title</span>
-              <input id="settings-title" className="text-input" maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+              <input id="settings-title" className="text-input" maxLength={200} value={prefs.title ?? (record?.title || info?.title || row.title)} onChange={(event) => updatePrefs({ title: event.target.value })} />
             </label>
             <label className="field">
               <span className="field__label">How long the link works</span>
-              <select id="settings-days" className="text-input" value={days} onChange={(event) => setDays(Number(event.target.value) as 30 | 90 | 365)}>
+              <select id="settings-days" className="text-input" value={prefs.days ?? ''} onChange={(event) => updatePrefs({ days: event.target.value ? Number(event.target.value) as 30 | 90 | 365 : undefined })}>
+                <option value="">Keep current lifetime</option>
                 <option value={30}>30 days</option>
                 <option value={90}>90 days</option>
                 <option value={365}>365 days</option>
@@ -219,7 +262,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
             {hooks !== null && (
               <HooksBlock
                 hooks={hooks}
-                onUrl={(url) => setHooks((current) => (current ? { ...current, url } : current))}
+                onUrl={(url) => setChannels((current) => current ? { ...current, hooks: { ...current.hooks, url } } : current)}
                 onAdd={() => hooks && askHooks((say) => addChannel({ id: row.id, hooks }, say))}
                 onTest={(n) => hooks && askHooks((say) => testChannel({ id: row.id, n, hooks }, say))}
                 onRemove={(n) => hooks && askHooks((say) => removeChannel({ id: row.id, n, hooks }, say))}
@@ -228,23 +271,23 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
           </>
         )}
 
-        {isTeam && <DirectoryListingControl id={row.id} />}
+        {owner && <DirectoryListingControl key={`directory:${uid}`} id={row.id} />}
 
-        {trouble !== null && (
+        {(trouble ?? shownDetails?.trouble) && (
           <p className="share__note is-warning" role="status">
-            {trouble}
+            {trouble ?? shownDetails?.trouble}
           </p>
         )}
 
         <div className="dialog__actions">
-          {stopping ? (
+          {stopping && (!isTeam || owner) ? (
             <>
               <p className="share__note" role="status">
                 {isTeam
                   ? 'Stop this team link? Teammates and watchers will no longer be able to open it.'
                   : 'Stop this link? Anyone who has it will no longer be able to open the diagram.'}
               </p>
-              <button type="button" className="button" onClick={() => setStopping(false)}>
+              <button type="button" className="button" onClick={() => setStoppingFor(null)}>
                 Keep it
               </button>
               <span className="dialog__spacer" />
@@ -261,9 +304,9 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
                 </button>
               )}
               <span className="dialog__spacer" />
-              <button type="button" className="button" onClick={() => setStopping(true)}>
-                Stop sharing
-              </button>
+              {(!isTeam || owner) && (
+                <button type="button" className="button" onClick={() => setStoppingFor(stopKey)}>Stop sharing</button>
+              )}
             </>
           )}
         </div>

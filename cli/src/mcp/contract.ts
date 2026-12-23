@@ -50,6 +50,7 @@ const inputs = {
     if: { properties: { offset: { type: 'integer', minimum: 1 } }, required: ['offset'] },
     then: { required: ['revision'] },
   },
+  resource_compare: object({ mappingPath: path, inventoryPath: path, diagramPath: path, maxAgeDays: offset }, ['mappingPath', 'inventoryPath', 'diagramPath']),
   review_open: object({ path }),
   review_questions: object({ path }),
   review_diff: object({ beforePath: path, afterPath: path }),
@@ -109,7 +110,34 @@ const contextItems = list({ oneOf: [
   contextItem(['impact'], { ...endpoints, diagram: id, system: id, origin: { const: 'inferred' } }, ['diagram', 'system', 'id', 'from', 'to', 'origin']),
   contextItem(['warning'], { message: string }, ['message']),
 ] })
+const resourceRef = object({ id, type: id, name: string })
+const attributeRef = { attribute: string, property: string }
+const propertyDifferences = list({ oneOf: [
+  object({ ...attributeRef, status: { const: 'notStated' } }),
+  object({ ...attributeRef, status: { const: 'different' }, diagram: {}, inventory: {} }, ['attribute', 'property', 'status', 'inventory']),
+] })
+const comparedPair = { resource: resourceRef, block: resourceRef, properties: propertyDifferences }
+const unobserved = list(object({ block: resourceRef, resourceId: id }, ['block']))
+const resourceReport = {
+  trust, mapping: object({ id, name: string, version: string }), diagram: string, revision,
+  inventory: object({
+    source: string, environment: string, observedAt: string, revision: string, complete: { type: 'boolean' },
+  }, ['source', 'environment', 'observedAt', 'complete']),
+  matched: list(object({ ...comparedPair, nameChange: object({ from: string, to: string }) }, Object.keys(comparedPair))),
+  proposed: list(object(comparedPair)),
+  ambiguous: list(object({ resources: list(resourceRef), candidates: list(resourceRef) })),
+  notInDiagram: list(resourceRef),
+  unknown: unobserved, absent: unobserved,
+  unmappedTypes: list(object({ type: id, count: { type: 'integer', minimum: 1 } })),
+  mappingProblems: list(object({ kind: { enum: ['sensitiveAttribute', 'invalidAttribute'] }, resourceId: id, ...attributeRef })),
+  bindingProblems: list(object({ kind: { enum: ['missingBlock', 'wrongBlockType', 'excludedBlock', 'conflictingBindings'] }, resourceId: id, blocks: strings })),
+  freshness: { oneOf: [
+    object({ status: { enum: ['current', 'old'] }, maxAgeDays: offset }),
+    object({ status: { const: 'olderThanConfirmed' }, maxAgeDays: offset, confirmedObservedAt: string }),
+  ] },
+}
 const outputs = {
+  resource_compare: object({ ...resourceReport, warnings: strings }, Object.keys(resourceReport)),
   system_context: object({
     version: { const: 1 }, trust, revision, view: { enum: ['overview', 'authored-flow', 'derived-neighborhood', 'links'] },
     nextOffset: { anyOf: [offset, { type: 'null' }] },
@@ -145,4 +173,5 @@ export const TOOLS = [
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),
   tool('review_preview', 'Review a proposed diagram or patch against an exact base revision, without writing anything.'),
+  tool('resource_compare', 'Compare an inventory with a diagram using a resource mapping and the confirmations saved in the diagram. Read-only.'),
 ]

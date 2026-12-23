@@ -9,8 +9,8 @@ against. The tests it names are in `cli/src/mcp/`.
 It is a local process the operator starts, speaking newline-delimited JSON-RPC 2.0 on stdin and
 stdout. It reads local files without writing them. Drawing URLs are untrusted data and are never fetched.
 
-Its tools are `system_context`, `review_open`, `review_questions`, `review_diff` and `review_preview`. There is no
-apply operation, by design.
+Its tools are `system_context`, `review_open`, `review_questions`, `review_diff`, `review_preview` and `resource_compare`.
+There is no apply operation, by design.
 
 ## Stage A: input limits
 
@@ -121,4 +121,4 @@ outside this server.
 - `cli/src/mcp/server.test.ts` - the protocol, labelled output, revisions, stale refusals.
 - `cli/src/mcp/security.test.ts` - the boundary end to end: refused paths without a filesystem
   call, refused sizes, labelled refusals, no writes, no network, no apply tool, and the real
-  stdio process serving all five tools.
+  stdio process serving all six tools.

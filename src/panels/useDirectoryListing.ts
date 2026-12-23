@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareRefusalReason } from '../io/share.ts'
-import type { Refusal, Reply } from '../io/share.ts'
+import type { Refusal } from '../io/share.ts'
+import { withToken } from '../io/withToken.ts'
 import { fetchDirectoryListing, setDirectoryListed } from '../io/workspaceDirectory.ts'
 import type { DirectoryListing } from '../io/workspaceDirectory.ts'
 
@@ -20,17 +21,6 @@ export type DirectoryListingState = {
 
 /** Stands for a request that was not sent. It is never shown. */
 const NOT_SENT = { ok: false, reason: 'no-answer' } as const
-
-/** Runs a request with this person's token. Returns null when nobody is signed in, and `no-answer` when the token could not be renewed, as happens offline. */
-async function withToken<T>(ask: (token: string) => Promise<Reply<T>>): Promise<Reply<T> | null> {
-  let token: string | null
-  try {
-    token = await firebaseAuth().idToken()
-  } catch {
-    return { ok: false, reason: 'no-answer' }
-  }
-  return token === null ? null : await ask(token)
-}
 
 /** Reads and changes whether a team link is in the Workspace directory. An answer for an earlier link or sign-in is dropped. */
 export function useDirectoryListing(id: string): DirectoryListingState {

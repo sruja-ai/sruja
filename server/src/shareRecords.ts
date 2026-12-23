@@ -227,6 +227,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const current = kept.exists ? fromData(id, before) : null
         // A revoked publisher must not learn that the version moved during the request.
         if (current && previousN !== null && isSameLink(before, record) && !mayRead(current, record.publisherUid)) return 'refused'
+        // An update never makes a link that was stopped again.
+        if (previousN !== null && !kept.exists) return 'gone'
         const live = current ? current.version ?? 1 : null
         // What this publish stood on must still be the live version here, inside the transaction: two publishes that
         // read the same version both name it, and only the first to run finds it standing. A first make needs the

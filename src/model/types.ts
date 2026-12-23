@@ -170,6 +170,17 @@ export type DeployedMemory = {
   last?: { at: string; unresolved: number; partial: boolean }
 }
 
+/** A match a person confirmed against an observation from one source and environment. */
+export type ResourceMatch = {
+  source: string
+  environment: string
+  resourceId: string
+  block: string
+  name: string
+  observedAt: string
+  revision?: string
+}
+
 /** The standing of a decision: a superseded one is kept for its rationale, not as a claim about the present. */
 export type DecisionStatus = 'accepted' | 'superseded'
 
@@ -244,6 +255,8 @@ export type Model = {
    * was told about, the differences put aside, and what the last import saw. Left out until an import
    * is confirmed. No raw infrastructure file or credential is ever kept here — only these identifiers. */
   deployed?: DeployedMemory
+  /** Confirmed inventory resource IDs and their blocks, scoped to a source and environment. */
+  resourceMatches?: ResourceMatch[]
   /** The compact baseline marking the diagram as checked recorded (roadmap #173): what the drawing
    * meant then, so the live drawing can be compared against it. Left out on diagrams checked before
    * baselines were kept, which are said to have no comparison available. */

@@ -1,0 +1,193 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { SignedIn } from '../io/firebaseAuth.ts'
+import { sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { changeLinkAccess } from '../io/teamAccess.ts'
+import { emptyModel } from '../model/defaults.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
+import { hasPublishBase } from '../state/publishOffer.ts'
+import { originOf, ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
+import { useUi } from '../state/ui.ts'
+import { panelTest } from '../testing/panelTest.ts'
+import { fakeTeamService } from '../testing/teamService.ts'
+import { ShareDialog } from './ShareDialog.tsx'
+import { publishTeamUpdate } from './shareFlows.ts'
+
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  ...(await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots(), { ref: true, callback: true }),
+}))
+// The card and the directory listing keep state of their own, which is not what these tests are about.
+vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: React.ReactNode }) => <div aria-label={title}>{children}</div> }))
+vi.mock('./DirectoryListingControl.tsx', () => ({ DirectoryListingControl: () => null }))
+
+const panel = panelTest(() => renderToStaticMarkup(<ShareDialog />))
+const { draw, click } = panel
+
+const ID = 'abcdefghijklmnop'
+const DOMAIN = 'acme.example'
+const DIAGRAM = 'open-copy'
+const ORIGINAL = firebaseAuth()
+const MODEL = { ...emptyModel(), nodes: [{ id: 'core', name: 'Orders', type: 'service', props: {} }] }
+const SHARE = { title: 'Orders', days: 90 as const, note: '', summary: '', lastSeen: null, diagram: MODEL }
+
+let service: ReturnType<typeof fakeTeamService>
+let signedIn: SignedIn | null
+const listeners = new Set<(who: SignedIn | null) => void>()
+
+function signIn(uid: string | null) {
+  signedIn = uid === null ? null : { uid, hd: DOMAIN, email: `${uid}@${DOMAIN}` }
+  for (const listen of listeners) listen(signedIn)
+}
+
+/** Draws the sheets again from nothing, as the page does when the signed-in account changes. */
+function remount() {
+  panel.dispose()
+  panel.reset()
+  return draw()
+}
+
+const see = (text: string) => vi.waitFor(() => expect(draw()).toContain(text))
+
+beforeEach(async () => {
+  panel.reset()
+  listeners.clear()
+  const values = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+    removeItem: (key: string) => void values.delete(key),
+  })
+  vi.stubGlobal('window', { location: { href: 'https://sruja.test/' } })
+  vi.stubGlobal('HTMLElement', class {})
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null }))
+  useDiagrams.setState({ id: DIAGRAM })
+  useDiagram.setState({ model: MODEL })
+  useUi.setState({ sharing: false, publishing: false, linkSettings: null })
+  service = fakeTeamService()
+  for (const uid of ['ana', 'ben', 'cam']) service.signUp(uid, DOMAIN)
+  signIn('ana')
+  firebaseAuthIs({
+    ...ORIGINAL, available: true, current: () => signedIn, idToken: async () => signedIn?.uid ?? null,
+    whenChanged: (heard) => {
+      listeners.add(heard)
+      heard(signedIn)
+      return () => { listeners.delete(heard) }
+    },
+  })
+  shareServiceIs('https://share.example')
+  shareFetchIs(service.request)
+  expect((await sendTeamShare(ID, SHARE, 'ana')).ok).toBe(true)
+  setOrigin(DIAGRAM, { share: ID, version: 1 })
+})
+
+afterEach(() => {
+  panel.dispose()
+  firebaseAuthIs(ORIGINAL)
+  shareServiceIs(null)
+  shareFetchIs(fetch)
+  vi.unstubAllGlobals()
+})
+
+const keepBaseFor = (uid: string) =>
+  setTeamLinkRecord(ID, { version: 1, note: '', summary: '', diagramJson: JSON.stringify(MODEL), publishedAt: new Date().toISOString(), title: 'Orders', days: 90, publisherUid: uid })
+
+it.each(['cam', null])('closes Publish when the account changes to %s, so Share opens again', async (next) => {
+  keepBaseFor('ana')
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Publish update')
+  signIn(next)
+  remount()
+  expect(useUi.getState().publishing).toBe(false)
+  useUi.setState({ sharing: true })
+  remount()
+  await see('aria-label="Share')
+})
+
+it.each(['named', 'workspace'] as const)('withdraws Publish in the open sheet once the access answer says it is gone, on a %s link', async (audience) => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')
+  signIn('ben')
+  keepBaseFor('ben')
+  // The access controls load on demand. Once they have, a new sheet asks for the access at once.
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Publish update')
+  await new Promise((done) => setTimeout(done, 0))
+  await changeLinkAccess(ID, { action: 'set-audience', audience }, 'ana')
+  await changeLinkAccess(ID, { action: 'remove', email: 'ben@acme.example' }, 'ana')
+  const sent = vi.fn(service.request)
+  shareFetchIs(sent)
+  remount()
+  await see('You can no longer publish to this team link')
+  expect(() => panel.button('Publish update')).toThrow('Missing button')
+  expect(draw()).not.toContain('Reload the latest')
+  expect(sent.mock.calls.filter(([, init]) => init?.method === 'PUT')).toEqual([])
+  expect(useDiagram.getState().model).toEqual(MODEL)
+  expect(useUi.getState().publishing).toBe(true)
+  click('Close')
+  expect(useUi.getState().publishing).toBe(false)
+  expect(hasPublishBase(DIAGRAM)).toBe(false)
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
+})
+
+it('stops offering Publish to the earlier owner once the open sheet has withdrawn it after a handover', async () => {
+  await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-ownership' }, 'ben')
+  keepBaseFor('ben')
+  keepBaseFor('ana')
+  useUi.setState({ publishing: true })
+  draw()
+  await see('You can no longer publish to this team link')
+  click('Close')
+  expect(hasPublishBase(DIAGRAM)).toBe(false)
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
+  signIn('ben')
+  expect(hasPublishBase(DIAGRAM)).toBe(true)
+})
+
+it('says access is lost when the version to publish on may no longer be read', async () => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  signIn('ben')
+  const say = vi.fn()
+  const team = { url: '', until: '', version: 1, publishing: false, conflict: false, note: 'Mine', summary: null }
+  await publishTeamUpdate({ id: ID, diagramId: DIAGRAM, title: '', note: 'Mine', team }, say)
+  expect(say.mock.lastCall).toEqual([{ ...team, accessLost: true }, expect.stringContaining('You can no longer publish')])
+})
+
+it('says in Share that the service does not answer when Publish cannot open', async () => {
+  keepBaseFor('ana')
+  shareFetchIs(async () => { throw new Error('offline') })
+  useUi.setState({ publishing: true })
+  draw()
+  await see('did not answer')
+  expect(useUi.getState()).toMatchObject({ publishing: false, sharing: true })
+})
+
+it('keeps the retry on screen when the version cannot be read after accepting ownership', async () => {
+  await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')
+  signIn('ben')
+  useUi.setState({ sharing: true })
+  // The access controls load on demand. Once they have, the sheet draws them at once.
+  draw()
+  await see('Accept ownership')
+  remount()
+  await see('Accept ownership')
+
+  shareFetchIs((input, init) => String(input).includes('/versions/') ? Promise.reject(new Error('offline')) : service.request(input, init))
+  click('Accept ownership')
+  await see('Try again')
+  expect(draw()).toContain('Manage who can publish in')
+  expect(ownedRecordOf(ID)).toBeNull()
+
+  shareFetchIs(service.request)
+  click('Try again')
+  await vi.waitFor(() => expect(ownedRecordOf(ID)).toMatchObject({ version: 1, publisherUid: 'ben' }))
+  await vi.waitFor(() => expect(draw()).not.toContain('Try again'))
+  expect(draw()).toContain('Manage who can publish in')
+})

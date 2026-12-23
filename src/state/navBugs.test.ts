@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { linkTargetIn } from '../io/share.ts'
+import { noteShare } from '../io/shareRecords.ts'
+import { landAt } from '../io/startup.ts'
+import { copyLinkToHere } from './linkToHere.ts'
+import { useUi } from './ui.ts'
+import { describe, expect, it, vi } from 'vitest'
 import { adoptFileIds, fileIdOf, localIdOf, useDiagrams, useDiagramStorage, createDiagramsState } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { saveOpen } from './saving.ts'
@@ -137,4 +142,81 @@ describe('a system opened from a share', () => {
     adoptFileIds(kept)
     expect(fileIdOf(useDiagrams.getState().id)).toBe('file-top')
   })
+
+  it.each(['current', 'legacy'])('preserves source identity after reimport and reload of a %s save', async (format) => {
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    const bundleText = JSON.stringify({
+      diagrams: [
+        { id: 'file-top', name: 'Top', model: { version: 1, nodes: [{ id: 'api', type: 'service', name: 'Orders API', props: {} }], edges: [], layout: {} } },
+        { id: 'file-leaf', name: 'Leaf', model: { version: 1, nodes: [{ id: 'db', type: 'database', name: 'Orders store', props: {} }], edges: [], layout: {} } },
+      ],
+    })
+
+    await useDiagrams.getState().importFile(new File([bundleText], 'v1.json', { type: 'application/json' }))
+    const firstRoot = useDiagrams.getState().id
+    const firstLeaf = loadSaved(storage).saved!.diagrams.find((d) => d.name === 'Leaf')!.id
+
+    if (format === 'legacy') {
+      const saved = loadSaved(storage).saved!
+      saveSaved({ ...saved, prefs: { fileIds: saved.prefs!.fileIds! } }, storage)
+      adoptFileIds(loadSaved(storage).saved!)
+      expect(fileIdOf(firstRoot)).toBe('file-top')
+    }
+
+    await useDiagrams.getState().importFile(new File([bundleText], 'v2.json', { type: 'application/json' }))
+    const secondRoot = useDiagrams.getState().id
+    const secondLeaf = loadSaved(storage).saved!.diagrams.find((d) => d.id !== firstLeaf && d.name.startsWith('Leaf'))!.id
+
+    expect(secondRoot).not.toBe(firstRoot)
+    expect(localIdOf('file-top')).toBe(secondRoot)
+    const kept = loadSaved(storage).saved!
+    adoptFileIds(kept)
+    expect(fileIdOf(firstRoot)).toBe('file-top')
+    expect(fileIdOf(firstLeaf)).toBe('file-leaf')
+    expect(fileIdOf(secondRoot)).toBe('file-top')
+    expect(fileIdOf(secondLeaf)).toBe('file-leaf')
+  })
+})
+
+it.each([false, true])('opens a re-shared block on the published copy (recipient has older source: %s)', async (hasOlder) => {
+  const storage = fakeStorage()
+  useDiagramStorage(storage)
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagram.setState(createInitialState(), true)
+  const original = { id: 'source', name: 'Orders', model: model([node('api', 'service')]) }
+  await useDiagrams.getState().openBundle([original])
+  const first = useDiagrams.getState().id
+  const saved = loadSaved(storage).saved!
+  saveSaved({ ...saved, prefs: { fileIds: { source: first } } }, storage)
+  adoptFileIds(loadSaved(storage).saved!)
+  await useDiagrams.getState().openBundle([original])
+  adoptFileIds(loadSaved(storage).saved!)
+  await useDiagrams.getState().open(first)
+  expect(fileIdOf(first)).toBe('source')
+  const published = useDiagrams.getState().toTeamJson()
+  let copied = ''
+  vi.stubGlobal('localStorage', storage)
+  vi.stubGlobal('window', { location: { href: 'https://example.test/' } })
+  vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => { copied = text } } })
+  try {
+    noteShare(first, { id: 'abcdefghijklmnop', key: 'k'.repeat(43), word: 'w'.repeat(43), expiresAt: '2027-12-12T09:30:00Z', of: 'abc' })
+    await copyLinkToHere('api')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+
+  useDiagramStorage(fakeStorage())
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagram.setState(createInitialState(), true)
+  adoptFileIds({ version: 3, open: '', diagrams: [], systems: {}, prefs: {} })
+  if (hasOlder) await useDiagrams.getState().openBundle([{ ...original, name: 'Older' }])
+  await useDiagrams.getState().importFile(new File([published], 'shared.json', { type: 'application/json' }))
+  const received = useDiagrams.getState().id
+  useUi.getState().select({ nodes: [] })
+  await landAt(linkTargetIn(new URL(copied).hash)!)
+  expect(useDiagrams.getState().id).toBe(received)
+  expect(useUi.getState().selected.nodes).toEqual(['api'])
 })

@@ -19,6 +19,21 @@ export const ORIGINS_KEY = 'sruja:origins'
 /** Where the record of each team link's last publish from this browser is kept. */
 export const TEAM_LINKS_KEY = 'sruja:teamLinks'
 
+const linkListeners = new Set<() => void>()
+let linkRevision = 0
+
+export function subscribeTeamLinks(listener: () => void): () => void {
+  linkListeners.add(listener)
+  return () => { linkListeners.delete(listener) }
+}
+
+export const teamLinkRevision = (): number => linkRevision
+
+function teamLinksChanged(): void {
+  linkRevision++
+  for (const listener of linkListeners) listener()
+}
+
 /** The team link a diagram came from, and how far it had come when this page last saw it. */
 export type Origin = { share: string; version: number }
 
@@ -47,6 +62,7 @@ export function originOf(diagramId: string, storage: StorageLike = pageStorage()
 /** Remembers the team link a diagram came from, in place of any it had. */
 export function setOrigin(diagramId: string, origin: Origin, storage: StorageLike = pageStorage()): void {
   write(ORIGINS_KEY, storage, { ...read<Origin>(ORIGINS_KEY, storage, wholeOrigin), [diagramId]: origin })
+  teamLinksChanged()
 }
 
 /** Forgets the team link a diagram came from. The link itself is left where it is: that is the service's to stop. */
@@ -54,6 +70,7 @@ export function forgetOrigin(diagramId: string, storage: StorageLike = pageStora
   const book = read<Origin>(ORIGINS_KEY, storage, wholeOrigin)
   delete book[diagramId]
   write(ORIGINS_KEY, storage, book)
+  teamLinksChanged()
 }
 
 /** What this browser knew when it last published this team link, or null where it never did or what is kept is not whole. */
@@ -68,16 +85,36 @@ export function teamLinkRecordOf(shareId: string, storage: StorageLike = pageSto
  * this browser's own.
  */
 export function ownedRecordOf(shareId: string, storage: StorageLike = pageStorage()): TeamLinkRecord | null {
-  const record = teamLinkRecordOf(shareId, storage)
-  if (record === null) return null
   const who = firebaseAuth().current()
   if (who === null) return null
-  return record.publisherUid === undefined || record.publisherUid === who.uid ? record : null
+  const book = read<TeamLinkRecord>(TEAM_LINKS_KEY, storage, wholeRecord)
+  const latest = book[shareId]
+  return book[accountRecordKey(shareId, who.uid)] ??
+    (latest && (latest.publisherUid === undefined || latest.publisherUid === who.uid) ? latest : null)
 }
+
+const accountRecordKey = (shareId: string, uid: string): string => `${shareId}:${uid}`
 
 /** Remembers a publish of a team link, in place of any record of it this browser had. */
 export function setTeamLinkRecord(shareId: string, record: TeamLinkRecord, storage: StorageLike = pageStorage()): void {
-  write(TEAM_LINKS_KEY, storage, { ...read<TeamLinkRecord>(TEAM_LINKS_KEY, storage, wholeRecord), [shareId]: record })
+  const book = read<TeamLinkRecord>(TEAM_LINKS_KEY, storage, wholeRecord)
+  const previous = book[shareId]
+  if (previous?.publisherUid && previous.publisherUid !== record.publisherUid) {
+    book[accountRecordKey(shareId, previous.publisherUid)] = previous
+  }
+  if (record.publisherUid) delete book[accountRecordKey(shareId, record.publisherUid)]
+  book[shareId] = record
+  write(TEAM_LINKS_KEY, storage, book)
+  teamLinksChanged()
+}
+
+/** Drops only this account's base. The origins and other accounts' records stay available. */
+export function forgetTeamLinkRecord(shareId: string, uid: string, storage: StorageLike = pageStorage()): void {
+  const book = read<TeamLinkRecord>(TEAM_LINKS_KEY, storage, wholeRecord)
+  if (book[shareId]?.publisherUid === undefined || book[shareId]?.publisherUid === uid) delete book[shareId]
+  delete book[accountRecordKey(shareId, uid)]
+  write(TEAM_LINKS_KEY, storage, book)
+  teamLinksChanged()
 }
 
 /**

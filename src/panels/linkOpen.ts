@@ -16,27 +16,33 @@ export async function openWatched(one: Watching): Promise<void> {
   useUi.getState().setSharing(false)
   // My links now lives in the Library, and was reachable from the Share sheet too: both go, whichever stood.
   useUi.getState().setLibrary(false)
-  const before = useDiagrams.getState().id
-  await useDiagrams.getState().openShared({ id: one.id, key: null }, () => {})
-  if (useDiagrams.getState().id !== before && one.landing) await landAt(one.landing)
+  let isOpen = false
+  await useDiagrams.getState().openShared({ id: one.id, key: null }, () => (isOpen = true))
+  if (isOpen && one.landing) await landAt(one.landing)
 }
 
 /**
  * Opens one version of a team link beside what is on screen and, when the version (or its head/history
  * row) names a landing, goes to the changed diagram and selects the changed block.
  */
-export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<void> {
+export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<string | null> {
   const token = await firebaseAuth().idToken()
   if (!token) {
     useUi.getState().toast('error', 'Sign in to open a version of this team link.')
-    return
+    return null
   }
   const fetched = await fetchTeamVersion(share, n, token)
   if (!fetched.ok) {
     useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
-    return
+    return null
   }
+  const before = new Set(useDiagrams.getState().listing.map((item) => item.id))
   const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram))
+  if (!opened) return null
+  // Only a newly imported copy (including a nested landing) can own a timeline visit.
+  const copies = useDiagrams.getState().listing.filter((item) => !before.has(item.id))
   const landing = fetched.value.landing ?? fallbackLanding
-  if (opened && landing) await landAt(landing)
+  if (landing) await landAt(landing)
+  const id = useDiagrams.getState().id
+  return copies.some((copy) => copy.id === id) ? id : null
 }
