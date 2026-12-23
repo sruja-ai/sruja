@@ -12,11 +12,11 @@ import { MoveDialog } from './panels/MoveDialog.tsx'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
-import { TimelineDialog } from './panels/TimelineDialog.tsx'
 import { DossierSheet } from './panels/DossierSheet.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
 const SystemOverview = lazy(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
+const TimelineDialog = lazy(() => import('./panels/TimelineDialog.tsx').then((part) => ({ default: part.TimelineDialog })))
 import { ImpactSheet } from './panels/ImpactSheet.tsx'
 import { BackstageSheet } from './panels/BackstageSheet.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
@@ -88,6 +88,7 @@ export function App() {
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
   const overview = useUi((state) => state.overview)
+  const timelineOpen = useUi((state) => state.timeline)
   const describing = useUi((state) => state.describing)
   const deleting = useUi((state) => state.deleting)
   // A selector must return the same value until the state really changes, so several settings are selected through a
@@ -228,7 +229,11 @@ export function App() {
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
-        {!presenting && <TimelineDialog />}
+        {!presenting && timelineOpen && (
+          <Suspense fallback={null}>
+            <TimelineDialog />
+          </Suspense>
+        )}
         {!presenting && <DossierSheet />}
         {!presenting && <ImpactSheet />}
         {!presenting && <BackstageSheet />}
