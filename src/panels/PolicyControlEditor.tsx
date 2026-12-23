@@ -33,10 +33,12 @@ export function PolicyControlEditor({ check, index, problems, change }: {
   return (
     <details className="policy-editor__control">
       <summary>Where this comes from</summary>
-      {controlFields.map(([field, label]) => (
-        <PolicyEditorField key={field} id={`${base}.${field}`} label={label} value={written(field)} problem={problems[`${base}.${field}`]}
-          hint={HINTS[field]} onChange={(text) => change({ ...check, rule: withControlField(rule, field, text) })} />
-      ))}
+      <div className="policy-editor__grid">
+        {controlFields.map(([field, label]) => (
+          <PolicyEditorField key={field} id={`${base}.${field}`} label={label} value={written(field)} problem={problems[`${base}.${field}`]}
+            hint={HINTS[field]} onChange={(text) => change({ ...check, rule: withControlField(rule, field, text) })} />
+        ))}
+      </div>
       {kept.length > 0 && <p className="field__hint">Other details are kept as they are: {kept.join(', ')}.</p>}
     </details>
   )
