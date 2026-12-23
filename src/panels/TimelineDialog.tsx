@@ -1,14 +1,11 @@
 import { History, RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { importDiagram } from '../io/importExport.ts'
-import { fetchTeamVersion, fetchTeamVersions, shareRefusalReason } from '../io/share.ts'
 import {
   buildLocalRevisions,
-  buildTeamRevisions,
+  collectTimelineDecisions,
   diffTimelineRevisions,
-  extractDiagramModel,
   formatTimelineDate,
+  isConfirmedEmptyHistory,
   mergeTimelineRevisions,
   parseTimelineDate,
   scopeLabelOf,
@@ -21,7 +18,7 @@ import { useDiagram } from '../state/store.ts'
 import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
-import { openVersionAt } from './linkOpen.ts'
+import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline } from './timelineActions.ts'
 import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
 import './timeline.css'
 
@@ -68,28 +65,16 @@ function TimelineContent() {
   useEffect(() => {
     if (shareId === null) return
     let live = true
-    void (async () => {
-      if (firebaseAuth().current() === null) {
-        if (live) setTeamStatus('signed-out')
-        return
-      }
-      const token = await firebaseAuth().idToken()
+    void loadTeamVersionList(shareId).then((result) => {
       if (!live) return
-      if (!token) {
-        setTeamStatus('signed-out')
-        return
+      if (result.status === 'ready') {
+        setTeamError(null)
+        setTeamRevisions(result.revisions)
+      } else if (result.status === 'error') {
+        setTeamError(result.error)
       }
-      const reply = await fetchTeamVersions(shareId, token)
-      if (!live) return
-      if (!reply.ok) {
-        setTeamStatus('error')
-        setTeamError(shareRefusalReason(reply.reason, 'open'))
-        return
-      }
-      setTeamError(null)
-      setTeamRevisions(buildTeamRevisions(shareId, reply.value))
-      setTeamStatus('ready')
-    })()
+      setTeamStatus(result.status)
+    })
     return () => {
       live = false
     }
@@ -121,32 +106,11 @@ function TimelineContent() {
     )
     if (needed.length === 0) return
     let live = true
-    void (async () => {
-      const token = await firebaseAuth().idToken()
+    void loadTeamVersionSnapshots(needed, openId).then(({ loaded, error }) => {
       if (!live) return
-      if (!token) {
-        setLoadError('Sign in to load published version snapshots for comparison.')
-        return
-      }
-      for (const rev of needed) {
-        const info = rev.teamVersion!
-        const reply = await fetchTeamVersion(info.share, info.n, token)
-        if (!live) return
-        if (!reply.ok) {
-          setLoadError(shareRefusalReason(reply.reason, 'open'))
-          continue
-        }
-        const parsed = await importDiagram(JSON.stringify(reply.value.diagram))
-        if (!live) return
-        if (!parsed.ok) {
-          setLoadError(`Version ${info.n} could not be parsed for comparison.`)
-          continue
-        }
-        const extracted = extractDiagramModel(parsed, openId)
-        setLoadError(null)
-        setLoadedModels((prev) => ({ ...prev, [rev.id]: extracted }))
-      }
-    })()
+      if (Object.keys(loaded).length > 0) setLoadedModels((prev) => ({ ...prev, ...loaded }))
+      setLoadError(error)
+    })
     return () => {
       live = false
     }
@@ -166,28 +130,29 @@ function TimelineContent() {
   const comparison = useMemo(() => {
     // Never diff against a team bundle's fallback root diagram when this diagram's ID is absent.
     if (!fromModel || !toModel || effectiveFromId === effectiveToId || scopeMismatch) return null
-    const decisions = [...(toModel.decisions ?? []), ...(model.decisions ?? []).filter((d) => !(toModel.decisions ?? []).some((td) => td.id === d.id))]
-    return diffTimelineRevisions(fromModel, toModel, model, decisions)
+    return diffTimelineRevisions(fromModel, toModel, model, collectTimelineDecisions(fromModel, toModel, model))
   }, [fromModel, toModel, effectiveFromId, effectiveToId, scopeMismatch, model])
 
   const close = () => useUi.getState().setTimeline(false)
   const returnToPresent = () => {
     setToId('current')
     setFromId(revisions.find((one) => one.source !== 'current')?.id ?? null)
-    close()
+    returnFromTimeline(openId)
   }
 
   const hasHistory = revisions.length > 1
+  const confirmedEmpty = isConfirmedEmptyHistory(revisions.length, {
+    teamStatus: effectiveTeamStatus,
+    legacyCheckedWithoutBaseline,
+    baselineSnapshotUnavailable,
+  })
 
   const openRevision = (rev: TimelineRevision) => {
     if (rev.source === 'current') {
       close()
       return
     }
-    if (rev.teamVersion) {
-      close()
-      void openVersionAt(rev.teamVersion.share, rev.teamVersion.n, rev.teamVersion.landing)
-    }
+    openTeamRevision(rev, openId)
   }
 
   const showTargetOnCanvas = (targetId: string) => {
@@ -237,7 +202,7 @@ function TimelineContent() {
             This diagram has a review baseline record, but its snapshot is empty or unreadable and cannot be compared.
           </p>
         )}
-        {!hasHistory && (
+        {confirmedEmpty && (
           <p className="timeline__notice">
             <History size={14} aria-hidden="true" /> No earlier revisions are recorded yet. Mark the diagram as checked in Review to save a baseline, or publish a team link version to build history over time.
           </p>
@@ -322,6 +287,7 @@ function TimelineContent() {
 
           <TimelineDiffPanel
             hasHistory={hasHistory}
+            confirmedEmpty={confirmedEmpty}
             fromRevision={fromRevision}
             toRevision={toRevision}
             sameRevision={effectiveFromId === effectiveToId}

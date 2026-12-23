@@ -200,6 +200,40 @@ function hasBlockSettingsChange(prev: Model['nodes'][number], next: Model['nodes
   )
 }
 
+export type TimelineTeamStatus = 'idle' | 'loading' | 'signed-out' | 'ready' | 'error'
+
+/**
+ * Combines decisions from the compared revisions and the open diagram, deduplicated by id.
+ * Prefers `after`, then `before`, then `current` so removals keep their recorded ADRs.
+ */
+export function collectTimelineDecisions(
+  before: Model,
+  after: Model,
+  current: Model,
+): Decision[] {
+  const byId = new Map<string, Decision>()
+  for (const list of [after.decisions, before.decisions, current.decisions]) {
+    for (const decision of list ?? []) {
+      if (!byId.has(decision.id)) byId.set(decision.id, decision)
+    }
+  }
+  return [...byId.values()]
+}
+
+/** True only when there are no earlier revisions and no history source is pending, unavailable, or unreadable. */
+export function isConfirmedEmptyHistory(
+  revisionCount: number,
+  state: {
+    teamStatus: TimelineTeamStatus
+    legacyCheckedWithoutBaseline: boolean
+    baselineSnapshotUnavailable: boolean
+  },
+): boolean {
+  if (revisionCount > 1) return false
+  if (state.teamStatus !== 'idle' && state.teamStatus !== 'ready') return false
+  return !state.legacyCheckedWithoutBaseline && !state.baselineSnapshotUnavailable
+}
+
 /**
  * Compares two revision models and links recorded decisions whose targets changed or apply to the
  * whole diagram. Pure; never infers architectural events that are not present in either revision.
@@ -208,7 +242,7 @@ export function diffTimelineRevisions(
   before: Model,
   after: Model,
   currentModel: Model,
-  recordedDecisions: readonly Decision[] = after.decisions ?? [],
+  recordedDecisions: readonly Decision[] = collectTimelineDecisions(before, after, currentModel),
 ): TimelineDiffResult {
   const diff = diffDesigns(before, after)
   const beforeNames = new Map(before.nodes.map((node) => [node.id, node.name]))

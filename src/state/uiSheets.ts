@@ -1,8 +1,21 @@
+import type { Viewport } from '@xyflow/react'
 import type { StateCreator } from 'zustand'
 import type { MigrationReport } from '../io/migrate.ts'
 import type { Policy } from '../io/policy.ts'
 import type { OverviewTab } from '../io/navLink.ts'
+import type { Stop } from '../io/storage.ts'
 import type { UiState } from './ui.ts'
+import type { Tab } from './uiTabs.ts'
+
+/** Original diagram visit saved before opening an older revision from the architecture timeline. */
+export type TimelinePresent = {
+  diagramId: string
+  trail: Stop[]
+  viewport: Viewport | null
+  selected: { nodes: string[]; edges: string[] }
+  tab: Tab
+  panelOpen: boolean
+}
 
 /*
  * The sheets, dialogs and choosers: whether each stands over the page, and the little state some of
@@ -34,6 +47,8 @@ export type SheetsSlice = {
   comparing: boolean
   /** Whether the architecture evolution timeline dialog is open. */
   timeline: boolean
+  /** Saved present visit while browsing an older team version opened from the timeline. */
+  timelinePresent: TimelinePresent | null
   /** Which tab CompareDialog opens on. */
   compareMode: 'diagrams' | 'deployed'
   /** Whether the sheet for tidying the drawing is open. */
@@ -94,6 +109,7 @@ export type SheetsSlice = {
   setExporting: (open: boolean) => void
   setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
   setTimeline: (open: boolean) => void
+  setTimelinePresent: (present: TimelinePresent | null) => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
   /** Opens and shuts the choosing of a new place for a diagram. */
@@ -131,6 +147,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   exporting: false,
   comparing: false,
   timeline: false,
+  timelinePresent: null,
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
@@ -164,6 +181,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setExporting: (exporting) => set({ exporting }),
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
   setTimeline: (timeline) => set({ timeline }),
+  setTimelinePresent: (timelinePresent) => set({ timelinePresent }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
   // A new choosing begins with no system picked: the one the choosing before it had picked says

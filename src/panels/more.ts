@@ -193,6 +193,7 @@ export function carryOut(action: MoreAction): void {
     return
   }
   if (action === 'timeline') {
+    if (typeof document !== 'undefined') document.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.focus()
     ui.setTimeline(true)
     ui.setMorePage(null)
     return

@@ -1,24 +1,59 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { importDiagram } from '../io/importExport.ts'
 import { structuralSnapshot } from '../io/reviewDelta.ts'
+import { fetchTeamVersion, fetchTeamVersions } from '../io/share.ts'
+import { collectTimelineDecisions, diffTimelineRevisions } from '../io/timeline.ts'
+import type { TimelineRevision } from '../io/timeline.ts'
 import type { Model } from '../model/types.ts'
-import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { adoptFileIds, createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { openVersionAt } from './linkOpen.ts'
 import { carryOut } from './more.ts'
+import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline } from './timelineActions.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('../io/firebaseAuth.ts', () => ({ firebaseAuth: vi.fn() }))
+vi.mock('../io/share.ts', async (original) => ({
+  ...(await original<typeof import('../io/share.ts')>()),
+  fetchTeamVersions: vi.fn(),
+  fetchTeamVersion: vi.fn(),
+}))
+vi.mock('../io/importExport.ts', async (original) => ({
+  ...(await original<typeof import('../io/importExport.ts')>()),
+  importDiagram: vi.fn(),
+}))
+vi.mock('./linkOpen.ts', () => ({ openVersionAt: vi.fn() }))
 
 import { TimelineDialog } from './TimelineDialog.tsx'
+import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
 
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
+const TEST_USER = { uid: 'u1', email: 'asha@example.com', hd: null }
+
+const stubAuth = (
+  user: ReturnType<ReturnType<typeof firebaseAuth>['current']>,
+  idToken: () => Promise<string | null>,
+): ReturnType<typeof firebaseAuth> => ({
+  available: true,
+  current: () => user,
+  idToken,
+  signInWithGoogle: async () => null,
+  signOut: async () => {},
+  whenChanged: () => () => {},
+})
+
 describe('TimelineDialog (#281)', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
+    adoptFileIds({ version: 3, open: null, prefs: {}, diagrams: [], systems: {} })
     useDiagram.setState(createInitialState(), true)
     useDiagrams.setState(createDiagramsState(), true)
-    useUi.setState({ timeline: false, morePage: null })
+    useUi.setState({ timeline: false, timelinePresent: null, morePage: null })
   })
 
   it('opens from the More menu and closes the More sheet', () => {
@@ -99,6 +134,72 @@ describe('TimelineDialog (#281)', () => {
 
     const text = words(renderToStaticMarkup(<TimelineDialog />))
     expect(text).toContain('its snapshot is empty or unreadable and cannot be compared.')
+    expect(text).not.toContain('No earlier revisions are recorded yet.')
+  })
+
+  it('keeps a removed block ADR from the baseline or before model without offering Select on canvas', async () => {
+    const adr = {
+      id: 'd-removed',
+      target: 'old1',
+      statement: 'Retire after moving reads to DB.',
+      status: 'accepted' as const,
+      link: 'https://example.com/adr/retire',
+    }
+    const beforeModel: Model = {
+      ...model([{ ...node('old1', 'cache'), name: 'Old cache' }], []),
+      decisions: [adr],
+    }
+    const afterModel: Model = model([{ ...node('svc1', 'service'), name: 'API' }], [])
+
+    // Full revision snapshot path (team version): ADR exists only on beforeModel.decisions.
+    const diffResult = diffTimelineRevisions(beforeModel, afterModel, afterModel, collectTimelineDecisions(beforeModel, afterModel, afterModel))
+    const panelHtml = renderToStaticMarkup(
+      <TimelineDiffPanel
+        hasHistory
+        confirmedEmpty={false}
+        fromRevision={{ id: 'team:1', source: 'team-version', scope: 'team-link', label: 'Version 1', at: null, summaryLines: [], openable: true }}
+        toRevision={{ id: 'team:2', source: 'team-version', scope: 'team-link', label: 'Version 2', at: null, summaryLines: [], openable: true }}
+        sameRevision={false}
+        scopeMismatch={false}
+        loadError={null}
+        comparison={diffResult}
+        onSelectTarget={() => {}}
+      />,
+    )
+    expect(words(panelHtml)).toContain('Removed Old cache')
+    expect(words(panelHtml)).toContain('Old cache: Retire after moving reads to DB.')
+    expect(panelHtml).toContain('href="https://example.com/adr/retire"')
+    expect(panelHtml).not.toContain('Select on canvas')
+
+    // Local review baseline path (structuralSnapshot strips decisions): ADR on currentModel still attaches.
+    const currentWithAdr: Model = {
+      ...afterModel,
+      checked: { by: 'Asha', at: '2026-12-10T09:00:00Z' },
+      reviewBaseline: { at: '2026-12-10T09:00:00Z', by: 'Asha', snapshot: structuralSnapshot(beforeModel) },
+      decisions: [adr],
+    }
+    await useDiagram.getState().open(currentWithAdr)
+    useUi.setState({ timeline: true })
+
+    const html = renderToStaticMarkup(<TimelineDialog />)
+    const text = words(html)
+    expect(text).toContain('Removed Old cache')
+    expect(text).toContain('Old cache: Retire after moving reads to DB.')
+    expect(html).toContain('href="https://example.com/adr/retire"')
+    expect(html).not.toContain('Select on canvas')
+  })
+
+  it('does not claim no earlier revisions exist when a legacy checked diagram lacks a snapshot', async () => {
+    const legacy: Model = {
+      ...model([node('svc1', 'service')], []),
+      checked: { by: 'Asha', at: '2026-12-01' },
+    }
+    await useDiagram.getState().open(legacy)
+    useUi.setState({ timeline: true })
+
+    const text = words(renderToStaticMarkup(<TimelineDialog />))
+    expect(text).toContain('without a saved structural snapshot')
+    expect(text).not.toContain('No earlier revisions are recorded yet.')
   })
 
   it('displays supplemental endpoint and block-type changes from items', async () => {
@@ -121,5 +222,148 @@ describe('TimelineDialog (#281)', () => {
     expect(text).toContain('2 changed')
     expect(text).toContain('Changed Events')
     expect(text).toContain('Changed B → A')
+  })
+
+  it('resolves remapped local copies to their published source ID when loading team snapshots', async () => {
+    const rootModel = model([{ ...node('root1', 'service'), name: 'Root' }], [])
+    const childModel = model([{ ...node('child1', 'database'), name: 'Child DB' }], [])
+    vi.mocked(firebaseAuth).mockReturnValue(stubAuth(TEST_USER, async () => 'tok'))
+    vi.mocked(fetchTeamVersion).mockResolvedValue({ ok: true, value: { diagram: { stub: true } } } as Awaited<ReturnType<typeof fetchTeamVersion>>)
+    vi.mocked(importDiagram).mockResolvedValue({
+      ok: true,
+      id: 'pub-root',
+      name: 'Root',
+      model: rootModel,
+      others: [{ id: 'pub-child', name: 'Child', model: childModel }],
+      leftOut: [],
+      warnings: [],
+    })
+
+    adoptFileIds({ version: 3, open: 'local-child', prefs: { fileIds: { 'pub-child': 'local-child' } }, diagrams: [], systems: {} })
+    const rev: TimelineRevision = {
+      id: 'team:2',
+      source: 'team-version',
+      scope: 'team-link',
+      label: 'Version 2',
+      at: '2026-12-20T10:00:00Z',
+      summaryLines: [],
+      teamVersion: { n: 2, share: 'share-1' },
+      openable: true,
+    }
+
+    const remapped = await loadTeamVersionSnapshots([rev], 'local-child')
+    expect(remapped.error).toBeNull()
+    expect(remapped.loaded['team:2']).toEqual({ model: childModel, matchedId: true })
+
+    const original = await loadTeamVersionSnapshots([rev], 'pub-root')
+    expect(original.error).toBeNull()
+    expect(original.loaded['team:2']).toEqual({ model: rootModel, matchedId: true })
+
+    const absent = await loadTeamVersionSnapshots([rev], 'unrelated-local-id')
+    expect(absent.loaded['team:2']).toEqual({ model: rootModel, matchedId: false })
+  })
+
+  it('settles rejected token and team fetch requests to error instead of hanging', async () => {
+    vi.mocked(firebaseAuth).mockReturnValue(stubAuth(TEST_USER, async () => { throw new Error('token rejected') }))
+
+    await expect(loadTeamVersionList('share-1')).resolves.toMatchObject({ status: 'error' })
+
+    const rev: TimelineRevision = {
+      id: 'team:1',
+      source: 'team-version',
+      scope: 'team-link',
+      label: 'Version 1',
+      at: '2026-12-19T10:00:00Z',
+      summaryLines: [],
+      teamVersion: { n: 1, share: 'share-1' },
+      openable: true,
+    }
+    await expect(loadTeamVersionSnapshots([rev], 'diag-1')).resolves.toMatchObject({
+      loaded: {},
+      error: expect.stringContaining('Could not load published version snapshots'),
+    })
+
+    vi.mocked(firebaseAuth).mockReturnValue(stubAuth(TEST_USER, async () => 'tok'))
+    vi.mocked(fetchTeamVersions).mockRejectedValue(new Error('network down'))
+    await expect(loadTeamVersionList('share-1')).resolves.toMatchObject({ status: 'error' })
+
+    vi.mocked(fetchTeamVersions).mockResolvedValue({ ok: true, value: [] })
+    await expect(loadTeamVersionList('share-1')).resolves.toEqual({ status: 'ready', revisions: [] })
+
+    vi.mocked(firebaseAuth).mockReturnValue(stubAuth(null, async () => null))
+    await expect(loadTeamVersionList('share-1')).resolves.toEqual({ status: 'signed-out' })
+  })
+
+  it('preserves the original visit across version hops and restores diagram, viewport, and selection on return', async () => {
+    const historyTo = vi.fn().mockResolvedValue(undefined)
+    useDiagrams.setState({
+      id: 'present-id',
+      trail: [{ diagram: 'parent-id', name: 'Parent', block: 'b1' }],
+      viewport: { x: 120, y: -40, zoom: 1.25 },
+      historyTo,
+    })
+    useUi.setState({
+      timeline: true,
+      selected: { nodes: ['svc1'], edges: [] },
+      tab: 'properties',
+      panelOpen: true,
+    })
+
+    vi.mocked(openVersionAt).mockImplementation(async () => {
+      useDiagrams.setState({ id: 'v2-copy', trail: [], viewport: { x: 0, y: 0, zoom: 1 } })
+    })
+
+    const v2: TimelineRevision = {
+      id: 'team:2',
+      source: 'team-version',
+      scope: 'team-link',
+      label: 'Version 2',
+      at: '2026-12-20T10:00:00Z',
+      summaryLines: [],
+      teamVersion: { n: 2, share: 'share-1' },
+      openable: true,
+    }
+    const v1: TimelineRevision = {
+      ...v2,
+      id: 'team:1',
+      label: 'Version 1',
+      teamVersion: { n: 1, share: 'share-1' },
+    }
+
+    openTeamRevision(v2, 'present-id')
+    await Promise.resolve()
+    expect(useDiagrams.getState().id).toBe('v2-copy')
+    expect(useUi.getState().timelinePresent).toEqual({
+      diagramId: 'present-id',
+      trail: [{ diagram: 'parent-id', name: 'Parent', block: 'b1' }],
+      viewport: { x: 120, y: -40, zoom: 1.25 },
+      selected: { nodes: ['svc1'], edges: [] },
+      tab: 'properties',
+      panelOpen: true,
+    })
+
+    // Hopping from v2 to v1 keeps the original present visit intact.
+    vi.mocked(openVersionAt).mockImplementation(async () => {
+      useDiagrams.setState({ id: 'v1-copy', trail: [], viewport: { x: 5, y: 5, zoom: 0.8 } })
+    })
+    openTeamRevision(v1, 'v2-copy')
+    await Promise.resolve()
+    expect(useUi.getState().timelinePresent?.diagramId).toBe('present-id')
+
+    returnFromTimeline('v1-copy')
+    expect(useUi.getState().timelinePresent).toBeNull()
+    expect(useUi.getState().timeline).toBe(false)
+    expect(historyTo).toHaveBeenCalledWith(
+      'present-id',
+      [{ diagram: 'parent-id', name: 'Parent', block: 'b1' }],
+      null,
+      {
+        history: 'replace',
+        viewport: { x: 120, y: -40, zoom: 1.25 },
+        tab: 'properties',
+        selected: { nodes: ['svc1'], edges: [] },
+        panelOpen: true,
+      },
+    )
   })
 })

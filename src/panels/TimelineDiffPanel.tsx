@@ -12,6 +12,7 @@ const KIND_LABELS: Readonly<Record<TimelineChangeKind, string>> = {
 /** Displays the textual diff summary, changed items, and linked recorded decisions for two revisions. */
 export function TimelineDiffPanel({
   hasHistory,
+  confirmedEmpty,
   fromRevision,
   toRevision,
   sameRevision,
@@ -21,6 +22,7 @@ export function TimelineDiffPanel({
   onSelectTarget,
 }: {
   hasHistory: boolean
+  confirmedEmpty: boolean
   fromRevision: TimelineRevision | null
   toRevision: TimelineRevision | null
   sameRevision: boolean
@@ -32,9 +34,14 @@ export function TimelineDiffPanel({
   return (
     <section className="timeline__compare" aria-label="Changes between revisions">
       <h3 className="timeline__heading">Changes</h3>
-      {!hasHistory && (
+      {!hasHistory && confirmedEmpty && (
         <p className="timeline__note">
           Choose two revisions once a review baseline or published team version exists to see added, removed, renamed, and changed blocks and connections.
+        </p>
+      )}
+      {!hasHistory && !confirmedEmpty && (
+        <p className="timeline__note">
+          Revision comparison is unavailable until a readable baseline or published team version is loaded.
         </p>
       )}
       {hasHistory && fromRevision && toRevision && (

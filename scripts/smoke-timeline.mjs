@@ -64,21 +64,40 @@ export async function checkTimeline(browser, url) {
   await button('Draw it').press('Enter')
   await button('Draw it').press('Enter')
 
-  // Open Architecture timeline from More via keyboard.
-  await button('More').click()
-  const timelineRow = page.getByText('Architecture timeline', { exact: true })
-  await timelineRow.click()
-
+  const activeLabel = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
   const dialog = page.getByRole('dialog', { name: 'Architecture timeline' })
+
+  // 1. Cold load via pointer click on the More row: Escape restores focus to More.
+  await button('More').click()
+  await page.getByText('Architecture timeline', { exact: true }).click()
   await dialog.waitFor()
   const text = await dialog.innerText()
   assert.match(text, /Current working copy/)
   assert.match(text, /Team version history is unavailable/)
   assert.match(text, /No earlier revisions are recorded yet/)
 
-  // Escape closes and returns focus cleanly.
   await page.keyboard.press('Escape')
   assert.equal(await dialog.count(), 0)
+  assert.equal(await activeLabel(), 'More', 'cold pointer open should return focus to More on Escape')
+
+  // 2. Warm open via pointer click: Escape restores focus to More.
+  await button('More').click()
+  await page.getByText('Architecture timeline', { exact: true }).click()
+  await dialog.waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await dialog.count(), 0)
+  assert.equal(await activeLabel(), 'More', 'warm pointer open should return focus to More on Escape')
+
+  // 3. Warm open via keyboard Enter: Escape restores focus to More.
+  await button('More').focus()
+  await page.keyboard.press('Enter')
+  const timelineBtn = page.getByRole('button', { name: /Architecture timeline/ })
+  await timelineBtn.focus()
+  await page.keyboard.press('Enter')
+  await dialog.waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await dialog.count(), 0)
+  assert.equal(await activeLabel(), 'More', 'warm keyboard open should return focus to More on Escape')
 
   // Phone viewport check: dialog fits with no horizontal overflow.
   await page.setViewportSize({ width: 390, height: 844 })
