@@ -36,7 +36,7 @@ export type ShareRecord = {
   landing?: Landing
   /** When the newest version was published, for `team` shares. */
   publishedAt?: Date
-  /** The Workspace whose directory lists this link. Left out when it is unlisted. Read only: `setListed` changes it. */
+  /** The Workspace whose directory lists this link. Left out when it is unlisted. Read only: `list` and `unlist` change it. */
   listedDomain?: string
   createdAt: Date
   updatedAt: Date
@@ -69,20 +69,23 @@ export type ShareStore = {
   listFor(ownerUid: string): Promise<ShareSummary[]>
   /** Every published version of a team link, oldest first. */
   versions(id: string): Promise<TeamVersion[]>
-  /** Writes one version document and nothing else. A publish goes through `publishVersion`, which trims as it goes; this stays for the baseline of a link made before versions were kept. */
-  appendVersion(id: string, version: TeamVersion): Promise<void>
   /**
    * One publish, all at once: the link doc, the version doc beside it, and the one version that has fallen below the
    * `keep` line — or none. `'stale'` where the link was no longer standing on `previousN` when the transaction ran:
-   * another publish got there first, and this one must come back as 409 rather than overwrite it.
+   * another publish got there first, and this one must come back as 409 rather than overwrite it. The same goes for a
+   * link that was stopped and made again under this id. `baseline` is the first version of a link made before
+   * versions were kept.
    */
-  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number): Promise<'ok' | 'stale'>
+  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number, baseline?: TeamVersion): Promise<'ok' | 'stale'>
   /**
-   * Lists a team link in the directory of its Workspace, or unlists it. Returns false, and writes nothing, when the
-   * link is gone or is not this owner's. A publish keeps the listing as it stands when the publish lands.
+   * Lists a team link in the directory of the owner's Workspace, which holds `limit` live links at most. Returns
+   * `'gone'` when the link has stopped, is not this owner's or belongs to another Workspace by now. A publish keeps
+   * the listing as it stands when the publish lands.
    */
-  setListed(id: string, ownerUid: string, listed: boolean): Promise<boolean>
-  /** Every link listed in a Workspace, expired ones included until they are deleted. */
+  list(id: string, owner: { uid: string; domain: string }, limit: number, at: Date): Promise<'ok' | 'full' | 'gone'>
+  /** Takes a team link out of the directory. Does nothing when the link is gone, is not this owner's or belongs to another Workspace. */
+  unlist(id: string, owner: { uid: string; domain: string }): Promise<void>
+  /** Every link listed in a Workspace, expired ones included until they are deleted. Searches at the same time share one read. */
   listedIn(domain: string): Promise<ListedShare[]>
   /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
   deleteTeam(id: string): Promise<void>

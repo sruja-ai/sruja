@@ -3,7 +3,7 @@ import type { DirectoryBlock, DirectoryEntry } from '../../../src/io/directoryEn
 import { reply, type Allowed } from '../http.ts'
 import type { ListedShare, ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
-import { admitTeammate, signInForTeam } from './team.ts'
+import { signInForTeam } from './team.ts'
 
 /*
  * The Workspace directory: an owner lists a team link in it, and a teammate searches it. Being listed changes who can
@@ -26,13 +26,22 @@ function entryNow(record: ShareRecord): DirectoryEntry {
   }
 }
 
-/** Shows, makes or ends the listing of a link, for its owner alone. Returns null for any other method. */
+/** Counts a request against how often one person may use the directory. Returns whether it may go on. */
+const mayAsk = async (env: Env, uid: string): Promise<boolean> => env.UPLOADS === undefined || (await env.UPLOADS.limit({ key: `directory:${uid}` })).success
+
+/**
+ * Shows, makes or ends the listing of a link, for its owner alone. Returns null for any other method. The sign-in is
+ * checked before the link, so that someone from outside its Workspace cannot tell a link that exists from one that does not.
+ */
 export async function teamListing(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response | null> {
-  const access = await admitTeammate(request, env, record, gone, now(), allowed)
-  if (access instanceof Response) return access
-  const { record: link, who } = access
-  if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
+  const who = await signInForTeam(request, env, now())
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (!who.hd) return reply(403, allowed, { error: 'team' })
+  if (!record || gone || record.mode !== 'team' || record.teamDomain !== who.hd) return reply(404, allowed, { error: 'none' })
+  if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
+  const link = record
   const records = env.RECORDS!
+  const owner = { uid: who.uid, domain: who.hd }
   const isListed = link.listedDomain === link.teamDomain
 
   if (request.method === 'GET') {
@@ -40,16 +49,14 @@ export async function teamListing(request: Request, env: Env, name: string, reco
     return reply(200, allowed, { listed: isListed, title: link.title, purpose, team, blocks: blocks.map((block) => block.name) })
   }
   if (request.method === 'DELETE') {
-    await records.setListed(name, who.uid, false)
+    await records.unlist(name, owner)
     return reply(204, allowed)
   }
   if (request.method === 'PUT') {
-    if (!isListed) {
-      const listed = (await records.listedIn(who.hd!)).filter((one) => one.expiresAt.getTime() > now())
-      if (listed.length >= DIRECTORY_LIMIT) return reply(400, allowed, { error: 'full' })
-    }
-    // The link can be stopped while this runs. It is not brought back.
-    return (await records.setListed(name, who.uid, true)) ? reply(200, allowed, { listed: true }) : reply(404, allowed, { error: 'none' })
+    if (!(await mayAsk(env, who.uid))) return reply(429, allowed, { error: 'often' })
+    const listed = await records.list(name, owner, DIRECTORY_LIMIT, new Date(now()))
+    if (listed === 'full') return reply(400, allowed, { error: 'full' })
+    return listed === 'ok' ? reply(200, allowed, { listed: true }) : reply(404, allowed, { error: 'none' })
   }
   return null
 }
@@ -82,7 +89,7 @@ export async function searchDirectory(request: Request, env: Env, allowed: Allow
   const team = folded((asked.get('team') ?? '').trim())
   const after = asked.has('cursor') ? readCursor(asked.get('cursor') ?? '') : null
   if (query.length > QUERY_LIMIT || team.length > QUERY_LIMIT || after === undefined) return reply(400, allowed, { error: 'word' })
-  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `directory:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
+  if (!(await mayAsk(env, who.uid))) return reply(429, allowed, { error: 'often' })
 
   const has = (text: string) => folded(text).includes(query)
   // Asked again of each record, so that an entry is never shown past what opening its link allows.

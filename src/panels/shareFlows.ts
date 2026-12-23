@@ -9,6 +9,7 @@ import { compareDesigns, diffDesigns, landingBlockOf, publishedTextOf, summarize
 import { otherPacksOf } from '../packs/appRegistry.ts'
 import type { DesignComparison, Landing, PublishedEntry } from '../io/compare.ts'
 import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook, shareRefusalReason } from '../io/share.ts'
+import type { Refusal } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { isRecord } from '../model/guards.ts'
@@ -220,12 +221,19 @@ export async function publishTeamUpdate(
     }
     say(
       { ...what.team, publishing: false, summary },
-      made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason, 'publish'),
+      publishRefusalReason(made.reason, record !== null && record !== undefined),
     )
   } catch {
     // Nothing leaves the sheet hanging busy, whatever went wrong on the way: the publish is stood down, and the way back is said.
     say({ ...what.team, publishing: false, conflict: false, summary: null }, RECORD_UNREADABLE)
   }
+}
+
+/** Returns why a publish was refused. An update is refused with `team` when the owner has moved to another Workspace. */
+export function publishRefusalReason(reason: Refusal, isUpdate: boolean): string {
+  if (reason === 'word') return 'Your sign-in is too old for a team link. Sign in again, then try once more.'
+  if (reason === 'team' && isUpdate) return 'This team link belongs to another Workspace. Stop it, then make a new one for this Workspace.'
+  return shareRefusalReason(reason, 'publish')
 }
 
 /**
