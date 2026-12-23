@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { Copy, ExternalLink as OpenIcon, Link2, Trash2 } from 'lucide-react'
+import { Copy, ExternalLink as OpenIcon, Link2, Trash2, Waypoints } from 'lucide-react'
 import { copyText } from '../io/systemClipboard.ts'
 import { externalLinksOf, readExternalUrl } from '../model/externalLinks.ts'
 import type { ExternalLinkTarget, ExternalUrlRefusal } from '../model/externalLinks.ts'
@@ -89,6 +89,19 @@ function ExternalLinkRow({ link, target, onRemove }: { link: ExternalLink; targe
         <Trash2 size={14} aria-hidden="true" />
       </IconButton>
       <ExternalLinkPlaces url={link.url} name={name} target={target} />
+      <button
+        type="button"
+        className="external-links__touches link-button"
+        aria-label={`What this link touches: ${name}`}
+        onClick={(event) => {
+          // Safari leaves a pressed button without the focus, and the sheet gives it back to what had it.
+          event.currentTarget.focus()
+          useUi.getState().setLinkImpact({ url: link.url, name })
+        }}
+      >
+        <Waypoints size={14} aria-hidden="true" />
+        What this link touches
+      </button>
     </li>
   )
 }

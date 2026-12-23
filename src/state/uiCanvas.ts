@@ -30,6 +30,16 @@ export type QuickAdd = {
 /** The design whose differences are marked on the open diagram, as it was read when the comparison was made. */
 export type ShownComparison = { otherId: string; otherName: string; other: Design }
 
+/** A block for the canvas to bring into view once its diagram is drawn. */
+export type FocusRequest = {
+  diagramId: string
+  blockId: string
+  /** The blocks to show, for a move made only to look: it is not saved as the view of the diagram. */
+  look?: readonly string[]
+  /** Whether the block takes the keyboard focus. */
+  takesFocus?: boolean
+}
+
 export type CanvasSlice = {
   /** The block whose name is being typed on the canvas, if any. */
   renaming: string | null
@@ -53,7 +63,7 @@ export type CanvasSlice = {
   /** Blocks a change has just moved. The canvas brings them into view when any of them is off screen. */
   showRequest: readonly string[] | null
   /** A block chosen from search or "Appears in", waiting for the canvas to draw it and bring it into view. */
-  focusRequest: { diagramId: string; blockId: string } | null
+  focusRequest: FocusRequest | null
   /** Whether the canvas is in view-friendly mode (pan, zoom, inspect, review, play flows without dragging blocks). Defaults to on below 600px. */
   viewOnly: boolean
   /** Whether the person toggled view-friendly mode by hand: once chosen, resizing the window leaves it alone. */
@@ -89,7 +99,7 @@ export type CanvasSlice = {
   /** Marks a comparison on the canvas in place of a highlighted layer, a previewed step or a Review jump. Null ends it. */
   setComparisonShown: (comparison: ShownComparison | null) => void
   setShowRequest: (ids: readonly string[] | null) => void
-  setFocusRequest: (request: { diagramId: string; blockId: string } | null) => void
+  setFocusRequest: (request: FocusRequest | null) => void
   /** Switches view-friendly mode on or off by hand, overriding the phone-size default for this visit. */
   toggleViewOnly: () => void
   /** Sets view-friendly mode to match whether the window is phone-sized, until the person toggles it by hand. */

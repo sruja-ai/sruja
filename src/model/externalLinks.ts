@@ -95,10 +95,10 @@ function flowLinks(flow: Flow): readonly ExternalLink[] {
 export type ExternalLinkPlace = { target: ExternalLinkTarget; name: string }
 
 /**
- * Lists every other place in the diagram with a link to exactly this address: the diagram itself, then blocks,
- * connections and flows. Places that would read the same are told apart by their ids.
+ * Lists every place in the diagram with a link to exactly this address: the diagram itself, then blocks, connections
+ * and flows. Places that would read the same are told apart by their ids.
  */
-export function otherPlacesOfLink(model: Model, url: string, from: ExternalLinkTarget): ExternalLinkPlace[] {
+export function placesOfLink(model: Model, url: string): ExternalLinkPlace[] {
   const isHere = (links: readonly ExternalLink[] | undefined) => links?.some((link) => link.url === url) === true
   const has = (holder: { externalLinks?: ExternalLink[] }) => isHere(holder.externalLinks)
   const blockNames = new Map(model.nodes.map((node) => [node.id, node.name.trim() || node.id]))
@@ -110,10 +110,23 @@ export function otherPlacesOfLink(model: Model, url: string, from: ExternalLinkT
   ]
   const times = new Map<string, number>()
   for (const { name } of items) times.set(name, (times.get(name) ?? 0) + 1)
-  const others = items
-    .filter(({ target }) => target.kind !== from.kind || target.id !== from.id)
-    .map(({ target, name }) => ({ target, name: times.get(name)! > 1 ? `${name} (${target.id})` : name }))
-  return has(model) && from.kind !== 'diagram' ? [{ target: { kind: 'diagram' }, name: 'The diagram itself' }, ...others] : others
+  const places = items.map(({ target, name }) => ({ target, name: times.get(name)! > 1 ? `${name} (${target.id})` : name }))
+  return has(model) ? [{ target: { kind: 'diagram' }, name: 'The diagram itself' }, ...places] : places
+}
+
+/** Whether two targets are the same place in one diagram. */
+const isSameTarget = (one: ExternalLinkTarget, other: ExternalLinkTarget): boolean =>
+  one.kind === 'diagram' || other.kind === 'diagram' ? one.kind === other.kind : one.kind === other.kind && one.id === other.id
+
+/** Lists the places of `placesOfLink` other than the one given. */
+export function otherPlacesOfLink(model: Model, url: string, from: ExternalLinkTarget): ExternalLinkPlace[] {
+  return placesOfLink(model, url).filter(({ target }) => !isSameTarget(target, from))
+}
+
+/** Returns the blocks among the places, and both ends of each connection among them. */
+export function blocksOfTargets(targets: readonly ExternalLinkTarget[], model: Model): string[] {
+  const ends = model.edges.filter((edge) => targets.some((target) => target.kind === 'connection' && target.id === edge.id)).flatMap((edge) => [edge.from, edge.to])
+  return [...new Set([...targets.flatMap((target) => (target.kind === 'block' ? [target.id] : [])), ...ends])]
 }
 
 /** Attaches a link. Returns the same model when the address is refused, already there, or the target is gone. */

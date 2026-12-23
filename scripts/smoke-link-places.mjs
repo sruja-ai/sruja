@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkLinkImpact } from './smoke-link-impact.mjs'
 
 const ADDRESS = 'https://tracker.example.com/item/42'
 const LABEL = 'PAY-42'
@@ -344,4 +345,5 @@ export async function checkLinkPlaces(browser, url) {
   }
   await checkFlowLink(browser, url, { kept, one })
   await checkScrollCueAndTooltips(browser, url, kept)
+  await checkLinkImpact(browser, url)
 }
