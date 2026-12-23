@@ -3,6 +3,7 @@ import type { ShareStore } from './records.ts'
 import { allowedFrom, reply } from './http.ts'
 import { teamAccess } from './routes/access.ts'
 import { searchDirectory, teamListing } from './routes/directory.ts'
+import { teamFeedback } from './routes/feedback.ts'
 import { answerConfig } from './routes/session.ts'
 import { answerSealed } from './routes/share.ts'
 import { putTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
@@ -75,7 +76,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (pathname === '/config') return answerConfig(request, env, allowed)
   if (pathname === '/directory' && request.method === 'GET') return searchDirectory(request, env, allowed, now)
 
-  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
+  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
   const name = route?.[1]
   const sub = route?.[3]
   const old = route?.[4] ? Number(route[4]) : null
@@ -90,7 +91,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // look in Firestore — a write without a token would otherwise cost 401 on a live team link against 404 on an id
   // that is not there. The bare gets of head and the version list are answered that way further down, each with
   // their own look (or none).
-  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
+  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
     return reply(404, allowed, { error: 'none' })
   }
 
@@ -122,6 +123,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     const answered = await teamListing(request, env, name, record, gone, allowed, now)
     if (answered !== null) return answered
   }
+
+  if (sub === 'feedback') return teamFeedback(request, env, record, gone, allowed, now())
 
   if (sub === 'access') {
     const answered = await teamAccess(request, env, name, record, gone, allowed, now)

@@ -1,4 +1,5 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import { feedbackRecords } from './feedbackRecords.ts'
 import { mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
@@ -30,13 +31,12 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, li
  * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
  * reads and writes it, so two at the same time conflict and the second counts again.
  *
- * Each version, watcher and channel has `linkMadeAt`, the time its link was made. An id can be used again once its link
+ * Each version, watcher, thread and channel has `linkMadeAt`, the time its link was made. An id can be used again once its link
  * has stopped, by someone in another Workspace too, and nothing left from the earlier link counts for the new one.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
- * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers` and `hooks` collection
- * groups (see `setup.sh`): a version, a watcher doc and a channel doc each carry the expiry their link had at their
- * own moment, so all of them go when the link does.
+ * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers`, `threads` and `hooks` collection
+ * groups (see `setup.sh`). A renewal updates each live thread in the publish transaction.
  */
 
 /** One document handle: the only face of `collection().doc()` the store needs. */
@@ -119,11 +119,18 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       await change(tx, data)
       return 'ok'
     })
-  /** The sign-in matched the original domain. Recheck the link identity and account grant before writing a watch. */
-  const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction) => Promise<unknown>): Promise<boolean> =>
+  /** The sign-in matched the original domain. Recheck the link identity and account grant before reading or writing. */
+  const withReader = <T>(id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction, current: ShareRecord, data: Record<string, unknown>, now: Date) => Promise<T>): Promise<T | false> =>
     db.runTransaction(async (tx) => {
       const data = (await tx.get(at(id))).data?.()
-      if (!data || !isSameLink(data, link) || !isLive(data, clock()) || !mayRead(fromData(id, data), uid)) return false
+      const now = clock()
+      if (!data || !isSameLink(data, link) || !isLive(data, now)) return false
+      const current = fromData(id, data)
+      if (!mayRead(current, uid)) return false
+      return change(tx, current, data, now)
+    })
+  const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction) => Promise<unknown>): Promise<boolean> =>
+    withReader(id, link, uid, async (tx) => {
       await change(tx)
       return true
     })
@@ -182,6 +189,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return true
     })
   return {
+    feedback(link, person, asked) {
+      return withReader(link.id, link, person.uid, (tx, current, data, now) =>
+        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked))
+    },
     async get(id) {
       const kept = await at(id).get()
       if (!kept.exists) return null
@@ -221,8 +232,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // The version alone does not tell: a link stopped and made again under this id starts at version 1 too, and may
         // belong to someone else or to another Workspace.
         if (kept.exists && !isSameOwner(before, record)) return 'stale'
-        // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
-        // One that had expired gave up its place in the directory, so it starts unlisted again.
+        // Firestore requires all reads before the directory write.
+        const feedback = feedbackRecords(db, id)
+        const threads = await feedback.readAll(tx, before)
+        // An unlisted or expired link has given up its spot in the directory.
         const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
         if (wasListed) await touchDirectory(tx, record.teamDomain!)
         // Only now is the time taken, after the last read, which can wait: a link that takes the place of an expired one
@@ -234,7 +247,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const isListed = wasListed && isLive(before, now)
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
-        const data = { ...toData(record), ...(access === undefined ? {} : { access }) }
+        const renewed = current ? await feedback.renew(tx, threads, current, now, record.expiresAt) : {}
+        const data = { ...toData(record), ...renewed, ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
@@ -283,6 +297,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       // written before is deleted here and not left to the TTL policy, which may lag a day.
       const outcome = await asOwner(id, link, (tx) => tx.delete(at(id)))
       if (outcome !== 'ok') return outcome
+      await clear(link, `${COLLECTION}/${id}/threads`, 'createdAt')
       await clear(link, `${COLLECTION}/${id}/versions`, 'publishedAt')
       await clear(link, `${COLLECTION}/${id}/watchers`, 'since')
       await clear(link, `${COLLECTION}/${id}/hooks`, 'createdAt')
