@@ -251,8 +251,8 @@ export type DiagramsState = Start & {
   shareHasEvidence: () => boolean
   /** Whether the diagrams a copy is made from hold links to outside records, which every shared copy leaves out. */
   shareHasExternalLinks: () => boolean
-  /** Opens what a shared link holds, as new diagrams, and then calls `clear`: the link is taken out of the page's address. */
-  openShared: (link: SharedLink | { id: string; key: null }, clear: () => void) => Promise<void>
+  /** Opens what a shared link holds, as new diagrams, and then calls `clear` with the ids the diagrams have in the link, so it can be taken out of the page's address. */
+  openShared: (link: SharedLink | { id: string; key: null }, clear: (diagramIds: readonly string[]) => void) => Promise<void>
   /**
    * Opens one version of a team link, the way a shared link opens: as new diagrams beside what is here, nothing of
    * what is here written over, the main one named for the version. The copy remembers the link and the version it

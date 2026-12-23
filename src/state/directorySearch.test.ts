@@ -74,6 +74,24 @@ it('reads every page on show again, without what has gone since', async () => {
   expect(titles()).not.toContain('System 00')
 })
 
+it('clears the results of a search that is over when the account changes', async () => {
+  await team.list({ id: idOf(1), title: 'Checkout' })
+  await now().search(EVERYTHING)
+  team.signIn(null)
+  expect(now()).toMatchObject({ owner: null, found: null })
+})
+
+it('drops an answer when another account came and went while it was on its way', async () => {
+  await team.list({ id: idOf(1), title: 'Checkout' })
+  shareFetchIs(async (input, init) => {
+    team.signIn({ ...BEN, uid: 'eve', hd: 'other.example' })
+    team.signIn(BEN)
+    return team.service.request(input, init)
+  })
+  await now().search({ words: 'checkout', team: '' })
+  expect(now()).toMatchObject({ owner: 'ben acme.example', found: null, query: EVERYTHING, isSearching: false })
+})
+
 it.each([1, 2])('stops at page %i when the account changes with the Library closed, and never asks for the new account', async (page) => {
   for (let at = 0; at < 45; at += 1) await team.list({ id: idOf(at), title: `System ${String(at).padStart(2, '0')}` })
   await now().search(EVERYTHING)

@@ -108,3 +108,22 @@ it('does not open an earlier copy of a nested diagram that is no longer publishe
   expect(useDiagrams.getState().name).toBe('Checkout (2)')
   expect(toasts().map((toast) => toast.message).join()).toContain('That diagram is no longer in the published system.')
 })
+
+it('does not open a nested diagram of another copy that came while this one was on its way', async () => {
+  await team.list({ id: 'link000000000002', title: 'Billing' })
+  const billing = await find('billing')
+  const system = await find('checkout')
+  await team.publish({ id: ID, title: 'Checkout', isNested: false })
+  const nested = { diagram: 'in', block: 'b0', name: 'Ledger' }
+  let isFirst = true
+  shareFetchIs(async (input, init) => {
+    if (isFirst && String(input).endsWith(`/s/${ID}`)) {
+      isFirst = false
+      await openDirectorySystem(billing, nested)
+    }
+    return team.service.request(input, init)
+  })
+  await openDirectorySystem(system, nested)
+  expect(useDiagrams.getState().name).toBe('Checkout')
+  expect(toasts().map((toast) => toast.message).join()).toContain('That diagram is no longer in the published system.')
+})

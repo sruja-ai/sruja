@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import type { SignedIn } from '../io/firebaseAuth.ts'
+import type { AuthApi, SignedIn } from '../io/firebaseAuth.ts'
 import type { Refusal } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
 import { searchWorkspaceDirectory } from '../io/workspaceDirectory.ts'
@@ -42,6 +42,8 @@ export const ownerOf = (who: SignedIn | null): string | null => (who === null ? 
 
 /** Goes up with every request and every change of sign-in, so that a late answer is dropped. */
 let latest = 0
+/** The sign-in this search follows from its first request on. */
+let followed: AuthApi | null = null
 
 /** Adds a page to the results. A system published between two pages can be in both. */
 function withPage(found: DirectoryPage | null, page: DirectoryPage): DirectoryPage {
@@ -51,31 +53,32 @@ function withPage(found: DirectoryPage | null, page: DirectoryPage): DirectoryPa
 }
 
 export const useDirectorySearch = create<DirectorySearchState>((set, get) => {
-  /** Whether the search still belongs to who is signed in. Clears it when not: with the Library closed, nothing else notices a change. */
-  const isStillTheirs = (): boolean => {
-    const who = firebaseAuth().current()
-    if (ownerOf(who) === get().owner) return true
-    get().keepFor(who)
-    return false
+  /** Clears the search on every change of sign-in for as long as the page is open, since the Library is mostly closed. */
+  const followSignIn = () => {
+    const auth = firebaseAuth()
+    if (followed === auth) return
+    followed = auth
+    auth.whenChanged((who) => {
+      if (followed === auth) get().keepFor(who)
+    })
   }
 
   /** Reads pages after `from` until there are `count` systems or no more pages, all with one token, and shows them at once. */
   const read = async (query: DirectoryQuery, from: DirectoryPage | null, count: number): Promise<void> => {
-    if (!isStillTheirs()) return
+    followSignIn()
     const at = ++latest
     set({ query, isSearching: true, refusal: null })
     const answer = await withToken(async (token) => {
       let found = from
       do {
-        // The token can be of a later sign-in than the one checked above, so it is checked again before each use.
-        if (at !== latest || !isStillTheirs()) return { ok: false, reason: 'no-answer' }
+        if (at !== latest) return { ok: false, reason: 'no-answer' }
         const page = await searchWorkspaceDirectory(query, found?.cursor ?? null, token)
         if (!page.ok) return page
         found = withPage(found, page.value)
       } while (found.systems.length < count && found.cursor !== undefined)
       return { ok: true, value: found }
     })
-    if (at !== latest || !isStillTheirs()) return
+    if (at !== latest) return
     if (answer?.ok) set({ isSearching: false, found: answer.value, foundFor: query })
     else set({ isSearching: false, refusal: answer?.reason ?? 'word' })
   }

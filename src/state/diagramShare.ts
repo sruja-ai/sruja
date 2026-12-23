@@ -1,6 +1,7 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { downloadDiagrams, importDiagram } from '../io/importExport.ts'
+import type { ImportResult } from '../io/importExport.ts'
 import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
 import { decryptShare, encryptShare } from '../io/shareCrypto.ts'
 import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
@@ -98,6 +99,10 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
     })),
   })
 }
+
+/** The ids diagrams have in the file that was read, which are not the ones they get here. */
+const diagramIdsIn = (result: Extract<ImportResult, { ok: true }>): string[] =>
+  [result.id, ...result.others.map((one) => one.id)].filter((id) => id !== undefined)
 
 export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
@@ -206,7 +211,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
         // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
         // apart from what this browser has.
         setOrigin(ctx.current().id, { share: link.id, version: fetched.value.version ?? 1 }, ctx.storage())
-        clear()
+        clear(diagramIdsIn(result))
         return
       }
       const fetched = await fetchShare(link.id)
@@ -229,7 +234,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       const summary = await ctx.importMany(result, title, ' from a shared link')
       if (summary === null) return
       ctx.tellOpened(title, summary, result)
-      clear()
+      clear(diagramIdsIn(result))
     },
 
     openTeamVersion: async (share, n, text) => {
