@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { Ajv2020 } from 'ajv/dist/2020.js'
 import { confirmEvidence } from '../../src/model/evidence.ts'
 import { systemFromOutline } from '../../src/model/fromOutline.ts'
 import { parseModel } from '../../src/model/validate.ts'
@@ -15,16 +16,21 @@ import type { Question } from '../../src/rules/engine.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { shownReview } from '../../src/rules/shown.ts'
-import { TRUST } from './mcp/contract.ts'
+import { TOOLS, TRUST } from './mcp/contract.ts'
 import { allowedRoots } from './mcp/paths.ts'
+import type { GrantedRoot } from './mcp/paths.ts'
 import { handleMessage } from './mcp/server.ts'
+import { callTool } from './mcp/tools.ts'
 import type { McpContext, ToolResult } from './mcp/tools.ts'
 import { nodeRegistry } from './packs.ts'
 import { MAX_FILE_BYTES, revisionOf } from './readInput.ts'
 import * as report from './reviewData.ts'
+import { questionData, reviewData } from './reviewData.ts'
+import { reviewText } from './report.ts'
 import { reviewDiagram } from './review.ts'
 import { runCli } from './run.ts'
 import { CUSTOM } from './testing/custom.ts'
+import { accessReview, ledgerDrawing, recoveryReadiness } from './testing/policies.ts'
 
 /*
  * One review, three ways of asking it: the app's own review function (over Vite's pack glob, which
@@ -45,7 +51,7 @@ function rawFindings(visible: readonly Finding[], gate: readonly Finding[]) {
   return { visible: visible.map(tuple), gate: gate.filter((finding) => finding.kind === 'invariant').map(tuple) }
 }
 
-type Surface = { raw: ReturnType<typeof rawFindings>; packs: string[]; visible: string[]; gate: string[]; rules?: string[]; dismissed?: string[] }
+type Surface = { raw: ReturnType<typeof rawFindings>; packs: string[]; visible: string[]; gate: string[]; rules?: string[]; dismissed?: string[]; controls: string[] }
 
 type Drawing = { path: string; text: string; diagram: Record<string, unknown> }
 
@@ -95,6 +101,7 @@ async function browserSurface(diagram: Record<string, unknown>): Promise<Surface
     gate: gateOf(gate),
     rules: opened.model.enabledRules ?? [],
     dismissed: opened.model.dismissed,
+    controls: mergeFindings(shown.findings).map((question) => JSON.stringify(question.control)),
   }
 }
 
@@ -108,10 +115,11 @@ async function cliSurface(path: string, text: string, diagram: Record<string, un
     gate: gateOf(review.blocking),
     rules: review.model.enabledRules ?? [],
     dismissed: review.model.dismissed,
+    controls: review.questions.map((question) => JSON.stringify(questionData(question).control)),
   }
 }
 
-type McpQuestion = { packId: string; ruleId: string; severity: string; kind: string; outcome?: string; targets: string[] }
+type McpQuestion = { packId: string; ruleId: string; severity: string; kind: string; outcome?: string; control?: Record<string, string>; targets: string[] }
 type McpBlocking = { ruleId: string; targetId: string; severity: string; kind: string; outcome: string }
 
 async function mcpSurface(context: McpContext, path: string): Promise<Surface> {
@@ -136,6 +144,7 @@ async function mcpSurface(context: McpContext, path: string): Promise<Surface> {
     packs: data.packs.map((pack) => `${pack.id}@${pack.version}`),
     visible: data.questions.map((question) => [question.packId, question.ruleId, question.severity, question.kind, question.outcome ?? '', [...question.targets].sort().join(',')].join(':')),
     gate: data.blocking.map((finding) => `${finding.ruleId}@${finding.targetId}:${finding.severity}:${finding.kind}:${finding.outcome}`).sort(),
+    controls: data.questions.map((question) => JSON.stringify(question.control)),
   }
 }
 
@@ -148,6 +157,9 @@ function expectAgreement(browser: Surface, cli: Surface, mcp: Surface): void {
   expect(mcp.visible).toEqual(browser.visible)
   expect(cli.gate).toEqual(browser.gate)
   expect(mcp.gate).toEqual(browser.gate)
+  // Where each question comes from is said the same too, or left out the same.
+  expect(cli.controls).toEqual(browser.controls)
+  expect(mcp.controls).toEqual(browser.controls)
   // The rules switched on and the questions put aside travel with the drawing, unchanged.
   expect(cli.rules).toEqual(browser.rules)
   expect(cli.dismissed).toEqual(browser.dismissed)
@@ -289,6 +301,166 @@ describe('the same review on every surface', () => {
       expect(guesses.map((finding) => finding.propertyKey)).toEqual(['timeoutMs', 'retries'])
       expect(answered).not.toBe('')
     })
+  })
+})
+
+describe('the control of a policy check on every surface', () => {
+  let dir: string
+  let roots: readonly GrantedRoot[]
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'sruja-parity-control-'))
+    roots = await allowedRoots([dir])
+  })
+
+  afterAll(() => rm(dir, { recursive: true, force: true }))
+
+  /** Writes a drawing to a file of its own, as a person would have it on disk. */
+  async function written(name: string, diagram: Record<string, unknown>): Promise<string> {
+    const path = join(dir, `${name}.json`)
+    await writeFile(path, JSON.stringify(diagram))
+    return path
+  }
+
+  /** The command line's text and JSON and the MCP server's answer, each with the folder the file sits in left out of it. */
+  async function saidOf(diagram: Record<string, unknown>, path: string) {
+    // The folder is replaced longest first: on macOS the real path holds the path as typed inside it.
+    const withoutDir = (said: string) => roots.flatMap(({ given, real }) => [given, real]).toSorted((a, b) => b.length - a.length).reduce((text, folder) => text.split(folder).join('<dir>'), said)
+    const bytes = new TextEncoder().encode(JSON.stringify(diagram))
+    const review = await reviewDiagram(diagram, nodeRegistry(), { path, bytes, revision: revisionOf(bytes) })
+    const answer = await callTool('review_open', { path }, { roots, registry: nodeRegistry() })
+    expect(answer.isError).toBeUndefined()
+    const structured = JSON.parse(withoutDir(JSON.stringify(answer.structuredContent))) as Record<string, unknown>
+    return { review, text: reviewText(review).map(withoutDir), json: withoutDir(JSON.stringify(reviewData(review))), mcp: withoutDir(answer.content[0]!.text), structured }
+  }
+
+  // Two internal policies over one custom block, each saying where its control comes from and who owns it.
+  const access = { source: 'Internal access standard, section 4', owner: 'Security team', evidence: 'The access list, and the date it was last read' }
+  const recovery = { source: 'Recovery runbook 2026', owner: 'Platform team', reviewBy: '2027-02-28' }
+
+  it('has each policy say its own source and owner, the same in the app, on the command line and over MCP', async () => {
+    const diagram = ledgerDrawing([accessReview(access), recoveryReadiness(recovery)])
+    const path = await written('controlled', diagram)
+    const browser = await browserSurface(diagram)
+    const cli = await cliSurface(path, JSON.stringify(diagram), diagram)
+    const mcp = await mcpSurface({ roots, registry: nodeRegistry() }, path)
+    expectAgreement(browser, cli, mcp)
+
+    expect(browser.controls).toEqual([JSON.stringify(recovery), JSON.stringify(access)])
+    expect(cli.controls).toEqual([JSON.stringify(recovery), JSON.stringify(access)])
+    expect(mcp.controls).toEqual([JSON.stringify(recovery), JSON.stringify(access)])
+
+    const said = await saidOf(diagram, path)
+    expect(said.text).toEqual([
+      '<dir>/controlled.json · 2 questions',
+      '  HIGH  policy/recovery-readiness/recovery-readiness/ledger-restore · Orders ledger · advisory',
+      '    What is restored from, and when was that last tried?',
+      '    Why: A backup nobody has restored from is a hope.',
+      '    From: Recovery readiness 2.1.0',
+      '    Source: Recovery runbook 2026',
+      '    Owner: Platform team',
+      '    Review by: 2027-02-28',
+      '  WARN  policy/access-review/access-review/ledger-readers · Orders ledger · advisory',
+      '    Who can read this ledger?',
+      '    Why: Access that nobody named is access nobody checks.',
+      '    From: Access review 1.0.0',
+      '    Source: Internal access standard, section 4',
+      '    Owner: Security team',
+      '    Evidence: The access list, and the date it was last read',
+    ])
+    const questions = (JSON.parse(said.json) as { questions: { control?: unknown }[] }).questions.map((question) => question.control)
+    expect(questions).toEqual([recovery, access])
+    // The server's answer holds to its own contract, and says the same as data and as text.
+    const validOutput = new Ajv2020().compile(TOOLS.find((tool) => tool.name === 'review_open')!.outputSchema)
+    expect(validOutput(said.structured), JSON.stringify(validOutput.errors)).toBe(true)
+    expect(said.structured).toEqual(JSON.parse(said.mcp))
+    expect(JSON.parse(said.mcp).questions.map((question: { control?: unknown }) => question.control)).toEqual([recovery, access])
+    expect(said.mcp).toContain('"control": {')
+  })
+
+  // Pinned from the command line as it stood before a check could carry a control: a policy without one reads exactly as it did.
+  it('is left out whole where a policy has none, and the text, the JSON and the MCP answer stay as they were, byte for byte', async () => {
+    const diagram = ledgerDrawing([accessReview(), recoveryReadiness()])
+    const path = await written('plain', diagram)
+    const said = await saidOf(diagram, path)
+    const revision = said.review.file.revision
+
+    expect(said.text).toEqual([
+      '<dir>/plain.json · 2 questions',
+      '  HIGH  policy/recovery-readiness/recovery-readiness/ledger-restore · Orders ledger · advisory',
+      '    What is restored from, and when was that last tried?',
+      '    Why: A backup nobody has restored from is a hope.',
+      '    From: Recovery readiness 2.1.0',
+      '  WARN  policy/access-review/access-review/ledger-readers · Orders ledger · advisory',
+      '    Who can read this ledger?',
+      '    Why: Access that nobody named is access nobody checks.',
+      '    From: Access review 1.0.0',
+    ])
+    expect(said.json).toBe(
+      `{"file":"<dir>/plain.json","revision":"${revision}","packs":[{"id":"core","version":"1.0.0"},{"id":"custom","version":"1.0.0"},{"id":"policy/access-review","version":"1.0.0","name":"Access review 1.0.0"},{"id":"policy/recovery-readiness","version":"2.1.0","name":"Recovery readiness 2.1.0"}],"questions":[{"ruleId":"recovery-readiness/ledger-restore","packId":"policy/recovery-readiness","severity":"high","kind":"advisory","question":"What is restored from, and when was that last tried?","why":"A backup nobody has restored from is a hope.","targets":["ledger"]},{"ruleId":"access-review/ledger-readers","packId":"policy/access-review","severity":"warn","kind":"advisory","question":"Who can read this ledger?","why":"Access that nobody named is access nobody checks.","targets":["ledger"]}],"blocking":[]}`,
+    )
+    expect(said.mcp).toBe(`{
+  "trust": "${TRUST}",
+  "file": "<dir>/plain.json",
+  "revision": "${revision}",
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    },
+    {
+      "id": "custom",
+      "version": "1.0.0"
+    },
+    {
+      "id": "policy/access-review",
+      "version": "1.0.0",
+      "name": "Access review 1.0.0"
+    },
+    {
+      "id": "policy/recovery-readiness",
+      "version": "2.1.0",
+      "name": "Recovery readiness 2.1.0"
+    }
+  ],
+  "questions": [
+    {
+      "ruleId": "recovery-readiness/ledger-restore",
+      "packId": "policy/recovery-readiness",
+      "severity": "high",
+      "kind": "advisory",
+      "question": "What is restored from, and when was that last tried?",
+      "why": "A backup nobody has restored from is a hope.",
+      "targets": [
+        "ledger"
+      ]
+    },
+    {
+      "ruleId": "access-review/ledger-readers",
+      "packId": "policy/access-review",
+      "severity": "warn",
+      "kind": "advisory",
+      "question": "Who can read this ledger?",
+      "why": "Access that nobody named is access nobody checks.",
+      "targets": [
+        "ledger"
+      ]
+    }
+  ],
+  "blocking": []
+}`)
+    expect(JSON.stringify(said.structured)).not.toContain('"control"')
+  })
+
+  it('keeps a saved policy whose control is written wrong, and says only what can be read of it', async () => {
+    const diagram = ledgerDrawing([accessReview({ ...access, owner: 42, reviewBy: '2027-02-30', internalId: 'c-1' })])
+    const path = await written('wrong', diagram)
+    const read = { source: access.source, evidence: access.evidence }
+
+    expect((await cliSurface(path, JSON.stringify(diagram), diagram)).controls).toEqual([JSON.stringify(read)])
+    const said = await saidOf(diagram, path)
+    expect(said.text.filter((line) => /^    (Source|Source version|Scope|Owner|Evidence|Review by):/.test(line))).toEqual([`    Source: ${access.source}`, `    Evidence: ${access.evidence}`])
+    expect(JSON.parse(said.mcp).questions[0].control).toEqual(read)
   })
 })
 

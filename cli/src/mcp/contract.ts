@@ -76,8 +76,14 @@ const classification = {
   kind: { enum: ['advisory', 'invariant'] },
   outcome: { enum: ['unverified', 'violated'] },
 }
+// Where a policy check comes from, whom it belongs to and what would answer it: six fields of text as the policy wrote them, and a date.
+const controlText = { ...string, maxLength: 500 }
+const control = object({
+  source: controlText, sourceVersion: controlText, scope: controlText, owner: controlText, evidence: controlText,
+  reviewBy: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+}, [])
 const questions = list(object({
-  ...classification, packId: string, question: string, why: string, suggestion: string, targets: strings,
+  ...classification, packId: string, question: string, why: string, suggestion: string, control, targets: strings,
 }, ['ruleId', 'packId', 'severity', 'kind', 'question', 'why', 'targets']))
 const review = {
   trust, ...source, questions,

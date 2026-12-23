@@ -4,7 +4,7 @@ import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
 
-/** One question as data: its classification, its words, and what it is about. */
+/** One question as data: its classification, its words, what it is about, and, for a policy check, where it comes from. */
 export function questionData(question: Question): Record<string, unknown> {
   return {
     ruleId: question.ruleId,
@@ -15,6 +15,7 @@ export function questionData(question: Question): Record<string, unknown> {
     question: question.question,
     why: question.why,
     ...(question.suggestion === undefined ? {} : { suggestion: question.suggestion }),
+    ...(question.control === undefined ? {} : { control: question.control }),
     targets: question.findings.map((finding) => finding.targetId),
   }
 }

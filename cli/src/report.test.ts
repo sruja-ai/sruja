@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { core } from '../../src/packs/core/manifest.ts'
 import { mergeFindings, runRules } from '../../src/rules/engine.ts'
 import type { Finding, Rule } from '../../src/rules/types.ts'
 import type { PackManifest } from '../../src/packs/types.ts'
@@ -77,5 +78,62 @@ describe('a rule that asks both ways', () => {
 
   it('blocks on the invariant finding however the card it sits on is read', () => {
     expect(blockingText(reviewed(mixed))).toEqual(['  → blocked by 1 invariant finding'])
+  })
+})
+
+describe('a policy question and where it comes from', () => {
+  const control = {
+    source: 'Internal access standard, section 4', sourceVersion: '4.2', scope: 'Every store that holds personal data',
+    owner: 'Security team', evidence: 'The access list, and the date it was last read', reviewBy: '2027-02-28',
+  }
+  const policyPack = (control?: Record<string, unknown>): PackManifest => ({
+    id: 'policy/access', name: 'Access review 1.0.0', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] },
+    rules: [{ id: 'access/who-reads', severity: 'warn', appliesTo: ['database'], question: 'Who can read this store?', why: 'Access nobody named is access nobody checks.', suggestion: 'Name who may read it.', ...(control ? { control } : {}) }],
+  })
+  const reviewed = (control?: Record<string, unknown>) => {
+    const drawing = model([node('db', 'database')])
+    // Only what the policy asks: the core pack is there so the block is a block, and its own questions are left out.
+    const findings = runRules(drawing, [core, policyPack(control)]).filter((finding) => finding.packId === 'policy/access')
+    return review({ model: drawing, packs: [policyPack(control)], findings, questions: mergeFindings(findings), blocking: [] })
+  }
+
+  it('reads a question of a policy without a control as it always did, as text and as data', () => {
+    expect(reviewText(reviewed())).toEqual([
+      'x.json · 1 question',
+      '  WARN  policy/access/access/who-reads · db · advisory',
+      '    Who can read this store?',
+      '    Why: Access nobody named is access nobody checks.',
+      '    From: Access review 1.0.0',
+      '    Try: Name who may read it.',
+    ])
+    expect(JSON.stringify(reviewData(reviewed()))).toBe(
+      '{"file":"x.json","revision":"","packs":[{"id":"policy/access","version":"1.0.0","name":"Access review 1.0.0"}],"questions":[{"ruleId":"access/who-reads","packId":"policy/access","severity":"warn","kind":"advisory","question":"Who can read this store?","why":"Access nobody named is access nobody checks.","suggestion":"Name who may read it.","targets":["db"]}],"blocking":[]}',
+    )
+  })
+
+  it('says where it comes from, whom it belongs to and what to ask to see, a line each after the policy, and the date as a date', () => {
+    expect(reviewText(reviewed(control))).toEqual([
+      'x.json · 1 question',
+      '  WARN  policy/access/access/who-reads · db · advisory',
+      '    Who can read this store?',
+      '    Why: Access nobody named is access nobody checks.',
+      '    From: Access review 1.0.0',
+      '    Source: Internal access standard, section 4',
+      '    Source version: 4.2',
+      '    Scope: Every store that holds personal data',
+      '    Owner: Security team',
+      '    Evidence: The access list, and the date it was last read',
+      '    Review by: 2027-02-28',
+      '    Try: Name who may read it.',
+    ])
+  })
+
+  it('gives it as data after the advice, read: only the six fields, and only those the policy wrote', () => {
+    const written = { ...control, internalId: 'c-1', extra: { nested: true } }
+    const data = reviewData(reviewed(written))
+    const question = (data as { questions: Record<string, unknown>[] }).questions[0]!
+
+    expect(Object.keys(question)).toEqual(['ruleId', 'packId', 'severity', 'kind', 'question', 'why', 'suggestion', 'control', 'targets'])
+    expect(JSON.stringify(question.control)).toBe(JSON.stringify(control))
   })
 })

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { nodeRegistry } from '../packs.ts'
 import { allowedRoots } from './paths.ts'
 import { handleMessage } from './server.ts'
-import { TOOLS } from './contract.ts'
+import { TOOLS, TRUST } from './contract.ts'
 import { boundedText, callTool } from './tools.ts'
 import type { McpContext } from './tools.ts'
 
@@ -121,5 +121,18 @@ describe('the contract a client discovers over MCP', () => {
     const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'review_apply' } }
     const answer = await handleMessage(JSON.stringify(request), context)
     expect(JSON.parse(answer!)).toMatchObject({ error: { code: -32602 } })
+  })
+
+  it('describes the control of a policy question: six fields of text and one date, and nothing else', () => {
+    const validOutput = new Ajv2020().compile(TOOLS.find((tool) => tool.name === 'review_questions')!.outputSchema)
+    const question = { ruleId: 'access/who-reads', packId: 'policy/access', severity: 'warn', kind: 'advisory', question: 'Who can read this?', why: 'Access nobody named is access nobody checks.', targets: ['db'] }
+    const answer = (control: unknown) => ({ trust: TRUST, file: path, revision: `sha256:${'a'.repeat(64)}`, questions: [{ ...question, control }] })
+    const control = { source: 'Internal access standard', sourceVersion: '4.2', scope: 'Every store', owner: 'Security team', evidence: 'The access list', reviewBy: '2027-02-28' }
+
+    expect(validOutput(answer(control)), JSON.stringify(validOutput.errors)).toBe(true)
+    expect(validOutput(answer({ owner: 'Security team' }))).toBe(true)
+    for (const wrong of [{ internalId: 'c-1' }, { ...control, owner: 42 }, { ...control, owner: 'x'.repeat(501) }, { ...control, reviewBy: '2027-2-28' }, { ...control, reviewBy: '2027-02-28T00:00:00Z' }]) {
+      expect(validOutput(answer(wrong)), JSON.stringify(wrong)).toBe(false)
+    }
   })
 })
