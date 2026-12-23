@@ -311,6 +311,7 @@ describe('TimelineDialog (#281)', () => {
 
     vi.mocked(openVersionAt).mockImplementation(async () => {
       useDiagrams.setState({ id: 'v2-copy', trail: [], viewport: { x: 0, y: 0, zoom: 1 } })
+      return 'v2-copy'
     })
 
     const v2: TimelineRevision = {
@@ -345,6 +346,7 @@ describe('TimelineDialog (#281)', () => {
     // Hopping from v2 to v1 keeps the original present visit intact.
     vi.mocked(openVersionAt).mockImplementation(async () => {
       useDiagrams.setState({ id: 'v1-copy', trail: [], viewport: { x: 5, y: 5, zoom: 0.8 } })
+      return 'v1-copy'
     })
     openTeamRevision(v1, 'v2-copy')
     await Promise.resolve()
@@ -367,6 +369,22 @@ describe('TimelineDialog (#281)', () => {
     )
   })
 
+  it('does not assign a return visit to another diagram when a pending open times out', async () => {
+    let finishOpen!: (id: null) => void
+    const pending = new Promise<null>((resolve) => { finishOpen = resolve })
+    vi.mocked(openVersionAt).mockReturnValueOnce(pending)
+    useDiagrams.setState({ id: 'a-present' })
+    openTeamRevision({
+      id: 'team:2', source: 'team-version', scope: 'team-link', label: 'Version 2',
+      at: '2026-12-20T10:00:00Z', summaryLines: [], openable: true,
+      teamVersion: { n: 2, share: 'share-a' },
+    }, 'a-present')
+    useDiagrams.setState({ id: 'b-present' })
+    finishOpen(null)
+    await pending
+    expect(useUi.getState().timelineVisits['b-present']).toBeUndefined()
+  })
+
   it('scopes Return to present to the active revision chain and keeps independent visits separate', async () => {
     const historyTo = vi.fn().mockResolvedValue(undefined)
     const aRev: TimelineRevision = {
@@ -386,6 +404,7 @@ describe('TimelineDialog (#281)', () => {
     useUi.setState({ selected: { nodes: ['a1'], edges: [] }, tab: 'review', panelOpen: true })
     vi.mocked(openVersionAt).mockImplementationOnce(async () => {
       useDiagrams.setState({ id: 'a-v2', trail: [], viewport: { x: 0, y: 0, zoom: 1 } })
+      return 'a-v2'
     })
     openTeamRevision(aRev, 'a-present')
     await Promise.resolve()
@@ -399,11 +418,13 @@ describe('TimelineDialog (#281)', () => {
     // Opening B v1 then hopping to B v2 keeps B's visit separate from A's.
     vi.mocked(openVersionAt).mockImplementationOnce(async () => {
       useDiagrams.setState({ id: 'b-v1', trail: [], viewport: { x: 0, y: 0, zoom: 1 } })
+      return 'b-v1'
     })
     openTeamRevision(bRev1, 'b-present')
     await Promise.resolve()
     vi.mocked(openVersionAt).mockImplementationOnce(async () => {
       useDiagrams.setState({ id: 'b-v2', trail: [], viewport: { x: 1, y: 1, zoom: 1 } })
+      return 'b-v2'
     })
     openTeamRevision(bRev2, 'b-v1')
     await Promise.resolve()

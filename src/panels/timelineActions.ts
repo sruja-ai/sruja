@@ -89,9 +89,8 @@ export function openTeamRevision(rev: TimelineRevision, openId: string): void {
   }
   ui.setTimeline(false)
   void openVersionAt(info.share, info.n, info.landing).then(
-    () => {
-      const nextId = useDiagrams.getState().id
-      if (nextId !== openId && nextId !== present.diagramId) {
+    (nextId) => {
+      if (nextId !== null && nextId !== openId && nextId !== present.diagramId) {
         useUi.getState().setTimelineVisit(nextId, present)
       }
     },

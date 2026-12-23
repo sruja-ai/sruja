@@ -61,6 +61,10 @@ export function adoptFileIds(saved: Saved): void {
   const kept = saved.prefs?.fileIds
   fileIds = new Map(Object.entries(kept ?? {}))
   sourceIds = new Map(Object.entries(saved.prefs?.sourceIds ?? {}))
+  // Older saves only recorded the latest copy per file. Keep its source before a reimport replaces it.
+  for (const [fileId, localId] of fileIds) {
+    if (!sourceIds.has(localId)) sourceIds.set(localId, fileId)
+  }
   systemIds = new Map(Object.entries(saved.prefs?.systemIds ?? {}))
 }
 /** The system here that the file a link came from named, when one is known. */

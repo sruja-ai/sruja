@@ -138,7 +138,7 @@ describe('a system opened from a share', () => {
     expect(fileIdOf(useDiagrams.getState().id)).toBe('file-top')
   })
 
-  it('preserves source identity per copy across two imports of the same bundle and after reload', async () => {
+  it.each(['current', 'legacy'])('preserves source identity after reimport and reload of a %s save', async (format) => {
     const storage = fakeStorage()
     useDiagramStorage(storage)
     useDiagrams.setState(createDiagramsState(), true)
@@ -154,11 +154,19 @@ describe('a system opened from a share', () => {
     const firstRoot = useDiagrams.getState().id
     const firstLeaf = loadSaved(storage).saved!.diagrams.find((d) => d.name === 'Leaf')!.id
 
+    if (format === 'legacy') {
+      const saved = loadSaved(storage).saved!
+      saveSaved({ ...saved, prefs: { fileIds: saved.prefs!.fileIds! } }, storage)
+      adoptFileIds(loadSaved(storage).saved!)
+      expect(fileIdOf(firstRoot)).toBe('file-top')
+    }
+
     await useDiagrams.getState().importFile(new File([bundleText], 'v2.json', { type: 'application/json' }))
     const secondRoot = useDiagrams.getState().id
     const secondLeaf = loadSaved(storage).saved!.diagrams.find((d) => d.id !== firstLeaf && d.name.startsWith('Leaf'))!.id
 
     expect(secondRoot).not.toBe(firstRoot)
+    expect(localIdOf('file-top')).toBe(secondRoot)
     const kept = loadSaved(storage).saved!
     adoptFileIds(kept)
     expect(fileIdOf(firstRoot)).toBe('file-top')

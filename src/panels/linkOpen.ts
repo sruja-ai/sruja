@@ -25,18 +25,24 @@ export async function openWatched(one: Watching): Promise<void> {
  * Opens one version of a team link beside what is on screen and, when the version (or its head/history
  * row) names a landing, goes to the changed diagram and selects the changed block.
  */
-export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<void> {
+export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<string | null> {
   const token = await firebaseAuth().idToken()
   if (!token) {
     useUi.getState().toast('error', 'Sign in to open a version of this team link.')
-    return
+    return null
   }
   const fetched = await fetchTeamVersion(share, n, token)
   if (!fetched.ok) {
     useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
-    return
+    return null
   }
+  const before = new Set(useDiagrams.getState().listing.map((item) => item.id))
   const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram))
+  if (!opened) return null
+  // Only a newly imported copy (including a nested landing) can own a timeline visit.
+  const copies = useDiagrams.getState().listing.filter((item) => !before.has(item.id))
   const landing = fetched.value.landing ?? fallbackLanding
-  if (opened && landing) await landAt(landing)
+  if (landing) await landAt(landing)
+  const id = useDiagrams.getState().id
+  return copies.some((copy) => copy.id === id) ? id : null
 }
