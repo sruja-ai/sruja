@@ -277,8 +277,9 @@ describe('the two modes', () => {
   })
 
   // The sign-in stands inside the choice that needs it. While that choice is not the one on offer —
-  // the team way waits on the sign-in itself — Google's white is quiet under the sheet's own primary
-  // action, and returns its full weight where the team way is the one asked for.
+  // the team way waits on the sign-in itself — it stands quieter than the sheet's own primary
+  // action. The quieting is Google's own themes, never a fade: a fade dimmed the words below the
+  // contrast minimum in the light sheet and washed the standard-colour mark over the dark one.
   it('draw the sign-in quieter where its choice is not the one on offer, and at its full weight where it is', () => {
     const waiting = draw({ canTeam: true, teamReady: false, mode: 'link' })
     expect(waiting).toMatch(/class="share__google is-quiet"/)
@@ -287,9 +288,10 @@ describe('the two modes', () => {
     expect(chosen).toContain('class="share__google"')
     expect(chosen).not.toContain('share__google is-quiet')
 
-    // The quieting is a weight over the branded colours, which stay as they are.
+    // No fade on the branded button; the dark theme draws Google's own dark variant instead.
     const [sheet] = Object.values(import.meta.glob<string>('./sheets.css', { eager: true, query: '?raw', import: 'default' }))
-    expect(sheet).toMatch(/\.share__google\.is-quiet\s*\{[^}]*?opacity/s)
+    expect(sheet).not.toMatch(/\.share__google[^{]*\{[^}]*opacity/)
+    expect(sheet).toMatch(/\[data-theme='dark'\] \.share__google\.is-quiet\s*\{[^}]*#131314/s)
   })
 
   // A choice is not a field of its own: the round choice stands at the left and its words beside it, the name on one
