@@ -19,7 +19,7 @@ const URL_REFUSED: Record<ExternalUrlRefusal, string> = {
   credentials: 'This address holds a user name or password. Remove the part before the @.',
 }
 
-/** The links from a block, a connection or the diagram to records kept elsewhere. Nothing is fetched: an address opens only when pressed. */
+/** The links from a block, a connection, a flow or the diagram to records kept elsewhere. Nothing is fetched: an address opens only when pressed. */
 export function ExternalLinksSection({ target }: { target: ExternalLinkTarget }) {
   const links = useDiagram((state) => externalLinksOf(state.model, target))
   const [adding, setAdding] = useState(false)

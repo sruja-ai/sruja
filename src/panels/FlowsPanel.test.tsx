@@ -1,3 +1,4 @@
+import { ReactFlowProvider } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
@@ -81,6 +82,23 @@ describe('showing a scenario as a sequence', () => {
     expect(button).toContain('disabled')
   })
 
+  it('shows the links of the scenario open, and a way to add one', () => {
+    useDiagram.setState({
+      model: { ...model([node('svc1', 'service')]), flows: [{ id: 'flow1', name: 'A request', steps: [], externalLinks: [{ url: 'https://tracker.internal/42', label: 'PAY-42' }] }] },
+    })
+    useUi.setState({ flowId: 'flow1' })
+
+    const said = renderToStaticMarkup(
+      <ReactFlowProvider>
+        <FlowsPanel />
+      </ReactFlowProvider>,
+    )
+
+    expect(said).toContain('href="https://tracker.internal/42"')
+    expect(said).toContain('tracker.internal')
+    expect(said).toContain('Add a link')
+  })
+
   it('shows a Back up button in the Flows tab when recording inside a child diagram', () => {
     keepHome()
     useDiagram.setState({
@@ -98,6 +116,8 @@ describe('showing a scenario as a sequence', () => {
 
     const said = renderToStaticMarkup(<FlowsPanel />)
     expect(said).toContain('Back up')
+    // The scenario belongs to the diagram the recording started in, so its links are not offered here.
+    expect(said).not.toContain('Add a link')
   })
 
   it('offers drafts for a variant while recording inside a child diagram', () => {

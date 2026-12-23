@@ -13,6 +13,7 @@ const PRIVATE = 'https://tracker.internal/t/42?from=pay#notes'
 const BLOCK = { kind: 'block', id: 'svc1' } as const
 const CONNECTION = { kind: 'connection', id: 'e1' } as const
 const DIAGRAM = { kind: 'diagram' } as const
+const FLOW = { kind: 'flow', id: 'flow1' } as const
 
 function memoryStorage(): StorageLike {
   const entries = new Map<string, string>()
@@ -31,12 +32,13 @@ beforeEach(async () => {
   network.mockClear()
   vi.stubGlobal('fetch', network)
   await useDiagrams.getState().importModel(model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')]), 'Orders')
+  useDiagram.getState().addFlow('Pay')
 })
 
 afterEach(() => vi.unstubAllGlobals())
 
 function linkEverything() {
-  for (const target of [BLOCK, CONNECTION, DIAGRAM]) useDiagram.getState().addExternalLink(target, { url: PRIVATE, label: 'Secret plan' })
+  for (const target of [BLOCK, CONNECTION, DIAGRAM, FLOW]) useDiagram.getState().addExternalLink(target, { url: PRIVATE, label: 'Secret plan' })
 }
 
 it('adds and removes a link in one undo step each, and keeps it through a rename', () => {
@@ -51,13 +53,27 @@ it('adds and removes a link in one undo step each, and keeps it through a rename
   expect(links()).toEqual([{ url: PRIVATE }])
 })
 
+it('adds a link to a flow in one undo step, and keeps it when the flow is renamed and copied', () => {
+  const { addExternalLink, renameFlow, duplicateFlow } = useDiagram.getState()
+  addExternalLink(FLOW, { url: PRIVATE })
+  useDiagram.getState().undo()
+  expect(externalLinksOf(useDiagram.getState().model, FLOW)).toEqual([])
+  useDiagram.getState().redo()
+  renameFlow('flow1', 'Pay by card')
+  duplicateFlow('flow1')
+  expect(useDiagram.getState().model.flows?.map((flow) => [flow.name, flow.externalLinks])).toEqual([
+    ['Pay by card', [{ url: PRIVATE }]],
+    ['Pay by card (copy)', [{ url: PRIVATE }]],
+  ])
+})
+
 it('keeps links in this browser and in a downloaded file, without asking the network for anything', async () => {
   linkEverything()
   saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
   const saved = Object.values(loadSaved(storage).saved!.diagrams).find((one) => one.name === 'Orders')!
   const read = await importDiagram(bundleText([saved]))
   if (!read.ok) throw new Error(read.errors.join('; '))
-  for (const target of [BLOCK, CONNECTION, DIAGRAM]) {
+  for (const target of [BLOCK, CONNECTION, DIAGRAM, FLOW]) {
     expect(externalLinksOf(saved.model, target)).toEqual([{ url: PRIVATE, label: 'Secret plan' }])
   }
   expect(JSON.stringify(read)).toContain(PRIVATE)
