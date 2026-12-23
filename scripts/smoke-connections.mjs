@@ -71,6 +71,42 @@ export async function checkConnections(browser, url) {
     assert.equal(await page.locator('.react-flow__node[data-id="p3"] .block__connect').count(), 0)
     await page.mouse.up()
     await page.locator('.link__hit').nth(1).waitFor({ state: 'attached' })
+    if (zoom === 1) await checkConnectFromSelection(page)
     await page.close()
   }
+}
+
+/** Shift+L starts from the selected block, by the arrow keys and by a click, and Escape leaves the tool. */
+async function checkConnectFromSelection(page) {
+  const node = (id) => page.locator(`.react-flow__node[data-id="${id}"]`)
+  const hint = page.locator('.tool-hint')
+  const kept = (count) => page.waitForFunction((n) => JSON.parse(localStorage.getItem('sruja')).diagrams[0].model.edges.length === n, count)
+  const last = () => page.evaluate(() => JSON.parse(localStorage.getItem('sruja')).diagrams[0].model.edges.at(-1))
+  await kept(2)
+  const startFrom = async (id) => {
+    await page.keyboard.press('Escape')
+    await node(id).click({ position: { x: 40, y: 12 } })
+    await page.keyboard.press('Shift+L')
+    await hint.filter({ hasText: 'Link from' }).waitFor()
+  }
+
+  await startFrom('p2')
+  // Picking the selected block again, as with nothing selected, keeps it.
+  await page.keyboard.press('Enter')
+  assert.match(await hint.innerText(), /^Link from/)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await kept(3)
+  assert.equal((await last()).from, 'p2')
+  assert.match(await hint.innerText(), /^Connect:.*Esc to finish\.$/)
+  await page.keyboard.press('ControlOrMeta+z')
+  await kept(2)
+
+  await startFrom('p2')
+  await node('p3').click({ position: { x: 40, y: 12 } })
+  await kept(3)
+  const { from, to } = await last()
+  assert.deepEqual({ from, to }, { from: 'p2', to: 'p3' })
+  await page.keyboard.press('Escape')
+  await hint.waitFor({ state: 'detached' })
 }

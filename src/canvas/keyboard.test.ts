@@ -924,6 +924,32 @@ describe('the keys, pressed into the app itself', () => {
       expect(drawn().edges.length).toBe(2)
     })
 
+    it('Shift+L with a block selected starts the link there, so an arrow and Enter join it, and one undo takes that back', () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('L', { shift: true, at: 1000 })
+      vi.advanceTimersByTime(TYPING_GAP + 1)
+      expect(useUi.getState().linkFrom).toBe('b2')
+      press('ArrowRight')
+      press('Enter')
+      expect(drawn().edges.at(-1)).toMatchObject({ from: 'b2', to: 'b3' })
+      useDiagram.getState().undo()
+      expect(drawn().edges.length).toBe(1)
+    })
+
+    it('Enter at once after Shift+L keeps the selected block as the start', () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('L', { shift: true, at: 1000 })
+      press('Enter', { at: 1100 })
+      expect(useUi.getState()).toMatchObject({ tool: 'connect', linkFrom: 'b2' })
+    })
+
+    it('a name typed with a capital L starts no link from the selected block', () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('L', { shift: true, at: 1000 })
+      press('o', { at: 1100 })
+      expect(useUi.getState()).toMatchObject({ tool: 'select', linkFrom: null })
+    })
+
     it('F2 in the connect tool is the same press a click makes', () => {
       useUi.setState({ tool: 'connect', selected: { nodes: ['b2'], edges: [] } })
       press('F2')

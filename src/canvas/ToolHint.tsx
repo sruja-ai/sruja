@@ -16,7 +16,7 @@ export function ToolHint() {
       <div className="tool-hint" role="status">
         {linkFromName
           ? `Link from ${linkFromName}: click another block to join it, or choose one with the arrow keys and press Enter. Esc gives up.`
-          : 'Connect: click the block the link starts from.'}
+          : 'Connect: click the block the link starts from, or choose it with the arrow keys and press Enter. Esc to finish.'}
       </div>
     )
   }

@@ -13,7 +13,7 @@ import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
 import { focusMapFilter } from '../panels/mapFilter.ts'
 import { deferToFocusedItem, keepItemFocus } from './focusedItem.ts'
-import { connectClick } from './connectTool.ts'
+import { chooseTool, connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
@@ -48,7 +48,7 @@ function holdWay(way: Way, letter: string, at: number): void {
 function commitHeldTool(): void {
   if (!heldTool) return
   clearTimeout(heldTool.timer)
-  if (heldTool.tool) useUi.getState().setTool(heldTool.tool)
+  if (heldTool.tool) chooseTool(heldTool.tool)
   heldTool = null
 }
 
