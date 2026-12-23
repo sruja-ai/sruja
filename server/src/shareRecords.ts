@@ -1,4 +1,3 @@
-import type { Firestore, Timestamp } from '@google-cloud/firestore'
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { mayPublish } from './accessRules.ts'
 import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
@@ -47,7 +46,10 @@ export type ShareDoc = {
   delete(): Promise<unknown>
 }
 
-/** What `shareRecords` uses of Firestore, so a test can stand in without the Google library. */
+/**
+ * What `shareRecords` uses of Firestore, so a test can stand in without the Google library. This file must not import that
+ * library, not even its types: `src/testing/teamService.ts` brings it into the page's build, which has no server packages.
+ */
 export type ShareDb = {
   collection(name: string): {
     doc(id: string): ShareDoc
@@ -100,19 +102,16 @@ const isSameLink = (kept: Record<string, unknown>, read: LinkIdentity): boolean 
 
 const isSameOwner = (kept: Record<string, unknown>, read: LinkIdentity): boolean => isSameLink(kept, read) && kept.ownerUid === read.ownerUid
 
-export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => new Date()): ShareStore {
-  // The store works the same on Firestore and on the ShareDb stand-in, so it speaks only ShareDb; the cast is the one
-  // place where the two meet, and every call below is checked against ShareDb alone.
-  const dbr = db as ShareDb
-  const at = (id: string) => dbr.collection(COLLECTION).doc(id)
-  const versionsAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/versions`)
-  const watchersAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/watchers`)
-  const hooksAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/hooks`)
+export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()): ShareStore {
+  const at = (id: string) => db.collection(COLLECTION).doc(id)
+  const versionsAt = (id: string) => db.collection(`${COLLECTION}/${id}/versions`)
+  const watchersAt = (id: string) => db.collection(`${COLLECTION}/${id}/watchers`)
+  const hooksAt = (id: string) => db.collection(`${COLLECTION}/${id}/hooks`)
   /** One doc under a link, named by its collection and id — the face `adjustIfKept` is asked with. */
-  const under = (name: string, sub: string, doc: string) => dbr.collection(`${COLLECTION}/${name}/${sub}`).doc(doc)
+  const under = (name: string, sub: string, doc: string) => db.collection(`${COLLECTION}/${name}/${sub}`).doc(doc)
   /** Runs a change only the owner may make, on the link as it is in the transaction: it can have stopped, or moved to someone else, after the request was let in. */
   const asOwner = (id: string, link: LinkIdentity, change: (tx: ShareTransaction, data: Record<string, unknown>) => Promise<unknown>): Promise<OwnerWrite> =>
-    dbr.runTransaction(async (tx) => {
+    db.runTransaction(async (tx) => {
       const kept = await tx.get(at(id))
       const data = kept.data?.() ?? {}
       if (!kept.exists || !isSameLink(data, link)) return 'gone'
@@ -122,15 +121,15 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
     })
   /** Deletes what a stopped link leaves under its id. A link made again meanwhile keeps its own. */
   const clear = async (link: LinkIdentity, name: string, writtenAt: string): Promise<void> => {
-    const under = dbr.collection(name)
+    const under = db.collection(name)
     for (const { id } of (await under.get()).docs) {
-      await dbr.runTransaction(async (tx) => {
+      await db.runTransaction(async (tx) => {
         const data = (await tx.get(under.doc(id))).data?.()
         if (data !== undefined && belongsTo(link, data.linkMadeAt, data[writtenAt])) await tx.delete(under.doc(id))
       })
     }
   }
-  const listedDocs = async (domain: string, ...fields: string[]) => (await dbr.collection(COLLECTION).select(...fields).where('listedDomain', '==', domain).get()).docs
+  const listedDocs = async (domain: string, ...fields: string[]) => (await db.collection(COLLECTION).select(...fields).where('listedDomain', '==', domain).get()).docs
   /** The directory read under way in each Workspace, and the one that starts after it. */
   const reads = new Map<string, { current: Promise<ListedShare[]>; next?: Promise<ListedShare[]> }>()
   const startRead = (domain: string): Promise<ListedShare[]> => {
@@ -156,7 +155,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
   }
   /** Makes the transaction conflict with every other one that adds or keeps a listing in this Workspace. */
   const touchDirectory = async (tx: ShareTransaction, domain: string): Promise<void> => {
-    const directory = dbr.collection(DIRECTORIES).doc(domain)
+    const directory = db.collection(DIRECTORIES).doc(domain)
     await tx.get(directory)
     await tx.set(directory, { listedAt: clock() })
   }
@@ -165,7 +164,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
    * still there: one removed in between is left gone, never brought back.
    */
   const adjustIfKept = async (at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>): Promise<boolean> =>
-    dbr.runTransaction(async (tx) => {
+    db.runTransaction(async (tx) => {
       const doc = under(at.name, at.sub, at.doc)
       // The doc is read through the transaction, like the publish below reads its link: a read beside the
       // transaction is not checked against what else wrote, so a doc removed while this ran could be brought back.
@@ -187,7 +186,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
       await at(id).delete()
     },
     async listFor(ownerUid) {
-      const asked = await dbr.collection(COLLECTION).select(...LIST_FIELDS).where('ownerUid', '==', ownerUid).get()
+      const asked = await db.collection(COLLECTION).select(...LIST_FIELDS).where('ownerUid', '==', ownerUid).get()
       return asked.docs
         .map((one) => summaryOf(one.id, one.data()))
         .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
@@ -197,7 +196,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
       return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.publishedAt)).map(fromVersionData).sort((a, b) => a.n - b.n)
     },
     async publishVersion(id, record, previousN, keep, baseline) {
-      return dbr.runTransaction(async (tx) => {
+      return db.runTransaction(async (tx) => {
         // The link is read through the transaction: only a read tx.get makes is checked against what else wrote
         // while this one ran, so two publishes standing on the same version cannot both go through.
         const doc = at(id)
@@ -233,7 +232,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
       })
     },
     async list(id, link, limit, now) {
-      return dbr.runTransaction(async (tx) => {
+      return db.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
         const data = kept.data?.() ?? {}
@@ -255,7 +254,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
       })
     },
     async changeAccess(id, link, change) {
-      return dbr.runTransaction(async (tx) => {
+      return db.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
         const data = kept.data?.() ?? {}
@@ -280,7 +279,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
       return (await watchersAt(id).get()).docs.map((one) => fromWatcherData(one.data()))
     },
     async watch(id, link, watcher) {
-      await dbr.runTransaction(async (tx) => {
+      await db.runTransaction(async (tx) => {
         const now = await tx.get(at(id))
         if (!now.exists || !isSameLink(now.data?.() ?? {}, link)) return
         const doc = watchersAt(id).doc(watcher.uid)
@@ -307,7 +306,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
       }))
     },
     async watchingFor(uid) {
-      const asked = await dbr.collectionGroup('watchers').where('uid', '==', uid).get()
+      const asked = await db.collectionGroup('watchers').where('uid', '==', uid).get()
       return asked.docs.map((one) => {
         const data = one.data()
         return { id: one.ref.parent.parent.id, watcher: fromWatcherData(data), ...(data.linkMadeAt === undefined ? {} : { linkMadeAt: when(data.linkMadeAt) }) }
@@ -327,4 +326,4 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
   }
 }
 
-export type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher, Timestamp }
+export type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher }

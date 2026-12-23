@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Firestore, Timestamp } from '@google-cloud/firestore'
+import { firestoreShareDb } from './firestoreShareDb.ts'
 import { shareRecords } from './shareRecords.ts'
 import { aFakeDb } from '../test/shareDb.ts'
 import type { Hook, ShareRecord, TeamPublish, TeamVersion } from './shareRecords.ts'
@@ -36,7 +37,7 @@ const LINK = aShare({ mode: 'team', teamDomain: 'example.com' })
 describe(`share records ${noted}`, () => {
   it.runIf(on)('keeps what is put and gives the same record back', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(db)
+    const store = shareRecords(firestoreShareDb(db))
     const id = `link-${Date.now()}`
     const record = aShare()
 
@@ -54,7 +55,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('keeps the expiry as a Timestamp, so the TTL policy can take it away', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(db)
+    const store = shareRecords(firestoreShareDb(db))
     const id = `ttl-${Date.now()}`
 
     await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com', diagramJson: '{"blocks":[]}' }))
@@ -71,7 +72,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('holds a team diagram as one JSON string the server can read', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(db)
+    const store = shareRecords(firestoreShareDb(db))
     const id = `team-${Date.now()}`
     const diagram = { name: 'Checkout', blocks: [{ id: 'b1' }] }
     const diagramJson = JSON.stringify(diagram)
@@ -88,7 +89,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('lists what one owner made, and nothing of another', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(db)
+    const store = shareRecords(firestoreShareDb(db))
     const stamp = Date.now()
     const owner = `owner-${stamp}`
     await store.put(`mine-a-${stamp}`, aShare({ ownerUid: owner, expiresAt: new Date(MADE.getTime() + 1000) }))
@@ -105,7 +106,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('takes one away and says nothing when it was already gone', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(db)
+    const store = shareRecords(firestoreShareDb(db))
     const id = `gone-${Date.now()}`
     await store.put(id, aShare())
 
@@ -117,7 +118,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('two publishes standing on the same version let one through and tell the other stale', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(db)
+    const store = shareRecords(firestoreShareDb(db))
     const id = `race-${Date.now()}`
     await store.publishVersion(id, aPublish(1), null, 20)
 
