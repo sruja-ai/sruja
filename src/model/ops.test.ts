@@ -233,6 +233,14 @@ describe('block types a drawing defines', () => {
     expect(second.warnings).toEqual(['A block type called paymentService is already defined, so the new one is not added.'])
   })
 
+  it('refuses a custom type the file reader would drop', () => {
+    const full = { ...model([]), blocks: Array.from({ length: 20 }, (_, i) => ({ ...entry, type: `type${i}` })) }
+    const refused = defineBlockType(full, entry)
+    expect(refused.model).toBe(full)
+    expect(refused.warnings[0]).toMatch(/20 custom block types/)
+    expect(defineBlockType(full, full.blocks[0]!).warnings[0]).toContain('already defined')
+  })
+
   it('takes a block type away, turning its blocks into the kind they extend, or taking them away with it', () => {
     const defined = { ...model([node('pay1', 'paymentService'), node('svc1', 'service')], [edge('pay1', 'svc1')]), blocks: [entry] }
 
