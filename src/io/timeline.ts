@@ -1,6 +1,6 @@
 import { safeHref } from '../model/about.ts'
 import type { Decision, Model } from '../model/types.ts'
-import { diffDesigns } from './compare.ts'
+import { diffDesigns, sameValue } from './compare.ts'
 import type { DesignDiff, Landing } from './compare.ts'
 import type { ImportResult } from './parseDrawing.ts'
 import { comparisonUnavailableOf, readSnapshot, reviewBaselineOf } from './reviewDelta.ts'
@@ -110,7 +110,7 @@ export function scopeLabelOf(scope: TimelineScope): string {
 export function buildLocalRevisions(
   model: Model,
   diagramUpdatedAt?: string | null,
-): { revisions: TimelineRevision[]; legacyCheckedWithoutBaseline: boolean } {
+): { revisions: TimelineRevision[]; legacyCheckedWithoutBaseline: boolean; baselineSnapshotUnavailable: boolean } {
   const revisions: TimelineRevision[] = [
     {
       id: 'current',
@@ -143,6 +143,7 @@ export function buildLocalRevisions(
   return {
     revisions,
     legacyCheckedWithoutBaseline: comparisonUnavailableOf(model),
+    baselineSnapshotUnavailable: baseline !== undefined && snapshotModel === undefined,
   }
 }
 
@@ -190,6 +191,15 @@ export function extractDiagramModel(result: Extract<ImportResult, { ok: true }>,
   return { model: result.model, matchedId: false }
 }
 
+function hasBlockSettingsChange(prev: Model['nodes'][number], next: Model['nodes'][number]): boolean {
+  return (
+    !sameValue(prev.props ?? {}, next.props ?? {}) ||
+    (prev.notes ?? '') !== (next.notes ?? '') ||
+    (prev.layer ?? '') !== (next.layer ?? '') ||
+    !sameValue(prev.about ?? null, next.about ?? null)
+  )
+}
+
 /**
  * Compares two revision models and links recorded decisions whose targets changed or apply to the
  * whole diagram. Pure; never infers architectural events that are not present in either revision.
@@ -201,9 +211,53 @@ export function diffTimelineRevisions(
   recordedDecisions: readonly Decision[] = after.decisions ?? [],
 ): TimelineDiffResult {
   const diff = diffDesigns(before, after)
-  const nameIn = (model: Model, id: string) => model.nodes.find((node) => node.id === id)?.name ?? id
-  const edgeLabel = (model: Model, from: string, to: string, label?: string) =>
-    `${nameIn(model, from)} → ${nameIn(model, to)}${label ? ` (${label})` : ''}`
+  const beforeNames = new Map(before.nodes.map((node) => [node.id, node.name]))
+  const afterNames = new Map(after.nodes.map((node) => [node.id, node.name]))
+  const beforeNodes = new Map(before.nodes.map((node) => [node.id, node]))
+  const beforeEdges = new Map(before.edges.map((edge) => [edge.id, edge]))
+  const edgeLabel = (names: ReadonlyMap<string, string>, from: string, to: string, label?: string) =>
+    `${names.get(from) ?? from} → ${names.get(to) ?? to}${label ? ` (${label})` : ''}`
+
+  // diffDesigns ignores block type changes, settings edits on renamed blocks, and connection endpoint moves.
+  const changedBlockIds = new Set(diff.blocksChanged.map(({ after: next }) => next.id))
+  const extraBlockChanges: TimelineChangeItem[] = []
+  for (const next of after.nodes) {
+    const prev = beforeNodes.get(next.id)
+    if (!prev || changedBlockIds.has(next.id)) continue
+    const typeChanged = prev.type !== next.type
+    const settingsChanged = hasBlockSettingsChange(prev, next)
+    if (!typeChanged && !settingsChanged) continue
+    const detail = typeChanged && settingsChanged
+      ? `${prev.type} → ${next.type}; settings changed`
+      : typeChanged
+        ? `${prev.type} → ${next.type}`
+        : 'settings changed'
+    extraBlockChanges.push({ id: next.id, targetType: 'block', kind: 'changed', name: next.name, detail })
+  }
+
+  const changedEdgeIds = new Set(diff.connectionsChanged.map(({ after: next }) => next.id))
+  const changedConnectionItems: TimelineChangeItem[] = diff.connectionsChanged.map(({ before: prev, after: next }) => {
+    const endpointsMoved = prev.from !== next.from || prev.to !== next.to
+    return {
+      id: next.id,
+      targetType: 'connection',
+      kind: 'changed',
+      name: edgeLabel(afterNames, next.from, next.to, next.label),
+      ...(endpointsMoved ? { detail: `${edgeLabel(beforeNames, prev.from, prev.to)} → ${edgeLabel(afterNames, next.from, next.to)}` } : {}),
+    }
+  })
+  for (const next of after.edges) {
+    const prev = beforeEdges.get(next.id)
+    if (!prev || changedEdgeIds.has(next.id)) continue
+    if (prev.from === next.from && prev.to === next.to) continue
+    changedConnectionItems.push({
+      id: next.id,
+      targetType: 'connection',
+      kind: 'changed',
+      name: edgeLabel(afterNames, next.from, next.to, next.label),
+      detail: `${edgeLabel(beforeNames, prev.from, prev.to)} → ${edgeLabel(afterNames, next.from, next.to)}`,
+    })
+  }
 
   const items: TimelineChangeItem[] = [
     ...diff.blocksAdded.map((node) => ({
@@ -232,31 +286,27 @@ export function diffTimelineRevisions(
       kind: 'changed' as const,
       name: next.name,
     })),
+    ...extraBlockChanges,
     ...diff.connectionsAdded.map((edge) => ({
       id: edge.id,
       targetType: 'connection' as const,
       kind: 'added' as const,
-      name: edgeLabel(after, edge.from, edge.to, edge.label),
+      name: edgeLabel(afterNames, edge.from, edge.to, edge.label),
     })),
     ...diff.connectionsRemoved.map((edge) => ({
       id: edge.id,
       targetType: 'connection' as const,
       kind: 'removed' as const,
-      name: edgeLabel(before, edge.from, edge.to, edge.label),
+      name: edgeLabel(beforeNames, edge.from, edge.to, edge.label),
     })),
-    ...diff.connectionsChanged.map(({ after: next }) => ({
-      id: next.id,
-      targetType: 'connection' as const,
-      kind: 'changed' as const,
-      name: edgeLabel(after, next.from, next.to, next.label),
-    })),
+    ...changedConnectionItems,
   ]
 
   const counts = {
     added: diff.blocksAdded.length + diff.connectionsAdded.length,
     removed: diff.blocksRemoved.length + diff.connectionsRemoved.length,
     renamed: diff.blocksRenamed.length,
-    changed: diff.blocksChanged.length + diff.connectionsChanged.length,
+    changed: diff.blocksChanged.length + extraBlockChanges.length + changedConnectionItems.length,
   }
 
   const parts: string[] = []
@@ -276,9 +326,7 @@ export function diffTimelineRevisions(
     .map((decision) => {
       const targetName = decision.target === 'diagram'
         ? 'Whole diagram'
-        : nameIn(after, decision.target) !== decision.target
-          ? nameIn(after, decision.target)
-          : nameIn(before, decision.target)
+        : afterNames.get(decision.target) ?? beforeNames.get(decision.target) ?? decision.target
       return {
         id: decision.id,
         target: decision.target,
