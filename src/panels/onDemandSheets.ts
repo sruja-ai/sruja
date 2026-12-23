@@ -20,7 +20,8 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'Describe your system', load: () => import('./DescribeSheet.tsx').then((part) => part.DescribeSheet), isOpen: (ui) => ui.describing, close: (ui) => ui.setDescribing(false) },
   { name: 'Import from Backstage', load: () => import('./BackstageSheet.tsx').then((part) => part.BackstageSheet), isOpen: (ui) => ui.backstage, close: (ui) => ui.setBackstage(false) },
   { name: 'System dossier', load: () => import('./DossierSheet.tsx').then((part) => part.DossierSheet), isOpen: (ui) => ui.dossier, close: (ui) => ui.setDossier(false) },
-  { name: 'Change impact', load: () => import('./ImpactSheet.tsx').then((part) => part.ImpactSheet), isOpen: (ui) => ui.impact !== null, close: (ui) => ui.setImpact(null) },
+  { name: 'Change impact', load: () => import('./impactSheets.ts').then((part) => part.ImpactSheet), isOpen: (ui) => ui.impact !== null, close: (ui) => ui.setImpact(null) },
+  { name: 'What this link touches', load: () => import('./impactSheets.ts').then((part) => part.LinkImpactSheet), isOpen: (ui) => ui.linkImpact !== null, close: (ui) => ui.setLinkImpact(null) },
   { name: 'Sequence', load: () => import('./SequenceSheet.tsx').then((part) => part.SequenceSheet), isOpen: (ui) => ui.sequencing, close: (ui) => ui.setSequencing(false) },
 ]
 
