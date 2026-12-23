@@ -18,9 +18,9 @@ function readJson(text: unknown): unknown {
 }
 
 export function listedShareOf(id: string, data: Record<string, unknown>): ListedShare {
-  const { mode, title, teamDomain, version, publishedAt, expiresAt } = fromData(id, data)
+  const { mode, title, teamDomain, version, publishedAt, expiresAt, createdAt, ownerUid, access } = fromData(id, data)
   const entry = readJson(data.directoryEntry) as ListedShare['entry'] | null
-  return { id, mode, title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
+  return { id, mode, createdAt, ownerUid, access, title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
 }
 
 /** Marks a version, watcher or channel with the link it is made for, since an id can be used again once its link has stopped. */
@@ -76,7 +76,7 @@ export function fromData(id: string, data: Record<string, unknown>): ShareRecord
     ...(landing !== undefined ? { landing } : {}),
     ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
     ...(typeof data.listedDomain === 'string' ? { listedDomain: data.listedDomain } : {}),
-    ...(typeof data.access === 'string' ? { access: readAccess(readJson(data.access)) } : {}),
+    ...(data.access === undefined ? {} : { access: typeof data.access === 'string' ? readAccess(readJson(data.access)) : null }),
     createdAt: when(data.createdAt),
     updatedAt: when(data.updatedAt),
     expiresAt: when(data.expiresAt),
@@ -186,6 +186,7 @@ export function summaryOf(id: string, data: Record<string, unknown>): ShareSumma
   return {
     id,
     ownerUid: full.ownerUid,
+    ...(full.access === undefined ? {} : { access: full.access }),
     mode: full.mode,
     title: full.title,
     ...(full.teamDomain ? { teamDomain: full.teamDomain } : {}),

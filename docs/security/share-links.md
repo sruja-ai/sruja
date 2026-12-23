@@ -59,7 +59,20 @@ key in the link. That is the mode: the person making it is told, in the Share sh
 
 - **Who may open one.** Someone signed in to the **same Google Workspace domain** as the maker, taken from Google's
   verified `hd` claim and copied onto their Firebase user at `POST /me/session`. Never from the part of the email
-  after `@`.
+  after `@`. Older links and new links without an audience choice are open to that Workspace.
+- **Named readers.** The owner can restrict a link from its first publish or later. Only the owner,
+  publishers who accepted and named readers in that Workspace can read it or its history. An invitation
+  or ownership offer alone gives no access. The service refuses a link if it cannot read its audience.
+- **Verified addresses.** The owner names up to 20 Workspace addresses. The first account to read with
+  a matching verified address keeps that place, even if its address changes. Seeing the link in the
+  directory or a watch list also counts. A later holder of the address gets no rights from that grant.
+  When the owner hands the link over, their account stays on the reader list.
+- **Removing access.** Watching and listing give no rights. The service checks current access for each
+  request, including directory counts, team names, page results and watch summaries. Remove both reader
+  and publisher rights if someone has both. Earlier downloads, copies and messages cannot be recalled.
+  The owner can see who changed access and when for the last 50 changes.
+- **Chat channels.** A restricted link sends no publish notices or test messages. The owner can remove
+  saved channels. Widening access to the Workspace resumes notices for future publishes.
 - **How old the sign-in is.** Team create, open, update and stop need a sign-in newer than seven days. A refresh
   token keeps minting ID tokens with the old `hd` for as long as the session lasts; Google does not tell us an account
   was suspended. A 401 asks the person to sign in again, which re-runs `/me/session`.
