@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.7.0...sruja-v0.7.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **overview:** keep context labels at full size during resize ([#519](https://github.com/sruja-ai/sruja/issues/519)) ([c368c7b](https://github.com/sruja-ai/sruja/commit/c368c7b6b4faf3d15dc966800b5db0fb97dd786c))
+
 ## [0.7.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.6.2...sruja-v0.7.0) (2026-12-23)
 
 
