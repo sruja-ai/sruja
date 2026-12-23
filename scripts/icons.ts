@@ -20,6 +20,8 @@ const drawings = {
   'favicon-16.svg': new URL('../public/favicon-16.svg', import.meta.url),
 } as const
 
+const wordmarkLogo = new URL('../docs/brand/sruja-logo.svg', import.meta.url)
+
 /** The drawing with its tile as the whole square, square corners and all. The tile is the first rectangle in it. */
 function wholeSquare(text: string): string {
   const grid = Number(/viewBox="0 0 (\d+) \d+"/.exec(text)?.[1])
@@ -108,4 +110,35 @@ export function renderIcons(): Icon[] {
     { name: 'favicon.ico', bytes: ico([small, tab]), images: [small, tab] },
     { name: 'apple-touch-icon.png', bytes: phone.png, images: [phone] },
   ]
+}
+
+/**
+ * The 1200x630 social preview image referenced by `og:image` and `twitter:image` in `index.html`.
+ * Built solely from the outlined SVG logo so rendering needs no system fonts and is identical everywhere.
+ */
+export function renderOgImage(): Icon {
+  const logo = readFileSync(wordmarkLogo, 'utf8')
+  const inner = logo.replace(/^[\s\S]*?<title[^>]*>[\s\S]*?<\/title>/, '').replace(/<\/svg>\s*$/, '')
+  const viewBox = /viewBox="([^"]+)"/.exec(logo)?.[1]
+  if (!viewBox) throw new Error('Expected docs/brand/sruja-logo.svg to declare a viewBox.')
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">',
+    '<defs>',
+    '<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">',
+    '<circle cx="12" cy="12" r="1.4" fill="#CBD5E1"/>',
+    '</pattern>',
+    '</defs>',
+    '<rect width="1200" height="630" fill="#F8F9FC"/>',
+    '<rect width="1200" height="630" fill="url(#dots)" opacity="0.65"/>',
+    '<rect width="1200" height="10" fill="#4F46E5"/>',
+    `<svg x="270" y="190" width="660" height="250" viewBox="${viewBox}">${inner}</svg>`,
+    '</svg>',
+  ].join('')
+  const image = new Resvg(svg, {
+    fitTo: { mode: 'width', value: 1200 },
+    font: { loadSystemFonts: false },
+  }).render()
+  if (image.pixels.some((byte, at) => at % 4 === 3 && byte !== 255)) throw new Error('The social preview image is expected to cover every pixel.')
+  const rendered: Rendered = { width: image.width, height: image.height, pixels: image.pixels, png: png(image.width, image.height, image.pixels) }
+  return { name: 'og-image.png', bytes: rendered.png, images: [rendered] }
 }

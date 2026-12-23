@@ -188,14 +188,14 @@ it('recovers the watched-link count after missing credentials and a refused requ
   await Promise.resolve()
   expect(listWatching).not.toHaveBeenCalled()
 
-  click('Library — Orders')
+  click('Sruja — Library')
   draw()
   await vi.waitFor(() => expect(listWatching).toHaveBeenCalledOnce())
   expect(draw()).not.toContain('link with news')
 
   useUi.getState().setLibrary(false)
   draw()
-  await vi.waitFor(() => expect(draw()).toContain('Library — Orders — 1 watched link with news'))
+  await vi.waitFor(() => expect(draw()).toContain('Sruja — Library — 1 watched link with news'))
 })
 
 /** A named row of the More sheet: its label is words on the page, not an aria-label. */
@@ -247,7 +247,7 @@ it('keeps the latest watched-link count when an older request finishes late', as
   useUi.getState().setUnseenWatched(1)
   draw()
   await vi.waitFor(() => expect(listWatching).toHaveBeenCalledOnce())
-  click('Library — Orders — 1 watched link with news')
+  click('Sruja — Library — 1 watched link with news')
   draw()
   await vi.waitFor(() => expect(draw()).not.toContain('link with news'))
   resolveOlder({ ok: true, value: [news] })

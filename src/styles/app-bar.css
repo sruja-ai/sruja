@@ -300,6 +300,28 @@
   min-width: 0;
 }
 
+.topbar__home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  flex: none;
+  height: var(--control-l);
+  min-width: var(--control-l);
+  padding: 0 var(--space-8);
+  margin-left: calc(var(--space-8) * -1);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--ink-900);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.topbar__home:hover {
+  background: var(--panel-quiet);
+}
+
 .topbar__logo {
   display: block;
   flex: none;

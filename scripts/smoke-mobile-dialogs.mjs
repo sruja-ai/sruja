@@ -40,11 +40,11 @@ export async function checkMobileDialogs(browser, url) {
     try {
       await page.goto(url + '?example=orders')
       await page.locator('.react-flow__node').first().waitFor()
-      const library = button(/^Library/)
+      const library = button(/Library/)
       assert.equal(await library.count(), 1)
       const target = await library.boundingBox()
       assert(target.width >= 44 && target.height >= 44, JSON.stringify({ width, target }))
-      await library.locator('.topbar__logo').tap()
+      await page.locator('.topbar__logo').tap()
       await dismiss('Library', '.dialog__body')
       await button('More').tap()
       await dismiss('More', '.popover__body')
@@ -55,7 +55,7 @@ export async function checkMobileDialogs(browser, url) {
       await page.locator('#system-search').fill('order')
       await dismiss('Search')
       await page.reload()
-      await button(/^Library/).tap()
+      await button(/Library/).tap()
       await dismiss('Library after reload')
       if (width < 600) {
         await button('More').tap()

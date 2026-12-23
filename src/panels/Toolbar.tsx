@@ -24,7 +24,7 @@ import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { usePopover } from './popover.ts'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
-import { nameButtonLabel } from './nameButtonLabel.ts'
+import { brandButtonLabel, nameButtonLabel } from './nameButtonLabel.ts'
 
 /**
  * The bar across the top: the app, the way here — the tree's, with Up and the system's switcher — the diagram's name,
@@ -39,19 +39,24 @@ export function Toolbar() {
   const overviewOpen = useUi((state) => state.overview)
   const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
+  const unseen = useUi((state) => state.unseenWatched)
   const publishOffer = usePublishOffer(openId)
+  const homeButton = useRef<HTMLButtonElement>(null)
   useUnseenWatched()
 
   return (
     // The bar is told that the diagram is only being looked at, for under 600 wide its name and its buttons share a row then.
     <header className={viewOnly ? 'topbar topbar--viewing' : 'topbar'}>
       <div className="topbar__brand">
+        {!phone && <BrandButton buttonRef={homeButton} unseen={unseen} />}
         {overviewOpen ? (
           <>
-            <Logo />
+            {phone && <Logo />}
             <SystemSwitcher />
           </>
-        ) : <Place />}
+        ) : (
+          <Place phone={phone} focusAfterRemoval={phone ? undefined : homeButton} />
+        )}
       </div>
 
       <div className="topbar__actions">
@@ -127,12 +132,12 @@ export function Toolbar() {
  * crumbs, folded where they do not fit — and with the name the quiet line that says where it stands
  * and shares the way here.
  */
-function Place() {
+function Place({ phone, focusAfterRemoval }: { phone: boolean; focusAfterRemoval?: RefObject<HTMLButtonElement | null> }) {
   const nameButton = useRef<HTMLButtonElement>(null)
   return (
     <>
-      <Crumbs nameButton={nameButton} />
-      <NameBlock nameButton={nameButton} />
+      <Crumbs focusAfterRemoval={focusAfterRemoval ?? nameButton} />
+      <NameBlock nameButton={nameButton} isPhone={phone} />
     </>
   )
 }
@@ -143,7 +148,7 @@ function Place() {
  * way five segments long folds its middle into one "…", which opens the names it stands for. The
  * diagram on screen is named once, by the name block beside this way — it is no crumb here.
  */
-function Crumbs({ nameButton }: { nameButton: RefObject<HTMLButtonElement | null> }) {
+function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButtonElement | null> }) {
   const openId = useDiagrams((state) => state.id)
   const name = useDiagrams((state) => state.name)
   // The kept diagrams are read once here, not once per crumb; the systems with them.
@@ -223,8 +228,8 @@ function Crumbs({ nameButton }: { nameButton: RefObject<HTMLButtonElement | null
       </span>
       {switcher && (
         <span className="topbar__stop">
-          {/* Renaming the system to this diagram's name takes the switcher away, so the name gets the focus. */}
-          <SystemSwitcher focusAfterRemoval={nameButton} />
+          {/* Renaming the system to this diagram's name takes the switcher away, so the Library button gets the focus. */}
+          <SystemSwitcher focusAfterRemoval={focusAfterRemoval} />
           <span className="topbar__crumb-arrow" aria-hidden="true">
             ›
           </span>
@@ -272,8 +277,8 @@ function Crumbs({ nameButton }: { nameButton: RefObject<HTMLButtonElement | null
   )
 }
 
-/** The name of the open diagram, the one button that opens the Library, and the quiet line beside it, or under it in a narrow window. */
-function NameBlock({ nameButton }: { nameButton: RefObject<HTMLButtonElement | null> }) {
+/** The name of the open diagram (the Library button on phone, a quiet title on desktop where the brand button opens Library) and the line beside it. */
+function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonElement | null>; isPhone: boolean }) {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
   const unseen = useUi((state) => state.unseenWatched)
@@ -281,9 +286,8 @@ function NameBlock({ nameButton }: { nameButton: RefObject<HTMLButtonElement | n
   const { said, label, origin, head } = useWhereItLives()
 
   // The click goes where the words point: every one to a place that already exists.
-  const doAct = (act: WhereItLivesAct) => {
-    if (act === 'library') useUi.getState().setLibrary(true)
-    else if (act === 'save') void useDiagrams.getState().save()
+  const doAct = (act: Exclude<WhereItLivesAct, 'library'>) => {
+    if (act === 'save') void useDiagrams.getState().save()
     else if (act === 'download') downloadDiagram(useDiagram.getState().model, name)
     else if (act === 'latest' && origin !== null && head !== null) void openVersionAt(origin.share, head.version, head.landing)
     else useUi.getState().setSharing(true)
@@ -291,18 +295,35 @@ function NameBlock({ nameButton }: { nameButton: RefObject<HTMLButtonElement | n
 
   return (
     <div className="topbar__named">
-      <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
-        <Logo />
-        <span className="topbar__diagram-name">{name}</span>
-        {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
-        {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
-        {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
-        <ChevronDown size={14} aria-hidden="true" />
-      </button>
-      <span className="topbar__line-row">
-        <button type="button" className="topbar__line" title={said.title} onClick={() => doAct(said.act)}>
-          {said.words}
+      {isPhone ? (
+        <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
+          <Logo />
+          <span className="topbar__diagram-name">{name}</span>
+          {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
+          {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
+          {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
+          <ChevronDown size={14} aria-hidden="true" />
         </button>
+      ) : (
+        <div className="topbar__diagram">
+          <span className="topbar__diagram-name">{name}</span>
+          {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
+          {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
+        </div>
+      )}
+      <span className="topbar__line-row">
+        {(() => {
+          const { act } = said
+          return act === 'library' ? (
+            <span className="topbar__line" title={said.words}>
+              {said.words}
+            </span>
+          ) : (
+            <button type="button" className="topbar__line" title={said.title} onClick={() => doAct(act)}>
+              {said.words}
+            </button>
+          )
+        })()}
         <button type="button" className="topbar__line-icon" aria-label={label} title={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
           <Link2 size={12} aria-hidden="true" />
         </button>
@@ -333,6 +354,25 @@ function useUnseenWatched(): void {
       live = false
     }
   }, [openId, library, sharing])
+}
+
+/** The app mark and wordmark at the far left of the desktop bar: the single Library trigger on desktop. */
+function BrandButton({ buttonRef, unseen }: { buttonRef: RefObject<HTMLButtonElement | null>; unseen: number }) {
+  return (
+    <button
+      type="button"
+      ref={buttonRef}
+      className="topbar__home"
+      aria-haspopup="dialog"
+      aria-label={brandButtonLabel(unseen)}
+      title="Open Library"
+      onClick={() => useUi.getState().setLibrary(true)}
+    >
+      <Logo />
+      <span className="topbar__name">Sruja</span>
+      {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
+    </button>
+  )
 }
 
 /** The mark of the app: the same drawing as the icon of the browser's tab, `public/favicon.svg`. */

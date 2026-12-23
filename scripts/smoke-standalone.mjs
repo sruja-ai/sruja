@@ -149,18 +149,18 @@ async function walk(browser, url) {
 
   // Open the file into an empty diagram, so the import is what puts it back. The Library button's
   // name carries the system on show after it, so the match is by how the name starts.
-  await page.getByRole('button', { name: /^Library/ }).click()
+  await page.getByRole('button', { name: /Library/ }).click()
   assert.equal(await page.getByRole('button', { name: /^Open from Google Drive/ }).count(), 0, 'a Google Drive row is on a build with no Drive settings')
   await button('New').click()
   await page.locator('.react-flow__node', { hasText: page_ }).waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: /^Library/ }).click()
+  await page.getByRole('button', { name: /Library/ }).click()
   await page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(kept) })
   await page.locator('.react-flow__node', { hasText: page_ }).waitFor()
   await page.keyboard.press('Escape')
 
   // A second, unrelated diagram has its own file: the backup advice is one download per diagram.
   const secondDiagram = 'Payments service'
-  await page.getByRole('button', { name: /^Library/ }).click()
+  await page.getByRole('button', { name: /Library/ }).click()
   await button('New').click()
   await button('Add a block').press('Enter')
   await page.getByRole('textbox', { name: 'Search for a block to add' }).fill('Database')
@@ -211,7 +211,7 @@ async function walk(browser, url) {
   await restore.page.locator('.topbar').waitFor()
   const links = new Map()
   for (const [text, name] of [[kept, page_], [keptSecond, secondDiagram]]) {
-    await restore.page.getByRole('button', { name: /^Library/ }).click()
+    await restore.page.getByRole('button', { name: /Library/ }).click()
     await restore.page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(text) })
     await restore.page.locator('.react-flow__node', { hasText: name }).waitFor()
     links.set(name, restore.page.url())

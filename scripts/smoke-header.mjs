@@ -30,6 +30,45 @@ const checkFits = ({ controls }, width, at) => {
   }
 }
 
+/** Verify by behavior (not by name) that exactly one enabled control in `.topbar` opens the Library dialog, and that Escape restores focus to it. */
+async function checkOneLibraryOpener(browser, url, query, at) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10000)
+  try {
+    await page.goto(url + query)
+    await page.locator('.react-flow__node').first().waitFor()
+    const enabledCount = await page.evaluate(() => [...document.querySelectorAll('.topbar button')].filter((one) => one.offsetParent !== null && !one.disabled).length)
+    const openers = []
+    for (let index = 0; index < enabledCount; index++) {
+      await page.goto(url + query)
+      await page.locator('.react-flow__node').first().waitFor()
+      const info = await page.evaluate((targetIndex) => {
+        const buttons = [...document.querySelectorAll('.topbar button')].filter((one) => one.offsetParent !== null && !one.disabled)
+        const button = buttons[targetIndex]
+        button.focus()
+        return { name: (button.getAttribute('aria-label') ?? button.innerText).trim(), isHome: button.matches('.topbar__home') }
+      }, index)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(150)
+      const libraryDialog = page.getByRole('dialog', { name: 'Library' })
+      if (await libraryDialog.isVisible()) {
+        openers.push(info)
+        await page.keyboard.press('Escape')
+        await libraryDialog.waitFor({ state: 'detached' })
+        assert(
+          await page.waitForFunction(() => document.activeElement?.matches('.topbar__home'), null, { timeout: 2000 }).then(() => true, () => false),
+          `${at}: Escape from Library did not return focus to the brand button`,
+        )
+      }
+    }
+    assert.equal(openers.length, 1, `${at}: expected exactly 1 control opening Library, found ${openers.length} (${openers.map((one) => one.name).join(', ')})`)
+    assert(openers[0].isHome, `${at}: expected .topbar__home to be the Library opener, got “${openers[0].name}”`)
+  } finally {
+    await context.close()
+  }
+}
+
 /** The bar on a desktop is one row that names a system once and its diagram whole, and the Tidy dialog can be left by a button. */
 export async function checkHeader(browser, url) {
   let saved = ''
@@ -60,10 +99,15 @@ export async function checkHeader(browser, url) {
           await page.waitForFunction(() => localStorage.getItem('sruja')?.includes('Orders system example'))
           saved = (await page.evaluate(() => localStorage.getItem('sruja'))).replaceAll('Orders system example', LONG_NAME)
         }
+        if (width === 1440 && what === 'a root') {
+          assert(bar.controls.some((one) => one.name === 'Open the diagram above'), `${at}: Up navigation button missing`)
+          await checkOneLibraryOpener(browser, url, query, at)
+        }
         if (width === 1440 && what === 'an inner diagram') {
+          await checkOneLibraryOpener(browser, url, query, at)
           // The keyboard meets the controls in the order they are seen.
           const met = []
-          await page.getByRole('button', { name: 'Open the diagram above' }).focus()
+          await page.locator('.topbar__home').focus()
           for (const { left } of bar.controls) {
             met.push(await page.evaluate(() => document.activeElement.getBoundingClientRect().left))
             assert(Math.abs(met.at(-1) - left) < 1, `${at}: Tab does not follow the order on show`)
@@ -101,11 +145,11 @@ async function checkRenameToDiagramName(browser, url, saved) {
       await page.keyboard.press('Enter')
       await switcher.waitFor({ state: 'detached' })
       const holds = (selector) => page.waitForFunction((one) => document.activeElement?.matches(one), selector, { timeout: 2000 }).then(() => true, () => false)
-      assert(await holds('.topbar__diagram'), `${width}px: renaming the system to its diagram's name lost the focus`)
+      assert(await holds('.topbar__home'), `${width}px: renaming the system to its diagram's name lost the focus`)
       await page.keyboard.press('Tab')
-      assert(await holds('.topbar__line'), `${width}px: Tab from the diagram's name does not go to the line beside it`)
+      assert(await holds('.topbar__line-icon'), `${width}px: Tab from the Library button does not go to the link button beside the status`)
       await page.keyboard.press('Shift+Tab')
-      assert(await holds('.topbar__diagram'), `${width}px: Shift+Tab does not go back to the diagram's name`)
+      assert(await holds('.topbar__home'), `${width}px: Shift+Tab does not go back to the Library button`)
     } finally {
       await context.close()
     }

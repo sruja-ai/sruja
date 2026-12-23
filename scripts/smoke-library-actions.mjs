@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 export async function checkLibraryActions(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1024, height: 664 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(5000)
-  const library = page.getByRole('button', { name: /^Library/ })
+  const library = page.getByRole('button', { name: /^Sruja — Library/ })
   const rows = page.locator('.library__row')
   const actions = rows.first().getByRole('button', { name: 'Actions for Orders system example', exact: true })
   try {
@@ -55,7 +55,7 @@ export async function checkLibraryActions(browser, url) {
       !field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })),
     )
     assert(handled, 'Tab escaped the dialog focus trap')
-    await page.getByRole('button', { name: 'Library — Scratch diagram', exact: true }).waitFor()
+    await page.locator('.topbar__diagram-name').filter({ hasText: /^Scratch diagram$/ }).waitFor()
     assert.equal(await current.innerText(), 'Scratch diagram')
 
     await choose(child, 'Open')
@@ -81,7 +81,7 @@ export async function checkLibraryActions(browser, url) {
     const overview = page.getByRole('textbox', { name: 'New name for Orders system example (2) overview' })
     await overview.fill('Draft')
     const openerClicks = await page.evaluate(() => {
-      const btn = [...document.querySelectorAll('button')].find((b) => /^Library/.test(b.getAttribute('aria-label') ?? ''))
+      const btn = [...document.querySelectorAll('button')].find((b) => /Library/.test(b.getAttribute('aria-label') ?? ''))
       const state = { clicks: 0, keyupFired: false }
       const onClick = () => { state.clicks += 1 }
       const onKeyup = (event) => { if (event.key === 'Enter') state.keyupFired = true }
@@ -106,7 +106,7 @@ export async function checkLibraryActions(browser, url) {
     await overview.press('Enter')
     const draftActions = page.getByRole('button', { name: 'Actions for Draft', exact: true })
     await draftActions.waitFor()
-    await page.getByRole('button', { name: 'Library — Draft', exact: true }).waitFor()
+    await page.locator('.topbar__diagram-name').filter({ hasText: /^Draft$/ }).waitFor()
     const probe = await page.evaluate(() => window.__renameProbe.result())
     assert.equal(probe.keyupFired, true, 'Enter keyup never fired')
     assert.equal(probe.clicks, 0, 'Enter rename activated the Library opener button')

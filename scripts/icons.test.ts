@@ -1,7 +1,7 @@
 import { inflateSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { render, renderIcons } from './icons.ts'
+import { render, renderIcons, renderOgImage } from './icons.ts'
 import type { Rendered } from './icons.ts'
 
 /*
@@ -59,5 +59,14 @@ describe('the icons a browser and a phone ask for', () => {
     expect(phone.pixels.some((byte, at) => at % 4 === 3 && byte !== 255)).toBe(false)
     // A browser draws the tile's corners itself, so they are left clear.
     expect(render('favicon.svg', 32).pixels.subarray(0, 4)).toEqual(Buffer.from([0, 0, 0, 0]))
+  })
+
+  it('keep public/og-image.png matched to the brand logo at 1200x630', () => {
+    const og = renderOgImage()
+    expect(og.name).toBe('og-image.png')
+    expect(og.images[0]?.width).toBe(1200)
+    expect(og.images[0]?.height).toBe(630)
+    const file = kept(og.name)
+    expect(furthestApart(pixelsOf(file), og.images[0]!.pixels), og.name).toBeLessThanOrEqual(2)
   })
 })

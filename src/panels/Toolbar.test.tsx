@@ -74,7 +74,7 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
-    expect(bar).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Present a scenario', 'Review panel', 'More'])
+    expect(bar).toEqual(['Sruja — Library', 'Undo', 'Redo', 'Present a scenario', 'Review panel', 'More'])
   })
 
   it('names the two sides of the drawing and the overview, and marks the one on show', () => {
@@ -93,25 +93,55 @@ describe('the top bar', () => {
     expect(open).toMatch(/id="topbar-overview"[^>]*aria-pressed="true"/)
   })
 
-  it('opens the Library from the name, and says so', () => {
+  it('opens the Library from the single brand button on desktop, and leaves the diagram title non-interactive', () => {
     const html = renderToStaticMarkup(<Toolbar />)
 
-    expect(html).toMatch(/<button type="button" class="topbar__diagram" aria-haspopup="dialog" aria-label="Library — Orders system example"/)
+    expect(html).toMatch(/<button type="button" class="topbar__home" aria-haspopup="dialog" aria-label="Sruja — Library"/)
+    expect(html).toMatch(/<div class="topbar__diagram">/)
+    expect(html.match(/aria-label="[^"]*Library/g)).toHaveLength(1)
     // The sheet itself is App's to draw, as the other sheets are.
     expect(html).not.toContain('role="dialog"')
   })
 
-  it('says on the name how many watched links have news, for ears as for eyes', () => {
+  it('says on the Library button how many watched links have news, for ears as for eyes', () => {
     useUi.setState({ unseenWatched: 2 })
 
-    expect(renderToStaticMarkup(<Toolbar />)).toMatch(/aria-label="Library — Orders system example — 2 watched links with news"/)
-    expect(renderToStaticMarkup(<Toolbar />)).toMatch(/class="topbar__dot"/)
+    const html = renderToStaticMarkup(<Toolbar />)
+    expect(html).toMatch(/aria-label="Sruja — Library — 2 watched links with news"/)
+    expect(html.match(/class="topbar__dot"/g)).toHaveLength(1)
+  })
+
+  it('shows the Sruja brand button at the far left on desktop and keeps the mark inside Library on phone', () => {
+    const desktop = renderToStaticMarkup(<Toolbar />)
+    expect(desktop.indexOf('topbar__home')).toBeGreaterThan(-1)
+    expect(desktop.indexOf('topbar__home')).toBeLessThan(desktop.indexOf('topbar__trail'))
+    expect(desktop).toContain('<span class="topbar__name">Sruja</span>')
+    expect(desktop.match(/topbar__logo/g)).toHaveLength(1)
+    expect(desktop.match(/aria-haspopup="dialog" aria-label="[^"]*Library/g)).toHaveLength(1)
+
+    useUi.setState({ overview: true })
+    const desktopOverview = renderToStaticMarkup(<Toolbar />)
+    expect(desktopOverview.indexOf('topbar__home')).toBeGreaterThan(-1)
+    expect(desktopOverview.indexOf('topbar__home')).toBeLessThan(desktopOverview.indexOf('system-switcher__trigger'))
+    expect(desktopOverview.match(/topbar__logo/g)).toHaveLength(1)
+
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
+    try {
+      useUi.setState({ overview: false })
+      const phone = renderToStaticMarkup(<Toolbar />)
+      expect(phone).not.toContain('topbar__home')
+      expect(phone).not.toContain('class="topbar__name"')
+      expect(phone).toMatch(/<button[^>]*class="topbar__diagram"[\s\S]*?topbar__logo/)
+      expect(phone.match(/aria-haspopup="dialog" aria-label="[^"]*Library/g)).toHaveLength(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Review panel', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
@@ -198,7 +228,7 @@ describe('the top bar', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const bar = barButtons(html)
 
-    expect(bar).toEqual(['Library — Orders system example', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
+    expect(bar).toEqual(['Sruja — Library', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
     // The bar says it is for looking, since under 600 wide its rows depend on it.
     expect(html).toMatch(/<header class="topbar topbar--viewing">/)
   })
@@ -447,11 +477,13 @@ describe('the link to here under the name', () => {
     try {
       const bare = nameArea(renderToStaticMarkup(<Toolbar />))
       expect(bare).toContain('aria-label="Share a link to here…"')
-      expect(bare).toContain('>Only in this browser</button>')
+      expect(bare).toContain('<span class="topbar__line" title="Only in this browser">Only in this browser</span>')
+      expect(bare).not.toContain('>Only in this browser</button>')
 
       noteShare('d1', share)
       const shared = nameArea(renderToStaticMarkup(<Toolbar />))
       expect(shared).toContain('aria-label="Copy link to here"')
+      expect(shared).toMatch(/<button type="button" class="topbar__line" title="Open Share">Anyone with the link/)
       expect(shared).not.toContain('Share a link to here…')
     } finally {
       vi.unstubAllGlobals()

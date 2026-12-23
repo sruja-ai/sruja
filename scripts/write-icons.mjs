@@ -4,9 +4,9 @@
 // to the drawings.
 // Run with "npm run icons" after changing a drawing.
 import { writeFileSync } from 'node:fs'
-import { renderIcons } from './icons.ts'
+import { renderIcons, renderOgImage } from './icons.ts'
 
-for (const { name, bytes } of renderIcons()) {
+for (const { name, bytes } of [...renderIcons(), renderOgImage()]) {
   writeFileSync(new URL(`../public/${name}`, import.meta.url), bytes)
   console.log(`Wrote public/${name} (${bytes.length} bytes)`)
 }

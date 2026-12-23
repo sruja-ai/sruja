@@ -199,7 +199,7 @@ try {
    * takes nothing away.
    */
   // Prepare the rename first so only its confirmation races the queued autosave.
-  await a.locator('.topbar__diagram').click()
+  await a.locator('.topbar__home').click()
   await a.getByRole('button', { name: 'Actions for Orders' }).click()
   await a.getByRole('menuitem', { name: 'Rename' }).dispatchEvent('click')
   await a.locator('#library-rename-d1').fill('Orders from A')
@@ -241,7 +241,7 @@ try {
   console.log(`${LABEL}: the tab that fell behind downloaded its version, edit included.`)
 
   // Going to another diagram is refused while the tab holds its version apart.
-  await b.locator('.topbar__diagram').click()
+  await b.locator('.topbar__home').click()
   await b.locator('.library__open').filter({ hasText: /^Stock/ }).click()
   await b.waitForTimeout(1_000)
   assert.equal(await nameOn(b), 'Orders', 'the second tab went to another diagram while its save was held back')
@@ -301,7 +301,7 @@ try {
   await restart(a, url, 'the first tab')
   await restart(b, url, 'the second tab')
   // The second tab goes to "Stock" first, so the two tabs work on two separate diagrams from then on.
-  await b.locator('.topbar__diagram').click()
+  await b.locator('.topbar__home').click()
   await b.locator('.library__open').filter({ hasText: /^Stock/ }).click()
   await b.waitForTimeout(1_000)
   assert.equal(await nameOn(b), 'Stock', 'the second tab did not go to "Stock"')

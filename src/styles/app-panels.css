@@ -1051,7 +1051,7 @@ kbd {
   font-weight: var(--weight-semibold);
 }
 
-.topbar__diagram:hover {
+button.topbar__diagram:hover {
   background: var(--panel-quiet);
 }
 
@@ -1098,6 +1098,7 @@ kbd {
 .topbar__line {
   display: block;
   height: var(--control-s);
+  align-content: center;
   min-width: 0;
   max-width: 280px;
   padding: 0 var(--space-6);
@@ -1110,11 +1111,14 @@ kbd {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+button.topbar__line {
   cursor: pointer;
 }
 
-.topbar__line:hover,
-.topbar__line:focus-visible {
+button.topbar__line:hover,
+button.topbar__line:focus-visible {
   background: var(--panel-quiet);
   color: var(--ink-900);
   text-decoration: underline;
