@@ -33,7 +33,7 @@ class Answer {
 
 /** The session's stand-in: one Firebase user, one Google account already linked to them. */
 const session = (): SessionDeps => ({
-  verifyFirebase: async (bearer) => (bearer === FIREBASE_TOKEN ? { uid: 'user-1' } : null),
+  verifyFirebase: async (bearer) => (bearer === FIREBASE_TOKEN ? { uid: 'user-1', hd: 'example.com', authTime: NOW / 1000, signInProvider: 'google.com' } : null),
   verifyGoogle: async (token) => (token === GOOGLE_TOKEN ? { sub: 'google-sub-1', hd: 'example.com' } : null),
   findUser: async (uid) => (uid === 'user-1' ? { providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }] } : null),
   setCustomClaims: async () => {},
@@ -57,6 +57,7 @@ const teamLink = (id: string, over: Partial<ShareRecord> = {}): ShareRecord => (
   id,
   ownerUid: 'user-1',
   mode: 'team',
+  teamDomain: 'example.com',
   title: 'Checkout',
   version: 2,
   note: 'Payments now writes to the outbox',

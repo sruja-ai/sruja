@@ -188,6 +188,10 @@ export function extract(
     packs: model.packs,
   }
   if (model.layers) newDiagram.layers = model.layers
+  const matches = model.resourceMatches ?? []
+  const movedMatches = matches.filter((match) => going.has(match.block))
+  const keptMatches = matches.filter((match) => !going.has(match.block))
+  if (movedMatches.length > 0) newDiagram.resourceMatches = movedMatches
 
   /* ---- The diagram they came from ---- */
 
@@ -239,6 +243,7 @@ export function extract(
         edges: [...model.edges.filter((edge) => !going.has(edge.from) && !going.has(edge.to)), ...rewired],
         // A question put aside for a block or a connection that moved is put aside in the other diagram, not here.
         dismissed: model.dismissed.filter((key) => !gone.has(targetOf(key)) && !movedConnections.has(targetOf(key))),
+        ...(movedMatches.length > 0 ? { resourceMatches: keptMatches.length > 0 ? keptMatches : undefined } : {}),
       },
       standsFor,
     ),

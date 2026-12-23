@@ -75,12 +75,13 @@ export function targetOf(key: string): string {
 
 /**
  * Ids that must not be given to anything new: those in use, and those something in the diagram
- * still refers to, such as a question dismissed for a block that is gone.
+ * still refers to, such as a question dismissed, or a resource match confirmed, for a block that is gone.
  */
-export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed' | 'comments'>): Set<string> {
+export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed' | 'comments' | 'resourceMatches'>): Set<string> {
   const taken = new Set([...model.nodes, ...model.edges].map((element) => element.id))
   for (const key of model.dismissed) taken.add(targetOf(key))
   for (const comment of model.comments ?? []) taken.add(comment.id)
+  for (const { block } of model.resourceMatches ?? []) taken.add(block)
   return taken
 }
 

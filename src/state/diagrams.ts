@@ -2,7 +2,7 @@ import { plural } from '../model/summary.ts'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import type { Viewport } from '@xyflow/react'
-import { downloadDiagram } from '../io/importExport.ts'
+import { downloadDiagram, tellLeftOut } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
 
 import { warmDrive } from '../io/files/driveProvider.ts'
@@ -43,6 +43,7 @@ import { isStandIn, originalOf, standInRef, followingAll } from '../model/standI
 import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { withNormalizedEvidenceKeys } from '../model/evidence.ts'
+import { withReadableResourceMatches } from '../model/resourceMatches.ts'
 import { withReadablePolicies } from '../model/appliedPolicies.ts'
 import { tellPoliciesLeftOut } from './policyWarnings.ts'
 import type { Model } from '../model/types.ts'
@@ -251,8 +252,8 @@ export type DiagramsState = Start & {
   shareHasEvidence: () => boolean
   /** Whether the diagrams a copy is made from hold links to outside records, which every shared copy leaves out. */
   shareHasExternalLinks: () => boolean
-  /** Opens what a shared link holds, as new diagrams, and then calls `clear`: the link is taken out of the page's address. */
-  openShared: (link: SharedLink | { id: string; key: null }, clear: () => void) => Promise<void>
+  /** Opens what a shared link holds, as new diagrams, and then calls `clear` with the ids the diagrams have in the link, so it can be taken out of the page's address. */
+  openShared: (link: SharedLink | { id: string; key: null }, clear: (diagramIds: readonly string[]) => void) => Promise<void>
   /**
    * Opens one version of a team link, the way a shared link opens: as new diagrams beside what is here, nothing of
    * what is here written over, the main one named for the version. The copy remembers the link and the version it
@@ -595,7 +596,8 @@ export function createDiagramsState(): DiagramsState {
     // so its saved question keys are brought to their stable form here, at the boundary every
     // stored diagram goes through on its way to the canvas.
     const policyWarnings: string[] = []
-    model = withReadablePolicies(withNormalizedEvidenceKeys(model), policyWarnings)
+    const resourceMatchWarnings: string[] = []
+    model = withReadableResourceMatches(withReadablePolicies(withNormalizedEvidenceKeys(model), policyWarnings), resourceMatchWarnings)
     // Load any packs listed by the diagram first, before writing or changing the screen, so a newer
     // navigation ask that arrives in the meantime can step in without leaving a stale write behind.
     const beforePrepare = read()
@@ -663,6 +665,7 @@ export function createDiagramsState(): DiagramsState {
     // written and the word of where the review left from are the leaving diagram's too, and go with it.
     useUi.getState().clearToasts()
     tellPoliciesLeftOut(policyWarnings)
+    tellLeftOut(diagram.name, resourceMatchWarnings)
     useUi.getState().setReviewOpen([])
     useUi.getState().clearReviewDrafts()
     useUi.getState().setReviewReturn(null)
@@ -796,8 +799,11 @@ export function createDiagramsState(): DiagramsState {
       })
       if (open !== undefined && JSON.stringify(open.model) !== JSON.stringify(useDiagram.getState().model)) {
         const policyWarnings: string[] = []
-        useDiagram.getState().assume(withReadablePolicies(withNormalizedEvidenceKeys(open.model), policyWarnings))
+        const resourceMatchWarnings: string[] = []
+        const model = withReadablePolicies(withNormalizedEvidenceKeys(open.model), policyWarnings)
+        useDiagram.getState().assume(withReadableResourceMatches(model, resourceMatchWarnings))
         tellPoliciesLeftOut(policyWarnings)
+        tellLeftOut(open.name, resourceMatchWarnings)
       }
       return true
     },

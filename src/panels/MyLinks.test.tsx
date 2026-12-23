@@ -285,8 +285,9 @@ describe('the watched links', () => {
     })
 
     it('opens a watched link at the landing of its latest version', async () => {
-      vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async () => {
+      vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async (_link, clear) => {
         await useDiagrams.getState().openBundle([{ id: 'top', name: 'Orders', model: model([node('q', 'queue')]) }])
+        clear([])
       })
 
       await openWatched(watched({ landing: { diagram: 'top', block: 'q' } }))
@@ -296,8 +297,9 @@ describe('the watched links', () => {
     })
 
     it('opens a watched link at the top when its latest version has no landing', async () => {
-      vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async () => {
+      vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async (_link, clear) => {
         await useDiagrams.getState().openBundle([{ id: 'top', name: 'Orders', model: model([node('q', 'queue')]) }])
+        clear([])
       })
 
       await openWatched(watched())

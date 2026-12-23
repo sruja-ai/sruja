@@ -3,6 +3,7 @@ import type { DirectoryBlock, DirectoryEntry } from '../../../src/io/directoryEn
 import { reply, type Allowed } from '../http.ts'
 import type { ListedShare, ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
+import { mayOpen } from './reader.ts'
 import { admitWithoutTelling, signInForTeam } from './team.ts'
 
 /*
@@ -87,7 +88,10 @@ export async function searchDirectory(request: Request, env: Env, allowed: Allow
 
   const has = (text: string) => folded(text).includes(query)
   // Asked again of each record, so that an entry is never shown past what opening its link allows.
-  const visible = (await env.RECORDS.listedIn(who.hd)).filter((share) => share.mode === 'team' && share.teamDomain === who.hd && share.expiresAt.getTime() > at)
+  const visible: ListedShare[] = []
+  for (const share of await env.RECORDS.listedIn(who.hd)) {
+    if (await mayOpen(env.RECORDS, share, who, at)) visible.push(share)
+  }
   // Every team to filter by, whatever was searched for. The first spelling stands for those that differ in case.
   const teams = new Map(visible.toReversed().flatMap((share) => (share.entry.team === '' ? [] : [[folded(share.entry.team), share.entry.team]])))
   const found = visible

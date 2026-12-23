@@ -754,13 +754,16 @@ describe('a team link', () => {
       const key = `${id}/${watcher.uid}`
       const kept = watcherDocs.get(key)
       watcherDocs.set(key, { ...watcher, since: kept?.since ?? watcher.since })
+      return true
     },
     async unwatch(id: string, uid: string) {
       watcherDocs.delete(`${id}/${uid}`)
+      return true
     },
     async setLastSeen(id: string, uid: string, version: number) {
       const kept = watcherDocs.get(`${id}/${uid}`)
       if (kept) watcherDocs.set(`${id}/${uid}`, { ...kept, lastSeenVersion: version })
+      return true
     },
     async list() {
       return 'gone' as const
@@ -999,7 +1002,7 @@ describe('a team link', () => {
     expect(kept[0]!.publishedBy).toBe('')
     expect(kept[0]!.expiresAt).toEqual(records.get(id)!.expiresAt)
     // And the update is something new to a watcher who had seen the link as version 1.
-    const rows = await watchingList(store, 'user-2', MADE)
+    const rows = await watchingList(store, { ...who, uid: 'user-2' }, MADE)
     expect(rows[0]).toMatchObject({ id, latestVersion: 2, lastSeenVersion: 1 })
   })
 
@@ -1258,20 +1261,20 @@ describe('a team link', () => {
     await teamPut(null, as(reader), 'PUT', `${older}/watch`)
     records.set(older, { ...records.get(older)!, publishedAt: new Date(made - 60 * 1000) })
 
-    const rows = await watchingList(store, reader.uid, MADE)
+    const rows = await watchingList(store, { ...who, ...reader }, MADE)
     expect(rows.map((one) => one.id)).toEqual([id, older])
     // The row carries both the summary and the note when present.
     expect(rows[0]).toEqual({ id, title: 'Checkout', latestVersion: 2, lastSeenVersion: 1, note, summary, publishedAt: new Date(made).toISOString() })
 
     // Opening the link counts the newest version as seen.
     await teamPut(null, as(reader), 'GET', id)
-    expect((await watchingList(store, reader.uid, MADE))[0]).toMatchObject({ id, lastSeenVersion: 2 })
+    expect((await watchingList(store, { ...who, ...reader }, MADE))[0]).toMatchObject({ id, lastSeenVersion: 2 })
 
     // A link whose time ran out is not listed, and one that is gone is not either.
     records.set(id, { ...records.get(id)!, expiresAt: new Date(MADE - 1000) })
-    expect((await watchingList(store, reader.uid, MADE)).map((one) => one.id)).toEqual([older])
+    expect((await watchingList(store, { ...who, ...reader }, MADE)).map((one) => one.id)).toEqual([older])
     records.delete(older)
-    expect(await watchingList(store, reader.uid, MADE)).toEqual([])
+    expect(await watchingList(store, { ...who, ...reader }, MADE)).toEqual([])
   })
 
   it('the owner adds a hook and sees only its host and last four', async () => {
@@ -1485,7 +1488,7 @@ describe('a team link', () => {
     const one = await (await teamPut(null, as(), 'GET', `${id}/versions/2`)).json()
     expect(one.landing).toEqual(landing)
 
-    const watching = await watchingList(store, mate.uid, MADE)
+    const watching = await watchingList(store, { ...who, ...mate }, MADE)
     expect(watching[0]?.landing).toEqual(landing)
   })
 

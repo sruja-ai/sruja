@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../../packs/core/manifest.ts'
 import { model, node } from '../../testing/fixtures.ts'
-import type { Model } from '../../model/types.ts'
-import { matchResources } from './matchResources.ts'
-import type { ResourceBinding } from './matchResources.ts'
+import { confirmResourceMatch } from '../../model/resourceMatches.ts'
+import type { Model, ResourceMatch } from '../../model/types.ts'
+import { TooManyCandidates, matchResources } from './matchResources.ts'
 import { RESOURCE_INVENTORY_FORMAT } from './resourceInventory.ts'
 import type { InventoryResource, ResourceInventory } from './resourceInventory.ts'
 import { RESOURCE_MAPPING_FORMAT } from './resourceMapping.ts'
@@ -27,13 +27,23 @@ const resource = (id: string, name = 'orders-ledger'): InventoryResource => ({ i
 const snapshot = (resources: InventoryResource[], options: Partial<ResourceInventory> = {}): ResourceInventory => ({
   schemaVersion: RESOURCE_INVENTORY_FORMAT, source: 'acme', environment: 'prod', observedAt: OBSERVED, resources, ...options,
 })
-const binding = (resourceId = ID, options: Partial<ResourceBinding> = {}): ResourceBinding => ({
+const binding = (resourceId = ID, options: Partial<ResourceMatch> = {}): ResourceMatch => ({
   source: 'acme', environment: 'prod', resourceId, block: ledger.id, name: 'orders-ledger', observedAt: OBSERVED, revision: 'r1', ...options,
 })
-const match = (inventory: ResourceInventory, bindings: ResourceBinding[] = [], options: Partial<Parameters<typeof matchResources>[0]> = {}) =>
+const match = (inventory: ResourceInventory, bindings: ResourceMatch[] = [], options: Partial<Parameters<typeof matchResources>[0]> = {}) =>
   matchResources({ model: diagrams(), packs: [core], mapping, inventory, bindings, now: Date.parse(OBSERVED), maxAgeDays: 30, ...options })
 
 describe('matchResources', () => {
+  it('stops when split names give more candidates than a report can hold', () => {
+    const many = Array.from({ length: 5000 }, (_, n) => n)
+    const nodes = many.map((n) => ({ ...ledger, id: `l${n}` }))
+    const gone = many.map((n) => binding(`gone-${n}`, { block: `l${n}`, name: 'Ledger' }))
+    const renamed = many.map((n) => resource(`new-${n}`, `Ledger-${n}`))
+    expect(() => match(snapshot(renamed), gone, { model: diagrams(nodes) })).toThrow(TooManyCandidates)
+    const { ambiguous } = match(snapshot(renamed.slice(0, 3)), gone, { model: diagrams(nodes) })
+    expect(ambiguous.map(({ candidates }) => candidates.length)).toEqual([5000, 5000, 5000])
+  })
+
   it('keeps identical names and IDs in different environments and sources apart', () => {
     const resources = [resource(ID)]
     const elsewhere = [binding(ID, { block: 'elsewhere', environment: 'stage', observedAt: '2027-01-01T00:00:00Z' }), binding(ID, { block: 'other-source', source: 'another' })]
@@ -71,6 +81,22 @@ describe('matchResources', () => {
     expect(result.matched).toEqual([])
     expect(result.proposed).toEqual([])
     expect(resourceMatchLines(result, inventory).join('\n')).not.toMatch(/\b(deleted|compliant|passed)\b/i)
+  })
+
+  it('keeps a split open until the new resource IDs are confirmed explicitly', () => {
+    const resources = [resource('west', 'orders-ledger-west'), resource('east', 'Orders Ledger East')]
+    const inventory = snapshot(resources, { complete: true })
+    const saved = confirmResourceMatch(diagrams(), binding())
+    const compare = (model: Model) => match(inventory, model.resourceMatches, { model })
+    const first = compare(saved)
+    expect(first.ambiguous).toHaveLength(2)
+    expect(first.matched).toEqual([])
+    const oneConfirmed = confirmResourceMatch(saved, binding('east', { name: 'Orders Ledger East' }))
+    expect(compare(oneConfirmed).ambiguous).toHaveLength(1)
+    const bothConfirmed = confirmResourceMatch(oneConfirmed, binding('west', { name: 'orders-ledger-west' }))
+    expect(compare(bothConfirmed).matched.map(({ resource }) => resource.id)).toEqual(['east', 'west'])
+    expect(compare(bothConfirmed).ambiguous).toEqual([])
+    expect(compare(bothConfirmed).absent).toEqual([{ block: ledgerRef(), resourceId: ID }])
   })
 
   it('shows every competing block and resource even when different resource types share a mapped block type', () => {

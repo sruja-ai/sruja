@@ -6,7 +6,7 @@ chosen in the [share sheet](../src/panels/ShareSheet.tsx).
 | Share option | Who can open it | What the service stores |
 | --- | --- | --- |
 | **Anyone with the link** | Anyone with the complete link, without signing in | The browser encrypts a snapshot before sending it to a private Cloud Storage bucket. The decryption key stays in the link. The service cannot read the diagram. |
-| **My team** | People signed in to the publisher’s Google Workspace who have the link | The service can read the diagram. It keeps versions in Firestore so teammates can review changes and watch for updates. |
+| **My team** | The owner’s Workspace or named people in it | The service can read the diagram. It keeps versions in Firestore so teammates can review changes and watch for updates. |
 
 Both modes use `/s/<name>`. [The request handler](src/service.ts) routes requests to the
 [snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
@@ -29,28 +29,30 @@ The shared service endpoints are `GET /config` for client settings and `GET /hea
 
 Team links require a recent Google Workspace sign-in through Firebase. Without a token, a read returns
 404 `none`, as if the link did not exist. An invalid or expired token returns 401. A valid sign-in from a
-different Workspace returns 403 `team`.
+different Workspace returns 403 `team` on a direct read. A colleague outside the named audience
+gets 403 `restricted`. Neither answer includes details about the link.
 
 | Request | Result |
 | --- | --- |
-| `PUT /s/<name>` | Publish a version. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. |
+| `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. |
 | `GET /s/<name>` | Open the published diagram. |
 | `GET /s/<name>/head` | Check the current version. |
 | `GET /s/<name>/versions` | List version history without diagram bodies. |
 | `GET /s/<name>/versions/<n>` | Read one version. |
 | `PUT` or `DELETE /s/<name>/watch` | Start or stop watching a link. |
-| `GET /me/watching` | List active team links the signed-in person watches. |
+| `GET /me/watching` | List active watches the person can still read. |
+| `GET /me/shares` | List the person’s live links. Team links require current read access. |
 | `GET /s/<name>/listing` | Show the link owner whether the link is listed, with the title, purpose, team and block names the directory would show. |
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
-| `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. The owner also gets the publishers, the open offer and the last 50 changes. |
-| `POST /s/<name>/access` | Make one change to who may publish or who owns the link. See below. |
+| `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. The owner also gets the audience, readers, publishers, the open offer and the last 50 changes. |
+| `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
 ### The Workspace directory
 
-Links start unlisted. Listing one changes who can find it, not who can open it: anyone in the Workspace with the link
-can open it either way. An entry has the title, the purpose and owner written on the main diagram, the version and
+Links start unlisted. Listing a link leaves its audience alone. Only links the caller can open contribute to the
+results, total, team choices and page cursors. An entry has the title, the purpose and owner written on the main diagram, the version and
 time of the last publish, and the names of up to 300 blocks. A search returns up to five matching blocks for each
 link, with the ids of their diagrams. It never returns a diagram, a comment, a note, who owns the link or its settings.
 
@@ -66,27 +68,52 @@ unlisted.
 A team link stays in the Workspace it was made in, with its history, watchers and channels. Publishing it from another
 Workspace returns 403 `team`: the owner stops it and makes a new one.
 
-### Publishers and the owner
+### Readers, publishers and the owner
 
-The person who made a team link owns it. `POST /s/<name>/access` takes `{ "action": …, "email": … }`:
+The person who made a team link owns it. A link starts open to the Workspace unless its first publish
+includes `"audience": "named"`. Use `POST /s/<name>/access` to change it later. For example,
+`{"action":"add-reader","email":"ben@acme.example"}` names a reader and
+`{"action":"set-audience","audience":"named"}` restricts the link. Each change counts against the
+same limit per account as publisher invitations.
 
 | Action | Who | What it does |
 | --- | --- | --- |
+| `set-audience` with `audience` | Owner | Choose `workspace` or `named`. Both keep the reader list. |
+| `add-reader`, `remove-reader` with `email` | Owner | Add or remove one Workspace address. At most 20 readers. |
 | `invite`, `remove` with `email` | Owner | Name a colleague as a publisher, or take that away. At most 20. |
 | `offer` with `email`, `withdraw` | Owner | Offer the ownership to one person, or take the offer back. |
 | `accept-invitation`, `decline-invitation` | The person invited | |
 | `accept-ownership`, `decline-ownership` | The person offered it | |
 | `leave` | A publisher | |
 
+With `named`, only the owner, accepted publishers and named readers can open the link. Give a new
+colleague read access before asking them to answer an invitation or offer on a restricted link.
+The first read with a verified address binds that reader to the account, including a directory or
+watching result. Only the owner sees reader addresses and whether each has been bound. Repeating
+`add-reader` leaves a binding intact. To grant a reused address to someone new, remove it first.
+
+Publishing, renewing or listing a link keeps its audience. A handover makes the previous owner a
+named reader by account. If that would exceed 20 readers, make room before transferring ownership.
+A reader who joined with an address the previous owner has now keeps their place. The address then
+stands twice, and removing it removes both.
+A reader grant and a publisher grant are separate. Remove both to end access for someone who has both.
+
+Chat channels stay saved while the audience is `named`. Publishing sends no channel messages.
+Adding or testing a channel returns 403 `private-channel`. The owner can still inspect or remove
+channels. Switching back to `workspace` resumes notices on future publishes.
+
 A publisher can publish a new version against the latest one. The owner alone lists the link, sets its chat channels,
-chooses how long it works, changes access and stops it. After a transfer the earlier owner has a reader’s rights. The
-owner cannot leave without a successor. The owner written on the diagram gives no rights.
+chooses how long it works, changes access and stops it. The owner cannot leave without a successor.
+A publisher who leaves and loses read access gets 204 with no link details. The owner written on the diagram gives no rights.
 
 An invitation or offer names an email address and lapses after 30 days. Only someone signed in from the link’s own
 Workspace with that address can accept it. Accepting ties it to their account, so the address gives nothing from then on.
 
-Access is one JSON string, `access`, on the link’s Firestore document. Each change and each publish checks it inside
-its own transaction, so a publisher who is taken away cannot finish a publish. 409 `none` means that the invitation or
+Access is one JSON string, `access`, on the link’s Firestore document. Older links without an audience
+stay open to their Workspace. An unreadable audience blocks access. No migration or new query index is needed.
+A service version from before audiences does not know `named` and would open a restricted link to its Workspace, so once
+one exists do not roll the service back past the version that added them. Roll forward with a fix instead.
+Each change and each publish checks access inside its own transaction, so a publisher who is taken away cannot finish a publish. 409 `none` means that the invitation or
 offer is no longer open.
 
 Firestore stores an expiry on each version, watcher and channel record. The setup script enables TTL
