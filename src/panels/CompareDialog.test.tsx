@@ -44,6 +44,13 @@ describe('the comparison of two designs', () => {
     expect(said).toContain('Orders DB')
   })
 
+  it('offers to show the differences on the diagram only when something drawn here differs', () => {
+    const shown = (other: ReturnType<typeof mine>) => renderToStaticMarkup(<ComparisonResult mine={mine()} other={other} packs={[core]} otherName="The proposal" withDrawing onShow={() => {}} />)
+    expect(shown(proposed())).toContain('Show on the diagram')
+    expect(shown(mine())).not.toContain('Show on the diagram')
+    expect(shown({ ...mine(), nodes: [...mine().nodes, node('extra', 'service')] })).not.toContain('Show on the diagram')
+  })
+
   it('says each question in the names of the design the review asked it of, even when the drawings gave their blocks the same ids', () => {
     // Two designs drawn separately: nextId gave both a svc1 and a db1, and they name different things.
     const drawnApart = model(

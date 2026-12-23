@@ -8,7 +8,7 @@ import './present.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { followFromOpening, keepWhole, putViewBack, showBlock, showMoved, START_VIEW, ZOOM_LIMITS } from './focus.ts'
+import { followFromOpening, keepWhole, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS } from './focus.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
@@ -29,6 +29,7 @@ import { SelectionBar } from './SelectionBar.tsx'
 import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { LinkWordsCut } from './LinkWordsCut.tsx'
+import { ComparisonBanner } from './ComparisonBanner.tsx'
 import { RecordingBanner } from './RecordingBanner.tsx'
 import { PlayButton } from './PlayButton.tsx'
 import { useCanvasChangeHandlers } from './useCanvasChangeHandlers.ts'
@@ -39,6 +40,7 @@ import { useDrawnDiagram } from './useDrawnDiagram.ts'
 import { useFitOptions } from './useFitOptions.ts'
 import { useKeptView } from './useKeptView.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
+import { useShowRequest } from './useShowRequest.ts'
 import { useSelectionPrune } from './useSelectionPrune.ts'
 import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
@@ -78,7 +80,6 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const packs = useDiagram((state) => state.packs)
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
-  const showRequest = useUi((state) => state.showRequest)
   const focusRequest = useUi((state) => state.focusRequest)
   const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
@@ -89,7 +90,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const flow = useReactFlow()
   const surface = useRef<HTMLDivElement>(null)
 
-  const { nodes, edges, words, cutAround, blockColours } = useDrawnDiagram()
+  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison } = useDrawnDiagram()
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
@@ -99,10 +100,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
 
-  // A change that moved blocks, such as taking them off one another, asks for them to be shown.
-  useEffect(() => {
-    if (showRequest) showMoved(flow, showRequest)
-  }, [showRequest, flow])
+  useShowRequest(flow)
 
   // A block chosen from search or "Appears in" waits until the diagram's blocks are drawn and
   // measured before moving the view to it.
@@ -285,12 +283,13 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
         </>
       )}
       {recording && <RecordingBanner />}
+      {comparisonShown && <ComparisonBanner shown={comparisonShown} marks={comparison} />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
       {!presenting && <QuestionTip />}
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
-      {!presenting && !recording && <PlayButton />}
+      {!presenting && !recording && !comparison && <PlayButton />}
     </div>
   )
 }

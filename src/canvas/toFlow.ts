@@ -11,6 +11,7 @@ import type { PackManifest } from '../packs/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
 import { routesOf } from './routing.ts'
 import type { BadgeReach, Route } from './routing.ts'
+import type { DifferenceMark } from './comparisonMarks.ts'
 
 /**
  * Translates the diagram into what React Flow draws. Nothing here is stored: the model is the
@@ -45,6 +46,8 @@ export type LinkFlowEdge = Edge<{
   going?: Going
   /** The step the motion belongs to. It keys the moving dot, so choosing the step again begins it again. */
   playKey?: string
+  /** How the connection differs from the design on comparison. */
+  difference?: DifferenceMark
 }, 'flow'>
 
 /** How blocks are marked beyond the selection. Each set names blocks by id. */
@@ -57,6 +60,8 @@ export type NodeMarks = {
   lit?: ReadonlySet<string>
   /** Shown as out of action by the step on show. */
   down?: ReadonlySet<string>
+  /** Differing from the design on comparison. */
+  differing?: ReadonlyMap<string, DifferenceMark>
 }
 
 /** How connections are marked beyond the selection. */
@@ -67,7 +72,11 @@ export type LinkMarks = {
   travelling?: ReadonlyMap<string, Travel>
   /** The step on show, if any: the mark a connection's motion is begun again by. */
   playing?: string | null
+  /** Differing from the design on comparison. */
+  differing?: ReadonlyMap<string, DifferenceMark>
 }
+
+const DIFFERENCE_WORDS: Record<DifferenceMark, string> = { 'only-here': 'only in this design', changed: 'set differently in the other design' }
 
 export function toFlowNodes(model: Model, selected: ReadonlySet<string>, findings: readonly Finding[] = [], marks: NodeMarks = {}, packs: readonly PackManifest[] = [], reaches: ReadonlyMap<string, BadgeReach[]> = new Map()): DiagramFlowNode[] {
   const questions = questionsByTarget(findings)
@@ -79,6 +88,7 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
     const { x, y, w, h } = storedOf(model, node.id)
     const down = marks.down?.has(node.id) === true
     const asked = questions.get(node.id)
+    const difference = marks.differing?.get(node.id)
     const isSelected = selected.has(node.id)
     const kind = kindOf(node)
     const summary = isKindOf(packs, node.type, 'service') ? blockSummary(packs, node.type, node.props, node.evidence) : ''
@@ -97,12 +107,12 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
       // A locked block stays where it is put. Any other one follows the "nodesDraggable" setting of the canvas.
       draggable: node.locked ? false : undefined,
       // For screen readers: the name, what kind of thing it is — for a block, its type, as the palette names it — how many open questions it carries, when it has notes, and when a step shows it as out of action. A note's words are capped, as they may run on.
-      ariaLabel: `${kind === 'note' ? spoken(node.name) : node.name}, ${kind === 'block' ? `${typeLabel(packs, node.type)}, ` : ''}${kind}${summary ? `, ${summary.replaceAll(' · ', ', ')}` : ''}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${node.notes ? ', with notes' : ''}${down ? ', out of action' : ''}, ${isSelected ? 'selected' : 'not selected'}`,
+      ariaLabel: `${kind === 'note' ? spoken(node.name) : node.name}, ${kind === 'block' ? `${typeLabel(packs, node.type)}, ` : ''}${kind}${summary ? `, ${summary.replaceAll(' · ', ', ')}` : ''}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${node.notes ? ', with notes' : ''}${down ? ', out of action' : ''}${difference ? `, ${DIFFERENCE_WORDS[difference]}` : ''}, ${isSelected ? 'selected' : 'not selected'}`,
       // A block inside a group is placed relative to that group.
       ...(node.parent === undefined ? {} : { parentId: node.parent }),
     }
     // While a layer is highlighted or a step is on show, everything else is dimmed. What covers something else is marked, so it can be found.
-    const classNames = [marks.dimmed?.has(node.id) ? 'is-dimmed' : null, marks.overlapping?.has(node.id) ? 'is-overlapping' : null, marks.lit?.has(node.id) ? 'is-lit' : null, down ? 'is-down' : null]
+    const classNames = [marks.dimmed?.has(node.id) ? 'is-dimmed' : null, marks.overlapping?.has(node.id) ? 'is-overlapping' : null, marks.lit?.has(node.id) ? 'is-lit' : null, down ? 'is-down' : null, difference ? `is-${difference}` : null]
     const shade = classNames.filter(Boolean).join(' ')
     const marked = shade ? { className: shade } : {}
     if (kind === 'block') {
@@ -147,12 +157,13 @@ export function toFlowEdges(
     const dimmed = marks.dimmed?.has(edge.id) === true
     const carries = marks.travelling?.get(edge.id)
     const asked = questions.get(edge.id)
+    const difference = marks.differing?.get(edge.id)
     const going = carries === undefined ? undefined : carries.back ? 'back' : carries.kind
-    const classNames = [dimmed ? 'is-dimmed' : null, going === undefined ? null : 'is-travelling', going === 'back' ? 'is-travelling-back' : null]
+    const classNames = [dimmed ? 'is-dimmed' : null, going === undefined ? null : 'is-travelling', going === 'back' ? 'is-travelling-back' : null, difference ? `is-${difference}` : null]
     // React Flow turns this into an arrowhead at the end of the line, in the colour given. A connection carrying a dot back
     // the other way has its arrowhead at the start instead, pointing the way the dot goes.
     const arrow = { type: MarkerType.ArrowClosed, width: 16, height: 16 }
-    const colour = isSelected || carries !== undefined ? 'var(--accent)' : 'var(--link-arrow)'
+    const colour = isSelected || carries !== undefined || difference ? 'var(--accent)' : 'var(--link-arrow)'
     return {
       id: edge.id,
       type: 'flow',
@@ -164,7 +175,7 @@ export function toFlowEdges(
       markerEnd: dimmed || going === 'back' ? undefined : { ...arrow, color: colour },
       ...(going === 'back' ? { markerStart: { ...arrow, color: colour, orient: 'auto-start-reverse' } } : {}),
       // For screen readers: what it joins, said as a sentence in the names on the canvas, and how many open questions there are about it.
-      ariaLabel: `Connection: ${describeConnection(edge, nameOf(edge.from), nameOf(edge.to))}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}, ${isSelected ? 'selected' : 'not selected'}`,
+      ariaLabel: `Connection: ${describeConnection(edge, nameOf(edge.from), nameOf(edge.to))}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${difference ? `, ${DIFFERENCE_WORDS[difference]}` : ''}, ${isSelected ? 'selected' : 'not selected'}`,
       data: {
         call: callOf(edge),
         line: lineOf(edge),
@@ -174,6 +185,7 @@ export function toFlowEdges(
         questions: asked ?? null,
         ...(going === undefined ? {} : { going }),
         ...(marks.playing === undefined || marks.playing === null ? {} : { playKey: marks.playing }),
+        ...(difference ? { difference } : {}),
       },
     }
   })

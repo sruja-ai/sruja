@@ -1,0 +1,53 @@
+/* The differences between two designs, marked on the open diagram. A solid mark is only here, a dashed one is set
+   differently, so the two are told apart without their color. */
+.react-flow__node.is-only-here > *,
+.react-flow__node.is-changed > * {
+  outline: 3px solid var(--accent);
+}
+
+.react-flow__node.is-changed > * {
+  outline-style: dashed;
+}
+
+/* A band under the line, since a dashed line already means an asynchronous call. */
+.link__difference {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 35%, transparent);
+  stroke-width: 8;
+  pointer-events: none;
+}
+
+.link__difference.is-changed {
+  stroke-dasharray: 10 6;
+}
+
+.comparison-banner {
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  border-radius: var(--radius-m);
+}
+
+.comparison-banner__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  overflow-wrap: anywhere;
+}
+
+.comparison-banner__actions {
+  display: flex;
+  gap: var(--space-8);
+}
+
+/* A count is framed as the blocks it counts are. */
+.comparison-key {
+  padding: 0 var(--space-6);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-s);
+}
+
+.comparison-key.is-changed {
+  border-style: dashed;
+}

@@ -1222,6 +1222,14 @@ describe('the tab that is open after another diagram goes on screen', () => {
     expect([openTab(), useUi.getState().stepId]).toEqual(['review', null])
   })
 
+  it('ends a comparison marked on the diagram before', async () => {
+    useUi.getState().setComparisonShown({ otherId: firstId(), otherName: 'First overview', other: { model: model([node('svc1', 'service')]), packs: [] } })
+
+    await now().open(firstId())
+
+    expect(useUi.getState().comparisonShown).toBeNull()
+  })
+
   it('is the review with the recording off, when one was on in the diagram before', async () => {
     useUi.getState().setRecording(true)
 

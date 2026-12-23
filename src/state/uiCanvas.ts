@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import type { Design } from '../io/drawingDifferences.ts'
 import type { Point } from '../model/ops.ts'
 import type { UiState } from './ui.ts'
 
@@ -26,6 +27,9 @@ export type QuickAdd = {
   connectFrom?: string
 }
 
+/** The design whose differences are marked on the open diagram, as it was read when the comparison was made. */
+export type ShownComparison = { otherId: string; otherName: string; other: Design }
+
 export type CanvasSlice = {
   /** The block whose name is being typed on the canvas, if any. */
   renaming: string | null
@@ -44,6 +48,8 @@ export type CanvasSlice = {
   layersShown: boolean
   /** The layer being highlighted: everything else on the canvas is dimmed while one is named. */
   layerFocus: string | null
+  /** The comparison marked on the canvas, if any. It belongs to the open diagram and ends when another one opens. */
+  comparisonShown: ShownComparison | null
   /** Blocks a change has just moved. The canvas brings them into view when any of them is off screen. */
   showRequest: readonly string[] | null
   /** A block chosen from search or "Appears in", waiting for the canvas to draw it and bring it into view. */
@@ -80,6 +86,8 @@ export type CanvasSlice = {
   setDragged: (ids: readonly string[]) => void
   setLayersShown: (shown: boolean) => void
   setLayerFocus: (id: string | null) => void
+  /** Marks a comparison on the canvas in place of a highlighted layer, a previewed step or a Review jump. Null ends it. */
+  setComparisonShown: (comparison: ShownComparison | null) => void
   setShowRequest: (ids: readonly string[] | null) => void
   setFocusRequest: (request: { diagramId: string; blockId: string } | null) => void
   /** Switches view-friendly mode on or off by hand, overriding the phone-size default for this visit. */
@@ -107,6 +115,7 @@ export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (se
   dragged: [],
   layersShown: true,
   layerFocus: null,
+  comparisonShown: null,
   showRequest: null,
   focusRequest: null,
   viewOnly: false,
@@ -130,6 +139,7 @@ export const createCanvasSlice: StateCreator<UiState, [], [], CanvasSlice> = (se
   setDragged: (dragged) => set({ dragged: [...dragged] }),
   setLayersShown: (layersShown) => set({ layersShown }),
   setLayerFocus: (layerFocus) => set({ layerFocus }),
+  setComparisonShown: (comparisonShown) => set(comparisonShown ? { comparisonShown, layerFocus: null, stepId: null, reviewSelection: null } : { comparisonShown }),
   setShowRequest: (showRequest) => set({ showRequest }),
   setFocusRequest: (focusRequest) => set({ focusRequest }),
   toggleViewOnly: () => set((state) => ({ viewOnly: !state.viewOnly, viewOnlyChosen: true })),

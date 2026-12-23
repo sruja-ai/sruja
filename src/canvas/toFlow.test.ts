@@ -235,3 +235,16 @@ describe('selection announcements', () => {
     expect(selectionAnnouncement(toFlowNodes(diagram, new Set()), [])).toBe('Nothing selected')
   })
 })
+
+describe('the marks of a comparison', () => {
+  it('says the difference in the class and the accessible name of a block and a connection', () => {
+    const [svc, db] = toFlowNodes(diagram, new Set(), [], { differing: new Map([['svc', 'only-here'], ['db', 'changed']]) })
+    expect([svc?.className, svc?.ariaLabel]).toEqual(['is-only-here', 'svc, Service, block, only in this design, not selected'])
+    expect([db?.className, db?.ariaLabel]).toEqual(['is-changed', 'db, Database, block, set differently in the other design, not selected'])
+
+    const [link] = toFlowEdges(diagram, new Set(), { differing: new Map([['svc->db', 'only-here']]) })
+    expect(link?.className).toBe('is-only-here')
+    expect(link?.data?.difference).toBe('only-here')
+    expect(link?.ariaLabel).toContain(', only in this design, not selected')
+  })
+})

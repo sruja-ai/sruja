@@ -1,4 +1,5 @@
-import { roomAtTheFoot, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
+import { roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
+import { bannerBox, canvasElement, feet, floatingPanelBox, flowElement, FOOT_GAP, footStand, headStand, sideStand } from './overlays.ts'
 import { getViewportForBounds } from '@xyflow/react'
 import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
 import { rectOf, type Rect } from '../model/groups.ts'
@@ -10,29 +11,8 @@ import { reducedMotion } from '../state/navMove.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi, type BadgeTarget } from '../state/ui.ts'
 
-/** The one React Flow container on the page. Nothing where there is no page to ask (as in a test). */
-function flowElement(): HTMLElement | null {
-  return typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.react-flow')
-}
-
-/** The canvas around it: what stands at the foot of the canvas stands in this, and not in the container. */
-function canvasElement(): HTMLElement | null {
-  return typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.canvas')
-}
-
 /** The room a fit leaves on every side of what it shows. */
 export const FIT_ROOM = 80
-
-/** Between what stands at the foot of the canvas and what is brought into view above it. */
-const FOOT_GAP = 12
-
-/** Where something on the canvas is, in pixels from the canvas's top-left corner. Nothing when it is not on the canvas. */
-export function boxOnCanvas(canvas: HTMLElement, of: Element | null): Rect | null {
-  if (!of) return null
-  const box = of.getBoundingClientRect()
-  const room = canvas.getBoundingClientRect()
-  return { x: box.left - room.left, y: box.top - room.top, w: box.width, h: box.height }
-}
 
 /** Between a badge and the list of its questions. */
 const TIP_GAP = 6
@@ -53,64 +33,9 @@ export function beside(badge: Rect, canvas: { w: number; h: number }, size: { w:
   return { x, y }
 }
 
-/** The legend, where it stands at the foot of the canvas. Nothing while it is off. */
-function legendBox(): Rect | null {
-  const canvas = canvasElement()
-  return canvas ? boxOnCanvas(canvas, canvas.querySelector(':scope > .legend')) : null
-}
-
-/** Floating controls along the bottom of the canvas, the bar of a talk among them while one is on. */
-function feet(): Rect[] {
-  const canvas = canvasElement()
-  if (!canvas) return []
-  return [legendBox(), boxOnCanvas(canvas, useUi.getState().presenting === null ? null : document.querySelector('.present')), boxOnCanvas(canvas, canvas.querySelector('.react-flow__minimap')), boxOnCanvas(canvas, canvas.querySelector('.react-flow__controls'))].filter((box): box is Rect => box !== null)
-}
-
-/**
- * The review panel's box while it floats over the canvas, from the canvas's corner. Nothing while it
- * stands beside the canvas (a window with room for it), or covers all of it (a phone window, where
- * the panel is a sheet of its own and the canvas is not shared), or is away.
- */
-export function floatingPanelBox(): Rect | null {
-  const canvas = canvasElement()
-  const panel = document.querySelector<HTMLElement>('.app__body > .inspector')
-  const box = canvas && panel ? boxOnCanvas(canvas, panel) : null
-  if (!box || !canvas) return null
-  const over = box.x < canvas.clientWidth && box.y < canvas.clientHeight && box.x + box.w > 0 && box.y + box.h > 0
-  return over && box.w < canvas.clientWidth ? box : null
-}
-
-/**
- * How far a thing standing at the foot of a canvas `height` tall reaches up from the foot, with a
- * gap above it. Nothing when there is no such thing, or when it takes no room, as one hidden does.
- */
-export function standOf(height: number, thing: Rect | null): number {
-  return thing && thing.w > 0 && thing.h > 0 ? height - thing.y + FOOT_GAP : 0
-}
-
-/** How far what stands at the foot of the canvas reaches up from the foot. Nothing while nothing stands there. */
-function footStand(): number {
-  const canvas = canvasElement()
-  return canvas ? Math.max(0, ...feet().map((thing) => standOf(canvas.clientHeight, thing))) : 0
-}
-
-/**
- * How far a thing standing at the side of a canvas `width` across reaches in from the right, with a
- * gap inside it. Nothing when there is no such thing, or when it takes no room.
- */
-export function standAtTheSide(width: number, thing: Rect | null): number {
-  return thing && thing.w > 0 && thing.h > 0 ? width - thing.x + FOOT_GAP : 0
-}
-
-/** How far the floating review panel reaches in from the right of the canvas. Nothing while it does not float. */
-function sideStand(): number {
-  const canvas = canvasElement()
-  return canvas ? standAtTheSide(canvas.clientWidth, floatingPanelBox()) : 0
-}
-
 /** Reserve space for floating controls without exhausting the canvas. */
 export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions['padding'] {
-  const roomed = roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand())
+  const roomed = roomAtTheHead(roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand()), headStand())
   const canvas = canvasElement()
   return canvas ? roomTrimmedTo(roomed, { w: canvas.clientWidth, h: canvas.clientHeight }) : roomed
 }
@@ -213,12 +138,12 @@ export function keepWhole(flow: ReactFlowInstance, before: { w: number; h: numbe
 
 /**
  * True when every block named is fully on screen, give or take a margin in pixels. What stands over the canvas
- * — the legend, the small map and the zoom buttons at its foot, and the review panel while it floats over the
+ * — the legend, the small map and the zoom buttons at its foot, the banner of a comparison, and the review panel while it floats over the
  * right of it — is not on show, though it is in view.
  */
 export function fullyOnScreen(flow: ReactFlowInstance, nodeIds: readonly string[], margin: number): boolean {
   if (!whollyInView(flow, nodeIds, margin)) return false
-  const standing = [...feet(), floatingPanelBox()].filter((box): box is Rect => box !== null)
+  const standing = [...feet(), floatingPanelBox(), bannerBox()].filter((box): box is Rect => box !== null)
   if (standing.length === 0) return true
   const bounds = flow.getNodesBounds([...nodeIds])
   const { x, y, zoom } = flow.getViewport()
@@ -271,7 +196,10 @@ function panBoxIntoView(flow: ReactFlowInstance, box: { x: number; y: number; w:
   const { x, y, zoom } = flow.getViewport()
   // The width a pan keeps to is the canvas less the review panel, while that floats over it.
   const across = Math.max(0, element.clientWidth - sideStand())
-  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y, w: box.w * zoom, h: box.h * zoom }, { w: across, h: element.clientHeight }, FIT_ROOM, feet())
+  // The canvas is taken to start under the banner of a comparison.
+  const head = headStand()
+  const under = feet().map((thing) => ({ ...thing, y: thing.y - head }))
+  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y - head, w: box.w * zoom, h: box.h * zoom }, { w: across, h: element.clientHeight - head }, FIT_ROOM, under)
   if (shift.x === 0 && shift.y === 0) return
   void flow.setViewport({ x: x + shift.x, y: y + shift.y, zoom }, { duration })
 }

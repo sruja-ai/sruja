@@ -42,9 +42,11 @@ describe('what differs between two drawings', () => {
     other.edges[1]!.label = 'order history'
 
     expect(compare(orders(), other).changed).toEqual([
-      { id: 'db1', what: 'Orders DB', changes: [{ label: expect.stringMatching(/replicas/i), before: expect.any(String), after: '2' }] },
+      { kind: 'block', id: 'db1', mineId: 'db1', what: 'Orders DB', changes: [{ label: expect.stringMatching(/replicas/i), before: expect.any(String), after: '2' }] },
       {
+        kind: 'connection',
         id: 'e2',
+        mineId: 'e2',
         what: 'Orders API → Orders DB',
         changes: [
           { label: expect.any(String), before: 'Reads and writes', after: 'Reads' },
@@ -80,7 +82,7 @@ describe('what differs between two drawings', () => {
 
     const said = compare(orders(), other)
 
-    expect(said.changed).toEqual([{ id: 'svc1', what: 'Checkout API', changes: [{ label: 'Name', before: 'Orders API', after: 'Checkout API' }] }])
+    expect(said.changed).toEqual([{ kind: 'block', id: 'svc1', mineId: 'svc1', what: 'Checkout API', changes: [{ label: 'Name', before: 'Orders API', after: 'Checkout API' }] }])
     expect(differenceCount(said)).toBe(1)
   })
 
@@ -158,7 +160,7 @@ describe('what differs between two drawings', () => {
       model([node('svc1', 'service'), node('db1', 'database')], labels.map((label, at) => ({ ...edge('svc1', 'db1', {}, `e${at + 1}`), label })))
 
     expect(compare(drawn(['orders', 'refunds']), drawn(['orders', 'returns'])).changed).toEqual([
-      { id: 'e2', what: 'svc1 → db1', changes: [{ label: 'Label', before: 'refunds', after: 'returns' }] },
+      { kind: 'connection', id: 'e2', mineId: 'e2', what: 'svc1 → db1', changes: [{ label: 'Label', before: 'refunds', after: 'returns' }] },
     ])
   })
 
@@ -167,7 +169,7 @@ describe('what differs between two drawings', () => {
       model([node('svc1', 'service'), node('db1', 'database')], ['orders', 'refunds'].map((label, at) => ({ ...edge('svc1', 'db1', { timeoutMs: timeouts[at]! }, `e${at + 1}`), label })))
 
     expect(compare(drawn([1000, 1000]), drawn([1000, 2000])).changed).toEqual([
-      { id: 'e2', what: 'svc1 → db1 “refunds”', changes: [{ label: 'Timeout (ms)', before: '1000', after: '2000' }] },
+      { kind: 'connection', id: 'e2', mineId: 'e2', what: 'svc1 → db1 “refunds”', changes: [{ label: 'Timeout (ms)', before: '1000', after: '2000' }] },
     ])
   })
 
@@ -176,8 +178,8 @@ describe('what differs between two drawings', () => {
     grouped.nodes.push(named('grp1', 'group', 'Mumbai'))
     grouped.nodes[1]!.parent = 'grp1'
 
-    expect(compare(grouped, orders()).changed).toEqual([{ id: 'svc1', what: 'Orders API', changes: [{ label: 'Group', before: 'Mumbai', after: 'not set' }] }])
-    expect(compare(orders(), grouped).changed).toEqual([{ id: 'svc1', what: 'Orders API', changes: [{ label: 'Group', before: 'not set', after: 'Mumbai' }] }])
+    expect(compare(grouped, orders()).changed).toEqual([{ kind: 'block', id: 'svc1', mineId: 'svc1', what: 'Orders API', changes: [{ label: 'Group', before: 'Mumbai', after: 'not set' }] }])
+    expect(compare(orders(), grouped).changed).toEqual([{ kind: 'block', id: 'svc1', mineId: 'svc1', what: 'Orders API', changes: [{ label: 'Group', before: 'not set', after: 'Mumbai' }] }])
   })
 
   it('says when a block has another type, group, layer, owner or notes', () => {
