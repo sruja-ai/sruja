@@ -13,8 +13,8 @@ export function supportsTypeChange(node: ModelNode, packs: readonly PackManifest
   return !isGroup(node) && !isNote(node) && !isStandIn(node) && !!paletteEntry(packs, node.type)
 }
 
-/** A shared key can have a narrower range or different choices on the new type. */
-function accepts(field: PropField, value: JsonValue): boolean {
+/** Whether a field takes a stored value. A shared key can have a narrower range or different choices on another type. */
+export function fieldAccepts(field: PropField, value: JsonValue): boolean {
   switch (field.type) {
     case 'number':
       if (value === null) return field.nullable === true
@@ -36,7 +36,7 @@ export function planBlockTypeChange(model: Model, packs: readonly PackManifest[]
   const next = new Map(fieldsOfNode(packs, type).map(field => [field.key, field]))
   const removed = Object.entries(node.props).flatMap(([key, value]) => {
     const field = next.get(key)
-    return (field ? !accepts(field, value) : previous.has(key)) ? [key] : []
+    return (field ? !fieldAccepts(field, value) : previous.has(key)) ? [key] : []
   })
   const oldDefaults = defaultsOfNode(packs, node.type)
   const newDefaults = defaultsOfNode(packs, type)

@@ -157,6 +157,10 @@ export function PropertyField({
                 Mixed
               </option>
             )}
+            {/* Without this the browser shows the first option as chosen, and choosing that one changes nothing. */}
+            {!mixed && !field.options.some((option) => option.value === text) && (
+              <option value={text} disabled>{text || 'Not set'}</option>
+            )}
             {field.options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}

@@ -132,3 +132,32 @@ Built on 14 December 2026:
   its own, taking both from what it extends.
 - The two choices left for later: the icons shown as they look in the picker, and the properties
   editor's kinds beyond number, yes-or-no, a choice and words.
+
+Changed on 23 December 2026, after #571:
+
+- **Changing a defined type saves.** Until then **Change** answered that the type was "already
+  defined", because saving went by way of defining: nothing could be changed, and a new name made a
+  second type while the blocks already drawn stayed on the old one. A change now replaces the type
+  where it stood, in one undo step. Its id stays, so the blocks drawn with it keep their type and
+  their values and take the new name, icon, colour and fields.
+- **A property can be a number, yes or no, a choice or text.** Up to eight options for a choice, and
+  for a number whether it may be left empty. What the file fixes once a property is saved stays
+  while the words change: the key of the property and the value of each option. A new key is told
+  apart from the key of another property and from every field of the kind the type extends.
+- **A name, a key or a value that would be shared is numbered or refused.** A new type gets an id
+  made from its name, numbered where a type, a pack or a block on the canvas already has it. A name
+  another type has, a name over 40 characters, a choice with fewer than two options or an option
+  without a label is refused with a message at its field, and the focus goes there.
+- **Two changes are held back while a block on the canvas holds the value.** The kind of a saved
+  property cannot change, and an option that a block has chosen cannot be removed. Either would
+  leave the block with a value its field does not take. The control is disabled and says why. Any
+  other change with that effect, such as one to the kind the type extends, is refused at its field
+  with the name of the block. A new property never takes over a value left by one since removed.
+- **Colours are named tiles and icons are drawn.** The colours are the ones the core blocks are
+  drawn in, each with its name; the icons are every picture the canvas can draw, with the icon of
+  the kind it extends among them. Both are radio groups, so the arrow keys move and choose.
+- **A half-written type is not lost to a stray press.** Escape in the editor returns to the list.
+  Close, a press outside or Cancel, with changes not saved, asks whether to keep editing or discard.
+  After saving, cancelling or removing, the focus goes to the control that comes next.
+- The list has room, beside **Add a block type**, for bringing types in from a file and sending them
+  out. Neither is built.
