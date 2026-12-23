@@ -83,9 +83,9 @@ export type ShareStore = {
    * the listing as it stands when the publish lands.
    */
   list(id: string, owner: { uid: string; domain: string }, limit: number, at: Date): Promise<'ok' | 'full' | 'gone'>
-  /** Takes a team link out of the directory. Does nothing when the link is gone or is not this owner's. */
-  unlist(id: string, ownerUid: string): Promise<void>
-  /** Every link listed in a Workspace, expired ones included until they are deleted. */
+  /** Takes a team link out of the directory. Does nothing when the link is gone, is not this owner's or belongs to another Workspace. */
+  unlist(id: string, owner: { uid: string; domain: string }): Promise<void>
+  /** Every link listed in a Workspace, expired ones included until they are deleted. Searches at the same time share one read. */
   listedIn(domain: string): Promise<ListedShare[]>
   /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
   deleteTeam(id: string): Promise<void>

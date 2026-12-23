@@ -62,14 +62,18 @@ describe('listing a team link', () => {
 
   it.each([
     ['a teammate', ben, 403],
-    ['another Workspace', eve, 403],
+    ['another Workspace', eve, 404],
     ['a personal account', personal, 403],
     ['an old sign-in', { ...ana, authTime: NOW / 1000 - 8 * 86_400 }, 401],
     ['no sign-in', null, 404],
-  ] as const)('is refused to %s', async (_who, who, status) => {
+  ] as const)('is refused to %s, who cannot tell from outside whether the link exists', async (_who, who, status) => {
     const { call, publish, titles } = world()
     await publish(ana, 1, 'Checkout')
-    for (const method of ['GET', 'PUT', 'DELETE']) expect((await call(who, method, `/s/${idOf(1)}/listing`)).status).toBe(status)
+    for (const method of ['GET', 'PUT', 'DELETE']) {
+      const answered = await call(who, method, `/s/${idOf(1)}/listing`)
+      expect(answered.status).toBe(status)
+      if (who !== ben) expect(answered).toEqual(await call(who, method, `/s/${idOf(2)}/listing`))
+    }
     expect(await titles(ben)).toEqual([])
   })
 
@@ -101,6 +105,14 @@ describe('listing a team link', () => {
     const answers = await Promise.all([list(ana, 500), list(ana, 501)])
     expect(answers.map((one) => one.status).toSorted()).toEqual([200, 400])
     expect((await search(ben)).body.total).toBe(DIRECTORY_LIMIT)
+  })
+
+  it('counts listings with the searches of a person', async () => {
+    const { call, publish } = world()
+    await publish(ana, 1, 'Checkout')
+    const limit = vi.fn().mockResolvedValue({ success: false })
+    expect((await call(ana, 'PUT', `/s/${idOf(1)}/listing`, undefined, {}, { UPLOADS: { limit } })).status).toBe(429)
+    expect(limit).toHaveBeenCalledWith({ key: 'directory:ana' })
   })
 
   it('does not list a link that was published to another Workspace meanwhile', async () => {
@@ -147,20 +159,26 @@ describe('publishing a listed link', () => {
     await list(ana, 1)
     const land = records.publishVersion.bind(records)
     vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
-      await records.unlist(idOf(1), 'ana')
+      await records.unlist(idOf(1), { uid: 'ana', domain: 'acme.example' })
       return land(...args)
     })
     expect((await publish(ana, 1, 'Checkout', [], 1)).status).toBe(200)
     expect(await titles(ben)).toEqual([])
   })
 
-  it('unlists it when its owner publishes from another Workspace', async () => {
-    const { publish, list, titles } = world()
+  it('stays in its Workspace, with its history, when its owner publishes from another', async () => {
+    const { call, publish, list, titles } = world()
     await publish(ana, 1, 'Checkout')
     await list(ana, 1)
-    await publish({ ...ana, hd: 'other.example' }, 1, 'Checkout', [], 1)
-    expect(await titles(ben)).toEqual([])
+    const moved = { ...ana, hd: 'other.example' }
+    expect(await publish(moved, 1, 'Checkout', [], 1)).toEqual({ status: 403, body: { error: 'team' } })
+    expect((await call(moved, 'DELETE', `/s/${idOf(1)}/listing`)).status).toBe(404)
+    expect(await titles(ben)).toEqual(['Checkout'])
     expect(await titles(eve)).toEqual([])
+    expect((await call(eve, 'GET', `/s/${idOf(1)}/versions`)).status).toBe(403)
+    // The owner can still stop it, and make a new one.
+    expect((await call(moved, 'DELETE', `/s/${idOf(1)}`)).status).toBeLessThan(300)
+    expect((await publish(moved, 1, 'Checkout')).status).toBeLessThan(300)
   })
 })
 

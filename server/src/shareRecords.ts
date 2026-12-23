@@ -102,9 +102,17 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     const asked = await hooksAt(id).get()
     return asked.docs.map((one) => fromHookData(one.data())).sort((a, b) => a.n - b.n)
   }
-  const listedIn = async (domain: string): Promise<ListedShare[]> => {
-    const asked = await dbr.collection(COLLECTION).select(...DIRECTORY_FIELDS).where('listedDomain', '==', domain).get()
-    return asked.docs.map((one) => listedShareOf(one.id, one.data()))
+  const listedDocs = async (domain: string, ...fields: string[]) => (await dbr.collection(COLLECTION).select(...fields).where('listedDomain', '==', domain).get()).docs
+  /** The directory reads under way, by Workspace. One can be several megabytes, so searches at the same time share it. */
+  const reading = new Map<string, Promise<ListedShare[]>>()
+  const listedIn = (domain: string): Promise<ListedShare[]> => {
+    const underWay = reading.get(domain)
+    if (underWay) return underWay
+    const read = listedDocs(domain, ...DIRECTORY_FIELDS)
+      .then((docs) => docs.map((one) => listedShareOf(one.id, one.data())))
+      .finally(() => reading.delete(domain))
+    reading.set(domain, read)
+    return read
   }
   /**
    * One read and one write inside a transaction, so whatever this was about to write lands only on a doc that is
@@ -182,19 +190,19 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         // second counts again after the first. The count alone would not conflict: each writes a link of its own.
         const directory = dbr.collection(DIRECTORIES).doc(owner.domain)
         await tx.get(directory)
-        const live = (await listedIn(owner.domain)).filter((share) => share.expiresAt > now)
+        const live = (await listedDocs(owner.domain, 'expiresAt')).filter((one) => isLive(one.data(), now))
         if (live.length >= limit) return 'full'
         await tx.set(directory, { listedAt: now })
         await tx.set(doc, withListing(data))
         return 'ok'
       })
     },
-    async unlist(id, ownerUid) {
+    async unlist(id, owner) {
       await dbr.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
         const { listedDomain, directoryEntry: _entry, ...unlisted } = kept.data?.() ?? {}
-        if (!kept.exists || unlisted.ownerUid !== ownerUid || listedDomain === undefined) return
+        if (!kept.exists || unlisted.ownerUid !== owner.uid || listedDomain !== owner.domain) return
         await tx.set(doc, unlisted)
       })
     },

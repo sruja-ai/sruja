@@ -41,7 +41,7 @@ different Workspace returns 403 `team`.
 | `PUT` or `DELETE /s/<name>/watch` | Start or stop watching a link. |
 | `GET /me/watching` | List active team links the signed-in person watches. |
 | `GET /s/<name>/listing` | Show the link owner whether the link is listed, with the title, purpose, team and block names the directory would show. |
-| `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links. |
+| `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
@@ -52,10 +52,17 @@ can open it either way. An entry has the title, the purpose and owner written on
 time of the last publish, and the names of up to 300 blocks. A search returns up to five matching blocks for each
 link, with the ids of their diagrams. It never returns a diagram, a comment, a note, who owns the link or its settings.
 
+Email addresses in the purpose or owner are left out.
+
 The listing is two fields on the link’s own Firestore document, `listedDomain` and `directoryEntry`. There is no
-separate index to repair. Listing, unlisting and publishing are transactions on that document, so a write that fails
+separate index to repair. `directories/<workspace>` holds only the time of the last listing there, so that two listings
+at the same time are counted one after the other. Listing, unlisting and publishing are transactions on that document, so a write that fails
 leaves the last entry and a retry is safe. Stopping the link removes the entry with it. An expired link is left out of
-every answer before Firestore deletes it. If the owner publishes from another Workspace, the link becomes unlisted.
+every answer before Firestore deletes it. One that is published again after it expired starts
+unlisted.
+
+A team link stays in the Workspace it was made in, with its history, watchers and channels. Publishing it from another
+Workspace returns 403 `team`: the owner stops it and makes a new one.
 
 Firestore stores an expiry on each version, watcher and channel record. The setup script enables TTL
 on `versions.expiresAt`, `watchers.expiresAt` and `hooks.expiresAt`. It also creates the index on

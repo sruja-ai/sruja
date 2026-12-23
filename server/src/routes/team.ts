@@ -273,6 +273,9 @@ export async function putTeam(
   if (!who.hd) return reply(403, allowed, { error: 'team' })
   if (existing && existing.mode === 'team' && existing.ownerUid !== who.uid) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
+  // The link keeps its history, watchers and channels, and all of them belong to the Workspace it was made in. An owner
+  // who has moved to another Workspace stops this link and makes a new one.
+  if (existing && existing.teamDomain !== who.hd) return reply(403, allowed, { error: 'team' })
   // Two people publishing at once must not silently lose one publish: the browser says what it last saw, and an
   // update that says nothing is refused the same way. A first make has nothing to lose. This check is the cheap
   // refusal; the transaction in the store re-reads the link and is the authority.
