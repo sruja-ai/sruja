@@ -58,6 +58,29 @@ describe('what a link touches', () => {
     expect(said(drawn([], { externalLinks })).dependents).toEqual(['Reports → Orders → Reports'])
   })
 
+  it('tells linked blocks of one name apart, the way the places are listed', () => {
+    const twins = [{ ...node('p1', 'service'), name: 'Payments', externalLinks }, { ...node('p2', 'service'), name: 'Payments', externalLinks }, node('caller', 'service')]
+    const { linked, dependents } = said([diagram('main', twins, [edge('caller', 'p2', call)])])
+    expect(linked).toEqual(['Payments (p1) in main diagram', 'Payments (p2) in main diagram'])
+    expect(dependents).toEqual([expect.stringMatching(/ → Payments \(p2\)$/)])
+  })
+
+  it('names the diagram of a linked block when another diagram has one of the same name', () => {
+    const payments = { ...node('payments', 'service'), name: 'Payments', externalLinks }
+    const inside = (over: Partial<StoredDiagram>) => diagram('inside', [payments, node('batch', 'job')], [edge('batch', 'payments', call)], over)
+    const main = diagram('main', nodes(['Payments']), [])
+    expect(said([main, inside({})]).dependents).toEqual([expect.stringMatching(/ → Payments in inside diagram$/)])
+    const sameName = said([main, inside({ name: 'main diagram' })])
+    expect(sameName.linked).toEqual(['Payments in main diagram (main)', 'Payments in main diagram (inside)'])
+    expect(sameName.dependents).toEqual([expect.stringMatching(/ → Payments in main diagram \(inside\)$/)])
+  })
+
+  it('calls a linked original and its linked stand-in by the name of the original', () => {
+    const copy = { ...node('copy', 'service'), name: 'Payments', standIn: { diagram: 'main', block: 'Payments' }, externalLinks }
+    const inside = diagram('inside', [copy], [])
+    expect(said([inside, diagram('main', nodes(['Payments']), [edge('Orders', 'Payments', call)])]).dependents).toEqual(['Orders → Payments in main diagram'])
+  })
+
   it('looks in every diagram of the system and in no other system', () => {
     const inside = diagram('inside', [{ ...node('ledger', 'service'), name: 'Ledger', externalLinks }, { ...node('batch', 'job'), name: 'Batch' }], [edge('batch', 'ledger', call)])
     const other = diagram('other', nodes(['Orders']), edges(), { systemId: 's2' })

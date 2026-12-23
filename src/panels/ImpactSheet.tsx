@@ -27,6 +27,7 @@ export function ImpactSheet() {
   const name = model.nodes.find((node) => node.id === asked.blockId)?.name ?? asked.blockId
   const close = () => useUi.getState().setImpact(null)
   const paths = showingDependencies ? result.dependencies : result.dependents
+  const end = showingDependencies ? 'dependency' : 'dependent'
   const direct = paths.filter((path) => path.steps.length === 1)
   const indirect = paths.filter((path) => path.steps.length > 1)
 
@@ -47,10 +48,10 @@ export function ImpactSheet() {
       </div>
       {paths.length === 0 && <p className="impact__empty">Nothing in this drawing {showingDependencies ? 'reaches what it leans on yet.' : 'depends on it yet.'}</p>}
       {direct.length > 0 && (
-        <PathGroup title={showingDependencies ? 'Reaches directly' : 'Depends on it directly'} paths={direct} onOpen={close} />
+        <PathGroup title={showingDependencies ? 'Reaches directly' : 'Depends on it directly'} paths={direct} end={end} onOpen={close} />
       )}
       {indirect.length > 0 && (
-        <PathGroup title={showingDependencies ? 'Reaches through other blocks' : 'Depends on it through other blocks'} paths={indirect} onOpen={close} />
+        <PathGroup title={showingDependencies ? 'Reaches through other blocks' : 'Depends on it through other blocks'} paths={indirect} end={end} onOpen={close} />
       )}
       <MissingDiagrams missing={result.missing} />
       {result.views.length > 0 && (

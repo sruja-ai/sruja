@@ -309,6 +309,9 @@ const eachDiagramOnce = (missing: readonly MissingLink[]): MissingLink[] => [...
 /** A dependent of several places asked about together, with the name of the one its path leads to. */
 export type SharedDependent = ImpactPath & { reaches: string }
 
+/** A block to ask about, with the name an answer calls it by. */
+export type BlockPlace = { diagramId: string; blockId: string; name: string }
+
 /** A connection to ask about, with the name an answer calls it by. */
 export type ConnectionPlace = { diagramId: string; edge: ModelEdge; name: string }
 
@@ -318,7 +321,7 @@ export type ConnectionPlace = { diagramId: string; edge: ModelEdge; name: string
  */
 export function dependentsOf(
   diagrams: readonly StoredDiagram[],
-  blocks: readonly { diagramId: string; blockId: string }[],
+  blocks: readonly BlockPlace[],
   connections: readonly ConnectionPlace[] = [],
 ): { dependents: SharedDependent[]; missing: MissingLink[] } {
   const graph = buildGraph(diagrams)
@@ -332,10 +335,17 @@ export function dependentsOf(
     names.set(key, name)
     return [{ key, dependent, edge: { to: dependent, edgeId: edge.id, kind: edgeKindOf(edge.props), drawn } }]
   })
-  const starts = blocks.flatMap(({ diagramId, blockId }) => graph.canonical.get(keyOf(diagramId, blockId)) ?? [])
+  const starts = blocks.flatMap(({ diagramId, blockId, name }) => {
+    const own = keyOf(diagramId, blockId)
+    const key = graph.canonical.get(own)
+    if (key === undefined) return []
+    // A stand-in and its original are one start, called by the name of the original when both are asked about.
+    if (key === own || !names.has(key)) names.set(key, name)
+    return [key]
+  })
   const { paths, missing } = traverse(graph, starts, 'in', asked)
   return {
-    dependents: paths.map(({ steps, start }) => ({ steps, reaches: names.get(start) ?? graph.placeOf.get(start)?.name ?? start })),
+    dependents: paths.map(({ steps, start }) => ({ steps, reaches: names.get(start) ?? start })),
     missing: eachDiagramOnce(missing),
   }
 }
