@@ -55,8 +55,9 @@ function partOf(link: LinkWithAccess, access: AccessState, person: Person): Link
 /** An address counts only until its invitation is accepted. From then on the account does. */
 const isOpenFor = (one: { email: string; uid?: string }, person: Person): boolean => one.uid === undefined && person.email !== '' && one.email === emailOf(person.email)
 
-/** Whether this account may publish a new version: the owner, or a publisher who has accepted. */
-export const mayPublish = (link: LinkWithAccess, uid: string): boolean => uid === link.ownerUid || (link.access?.publishers ?? []).some((one) => one.uid === uid)
+/** Whether this account may publish a new version: the owner, or a publisher who has accepted while the link is live. Only its owner can bring back an expired link. */
+export const mayPublish = (link: LinkWithAccess & Pick<ShareRecord, 'expiresAt'>, uid: string, now: Date): boolean =>
+  uid === link.ownerUid || (link.expiresAt > now && (link.access?.publishers ?? []).some((one) => one.uid === uid))
 
 /** Returns what a person may know about the access of a link: their own part, and everything for the owner. */
 export function accessFor(link: LinkWithAccess, person: Person, now: number): LinkAccess {
@@ -123,8 +124,12 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   return changed('took-over', { offer: undefined, publishers: access.publishers.filter((one) => one.uid !== person.uid && one.email !== self) }, undefined, person.uid)
 }
 
-/** Returns the access of a link after an operator moved it to someone whose identity a Workspace administrator confirmed. It leaves no open offer. */
-export function moveByOperator(link: LinkWithAccess, person: Person, now: number): AccessOutcome {
+/**
+ * Returns the access of a link after an operator moved it from the owner they were shown to someone whose identity a
+ * Workspace administrator confirmed. It leaves no open offer. Refused when the link has another owner by now.
+ */
+export function moveByOperator(link: LinkWithAccess, shownOwnerUid: string, person: Person, now: number): AccessOutcome {
+  if (link.ownerUid !== shownOwnerUid) return { ok: false, reason: 'not-allowed' }
   if (person.uid === link.ownerUid) return { ok: false, reason: 'nothing-open' }
   const email = emailOf(person.email)
   const { publishers, changes } = currentAccess(link, now)

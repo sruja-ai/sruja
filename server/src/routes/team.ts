@@ -292,7 +292,7 @@ export async function putTeam(
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   // Personal Gmail has no Workspace domain and cannot make a team link.
   if (!who.hd) return reply(403, allowed, { error: 'team' })
-  if (existing && existing.mode === 'team' && !mayPublish(existing, who.uid)) return reply(403, allowed, { error: 'word' })
+  if (existing && existing.mode === 'team' && !mayPublish(existing, who.uid, new Date(at))) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
   // The link keeps its history, watchers and channels, and all of them belong to the Workspace it was made in. An owner
   // who has moved to another Workspace stops this link and makes a new one.

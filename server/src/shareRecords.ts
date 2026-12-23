@@ -211,8 +211,9 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         // The version alone does not tell: a link stopped and made again under this id starts at version 1 too, and may
         // belong to someone else or to another Workspace.
         if (kept.exists && !isSameOwner(before, record)) return 'stale'
-        // Read here for the same reason: the owner may have taken the publisher away since the request was let in.
-        if (kept.exists && !mayPublish(fromData(id, before), record.publisherUid)) return 'refused'
+        // Read here for the same reason: the owner may have taken the publisher away, or the link may have expired, since
+        // the request was let in.
+        if (kept.exists && !mayPublish(fromData(id, before), record.publisherUid, clock())) return 'refused'
         // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
         // One that had expired gave up its place in the directory, so it starts unlisted again.
         const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain

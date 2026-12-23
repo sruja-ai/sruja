@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AccessRequest } from '../../../src/io/linkAccess.ts'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { moveByOperator } from '../accessRules.ts'
+import { moveCode } from '../moveCode.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
 import type { Who } from '../http.ts'
 import { answer } from '../service.ts'
@@ -82,6 +83,20 @@ describe('publishers of a team link', () => {
     expect(await records.get(LINK)).toMatchObject({ title: 'Checkout', version: 1 })
     expect(await access(ben)).toEqual({ part: 'reader' })
     expect((await ask(ben, { action: 'accept-invitation' })).status).toBe(409)
+  })
+
+  it('cannot bring back an expired link, even one that expires while a publish runs', async () => {
+    const { records, publish, appoint, wait } = await world()
+    await appoint(ben)
+    const land = records.publishVersion.bind(records)
+    vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
+      wait(31)
+      return land(...args)
+    })
+    expect((await publish(ben, 'Late', 1)).status).toBe(403)
+    expect((await publish(ben, 'Later', 1)).status).toBe(403)
+    expect(await records.get(LINK)).toMatchObject({ title: 'Checkout', version: 1 })
+    expect((await publish(ana, 'Renewed', 1)).status).toBe(200)
   })
 
   it('stay when the owner publishes, and when one was named while that publish ran', async () => {
@@ -208,11 +223,23 @@ describe('handing a team link over', () => {
     await appoint(ben)
     await ask(ana, { action: 'offer', email: 'cat@acme.example' })
     const link = (await records.get(LINK))!
-    await records.changeAccess(LINK, link, (now) => moveByOperator(now, { uid: 'ben', email: 'Ben@acme.example' }, NOW))
+    await records.changeAccess(LINK, link, (now) => moveByOperator(now, 'ana', { uid: 'ben', email: 'Ben@acme.example' }, NOW))
     expect(await access(ben)).toMatchObject({ part: 'owner', owned: { publishers: [], changes: [{ by: 'operator', kind: 'took-over', who: 'ben@acme.example' }, {}, {}, {}] } })
     expect((await ask(cat, { action: 'accept-ownership' })).status).toBe(409)
     expect((await publish(ana, 'Back', 1)).status).toBe(403)
-    expect(await records.changeAccess(LINK, link, (now) => moveByOperator(now, { uid: 'ben', email: '' }, NOW))).toEqual({ ok: false, reason: 'nothing-open' })
+    expect(await records.changeAccess(LINK, link, (now) => moveByOperator(now, 'ben', { uid: 'ben', email: '' }, NOW))).toEqual({ ok: false, reason: 'nothing-open' })
+  })
+
+  it('is not done by an operator when a colleague took the link over since the operator looked', async () => {
+    const { records, ask } = await world()
+    await ask(ana, { action: 'offer', email: 'cat@acme.example' })
+    const shown = (await records.get(LINK))!
+    await ask(cat, { action: 'accept-ownership' })
+    expect(await records.changeAccess(LINK, shown, (now) => moveByOperator(now, shown.ownerUid, { uid: 'ben', email: 'ben@acme.example' }, NOW))).toEqual({ ok: false, reason: 'not-allowed' })
+    const kept = (await records.get(LINK))!
+    expect(kept.ownerUid).toBe('cat')
+    const code = moveCode(shown, 'ben')
+    expect([moveCode(kept, 'ben'), moveCode(shown, 'eve'), moveCode({ ...shown, createdAt: new Date(NOW + 1) }, 'ben')]).not.toContain(code)
   })
 
   it('can be withdrawn or declined', async () => {
