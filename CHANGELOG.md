@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.6.2...sruja-v0.7.0) (2026-12-23)
+
+
+### Features
+
+* **skills:** add portable Sruja skill and MCP capability helper ([#514](https://github.com/sruja-ai/sruja/issues/514)) ([c338a1b](https://github.com/sruja-ai/sruja/commit/c338a1b953dc739c5655d53cb211c06c2071528c))
+
+
+### Bug Fixes
+
+* **library:** keep Library open and focus row Actions on Enter rename ([#516](https://github.com/sruja-ai/sruja/issues/516)) ([4f15723](https://github.com/sruja-ai/sruja/commit/4f157234c9d048c68478c25630b1c20fce698b73))
+
 ## [0.6.2](https://github.com/sruja-ai/sruja/compare/sruja-v0.6.1...sruja-v0.6.2) (2026-12-22)
 
 
