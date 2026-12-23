@@ -42,6 +42,13 @@
   margin-left: auto;
 }
 
+/* A tooltip centred on the last button would let the sheet scroll sideways. */
+.custom-blocks__actions .icon-button::after {
+  left: auto;
+  right: 0;
+  translate: 0 0;
+}
+
 .custom-blocks__ask {
   display: flex;
   flex-wrap: wrap;

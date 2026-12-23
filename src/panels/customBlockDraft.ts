@@ -1,9 +1,11 @@
-import type { JsonValue, Model, Props } from '../model/types.ts'
+import { fieldAccepts } from '../model/changeBlockType.ts'
+import type { ModelNode, Props } from '../model/types.ts'
 import { fieldsOfNode } from '../packs/properties.ts'
 import { paletteEntry } from '../packs/resolve.ts'
 import type { Option, PaletteEntry, PropField } from '../packs/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { EXTENDABLE_KINDS, freeId, typeIdOf } from './customBlocks.ts'
+import { drawnOf, findMisfit } from './customBlockValues.ts'
 
 /*
  * What the sheet holds while a block type is written (spec 10): a draft, made from a type that is saved or left new,
@@ -73,20 +75,12 @@ export type DraftContext = {
   defined: readonly PaletteEntry[]
   /** The packs the drawing runs with. */
   packs: readonly PackManifest[]
-  /** The type of every block on the canvas. */
-  drawnTypes: ReadonlySet<string>
+  /** The blocks on the canvas. */
+  nodes: readonly ModelNode[]
 }
 
 /** The entry for the file, or what is still wrong with the draft. Each problem is keyed by the id of its field in the form. */
 export type DraftResult = { ok: true; entry: PaletteEntry } | { ok: false; problems: Record<string, string> }
-
-/** What the blocks drawn of a type hold, so the form can keep a change from unsetting it. */
-export type HeldValues = {
-  /** The keys that hold a value. */
-  keys: ReadonlySet<string>
-  /** For a choice, the values chosen, by key. */
-  options: ReadonlyMap<string, ReadonlySet<string>>
-}
 
 /** The id of a field of the editor, from the key its problem is given under. */
 export function fieldIdOf(key: string): string {
@@ -95,9 +89,6 @@ export function fieldIdOf(key: string): string {
 
 /** A kind the editor offers to extend: a core kind, or the kind a saved type already extends. */
 export type KindChoice = { type: string; label: string; category: string }
-
-/** What the blocks drawn of a type hold when nothing does. */
-export const NOTHING_HELD: HeldValues = { keys: new Set(), options: new Map() }
 
 /** The ids of the sheet's own controls that the focus goes to after something is done. */
 export const SHEET_IDS = {
@@ -154,7 +145,7 @@ export function sameDraft(one: BlockDraft, other: BlockDraft): boolean {
  * returned that the file's schema would refuse.
  */
 export function entryOf(draft: BlockDraft, context: DraftContext): DraftResult {
-  const { defined, packs, drawnTypes } = context
+  const { defined, packs, nodes } = context
   const problems: Record<string, string> = {}
 
   const label = draft.label.trim()
@@ -169,13 +160,15 @@ export function entryOf(draft: BlockDraft, context: DraftContext): DraftResult {
   const kind = draft.extends
   if (kind === '') problems.extends = 'Choose what this block is a kind of.'
 
-  const spokenFor = new Set([...others.map((one) => one.type), ...drawnTypes])
+  const spokenFor = new Set([...others.map((one) => one.type), ...nodes.map((node) => node.type)])
   const type = draft.type !== '' ? draft.type : freeId(typeIdOf(label), spokenFor)
   const category = draft.category.trim() || EXTENDABLE_KINDS.find((one) => one.type === kind)?.category || paletteEntry(packs, kind)?.category || OWN_CATEGORY
 
   // Keys already spoken for: every field the kind it extends gives a block (its own, those of what it extends, and what
-  // the packs add to it), and the key of every property already saved, wherever it stands in the list.
-  const keys = new Set([...fieldsOfNode(packs, kind).map((field) => field.key), ...draft.props.flatMap((one) => (one.key === '' ? [] : [one.key]))])
+  // the packs add to it), the key of every property already saved, wherever it stands in the list, and every key a
+  // drawn block has a value under: a value left by a property since removed is not one of the new property.
+  const heldKeys = drawnOf(nodes, packs, draft.type).flatMap((node) => Object.keys(node.props))
+  const keys = new Set([...fieldsOfNode(packs, kind).map((field) => field.key), ...heldKeys, ...draft.props.flatMap((one) => (one.key === '' ? [] : [one.key]))])
   const labels = new Map<string, string>()
   const props = draft.props.map((prop): PropField => {
     const at = `prop-${prop.id}`
@@ -206,6 +199,14 @@ export function entryOf(draft: BlockDraft, context: DraftContext): DraftResult {
     ...(draft.defaults === undefined ? {} : { defaults }),
     ...(props.length > 0 ? { props } : {}),
   }
+  // A field would show a value it cannot hold, and the file would not open once the type is removed and its blocks are
+  // left as plain ones.
+  const misfit = draft.type === '' ? null : findMisfit(nodes, packs, entry)
+  if (misfit !== null) {
+    const at = props.findIndex((field) => field.key === misfit.field.key)
+    const place = at === -1 ? 'extends' : `prop-${draft.props[at]!.id}-kind`
+    return { ok: false, problems: { [place]: `The block "${misfit.blockName}" has a value for "${misfit.field.label}" that this change would not allow. Change or clear it on that block first.` } }
+  }
   return { ok: true, entry }
 }
 
@@ -230,49 +231,13 @@ function keptDefaults(defaults: Props, props: readonly PropField[]): Props {
   const fields = new Map(props.map((field) => [field.key, field]))
   return Object.fromEntries(Object.entries(defaults).filter(([key, value]) => {
     const field = fields.get(key)
-    return field !== undefined && holds(field, value)
+    return field !== undefined && value !== undefined && fieldAccepts(field, value)
   }))
-}
-
-function holds(field: PropField, value: JsonValue | undefined): boolean {
-  switch (field.type) {
-    case 'number':
-      return typeof value === 'number'
-    case 'boolean':
-      return typeof value === 'boolean'
-    case 'enum':
-      return typeof value === 'string' && field.options.some((option) => option.value === value)
-    case 'text':
-      return typeof value === 'string'
-    case 'multienum':
-      return Array.isArray(value)
-  }
 }
 
 /** A name as one name is compared with another: apart in case and in the room between its words only. */
 function nameKey(text: string): string {
   return text.trim().replace(/\s+/g, ' ').toLowerCase()
-}
-
-/**
- * What the blocks drawn of a type hold: the keys with a value and, for a choice, the values chosen. What the type
- * gives every block counts where a block is drawn. Nothing when no block of the type is on the canvas.
- */
-export function heldValuesOf(model: Model, entry: PaletteEntry | undefined): HeldValues {
-  const keys = new Set<string>()
-  const options = new Map<string, Set<string>>()
-  const drawn = entry === undefined ? [] : model.nodes.filter((node) => node.type === entry.type)
-  for (const props of [...drawn.map((node) => node.props), ...(drawn.length > 0 && entry !== undefined ? [entry.defaults ?? {}] : [])]) {
-    for (const [key, value] of Object.entries(props)) {
-      if (value === null || value === undefined) continue
-      keys.add(key)
-      if (typeof value !== 'string') continue
-      const chosen = options.get(key) ?? new Set<string>()
-      chosen.add(value)
-      options.set(key, chosen)
-    }
-  }
-  return { keys, options }
 }
 
 /** A property not written yet, with an id of its own among the draft's. */

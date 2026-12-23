@@ -10,7 +10,6 @@ import {
   entryOf,
   fieldIdOf,
   freshDraft,
-  heldValuesOf,
   removeIdOf,
   sameDraft,
   SHEET_IDS,
@@ -19,6 +18,7 @@ import type { BlockDraft, DraftContext, KindChoice } from './customBlockDraft.ts
 import { CustomBlockEditor } from './CustomBlockEditor.tsx'
 import { CustomBlockList } from './CustomBlockList.tsx'
 import { EXTENDABLE_KINDS } from './customBlocks.ts'
+import { heldValuesOf } from './customBlockValues.ts'
 import { Dialog } from './Dialog.tsx'
 import './custom-blocks.css'
 
@@ -61,7 +61,7 @@ function CustomBlocksDialog() {
   // The control that takes the focus once what was asked for is drawn, so the focus never falls to the page.
   const [focusOn, setFocusOn] = useState<{ id: string } | null>(null)
   const context = useMemo<DraftContext>(
-    () => ({ defined, packs, drawnTypes: new Set(model.nodes.map((node) => node.type)) }),
+    () => ({ defined, packs, nodes: model.nodes }),
     [defined, packs, model.nodes],
   )
 
@@ -185,7 +185,7 @@ function CustomBlocksDialog() {
   }
 
   // A saved type may be a kind of something that is not one of the ten. That kind stays on the list, so saving keeps it.
-  const foreign = !EXTENDABLE_KINDS.some((one) => one.type === screen.draft.extends) ? screen.draft.extends : null
+  const foreign = !EXTENDABLE_KINDS.some((one) => one.type === screen.opened.extends) ? screen.opened.extends : null
   const kind = foreign === null ? undefined : paletteEntry(packs, foreign)
   const kinds: readonly KindChoice[] = foreign === null ? EXTENDABLE_KINDS : [...EXTENDABLE_KINDS, { type: foreign, label: kind?.label ?? foreign, category: kind?.category ?? '' }]
   const result = screen.tried ? entryOf(screen.draft, context) : null
@@ -195,7 +195,7 @@ function CustomBlocksDialog() {
         heading={screen.draft.type === '' ? 'Add a block type' : `Change ${screen.opened.label}`}
         draft={screen.draft}
         problems={result !== null && !result.ok ? result.problems : NO_PROBLEMS}
-        held={heldValuesOf(model, defined.find((one) => one.type === screen.draft.type))}
+        held={heldValuesOf(model, packs, defined.find((one) => one.type === screen.draft.type))}
         kinds={kinds}
         kindIcon={iconOf(packs, screen.draft.extends)}
         trouble={trouble}

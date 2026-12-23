@@ -1,5 +1,6 @@
 import { fieldIdOf, newOption, OPTIONS_MAX, PROP_KINDS, withKind } from './customBlockDraft.ts'
-import type { HeldValues, PropDraft } from './customBlockDraft.ts'
+import type { PropDraft } from './customBlockDraft.ts'
+import type { HeldValues } from './customBlockValues.ts'
 import { CustomBlockProblem, CustomBlockSelectField, CustomBlockTextField } from './CustomBlockFields.tsx'
 
 /**
@@ -46,6 +47,7 @@ export function CustomBlockPropertyEditor({
         label="Kind"
         value={prop.kind}
         disabled={kindLocked}
+        problem={problems[`${base}-kind`]}
         hint={kindLocked ? 'A block on the canvas has a value for this property, so its kind cannot change. Clear the value on that block first.' : undefined}
         onChange={(kind) => onChange(withKind(prop, PROP_KINDS.find((one) => one.value === kind)?.value ?? prop.kind))}
       >
@@ -73,7 +75,7 @@ export function CustomBlockPropertyEditor({
         <fieldset className="custom-block-options">
           <legend className="field__label">Options</legend>
           {prop.options.map((option, index) => {
-            // A block on the canvas has this option chosen: the file could not be opened again without the option.
+            // A block on the canvas has this option chosen, and would be left with a value that is not an option.
             const inUse = option.value !== null && (chosen?.has(option.value) ?? false)
             const said = `${base}-option-${option.id}`
             return (

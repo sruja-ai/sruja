@@ -9,7 +9,6 @@ import {
   draftOf,
   entryOf,
   freshDraft,
-  heldValuesOf,
   newOption,
   newProp,
   OPTIONS_MAX,
@@ -19,11 +18,12 @@ import {
   NAME_MAX_LENGTH,
 } from './customBlockDraft.ts'
 import type { BlockDraft, DraftContext, PropDraft } from './customBlockDraft.ts'
+import { heldValuesOf } from './customBlockValues.ts'
 
 /** A pack of one type, so a new type can meet an id that is spoken for without meeting its name. */
 const finance = { id: 'finance', name: 'Finance', version: '1.0.0', description: '', palette: [{ type: 'ledger', label: 'Finance ledger', colour: '#0E9F8A', category: 'Money', extends: 'database' }] }
 
-const context = (over: Partial<DraftContext> = {}): DraftContext => ({ defined: [], packs: [core], drawnTypes: new Set(), ...over })
+const context = (over: Partial<DraftContext> = {}): DraftContext => ({ defined: [], packs: [core], nodes: [], ...over })
 
 /** What a save writes. Throws what was still wrong, so a test that meant to save reads as broken when it did not. */
 function saved(draft: BlockDraft, at: DraftContext = context()): PaletteEntry {
@@ -134,7 +134,7 @@ describe('a block type read into a draft and written back', () => {
     expect(saved(draft).defaults).toEqual({ fallsBack: true, settlesIn: 'weeks' })
     // A value of the wrong kind is not a start for anything.
     expect(saved({ ...draftOf(specExample), defaults: { fallsBack: 'yes' } }).defaults).toEqual({})
-    // A choice that stops offering a value cannot start blocks with it: the file would not open again.
+    // A choice that stops offering a value cannot start blocks with it.
     const narrowed = { ...choice(typed(['Days', 'Months'])), defaults: { settlesIn: 'weeks' } }
     expect(saved(narrowed).defaults).toEqual({})
     expect(saved({ ...narrowed, defaults: { settlesIn: 'days' } }).defaults).toEqual({ settlesIn: 'days' })
@@ -146,7 +146,7 @@ describe('a block type read into a draft and written back', () => {
 describe('the name and the id', () => {
   it('gives a new type an id made from its name, and one that is taken gets a number', () => {
     expect(saved(named('  Payment service '))).toMatchObject({ type: 'paymentService', label: 'Payment service' })
-    const drawn = context({ drawnTypes: new Set(['paymentService']) })
+    const drawn = context({ nodes: [node('a', 'paymentService')] })
     expect(saved(named('Payment service'), drawn).type).toBe('paymentService2')
     expect(saved(named('Payment service'), { ...drawn, defined: [{ ...specExample, type: 'paymentService2', label: 'Other' }] }).type).toBe('paymentService3')
     // A type of an active pack.
@@ -163,7 +163,7 @@ describe('the name and the id', () => {
   })
 
   it('never changes the id of a type that is saved, whatever its name becomes', () => {
-    const renamed = saved({ ...draftOf(specExample), label: 'Checkout' }, context({ defined: [specExample], drawnTypes: new Set(['checkout']) }))
+    const renamed = saved({ ...draftOf(specExample), label: 'Checkout' }, context({ defined: [specExample], nodes: [node('a', 'checkout')] }))
 
     expect(renamed.type).toBe('paymentService')
     expect(renamed.label).toBe('Checkout')
@@ -314,20 +314,21 @@ describe('the options of a choice', () => {
 })
 
 describe('what the blocks drawn of a type hold', () => {
+  const drawnPacks = [core, { ...finance, id: 'custom', palette: [specExample] }]
   const drawn = model([node('a', 'paymentService', { fallsBack: true, settlesIn: 'weeks' }), node('b', 'paymentService', { settlesIn: 'days' }), node('c', 'service', { fallsBack: true })])
   const listed = (held: ReturnType<typeof heldValuesOf>) => ({ keys: [...held.keys], options: [...held.options].map(([key, values]) => [key, [...values]]) })
 
   it('is the keys with a value, and for a choice the values chosen, of the blocks of that type alone', () => {
-    expect(listed(heldValuesOf(drawn, specExample))).toEqual({ keys: ['fallsBack', 'settlesIn'], options: [['settlesIn', ['weeks', 'days']]] })
+    expect(listed(heldValuesOf(drawn, drawnPacks, specExample))).toEqual({ keys: ['fallsBack', 'settlesIn'], options: [['settlesIn', ['weeks', 'days']]] })
   })
 
   it('is nothing when no block of the type is drawn, even where the type has defaults', () => {
-    expect(listed(heldValuesOf(model([node('c', 'service')]), { ...specExample, defaults: { fallsBack: true } }))).toEqual({ keys: [], options: [] })
-    expect(listed(heldValuesOf(drawn, undefined))).toEqual({ keys: [], options: [] })
+    expect(listed(heldValuesOf(model([node('c', 'service')]), drawnPacks, { ...specExample, defaults: { fallsBack: true } }))).toEqual({ keys: [], options: [] })
+    expect(listed(heldValuesOf(drawn, drawnPacks, undefined))).toEqual({ keys: [], options: [] })
   })
 
   it('counts what the type gives every block, where a block is drawn', () => {
-    expect(listed(heldValuesOf(model([node('a', 'paymentService')]), { ...specExample, defaults: { fallsBack: true, settlesIn: null } }))).toEqual({ keys: ['fallsBack'], options: [] })
+    expect(listed(heldValuesOf(model([node('a', 'paymentService')]), drawnPacks, { ...specExample, defaults: { fallsBack: true, settlesIn: null } }))).toEqual({ keys: ['fallsBack'], options: [] })
   })
 })
 

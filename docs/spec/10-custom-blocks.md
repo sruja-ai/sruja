@@ -150,8 +150,9 @@ Changed on 23 December 2026, after #571:
   without a label is refused with a message at its field, and the focus goes there.
 - **Two changes are held back while a block on the canvas holds the value.** The kind of a saved
   property cannot change, and an option that a block has chosen cannot be removed. Either would
-  leave a value in the file that the schema refuses, and the file would not open again. The control
-  is disabled and says why.
+  leave the block with a value its field does not take. The control is disabled and says why. Any
+  other change with that effect, such as one to the kind the type extends, is refused at its field
+  with the name of the block. A new property never takes over a value left by one since removed.
 - **Colours are named tiles and icons are drawn.** The colours are the ones the core blocks are
   drawn in, each with its name; the icons are every picture the canvas can draw, with the icon of
   the kind it extends among them. Both are radio groups, so the arrow keys move and choose.
