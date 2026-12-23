@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 
 const LONG_NAME = 'Regional appointment booking and reminders platform for every hospital'
+const MIN_CLEARANCE_PX = 6
 /** Names in letters wider than an estimate by character count allows for. */
 const WIDE_NAMES = ['Ж'.repeat(32), 'Щ'.repeat(12) + ' ' + 'Ю'.repeat(30), 'W'.repeat(40), '預約提醒服務'.repeat(6), 'अस्पताल अपॉइंटमेंट और अनुस्मारक मंच सभी के लिए', 'منصة حجز المواعيد والتذكيرات لجميع المستشفيات', '🏥'.repeat(20)]
 
@@ -45,7 +46,7 @@ export async function checkOverviewSpacing(browser, url) {
         assert(Math.abs(waiting.x - heading.x) < 1, `${at}: the loading line starts at ${waiting.x}px, the page at ${heading.x}px`)
         assert(Math.abs(waiting.y - heading.y) < 16, `${at}: the loading line is at ${waiting.y}px, the page's first line at ${heading.y}px`)
 
-        await checkBoxes(overview, LONG_NAME, at)
+        const clearance = await checkBoxes(overview, LONG_NAME, at)
 
         const empty = await overview.locator('.overview-map__details').evaluate((hint) => {
           const words = document.createRange()
@@ -68,7 +69,7 @@ export async function checkOverviewSpacing(browser, url) {
             await wide.close()
           }
         }
-        console.log(`Overview at ${at}: the loading line starts where the page does, and every box keeps its words clear of its edges.`)
+        process.stdout.write(`Overview at ${at}: the long-name box keeps ${clearance.toFixed(2)}px clear, and all spacing checks pass.\n`)
       } finally {
         await slow.close()
       }
@@ -87,13 +88,18 @@ async function checkBoxes(page, longName, at, slack = 0) {
     groups.map((group) => {
       const rect = (selector) => group.querySelector(selector).getBoundingClientRect()
       const [box, name, role] = [rect('.overview-map__box'), rect('.overview-map__name'), rect('.overview-map__role')]
-      const sides = [name, role].map((text) => Math.min(text.left - box.left, box.right - text.right, text.top - box.top, box.bottom - text.bottom))
-      return { said: group.getAttribute('aria-label'), clear: Math.min(...sides), between: role.top - name.bottom }
+      const horizontal = Math.min(...[name, role].map((text) => Math.min(text.left - box.left, box.right - text.right)))
+      const vertical = Math.min(...[name, role].map((text) => Math.min(text.top - box.top, box.bottom - text.bottom)))
+      return { said: group.getAttribute('aria-label'), horizontal, vertical, between: role.top - name.bottom }
     }),
   )
-  assert(boxes.some(({ said }) => said.startsWith(longName)), `${at}: the long name is not drawn`)
-  for (const { said, clear, between } of boxes) {
-    assert(clear >= 6 - slack, `${at}: “${said}” has ${clear}px clear inside its box`)
+  const longBox = boxes.find(({ said }) => said.startsWith(longName))
+  assert(longBox, `${at}: the long name is not drawn`)
+  const minimum = MIN_CLEARANCE_PX - slack
+  for (const { said, horizontal, vertical, between } of boxes) {
+    assert(horizontal >= minimum, `${at}: “${said}” has ${horizontal}px horizontal clearance inside its box, expected at least ${minimum}px`)
+    assert(vertical >= minimum, `${at}: “${said}” has ${vertical}px vertical clearance inside its box, expected at least ${minimum}px`)
     assert(between >= -slack, `${at}: the two texts of “${said}” overlap by ${-between}px`)
   }
+  return Math.min(longBox.horizontal, longBox.vertical)
 }

@@ -123,7 +123,8 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
           className="overview-map__svg"
           width={Math.round(layout.width * zoom)}
           height={Math.round(layout.height * zoom)}
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          // At 1×, keep drawing units in CSS pixels even while the SVG resizes between layouts.
+          viewBox={zoom === 1 ? undefined : `0 0 ${layout.width} ${layout.height}`}
           role="group"
           aria-label={said}
         >
