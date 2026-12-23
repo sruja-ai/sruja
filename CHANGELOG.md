@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.3](https://github.com/sruja-ai/sruja/compare/sruja-v0.7.2...sruja-v0.7.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **a11y:** raise team group contrast, wire palette tabs, and name compact switcher ([#526](https://github.com/sruja-ai/sruja/issues/526)) ([fec61be](https://github.com/sruja-ai/sruja/commit/fec61be88f3f3fc3d8c49698252b82f8316dc6a2))
+* **canvas:** distinguish default service settings from verified deployment facts ([#527](https://github.com/sruja-ai/sruja/issues/527)) ([f506837](https://github.com/sruja-ai/sruja/commit/f50683769d0027ffe0069e19f61058675d151db1))
+* **canvas:** group zoom readout with canvas zoom controls ([#525](https://github.com/sruja-ai/sruja/issues/525)) ([10e4905](https://github.com/sruja-ai/sruja/commit/10e490543db5d4452d09142c12cf0c5471a91b8a))
+* **review:** dim unrelated canvas items after a review jump ([#523](https://github.com/sruja-ai/sruja/issues/523)) ([1db5633](https://github.com/sruja-ai/sruja/commit/1db563361941c029e870843a9081a99c66414895))
+* **review:** save an answer typed on a touch screen in Firefox ([#529](https://github.com/sruja-ai/sruja/issues/529)) ([83d7f61](https://github.com/sruja-ai/sruja/commit/83d7f6117021d28b15d12a10b6259f021da53b22)), closes [#517](https://github.com/sruja-ai/sruja/issues/517)
+
 ## [0.7.2](https://github.com/sruja-ai/sruja/compare/sruja-v0.7.1...sruja-v0.7.2) (2026-12-23)
 
 
