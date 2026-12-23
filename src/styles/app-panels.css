@@ -1327,6 +1327,19 @@ kbd {
   margin-right: var(--space-8);
 }
 
+/* The open actions stand in one group of their own, and the group, not a button of it, is what
+   wraps: where the head runs out of room the whole group moves to the next row, so no single
+   button strands there alone. Its own wrapping only takes over where the group itself is wider
+   than the row it has — the narrowest windows, where each action fills a row of its own. */
+.library__opens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  flex: 0 0 max-content;
+  max-width: 100%;
+}
+
 .library__action {
   height: var(--control-l);
 }

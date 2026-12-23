@@ -428,6 +428,13 @@
   box-shadow: var(--shadow-m);
 }
 
+/* The sign-in inside Share waits on the choice it serves: while that choice is not the one on offer,
+   it stands quieter than the sheet's own primary action, so Google's white does not outshine the
+   making of a link. The colours are the brand's own; the weight over them is all that changes. */
+.share__google.is-quiet {
+  opacity: 0.6;
+}
+
 /* The account of whoever is in: the address, the Workspace it belongs to, and the way out, on one line. */
 .share__account {
   display: flex;

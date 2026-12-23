@@ -11,6 +11,7 @@ import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import { diagramsKept, recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
+import { indentOf } from '../io/mapTree.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
@@ -61,16 +62,18 @@ function LibrarySheet() {
       <div className="library">
         <div className="library__head">
           <NewActions create={create} />
-          <button type="button" className="library__action button" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
-            <FolderOpen size={14} aria-hidden="true" />
-            Open a file…
-          </button>
-          {remoteProviders.map((provider) => (
-            <button type="button" className="library__action button" key={provider.id} onClick={() => then(() => openRemote(provider.id))}>
+          <div className="library__opens">
+            <button type="button" className="library__action button" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
               <FolderOpen size={14} aria-hidden="true" />
-              Open from {provider.label}…
+              Open a file…
             </button>
-          ))}
+            {remoteProviders.map((provider) => (
+              <button type="button" className="library__action button" key={provider.id} onClick={() => then(() => openRemote(provider.id))}>
+                <FolderOpen size={14} aria-hidden="true" />
+                Open from {provider.label}…
+              </button>
+            ))}
+          </div>
         </div>
 
         <OnThisDevice onDone={close} />
@@ -187,6 +190,31 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   }
   const rows = [...listing].sort((one, other) => rank(one.id) - rank(other.id) || other.savedAt - one.savedAt)
 
+  // A child of a kept parent hangs under it, the recent order kept within a family; one whose parent
+  // is not kept here stands at the top, with only its words to say where it belongs. The set-in is
+  // the map tree's, so the two lists read alike.
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  const childrenOf = new Map<string, DiagramSummary[]>()
+  const tops: DiagramSummary[] = []
+  for (const row of rows) {
+    const parentId = byId.get(row.id)?.parent?.diagramId ?? null
+    if (parentId !== null && byId.has(parentId)) {
+      const family = childrenOf.get(parentId)
+      if (family === undefined) childrenOf.set(parentId, [row])
+      else family.push(row)
+    } else tops.push(row)
+  }
+  const placed: { row: DiagramSummary; depth: number }[] = []
+  const hang = (row: DiagramSummary, depth: number) => {
+    placed.push({ row, depth })
+    for (const child of childrenOf.get(row.id) ?? []) hang(child, depth + 1)
+  }
+  for (const top of tops) hang(top, 0)
+  // A kept tree has no circle, the checker refusing one, but a listing come round anyway is still
+  // shown: what the walk above did not reach stands at the top, in the order it was listed in.
+  const seen = new Set(placed.map(({ row }) => row.id))
+  for (const row of rows) if (!seen.has(row.id)) placed.push({ row, depth: 0 })
+
   return (
     <section className="library__section">
       <h3 className="help__heading">On this device</h3>
@@ -198,8 +226,8 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
         <p className="share__note">No diagrams kept here yet. New, or an example below, begins one.</p>
       ) : (
         <ul className="library__diagrams">
-          {rows.map((row) => (
-            <DiagramRow key={row.id} row={row} current={row.id === openId} context={contextOf.get(row.id)} onDone={onDone} />
+          {placed.map(({ row, depth }) => (
+            <DiagramRow key={row.id} row={row} current={row.id === openId} context={contextOf.get(row.id)} depth={depth} onDone={onDone} />
           ))}
         </ul>
       )}
@@ -208,7 +236,7 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
 }
 
 /** One diagram kept here: opening it, and its actions in one menu. Deleting asks first, because it cannot be undone. */
-function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; current: boolean; context: string | undefined; onDone: () => void }) {
+function DiagramRow({ row, current, context, depth, onDone }: { row: DiagramSummary; current: boolean; context: string | undefined; depth: number; onDone: () => void }) {
   const [renaming, setRenaming] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const renameFinished = useRef(false)
@@ -237,9 +265,15 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
   const own = diagramsKept().find((one) => one.id === row.id)
   const copyRow = () => (own !== undefined && own.parent === null && own.systemId !== '' ? duplicateSystem(row.id) : duplicate(row.id))
 
+  // A child of a kept parent stands set in under it, a step for each level, as the map's tree does;
+  // the class says so for the sheets, the indent carries it where the eye is. The row keeps both
+  // while its name is being typed or its delete is being asked, so it does not jump as it changes.
+  const rowClass = ['library__row', depth > 0 && 'is-nested', current && 'is-current'].filter(Boolean).join(' ')
+  const indent = depth > 0 ? { paddingInlineStart: indentOf(depth) } : undefined
+
   if (renaming) {
     return (
-      <li className="library__row">
+      <li className={rowClass} style={indent}>
         <input
           id={`library-rename-${row.id}`}
           className="text-input library__rename"
@@ -265,7 +299,7 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
 
   if (confirming) {
     return (
-      <li className="library__row is-confirming">
+      <li className={`${rowClass} is-confirming`} style={indent}>
         <span className="library__ask">Delete “{row.name}”? There is no way to undo that.</span>
         <button
           type="button"
@@ -294,7 +328,7 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
   }
 
   return (
-    <li className={current ? 'library__row is-current' : 'library__row'}>
+    <li className={rowClass} style={indent}>
       <div
         className="popover-anchor"
         ref={menu.root}
@@ -306,7 +340,8 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
             menu.close()
           }
         }}
-      >        <button
+      >
+        <button
           type="button"
           className="library__open"
           disabled={current}

@@ -276,6 +276,22 @@ describe('the two modes', () => {
     expect(team).toContain('90 days by default')
   })
 
+  // The sign-in stands inside the choice that needs it. While that choice is not the one on offer —
+  // the team way waits on the sign-in itself — Google's white is quiet under the sheet's own primary
+  // action, and returns its full weight where the team way is the one asked for.
+  it('draw the sign-in quieter where its choice is not the one on offer, and at its full weight where it is', () => {
+    const waiting = draw({ canTeam: true, teamReady: false, mode: 'link' })
+    expect(waiting).toMatch(/class="share__google is-quiet"/)
+
+    const chosen = draw({ canTeam: true, teamReady: false, mode: 'team' })
+    expect(chosen).toContain('class="share__google"')
+    expect(chosen).not.toContain('share__google is-quiet')
+
+    // The quieting is a weight over the branded colours, which stay as they are.
+    const [sheet] = Object.values(import.meta.glob<string>('./sheets.css', { eager: true, query: '?raw', import: 'default' }))
+    expect(sheet).toMatch(/\.share__google\.is-quiet\s*\{[^}]*?opacity/s)
+  })
+
   // A choice is not a field of its own: the round choice stands at the left and its words beside it, the name on one
   // line and what it means under it, with no dash of its own. How it is laid out is in the sheet, read as text.
   it('stand as a row, the choice at the left and its words beside it, and say what they mean without a dash', () => {

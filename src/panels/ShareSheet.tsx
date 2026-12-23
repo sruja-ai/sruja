@@ -74,8 +74,9 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                 {!sheet.teamReady && !sheet.workspaceUnsure && (
                   <span className="share__note">Sign in with a Google Workspace account to make a team link. Personal accounts cannot.</span>
                 )}
-                {/* The sign-in is in the choice that needs it, not a list above: whoever is not in signs in here. */}
-                {!sheet.teamReady && <SignInWithGoogle />}
+                {/* The sign-in is in the choice that needs it, not a list above: whoever is not in signs in here. While
+                    that choice waits, the sign-in stands under the sheet's own primary action. */}
+                {!sheet.teamReady && <SignInWithGoogle quiet={sheet.mode !== 'team'} />}
               </span>
             </label>
           </div>
