@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkMoreScroll } from './smoke-more-scroll.mjs'
 
 /** Check the hit target before tapping. Playwright would otherwise scroll a hidden Close into view. */
 export async function checkMobileDialogs(browser, url) {
@@ -69,4 +70,5 @@ export async function checkMobileDialogs(browser, url) {
       await page.close()
     }
   }
+  await checkMoreScroll(browser, url)
 }
