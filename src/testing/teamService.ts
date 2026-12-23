@@ -16,7 +16,7 @@ export function fakeTeamService() {
     // The Node server answers this path itself, outside `answer`.
     if (new URL(asked.url).pathname === '/me/watching') {
       const who = people.get(asked.headers.get('Authorization')?.replace('Bearer ', '') ?? '')
-      return who ? Response.json({ watching: await watchingList(records, who.uid, Date.now()) }) : Response.json({ error: 'word' }, { status: 401 })
+      return who ? Response.json({ watching: await watchingList(records, who, Date.now()) }) : Response.json({ error: 'word' }, { status: 401 })
     }
     return answer(asked, {
       SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },

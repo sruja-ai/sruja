@@ -14,6 +14,7 @@ import { useUi } from './ui.ts'
 import { useDiagrams } from './diagrams.ts'
 import { hasExternalLinks, withoutExternalLinks } from '../model/externalLinks.ts'
 import { needsConfirmation, withNormalizedEvidenceKeys } from '../model/evidence.ts'
+import { withReadableResourceMatches } from '../model/resourceMatches.ts'
 import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
@@ -43,7 +44,8 @@ function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | 
  * brought to their stable form.
  */
 function sharedModel(full: Model, includeEvidence: boolean): Model {
-  const model = withoutExternalLinks(full)
+  // A diagram that was never opened here goes as it was kept, so its saved matches are checked on the way out.
+  const model = withReadableResourceMatches(withoutExternalLinks(full))
   if (includeEvidence) return model
   return {
     ...withNormalizedEvidenceKeys(model),

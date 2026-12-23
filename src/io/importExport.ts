@@ -6,6 +6,7 @@ import { useUi } from '../state/ui.ts'
 import { parseDrawing } from './parseDrawing.ts'
 import type { DrawingOptions, ImportResult } from './parseDrawing.ts'
 import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
+import { withReadableResourceMatches } from '../model/resourceMatches.ts'
 
 export type { ImportResult }
 
@@ -79,9 +80,11 @@ export function downloadDiagram(model: Model, name?: string): void {
 /**
  * The text of a file holding these diagrams. One is written on its own, as it always was, so every
  * reader of the file still knows it. Several, which happens when blocks in one open another, are
- * written together with their names, so the links between them survive the file.
+ * written together with their names, so the links between them survive the file. A diagram can be one that was never
+ * opened here, so its saved resource matches are checked as they are on opening.
  */
-export function bundleText(diagrams: readonly StoredDiagram[], systems: readonly SystemRecord[] = []): string {
+export function bundleText(stored: readonly StoredDiagram[], systems: readonly SystemRecord[] = []): string {
+  const diagrams = stored.map((one) => ({ ...one, model: withReadableResourceMatches(one.model) }))
   const [only] = diagrams
   if (diagrams.length === 1 && only) return `${JSON.stringify(only.model, null, 2)}\n`
   return `${JSON.stringify(

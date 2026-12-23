@@ -3,10 +3,12 @@
  * service's image does not need this file.
  */
 
-/** A person's part in a team link. An invited person has not accepted yet, and has a reader's rights until then. */
+/** A person's part in a team link. An invitation alone gives no right to read. */
 export type LinkPart = 'owner' | 'publisher' | 'invited' | 'reader'
 
-export type AccessChangeKind = 'invited' | 'removed' | 'accepted' | 'declined' | 'left' | 'offered' | 'withdrawn' | 'refused-offer' | 'took-over'
+export type Audience = 'workspace' | 'named'
+
+export type AccessChangeKind = 'invited' | 'removed' | 'accepted' | 'declined' | 'left' | 'offered' | 'withdrawn' | 'refused-offer' | 'took-over' | 'named-reader' | 'removed-reader' | 'restricted' | 'opened'
 
 /** One change of who may do what. `who` is the person it was about, when that is not the one who made it. */
 export type AccessChange = { at: string; by: string; kind: AccessChangeKind; who?: string }
@@ -19,14 +21,19 @@ export type LinkAccess = {
   offeredBy?: string
   /** What only the owner is told. */
   owned?: {
+    audience: Audience
+    readers: { email: string; bound: boolean }[]
     publishers: { email: string; accepted: boolean }[]
     offeredTo?: string
     changes: AccessChange[]
   }
 }
 
-/** What can be asked of a link's access. The first four are the owner's, and the rest are for the person they are about. */
+/** What can be asked of a link's access. The owner manages the audience, invitations and offers. */
 export type AccessRequest =
+  | { action: 'set-audience'; audience: Audience }
+  | { action: 'add-reader'; email: string }
+  | { action: 'remove-reader'; email: string }
   | { action: 'invite'; email: string }
   | { action: 'remove'; email: string }
   | { action: 'offer'; email: string }

@@ -26,6 +26,14 @@ describe('the contract a client discovers over MCP', () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'sruja-contract-'))
     await writeFile(join(dir, path), JSON.stringify(source))
+    await writeFile(join(dir, 'map.json'), JSON.stringify({
+      schemaVersion: 'sruja.resource-mapping/1', id: 'local', name: 'Local', version: '1',
+      resources: [{ resource: 'instance', block: 'service', fields: [{ from: 'replicas', to: 'instances' }] }],
+    }))
+    await writeFile(join(dir, 'inventory.json'), JSON.stringify({
+      schemaVersion: 'sruja.resource-inventory/1', source: 'local', environment: 'prod', observedAt: '2026-12-24T08:00:00Z',
+      resources: [{ id: 'vm', type: 'instance', name: 'Orders', attributes: { replicas: 2 } }],
+    }))
     context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
     const opened = await callTool('review_open', { path }, context)
     baseRevision = JSON.parse(opened.content[0]!.text).revision
@@ -40,7 +48,7 @@ describe('the contract a client discovers over MCP', () => {
     const request = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
     const listed = await handleMessage(JSON.stringify(request), context)
     const tools: typeof TOOLS = JSON.parse(listed!).result.tools
-    expect(tools).toHaveLength(5)
+    expect(tools).toHaveLength(6)
     for (const tool of tools) {
       const validInput = ajv.compile(tool.inputSchema)
       const validOutput = ajv.compile(tool.outputSchema)
@@ -49,6 +57,7 @@ describe('the contract a client discovers over MCP', () => {
       const inputs = tool.name === 'review_preview'
         ? [source, patch].map((proposal) => ({ path, baseRevision, proposal }))
         : tool.name === 'review_diff' ? [{ beforePath: path, afterPath: path }]
+        : tool.name === 'resource_compare' ? [{ mappingPath: 'map.json', inventoryPath: 'inventory.json', diagramPath: path }]
         : tool.name === 'system_context' ? [{ path }, { path, links: 'all' }] : [{ path }]
       for (const args of inputs) {
         expect(validInput(args), JSON.stringify(validInput.errors)).toBe(true)

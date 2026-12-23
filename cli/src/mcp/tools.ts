@@ -1,3 +1,5 @@
+import { DEFAULT_MAX_AGE_DAYS } from '../../../src/io/resources/matchResources.ts'
+import { compareResourceFiles } from '../resources.ts'
 import { TRUST } from './contract.ts'
 import type { ErrorCode } from './contract.ts'
 import { isRecord } from '../../../src/model/guards.ts'
@@ -38,6 +40,7 @@ export async function callTool(name: string, args: Record<string, unknown>, cont
     if (name === 'review_open' || name === 'review_questions') return await reviewTool(name, args, context)
     if (name === 'review_diff') return await diffTool(args, context)
     if (name === 'review_preview') return await previewTool(args, context)
+    if (name === 'resource_compare') return await resourceCompareTool(args, context)
     return refused(`there is no tool named "${name}"`)
   } catch (error) {
     if (error instanceof StaleContext) return refused(error.message, 'stale_revision')
@@ -97,6 +100,19 @@ async function diffTool(args: Record<string, unknown>, context: McpContext): Pro
     after: { file: after.file.path, revision: after.file.revision },
     ...diffData(before, after),
   })
+}
+
+async function resourceCompareTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
+  const paths = {
+    mappingPath: stringArg(args, 'mappingPath'), inventoryPath: stringArg(args, 'inventoryPath'), diagramPath: stringArg(args, 'diagramPath'),
+  }
+  const maxAgeDays = args.maxAgeDays === undefined ? DEFAULT_MAX_AGE_DAYS : args.maxAgeDays
+  if (typeof maxAgeDays !== 'number' || !Number.isSafeInteger(maxAgeDays) || maxAgeDays < 0) {
+    throw new InputError('"maxAgeDays" must be a non-negative whole number')
+  }
+  const report = await compareResourceFiles(paths, maxAgeDays, context.registry,
+    async (path) => readSourceFile(await resolveAllowedFile(path, context.roots)))
+  return boundedText({ trust: TRUST, ...report })
 }
 
 /** The diagram a proposal holds, or a refusal: a proposal is one diagram object, never a saved bundle. */

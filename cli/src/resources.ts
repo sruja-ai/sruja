@@ -1,11 +1,14 @@
-import { DEFAULT_MAX_AGE_DAYS, matchResources } from '../../src/io/resources/matchResources.ts'
+import { DEFAULT_MAX_AGE_DAYS, TooManyCandidates, matchResources } from '../../src/io/resources/matchResources.ts'
+import type { ResourceMatches } from '../../src/io/resources/matchResources.ts'
 import { parseResourceInventory } from '../../src/io/resources/resourceInventory.ts'
+import type { ResourceMapping } from '../../src/io/resources/resourceMapping.ts'
 import type { ResourceFileResult } from '../../src/io/resources/resourceFile.ts'
 import { mappingProblemLine, resourceLineText, resourceMatchLines } from '../../src/io/resources/resourceMatchLines.ts'
 import { parseResourceMapping } from '../../src/io/resources/resourceMapping.ts'
 import { plural } from '../../src/model/summary.ts'
 import type { Registry } from '../../src/packs/registry.ts'
 import { InputError, readSourceFile, textOf } from './readInput.ts'
+import type { SourceFile } from './readInput.ts'
 import { readDiagramSource } from './review.ts'
 import type { Io } from './run.ts'
 
@@ -32,8 +35,9 @@ function resourceArgs(args: readonly string[]) {
   return { json, maxAgeDays, mappingPath, inventoryPath, diagramPath }
 }
 
-async function readResourceFile<T>(path: string, parse: (input: unknown) => ResourceFileResult<T>): Promise<T> {
-  const text = textOf(await readSourceFile(path))
+function readResourceFile<T>(file: SourceFile, parse: (input: unknown) => ResourceFileResult<T>): T {
+  const { path } = file
+  const text = textOf(file)
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -59,40 +63,69 @@ function textLength(value: unknown): number {
   return Object.entries(value).reduce((sum, [key, item]) => sum + (Array.isArray(value) ? 0 : key.length) + textLength(item), 0)
 }
 
+const TOO_LARGE_MSG = 'resources: the result is too large to print. Compare fewer resources or map fewer attributes.'
+
 /** Returns the data as it is, or throws when it holds too much text to print. */
 function printable<T>(data: T): T {
-  if (textLength(data) > MAX_REPORT_TEXT) throw new InputError('resources: the result is too large to print. Compare fewer resources or map fewer attributes.')
+  if (textLength(data) > MAX_REPORT_TEXT) throw new InputError(TOO_LARGE_MSG)
   return data
 }
 
+function matchesThatFit(input: Parameters<typeof matchResources>[0]): ResourceMatches {
+  try {
+    return matchResources(input)
+  } catch (error) {
+    throw error instanceof TooManyCandidates ? new InputError(TOO_LARGE_MSG) : error
+  }
+}
+
 function writeReport(io: Io, json: boolean, data: object, linesOf: () => string[]): void {
-  printable(data)
   if (json) io.out(resourceLineText(JSON.stringify(data, null, 2), true))
   else for (const line of linesOf()) io.out(resourceLineText(line))
+}
+
+type ResourceComparePaths = { mappingPath: string; inventoryPath: string; diagramPath: string }
+const mappingAbout = ({ id, name, version }: ResourceMapping) => ({ id, name, version })
+
+/** Compares the same files for the CLI and MCP, and throws when the result is too large to give back. MCP supplies the reader for its granted directories. */
+export async function compareResourceFiles(
+  { mappingPath, inventoryPath, diagramPath }: ResourceComparePaths, maxAgeDays: number, registry: Registry,
+  readFile = readSourceFile,
+) {
+  const mapping = readResourceFile(await readFile(mappingPath), parseResourceMapping)
+  const inventory = readResourceFile(await readFile(inventoryPath), parseResourceInventory)
+  const file = await readFile(diagramPath)
+  const { model, packs, resourceMatchIssues } = await readDiagramSource(file, registry)
+  const matches = matchesThatFit({
+    model, packs, mapping, inventory, bindings: model.resourceMatches ?? [], conflicts: resourceMatchIssues?.conflicts,
+    now: Date.now(), maxAgeDays,
+  })
+  const { mappingProblems } = matches
+  if (mappingProblems.some(({ kind }) => kind !== 'sensitiveAttribute' && kind !== 'invalidAttribute')) {
+    throw new InputError(printable(mappingProblems).map((problem) => `${mappingPath}: ${mappingProblemLine(problem)}`))
+  }
+  const { source, environment, observedAt, revision, complete } = inventory
+  return printable({
+    mapping: mappingAbout(mapping), diagram: diagramPath, revision: file.revision,
+    inventory: { source, environment, observedAt, ...(revision === undefined ? {} : { revision }), complete: complete === true },
+    ...matches,
+    ...(resourceMatchIssues === undefined ? {} : { warnings: resourceMatchIssues.warnings }),
+  })
 }
 
 /** Checks a local mapping and optionally compares an inventory with one diagram. */
 export async function resourcesCommand(args: readonly string[], io: Io, registry: Registry): Promise<number> {
   try {
     const { json, maxAgeDays, mappingPath, inventoryPath, diagramPath } = resourceArgs(args)
-    const mapping = await readResourceFile(mappingPath, parseResourceMapping)
-    const about = { mapping: { id: mapping.id, name: mapping.name, version: mapping.version } }
     if (inventoryPath === undefined || diagramPath === undefined) {
+      const mapping = readResourceFile(await readSourceFile(mappingPath), parseResourceMapping)
       const types = mapping.resources.map(({ resource, block }) => ({ resource, block }))
-      writeReport(io, json, { ...about, types }, () => [`${mapping.name} ${mapping.version} (${mapping.id}): ${plural(types.length, 'resource type')}`])
+      writeReport(io, json, printable({ mapping: mappingAbout(mapping), types }), () => [`${mapping.name} ${mapping.version} (${mapping.id}): ${plural(types.length, 'resource type')}`])
       return 0
     }
 
-    const inventory = await readResourceFile(inventoryPath, parseResourceInventory)
-    const { model, packs } = await readDiagramSource(await readSourceFile(diagramPath), registry)
-    const matches = matchResources({ model, packs, mapping, inventory, bindings: [], now: Date.now(), maxAgeDays })
-    const { mappingProblems } = matches
-    if (mappingProblems.some(({ kind }) => kind !== 'sensitiveAttribute' && kind !== 'invalidAttribute')) {
-      throw new InputError(printable(mappingProblems).map((problem) => `${mappingPath}: ${mappingProblemLine(problem)}`))
-    }
-    const { source, environment, observedAt, revision, complete } = inventory
-    const observation = { source, environment, observedAt, revision, complete: complete === true }
-    writeReport(io, json, { ...about, diagram: diagramPath, inventory: observation, ...matches }, () => resourceMatchLines(matches, observation))
+    const report = await compareResourceFiles({ mappingPath, inventoryPath, diagramPath }, maxAgeDays, registry)
+    writeReport(io, json, report, () => [...(report.warnings ?? []).map((warning) => `Warning: ${warning}`), ...resourceMatchLines(report, report.inventory)])
     return 0
   } catch (error) {
     const lines = error instanceof InputError ? error.lines : ['resources: could not read or compare the files']
