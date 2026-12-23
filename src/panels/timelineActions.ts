@@ -64,42 +64,51 @@ export async function loadTeamVersionSnapshots(
   }
 }
 
-/** Captures the original diagram visit once before browsing an older published version, then opens it. */
+/** Next endpoint selection and retry tick when a user clicks a From or To milestone button. */
+export function selectTimelineEndpoint(
+  clickedId: string,
+  activeId: string | null,
+  loadError: string | null,
+): { id: string; retry: boolean } {
+  return { id: clickedId, retry: clickedId === activeId && loadError !== null }
+}
+
+/** Captures the active revision chain's origin visit before opening a published version, keyed to the opened copy. */
 export function openTeamRevision(rev: TimelineRevision, openId: string): void {
   const ui = useUi.getState()
   const info = rev.teamVersion
   if (!info) return
-  const captured = ui.timelinePresent === null
-  if (captured) {
-    const diagrams = useDiagrams.getState()
-    ui.setTimelinePresent({
-      diagramId: diagrams.id,
-      trail: diagrams.trail,
-      viewport: diagrams.viewport,
-      selected: ui.selected,
-      tab: ui.tab,
-      panelOpen: ui.panelOpen,
-    })
+  const diagrams = useDiagrams.getState()
+  const present = ui.timelineVisits[openId] ?? {
+    diagramId: diagrams.id,
+    trail: diagrams.trail,
+    viewport: diagrams.viewport,
+    selected: ui.selected,
+    tab: ui.tab,
+    panelOpen: ui.panelOpen,
   }
   ui.setTimeline(false)
   void openVersionAt(info.share, info.n, info.landing).then(
     () => {
-      if (captured && useDiagrams.getState().id === openId) useUi.getState().setTimelinePresent(null)
+      const nextId = useDiagrams.getState().id
+      if (nextId !== openId && nextId !== present.diagramId) {
+        useUi.getState().setTimelineVisit(nextId, present)
+      }
     },
     () => {
-      if (captured && useDiagrams.getState().id === openId) useUi.getState().setTimelinePresent(null)
       useUi.getState().toast('error', 'Could not open that published version. Try again later.')
     },
   )
 }
 
-/** Closes the timeline and restores the original saved visit when browsing an older version copy. */
+/** Closes the timeline and restores the original visit only when the open diagram belongs to an active revision chain. */
 export function returnFromTimeline(openId: string): void {
   const ui = useUi.getState()
-  const present = ui.timelinePresent
-  ui.setTimelinePresent(null)
+  const present = ui.timelineVisits[openId]
   ui.setTimeline(false)
-  if (present && present.diagramId !== openId) {
+  if (!present) return
+  ui.setTimelineVisit(openId, null)
+  if (present.diagramId !== openId) {
     void useDiagrams.getState().historyTo(present.diagramId, present.trail, null, {
       history: 'replace',
       viewport: present.viewport,

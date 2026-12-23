@@ -47,8 +47,8 @@ export type SheetsSlice = {
   comparing: boolean
   /** Whether the architecture evolution timeline dialog is open. */
   timeline: boolean
-  /** Saved present visit while browsing an older team version opened from the timeline. */
-  timelinePresent: TimelinePresent | null
+  /** Saved present visit keyed by opened revision copy ID, so independent chains never bleed into each other. */
+  timelineVisits: Record<string, TimelinePresent>
   /** Which tab CompareDialog opens on. */
   compareMode: 'diagrams' | 'deployed'
   /** Whether the sheet for tidying the drawing is open. */
@@ -109,7 +109,7 @@ export type SheetsSlice = {
   setExporting: (open: boolean) => void
   setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
   setTimeline: (open: boolean) => void
-  setTimelinePresent: (present: TimelinePresent | null) => void
+  setTimelineVisit: (copyId: string, present: TimelinePresent | null) => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
   /** Opens and shuts the choosing of a new place for a diagram. */
@@ -147,7 +147,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   exporting: false,
   comparing: false,
   timeline: false,
-  timelinePresent: null,
+  timelineVisits: {},
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
@@ -181,7 +181,13 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setExporting: (exporting) => set({ exporting }),
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
   setTimeline: (timeline) => set({ timeline }),
-  setTimelinePresent: (timelinePresent) => set({ timelinePresent }),
+  setTimelineVisit: (copyId, present) =>
+    set((state) => {
+      const next = { ...state.timelineVisits }
+      if (present === null) delete next[copyId]
+      else next[copyId] = present
+      return { timelineVisits: next }
+    }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
   // A new choosing begins with no system picked: the one the choosing before it had picked says

@@ -137,4 +137,33 @@ describe('a system opened from a share', () => {
     adoptFileIds(kept)
     expect(fileIdOf(useDiagrams.getState().id)).toBe('file-top')
   })
+
+  it('preserves source identity per copy across two imports of the same bundle and after reload', async () => {
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    const bundleText = JSON.stringify({
+      diagrams: [
+        { id: 'file-top', name: 'Top', model: { version: 1, nodes: [{ id: 'api', type: 'service', name: 'Orders API', props: {} }], edges: [], layout: {} } },
+        { id: 'file-leaf', name: 'Leaf', model: { version: 1, nodes: [{ id: 'db', type: 'database', name: 'Orders store', props: {} }], edges: [], layout: {} } },
+      ],
+    })
+
+    await useDiagrams.getState().importFile(new File([bundleText], 'v1.json', { type: 'application/json' }))
+    const firstRoot = useDiagrams.getState().id
+    const firstLeaf = loadSaved(storage).saved!.diagrams.find((d) => d.name === 'Leaf')!.id
+
+    await useDiagrams.getState().importFile(new File([bundleText], 'v2.json', { type: 'application/json' }))
+    const secondRoot = useDiagrams.getState().id
+    const secondLeaf = loadSaved(storage).saved!.diagrams.find((d) => d.id !== firstLeaf && d.name.startsWith('Leaf'))!.id
+
+    expect(secondRoot).not.toBe(firstRoot)
+    const kept = loadSaved(storage).saved!
+    adoptFileIds(kept)
+    expect(fileIdOf(firstRoot)).toBe('file-top')
+    expect(fileIdOf(firstLeaf)).toBe('file-leaf')
+    expect(fileIdOf(secondRoot)).toBe('file-top')
+    expect(fileIdOf(secondLeaf)).toBe('file-leaf')
+  })
 })

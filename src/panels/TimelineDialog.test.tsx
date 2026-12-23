@@ -13,7 +13,7 @@ import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { openVersionAt } from './linkOpen.ts'
 import { carryOut } from './more.ts'
-import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline } from './timelineActions.ts'
+import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('../io/firebaseAuth.ts', () => ({ firebaseAuth: vi.fn() }))
@@ -53,7 +53,7 @@ describe('TimelineDialog (#281)', () => {
     adoptFileIds({ version: 3, open: null, prefs: {}, diagrams: [], systems: {} })
     useDiagram.setState(createInitialState(), true)
     useDiagrams.setState(createDiagramsState(), true)
-    useUi.setState({ timeline: false, timelinePresent: null, morePage: null })
+    useUi.setState({ timeline: false, timelineVisits: {}, morePage: null })
   })
 
   it('opens from the More menu and closes the More sheet', () => {
@@ -333,7 +333,7 @@ describe('TimelineDialog (#281)', () => {
     openTeamRevision(v2, 'present-id')
     await Promise.resolve()
     expect(useDiagrams.getState().id).toBe('v2-copy')
-    expect(useUi.getState().timelinePresent).toEqual({
+    expect(useUi.getState().timelineVisits['v2-copy']).toEqual({
       diagramId: 'present-id',
       trail: [{ diagram: 'parent-id', name: 'Parent', block: 'b1' }],
       viewport: { x: 120, y: -40, zoom: 1.25 },
@@ -348,10 +348,10 @@ describe('TimelineDialog (#281)', () => {
     })
     openTeamRevision(v1, 'v2-copy')
     await Promise.resolve()
-    expect(useUi.getState().timelinePresent?.diagramId).toBe('present-id')
+    expect(useUi.getState().timelineVisits['v1-copy']?.diagramId).toBe('present-id')
 
     returnFromTimeline('v1-copy')
-    expect(useUi.getState().timelinePresent).toBeNull()
+    expect(useUi.getState().timelineVisits['v1-copy']).toBeUndefined()
     expect(useUi.getState().timeline).toBe(false)
     expect(historyTo).toHaveBeenCalledWith(
       'present-id',
@@ -365,5 +365,73 @@ describe('TimelineDialog (#281)', () => {
         panelOpen: true,
       },
     )
+  })
+
+  it('scopes Return to present to the active revision chain and keeps independent visits separate', async () => {
+    const historyTo = vi.fn().mockResolvedValue(undefined)
+    const aRev: TimelineRevision = {
+      id: 'team:2',
+      source: 'team-version',
+      scope: 'team-link',
+      label: 'A v2',
+      at: '2026-12-20T10:00:00Z',
+      summaryLines: [],
+      teamVersion: { n: 2, share: 'share-a' },
+      openable: true,
+    }
+    const bRev1: TimelineRevision = { ...aRev, id: 'team:1', label: 'B v1', teamVersion: { n: 1, share: 'share-b' } }
+    const bRev2: TimelineRevision = { ...aRev, id: 'team:2', label: 'B v2', teamVersion: { n: 2, share: 'share-b' } }
+
+    useDiagrams.setState({ id: 'a-present', trail: [], viewport: { x: 10, y: 20, zoom: 1.1 }, historyTo })
+    useUi.setState({ selected: { nodes: ['a1'], edges: [] }, tab: 'review', panelOpen: true })
+    vi.mocked(openVersionAt).mockImplementationOnce(async () => {
+      useDiagrams.setState({ id: 'a-v2', trail: [], viewport: { x: 0, y: 0, zoom: 1 } })
+    })
+    openTeamRevision(aRev, 'a-present')
+    await Promise.resolve()
+
+    // Switching via Library to unrelated B must NOT jump back to A on Return to present.
+    useDiagrams.setState({ id: 'b-present', trail: [], viewport: { x: 300, y: 400, zoom: 0.75 }, historyTo })
+    useUi.setState({ selected: { nodes: ['b1'], edges: [] }, tab: 'properties', panelOpen: false })
+    returnFromTimeline('b-present')
+    expect(historyTo).not.toHaveBeenCalled()
+
+    // Opening B v1 then hopping to B v2 keeps B's visit separate from A's.
+    vi.mocked(openVersionAt).mockImplementationOnce(async () => {
+      useDiagrams.setState({ id: 'b-v1', trail: [], viewport: { x: 0, y: 0, zoom: 1 } })
+    })
+    openTeamRevision(bRev1, 'b-present')
+    await Promise.resolve()
+    vi.mocked(openVersionAt).mockImplementationOnce(async () => {
+      useDiagrams.setState({ id: 'b-v2', trail: [], viewport: { x: 1, y: 1, zoom: 1 } })
+    })
+    openTeamRevision(bRev2, 'b-v1')
+    await Promise.resolve()
+
+    returnFromTimeline('b-v2')
+    expect(historyTo).toHaveBeenLastCalledWith('b-present', [], null, {
+      history: 'replace',
+      viewport: { x: 300, y: 400, zoom: 0.75 },
+      tab: 'properties',
+      selected: { nodes: ['b1'], edges: [] },
+      panelOpen: false,
+    })
+
+    // Switching back to A's revision copy still restores A's original visit.
+    returnFromTimeline('a-v2')
+    expect(historyTo).toHaveBeenLastCalledWith('a-present', [], null, {
+      history: 'replace',
+      viewport: { x: 10, y: 20, zoom: 1.1 },
+      tab: 'review',
+      selected: { nodes: ['a1'], edges: [] },
+      panelOpen: true,
+    })
+  })
+
+  it('requests a snapshot retry when reselecting an active endpoint after a load error', () => {
+    expect(selectTimelineEndpoint('team:1', 'team:1', 'Could not reach the service.')).toEqual({ id: 'team:1', retry: true })
+    expect(selectTimelineEndpoint('current', 'current', 'Could not reach the service.')).toEqual({ id: 'current', retry: true })
+    expect(selectTimelineEndpoint('team:2', 'team:1', 'Could not reach the service.')).toEqual({ id: 'team:2', retry: false })
+    expect(selectTimelineEndpoint('team:1', 'team:1', null)).toEqual({ id: 'team:1', retry: false })
   })
 })

@@ -18,7 +18,7 @@ import { useDiagram } from '../state/store.ts'
 import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
-import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline } from './timelineActions.ts'
+import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
 import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
 import './timeline.css'
 
@@ -52,6 +52,7 @@ function TimelineContent() {
   const [teamError, setTeamError] = useState<string | null>(null)
   const [loadedModels, setLoadedModels] = useState<Record<string, { model: Model; matchedId: boolean }>>({})
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
 
   const [fromId, setFromId] = useState<string | null>(null)
   const [toId, setToId] = useState<string>('current')
@@ -114,7 +115,7 @@ function TimelineContent() {
     return () => {
       live = false
     }
-  }, [fromRevision, toRevision, loadedModels, openId])
+  }, [fromRevision, toRevision, loadedModels, openId, retryCount])
 
   const modelOf = (rev: TimelineRevision | null): Model | null => {
     if (!rev) return null
@@ -134,6 +135,18 @@ function TimelineContent() {
   }, [fromModel, toModel, effectiveFromId, effectiveToId, scopeMismatch, model])
 
   const close = () => useUi.getState().setTimeline(false)
+  const chooseFrom = (id: string) => {
+    const next = selectTimelineEndpoint(id, effectiveFromId, loadError)
+    setLoadError(null)
+    setFromId(next.id)
+    if (next.retry) setRetryCount((n) => n + 1)
+  }
+  const chooseTo = (id: string) => {
+    const next = selectTimelineEndpoint(id, effectiveToId, loadError)
+    setLoadError(null)
+    setToId(next.id)
+    if (next.retry) setRetryCount((n) => n + 1)
+  }
   const returnToPresent = () => {
     setToId('current')
     setFromId(revisions.find((one) => one.source !== 'current')?.id ?? null)
@@ -257,10 +270,7 @@ function TimelineContent() {
                             className={isFrom ? 'button is-active' : 'button'}
                             aria-pressed={isFrom}
                             aria-label={`Compare from ${rev.label}`}
-                            onClick={() => {
-                              setLoadError(null)
-                              setFromId(rev.id)
-                            }}
+                            onClick={() => chooseFrom(rev.id)}
                           >
                             From
                           </button>
@@ -269,10 +279,7 @@ function TimelineContent() {
                             className={isTo ? 'button is-active' : 'button'}
                             aria-pressed={isTo}
                             aria-label={`Compare to ${rev.label}`}
-                            onClick={() => {
-                              setLoadError(null)
-                              setToId(rev.id)
-                            }}
+                            onClick={() => chooseTo(rev.id)}
                           >
                             To
                           </button>

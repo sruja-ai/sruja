@@ -69,6 +69,8 @@ export type Prefs = {
   tourOffered?: boolean
   /** Ids a file gave its diagrams when it was last opened, mapped to the ids this browser gave them. */
   fileIds?: Record<string, string>
+  /** Each imported local copy's id mapped back to the id it had in its source file, preserved across re-imports. */
+  sourceIds?: Record<string, string>
   /** The systems a file named, mapped to the ids this browser gave them, so a link can find theirs here. */
   systemIds?: Record<string, string>
 }
