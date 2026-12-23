@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareRefusalReason } from '../io/share.ts'
-import type { Refusal } from '../io/share.ts'
+import type { Refusal, Reply } from '../io/share.ts'
 import { fetchDirectoryListing, setDirectoryListed } from '../io/workspaceDirectory.ts'
 import type { DirectoryListing } from '../io/workspaceDirectory.ts'
 
@@ -18,6 +18,17 @@ export type DirectoryListingState = {
   retry: () => void
 }
 
+/** Runs a request with this person's token. Returns null when nobody is signed in, and `no-answer` when the token could not be renewed, as happens offline. */
+async function withToken<T>(ask: (token: string) => Promise<Reply<T>>): Promise<Reply<T> | null> {
+  let token: string | null
+  try {
+    token = await firebaseAuth().idToken()
+  } catch {
+    return { ok: false, reason: 'no-answer' }
+  }
+  return token === null ? null : await ask(token)
+}
+
 /** Reads and changes whether a team link is in the Workspace directory. An answer for an earlier link or sign-in is dropped. */
 export function useDirectoryListing(id: string): DirectoryListingState {
   const [listing, setListing] = useState<DirectoryListing | null>(null)
@@ -28,8 +39,7 @@ export function useDirectoryListing(id: string): DirectoryListingState {
 
   const read = useCallback(async () => {
     const at = ++session.current
-    const token = await firebaseAuth().idToken()
-    const heard = token ? await fetchDirectoryListing(id, token) : null
+    const heard = await withToken((token) => fetchDirectoryListing(id, token))
     if (at !== session.current) return
     setIsSaving(false)
     setListing(heard?.ok ? heard.value : null)
@@ -39,7 +49,17 @@ export function useDirectoryListing(id: string): DirectoryListingState {
   useEffect(() => {
     if (!firebaseAuth().available) return
     void read()
-    return firebaseAuth().whenChanged(() => void read())
+    let account = firebaseAuth().current()?.uid
+    return firebaseAuth().whenChanged((who) => {
+      // What the last account could see goes away at once, not when the answer for the next one comes.
+      if (who?.uid !== account) {
+        setListing(null)
+        setTrouble(null)
+        setIsSaving(false)
+      }
+      account = who?.uid
+      void read()
+    })
   }, [read])
 
   const setListed = (isListed: boolean) => {
@@ -48,8 +68,7 @@ export function useDirectoryListing(id: string): DirectoryListingState {
     setIsSaving(true)
     setTrouble(null)
     void (async () => {
-      const token = await firebaseAuth().idToken()
-      const saved = token ? await setDirectoryListed(id, isListed, token) : null
+      const saved = await withToken((token) => setDirectoryListed(id, isListed, token))
       if (at !== session.current) return
       setIsSaving(false)
       if (saved?.ok) setListing((current) => current && { ...current, listed: isListed })
