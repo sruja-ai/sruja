@@ -41,13 +41,16 @@ export function readExternalUrl(text: string): { ok: true; url: string; host: st
 export function cleanExternalLinks(raw: unknown, where = '', warnings: string[] = []): ExternalLink[] | undefined {
   if (!Array.isArray(raw)) return undefined
   const links: ExternalLink[] = []
+  // A set, since a file or paste can hold any number of links.
+  const seen = new Set<string>()
   raw.forEach((entry: unknown, index) => {
     const read = readExternalUrl(isRecord(entry) && isText(entry.url) ? entry.url : '')
     if (!read.ok) {
       warnings.push(`${where}externalLinks[${index}]: is not an HTTP or HTTPS address without a user name or password, so it is left out`)
       return
     }
-    if (links.some((link) => link.url === read.url)) return
+    if (seen.has(read.url)) return
+    seen.add(read.url)
     links.push(linkOf(read.url, isRecord(entry) && isText(entry.label) ? entry.label : undefined))
   })
   return links.length > 0 ? links : undefined

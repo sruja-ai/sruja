@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { addExternalLink, externalLinksOf, hasExternalLinks, readExternalUrl, removeExternalLink, withoutExternalLinks } from './externalLinks.ts'
+import { addExternalLink, cleanExternalLinks, externalLinksOf, hasExternalLinks, readExternalUrl, removeExternalLink, withoutExternalLinks } from './externalLinks.ts'
 import type { Model } from './types.ts'
 import { parseModel } from './validate.ts'
 
@@ -110,5 +110,11 @@ describe('links in a file', () => {
     expect(read.model).not.toHaveProperty('externalLinks')
     expect(read.warnings).toHaveLength(3)
     expect(read.warnings.join('\n')).not.toMatch(/secret|javascript|ftp/)
+  })
+
+  it('keeps the first of each address, with its label, in order, however many there are', () => {
+    const many = Array.from({ length: 50_000 }, (_, index) => ({ url: `https://a.example/${index}`, label: `Item ${index}` }))
+    const repeated = many.map(({ url }) => ({ url, label: 'Again' }))
+    expect(cleanExternalLinks([...many, ...repeated])).toEqual(many)
   })
 })
