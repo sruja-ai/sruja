@@ -44,6 +44,7 @@ import { checkLegend } from './smoke-legend.mjs'
 import { checkPresent, checkPresentClear } from './smoke-present.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkPolicyRetry } from './smoke-policy-retry.mjs'
+import { checkPolicyEditor } from './smoke-policy-editor.mjs'
 import { checkTeamPolicy } from './smoke-team-policy.mjs'
 import { checkSheetLoading } from './smoke-sheet-loading.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
@@ -435,6 +436,7 @@ if (PERF) {
       await checkOutline(browser, url)
       await checkPolicyRetry(browser, url)
       await checkPolicyDismiss(browser, url)
+      await checkPolicyEditor(browser, url)
     }
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
