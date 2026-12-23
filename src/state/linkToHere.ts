@@ -1,6 +1,6 @@
 import { linkToHere } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
-import { currentSystemId, fileIdOf, useDiagrams } from './diagrams.ts'
+import { currentSystemId, useDiagrams } from './diagrams.ts'
 import { useUi } from './ui.ts'
 
 /*
@@ -15,9 +15,8 @@ export async function copyLinkToHere(blockId?: string): Promise<void> {
   const { id } = useDiagrams.getState()
   const had = shareOf(id)
   const page = window.location.href
-  // The link names the diagram by the id it has in the share's file, which is not the one this
-  // browser gave it when the file was opened.
-  const link = linkToHere(page, had ? { id: had.id, key: had.key ?? null } : null, { diagram: fileIdOf(id), block: blockId, system: currentSystemId() ?? undefined })
+  // sharedText publishes this local ID even when the timeline tracks a different source file.
+  const link = linkToHere(page, had ? { id: had.id, key: had.key ?? null } : null, { diagram: id, block: blockId, system: currentSystemId() ?? undefined })
   if (!link) {
     useUi.getState().toast('info', 'A diagram kept only in this browser has no link anyone else can open. Share it first.')
     useUi.setState({ sharing: true })

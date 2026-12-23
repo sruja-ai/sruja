@@ -1,0 +1,216 @@
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+.timeline__intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.timeline__note {
+  margin: 0;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.timeline__notice {
+  margin: 0;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  background: var(--panel-quiet);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.timeline__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+
+.timeline__heading {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.timeline__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline__milestone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-10);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+}
+
+.timeline__milestone.is-selected {
+  border-color: var(--accent);
+  background: var(--panel-quiet);
+}
+
+.timeline__milestone-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-8);
+}
+
+.timeline__label {
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.timeline__badge {
+  padding: 1px var(--space-6);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+  background: var(--panel-quiet);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-700);
+}
+
+.timeline__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.timeline__milestone-note,
+.timeline__summary-lines {
+  margin: 0;
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.timeline__summary-lines {
+  padding-left: var(--space-16);
+}
+
+.timeline__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.timeline__actions .button.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.timeline__compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+}
+
+.timeline__summary {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.timeline__pair {
+  margin: 0;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.timeline__changes,
+.timeline__decisions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline__change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+  font-size: var(--text-s);
+  color: var(--ink-900);
+}
+
+.timeline__change-kind {
+  font-weight: var(--weight-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-size: var(--text-xs);
+}
+
+.timeline__change.is-added .timeline__change-kind {
+  color: var(--accent);
+}
+
+.timeline__change.is-removed .timeline__change-kind {
+  color: var(--high);
+}
+
+.timeline__change.is-renamed .timeline__change-kind,
+.timeline__change.is-changed .timeline__change-kind {
+  color: var(--warn);
+}
+
+.timeline__change-detail {
+  color: var(--ink-500);
+}
+
+.timeline__decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+  background: var(--panel-quiet);
+  font-size: var(--text-s);
+}
+
+.timeline__decision-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+@media (width < 720px) {
+  .timeline__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

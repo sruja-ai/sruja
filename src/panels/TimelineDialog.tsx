@@ -1,0 +1,310 @@
+import { History, RotateCcw } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  buildLocalRevisions,
+  collectTimelineDecisions,
+  diffTimelineRevisions,
+  formatTimelineDate,
+  isConfirmedEmptyHistory,
+  mergeTimelineRevisions,
+  parseTimelineDate,
+  scopeLabelOf,
+  sourceLabelOf,
+} from '../io/timeline.ts'
+import type { TimelineRevision } from '../io/timeline.ts'
+import type { Model } from '../model/types.ts'
+import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
+import { originOf } from '../state/teamLinks.ts'
+import { useUi } from '../state/ui.ts'
+import { Dialog } from './Dialog.tsx'
+import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
+import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
+import './timeline.css'
+
+/**
+ * Navigable timeline of existing saved and published revisions for the open diagram (#281).
+ * Never infers architectural events that are not backed by a saved baseline or published version.
+ */
+export function TimelineDialog() {
+  const open = useUi((state) => state.timeline)
+  const openId = useDiagrams((state) => state.id)
+  if (!open) return null
+  return <TimelineContent key={openId} />
+}
+
+function TimelineContent() {
+  const openId = useDiagrams((state) => state.id)
+  const kept = useDiagramsKept()
+  const model = useDiagram((state) => state.model)
+  const origin = originOf(openId)
+  const savedAt = kept.find((entry) => entry.id === openId)?.savedAt
+  const updatedIso = savedAt && savedAt > 0 ? new Date(savedAt).toISOString() : null
+
+  const { revisions: localRevisions, legacyCheckedWithoutBaseline, baselineSnapshotUnavailable } = useMemo(
+    () => buildLocalRevisions(model, updatedIso),
+    [model, updatedIso],
+  )
+
+  const shareId = origin?.share ?? null
+  const [teamRevisions, setTeamRevisions] = useState<TimelineRevision[]>([])
+  const [teamStatus, setTeamStatus] = useState<'loading' | 'signed-out' | 'ready' | 'error'>('loading')
+  const [teamError, setTeamError] = useState<string | null>(null)
+  const [loadedModels, setLoadedModels] = useState<Record<string, { model: Model; matchedId: boolean }>>({})
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
+
+  const [fromId, setFromId] = useState<string | null>(null)
+  const [toId, setToId] = useState<string>('current')
+
+  const effectiveTeamStatus = shareId === null ? 'idle' : teamStatus
+  const effectiveTeamRevisions = useMemo(
+    () => (shareId === null ? [] : teamRevisions),
+    [shareId, teamRevisions],
+  )
+
+  useEffect(() => {
+    if (shareId === null) return
+    let live = true
+    void loadTeamVersionList(shareId).then((result) => {
+      if (!live) return
+      if (result.status === 'ready') {
+        setTeamError(null)
+        setTeamRevisions(result.revisions)
+      } else if (result.status === 'error') {
+        setTeamError(result.error)
+      }
+      setTeamStatus(result.status)
+    })
+    return () => {
+      live = false
+    }
+  }, [shareId])
+
+  const revisions = useMemo(
+    () => mergeTimelineRevisions(localRevisions, effectiveTeamRevisions),
+    [localRevisions, effectiveTeamRevisions],
+  )
+
+  const effectiveFromId = useMemo(() => {
+    if (fromId !== null && revisions.some((one) => one.id === fromId)) return fromId
+    return revisions.find((one) => one.source !== 'current')?.id ?? null
+  }, [fromId, revisions])
+
+  const effectiveToId = useMemo(
+    () => (revisions.some((one) => one.id === toId) ? toId : 'current'),
+    [toId, revisions],
+  )
+
+  const fromRevision = revisions.find((one) => one.id === effectiveFromId) ?? null
+  const toRevision = revisions.find((one) => one.id === effectiveToId) ?? null
+
+  // Fetch team version models on demand when chosen for comparison.
+  useEffect(() => {
+    const needed = [fromRevision, toRevision].filter(
+      (rev): rev is TimelineRevision =>
+        rev !== null && rev.teamVersion !== undefined && rev.model === undefined && !(rev.id in loadedModels),
+    )
+    if (needed.length === 0) return
+    let live = true
+    void loadTeamVersionSnapshots(needed, openId).then(({ loaded, error }) => {
+      if (!live) return
+      if (Object.keys(loaded).length > 0) setLoadedModels((prev) => ({ ...prev, ...loaded }))
+      setLoadError(error)
+    })
+    return () => {
+      live = false
+    }
+  }, [fromRevision, toRevision, loadedModels, openId, retryCount])
+
+  const modelOf = (rev: TimelineRevision | null): Model | null => {
+    if (!rev) return null
+    return rev.model ?? loadedModels[rev.id]?.model ?? null
+  }
+
+  const fromModel = modelOf(fromRevision)
+  const toModel = modelOf(toRevision)
+  const scopeMismatch =
+    (fromRevision !== null && loadedModels[fromRevision.id]?.matchedId === false) ||
+    (toRevision !== null && loadedModels[toRevision.id]?.matchedId === false)
+
+  const comparison = useMemo(() => {
+    // Never diff against a team bundle's fallback root diagram when this diagram's ID is absent.
+    if (!fromModel || !toModel || effectiveFromId === effectiveToId || scopeMismatch) return null
+    return diffTimelineRevisions(fromModel, toModel, model, collectTimelineDecisions(fromModel, toModel, model))
+  }, [fromModel, toModel, effectiveFromId, effectiveToId, scopeMismatch, model])
+
+  const close = () => useUi.getState().setTimeline(false)
+  const chooseFrom = (id: string) => {
+    const next = selectTimelineEndpoint(id, effectiveFromId, loadError)
+    setLoadError(null)
+    setFromId(next.id)
+    if (next.retry) setRetryCount((n) => n + 1)
+  }
+  const chooseTo = (id: string) => {
+    const next = selectTimelineEndpoint(id, effectiveToId, loadError)
+    setLoadError(null)
+    setToId(next.id)
+    if (next.retry) setRetryCount((n) => n + 1)
+  }
+  const returnToPresent = () => {
+    setToId('current')
+    setFromId(revisions.find((one) => one.source !== 'current')?.id ?? null)
+    returnFromTimeline(openId)
+  }
+
+  const hasHistory = revisions.length > 1
+  const confirmedEmpty = isConfirmedEmptyHistory(revisions.length, {
+    teamStatus: effectiveTeamStatus,
+    legacyCheckedWithoutBaseline,
+    baselineSnapshotUnavailable,
+  })
+
+  const openRevision = (rev: TimelineRevision) => {
+    if (rev.source === 'current') {
+      close()
+      return
+    }
+    openTeamRevision(rev, openId)
+  }
+
+  const showTargetOnCanvas = (targetId: string) => {
+    const isEdge = model.edges.some((edge) => edge.id === targetId)
+    useUi.getState().select(isEdge ? { edges: [targetId] } : { nodes: [targetId] })
+    close()
+  }
+
+  return (
+    <Dialog title="Architecture timeline" onClose={close} wide>
+      <div className="timeline">
+        <div className="timeline__intro">
+          <p className="timeline__note">
+            Dated milestones from recorded revisions of this diagram and its published team link.
+          </p>
+          <button type="button" className="button" onClick={returnToPresent} data-first>
+            <RotateCcw size={14} aria-hidden="true" />
+            Return to present
+          </button>
+        </div>
+
+        {shareId === null && (
+          <p className="timeline__notice">
+            Team version history is unavailable because this diagram is not linked to a published team link.
+          </p>
+        )}
+        {effectiveTeamStatus === 'loading' && (
+          <p className="timeline__notice" role="status">Loading published team versions…</p>
+        )}
+        {effectiveTeamStatus === 'signed-out' && (
+          <p className="timeline__notice">
+            Sign in to load published team versions for this link. Local revisions are still shown below.
+          </p>
+        )}
+        {effectiveTeamStatus === 'error' && teamError && (
+          <p className="timeline__notice" role="alert">
+            Could not load published team versions: {teamError}
+          </p>
+        )}
+        {legacyCheckedWithoutBaseline && (
+          <p className="timeline__notice">
+            This diagram has a previous checked date without a saved structural snapshot, so that review cannot be compared.
+          </p>
+        )}
+        {baselineSnapshotUnavailable && (
+          <p className="timeline__notice">
+            This diagram has a review baseline record, but its snapshot is empty or unreadable and cannot be compared.
+          </p>
+        )}
+        {confirmedEmpty && (
+          <p className="timeline__notice">
+            <History size={14} aria-hidden="true" /> No earlier revisions are recorded yet. Mark the diagram as checked in Review to save a baseline, or publish a team link version to build history over time.
+          </p>
+        )}
+
+        <div className="timeline__layout">
+          <section aria-label="Revision milestones">
+            <h3 className="timeline__heading">Milestones ({revisions.length})</h3>
+            <ol className="timeline__list">
+              {revisions.map((rev) => {
+                const isFrom = rev.id === effectiveFromId
+                const isTo = rev.id === effectiveToId
+                const validDate = parseTimelineDate(rev.at) !== null
+                return (
+                  <li key={rev.id} className={isFrom || isTo ? 'timeline__milestone is-selected' : 'timeline__milestone'}>
+                    <div className="timeline__milestone-head">
+                      <span className="timeline__label">{rev.label}</span>
+                      <span className="timeline__badge">{sourceLabelOf(rev.source)}</span>
+                      <span className="timeline__badge">{scopeLabelOf(rev.scope)}</span>
+                    </div>
+                    <div className="timeline__meta">
+                      {validDate && rev.at ? (
+                        <time dateTime={rev.at}>{formatTimelineDate(rev.at)}</time>
+                      ) : (
+                        <span>Date unavailable</span>
+                      )}
+                      {rev.by && <span>by {rev.by}</span>}
+                    </div>
+                    {rev.note && <p className="timeline__milestone-note">{rev.note}</p>}
+                    {rev.summaryLines.length > 0 && (
+                      <ul className="timeline__summary-lines">
+                        {rev.summaryLines.map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="timeline__actions">
+                      {rev.openable && (
+                        <button
+                          type="button"
+                          className="button"
+                          aria-label={`Open ${rev.label}`}
+                          onClick={() => openRevision(rev)}
+                        >
+                          {rev.source === 'current' ? 'Back to diagram' : 'Open'}
+                        </button>
+                      )}
+                      {hasHistory && (
+                        <>
+                          <button
+                            type="button"
+                            className={isFrom ? 'button is-active' : 'button'}
+                            aria-pressed={isFrom}
+                            aria-label={`Compare from ${rev.label}`}
+                            onClick={() => chooseFrom(rev.id)}
+                          >
+                            From
+                          </button>
+                          <button
+                            type="button"
+                            className={isTo ? 'button is-active' : 'button'}
+                            aria-pressed={isTo}
+                            aria-label={`Compare to ${rev.label}`}
+                            onClick={() => chooseTo(rev.id)}
+                          >
+                            To
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          </section>
+
+          <TimelineDiffPanel
+            hasHistory={hasHistory}
+            confirmedEmpty={confirmedEmpty}
+            fromRevision={fromRevision}
+            toRevision={toRevision}
+            sameRevision={effectiveFromId === effectiveToId}
+            scopeMismatch={scopeMismatch}
+            loadError={loadError}
+            comparison={comparison}
+            onSelectTarget={showTargetOnCanvas}
+          />
+        </div>
+      </div>
+    </Dialog>
+  )
+}

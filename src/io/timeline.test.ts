@@ -5,8 +5,11 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import {
   buildLocalRevisions,
   buildTeamRevisions,
+  collectTimelineDecisions,
   diffTimelineRevisions,
+  extractDiagramModel,
   formatTimelineDate,
+  isConfirmedEmptyHistory,
   mergeTimelineRevisions,
   parseTimelineDate,
 } from './timeline.ts'
@@ -190,5 +193,62 @@ describe('architecture evolution timeline (#281)', () => {
     expect(formatTimelineDate('2026-12-20T10:15:00Z')).toBe(
       new Date(Date.parse('2026-12-20T10:15:00Z')).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
     )
+  })
+
+  it('includes and deduplicates decisions from both before and after models, keeping removed block ADRs unselectable', () => {
+    const before: Model = {
+      ...model([{ ...node('old1', 'cache'), name: 'Legacy cache' }], []),
+      decisions: [
+        { id: 'd-old', target: 'old1', statement: 'Use Redis for hot reads.', status: 'accepted', link: 'https://example.com/adr/old' },
+        { id: 'd-shared', target: 'diagram', statement: 'Old diagram note.', status: 'accepted' },
+      ],
+    }
+    const after: Model = {
+      ...model([{ ...node('svc1', 'service'), name: 'API' }], []),
+      decisions: [
+        { id: 'd-shared', target: 'diagram', statement: 'Updated diagram note.', status: 'accepted' },
+      ],
+    }
+
+    const combined = collectTimelineDecisions(before, after, after)
+    expect(combined.map((d) => [d.id, d.statement])).toEqual([
+      ['d-shared', 'Updated diagram note.'],
+      ['d-old', 'Use Redis for hot reads.'],
+    ])
+
+    const result = diffTimelineRevisions(before, after, after)
+    expect(result.decisions.find((d) => d.id === 'd-old')).toMatchObject({
+      target: 'old1',
+      targetName: 'Legacy cache',
+      href: 'https://example.com/adr/old',
+      selectable: false,
+    })
+  })
+
+  it('matches remapped copies via source ID, publisher originals, and rejects genuinely absent IDs', () => {
+    const rootModel = model([node('svc1', 'service')], [])
+    const childModel = model([node('db1', 'database')], [])
+    const bundle = {
+      ok: true as const,
+      id: 'pub-root',
+      name: 'Root',
+      model: rootModel,
+      others: [{ id: 'pub-child', name: 'Child', model: childModel }],
+      leftOut: [],
+      warnings: [],
+    }
+    expect(extractDiagramModel(bundle, 'pub-root')).toEqual({ model: rootModel, matchedId: true })
+    expect(extractDiagramModel(bundle, 'pub-child')).toEqual({ model: childModel, matchedId: true })
+    expect(extractDiagramModel(bundle, 'absent-id')).toEqual({ model: rootModel, matchedId: false })
+  })
+
+  it('reports confirmed empty only when no revisions exist and no source is pending, signed-out, errored, or unreadable', () => {
+    expect(isConfirmedEmptyHistory(1, { teamStatus: 'idle', legacyCheckedWithoutBaseline: false, baselineSnapshotUnavailable: false })).toBe(true)
+    expect(isConfirmedEmptyHistory(1, { teamStatus: 'loading', legacyCheckedWithoutBaseline: false, baselineSnapshotUnavailable: false })).toBe(false)
+    expect(isConfirmedEmptyHistory(1, { teamStatus: 'signed-out', legacyCheckedWithoutBaseline: false, baselineSnapshotUnavailable: false })).toBe(false)
+    expect(isConfirmedEmptyHistory(1, { teamStatus: 'error', legacyCheckedWithoutBaseline: false, baselineSnapshotUnavailable: false })).toBe(false)
+    expect(isConfirmedEmptyHistory(1, { teamStatus: 'ready', legacyCheckedWithoutBaseline: true, baselineSnapshotUnavailable: false })).toBe(false)
+    expect(isConfirmedEmptyHistory(1, { teamStatus: 'ready', legacyCheckedWithoutBaseline: false, baselineSnapshotUnavailable: true })).toBe(false)
+    expect(isConfirmedEmptyHistory(2, { teamStatus: 'ready', legacyCheckedWithoutBaseline: false, baselineSnapshotUnavailable: false })).toBe(false)
   })
 })

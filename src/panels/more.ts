@@ -11,6 +11,7 @@ import { useUi } from '../state/ui.ts'
 export type MoreAction =
   | 'challenges'
   | 'compare'
+  | 'timeline'
   | 'compare-deployed'
   | 'dossier'
   | 'backstage'
@@ -145,6 +146,7 @@ export function moreItems(view: MoreView): MoreSection[] {
         // Tidying lays out the drawing, which is not on show under the overview.
         ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const, hint: 'Lay it out left to right, along its connections' }]),
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
+        { label: 'Architecture timeline', action: 'timeline', hint: 'Dated revisions and changes over time' },
         { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
         { label: 'System dossier', action: 'dossier', hint: 'Owners, runbooks, docs and open questions, diagram by diagram' },
         { label: 'Import from Backstage…', action: 'backstage', hint: 'Owners and links from a catalog-info.yaml' },
@@ -187,6 +189,12 @@ export function carryOut(action: MoreAction): void {
   }
   if (action === 'compare') {
     ui.setComparing(true, 'diagrams')
+    ui.setMorePage(null)
+    return
+  }
+  if (action === 'timeline') {
+    if (typeof document !== 'undefined') document.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.focus()
+    ui.setTimeline(true)
     ui.setMorePage(null)
     return
   }
