@@ -6,11 +6,16 @@ export function useTeamLinkRevision(): number {
   return useSyncExternalStore(subscribeTeamLinks, teamLinkRevision, teamLinkRevision)
 }
 
+/** Whether the signed-in account has the published version that this diagram's next publish stands on. */
+export function hasPublishBase(diagramId: string): boolean {
+  const from = originOf(diagramId)
+  return from !== null && ownedRecordOf(from.share) !== null
+}
+
 /** Offers Publish when the signed-in Workspace account has this link's published base in this browser. */
 export function usePublishOffer(openId: string): boolean {
   const [who, setWho] = useState(() => firebaseAuth().current())
   useEffect(() => firebaseAuth().whenChanged(setWho), [])
   useTeamLinkRevision()
-  const from = originOf(openId)
-  return Boolean(who?.hd && from && ownedRecordOf(from.share))
+  return Boolean(who?.hd) && hasPublishBase(openId)
 }

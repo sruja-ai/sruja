@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { fetchTeamShare, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { endTeamShare, fetchTeamShare, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { changeLinkAccess, fetchLinkAccess } from '../io/teamAccess.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -250,6 +250,58 @@ it('shows the owner a history that includes changes of who may read the link', a
   expect(html).toContain('Limited the link to named readers · ana@acme.example')
   expect(html).toContain('Opened the link to the Workspace · ana@acme.example')
   expect(html).toContain('Removed a reader · ben@acme.example · ana@acme.example')
+})
+
+it('takes Publish away when the owner has stopped the link, and keeps the edited copy', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  signIn('ben')
+  draw()
+  await see('Accept invitation')
+  state.change({ action: 'accept-invitation' })
+  await see('>Publish</button>')
+  expect((await endTeamShare(ID, 'ana')).ok).toBe(true)
+
+  const [team, trouble] = (await publish(1))!
+  expect(team).toMatchObject({ publishing: false, accessLost: true })
+  expect(trouble).toContain('no longer works')
+  expect(await teamHead()).toBeNull()
+  expect(draw()).not.toContain('>Publish</button>')
+  expect(ownedRecordOf(ID)).toBeNull()
+  expect(useDiagrams.getState().toTeamJson()).toBe(JSON.stringify(EDIT))
+})
+
+it('takes Publish and an open offer away when leaving ends the right to read', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')
+  await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  signIn('ben')
+  draw()
+  await see('Accept ownership')
+  expect(draw()).toContain('>Publish</button>')
+  state.change({ action: 'leave' })
+  await see('You left this link')
+  const html = draw()
+  expect(html).not.toContain('Could not check')
+  expect(html).not.toContain('Accept ownership')
+  expect(html).not.toContain('Leave publishing')
+  expect(html).not.toContain('>Publish</button>')
+  expect(ownedRecordOf(ID)).toBeNull()
+})
+
+it('takes Publish away once the account may no longer read the link', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')
+  signIn('ben')
+  draw()
+  await see('>Publish</button>')
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  await changeLinkAccess(ID, { action: 'remove', email: 'ben@acme.example' }, 'ana')
+  expect((await publish(1))?.[0]).toMatchObject({ accessLost: true })
+  expect(draw()).not.toContain('>Publish</button>')
+  state.retry()
+  await see('Ask the owner to add you as a reader')
+  expect(draw()).not.toContain('Leave publishing')
 })
 
 it('keeps the last confirmed state through a lost response and an unanswered retry', async () => {

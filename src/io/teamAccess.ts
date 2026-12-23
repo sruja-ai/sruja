@@ -38,7 +38,9 @@ function readAccess(value: unknown): LinkAccess | null {
   }
 }
 
-async function askTeamAccess(id: string, token: string, change?: AccessRequest): Promise<Reply<LinkAccess>> {
+function askTeamAccess(id: string, token: string): Promise<Reply<LinkAccess>>
+function askTeamAccess(id: string, token: string, change: AccessRequest): Promise<Reply<LinkAccess | null>>
+async function askTeamAccess(id: string, token: string, change?: AccessRequest): Promise<Reply<LinkAccess | null>> {
   const response = await askShareServiceFor(`${sharePath(id)}/access`, {
     method: change ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${token}`, ...(change ? { 'Content-Type': 'application/json' } : {}) },
@@ -46,6 +48,8 @@ async function askTeamAccess(id: string, token: string, change?: AccessRequest):
   }, WAIT_ASK)
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await readRefusal(response), status: response.status }
+  // Leaving can end the right to read. The service then confirms it with an empty 204 and says nothing about the link.
+  if (response.status === 204 && change?.action === 'leave') return { ok: true, value: null }
   const value = readAccess(await response.json().catch(() => null))
   return value ? { ok: true, value } : { ok: false, reason: 'bad-answer' }
 }
@@ -55,7 +59,7 @@ export function fetchLinkAccess(id: string, token: string): Promise<Reply<LinkAc
   return askTeamAccess(id, token)
 }
 
-/** Changes access once and returns what the signed-in teammate may know afterward. */
-export function changeLinkAccess(id: string, change: AccessRequest, token: string): Promise<Reply<LinkAccess>> {
+/** Changes access once and returns what the signed-in teammate may know afterward, or null when they left and may no longer open the link. */
+export function changeLinkAccess(id: string, change: AccessRequest, token: string): Promise<Reply<LinkAccess | null>> {
   return askTeamAccess(id, token, change)
 }

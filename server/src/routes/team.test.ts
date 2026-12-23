@@ -30,6 +30,10 @@ function request(method = 'GET', body?: string) {
   })
 }
 
+/** A first publish, which names no version. */
+const creation = (body: string) =>
+  new Request('https://example.org/s/' + id, { method: 'PUT', body, headers: { Authorization: 'Bearer test' } })
+
 describe('team access', () => {
   it.each([
     ['missing link', null, false, owner, 404],
@@ -109,7 +113,7 @@ describe('team publication', () => {
     ['invalid JSON', '{', 400, 'word'],
   ] as const)('rejects %s input without persisting a link', async (_kind, body, status, error) => {
     const env = service()
-    const result = await putTeam(request('PUT', body), env, id, null, null, now())
+    const result = await putTeam(creation(body), env, id, null, null, now())
     expect(result.status).toBe(status)
     expect(await result.json()).toEqual({ error })
     expect(await env.RECORDS.get(id)).toBeNull()
@@ -118,7 +122,7 @@ describe('team publication', () => {
   it('rejects a publish when the address is limited even if the user is below quota', async () => {
     const env = service()
     const limit = vi.fn().mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false })
-    const result = await putTeam(request('PUT', '{}'), { ...env, UPLOADS: { limit } }, id, null, null, now())
+    const result = await putTeam(creation('{}'), { ...env, UPLOADS: { limit } }, id, null, null, now())
     expect(result.status).toBe(429)
     expect(limit.mock.calls).toEqual([[{ key: 'uid:owner' }], [{ key: '192.0.2.1' }]])
     expect(await env.RECORDS.get(id)).toBeNull()
@@ -138,7 +142,7 @@ describe('team publication', () => {
     const txGot: string[] = []
     const env = service(owner, txGot)
     await env.RECORDS.put(id, { ...legacy, ownerUid: 'other', version: 1 })
-    const result = await putTeam(request('PUT', '{}'), env, id, null, null, now())
+    const result = await putTeam(creation('{}'), env, id, null, null, now())
     expect(result.status).toBe(409)
     expect(await result.json()).toEqual({ error: 'version' })
     // A first make has no version to check against: the refusal came from the link read inside the transaction.

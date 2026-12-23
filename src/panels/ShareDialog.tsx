@@ -3,6 +3,7 @@ import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRef
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
+import { hasPublishBase } from '../state/publishOffer.ts'
 import { originOf, ownedRecordOf, restoredTeamState } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
@@ -69,9 +70,18 @@ function ShareForm() {
 
   useEffect(() => {
     let live = true
+    const ui = useUi.getState()
+    // Another account, or nobody, may be signed in since Publish was opened. Publish would then draw nothing and keep
+    // Share from opening.
+    if (ui.publishing && !hasPublishBase(diagram.current)) ui.setPublishing(false)
     void askShareService().then((asked) => {
       if (!live) return
       if (!asked.ok) {
+        // Publish has nothing to show without the service, so Share says why.
+        if (useUi.getState().publishing) {
+          ui.setPublishing(false)
+          ui.setSharing(true)
+        }
         setSheet((sheet) => ({ ...sheet, check: 'no-answer', trouble: shareRefusalReason(asked.reason, 'link') }))
         return
       }
@@ -339,9 +349,7 @@ function ShareForm() {
     }
     return (
       <ShareSheet
-        linkAccess={owner ? (
-          <p className="share__note link-access-settings">Manage who can publish in <button type="button" className="text-button" onClick={actions.linkSettings}>Link settings</button>.</p>
-        ) : controls}
+        linkAccess={controls}
         sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
         actions={actions}
       >
@@ -352,7 +360,7 @@ function ShareForm() {
   const id = sheet.copy?.share ?? (sheet.team ? teamId : null)
   return id ? (
     <Suspense fallback={renderSheet()}>
-      <LinkAccess id={id} prepareOnRead={!publishing}>{renderSheet}</LinkAccess>
+      <LinkAccess id={id} prepareOnRead={!publishing} onManage={actions.linkSettings}>{renderSheet}</LinkAccess>
     </Suspense>
   ) : renderSheet()
 }

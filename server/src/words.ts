@@ -65,3 +65,15 @@ export function noticeLink(origin: string, name: string, landing?: Landing): str
   if (!landing) return base
   return `${base}&d=${encodeURIComponent(landing.diagram)}${landing.block !== undefined ? `&b=${encodeURIComponent(landing.block)}` : ''}`
 }
+
+const LANDING_ID = /^[A-Za-z0-9_-]{1,100}$/
+
+/** Keeps only landings whose ids match plain diagram/block ids; anything else is dropped rather than failing publish. */
+export function landingOf(raw: unknown): Landing | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const { diagram, block } = raw as { diagram?: unknown; block?: unknown }
+  if (typeof diagram !== 'string' || !LANDING_ID.test(diagram)) return undefined
+  if (block === undefined) return { diagram }
+  if (typeof block !== 'string' || !LANDING_ID.test(block)) return undefined
+  return { diagram, block }
+}

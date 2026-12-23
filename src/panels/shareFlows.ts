@@ -217,6 +217,13 @@ export async function publishTeamUpdate(
       say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
       return
     }
+    if (made.reason === 'none' && record !== null) {
+      // The link is gone for everyone, so this copy can be shared again under a new one.
+      if (uid) forgetTeamLinkRecord(what.id, uid, storage)
+      forgetOrigin(what.diagramId, storage)
+      say({ ...what.team, publishing: false, accessLost: true, summary: null }, 'This team link no longer works, so nothing was published. Your copy and its changes are still here.')
+      return
+    }
     if (made.reason === 'publish-access') {
       if (uid) forgetTeamLinkRecord(what.id, uid, storage)
       say({ ...what.team, publishing: false, accessLost: true, summary: null }, 'You can no longer publish to this team link. Your copy and its changes are still here.')

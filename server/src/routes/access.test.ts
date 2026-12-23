@@ -71,6 +71,22 @@ describe('publishers of a team link', () => {
     expect((await records.get(LINK))?.ownerUid).toBe('ana')
   })
 
+  it('cannot bring a stopped link back by publishing an update to it', async () => {
+    const { records, call, publish, appoint } = await world()
+    await appoint(ben)
+    const land = records.publishVersion.bind(records)
+    // The owner stops the link while Ben's publish is on its way, and Ben tries once more after it.
+    vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
+      expect((await call(ana, 'DELETE')).status).toBe(204)
+      return land(...args)
+    })
+    expect(await publish(ben, 'By Ben', 1)).toEqual({ status: 404, body: { error: 'none' } })
+    expect(await publish(ben, 'By Ben', 1)).toEqual({ status: 404, body: { error: 'none' } })
+    expect(await publish(ana, 'Checkout', 1)).toEqual({ status: 404, body: { error: 'none' } })
+    expect(await records.get(LINK)).toBeNull()
+    expect((await publish(ana, 'Checkout')).status).toBe(201)
+  })
+
   it('lose the right at once when they are taken away, even while a publish runs', async () => {
     const { records, publish, ask, appoint, access } = await world()
     await appoint(ben)

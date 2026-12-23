@@ -6,9 +6,10 @@ import { useLinkAccess } from './useLinkAccess.ts'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import './link-access.css'
 
-export function LinkAccess({ id, prepareOnRead, children }: {
+export function LinkAccess({ id, prepareOnRead, onManage, children }: {
   id: string
   prepareOnRead?: boolean
+  onManage?: () => void
   children: (state: LinkAccessState, controls: ReactNode) => ReactNode
 }) {
   const section = useRef<HTMLElement>(null)
@@ -16,15 +17,15 @@ export function LinkAccess({ id, prepareOnRead, children }: {
     if (section.current?.contains(document.activeElement)) focusSheetClose(section.current)
   }, [])
   const state = useLinkAccess(id, prepareOnRead, beforeAccountChange)
-  return children(state, state.uid ? <LinkAccessControl key={state.uid} state={state} sectionRef={section} /> : null)
+  return children(state, state.uid ? <LinkAccessControl key={state.uid} state={state} sectionRef={section} onManage={onManage} /> : null)
 }
 
 function focusSheetClose(section: HTMLElement | null) {
   section?.closest('[role="dialog"]')?.querySelector<HTMLElement>('.dialog__header button')?.focus()
 }
 
-/** Shows the access the service disclosed to this account. */
-export function LinkAccessControl({ state, sectionRef }: { state: LinkAccessState; sectionRef?: RefObject<HTMLElement | null> }) {
+/** Shows the access the service disclosed to this account. With `onManage`, the owner gets the way to Link settings in place of the controls. */
+export function LinkAccessControl({ state, sectionRef, onManage }: { state: LinkAccessState; sectionRef?: RefObject<HTMLElement | null>; onManage?: () => void }) {
   const heading = useId()
   const localSection = useRef<HTMLElement>(null)
   const section = sectionRef ?? localSection
@@ -53,7 +54,10 @@ export function LinkAccessControl({ state, sectionRef }: { state: LinkAccessStat
   return (
     <section ref={section} tabIndex={-1} className="link-access" aria-labelledby={heading}>
       <h3 id={heading} className="link-access__heading">Link access</h3>
-      {access?.part === 'owner' && access.owned && <LinkAccessOwner owned={access.owned} busy={busy} change={change} />}
+      {access?.part === 'owner' && onManage && (
+        <p className="share__note link-access-settings">Manage who can publish in <button type="button" className="text-button" data-access-next onClick={onManage}>Link settings</button>.</p>
+      )}
+      {access?.part === 'owner' && access.owned && !onManage && <LinkAccessOwner owned={access.owned} busy={busy} change={change} />}
       {access?.invitedBy && (
         <div className="link-access__group">
           <p className="share__note">{access.invitedBy} invited you to publish updates to this link.</p>
@@ -113,7 +117,7 @@ function LeavePublishing({ busy, change }: { busy: boolean; change: (asked: Acce
       </div>
       {confirm && (
         <div className="link-access__group">
-          <p className="share__note" role="status">Leave publishing? You can still open this link and keep your copy.</p>
+          <p className="share__note" role="status">Leave publishing? You keep your copy. If only named readers can open this link, you need to be one of them to open it again.</p>
           <div className="link-access__actions">
             <button type="button" className="button" ref={focusKeep} onClick={() => { leave.current?.focus(); setConfirm(false) }}>Keep publishing</button>
             <button type="button" className="button button--danger" onClick={() => { change({ action: 'leave' }); setConfirm(false) }}>Leave publishing</button>

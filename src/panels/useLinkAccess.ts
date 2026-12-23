@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { changeLinkAccess, fetchLinkAccess } from '../io/teamAccess.ts'
 import type { AccessRequest, LinkAccess } from '../io/linkAccess.ts'
+import { shareRefusalReason } from '../io/shareRequest.ts'
 import { withToken } from '../io/withToken.ts'
 import { forgetTeamLinkRecord } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -28,6 +29,7 @@ type Refused = Extract<Awaited<ReturnType<typeof fetchLinkAccess>>, { ok: false 
 
 function accessTrouble(refused: Refused, asked?: AccessRequest): Pick<AccessState, 'trouble' | 'retryable'> {
   const { reason, status } = refused
+  if (reason === 'restricted') return { trouble: shareRefusalReason(reason, 'open'), retryable: true }
   if (status === 404 && !asked) return { trouble: null, retryable: false }
   if (status === 404) return { trouble: 'This link has stopped working.', retryable: true }
   if (status === 409) return { trouble: 'That invitation or offer is no longer open.', retryable: true }
@@ -72,7 +74,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
       }))
       void (async () => {
         let token = ''
-        const reply = await withToken(async (word) => {
+        const reply = await withToken<LinkAccess | null>(async (word) => {
           token = word
           if (!isCurrent()) return { ok: false, reason: 'no-answer' }
           return asked ? changeLinkAccess(id, asked, word) : fetchLinkAccess(id, word)
@@ -81,16 +83,23 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
         if (!reply.ok) {
           busy = false
           const trouble = accessTrouble(reply, asked)
+          const isShutOut = reply.reason === 'restricted'
+          if (isShutOut) forgetTeamLinkRecord(id, current)
           setState((previous) => ({
-            ...(previous ?? EMPTY), ...trouble, id, uid: current, busy: false, ...(reply.status === 404 && !asked ? { access: null } : {}),
+            ...(previous ?? EMPTY), ...trouble, id, uid: current, busy: false, ...(isShutOut || (reply.status === 404 && !asked) ? { access: null } : {}),
           }))
           return
         }
 
         const { value } = reply
+        if (asked?.action === 'leave') forgetTeamLinkRecord(id, current)
+        if (value === null) {
+          busy = false
+          setState({ ...EMPTY, id, uid: current, trouble: 'You left this link. Only its named readers can open it now. Your copy is still here.' })
+          return
+        }
         const accepted = asked?.action === 'accept-invitation' || asked?.action === 'accept-ownership'
         prepareAcceptedBase ||= accepted
-        if (asked?.action === 'leave') forgetTeamLinkRecord(id, current)
         const mayPublish = value.part === 'owner' || value.part === 'publisher'
         const prepared = !mayPublish || (!prepareOnRead && !prepareAcceptedBase) ||
           await rememberLinkPublishBase(id, diagram, current, token, isCurrent, prepareAcceptedBase)
