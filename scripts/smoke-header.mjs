@@ -60,10 +60,28 @@ export async function checkHeader(browser, url) {
           await page.waitForFunction(() => localStorage.getItem('sruja')?.includes('Orders system example'))
           saved = (await page.evaluate(() => localStorage.getItem('sruja'))).replaceAll('Orders system example', LONG_NAME)
         }
+        if (width === 1440 && what === 'a root') {
+          const libraryStops = bar.controls.filter((one) => /Library/.test(one.name))
+          assert.equal(libraryStops.length, 1, `${at}: expected 1 Library stop, found ${libraryStops.length} (${libraryStops.map((one) => one.name).join(', ')})`)
+          assert(bar.controls.some((one) => one.name === 'Open the diagram above'), `${at}: Up navigation button missing`)
+          const home = page.locator('.topbar__home')
+          await home.focus()
+          await page.keyboard.press('Enter')
+          const dialog = page.getByRole('dialog', { name: 'Library' })
+          await dialog.waitFor()
+          await page.keyboard.press('Escape')
+          await dialog.waitFor({ state: 'detached' })
+          assert(
+            await page.waitForFunction(() => document.activeElement?.matches('.topbar__home'), null, { timeout: 2000 }).then(() => true, () => false),
+            `${at}: Escape from Library did not return focus to the brand button`,
+          )
+        }
         if (width === 1440 && what === 'an inner diagram') {
+          const libraryStops = bar.controls.filter((one) => /Library/.test(one.name))
+          assert.equal(libraryStops.length, 1, `${at}: expected 1 Library stop, found ${libraryStops.length} (${libraryStops.map((one) => one.name).join(', ')})`)
           // The keyboard meets the controls in the order they are seen.
           const met = []
-          await page.getByRole('button', { name: 'Sruja — Open Library' }).focus()
+          await page.locator('.topbar__home').focus()
           for (const { left } of bar.controls) {
             met.push(await page.evaluate(() => document.activeElement.getBoundingClientRect().left))
             assert(Math.abs(met.at(-1) - left) < 1, `${at}: Tab does not follow the order on show`)
@@ -101,11 +119,11 @@ async function checkRenameToDiagramName(browser, url, saved) {
       await page.keyboard.press('Enter')
       await switcher.waitFor({ state: 'detached' })
       const holds = (selector) => page.waitForFunction((one) => document.activeElement?.matches(one), selector, { timeout: 2000 }).then(() => true, () => false)
-      assert(await holds('.topbar__diagram'), `${width}px: renaming the system to its diagram's name lost the focus`)
+      assert(await holds('.topbar__home'), `${width}px: renaming the system to its diagram's name lost the focus`)
       await page.keyboard.press('Tab')
-      assert(await holds('.topbar__line'), `${width}px: Tab from the diagram's name does not go to the line beside it`)
+      assert(await holds('.topbar__line'), `${width}px: Tab from the Library button does not go to the line beside the name`)
       await page.keyboard.press('Shift+Tab')
-      assert(await holds('.topbar__diagram'), `${width}px: Shift+Tab does not go back to the diagram's name`)
+      assert(await holds('.topbar__home'), `${width}px: Shift+Tab does not go back to the Library button`)
     } finally {
       await context.close()
     }

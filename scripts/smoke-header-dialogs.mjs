@@ -117,7 +117,7 @@ export async function checkSwitcherDialogs(browser, url, saved) {
       await page.keyboard.press('Enter')
       await dialog.waitFor({ state: 'detached' })
       await page.waitForTimeout(150)
-      assert(await comesTo(page, '.topbar .system-switcher__trigger, .topbar__diagram'), `${at}: a finished move left the focus on ${await focused(page)}`)
+      assert(await comesTo(page, '.topbar .system-switcher__trigger, .topbar__home'), `${at}: a finished move left the focus on ${await focused(page)}`)
     })
 
     const typeNameAndDelete = async (page, dialog, name) => {
@@ -131,7 +131,7 @@ export async function checkSwitcherDialogs(browser, url, saved) {
     await withPage(width, alone, async (page, switcher) => {
       const at = `${width}px, deleting the only system`
       await typeNameAndDelete(page, await openDialog(page, switcher, 'Delete system', at), SYSTEM)
-      assert(await comesTo(page, '.topbar .system-switcher__trigger, .topbar__diagram'), `${at}: the focus was left on ${await focused(page)}`)
+      assert(await comesTo(page, '.topbar .system-switcher__trigger, .topbar__home'), `${at}: the focus was left on ${await focused(page)}`)
     })
 
     // The system that is left has the name of its root diagram, so the bar takes the switcher away.
@@ -140,7 +140,7 @@ export async function checkSwitcherDialogs(browser, url, saved) {
       const at = `${width}px, deleting down to a system named as its diagram`
       await typeNameAndDelete(page, await openDialog(page, switcher, 'Delete system', at), 'Billing')
       await switcher.waitFor({ state: 'detached' })
-      assert(await comesTo(page, '.topbar__diagram'), `${at}: the focus was left on ${await focused(page)}`)
+      assert(await comesTo(page, '.topbar__home'), `${at}: the focus was left on ${await focused(page)}`)
     })
   }
   console.log('Header: the dialogs of the system switcher take the focus and give it back at 1440 and 980, Move keeps it from step to step, and deleting or moving a system leaves it in the bar.')

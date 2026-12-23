@@ -74,7 +74,7 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
-    expect(bar).toEqual(['Sruja — Open Library', 'Library — Orders system example', 'Undo', 'Redo', 'Present a scenario', 'Review panel', 'More'])
+    expect(bar).toEqual(['Sruja — Library', 'Undo', 'Redo', 'Present a scenario', 'Review panel', 'More'])
   })
 
   it('names the two sides of the drawing and the overview, and marks the one on show', () => {
@@ -93,19 +93,22 @@ describe('the top bar', () => {
     expect(open).toMatch(/id="topbar-overview"[^>]*aria-pressed="true"/)
   })
 
-  it('opens the Library from the name, and says so', () => {
+  it('opens the Library from the single brand button on desktop, and leaves the diagram title non-interactive', () => {
     const html = renderToStaticMarkup(<Toolbar />)
 
-    expect(html).toMatch(/<button type="button" class="topbar__diagram" aria-haspopup="dialog" aria-label="Library — Orders system example"/)
+    expect(html).toMatch(/<button type="button" class="topbar__home" aria-haspopup="dialog" aria-label="Sruja — Library"/)
+    expect(html).toMatch(/<div class="topbar__diagram">/)
+    expect(html.match(/aria-label="[^"]*Library/g)).toHaveLength(1)
     // The sheet itself is App's to draw, as the other sheets are.
     expect(html).not.toContain('role="dialog"')
   })
 
-  it('says on the name how many watched links have news, for ears as for eyes', () => {
+  it('says on the Library button how many watched links have news, for ears as for eyes', () => {
     useUi.setState({ unseenWatched: 2 })
 
-    expect(renderToStaticMarkup(<Toolbar />)).toMatch(/aria-label="Library — Orders system example — 2 watched links with news"/)
-    expect(renderToStaticMarkup(<Toolbar />)).toMatch(/class="topbar__dot"/)
+    const html = renderToStaticMarkup(<Toolbar />)
+    expect(html).toMatch(/aria-label="Sruja — Library — 2 watched links with news"/)
+    expect(html.match(/class="topbar__dot"/g)).toHaveLength(1)
   })
 
   it('shows the Sruja brand button at the far left on desktop and keeps the mark inside Library on phone', () => {
@@ -114,6 +117,7 @@ describe('the top bar', () => {
     expect(desktop.indexOf('topbar__home')).toBeLessThan(desktop.indexOf('topbar__trail'))
     expect(desktop).toContain('<span class="topbar__name">Sruja</span>')
     expect(desktop.match(/topbar__logo/g)).toHaveLength(1)
+    expect(desktop.match(/aria-haspopup="dialog" aria-label="[^"]*Library/g)).toHaveLength(1)
 
     useUi.setState({ overview: true })
     const desktopOverview = renderToStaticMarkup(<Toolbar />)
@@ -128,6 +132,7 @@ describe('the top bar', () => {
       expect(phone).not.toContain('topbar__home')
       expect(phone).not.toContain('class="topbar__name"')
       expect(phone).toMatch(/<button[^>]*class="topbar__diagram"[\s\S]*?topbar__logo/)
+      expect(phone.match(/aria-haspopup="dialog" aria-label="[^"]*Library/g)).toHaveLength(1)
     } finally {
       vi.unstubAllGlobals()
     }
@@ -136,7 +141,7 @@ describe('the top bar', () => {
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Sruja — Open Library', 'Library — Orders system example', 'Undo', 'Redo', 'Review panel', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Sruja — Library', 'Undo', 'Redo', 'Review panel', 'More'])
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
@@ -223,7 +228,7 @@ describe('the top bar', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const bar = barButtons(html)
 
-    expect(bar).toEqual(['Sruja — Open Library', 'Library — Orders system example', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
+    expect(bar).toEqual(['Sruja — Library', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
     // The bar says it is for looking, since under 600 wide its rows depend on it.
     expect(html).toMatch(/<header class="topbar topbar--viewing">/)
   })

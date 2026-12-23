@@ -1051,7 +1051,7 @@ kbd {
   font-weight: var(--weight-semibold);
 }
 
-.topbar__diagram:hover {
+button.topbar__diagram:hover {
   background: var(--panel-quiet);
 }
 
