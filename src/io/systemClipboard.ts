@@ -122,7 +122,6 @@ function asEvidence(value: unknown): EvidenceRecord | undefined {
       if (isText(text) && text !== '') entry[field] = text
     }
     if (isNumber(raw.confidence) && raw.confidence >= 0 && raw.confidence <= 1) entry.confidence = raw.confidence
-    if (typeof raw.confirmed === 'boolean') entry.confirmed = raw.confirmed
     entries.push([key, entry])
   }
   return entries.length ? Object.fromEntries(entries) : undefined

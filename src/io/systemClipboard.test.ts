@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { copyOf, pasted } from '../model/clipboard.ts'
 import type { ModelEdge, ModelNode } from '../model/types.ts'
+import { parseModel } from '../model/validate.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { clipboardText, clipboardToPaste, copyText, readClipboard } from './systemClipboard.ts'
@@ -32,7 +33,7 @@ const detailedConnection: ModelEdge = {
   ...edge('svc1', 'db1', { call: 'async' }),
   label: 'Writes payments',
   line: 'angled',
-  evidence: { call: { origin: 'generated', confirmed: false } },
+  evidence: { call: { origin: 'generated' } },
   externalLinks,
 }
 const database = node('db1', 'database')
@@ -100,9 +101,32 @@ describe('the system clipboard', () => {
       ],
       edges: [
         edge('svc1', 'db1'),
-        { ...edge('db1', 'svc1'), label: '', line: 'smooth', evidence: { '': { origin: 'imported', confidence: 0, confirmed: true } } },
+        { ...edge('db1', 'svc1'), label: '', line: 'smooth', evidence: { '': { origin: 'imported', confidence: 0 } } },
       ],
       layout: {},
+    })
+  })
+
+  it('reopens a saved paste after dropping the review baseline confirmation flag', async () => {
+    const text = JSON.stringify({
+      app: 'sruja:blocks',
+      version: 1,
+      nodes: [
+        { ...node('svc1', 'service', { instances: 2 }), evidence: { instances: { origin: 'inferred', confidence: 0.5, confirmed: true } } },
+        database,
+      ],
+      edges: [{ ...edge('svc1', 'db1'), evidence: { '': { origin: 'generated', confirmed: true } } }],
+    })
+    const read = readClipboard(text)!
+    const result = pasted(read, model(), [core])
+    const reopened = await parseModel(JSON.parse(JSON.stringify(result.model)), [core])
+
+    expect(reopened).toMatchObject({
+      ok: true,
+      model: {
+        nodes: [{ evidence: { instances: { origin: 'inferred', confidence: 0.5 } } }, { type: 'database' }],
+        edges: [{ evidence: { '': { origin: 'generated' } } }],
+      },
     })
   })
 
