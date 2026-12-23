@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.8.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.7.3...sruja-v0.8.0) (2026-12-23)
+
+
+### Features
+
+* **blocks:** add, update and save block libraries in the browser ([#591](https://github.com/sruja-ai/sruja/issues/591)) ([e4ec995](https://github.com/sruja-ai/sruja/commit/e4ec995c2ff1df493f9e7a56c3b501a437f1dcf5))
+* **brand:** restore Sruja wordmark and add social preview meta tags ([#543](https://github.com/sruja-ai/sruja/issues/543)) ([06820f4](https://github.com/sruja-ai/sruja/commit/06820f400f4676f78cc280d80bfc445fdc8528ee))
+* **canvas:** start a connection from the selected block with Shift+L ([#540](https://github.com/sruja-ai/sruja/issues/540)) ([3516e87](https://github.com/sruja-ai/sruja/commit/3516e87ace106480566c643ecce107d71e836962))
+* **cli:** check a versioned block library and preview adding it ([#575](https://github.com/sruja-ai/sruja/issues/575)) ([f290118](https://github.com/sruja-ai/sruja/commit/f29011814b05d00b4843023858ab2cc22c23346f))
+* **cli:** compare a resource inventory with a diagram ([#600](https://github.com/sruja-ai/sruja/issues/600)) ([194672c](https://github.com/sruja-ai/sruja/commit/194672ce33bdc0150d5be031b09c0d436558c885))
+* **compare:** list the blocks and connections that differ between two designs ([#536](https://github.com/sruja-ai/sruja/issues/536)) ([e8bf787](https://github.com/sruja-ai/sruja/commit/e8bf7876e3bc5ecc13aef30599ac822be4223be5))
+* **compare:** show the differences between two designs on the diagram ([#550](https://github.com/sruja-ai/sruja/issues/550)) ([7616043](https://github.com/sruja-ai/sruja/commit/761604348897d2d31c8876611afb5c52185919d2))
+* **links:** attach links to a flow ([#570](https://github.com/sruja-ai/sruja/issues/570)) ([0a943b1](https://github.com/sruja-ai/sruja/commit/0a943b1e20e184b132d53807f01407329e1af57e)), closes [#569](https://github.com/sruja-ai/sruja/issues/569)
+* **links:** show everything a link touches and what depends on it ([#583](https://github.com/sruja-ai/sruja/issues/583)) ([140d4b9](https://github.com/sruja-ai/sruja/commit/140d4b9c6715e21e01d4a751675287a88bc476f3))
+* **links:** show where else a link is used in the diagram ([#559](https://github.com/sruja-ai/sruja/issues/559)) ([0d0c61f](https://github.com/sruja-ai/sruja/commit/0d0c61f9e5b5216d0973b4b5ffd08b95cceeb2db))
+* **policies:** write and change review policies in the browser ([#597](https://github.com/sruja-ai/sruja/issues/597)) ([a1a133f](https://github.com/sruja-ai/sruja/commit/a1a133f110fc8f9ddebe513e772cf649284e9a97))
+* **properties:** attach links to outside records to blocks, connections and diagrams ([#530](https://github.com/sruja-ai/sruja/issues/530)) ([6e53dc0](https://github.com/sruja-ai/sruja/commit/6e53dc0f2f1956231ba08edec58f2b3b585b9f5b))
+* **resources:** keep confirmed resource matches in the diagram ([#607](https://github.com/sruja-ai/sruja/issues/607)) ([4994054](https://github.com/sruja-ai/sruja/commit/4994054ed8979442d951efdc2b25aca759afc833))
+* **review:** add, update and remove a team policy in the diagram's review ([#594](https://github.com/sruja-ai/sruja/issues/594)) ([5ac7aab](https://github.com/sruja-ai/sruja/commit/5ac7aab0396d8cf25cbda4ab47861931f1512ba1))
+* **review:** keep a team's review rules with the diagram ([#587](https://github.com/sruja-ai/sruja/issues/587)) ([0593672](https://github.com/sruja-ai/sruja/commit/059367261116d607da49751fc4f945d9dfeda57d))
+* **review:** separate deployment assumptions from conceptual design questions ([#533](https://github.com/sruja-ai/sruja/issues/533)) ([c1e73a8](https://github.com/sruja-ai/sruja/commit/c1e73a837e4468f70b81ae3270ca20a6163fa2d7))
+* **share:** add a searchable Workspace directory of team links ([#585](https://github.com/sruja-ai/sruja/issues/585)) ([5a1895a](https://github.com/sruja-ai/sruja/commit/5a1895a76e3fb1a809afd3b1e21fe2f70a1fba7f))
+* **share:** keep a team link to named readers ([#609](https://github.com/sruja-ai/sruja/issues/609)) ([2a3b91a](https://github.com/sruja-ai/sruja/commit/2a3b91a0573b0e10de8e0711a3ea8f10b6e3d344))
+* **share:** let an owner add publishers and hand a team link over ([#596](https://github.com/sruja-ai/sruja/issues/596)) ([204d32f](https://github.com/sruja-ai/sruja/commit/204d32ff3548b72e9dc9da1ec1948757b64f6b56))
+* **share:** let an owner list a team link in the Workspace directory ([#598](https://github.com/sruja-ai/sruja/issues/598)) ([8aa4eb0](https://github.com/sruja-ai/sruja/commit/8aa4eb039cb4e2dc11a8907648c10601054deb88))
+* **systems:** name an untitled system after its main diagram ([#546](https://github.com/sruja-ai/sruja/issues/546)) ([90ca96a](https://github.com/sruja-ai/sruja/commit/90ca96a476a0ef61cb560d2bc3f799d6b2de8122)), closes [#545](https://github.com/sruja-ai/sruja/issues/545)
+* **timeline:** add revision timeline and diff data layer ([#551](https://github.com/sruja-ai/sruja/issues/551)) ([e51a93a](https://github.com/sruja-ai/sruja/commit/e51a93a1b819ce3083c2ada1d7898c4e8c881d1e))
+
+
+### Bug Fixes
+
+* **build:** keep the Firestore library out of the page's type check ([#604](https://github.com/sruja-ai/sruja/issues/604)) ([718197f](https://github.com/sruja-ai/sruja/commit/718197f89770c114f2e3472791fb2eef78c01ad6))
+* **canvas:** preserve metadata when pasting blocks ([#535](https://github.com/sruja-ai/sruja/issues/535)) ([9c0bfa3](https://github.com/sruja-ai/sruja/commit/9c0bfa37ccca102fa3b9982f1e42cbbbb017f65d))
+* **custom-blocks:** change a defined block type in place ([#586](https://github.com/sruja-ai/sruja/issues/586)) ([cb3ad03](https://github.com/sruja-ai/sruja/commit/cb3ad03506e0e3b8e5f0b1012e3db11a8851ad25))
+* **links:** shorten long URL tooltips and add scroll cues for place lists ([#568](https://github.com/sruja-ai/sruja/issues/568)) ([9321033](https://github.com/sruja-ai/sruja/commit/9321033f3fd5a1f674e49db95546e53f124c8c3c))
+* **model:** refuse a file with too many block types instead of dropping some ([#557](https://github.com/sruja-ai/sruja/issues/557)) ([cda3203](https://github.com/sruja-ai/sruja/commit/cda3203ce46b317270d1740b0d8859c020ba3590))
+* **model:** reject custom block types beyond the file limit ([#542](https://github.com/sruja-ai/sruja/issues/542)) ([e90b494](https://github.com/sruja-ai/sruja/commit/e90b494485aa58dd708a66e4da34aa3188804f4e))
+* **more:** bring a row focused by keyboard wholly into view in Firefox ([#589](https://github.com/sruja-ai/sruja/issues/589)) ([7b82d37](https://github.com/sruja-ai/sruja/commit/7b82d3776f3c38e056ce19cc6f5396449468c62d))
+* **more:** fade the edges of the More sheet while rows continue ([#581](https://github.com/sruja-ai/sruja/issues/581)) ([fb489b1](https://github.com/sruja-ai/sruja/commit/fb489b1375e7797112fe7eade2e0116b5d048d38))
+* **overview:** say how fresh the reading is, and pin the journeys subtitle ([#564](https://github.com/sruja-ai/sruja/issues/564)) ([891b766](https://github.com/sruja-ai/sruja/commit/891b766024100d31ce6e82192a8c6e8447d16709))
+* **playback:** keep controls and active blocks visible on landscape phones ([#539](https://github.com/sruja-ai/sruja/issues/539)) ([ee9627c](https://github.com/sruja-ai/sruja/commit/ee9627c5c7e36d6d37baa4a2c2760dc8ab2fae25))
+* **review,overview:** say Save answer, name the starter pack, and count blocks inside ([#555](https://github.com/sruja-ai/sruja/issues/555)) ([fe0cadb](https://github.com/sruja-ai/sruja/commit/fe0cadb44b14a4242b9b7c7afe2f53bfddf3382f))
+* **ui:** balance the Library head, nest child diagrams, and quiet the waiting sign-in ([#552](https://github.com/sruja-ai/sruja/issues/552)) ([bbae8d5](https://github.com/sruja-ai/sruja/commit/bbae8d556f23da3825cc898fbf25838479dfe59f))
+
+
+### Performance Improvements
+
+* **app:** fetch menu sheets after the first load ([#573](https://github.com/sruja-ai/sruja/issues/573)) ([b265011](https://github.com/sruja-ai/sruja/commit/b2650110c64890f1a0e65c606366636cf81c5d86))
+* **app:** load the diagram schema only when a diagram is checked ([#612](https://github.com/sruja-ai/sruja/issues/612)) ([0fa3d55](https://github.com/sruja-ai/sruja/commit/0fa3d55e286dc56910baa61f05226ac56896697e))
+
 ## [0.7.3](https://github.com/sruja-ai/sruja/compare/sruja-v0.7.2...sruja-v0.7.3) (2026-12-23)
 
 
