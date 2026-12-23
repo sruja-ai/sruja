@@ -1,5 +1,6 @@
 import type { PackManifest, PaletteEntry, PropField } from '../packs/types.ts'
 import type { BlockLibrary } from './blockLibrary.ts'
+import { findMisfit } from './customTypeValues.ts'
 import { CUSTOM_BLOCK_LIMIT } from './defaults.ts'
 import { contentChecksum, stableText } from './stableText.ts'
 import { plural } from './summary.ts'
@@ -85,7 +86,10 @@ function changeOf(model: Model, library: BlockLibrary, entry: PaletteEntry, defi
   const details = differences(existing, entry)
   if (details.length === 0) return { ...change, status: 'unchanged', details }
   const source = sourceOf(model, existing)
-  if (source?.library === library.id) return { ...change, status: 'changed', details }
+  if (source?.library === library.id) {
+    const misfit = findMisfit(model.nodes, packs, entry, library.blocks)
+    return { ...change, status: 'changed', details: misfit ? [...details, `the ${misfit.holder === 'block' ? 'block' : 'block type'} "${misfit.name}" has a value for "${misfit.field.label}" that this version does not take`] : details }
+  }
   const recorded = recordedSource(model, entry.type)
   const origin = source ? `came from the library "${source.name}"` : recorded ? `was changed in this diagram after it came from the library "${recorded.name}"` : 'was defined in this diagram'
   return { ...change, status: 'conflict', details: [`"${entry.type}" ${origin} and is different here`, ...details] }

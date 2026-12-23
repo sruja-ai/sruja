@@ -59,12 +59,60 @@
   line-height: var(--leading-body);
 }
 
-/* The way to add a type, with room beside it for bringing types in from a file and sending them out. */
 .custom-blocks__tools {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-6);
+}
+
+/* ---------- Types added from a library file, or saved as one ---------- */
+
+.block-library {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-10);
+  margin-top: var(--space-12);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--line);
+}
+
+.block-library > * {
+  max-width: 100%;
+}
+
+.block-library__title {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+.block-library__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  align-self: stretch;
+}
+
+.block-library__lines {
+  margin: 0;
+  padding-left: var(--space-16);
+  overflow-wrap: anywhere;
+}
+
+.block-library__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  align-self: stretch;
+}
+
+.block-library__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
 }
 
 /* ---------- Writing one ---------- */

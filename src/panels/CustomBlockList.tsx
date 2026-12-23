@@ -82,7 +82,6 @@ export function CustomBlockList({
         </ul>
       )}
       <div className="custom-blocks__tools">
-        {/* Import and Export of block types stand here, beside Add, when they are built. */}
         <button
           type="button"
           id={SHEET_IDS.add}

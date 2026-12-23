@@ -1,5 +1,5 @@
-import { fieldAccepts } from '../model/changeBlockType.ts'
-import type { Model, ModelNode } from '../model/types.ts'
+import { fieldAccepts } from './changeBlockType.ts'
+import type { Model, ModelNode } from './types.ts'
 import { fieldsOfNode } from '../packs/properties.ts'
 import { isKindOf } from '../packs/resolve.ts'
 import type { PackManifest, PaletteEntry, PropField } from '../packs/types.ts'
@@ -37,9 +37,12 @@ export function heldValuesOf(model: Model, packs: readonly PackManifest[], entry
 /** A value a changed type would no longer take, and who has it: a drawn block, or a type that extends the changed one and starts its blocks with it. */
 export type Misfit = { holder: 'block' | 'type'; name: string; field: PropField }
 
-/** Returns the first value that its field would refuse once `entry` replaces the type with its id, or null. */
-export function findMisfit(nodes: readonly ModelNode[], packs: readonly PackManifest[], entry: PaletteEntry): Misfit | null {
-  const changed = packs.map((pack) => (pack.palette ? { ...pack, palette: pack.palette.map((one) => (one.type === entry.type ? entry : one)) } : pack))
+/** Returns the first value that its field would refuse once `entry` replaces the type with its id, or null. `together` are other types replaced at the same time. */
+export function findMisfit(nodes: readonly ModelNode[], packs: readonly PackManifest[], entry: PaletteEntry, together: readonly PaletteEntry[] = []): Misfit | null {
+  const replaced = [entry, ...together.filter((one) => one.type !== entry.type)]
+  const types = new Set(replaced.map((one) => one.type))
+  const others = packs.map((pack) => (pack.palette ? { ...pack, palette: pack.palette.filter((one) => !types.has(one.type)) } : pack))
+  const changed: PackManifest[] = [...others, { id: 'changed-type', name: entry.label, version: '1.0.0', description: '', palette: replaced }]
   for (const node of drawnOf(nodes, changed, entry.type)) {
     const field = fieldsOfNode(changed, node.type).find((one) => {
       const value = node.props[one.key]

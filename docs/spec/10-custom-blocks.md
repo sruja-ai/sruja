@@ -159,5 +159,5 @@ Changed on 23 December 2026, after #571:
 - **A half-written type is not lost to a stray press.** Escape in the editor returns to the list.
   Close, a press outside or Cancel, with changes not saved, asks whether to keep editing or discard.
   After saving, cancelling or removing, the focus goes to the control that comes next.
-- The list has room, beside **Add a block type**, for bringing types in from a file and sending them
-  out. Neither is built.
+- **Block library**, under the list, adds types from a file and saves them as one:
+  see [block libraries](../block-library.md).

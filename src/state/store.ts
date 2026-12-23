@@ -28,6 +28,8 @@ import type { Registry } from '../packs/registry.ts'
 import { emptyHistory, record, sameDiagram } from './history.ts'
 import { useUi } from './ui.ts'
 import type { History } from './history.ts'
+import { createBlocksSlice } from './storeBlocks.ts'
+import type { BlocksSlice } from './storeBlocks.ts'
 import { createClipboardSlice } from './storeClipboard.ts'
 import type { ClipboardSlice } from './storeClipboard.ts'
 import { createFlowsSlice } from './storeFlows.ts'
@@ -50,7 +52,8 @@ type PackChange = { ok: true } | { ok: false; error: string }
  * hook — the clipboard, the flows, the layers, the gestures and the undo walk live beside the core,
  * which holds the model's own editing and the lasting-change machinery every slice funnels through.
  */
-export type DiagramState = ClipboardSlice &
+export type DiagramState = BlocksSlice &
+  ClipboardSlice &
   FlowsSlice &
   GesturesSlice &
   HistorySlice &
@@ -204,6 +207,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
   return {
     ...shown(emptyModel()),
     putOnScreen: false,
+    ...createBlocksSlice(core),
     ...createClipboardSlice(core),
     ...createFlowsSlice(core),
     ...createGesturesSlice(core),

@@ -4,6 +4,7 @@ import type { PaletteEntry } from '../packs/types.ts'
 import { iconOf, isKindOf, paletteEntry } from '../packs/resolve.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { BlockLibrarySection } from './BlockLibrarySection.tsx'
 import {
   changeIdOf,
   draftOf,
@@ -18,7 +19,7 @@ import type { BlockDraft, DraftContext, KindChoice } from './customBlockDraft.ts
 import { CustomBlockEditor } from './CustomBlockEditor.tsx'
 import { CustomBlockList } from './CustomBlockList.tsx'
 import { EXTENDABLE_KINDS } from './customBlocks.ts'
-import { heldValuesOf } from './customBlockValues.ts'
+import { heldValuesOf } from '../model/customTypeValues.ts'
 import { Dialog } from './Dialog.tsx'
 import './custom-blocks.css'
 
@@ -169,6 +170,7 @@ function CustomBlocksDialog() {
           onKeep={keepType}
           onRemoveWith={removeWith}
         />
+        <BlockLibrarySection />
       </Dialog>
     )
   }
