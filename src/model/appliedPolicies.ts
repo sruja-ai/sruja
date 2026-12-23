@@ -135,15 +135,12 @@ function turnedOffLines(before: readonly string[], after: readonly string[], oth
   ]
 }
 
-/** Returns the questions of active packs that a policy turns off, each with the policy that does. `blocks` is whether the rule is still raised where it blocks. */
-export function turnedOffQuestions(packs: readonly PackManifest[]): { ruleId: string; question: string; policy: string; blocks: boolean }[] {
-  const rules = new Map(packs.flatMap((pack) => pack.rules ?? []).map((rule) => [rule.id, rule]))
-  return packs.flatMap((pack) =>
-    (pack.turnsOff ?? []).flatMap((ruleId) => {
-      const rule = rules.get(ruleId)
-      return rule === undefined ? [] : [{ ruleId, question: rule.question, policy: pack.name, blocks: rule.kind === 'invariant' }]
-    }),
-  )
+/** Returns each question of the active packs that policies turn off, with the names of those policies. `blocks` is whether the rule is still raised where it blocks. */
+export function turnedOffQuestions(packs: readonly PackManifest[]): { ruleId: string; question: string; policies: string[]; blocks: boolean }[] {
+  return packs.flatMap((pack) => pack.rules ?? []).flatMap((rule) => {
+    const policies = packs.filter((pack) => pack.turnsOff?.includes(rule.id)).map((pack) => pack.name)
+    return policies.length === 0 ? [] : [{ ruleId: rule.id, question: rule.question, policies: [...new Set(policies)], blocks: rule.kind === 'invariant' }]
+  })
 }
 
 /** Applies the policy of a plan, in place of the version the diagram has. Returns the same model when there is nothing to change or the plan has a problem. */
