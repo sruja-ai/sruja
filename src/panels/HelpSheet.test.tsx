@@ -18,13 +18,17 @@ function search(query: string): string {
   return panel.draw()
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   panel.reset()
   panel.draw()
-  await vi.waitFor(() => expect(panel.draw()).toContain('>Guides<'))
 })
 
-it('lists every guide after the shortcuts, each opening in a new tab', () => {
+const guidesShown = async () => {
+  await vi.waitFor(() => expect(panel.draw()).toContain('>Guides<'))
+}
+
+it('lists every guide after the shortcuts, each opening in a new tab', async () => {
+  await guidesShown()
   const html = panel.draw()
   for (const { title } of GUIDES) expect(html).toContain(title)
   expect(html.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(GUIDES.length)
@@ -32,7 +36,8 @@ it('lists every guide after the shortcuts, each opening in a new tab', () => {
   expect(html.indexOf('<kbd>')).toBeLessThan(html.indexOf('>Guides<'))
 })
 
-it('finds guides and shortcuts with one box, and says so when it finds neither', () => {
+it('finds guides and shortcuts with one box, and says so when it finds neither', async () => {
+  await guidesShown()
   const inventory = search('inventory')
   expect(inventory).toContain('Compare a resource inventory')
   expect(inventory).not.toMatch(/<kbd>|Nothing matches/)
@@ -40,4 +45,10 @@ it('finds guides and shortcuts with one box, and says so when it finds neither',
   expect(zoom).toContain('<kbd>')
   expect(zoom).not.toMatch(/>Guides<|Nothing matches/)
   expect(search('qqq')).toContain('Nothing matches')
+})
+
+it('does not say that nothing matches while the guides are on their way', async () => {
+  expect(search('inventory')).not.toMatch(/Nothing matches|>Guides</)
+  await guidesShown()
+  expect(panel.draw()).toContain('Compare a resource inventory')
 })

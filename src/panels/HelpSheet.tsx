@@ -11,15 +11,19 @@ export function HelpSheet() {
   const [query, setQuery] = useState('')
   const groups = useMemo(() => filterShortcuts(SHORTCUTS, query), [query])
   const [Guides, setGuides] = useState<ComponentType<HelpGuidesProps> | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
 
   // The guides are fetched when the sheet opens. Where they cannot be, the shortcuts are still here.
   useEffect(() => {
     let isOpen = true
-    import('./HelpGuides.tsx').then((part) => { if (isOpen) setGuides(() => part.HelpGuides) }, () => {})
+    import('./HelpGuides.tsx')
+      .then((part) => { if (isOpen) setGuides(() => part.HelpGuides) }, () => {})
+      .finally(() => { if (isOpen) setIsLoading(false) })
     return () => { isOpen = false }
   }, [])
 
-  const nothing = groups.length > 0 ? null : (
+  // A guide may still match while they are on their way, so nothing is said to be missing yet.
+  const nothing = groups.length > 0 || isLoading ? null : (
     <p className="popover__text" role="status">
       Nothing matches "{query.trim()}".
     </p>
