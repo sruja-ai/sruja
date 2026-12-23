@@ -142,6 +142,14 @@ describe('impactOf (roadmap #170)', () => {
     expect(throughStandIn[0]?.steps.map((step) => step.diagramId)).toEqual(['elsewhere', 'main'])
   })
 
+  it('gives a stand-in the callers and dependencies of its original', () => {
+    const standIn = { ...node('si', 'service'), name: 'Orders API', standIn: { diagram: 'main', block: 'orders' }, opens: 'main' }
+    const all = [...system(), stored('elsewhere', 'Elsewhere', [standIn])]
+
+    expect(impactOf(all, 'elsewhere', 'si')).toEqual(impactOf(all, 'main', 'orders'))
+    expect(names(impactOf(all, 'elsewhere', 'si').dependents)).toContainEqual(['Storefront'])
+  })
+
   it('says when a linked diagram is not here, and asks nothing of it', () => {
     const result = impactOf(system(), 'main', 'ghost')
 

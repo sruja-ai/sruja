@@ -74,11 +74,16 @@ export function edgeKindOf(props: Props): EdgeKind {
 
 type Bridge = { diagramId: string; blockId: string }
 
+/** A path, with the runtime node it leads to: one of the blocks asked about. */
+type PathToStart = ImpactPath & { start: string }
+
 /** One runtime place a block is drawn, and where it really lives when it stands for another. */
 type Place = { diagramId: string; blockId: string; name: string }
 
 /** The graph the traversal walks: one runtime node per block, stand-ins merged into their originals. */
 type Graph = {
+  /** From where a block is drawn to its runtime node: itself, or the original a stand-in stands for. */
+  canonical: Map<string, string>
   /** From each runtime node, the connections that leave it, with where each end is drawn. */
   out: Map<string, TraversalEdge[]>
   in: Map<string, TraversalEdge[]>
@@ -103,11 +108,10 @@ const keyOf = (diagramId: string, blockId: string) => `${diagramId}:${blockId}`
 
 function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
   const byDiagram = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
-  const graph: Graph = { out: new Map(), in: new Map(), placeOf: new Map(), order: new Map(), parentOf: new Map(), opensOf: new Map(), viewsOf: new Map() }
+  const canonical = new Map<string, string>()
+  const graph: Graph = { canonical, out: new Map(), in: new Map(), placeOf: new Map(), order: new Map(), parentOf: new Map(), opensOf: new Map(), viewsOf: new Map() }
   let order = 0
 
-  // Where each block really lives: a stand-in stands for its original, when that one is kept here.
-  const canonical = new Map<string, string>()
   for (const diagram of diagrams) {
     // Only the inside is a level of the same runtime thing, so only it bridges a block up to the
     // diagram's parent. A named view is a place beside it: walking up from there would claim a
@@ -181,22 +185,22 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
   return graph
 }
 
-/** Walks the graph from one block, breadth first, keeping the path behind every answer and never entering a node twice. */
-function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths: ImpactPath[]; missing: MissingLink[] } {
+/** Walks the graph from the blocks given, breadth first, keeping the path behind every answer and never entering a node twice. */
+function traverse(graph: Graph, starts: readonly string[], direction: 'in' | 'out'): { paths: PathToStart[]; missing: MissingLink[] } {
   const edges = direction === 'in' ? graph.in : graph.out
-  const paths: ImpactPath[] = []
+  const paths: PathToStart[] = []
   const missing: MissingLink[] = []
   const cameFrom = new Map<string, { from: string; edge: TraversalEdge }>()
-  const seen = new Set<string>([start])
-  let frontier = [start]
+  const seen = new Set<string>(starts)
+  let frontier = [...seen]
 
-  const pathTo = (at: string): ImpactStep[] => {
-    const chain: { at: string; edge?: TraversalEdge }[] = []
-    let walk: string | undefined = at
-    while (walk !== undefined && walk !== start) {
-      const hop = cameFrom.get(walk)
-      chain.push({ at: walk, edge: hop?.edge })
-      walk = hop?.from
+  const pathTo = (at: string): PathToStart => {
+    const chain: { at: string; edge: TraversalEdge }[] = []
+    let walk = at
+    // Only a start was reached from nowhere.
+    for (let hop = cameFrom.get(walk); hop !== undefined; hop = cameFrom.get(walk)) {
+      chain.push({ at: walk, edge: hop.edge })
+      walk = hop.from
     }
     // The chain runs nearest-to-start first; the path reads the other way, the dependent first.
     const steps: ImpactStep[] = []
@@ -204,9 +208,9 @@ function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths
       const place = graph.placeOf.get(one.at)
       if (!place) continue
       // Each step carries the connection that joins it to the next one towards the start.
-      steps.push({ diagramId: place.diagramId, blockId: place.blockId, name: place.name, ...(one.edge ? { edgeId: one.edge.edgeId, edgeKind: one.edge.kind } : {}) })
+      steps.push({ diagramId: place.diagramId, blockId: place.blockId, name: place.name, edgeId: one.edge.edgeId, edgeKind: one.edge.kind })
     }
-    return steps
+    return { steps, start: walk }
   }
 
   while (frontier.length > 0) {
@@ -215,7 +219,7 @@ function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths
       const place = graph.placeOf.get(at)
       if (place) {
         const reached = pathTo(at)
-        if (reached.length > 0) paths.push({ steps: reached })
+        if (reached.steps.length > 0) paths.push(reached)
       }
       const links = edges.get(at) ?? []
       for (const edge of links) {
@@ -282,6 +286,23 @@ function cyclesOf(graph: Graph): { names: string[]; keys: string[] }[] {
   return found
 }
 
+/** Keeps the first mention of each diagram. */
+const eachDiagramOnce = (missing: readonly MissingLink[]): MissingLink[] => [...new Map(missing.toReversed().map((one) => [one.diagramId, one])).values()].toReversed()
+
+/** A dependent of several blocks asked about together, with the name of the one its path leads to. */
+export type SharedDependent = ImpactPath & { reaches: string }
+
+/** Returns what depends on any of the blocks given, each dependent once by its shortest path. The blocks themselves are never among them. */
+export function dependentsOf(diagrams: readonly StoredDiagram[], blocks: readonly { diagramId: string; blockId: string }[]): { dependents: SharedDependent[]; missing: MissingLink[] } {
+  const graph = buildGraph(diagrams)
+  const starts = blocks.flatMap(({ diagramId, blockId }) => graph.canonical.get(keyOf(diagramId, blockId)) ?? [])
+  const { paths, missing } = traverse(graph, starts, 'in')
+  return {
+    dependents: paths.map(({ steps, start }) => ({ steps, reaches: graph.placeOf.get(start)?.name ?? start })),
+    missing: eachDiagramOnce(missing),
+  }
+}
+
 /**
  * The impact of a change to one block: who depends on it and what it depends on, each with its path;
  * the diagrams it opens that this system does not hold; and where the connections go round. Nothing
@@ -289,12 +310,10 @@ function cyclesOf(graph: Graph): { names: string[]; keys: string[] }[] {
  */
 export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: string, blockId: string): ImpactResult {
   const graph = buildGraph(diagrams)
-  const startKey = keyOf(startDiagramId, blockId)
-  if (!graph.placeOf.has(startKey)) return { dependents: [], dependencies: [], missing: [], cycles: [], views: [] }
-  const down = traverse(graph, startKey, 'in')
-  const up = traverse(graph, startKey, 'out')
-  const missing = [...down.missing, ...up.missing]
-  const seenMissing = new Set<string>()
+  const startKey = graph.canonical.get(keyOf(startDiagramId, blockId))
+  if (startKey === undefined) return { dependents: [], dependencies: [], missing: [], cycles: [], views: [] }
+  const down = traverse(graph, [startKey], 'in')
+  const up = traverse(graph, [startKey], 'out')
   // Only circles the asked block's own web touches are said: a cycle elsewhere in the system is not
   // this change's story (the whole-PR review caught an unrelated block inheriting one).
   const affectedKeys = new Set<string>([startKey, ...down.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`)), ...up.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`))])
@@ -309,9 +328,9 @@ export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: str
     }
   }
   return {
-    dependents: down.paths,
-    dependencies: up.paths,
-    missing: missing.filter((one) => (seenMissing.has(one.diagramId) ? false : (seenMissing.add(one.diagramId), true))),
+    dependents: down.paths.map(({ steps }) => ({ steps })),
+    dependencies: up.paths.map(({ steps }) => ({ steps })),
+    missing: eachDiagramOnce([...down.missing, ...up.missing]),
     cycles: cyclesOf(graph).filter((ring) => ring.keys.some((key) => affectedKeys.has(key))).map((ring) => ring.names),
     views,
   }
