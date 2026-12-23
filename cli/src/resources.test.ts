@@ -103,6 +103,50 @@ describe('sruja resources', () => {
     expect(await Promise.all(paths.map((file) => readFile(at(file), 'utf8')))).toEqual(before)
   })
 
+  it('reads confirmations from the diagram, keeps renames matched, and only uses the matching scope', async () => {
+    const observed = inventory.resources[0]!
+    const confirmation = { source: inventory.source, environment: inventory.environment, resourceId: observed.id,
+      block: 'orders', name: 'Previous resource name', observedAt: inventory.observedAt }
+    await save('confirmed.json', { ...diagram, resourceMatches: [confirmation], nodes: [
+      { ...diagram.nodes[0], name: 'Renamed block' }, diagram.nodes[1],
+    ] })
+    const compareSaved = (name: string) => run('--json', at('mapping.json'), at(name), at('confirmed.json'))
+    const current = await compareSaved('inventory.json')
+    expect(current.code, current.stderr).toBe(0)
+    expect(JSON.parse(current.stdout)).toMatchObject({
+      matched: [{ resource: { id: observed.id }, block: { id: 'orders', name: 'Renamed block' },
+        nameChange: { from: 'Previous resource name', to: observed.name },
+        properties: [{ property: 'tier', status: 'different', inventory: 'gold' }] }],
+      proposed: [],
+    })
+    expect(await compareSaved('inventory.json')).toEqual(current)
+
+    await save('staging.json', { ...inventory, environment: 'staging', resources: [{ ...observed, name: 'Renamed block' }] })
+    const staging = await compareSaved('staging.json')
+    expect(staging.code, staging.stderr).toBe(0)
+    expect(JSON.parse(staging.stdout)).toMatchObject({ matched: [], proposed: [{ block: { id: 'orders' } }] })
+
+    await save('older.json', { ...inventory, observedAt: '2001-11-01T09:00:00Z' })
+    const older = await compareSaved('older.json')
+    expect(older.code, older.stderr).toBe(0)
+    expect(JSON.parse(older.stdout)).toMatchObject({
+      freshness: { status: 'olderThanConfirmed', confirmedObservedAt: inventory.observedAt },
+    })
+  })
+
+  it('reports duplicate confirmations without choosing either one, even when they are identical', async () => {
+    const confirmation = { source: inventory.source, environment: inventory.environment, resourceId: inventory.resources[0]!.id,
+      block: 'orders', name: inventory.resources[0]!.name, observedAt: inventory.observedAt }
+    await save('duplicates.json', { ...diagram, resourceMatches: [confirmation, confirmation, null] })
+    const result = await run('--json', at('mapping.json'), at('inventory.json'), at('duplicates.json'))
+    expect(result.code, result.stderr).toBe(0)
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      matched: [], proposed: [],
+      bindingProblems: [{ resourceId: confirmation.resourceId, kind: 'conflictingBindings', blocks: ['orders'] }],
+      warnings: expect.arrayContaining([expect.stringContaining('conflicting confirmations'), expect.stringContaining('resourceMatches[2]')]),
+    })
+  })
+
   it('reports missing provider packs and all bad diagram references as unusable input', async () => {
     await save('missing-pack.json', { ...diagram, packs: [{ id: 'company-provider', version: '1' }] })
     const missing = await run(at('mapping.json'), at('inventory.json'), at('missing-pack.json'))

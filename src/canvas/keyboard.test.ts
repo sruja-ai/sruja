@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { copySelection, editsTheDiagram, showPasted, useShortcuts } from './keyboard.ts'
+import { readClipboard } from '../io/systemClipboard.ts'
+import { copySelection, cutSelection, editsTheDiagram, pasteBlocks, showPasted, useShortcuts } from './keyboard.ts'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { forgetSteps } from '../state/structural.ts'
-import { copiedInTab, cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
+import { copiedInTab, forgetCut, markCut, takeReturningCut } from '../state/copied.ts'
 import { emptyHistory } from '../state/history.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { NOTE_TYPE } from '../model/notes.ts'
@@ -732,18 +733,20 @@ describe('the keys, pressed into the app itself', () => {
     })
 
     it('Ctrl+C copies the chosen blocks, and a plain copy is not a cut', () => {
-      markCut('d9')
       useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      copySelection()
+      markCut('d1')
       press('c', { ctrl: true })
-      expect(copiedInTab.current()?.text).toContain('Block b2')
-      expect(cutFromDiagram()).toBeNull()
+      const text = copiedInTab.current()?.text ?? ''
+      expect(text).toContain('Block b2')
+      expect(takeReturningCut('d1', readClipboard(text)!)).toBe(false)
     })
 
     it('Ctrl+X cuts: the blocks go, and the paste remembers the diagram they came from', () => {
       useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
       press('x', { ctrl: true })
       expect(drawn().nodes.some((one) => one.id === 'b2')).toBe(false)
-      expect(cutFromDiagram()).toBe('d1')
+      expect(takeReturningCut('d1', readClipboard(copiedInTab.current()?.text ?? '')!)).toBe(true)
     })
 
     it('a block with a diagram inside is not cut: it is copied instead, and said so', () => {
@@ -1343,6 +1346,22 @@ describe('the keys, pressed into the app itself', () => {
       expect(marks.prevented).toBe(true)
       expect(drawn().nodes.some((one) => one.id === 'b2')).toBe(true)
       expect(useUi.getState().selected.nodes).toEqual(['b2'])
+    })
+
+    it('blocks copied in another tab get new ids, even where the ids of a cut are free', () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('x', { ctrl: true })
+      pasteFrom((copiedInTab.current()?.text ?? '').replace('Block b2', 'Billing'))
+      expect(drawn().nodes.find((one) => one.name === 'Billing')?.id).not.toBe('b2')
+    })
+
+    it('the menu’s cut and paste keep the ids too, at the point given', () => {
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      cutSelection()
+      expect(drawn().nodes.some((one) => one.id === 'b2')).toBe(false)
+      pasteBlocks(flowMock.flow as unknown as ReactFlowInstance, readClipboard(copiedInTab.current()?.text ?? '')!, { x: 40, y: 60 })
+      expect(useUi.getState().selected.nodes).toEqual(['b2'])
+      expect(drawn().layout['b2']).toMatchObject({ x: 40, y: 60 })
     })
 
     it('text that is not ours is left to the browser', () => {

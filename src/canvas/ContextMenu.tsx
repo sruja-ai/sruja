@@ -17,7 +17,7 @@ import type { ContextMenu as MenuAt } from '../state/ui.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { contextMenuItems } from './contextMenuItems.ts'
 import type { MenuAction } from './contextMenuItems.ts'
-import { copySelection, showPasted } from './keyboard.ts'
+import { copySelection, cutSelection, pasteBlocks, showPasted } from './keyboard.ts'
 import { requestRemoval } from './remove.ts'
 
 /**
@@ -138,8 +138,7 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
       copySelection()
       break
     case 'cut':
-      copySelection()
-      requestRemoval(nodes, edges, { cutting: true })
+      cutSelection()
       break
     case 'duplicate': {
       const result = diagram.duplicate(nodes)
@@ -209,8 +208,7 @@ async function pasteHere(at: { x: number; y: number }, flow: ReactFlowInstance):
     useUi.getState().toast('info', 'Nothing to paste. Copy a block first.')
     return
   }
-  const result = useDiagram.getState().paste(clipboard, flow.screenToFlowPosition({ x: at.x, y: at.y }))
-  showPasted(flow, result.nodeIds, result.edgeIds)
+  pasteBlocks(flow, clipboard, flow.screenToFlowPosition({ x: at.x, y: at.y }))
 }
 
 function titleOf(target: MenuAt['target']): string {

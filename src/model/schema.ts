@@ -1,3 +1,4 @@
+import { RESOURCE_MATCH_LIMIT, RESOURCE_SCOPE_TEXT_LIMIT, RESOURCE_ID_LIMIT, RESOURCE_NAME_LIMIT, RESOURCE_OBSERVED_AT_LIMIT } from './resourceMatches.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
 import { STEP_TYPES } from './flows.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
@@ -160,6 +161,11 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
             },
           },
         },
+      },
+      // The checked reader can discard an entry with a warning instead of refusing the drawing.
+      resourceMatches: {
+        description: `Confirmed inventory resource matches. Up to ${RESOURCE_MATCH_LIMIT} entries, each with source, environment, resourceId, block, name, observedAt (with time zone) and optional revision. Source, environment and revision have up to ${RESOURCE_SCOPE_TEXT_LIMIT} characters, resourceId and block up to ${RESOURCE_ID_LIMIT}, name up to ${RESOURCE_NAME_LIMIT}, observedAt up to ${RESOURCE_OBSERVED_AT_LIMIT}. A repeated source, environment and resourceId leaves out all entries with that identity. No inventory attributes are kept.`,
+        examples: [[{ source: 'registry', environment: 'production', resourceId: 'ledger/007', block: 'orders', name: 'Orders ledger', observedAt: '2026-12-24T08:00:00Z' }]],
       },
       decisions: {
         type: 'array',

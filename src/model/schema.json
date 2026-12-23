@@ -372,6 +372,21 @@
         }
       }
     },
+    "resourceMatches": {
+      "description": "Confirmed inventory resource matches. Up to 5000 entries, each with source, environment, resourceId, block, name, observedAt (with time zone) and optional revision. Source, environment and revision have up to 256 characters, resourceId and block up to 1024, name up to 512, observedAt up to 64. A repeated source, environment and resourceId leaves out all entries with that identity. No inventory attributes are kept.",
+      "examples": [
+        [
+          {
+            "source": "registry",
+            "environment": "production",
+            "resourceId": "ledger/007",
+            "block": "orders",
+            "name": "Orders ledger",
+            "observedAt": "2026-12-24T08:00:00Z"
+          }
+        ]
+      ]
+    },
     "decisions": {
       "type": "array",
       "description": "Architecture decisions kept beside what they were about (roadmap #172): one sentence, or a link to the ADR that says more, with why and the trade-offs. A decision whose block or connection is gone stays, and is listed apart. Omitted when there are none.",

@@ -55,7 +55,7 @@ describe('capabilities helper', () => {
     assert.deepEqual(result.missingTools, [])
     assert.deepEqual(
       [...result.tools].sort(),
-      ['review_diff', 'review_open', 'review_preview', 'review_questions', 'system_context'],
+      ['resource_compare', 'review_diff', 'review_open', 'review_preview', 'review_questions', 'system_context'],
     )
   })
 

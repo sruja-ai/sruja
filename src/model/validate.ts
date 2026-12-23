@@ -11,6 +11,8 @@ import { describeSchemaError } from './schemaErrors.ts'
 import { cleanBlockSources } from './blockSources.ts'
 import { cleanAbout } from './about.ts'
 import { cleanAppliedPolicies } from './appliedPolicies.ts'
+import { readResourceMatches } from './resourceMatches.ts'
+import type { ResourceMatchIssues } from './resourceMatches.ts'
 import { cleanOverview } from './overview.ts'
 import { withNormalizedEvidenceKeys } from './evidence.ts'
 import { cleanDecisions } from './decisions.ts'
@@ -22,7 +24,7 @@ import type { DiagramLevel } from './levels.ts'
 import type { EvidenceRecord, Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
 
 /** `warnings` say what was left out or moved for the diagram to hold together; the diagram itself is fine to use. */
-export type ParseResult = { ok: true; model: Model; warnings: string[] } | { ok: false; errors: string[] }
+export type ParseResult = { ok: true; model: Model; warnings: string[]; resourceMatchIssues?: ResourceMatchIssues } | { ok: false; errors: string[] }
 
 export type ParseOptions = ReadFlowsOptions & {
   /**
@@ -58,7 +60,11 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   if (overLimit) errors.unshift(overLimit)
   if (errors.length > 0) return { ok: false, errors }
 
-  return { ok: true, model: complete(diagram, packs, warnings, options), warnings }
+  const model = complete(diagram, packs, warnings, options)
+  const { matches, ...resourceMatchIssues } = readResourceMatches(diagram.resourceMatches)
+  if (matches.length > 0) model.resourceMatches = matches
+  if (resourceMatchIssues.warnings.length === 0) return { ok: true, model, warnings }
+  return { ok: true, model, warnings: [...warnings, ...resourceMatchIssues.warnings], resourceMatchIssues }
 }
 
 /** Compiling a schema is expensive, so it is done once per set of packs. */
@@ -301,7 +307,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'reviewBaseline'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {
