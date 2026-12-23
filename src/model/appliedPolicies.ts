@@ -11,6 +11,10 @@ export const APPLIED_POLICY_LIMIT = 10
 /** The ids a policy and its checks may have where they are applied: they become part of the key a dismissed question is saved under. */
 const APPLICABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
+/** Returns why a policy or check with this id cannot be part of a diagram's review, or null when it can. */
+export const idProblem = (id: string): string | null =>
+  APPLICABLE_ID.test(id) ? null : `The id "${id}" may hold only letters, digits, dots, dashes and underscores, 100 at most.`
+
 /** The id of the pack an applied policy runs as. A bundled pack id has no slash, so the two never clash. */
 const POLICY_PACK_PREFIX = 'policy/'
 export const policyPackId = (policyId: string): string => `${POLICY_PACK_PREFIX}${policyId}`
@@ -49,8 +53,7 @@ export function appliedPolicyPacks(policies: readonly Policy[] | undefined): Pac
 
 /** Returns why a policy cannot be applied to a diagram, or null when it can. */
 function applicationProblem(policy: Policy): string | null {
-  const wrong = [policy.id, ...policy.rules.map((rule) => rule.id)].find((id) => !APPLICABLE_ID.test(id))
-  return wrong === undefined ? null : `The id "${wrong}" may hold only letters, digits, dots, dashes and underscores, 100 at most.`
+  return [policy.id, ...policy.rules.map((rule) => rule.id)].map(idProblem).find((problem) => problem !== null) ?? null
 }
 
 /** Returns the policies of a diagram file that read, or undefined when there are none. Each one left out adds a warning. */
