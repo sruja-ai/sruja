@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
@@ -9,6 +10,8 @@ const load = vi.hoisted(() => vi.fn())
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
+// The real one moves the focus, which scripts/smoke-sheet-loading.mjs checks in a browser.
+vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: ReactNode }) => <div role="dialog" aria-label={title}>{children}</div> }))
 vi.mock('./onDemandSheets.ts', async (original) => {
   const real = await original<typeof import('./onDemandSheets.ts')>()
   return { ...real, ON_DEMAND_SHEETS: [{ ...real.ON_DEMAND_SHEETS[0]!, load }], ALL: real.ON_DEMAND_SHEETS }
@@ -33,9 +36,11 @@ describe('a sheet that is not in the first load', () => {
     expect(load).not.toHaveBeenCalled()
 
     useUi.setState({ customBlocks: true })
-    expect(panel.draw()).toBe('')
+    const waiting = panel.draw()
+    expect(waiting).toContain('aria-label="Custom blocks"')
+    expect(waiting).toContain('Loading…')
     await settled()
-    expect(panel.draw()).toContain('The sheet')
+    expect(panel.draw()).toBe('<p>The sheet</p>')
   })
 
   it('is fetched ahead of time once the page is idle, and says nothing when that does not work', async () => {

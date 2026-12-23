@@ -7,7 +7,7 @@ import type { UiState } from '../state/ui.ts'
  */
 
 export type OnDemandSheet = {
-  /** What the sheet is called on screen, for the message when it cannot be loaded. */
+  /** The title of the sheet, shown while it loads and in the message when it cannot be loaded. */
   name: string
   load: () => Promise<ComponentType>
   isOpen: (ui: UiState) => boolean
@@ -17,10 +17,10 @@ export type OnDemandSheet = {
 export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'Custom blocks', load: () => import('./CustomBlocksSheet.tsx').then((part) => part.CustomBlocksSheet), isOpen: (ui) => ui.customBlocks, close: (ui) => ui.setCustomBlocks(false) },
   { name: 'Check against a policy', load: () => import('./PolicySheet.tsx').then((part) => part.PolicySheet), isOpen: (ui) => ui.checking, close: (ui) => ui.setChecking(false) },
-  { name: 'Describe a system', load: () => import('./DescribeSheet.tsx').then((part) => part.DescribeSheet), isOpen: (ui) => ui.describing, close: (ui) => ui.setDescribing(false) },
+  { name: 'Describe your system', load: () => import('./DescribeSheet.tsx').then((part) => part.DescribeSheet), isOpen: (ui) => ui.describing, close: (ui) => ui.setDescribing(false) },
   { name: 'Import from Backstage', load: () => import('./BackstageSheet.tsx').then((part) => part.BackstageSheet), isOpen: (ui) => ui.backstage, close: (ui) => ui.setBackstage(false) },
   { name: 'System dossier', load: () => import('./DossierSheet.tsx').then((part) => part.DossierSheet), isOpen: (ui) => ui.dossier, close: (ui) => ui.setDossier(false) },
-  { name: 'Impact', load: () => import('./ImpactSheet.tsx').then((part) => part.ImpactSheet), isOpen: (ui) => ui.impact !== null, close: (ui) => ui.setImpact(null) },
+  { name: 'Change impact', load: () => import('./ImpactSheet.tsx').then((part) => part.ImpactSheet), isOpen: (ui) => ui.impact !== null, close: (ui) => ui.setImpact(null) },
   { name: 'Sequence', load: () => import('./SequenceSheet.tsx').then((part) => part.SequenceSheet), isOpen: (ui) => ui.sequencing, close: (ui) => ui.setSequencing(false) },
 ]
 

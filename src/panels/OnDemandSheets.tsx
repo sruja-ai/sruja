@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 import { useUi } from '../state/ui.ts'
+import { Dialog } from './Dialog.tsx'
 import { ON_DEMAND_SHEETS, whenIdle } from './onDemandSheets.ts'
 import type { OnDemandSheet } from './onDemandSheets.ts'
 
@@ -9,7 +10,7 @@ export function OnDemandSheets() {
   return ON_DEMAND_SHEETS.map((sheet) => <LoadedWhenOpened key={sheet.name} sheet={sheet} />)
 }
 
-/** Draws a sheet once its code is here. When the code cannot be fetched, the sheet closes and a message says what to do. */
+/** Draws a sheet, or a dialog that says it is loading until its code is here. When the code cannot be fetched, the sheet closes and a message says what to do. */
 function LoadedWhenOpened({ sheet }: { sheet: OnDemandSheet }) {
   const open = useUi(sheet.isOpen)
   const [Sheet, setSheet] = useState<ComponentType | null>(null)
@@ -39,5 +40,12 @@ function LoadedWhenOpened({ sheet }: { sheet: OnDemandSheet }) {
     }
   }, [Sheet, open, sheet])
 
-  return open && Sheet ? <Sheet /> : null
+  if (!open) return null
+  if (Sheet) return <Sheet />
+  // A dialog like the sheet it stands for, so the wait takes the focus, can be dismissed and gives the focus back.
+  return (
+    <Dialog title={sheet.name} onClose={() => sheet.close(useUi.getState())}>
+      <p className="dialog__text" role="status">Loading…</p>
+    </Dialog>
+  )
 }
