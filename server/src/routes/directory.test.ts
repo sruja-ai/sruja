@@ -74,16 +74,48 @@ describe('listing a team link', () => {
   })
 
   it('stops at the limit of a Workspace, and not for a link already listed', async () => {
-    const { records, publish, list } = world()
+    const { publish, list, wait } = world()
+    for (let n = 0; n < DIRECTORY_LIMIT; n += 1) {
+      await publish(ana, n, `System ${n}`)
+      expect((await list(ana, n)).status).toBe(200)
+    }
+    await publish(ana, 500, 'One more')
+    expect(await list(ana, 500)).toEqual({ status: 400, body: { error: 'full' } })
+    expect((await list(ana, 1)).status).toBe(200)
+
+    // Expired links do not count, though they are still in the database.
+    wait(31)
+    const later = { ...ana, authTime: NOW / 1000 + 31 * 86_400 }
+    await publish(later, 501, 'Later')
+    expect((await list(later, 501)).status).toBe(200)
+  })
+
+  it('gives the last place to one of two links listed at the same time', async () => {
+    const { publish, list, search } = world()
+    for (let n = 0; n < DIRECTORY_LIMIT - 1; n += 1) {
+      await publish(ana, n, `System ${n}`)
+      await list(ana, n)
+    }
+    await publish(ana, 500, 'One')
+    await publish(ana, 501, 'Other')
+    const answers = await Promise.all([list(ana, 500), list(ana, 501)])
+    expect(answers.map((one) => one.status).toSorted()).toEqual([200, 400])
+    expect((await search(ben)).body.total).toBe(DIRECTORY_LIMIT)
+  })
+
+  it('does not list a link that was published to another Workspace meanwhile', async () => {
+    const { records, publish, list, titles } = world()
+    const moved = person('ana', 'other.example')
     await publish(ana, 1, 'Checkout')
-    const full = Array.from({ length: DIRECTORY_LIMIT }, () => ({ expiresAt: new Date(NOW + DAY) }))
-    const listedIn = vi.spyOn(records, 'listedIn').mockResolvedValue(full as never)
-    expect(await list(ana, 1)).toEqual({ status: 400, body: { error: 'full' } })
-    // Expired links do not count.
-    listedIn.mockResolvedValue(full.map(() => ({ expiresAt: new Date(NOW - 1) })) as never)
-    expect((await list(ana, 1)).status).toBe(200)
-    listedIn.mockResolvedValue(full as never)
-    expect((await list(ana, 1)).status).toBe(200)
+    const enter = records.list.bind(records)
+    vi.spyOn(records, 'list').mockImplementationOnce(async (...args) => {
+      const link = (await records.get(idOf(1)))!
+      await records.put(idOf(1), { ...link, teamDomain: 'other.example' })
+      return enter(...args)
+    })
+    expect((await list(ana, 1)).status).toBe(404)
+    expect(await titles(eve)).toEqual([])
+    expect(await titles(moved)).toEqual([])
   })
 })
 
@@ -97,13 +129,25 @@ describe('publishing a listed link', () => {
     expect((await search(ben, 'old api')).body.total).toBe(0)
   })
 
+  it('starts unlisted again when it had expired', async () => {
+    const { publish, list, titles, wait } = world()
+    await publish(ana, 1, 'Checkout')
+    await list(ana, 1)
+    wait(31)
+    const [anaLater, benLater] = [ana, ben].map((who) => ({ ...who, authTime: NOW / 1000 + 31 * 86_400 })) as [Who, Who]
+    expect((await publish(anaLater, 1, 'Checkout', [], 1)).status).toBe(200)
+    expect(await titles(benLater)).toEqual([])
+    await list(anaLater, 1)
+    expect(await titles(benLater)).toEqual(['Checkout'])
+  })
+
   it('does not list it again when the owner unlists while the publish runs', async () => {
     const { records, publish, list, titles } = world()
     await publish(ana, 1, 'Checkout')
     await list(ana, 1)
     const land = records.publishVersion.bind(records)
     vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
-      await records.setListed(idOf(1), 'ana', false)
+      await records.unlist(idOf(1), 'ana')
       return land(...args)
     })
     expect((await publish(ana, 1, 'Checkout', [], 1)).status).toBe(200)

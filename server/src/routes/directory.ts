@@ -40,16 +40,13 @@ export async function teamListing(request: Request, env: Env, name: string, reco
     return reply(200, allowed, { listed: isListed, title: link.title, purpose, team, blocks: blocks.map((block) => block.name) })
   }
   if (request.method === 'DELETE') {
-    await records.setListed(name, who.uid, false)
+    await records.unlist(name, who.uid)
     return reply(204, allowed)
   }
   if (request.method === 'PUT') {
-    if (!isListed) {
-      const listed = (await records.listedIn(who.hd!)).filter((one) => one.expiresAt.getTime() > now())
-      if (listed.length >= DIRECTORY_LIMIT) return reply(400, allowed, { error: 'full' })
-    }
-    // The link can be stopped while this runs. It is not brought back.
-    return (await records.setListed(name, who.uid, true)) ? reply(200, allowed, { listed: true }) : reply(404, allowed, { error: 'none' })
+    const listed = await records.list(name, { uid: who.uid, domain: who.hd! }, DIRECTORY_LIMIT, new Date(now()))
+    if (listed === 'full') return reply(400, allowed, { error: 'full' })
+    return listed === 'ok' ? reply(200, allowed, { listed: true }) : reply(404, allowed, { error: 'none' })
   }
   return null
 }

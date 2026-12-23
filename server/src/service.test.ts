@@ -760,9 +760,10 @@ describe('a team link', () => {
       const kept = watcherDocs.get(`${id}/${uid}`)
       if (kept) watcherDocs.set(`${id}/${uid}`, { ...kept, lastSeenVersion: version })
     },
-    async setListed() {
-      return false
+    async list() {
+      return 'gone' as const
     },
+    async unlist() {},
     async listedIn() {
       return []
     },

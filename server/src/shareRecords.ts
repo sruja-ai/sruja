@@ -1,5 +1,5 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import type { Hook, ListedShare, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
@@ -24,6 +24,7 @@ import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf
  * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
+ * `directories/{workspace}` holds only when a link was last listed there. It makes two listings at the same time conflict.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers` and `hooks` collection
@@ -68,11 +69,16 @@ export type ShareDb = {
 }
 
 const COLLECTION = 'shares'
+/** One document per Workspace, written each time a link is listed in it. */
+const DIRECTORIES = 'directories'
 /** The list fields only. The diagram body is never asked for. */
 const LIST_FIELDS = ['ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
 /** What a directory search reads. The diagram body is never asked for. */
 const DIRECTORY_FIELDS = ['mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
+
+/** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
+const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
 
 export function shareRecords(db: Firestore | ShareDb): ShareStore {
   // The store works the same on Firestore and on the ShareDb stand-in, so it speaks only ShareDb; the cast is the one
@@ -95,6 +101,10 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
   const readHooks = async (id: string): Promise<Hook[]> => {
     const asked = await hooksAt(id).get()
     return asked.docs.map((one) => fromHookData(one.data())).sort((a, b) => a.n - b.n)
+  }
+  const listedIn = async (domain: string): Promise<ListedShare[]> => {
+    const asked = await dbr.collection(COLLECTION).select(...DIRECTORY_FIELDS).where('listedDomain', '==', domain).get()
+    return asked.docs.map((one) => listedShareOf(one.id, one.data()))
   }
   /**
    * One read and one write inside a transaction, so whatever this was about to write lands only on a doc that is
@@ -149,7 +159,9 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         // link to be nowhere at all.
         if (previousN === null ? kept.exists : live !== previousN) return 'stale'
         // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
-        const isListed = record.teamDomain !== undefined && kept.data?.()?.listedDomain === record.teamDomain
+        // One that had expired gave up its place in the directory, so it starts unlisted again.
+        const before = kept.data?.() ?? {}
+        const isListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain && isLive(before, record.updatedAt)
         await tx.set(doc, isListed ? withListing(toData(record)) : toData(record))
         await tx.set(versionsAt(id).doc(String(record.version)), toVersionData(versionDataOf(record)))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
@@ -158,21 +170,35 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         return 'ok'
       })
     },
-    async setListed(id, ownerUid, listed) {
+    async list(id, owner, limit, now) {
       return dbr.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
         const data = kept.data?.() ?? {}
-        if (!kept.exists || data.mode !== 'team' || typeof data.teamDomain !== 'string' || data.ownerUid !== ownerUid) return false
-        const { listedDomain: _domain, directoryEntry: _entry, ...unlisted } = data
-        await tx.set(doc, listed ? withListing(unlisted) : unlisted)
-        return true
+        // Read again here: the link can stop, or be published to another Workspace, after the owner was let in.
+        if (!kept.exists || data.mode !== 'team' || data.ownerUid !== owner.uid || data.teamDomain !== owner.domain || !isLive(data, now)) return 'gone'
+        if (data.listedDomain === owner.domain) return 'ok'
+        // Every listing in a Workspace reads and writes this one document, so two at the same time conflict, and the
+        // second counts again after the first. The count alone would not conflict: each writes a link of its own.
+        const directory = dbr.collection(DIRECTORIES).doc(owner.domain)
+        await tx.get(directory)
+        const live = (await listedIn(owner.domain)).filter((share) => share.expiresAt > now)
+        if (live.length >= limit) return 'full'
+        await tx.set(directory, { listedAt: now })
+        await tx.set(doc, withListing(data))
+        return 'ok'
       })
     },
-    async listedIn(domain) {
-      const asked = await dbr.collection(COLLECTION).select(...DIRECTORY_FIELDS).where('listedDomain', '==', domain).get()
-      return asked.docs.map((one) => listedShareOf(one.id, one.data()))
+    async unlist(id, ownerUid) {
+      await dbr.runTransaction(async (tx) => {
+        const doc = at(id)
+        const kept = await tx.get(doc)
+        const { listedDomain, directoryEntry: _entry, ...unlisted } = kept.data?.() ?? {}
+        if (!kept.exists || unlisted.ownerUid !== ownerUid || listedDomain === undefined) return
+        await tx.set(doc, unlisted)
+      })
     },
+    listedIn,
     async deleteTeam(id) {
       // The history goes first, so the link never outlives its versions. The watchers and the chat channels go with
       // them, taken at once rather than by the TTL policy, which may lag a day: a watcher doc left behind would put
