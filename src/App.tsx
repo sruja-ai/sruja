@@ -8,21 +8,15 @@ import { sharedLinkIn } from './io/share.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
+import { OnDemandSheets } from './panels/OnDemandSheets.tsx'
 import { MoveDialog } from './panels/MoveDialog.tsx'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
-import { DossierSheet } from './panels/DossierSheet.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
 const SystemOverview = lazy(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
-import { ImpactSheet } from './panels/ImpactSheet.tsx'
-import { BackstageSheet } from './panels/BackstageSheet.tsx'
-import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
-import { DescribeSheet } from './panels/DescribeSheet.tsx'
 import { TidySheet } from './panels/TidySheet.tsx'
-import { SequenceSheet } from './panels/SequenceSheet.tsx'
-import { PolicySheet } from './panels/PolicySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
 import { ShareDialog } from './panels/ShareDialog.tsx'
@@ -226,18 +220,12 @@ export function App() {
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
+        {!presenting && <OnDemandSheets />}
         {!presenting && <CompareDialog />}
-        {!presenting && <DossierSheet />}
-        {!presenting && <ImpactSheet />}
-        {!presenting && <BackstageSheet />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
         <StaleTabDialog />
         {!presenting && <TidySheet />}
-        {!presenting && <SequenceSheet />}
-        {!presenting && <PolicySheet />}
-        {!presenting && <DescribeSheet />}
-        {!presenting && <CustomBlocksSheet />}
         {!presenting && <ShareDialog />}
         {!presenting && <Library />}
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
