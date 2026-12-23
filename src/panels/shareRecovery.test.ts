@@ -117,27 +117,26 @@ it('keeps a conflict recoverable across sign-out and a refused reload', async ()
   expect(teamLinkRecordOf(id, storage)).toBeNull()
 })
 
-it('rebuilds a missing publish base and preserves it when the service refuses the update', async () => {
+it('rebuilds a missing publish base from the copy’s origin and preserves it when the service refuses the update', async () => {
   const publishedAt = '2026-12-15T12:00:00.000Z'
   const root = { id: diagramId, model: emptyModel() }
   const prior = { diagrams: [root, { id: 'old', name: 'Retired', model: emptyModel() }] }
   const next = { diagrams: [root, { id: 'new', name: 'Queue', model: emptyModel() }] }
   const bundle = vi.spyOn(useDiagrams.getState(), 'toTeamJson').mockReturnValue(JSON.stringify(next))
-  request.mockResolvedValueOnce(Response.json({ version: 3, publishedAt }))
-    .mockResolvedValueOnce(Response.json({ publishedAt, publishedBy: 'editor', diagram: prior }))
-    .mockResolvedValueOnce(Response.json({ error: 'word' }, { status: 403 }))
+  request.mockResolvedValueOnce(Response.json({ publishedAt, publishedBy: 'editor', diagram: prior }))
+    .mockResolvedValueOnce(Response.json({ error: 'word' }, { status: 401 }))
   const say = vi.fn()
   await publishTeamUpdate({ ...update, team: { ...team, version: null } }, say, storage)
   expect(bundle).toHaveBeenCalledWith(false)
-  expect(request.mock.calls.map(([url]) => url)).toEqual(['/head', '/versions/3', ''].map(path => `https://service.invalid/s/${id}${path}`))
-  const put = request.mock.calls[2]?.[1]
-  expect(put).toMatchObject({ method: 'PUT', headers: { 'If-Match': '3' } })
+  expect(request.mock.calls.map(([url]) => url)).toEqual(['/versions/2', ''].map(path => `https://service.invalid/s/${id}${path}`))
+  const put = request.mock.calls[1]?.[1]
+  expect(put).toMatchObject({ method: 'PUT', headers: { 'If-Match': '2' } })
   expect(JSON.parse(String(put?.body))).toMatchObject({ diagram: next, landing: { diagram: 'new' } })
   const summary = say.mock.lastCall?.[0].summary
   expect(summary).toContain('+ drawing "Queue"')
   expect(summary).toContain('− drawing "Retired"')
   expect(say).toHaveBeenLastCalledWith(expect.objectContaining({ publishing: false }), expect.stringContaining('Sign in again'))
-  expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 3, diagramJson: JSON.stringify(prior) })
+  expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 2, diagramJson: JSON.stringify(prior) })
   expect(originOf(diagramId, storage)).toEqual(origin)
 })
 

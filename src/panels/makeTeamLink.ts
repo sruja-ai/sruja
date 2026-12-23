@@ -25,7 +25,7 @@ export async function makeTeamLink(
     const id = newShareId()
     // A first make has seen no version, so it names none, and carries no note yet.
     const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: JSON.parse(what.diagramJson), note: '', summary: '', lastSeen: null }, token)
-    if (!made.ok) return { ok: false, trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason, 'link') }
+    if (!made.ok) return { ok: false, trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason === 'publish-access' ? 'word' : made.reason, 'link') }
     // Remembered with what went out, so the next change publishes as an update on it.
     const version = made.value.version ?? 1
     setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: what.diagramJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days, publisherUid: firebaseAuth().current()?.uid }, storage)

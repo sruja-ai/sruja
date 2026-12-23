@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
-import { originOf, teamLinkRecordOf, restoredTeamState } from '../state/teamLinks.ts'
+import { hasPublishBase } from '../state/publishOffer.ts'
+import { originOf, ownedRecordOf, restoredTeamState } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -15,7 +16,14 @@ import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from '
 import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
 import { ShareSheet } from './ShareSheet.tsx'
 import { PublishSheet } from './PublishSheet.tsx'
+import { withPublishAccess } from './publishAccess.ts'
+import type { ReactNode } from 'react'
+import type { LinkAccessState } from './useLinkAccess.ts'
+import type { TeamPublishPrefs } from './teamPublishPrefs.ts'
+import { teamPublishPrefs } from './teamPublishPrefs.ts'
 import { LinkSettings } from './LinkSettings.tsx'
+
+const LinkAccess = lazy(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
 
 /**
  * The sheets for telling others: Share asks who a new link is for; Publish sends the next version of
@@ -28,11 +36,13 @@ export function ShareDialog() {
   const sharing = useUi((state) => state.sharing)
   const publishing = useUi((state) => state.publishing)
   const settingsFor = useUi((state) => state.linkSettings)
-  // The settings of a link are their own sheet, asked for by the Library's rows and by Publish.
+  const [person, setPerson] = useState(() => firebaseAuth().current()?.uid ?? null)
+  useEffect(() => {
+    if (sharing || publishing) return firebaseAuth().whenChanged((who) => setPerson(who?.uid ?? null))
+  }, [sharing, publishing])
   if (settingsFor !== null) return <LinkSettings key={settingsFor.id} row={settingsFor} onClose={() => useUi.getState().setLinkSettings(null)} />
-  // Each time a sheet opens, it starts again from what is known now.
   if (!sharing && !publishing) return null
-  return <ShareForm />
+  return <ShareForm key={person} />
 }
 
 /** Asks the service what it wants, keeps the sheet up to date, and does what the sheet is asked to do. */
@@ -43,7 +53,7 @@ function ShareForm() {
   const [teamTitle, setTeamTitle] = useState('')
   const [teamDays, setTeamDays] = useState<30 | 90 | 365>(90)
   // The name of this diagram's own team link, kept beside the sheet so a publish names it without reading it out of the link again.
-  const teamId = useRef<string | null>(null)
+  const [teamId, setTeamId] = useState<string | null>(null)
   // The proof that a person is here, where the service asks for one. It is good for one ask of the service.
   const [proof, setProof] = useState<string | null>(null)
   // What the service said a link may hold, kept so that a choice made after it was heard (evidence in or out) is weighed against it too.
@@ -61,9 +71,18 @@ function ShareForm() {
 
   useEffect(() => {
     let live = true
+    const ui = useUi.getState()
+    // Another account, or nobody, may be signed in since Publish was opened. Publish would then draw nothing and keep
+    // Share from opening.
+    if (ui.publishing && !hasPublishBase(diagram.current)) ui.setPublishing(false)
     void askShareService().then((asked) => {
       if (!live) return
       if (!asked.ok) {
+        // Publish has nothing to show without the service, so Share says why.
+        if (useUi.getState().publishing) {
+          ui.setPublishing(false)
+          ui.setSharing(true)
+        }
         setSheet((sheet) => ({ ...sheet, check: 'no-answer', trouble: shareRefusalReason(asked.reason, 'link') }))
         return
       }
@@ -72,7 +91,7 @@ function ShareForm() {
       maxBytes.current = asked.value.maxBytes
       // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
       const home = originOf(diagram.current)
-      const own = home !== null ? teamLinkRecordOf(home.share) : null
+      const own = home !== null ? ownedRecordOf(home.share) : null
       // The title stands where the last publish left it, or is the diagram's own name; the lifetime
       // is the service's to say, so the restored block carries none. A reopened sheet sends them again.
       const again = restoredTeamState(own)
@@ -80,10 +99,10 @@ function ShareForm() {
       setTeamDays(again.days)
       const restored: TeamPublish | null =
         home && own
-          ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: '', version: own.version, publishing: false, conflict: false, note: '', summary: null }
+          ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: '', version: home.version, publishing: false, conflict: false, note: '', summary: null }
           : null
       if (restored && home) {
-        teamId.current = home.share
+        setTeamId(home.share)
       }
       setSheet({
         check: asked.value.turnstile ?? 'none',
@@ -168,8 +187,8 @@ function ShareForm() {
   }
 
   const stop = () =>
-    stopActiveShare({ mode, diagramId: diagram.current, teamId: teamId.current }, setSheet, () => {
-      teamId.current = null
+    stopActiveShare({ mode, diagramId: diagram.current, teamId }, setSheet, () => {
+      setTeamId(null)
     })
 
   const copy = async () => {
@@ -203,7 +222,7 @@ function ShareForm() {
     const made = await makeTeamLink({ diagramId, diagramJson, ...what })
     if (made.ok) {
       const { id, version } = made
-      teamId.current = id
+      setTeamId(id)
       const own: TeamPublish = {
         url: linkTo(window.location.href, { id, key: null }),
         until: made.expiresAt,
@@ -226,17 +245,17 @@ function ShareForm() {
     setSheet((current) => ({ ...current, team: next, ...(trouble === undefined ? {} : { trouble }) }))
   }
 
-  const publish = (note: string) => {
-    if (!sheet.team || teamId.current === null) return
+  const publish = (note: string, prefs: TeamPublishPrefs = {}) => {
+    if (!sheet.team || teamId === null) return
     void publishTeamUpdate(
-      { id: teamId.current, diagramId: useDiagrams.getState().id, title: teamTitle || 'Team link', days: teamDays, note, team: sheet.team, includeEvidence: sheet.includeEvidence },
+      { id: teamId, diagramId: useDiagrams.getState().id, title: prefs.title?.trim() ?? '', days: prefs.days, note, team: sheet.team, includeEvidence: sheet.includeEvidence },
       onTeam,
     )
   }
 
   const reloadLatest = () => {
-    if (!sheet.team || teamId.current === null) return
-    void reloadLatestTeam({ id: teamId.current, team: sheet.team }, onTeam)
+    if (!sheet.team || teamId === null) return
+    void reloadLatestTeam({ id: teamId, team: sheet.team }, onTeam)
   }
 
   // The Watch under a copy's link: the label turns at once, the ask of the service follows, and where it is
@@ -275,13 +294,13 @@ function ShareForm() {
     toggleCopyWatch: () => toggleCopyWatch(),
     setHookUrl: (url) => setSheet((current) => (current.hooks ? { ...current, hooks: { ...current.hooks, url } } : current)),
     addHook: () => {
-      if (sheet.hooks && teamId.current !== null) void addChannel({ id: teamId.current, hooks: sheet.hooks }, onHooks)
+      if (sheet.hooks && teamId !== null) void addChannel({ id: teamId, hooks: sheet.hooks }, onHooks)
     },
     removeHook: (n) => {
-      if (sheet.hooks && teamId.current !== null) void removeChannel({ id: teamId.current, n, hooks: sheet.hooks }, onHooks)
+      if (sheet.hooks && teamId !== null) void removeChannel({ id: teamId, n, hooks: sheet.hooks }, onHooks)
     },
     testHook: (n) => {
-      if (sheet.hooks && teamId.current !== null) void testChannel({ id: teamId.current, n, hooks: sheet.hooks }, onHooks)
+      if (sheet.hooks && teamId !== null) void testChannel({ id: teamId, n, hooks: sheet.hooks }, onHooks)
     },
     copy: () => void copy(),
     setIncludeEvidence: (include) => {
@@ -300,9 +319,12 @@ function ShareForm() {
     // The file offered here stands in for the link: it follows the same choice about evidence.
     download: () => useDiagrams.getState().downloadShared(sheet.includeEvidence),
     linkSettings: () => {
-      if (teamId.current === null) return
-      useUi.getState().setPublishing(false)
-      useUi.getState().setLinkSettings({ id: teamId.current, mode: 'team', title: teamTitle || 'Team link', expiresAt: sheet.team?.until ?? '' })
+      const id = teamId ?? sheet.copy?.share
+      if (!id) return
+      const ui = useUi.getState()
+      ui.setPublishing(false)
+      ui.setSharing(false)
+      ui.setLinkSettings({ id, mode: 'team', title: teamTitle || 'Team link', expiresAt: sheet.team?.until ?? '' })
     },
     shareCopy: () => {
       // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
@@ -313,21 +335,33 @@ function ShareForm() {
     close,
   }
 
-  if (publishing) {
+  const renderSheet = (access?: LinkAccessState, controls?: ReactNode) => {
+    const owner = access?.access?.part === 'owner'
+    const prefs = access?.uid && owner && teamId ? teamPublishPrefs(teamId, access.uid) : {}
+    if (publishing) {
+      return (
+        <PublishSheet
+          owner={owner}
+          lifetime={prefs.days}
+          sheet={{ ...withPublishAccess(sheet, access, teamId !== null && ownedRecordOf(teamId) !== null), mode, teamTitle: prefs.title || (teamId && ownedRecordOf(teamId)?.title) || '', teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+          actions={{ ...actions, publishTeam: (note) => publish(note, prefs) }}
+        />
+      )
+    }
     return (
-      <PublishSheet
+      <ShareSheet
+        linkAccess={controls}
         sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
         actions={actions}
-      />
+      >
+        {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
+      </ShareSheet>
     )
   }
-
-  return (
-    <ShareSheet
-      sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
-      actions={actions}
-    >
-      {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
-    </ShareSheet>
-  )
+  const id = sheet.copy?.share ?? (sheet.team ? teamId : null)
+  return id ? (
+    <Suspense fallback={renderSheet()}>
+      <LinkAccess id={id} prepareOnRead={!publishing} onManage={actions.linkSettings}>{renderSheet}</LinkAccess>
+    </Suspense>
+  ) : renderSheet()
 }

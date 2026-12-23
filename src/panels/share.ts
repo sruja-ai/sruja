@@ -59,6 +59,8 @@ export type TeamPublish = {
   publishing: boolean
   /** Whether the last publish was beaten by a newer one, so the latest is wanted before the next. */
   conflict: boolean
+  /** The service took away this account’s right to publish. */
+  accessLost?: boolean
   note: string
   /** What the team will be told of the next publish, one change to a line. Null where none is worked out yet. */
   summary: string | null

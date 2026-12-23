@@ -41,7 +41,8 @@ export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 
 
 const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'version', 'hook', 'hooks', 'full', 'unknown']
 
-export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
+/** `status` is the HTTP status of a refusal, given where the caller tells refusals apart by it. */
+export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal; status?: number }
 
 /**
  * The message for a refused service call, or one that could not be made, by what was being attempted (make, open, stop,
