@@ -1,33 +1,48 @@
 import assert from 'node:assert/strict'
 import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 
 const OUTLINE = 'Client app\n  Orders API\n    Real-time stream\n    Billing API'
 const DIST = resolve(process.env.SMOKE_DIST ?? 'dist')
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.json': 'application/json',
-  '.woff2': 'font/woff2',
+const MIME = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.json', 'application/json'],
+  ['.woff2', 'font/woff2'],
+])
+
+/** Builds an allowlist of files under dist/ so request paths never reach the filesystem directly. */
+async function collectFiles(root, prefix = '') {
+  const files = new Map()
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    const rel = `${prefix}/${entry.name}`
+    const full = join(root, entry.name)
+    if (entry.isDirectory()) {
+      for (const [k, v] of await collectFiles(full, rel)) files.set(k, v)
+    } else if (entry.isFile()) {
+      files.set(rel, full)
+    }
+  }
+  return files
 }
 
 async function serveDist() {
-  const server = createServer(async (req, res) => {
-    const cleanPath = (req.url ?? '/').split('?')[0]
-    let filePath = join(DIST, cleanPath === '/' ? 'index.html' : cleanPath)
-    try {
-      const info = await stat(filePath)
-      if (info.isDirectory()) filePath = join(filePath, 'index.html')
-    } catch {
-      filePath = join(DIST, 'index.html')
+  const files = await collectFiles(DIST)
+  const fallback = files.get('/index.html')
+  const server = createServer((req, res) => {
+    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+    const filePath = files.get(pathname === '/' ? '/index.html' : pathname) ?? fallback
+    if (!filePath) {
+      res.writeHead(404).end()
+      return
     }
-    res.setHeader('Content-Type', MIME[extname(filePath)] ?? 'application/octet-stream')
+    res.setHeader('Content-Type', MIME.get(extname(filePath)) ?? 'application/octet-stream')
     createReadStream(filePath).pipe(res)
   })
   await new Promise((done) => server.listen(0, '127.0.0.1', done))

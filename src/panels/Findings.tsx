@@ -1,4 +1,4 @@
-import { Download, Info, TriangleAlert } from 'lucide-react'
+import { Download, Info } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { isDeploymentFinding, questionInputs } from '../packs/core/deployment.ts'
@@ -6,10 +6,10 @@ import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } 
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
-import type { Finding, Severity } from '../rules/types.ts'
+import type { Finding } from '../rules/types.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { downloadDesignNotes } from '../io/designNotes.ts'
-import { moveApart, useOverlaps } from '../state/overlaps.ts'
+import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -19,6 +19,7 @@ import type { ReviewScope, ReviewView } from '../state/ui.ts'
 import type { ReviewSection } from '../state/uiReview.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
+import { DeploymentAssumptions, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
 import { useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 import { returnWordOf } from './reviewReturn.ts'
@@ -124,8 +125,6 @@ export function Findings() {
   const returnInDeployment = said?.section === 'open' && said.landed !== null && deploymentKeys.has(said.landed)
   const deploymentExpanded = deploymentShown || focusInDeployment || returnInDeployment
 
-  const counts = countBySeverity(displayedOpen)
-
   // The first of the cards a badge stands for is brought into view, and by the keys the focus follows to it. The focus is
   // taken once, and not each time the review is drawn: it may be put away and brought back while the mark lasts, and the
   // focus is not to be pulled back then. The mark goes after a few seconds.
@@ -186,19 +185,11 @@ export function Findings() {
         {/* Said while there is anything to count. One that blocks is counted though it is put aside or answered: the check
             still blocks on it, which the list below no longer says. */}
         {scope === 'diagram' && (open.length > 0 || blocking > 0) && (
-          <div role="status" aria-live="polite">
-            <p className="review__summary">
-              <SeverityCount severity="high" count={counts.high} />
-              <SeverityCount severity="warn" count={counts.warn} />
-              <SeverityCount severity="info" count={counts.info} />
-              {view === 'conceptual' && deploymentOpen.length > 0 && (
-                <span className="review__count review__count--grouped">
-                  {deploymentOpen.length} deployment {deploymentOpen.length === 1 ? 'assumption' : 'assumptions'} grouped separately
-                </span>
-              )}
-              <BlockingCount count={blocking} />
-            </p>
-          </div>
+          <ReviewSummary
+            findings={displayedOpen}
+            deploymentCount={view === 'conceptual' ? deploymentOpen.length : 0}
+            blocking={blocking}
+          />
         )}
         {/* The packs that ask, with the one place their switches live, and what someone takes to the design meeting, on one
             line of the head: the questions, what was set aside and why, and what the review leaves to the room. The notes
@@ -285,40 +276,21 @@ export function Findings() {
       ))}
 
       {scope === 'diagram' && view === 'conceptual' && deploymentOpen.length > 0 && (
-        <section className="review__aside review__deployment" aria-label="Deployment assumptions">
-          <button type="button" className="link-button" aria-expanded={deploymentExpanded} onClick={() => useUi.getState().setReviewDeploymentOpen(!deploymentExpanded)}>
-            {deploymentExpanded ? 'Hide' : 'Show'} {deploymentOpen.length} deployment {deploymentOpen.length === 1 ? 'assumption' : 'assumptions'}
-          </button>
-          {deploymentExpanded && (
-            <>
-              <p className="review__deployment-note">
-                Runtime sizing, copies, backups, or operations checks. Omitted settings use pack defaults until confirmed.
-              </p>
-              <ul className="review__list">
-                {deploymentCards.map((question) => {
-                  const key = presentationKey(question)
-                  const words = wordsFor(key, 'open')
-                  return (
-                    <FindingCard
-                      key={key}
-                      open={reviewOpen.includes(key)}
-                      onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, key))}
-                      question={question}
-                      about={aboutOf(question)}
-                      pack={severalPacks ? packOf(question.findings[0]!) : undefined}
-                      nameOf={nameOf}
-                      inputs={questionInputs(question, model, packs, nameOf)}
-                      marked={focus?.keys.includes(key) === true || words !== undefined}
-                      markedRow={focus?.target}
-                      account={words}
-                      leave={leaveFrom(question)}
-                    />
-                  )
-                })}
-              </ul>
-            </>
-          )}
-        </section>
+        <DeploymentAssumptions
+          count={deploymentOpen.length}
+          expanded={deploymentExpanded}
+          cards={deploymentCards}
+          model={model}
+          packs={packs}
+          severalPacks={severalPacks}
+          reviewOpen={reviewOpen}
+          focus={focus}
+          nameOf={nameOf}
+          aboutOf={aboutOf}
+          packOf={packOf}
+          wordsFor={(key) => wordsFor(key, 'open')}
+          leaveFrom={leaveFrom}
+        />
       )}
 
       {/* The children that ask something of their own, pointed at from here. These are derived, and
@@ -405,56 +377,4 @@ export function Findings() {
       <ReviewStats />
     </div>
   )
-}
-
-/** Blocks that sit on top of each other, so part of them is hidden, with a way to find them and to move them apart. */
-function OverlapNote({ count, ids, fixable }: { count: number; ids: readonly string[]; fixable: boolean }) {
-  const show = () => useUi.getState().select({ nodes: [...ids] }, { keepTab: true })
-  const separate = () => moveApart(ids)
-
-  return (
-    <section className="review__layout" aria-label="Blocks that overlap">
-      <p>
-        <TriangleAlert size={16} aria-hidden="true" />
-        <span>
-          <strong>{count} blocks sit on top of each other,</strong> so part of them is hidden.
-          {fixable && ' Moving them apart takes each one down below what it covers. Locked blocks stay where they are.'}
-        </span>
-      </p>
-      <div className="review__layout-actions">
-        <button type="button" className="button" onClick={show}>
-          Show them
-        </button>
-        {fixable && (
-          <button type="button" className="button button--primary" onClick={separate}>
-            Move apart
-          </button>
-        )}
-      </div>
-    </section>
-  )
-}
-
-function SeverityCount({ severity, count }: { severity: Severity; count: number }) {
-  if (count === 0) return null
-  return (
-    <span className={`review__count is-${severity}`}>
-      {count} {severityLabel(severity).toLowerCase()}
-    </span>
-  )
-}
-
-/** How many findings block a check, in the words the cards use, beside the severity counts. Said at zero too, since a high or warn severity does not say it. */
-function BlockingCount({ count }: { count: number }) {
-  return <span className="review__count">{count === 0 ? 'Nothing blocks CI' : `${count} ${count === 1 ? 'blocks' : 'block'} CI`}</span>
-}
-
-function countBySeverity(findings: readonly Finding[]) {
-  const counts = { high: 0, warn: 0, info: 0 }
-  for (const finding of findings) {
-    if (finding.severity === 'high') counts.high += 1
-    else if (finding.severity === 'warn') counts.warn += 1
-    else counts.info += 1
-  }
-  return counts
 }
