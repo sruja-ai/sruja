@@ -706,6 +706,10 @@ The brief asked for the simplest option, recorded here.
 - **A block's label names it and its type, since 14 December.** A screen reader on a block hears “Orders API, Service, block” — the name, the type as the palette names it (or the type's name in words where no pack is active), whether it is a block or a group, and what else is asked of it. Until then the type was missing, and the palette's own words were the only place it was said.
 
 - **In the connect tool, the keys join two blocks, since 14 December.** Shift+L chooses the tool; the arrow keys then carry the choice from block to block — they move no block, for the link is being picked, not placed — and Enter makes the press a click would: the first one starts the link from the block chosen, the next, on another block, joins the two. The clicks themselves are unchanged, and the status line says both ways while the link waits. Escape gives the tool up, as it did.
+- **The connect tool starts from the selected block, since 23 December.** With exactly one block selected, Shift+L
+  starts the link there, so the block is not picked twice. The first press on that block keeps the link, because
+  people who learned the tool before pick it by hand; the next press on it gives the link up. The cost is that a click
+  meant as a fresh start joins the selected block instead, which one undo takes back.
 
 ### Groups
 

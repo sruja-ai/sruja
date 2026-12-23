@@ -31,7 +31,7 @@ describe('the floating tool hint', () => {
     const html = renderToStaticMarkup(<ToolHint />)
 
     expect(html).toContain('role="status"')
-    expect(html).toContain('Connect: click the block the link starts from.')
+    expect(html).toContain('Connect: click the block the link starts from, or choose it with the arrow keys and press Enter. Esc to finish.')
   })
 
   it('names the block the link starts from, so the next click is clear', async () => {
