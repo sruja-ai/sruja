@@ -137,7 +137,7 @@ describe('the system switcher', () => {
     expect(html).not.toContain('role="menu"')
   })
 
-  it('draws the trigger as the initials when compact, with the whole name in its title and label', () => {
+  it('draws the trigger as the initials when compact, with the whole name and initials in its label', () => {
     const top = stored('a-top', 'A top', [node('x', 'service')], { systemId: 'sys-a' })
     const saved = savedWith([top], { systems: { 'sys-a': systemRecord('sys-a', 'Payments platform', 'a-top') }, open: 'a-top' })
     seed(saved)
@@ -146,7 +146,7 @@ describe('the system switcher', () => {
 
     expect(html).toContain('>PP</button>')
     expect(html).toContain('title="Payments platform"')
-    expect(html).toContain('aria-label="System: Payments platform"')
+    expect(html).toContain('aria-label="System: Payments platform (PP)"')
   })
 
   it('stands at the top of the map panel, above the filter box', () => {

@@ -41,6 +41,7 @@ type Control = {
   ref?: { current: unknown }
   onClick?: () => void
   onChange?: (event: { target: { value: string } }) => void
+  onKeyDown?: (event: { key: string; defaultPrevented: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; preventDefault: () => void }) => void
 }
 
 function palette() {
@@ -244,4 +245,40 @@ it('adds a whole starter as one change through its named button', () => {
   expect(useUi.getState().selected.nodes).toHaveLength(2)
   useDiagram.getState().undo()
   expect(useDiagram.getState().model.nodes).toEqual([source])
+})
+
+it('switches palette tabs with unmodified arrow, Home, and End keys, ignoring Alt and prevented shortcuts', () => {
+  const focus = vi.fn()
+  vi.stubGlobal('document', { getElementById: () => ({ focus }) })
+  const panel = palette()
+  panel.draw()
+  const tablist = panel.control('div', 'Left panel sections')
+  const press = (key: string, overrides: Partial<{ defaultPrevented: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => {
+    const preventDefault = vi.fn()
+    tablist.onKeyDown?.({ key, defaultPrevented: false, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault, ...overrides })
+    return preventDefault
+  }
+
+  expect(press('ArrowRight', { altKey: true })).not.toHaveBeenCalled()
+  expect(useUi.getState().paletteTab).toBe('blocks')
+  expect(press('ArrowRight', { defaultPrevented: true })).not.toHaveBeenCalled()
+  expect(useUi.getState().paletteTab).toBe('blocks')
+  expect(press('ArrowRight', { ctrlKey: true })).not.toHaveBeenCalled()
+  expect(useUi.getState().paletteTab).toBe('blocks')
+
+  expect(press('ArrowRight')).toHaveBeenCalledOnce()
+  expect(useUi.getState().paletteTab).toBe('map')
+  expect(focus).toHaveBeenCalledTimes(1)
+
+  panel.draw()
+  const mapTablist = panel.control('div', 'Left panel sections')
+  const preventAltLeft = vi.fn()
+  mapTablist.onKeyDown?.({ key: 'ArrowLeft', defaultPrevented: false, altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault: preventAltLeft })
+  expect(preventAltLeft).not.toHaveBeenCalled()
+  expect(useUi.getState().paletteTab).toBe('map')
+
+  const preventLeft = vi.fn()
+  mapTablist.onKeyDown?.({ key: 'ArrowLeft', defaultPrevented: false, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault: preventLeft })
+  expect(preventLeft).toHaveBeenCalledOnce()
+  expect(useUi.getState().paletteTab).toBe('blocks')
 })

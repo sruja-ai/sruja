@@ -188,4 +188,20 @@ describe('the Map tab folded to icons', () => {
     expect(blocks).toContain('palette palette--compact')
     expect(blocks).not.toContain('map-rail')
   })
+
+  it('wires the Blocks and Map tabs to a tabpanel with roving tabIndex', () => {
+    useUi.setState({ paletteTab: 'blocks', paletteCompact: false })
+    const blocks = draw()
+    expect(blocks).toContain('id="palette-tab-blocks"')
+    expect(blocks).toContain('aria-controls="palette-tabpanel"')
+    expect(blocks).toContain('id="palette-tabpanel" role="tabpanel" aria-labelledby="palette-tab-blocks"')
+    expect(blocks).toMatch(/id="palette-tab-blocks"[^>]*tabindex="0"/)
+    expect(blocks).toMatch(/id="palette-tab-map"[^>]*tabindex="-1"/)
+
+    useUi.setState({ paletteTab: 'map' })
+    const map = draw()
+    expect(map).toContain('id="palette-tabpanel" role="tabpanel" aria-labelledby="palette-tab-map"')
+    expect(map).toMatch(/id="palette-tab-blocks"[^>]*tabindex="-1"/)
+    expect(map).toMatch(/id="palette-tab-map"[^>]*tabindex="0"/)
+  })
 })

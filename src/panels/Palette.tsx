@@ -147,15 +147,54 @@ export function Palette() {
     aside.scrollTo({ top: aside.scrollTop + section.getBoundingClientRect().top - under, behavior: 'smooth' })
   }
 
+  const paletteTabs: readonly ('blocks' | 'map')[] = ['blocks', 'map']
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const index = paletteTabs.indexOf(paletteTab)
+    if (index < 0) return
+    let next = index
+    if (event.key === 'ArrowRight') next = (index + 1) % paletteTabs.length
+    else if (event.key === 'ArrowLeft') next = (index - 1 + paletteTabs.length) % paletteTabs.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = paletteTabs.length - 1
+    else return
+    event.preventDefault()
+    const target = paletteTabs[next]!
+    useUi.getState().setPaletteTab(target)
+    document.getElementById(`palette-tab-${target}`)?.focus()
+  }
+
   return (
     <aside ref={list} className={rail ? 'palette palette--rail' : iconsOnly ? 'palette palette--compact' : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
       <header ref={header} className="palette__header">
-        <div className="tabs quiet-scroll palette__tabs" role="tablist" aria-label="Left panel sections">
-          <button type="button" role="tab" id="palette-tab-blocks" aria-selected={paletteTab === 'blocks'} aria-label="Blocks" title="Blocks" className={paletteTab === 'blocks' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('blocks')}>
+        <div className="tabs quiet-scroll palette__tabs" role="tablist" aria-label="Left panel sections" onKeyDown={onTabKeyDown}>
+          <button
+            type="button"
+            role="tab"
+            id="palette-tab-blocks"
+            aria-selected={paletteTab === 'blocks'}
+            aria-controls="palette-tabpanel"
+            tabIndex={paletteTab === 'blocks' ? 0 : -1}
+            aria-label="Blocks"
+            title="Blocks"
+            className={paletteTab === 'blocks' ? 'tab is-active' : 'tab'}
+            onClick={() => useUi.getState().setPaletteTab('blocks')}
+          >
             <GripVertical size={14} aria-hidden="true" />
             <span className="palette__tab-text">Blocks</span>
           </button>
-          <button type="button" role="tab" id="palette-tab-map" aria-selected={paletteTab === 'map'} aria-label="Map" title="Map" className={paletteTab === 'map' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('map')}>
+          <button
+            type="button"
+            role="tab"
+            id="palette-tab-map"
+            aria-selected={paletteTab === 'map'}
+            aria-controls="palette-tabpanel"
+            tabIndex={paletteTab === 'map' ? 0 : -1}
+            aria-label="Map"
+            title="Map"
+            className={paletteTab === 'map' ? 'tab is-active' : 'tab'}
+            onClick={() => useUi.getState().setPaletteTab('map')}
+          >
             <MapIcon size={14} aria-hidden="true" />
             <span className="palette__tab-text">Map</span>
           </button>
@@ -193,6 +232,7 @@ export function Palette() {
         )}
       </header>
 
+      <div id="palette-tabpanel" role="tabpanel" aria-labelledby={`palette-tab-${paletteTab}`}>
       {paletteTab === 'map' ? (
         rail ? (
           <MapRail onExpand={pressHeader} narrow={narrow} />
@@ -251,6 +291,7 @@ export function Palette() {
           )}
         </Fragment>
       )}
+      </div>
       <footer className="palette__packs">
         {!iconsOnly && `Packs: ${packNames} · `}
         <button
