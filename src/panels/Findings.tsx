@@ -1,5 +1,5 @@
 import { Download, Info } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { isDeploymentFinding, questionInputs } from '../packs/core/deployment.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
@@ -22,7 +22,7 @@ import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
 import { useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
-import { returnWordOf } from './reviewReturn.ts'
+import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
@@ -122,8 +122,23 @@ export function Findings() {
   const { said, asideShown, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
   const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
-  const returnInDeployment = said?.section === 'open' && said.landed !== null && deploymentKeys.has(said.landed)
-  const deploymentExpanded = deploymentShown || focusInDeployment || returnInDeployment
+  const returnInDeployment = useMemo(() => {
+    if (reviewReturn === null || scope !== 'diagram' || view !== 'conceptual') return false
+    const landed = landingOfReturn(reviewReturn, where)
+    return landed.section === 'open' && landed.landed !== null && deploymentKeys.has(landed.landed)
+  }, [reviewReturn, scope, view, where, deploymentKeys])
+  const lastExpandedFocusAt = useRef<number | null>(null)
+  const lastExpandedReturn = useRef<typeof reviewReturn>(null)
+
+  // Persist deployment expansion once per navigation event so the card stays mounted after the 5s highlight
+  // expires, while leaving Hide able to collapse it even while a return message or highlight remains active.
+  useEffect(() => {
+    const expandForFocus = focus !== null && view === 'conceptual' && scope === 'diagram' && focusInDeployment && lastExpandedFocusAt.current !== focus.at
+    const expandForReturn = reviewReturn !== null && returnInDeployment && lastExpandedReturn.current !== reviewReturn
+    if (expandForFocus && focus) lastExpandedFocusAt.current = focus.at
+    if (expandForReturn) lastExpandedReturn.current = reviewReturn
+    if ((expandForFocus || expandForReturn) && !useUi.getState().reviewDeploymentOpen) useUi.getState().setReviewDeploymentOpen(true)
+  }, [focus, view, scope, focusInDeployment, reviewReturn, returnInDeployment])
 
   // The first of the cards a badge stands for is brought into view, and by the keys the focus follows to it. The focus is
   // taken once, and not each time the review is drawn: it may be put away and brought back while the mark lasts, and the
@@ -132,6 +147,8 @@ export function Findings() {
     if (!focus) return
     // One that lasted its time while the review was put away is not marked again when the review comes back.
     if (Date.now() - focus.at >= MARK_HOLDS) return useUi.getState().setReviewFocus(null)
+    // Wait until a deployment section auto-expansion renders before querying and focusing the card.
+    if (scope === 'diagram' && view === 'conceptual' && focusInDeployment && !deploymentShown) return
     // A badge stands on the diagram on screen. In the whole system its cards are that diagram's rows,
     // known by the diagram they are asked in; in this diagram's own review, the cards themselves.
     const mark = (key: string) => (useUi.getState().reviewScope === 'system' ? `${useDiagrams.getState().id}::${key}` : key)
@@ -146,7 +163,7 @@ export function Findings() {
     }
     const goes = setTimeout(() => useUi.getState().setReviewFocus(null), MARK_HOLDS)
     return () => clearTimeout(goes)
-  }, [focus])
+  }, [focus, scope, view, focusInDeployment, deploymentShown])
 
   // The kept words belong to the questions on screen: where a question is gone (its block taken away, or the diagram's
   // contents replaced), its words have nobody to go back to, and are given up. The words are known by the key a question
@@ -278,7 +295,7 @@ export function Findings() {
       {scope === 'diagram' && view === 'conceptual' && deploymentOpen.length > 0 && (
         <DeploymentAssumptions
           count={deploymentOpen.length}
-          expanded={deploymentExpanded}
+          expanded={deploymentShown}
           cards={deploymentCards}
           model={model}
           packs={packs}

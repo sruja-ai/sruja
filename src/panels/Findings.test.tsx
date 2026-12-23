@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { systemFromOutline } from '../model/fromOutline.ts'
+import { isDeploymentFinding } from '../packs/core/deployment.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
@@ -1011,6 +1012,7 @@ describe('conceptual review view (#226)', () => {
     const deploymentQuestion = mergeFindings(runRules(outlineModel, [core]).filter((f) => f.ruleId === 'core-single-instance-service'))[0]!
     useUi.setState({
       reviewView: 'conceptual',
+      reviewDeploymentOpen: true,
       reviewFocus: { target: 'svc1', keys: [presentationKey(deploymentQuestion)], byKeys: true, at: Date.now() },
     })
 
@@ -1018,6 +1020,46 @@ describe('conceptual review view (#226)', () => {
     expect(html).toContain('Hide 2 deployment assumptions')
     expect(html).toContain('aria-expanded="true"')
     expect(html).toContain('What happens when this instance dies?')
+  })
+
+  it('keeps Deployment assumptions collapsed when Hide is chosen even while a return message or highlight stands', async () => {
+    const outlineModel = openOutlineModel()
+    await useDiagram.getState().open(outlineModel)
+    const deploymentQuestion = mergeFindings(runRules(outlineModel, [core]).filter((f) => f.ruleId === 'core-single-instance-service'))[0]!
+    const key = presentationKey(deploymentQuestion)
+    useUi.setState({
+      reviewView: 'conceptual',
+      reviewDeploymentOpen: false,
+      reviewFocus: { target: 'svc1', keys: [key], byKeys: false, at: Date.now() },
+      reviewAccount: { kind: 'changed', followed: findingKey(deploymentQuestion.findings[0]!), landed: key, section: 'open' },
+    })
+
+    const html = renderToStaticMarkup(<Findings />)
+    expect(html).toContain('Show 2 deployment assumptions')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toContain('What happens when this instance dies?')
+  })
+
+  it('groups writer-rate database sizing with deployment assumptions and updates counts in both views', async () => {
+    const sizedModel = model(
+      [
+        { ...node('svc', 'service', { requestsPerSecond: 1000 }), name: 'Orders API' },
+        { ...node('db', 'database'), name: 'Orders DB' },
+      ],
+      [edge('svc', 'db', { interaction: 'writes' })],
+    )
+    await useDiagram.getState().open(sizedModel)
+    const fullHtml = renderToStaticMarkup(<Findings />)
+    expect(fullHtml).toContain('How much data does this hold over time?')
+
+    useUi.setState({ reviewView: 'conceptual', reviewDeploymentOpen: false })
+    const conceptualHtml = renderToStaticMarkup(<Findings />)
+    expect(conceptualHtml).not.toContain('How much data does this hold over time?')
+    expect(conceptualHtml).toContain('What happens when the downstream hangs?')
+    const deploymentCount = runRules(sizedModel, [core]).filter(isDeploymentFinding).length
+    expect(words(conceptualHtml)).toContain(`${deploymentCount} deployment assumptions grouped separately`)
+    expect(conceptualHtml).toContain(`Show ${deploymentCount} deployment assumptions`)
+    expect(fullHtml).toContain(`${deploymentCount + 1} questions`)
   })
 
   it('updates deployment counts for explicit counts without altering CI results', async () => {

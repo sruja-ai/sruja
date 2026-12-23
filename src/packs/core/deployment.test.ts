@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { systemFromOutline } from '../../model/fromOutline.ts'
+import { addBlock } from '../../model/ops.ts'
 import type { Model } from '../../model/types.ts'
 import { core } from './manifest.ts'
 import { mergeFindings, runRules } from '../../rules/engine.ts'
@@ -114,6 +115,86 @@ describe('deployment assumptions and finding input provenance (#226)', () => {
         targetName: 'Billing API',
         inputs: [{ key: 'instances', label: 'Instances', value: 'not supplied — assumed default 1', source: 'default' }],
       },
+    ])
+  })
+
+  it('uses neutral wording when addBlock writes pack defaults with unknown origin, alongside explicit service counts', () => {
+    const added = addBlock(model([], []), 'database', { x: 0, y: 0 }, [core])
+    const db = added.nodes[0]!
+    expect(findingInputs({ ruleId: 'core-db-no-replica', targetId: db.id }, added, [core])).toEqual([
+      {
+        key: 'replicas',
+        label: 'Replicas',
+        value: '1 (matches pack default; origin unknown)',
+        source: 'default',
+      },
+      {
+        key: 'stateful',
+        label: 'Cannot be made again',
+        value: 'yes (matches pack default; origin unknown)',
+        source: 'default',
+      },
+    ])
+    expect(findingInputs({ ruleId: 'core-db-no-backup', targetId: db.id }, added, [core])).toEqual([
+      {
+        key: 'backups',
+        label: 'Backups',
+        value: 'no (matches pack default; origin unknown)',
+        source: 'default',
+      },
+      {
+        key: 'stateful',
+        label: 'Cannot be made again',
+        value: 'yes (matches pack default; origin unknown)',
+        source: 'default',
+      },
+    ])
+
+    const addedService = addBlock(model([], []), 'service', { x: 0, y: 0 }, [core])
+    const svc = addedService.nodes[0]!
+    const explicitServiceModel: Model = {
+      ...addedService,
+      nodes: addedService.nodes.map((one) => (one.id === svc.id ? { ...one, props: { instances: 1 } } : one)),
+    }
+    expect(findingInputs({ ruleId: 'core-single-instance-service', targetId: svc.id }, explicitServiceModel, [core])).toEqual([
+      {
+        key: 'instances',
+        label: 'Instances',
+        value: '1 (set explicitly)',
+        source: 'explicit',
+      },
+    ])
+  })
+
+  it('includes queue consumers for availability-on-one-copy and compares omitted vs stored 1', () => {
+    const omitted = model([node('q', 'queue', { availabilityTarget: 99.95 })], [])
+    expect(findingInputs({ ruleId: 'core-availability-on-one-copy', targetId: 'q' }, omitted, [core])).toEqual([
+      { key: 'availabilityTarget', label: 'Availability target (%)', value: '99.95 (set explicitly)', source: 'explicit' },
+      { key: 'consumers', label: 'Consumers', value: '1 (default — not set on this block)', source: 'default' },
+    ])
+
+    const storedOne = model([node('q', 'queue', { availabilityTarget: 99.95, consumers: 1 })], [])
+    expect(findingInputs({ ruleId: 'core-availability-on-one-copy', targetId: 'q' }, storedOne, [core])).toEqual([
+      { key: 'availabilityTarget', label: 'Availability target (%)', value: '99.95 (set explicitly)', source: 'explicit' },
+      { key: 'consumers', label: 'Consumers', value: '1 (matches pack default; origin unknown)', source: 'default' },
+    ])
+  })
+
+  it('groups data-size-follows-rate as a deployment assumption and includes the writer requestsPerSecond', () => {
+    const sizedWriter = model(
+      [
+        { ...node('svc', 'service', { requestsPerSecond: 1000 }), name: 'Orders API' },
+        { ...node('db', 'database'), name: 'Orders DB' },
+      ],
+      [edge('svc', 'db', { interaction: 'writes' })],
+    )
+    const findings = runRules(sizedWriter, [core])
+    const sizeFinding = findings.find((finding) => finding.ruleId === 'core-data-size-follows-rate')
+    expect(sizeFinding).toBeDefined()
+    expect(isDeploymentFinding(sizeFinding!)).toBe(true)
+    expect(findingInputs(sizeFinding!, sizedWriter, [core])).toEqual([
+      { key: 'dataSizeGb', label: 'Data size (GB)', value: 'not set', source: 'unset' },
+      { key: 'requestsPerSecond:svc', label: 'Orders API · Requests per second', value: '1000 (set explicitly)', source: 'explicit' },
     ])
   })
 })

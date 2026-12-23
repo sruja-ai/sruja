@@ -1,4 +1,6 @@
+import { sameValue } from '../../io/compare.ts'
 import { aboutValueOf, resolveAbout, safeHref } from '../../model/about.ts'
+import { interactionOf } from '../../model/connections.ts'
 import { isConfirmed, needsConfirmation } from '../../model/evidence.ts'
 import { isFromOutline, isServiceSetting } from '../../model/serviceSettings.ts'
 import type { Model, ModelEdge, ModelNode, Props } from '../../model/types.ts'
@@ -26,6 +28,7 @@ export const DEPLOYMENT_RULES: ReadonlySet<string> = new Set([
   'core-queue-single-consumer',
   'core-rate-on-one-instance',
   'core-availability-on-one-copy',
+  'core-data-size-follows-rate',
   'core-job-unwatched',
   'core-no-owner',
   'core-no-runbook',
@@ -62,7 +65,7 @@ const RULE_INPUT_KEYS: Readonly<Record<string, readonly string[]>> = {
   'core-queue-single-consumer': ['consumers'],
   'core-queue-no-dead-letter': ['deadLetter'],
   'core-rate-on-one-instance': ['requestsPerSecond', 'instances', 'autoscaling'],
-  'core-availability-on-one-copy': ['availabilityTarget', 'instances', 'replicas', 'copies'],
+  'core-availability-on-one-copy': ['availabilityTarget', 'instances', 'replicas', 'copies', 'consumers'],
   'core-job-not-restartable': ['restartable'],
   'core-job-unwatched': ['watched'],
   'core-access-unsaid': ['access'],
@@ -140,7 +143,29 @@ function nodeInputs(ruleId: string, node: ModelNode, model: Model, packs: readon
     const field = fields.get(key)
     if (!field) continue
     if (!shouldIncludeContextKey(ruleId, key, node.props, defaults)) continue
-    inputs.push(describeProp(field, node.props, defaults, node.evidence, 'block', isFromOutline(node.evidence) && isServiceSetting(packs, node.type, key)))
+    const serviceSetting = isServiceSetting(packs, node.type, key)
+    inputs.push(describeProp(field, node.props, defaults, node.evidence, 'block', serviceSetting, isFromOutline(node.evidence) && serviceSetting))
+  }
+  if (ruleId === 'core-data-size-follows-rate') {
+    const writing = new Set(['writes', 'read-write'])
+    for (const edge of model.edges) {
+      if (edge.to !== node.id || !writing.has(interactionOf(edge))) continue
+      const writer = model.nodes.find((one) => one.id === edge.from)
+      if (!writer) continue
+      const writerFields = new Map(fieldsOfNode(packs, writer.type).map((field) => [field.key, field]))
+      const writerDefaults = defaultsOfNode(packs, writer.type)
+      const rateField = writerFields.get('requestsPerSecond')
+      if (!rateField) continue
+      const effectiveRate = writer.props.requestsPerSecond !== undefined ? writer.props.requestsPerSecond : writerDefaults.requestsPerSecond
+      if (effectiveRate == null) continue
+      const described = describeProp(rateField, writer.props, writerDefaults, writer.evidence, 'block', false, false)
+      inputs.push({
+        key: `requestsPerSecond:${writer.id}`,
+        label: `${writer.name} · ${described.label}`,
+        value: described.value,
+        source: described.source,
+      })
+    }
   }
   return inputs
 }
@@ -152,7 +177,7 @@ function edgeInputs(edge: ModelEdge, packs: readonly PackManifest[], keys: reado
   for (const key of keys) {
     const field = fields.get(key)
     if (!field) continue
-    inputs.push(describeProp(field, edge.props, defaults, edge.evidence, 'connection', false))
+    inputs.push(describeProp(field, edge.props, defaults, edge.evidence, 'connection', false, false))
   }
   return inputs
 }
@@ -180,6 +205,7 @@ function describeProp(
   defaults: Props,
   evidence: ModelNode['evidence'] | ModelEdge['evidence'],
   kind: 'block' | 'connection',
+  serviceSetting: boolean,
   fromOutlineServiceSetting: boolean,
 ): FindingInput {
   const stored = props[field.key]
@@ -198,6 +224,9 @@ function describeProp(
   if (stored !== undefined) {
     if (stored === null || stored === '') {
       return { key: field.key, label: field.label, value: 'not set', source: 'unset' }
+    }
+    if (!serviceSetting && fallback !== undefined && sameValue(stored, fallback)) {
+      return { key: field.key, label: field.label, value: `${formatted} (matches pack default; origin unknown)`, source: 'default' }
     }
     return { key: field.key, label: field.label, value: `${formatted} (set explicitly)`, source: 'explicit' }
   }

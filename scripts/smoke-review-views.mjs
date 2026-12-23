@@ -83,18 +83,36 @@ export async function checkReviewViews(browser, url) {
   assert.match(omittedDetails, /Orders API · Instances: not supplied — assumed default 1/)
   assert.match(omittedDetails, /Billing API · Instances: not supplied — assumed default 1/)
 
-  // Switch to Conceptual via keyboard and confirm counts and disclosure.
+  // Switch to Conceptual via arrow-key navigation and confirm counts and disclosure.
   const viewGroup = page.getByRole('radiogroup', { name: 'Review view' })
   const conceptualRadio = viewGroup.getByRole('radio', { name: 'Conceptual' })
   const fullRadio = viewGroup.getByRole('radio', { name: 'Full review' })
-  await conceptualRadio.focus()
-  await conceptualRadio.press('Space')
+  await fullRadio.focus()
+  await fullRadio.press('ArrowRight')
   assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true')
+  assert.equal(await conceptualRadio.evaluate((el) => document.activeElement === el), true)
   const conceptualSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(conceptualSummary, /6 consider/)
   assert.match(conceptualSummary, /2 deployment assumptions grouped separately/)
   assert.match(conceptualSummary, /4 block CI/)
   assert.equal(await singleInstanceCard.count(), 0)
+
+  // Keyboard-activating a deployment badge while Conceptual is collapsed must keep focus and draft past 5s expiry,
+  // and Hide must still collapse the section immediately.
+  const ordersBadge = page.locator('.react-flow__node').filter({ hasText: 'Orders API' }).locator('button.block__badge')
+  await ordersBadge.focus()
+  await ordersBadge.press('Enter')
+  await singleInstanceCard.waitFor()
+  await singleInstanceCard.getByRole('button', { name: /Answer/ }).click()
+  const answerInput = singleInstanceCard.locator('textarea')
+  await answerInput.fill('Scaling plan in Q1.')
+  await answerInput.focus()
+  await page.waitForTimeout(5300)
+  assert.equal(await singleInstanceCard.count(), 1, 'deployment card must stay mounted after 5s focus highlight expires')
+  assert.equal(await answerInput.inputValue(), 'Scaling plan in Q1.', 'answer draft must stay intact past 5s')
+  assert.equal(await answerInput.evaluate((el) => document.activeElement === el), true, 'focus must stay in answer textarea past 5s')
+  await page.getByRole('button', { name: 'Hide 2 deployment assumptions', exact: true }).click()
+  assert.equal(await singleInstanceCard.count(), 0, 'Hide must collapse deployment assumptions immediately')
 
   const toggle = page.getByRole('button', { name: 'Show 2 deployment assumptions', exact: true })
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
@@ -104,9 +122,11 @@ export async function checkReviewViews(browser, url) {
   assert.equal(await singleInstanceCard.count(), 1)
   assert.match(await page.locator('.review__deployment').innerText(), /Omitted settings use pack defaults until confirmed/)
 
-  // Change Orders API to 2 instances and Billing API to explicit 1 instance.
+  // Change Orders API to 2 instances and Billing API to confirmed 1 instance.
   const orders = page.locator('.react-flow__node').filter({ hasText: 'Orders API' })
   await orders.locator('.block__name').click()
+  const propertiesTab = page.getByRole('tab', { name: 'Properties', exact: true })
+  if ((await propertiesTab.getAttribute('aria-selected')) !== 'true') await propertiesTab.click()
   const instances = page.getByRole('textbox', { name: 'Instances', exact: true })
   await instances.fill('2')
   await instances.press('Enter')
