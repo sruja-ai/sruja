@@ -7,7 +7,8 @@ import { changeLinkAccess } from '../io/teamAccess.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
-import { ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
+import { hasPublishBase } from '../state/publishOffer.ts'
+import { originOf, ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { panelTest } from '../testing/panelTest.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
@@ -129,6 +130,25 @@ it.each(['named', 'workspace'] as const)('withdraws Publish in the open sheet on
   expect(sent.mock.calls.filter(([, init]) => init?.method === 'PUT')).toEqual([])
   expect(useDiagram.getState().model).toEqual(MODEL)
   expect(useUi.getState().publishing).toBe(true)
+  click('Close')
+  expect(useUi.getState().publishing).toBe(false)
+  expect(hasPublishBase(DIAGRAM)).toBe(false)
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
+})
+
+it('stops offering Publish to the earlier owner once the open sheet has withdrawn it after a handover', async () => {
+  await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-ownership' }, 'ben')
+  keepBaseFor('ben')
+  keepBaseFor('ana')
+  useUi.setState({ publishing: true })
+  draw()
+  await see('You can no longer publish to this team link')
+  click('Close')
+  expect(hasPublishBase(DIAGRAM)).toBe(false)
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
+  signIn('ben')
+  expect(hasPublishBase(DIAGRAM)).toBe(true)
 })
 
 it('says access is lost when the version to publish on may no longer be read', async () => {

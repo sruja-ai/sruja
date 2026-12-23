@@ -47,7 +47,11 @@ function accessTrouble(refused: Refused, asked?: AccessRequest): Pick<AccessStat
   return { trouble: 'Could not check access with the share service.', retryable: true }
 }
 
-/** Follows access for one link and one account. Only the newest request of the current session may commit. */
+/**
+ * Follows access for one link and one account. Only the newest request of the current session may commit.
+ * `prepareOnRead` is false for the Publish sheet, which already has a published base: reading access fetches none, and
+ * drops the kept one when this account may no longer publish.
+ */
 export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAccountChange?: () => void): LinkAccessState {
   const auth = firebaseAuth()
   const uid = auth.current()?.hd ? auth.current()?.uid ?? null : null
@@ -101,6 +105,8 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
         const accepted = asked?.action === 'accept-invitation' || asked?.action === 'accept-ownership'
         prepareAcceptedBase ||= accepted
         const mayPublish = value.part === 'owner' || value.part === 'publisher'
+        // The open Publish sheet has just withdrawn its button, so no later press is left to drop the base and end the offer.
+        if (!mayPublish && !prepareOnRead) forgetTeamLinkRecord(id, current)
         const prepared = !mayPublish || (!prepareOnRead && !prepareAcceptedBase) ||
           await rememberLinkPublishBase(id, diagram, current, token, isCurrent, prepareAcceptedBase)
         if (!isCurrent()) return
