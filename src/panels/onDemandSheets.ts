@@ -22,6 +22,7 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'System dossier', load: () => import('./DossierSheet.tsx').then((part) => part.DossierSheet), isOpen: (ui) => ui.dossier, close: (ui) => ui.setDossier(false) },
   { name: 'Change impact', load: () => import('./impactSheets.ts').then((part) => part.ImpactSheet), isOpen: (ui) => ui.impact !== null, close: (ui) => ui.setImpact(null) },
   { name: 'What this link touches', load: () => import('./impactSheets.ts').then((part) => part.LinkImpactSheet), isOpen: (ui) => ui.linkImpact !== null, close: (ui) => ui.setLinkImpact(null) },
+  { name: 'Compare designs', load: () => import('./CompareDialog.tsx').then((part) => part.CompareDialog), isOpen: (ui) => ui.comparing, close: (ui) => ui.setComparing(false) },
   { name: 'Sequence', load: () => import('./SequenceSheet.tsx').then((part) => part.SequenceSheet), isOpen: (ui) => ui.sequencing, close: (ui) => ui.setSequencing(false) },
 ]
 

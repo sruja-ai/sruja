@@ -21,6 +21,7 @@ describe('what the More sheet offers', () => {
       'Describe a system',
       'Tidy diagram',
       'Compare designs',
+      'Architecture timeline',
       'Compare with what is deployed…',
       'System dossier',
       'Import from Backstage…',
@@ -45,7 +46,7 @@ describe('what the More sheet offers', () => {
 
     expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Learn', 'View', undefined])
     expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
-    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
+    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline', 'Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
     expect(labels([sections[2]!])).toEqual(['Challenges', 'Walkthrough', 'Keyboard shortcuts'])
     // The view's choices fold, so the menu is short until they are wanted.
     expect(sections[3]!.fold).toBe(true)
