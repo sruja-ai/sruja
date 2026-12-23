@@ -45,16 +45,16 @@ export function TimelineDiffPanel({
       )}
       {scopeMismatch && (
         <p className="timeline__notice">
-          The selected team version does not contain a diagram with this exact ID; comparing against its root diagram instead.
+          The selected team version does not contain a diagram with this exact ID, so it cannot be compared directly. You can still open that version from the milestones list.
         </p>
       )}
       {loadError && (
         <p className="timeline__notice" role="alert">{loadError}</p>
       )}
-      {hasHistory && sameRevision && (
+      {hasHistory && !scopeMismatch && sameRevision && (
         <p className="timeline__note">Choose two different revisions to compare.</p>
       )}
-      {hasHistory && !sameRevision && !comparison && !loadError && (
+      {hasHistory && !scopeMismatch && !sameRevision && !comparison && !loadError && (
         <p className="timeline__note" role="status">Loading revision snapshots…</p>
       )}
       {comparison && (

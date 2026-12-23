@@ -87,4 +87,39 @@ describe('TimelineDialog (#281)', () => {
     expect(html).toContain('aria-label="Compare from Last reviewed baseline"')
     expect(html).toContain('aria-label="Compare to Current working copy"')
   })
+
+  it('shows an honest notice when a recorded baseline snapshot is empty or unreadable', async () => {
+    const broken: Model = {
+      ...model([node('svc1', 'service')], []),
+      checked: { by: 'Asha', at: '2026-12-10T09:00:00Z' },
+      reviewBaseline: { at: '2026-12-10T09:00:00Z', by: 'Asha', snapshot: '' },
+    }
+    await useDiagram.getState().open(broken)
+    useUi.setState({ timeline: true })
+
+    const text = words(renderToStaticMarkup(<TimelineDialog />))
+    expect(text).toContain('its snapshot is empty or unreadable and cannot be compared.')
+  })
+
+  it('displays supplemental endpoint and block-type changes from items', async () => {
+    const baselineModel = model(
+      [{ ...node('a', 'service'), name: 'A' }, { ...node('b', 'service'), name: 'B' }, { ...node('q', 'queue'), name: 'Events' }],
+      [edge('a', 'b', {}, 'e1')],
+    )
+    const currentModel: Model = {
+      ...model(
+        [{ ...node('a', 'service'), name: 'A' }, { ...node('b', 'service'), name: 'B' }, { ...node('q', 'eventLog'), name: 'Events' }],
+        [edge('b', 'a', {}, 'e1')],
+      ),
+      checked: { by: 'Asha', at: '2026-12-10T09:00:00Z' },
+      reviewBaseline: { at: '2026-12-10T09:00:00Z', by: 'Asha', snapshot: structuralSnapshot(baselineModel) },
+    }
+    await useDiagram.getState().open(currentModel)
+    useUi.setState({ timeline: true })
+
+    const text = words(renderToStaticMarkup(<TimelineDialog />))
+    expect(text).toContain('2 changed')
+    expect(text).toContain('Changed Events')
+    expect(text).toContain('Changed B → A')
+  })
 })

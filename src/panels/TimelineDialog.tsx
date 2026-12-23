@@ -44,7 +44,7 @@ function TimelineContent() {
   const savedAt = kept.find((entry) => entry.id === openId)?.savedAt
   const updatedIso = savedAt && savedAt > 0 ? new Date(savedAt).toISOString() : null
 
-  const { revisions: localRevisions, legacyCheckedWithoutBaseline } = useMemo(
+  const { revisions: localRevisions, legacyCheckedWithoutBaseline, baselineSnapshotUnavailable } = useMemo(
     () => buildLocalRevisions(model, updatedIso),
     [model, updatedIso],
   )
@@ -164,10 +164,11 @@ function TimelineContent() {
     (toRevision !== null && loadedModels[toRevision.id]?.matchedId === false)
 
   const comparison = useMemo(() => {
-    if (!fromModel || !toModel || effectiveFromId === effectiveToId) return null
+    // Never diff against a team bundle's fallback root diagram when this diagram's ID is absent.
+    if (!fromModel || !toModel || effectiveFromId === effectiveToId || scopeMismatch) return null
     const decisions = [...(toModel.decisions ?? []), ...(model.decisions ?? []).filter((d) => !(toModel.decisions ?? []).some((td) => td.id === d.id))]
     return diffTimelineRevisions(fromModel, toModel, model, decisions)
-  }, [fromModel, toModel, effectiveFromId, effectiveToId, model])
+  }, [fromModel, toModel, effectiveFromId, effectiveToId, scopeMismatch, model])
 
   const close = () => useUi.getState().setTimeline(false)
   const returnToPresent = () => {
@@ -229,6 +230,11 @@ function TimelineContent() {
         {legacyCheckedWithoutBaseline && (
           <p className="timeline__notice">
             This diagram has a previous checked date without a saved structural snapshot, so that review cannot be compared.
+          </p>
+        )}
+        {baselineSnapshotUnavailable && (
+          <p className="timeline__notice">
+            This diagram has a review baseline record, but its snapshot is empty or unreadable and cannot be compared.
           </p>
         )}
         {!hasHistory && (
