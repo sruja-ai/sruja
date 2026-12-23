@@ -37,9 +37,9 @@ export function sharingOn(at: string = service): boolean {
 export const shareServiceAddress = (): string => service
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
-export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'version' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'readers-full' | 'version' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'version', 'hook', 'hooks', 'full', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'version', 'hook', 'hooks', 'full', 'unknown']
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
 
@@ -48,6 +48,9 @@ export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
  * publish). States what happened and what to do next, in words for the person who sees it.
  */
 export function shareRefusalReason(reason: Refusal, about: 'link' | 'open' | 'stop' | 'publish'): string {
+  if (reason === 'restricted') return 'Ask the owner to add you as a reader of this team link.'
+  if (reason === 'private-channel') return 'Chat channels are paused while this link is for named readers.'
+  if (reason === 'readers-full') return 'This link already has 20 named readers. Remove one to make room.'
   if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
   // A beaten publish and channel trouble say their one thing wherever they are met.
   if (reason === 'version') return 'Someone published a newer version just now. Reload the latest, then publish again.'

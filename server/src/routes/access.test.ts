@@ -351,13 +351,21 @@ describe('who can ask about access', () => {
     const doc = db.collection('shares').doc(LINK)
     const data = (await doc.get()).data!()!
     const named = { email: 'cat@acme.example', by: 'ana@acme.example', since: new Date(NOW).toISOString() }
-    for (const stored of ['{}', 'null', '[]', 'not JSON', '{"publishers":{},"changes":{}}', '{"publishers":[{"uid":"cat"}]}', JSON.stringify({ publishers: [null, { ...named, uid: '' }, { ...named, uid: 'cat', since: 'soon' }], offer: { ...named, email: 4 }, changes: [null, {}] })]) {
+    for (const stored of ['{}', 'null', '[]', 'not JSON', '{"publishers":{},"changes":{}}', '{"publishers":[{"uid":"cat"}]}']) {
       await doc.set({ ...data, access: stored })
       expect((await publish(cat, 'Taken', 1)).status, stored).toBe(403)
-      expect(await access(cat), stored).toEqual({ part: 'reader' })
-      expect((await ask(cat, { action: 'accept-ownership' })).status, stored).toBe(409)
-      expect((await access(ana)).owned, stored).toEqual({ publishers: [], changes: [] })
+      expect(await access(cat), stored).toEqual({ error: 'restricted' })
+      expect((await ask(cat, { action: 'accept-ownership' })).status, stored).toBe(403)
+      expect(await access(ana), stored).toEqual({ error: 'restricted' })
     }
+
+    // The legacy format is readable, but incomplete invitations cannot grant access.
+    const stored = { publishers: [null, { ...named, uid: '' }, { ...named, uid: 'cat', since: 'soon' }], offer: { ...named, email: 4 }, changes: [null, {}] }
+    await doc.set({ ...data, access: JSON.stringify(stored) })
+    expect((await publish(cat, 'Taken', 1)).status).toBe(403)
+    expect(await access(cat)).toEqual({ part: 'reader' })
+    expect((await ask(cat, { action: 'accept-ownership' })).status).toBe(409)
+    expect((await access(ana)).owned).toEqual({ publishers: [], changes: [], audience: 'workspace', readers: [] })
   })
 
   it('keeps the last fifty changes', async () => {
@@ -391,8 +399,8 @@ describe('a link made again under the id of a stopped one', () => {
       expect((await call(eve, 'GET', '/versions')).body.versions.map((one: { n: number }) => one.n)).toEqual([1])
       expect((await call(eve, 'GET', '/versions/2')).status).toBe(404)
       expect((await call(eve, 'GET', '/hooks')).body).toEqual({ hooks: [] })
-      expect(await watchingList(records, 'ben', NOW)).toEqual([])
-      expect(await watchingList(records, 'eve', NOW)).toHaveLength(1)
+      expect(await watchingList(records, ben, NOW)).toEqual([])
+      expect(await watchingList(records, eve, NOW)).toHaveLength(1)
       await call(eve, 'DELETE')
       wait(1 / DAY)
     }
@@ -402,7 +410,7 @@ describe('a link made again under the id of a stopped one', () => {
     expect(await records.putHook(LINK, earlier, channel)).toBe('gone')
     expect(await records.deleteTeam(LINK, earlier)).toBe('gone')
     await records.watch(LINK, earlier, { uid: 'ben', email: '', since: new Date(NOW), lastSeenVersion: 1, expiresAt: earlier.expiresAt })
-    expect(await watchingList(records, 'ben', NOW)).toEqual([])
+    expect(await watchingList(records, ben, NOW)).toEqual([])
   })
 
   it('keeps its channel on when a notice of the earlier one goes unanswered', async () => {

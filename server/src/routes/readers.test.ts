@@ -1,0 +1,412 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { AccessRequest } from '../../../src/io/linkAccess.ts'
+import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
+import { aFakeDb } from '../../test/shareDb.ts'
+import { moveByOperator } from '../accessRules.ts'
+import type { Who } from '../http.ts'
+import { answer, type Env } from '../service.ts'
+import { shareRecords } from '../shareRecords.ts'
+import { meShares, meWatching } from './session.ts'
+
+const NOW = Date.now()
+const ID = 'abcdefghijklmnop'
+const LINK = `/s/${ID}`
+const person = (uid: string) => ({ uid, hd: 'acme.example', authTime: NOW / 1000, signInProvider: 'google.com', email: `${uid}@acme.example`, emailVerified: true })
+const [owner, reader, colleague, publisher] = [person('ana'), person('ben'), person('cat'), person('dan')]
+const outsider = { ...reader, hd: 'other.example' }
+const personal = { ...reader, hd: undefined }
+const restricted = { status: 403, body: { error: 'restricted' } }
+const empty = { systems: [], total: 0, teams: [] }
+const diagram = { overview: { purpose: 'Takes payments' }, about: { owner: 'Payments team' }, nodes: [{ id: 'api', name: 'Secret block' }] }
+const content = { diagram, title: 'Checkout', note: 'Secret note', summary: 'Secret summary', days: 30 }
+const hook = { url: 'https://hooks.slack.com/services/a/bcde' }
+
+async function world(audience?: string) {
+  let now = NOW
+  const db = aFakeDb()
+  const records = shareRecords(db, () => new Date(now))
+  const post = vi.fn(async () => true)
+  const env: Env = {
+    RECORDS: records, NOTIFY: { post }, clientAddress: () => '192.0.2.1',
+    SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+  }
+  const call = async (who: Who | null, method = 'GET', path = LINK, body?: unknown, version?: number) => {
+    const headers = new Headers()
+    if (who) headers.set('Authorization', `Bearer ${who.uid}`)
+    if (body) headers.set('Content-Type', 'application/json')
+    if (version) headers.set(VERSION_HEADER, String(version))
+    const request = new Request(`https://share.example${path}`, { method, headers, body: JSON.stringify(body) })
+    const verifyFirebase = async () => who
+    if (path === '/me/shares' || path === '/me/watching') {
+      let text = ''
+      const response = { statusCode: 0, setHeader() {}, end(body?: string) { text = body ?? '' } }
+      const handler = path === '/me/shares' ? meShares : meWatching
+      await handler(request, response, env, { verifyFirebase, verifyGoogle: async () => null, findUser: async () => null, setCustomClaims: async () => {} })
+      return { status: response.statusCode, body: JSON.parse(text) }
+    }
+    const response = await answer(request, { ...env, verifyFirebase }, () => now)
+    const text = await response.text()
+    return { status: response.status, body: text ? JSON.parse(text) : null }
+  }
+  const change = (asked: AccessRequest, who: Who = owner) => call(who, 'POST', LINK + '/access', asked)
+  const restrict = () => change({ action: 'set-audience', audience: 'named' })
+  const add = (email = reader.email) => change({ action: 'add-reader', email })
+  const remove = () => change({ action: 'remove-reader', email: reader.email })
+  const publish = (who: Who, version: number) => call(who, 'PUT', LINK, content, version)
+  expect((await call(owner, 'PUT', LINK, { ...content, audience })).status).toBe(201)
+  return { db, records, env, post, call, change, restrict, add, remove, publish, wait: (days: number) => now += days * 86_400_000 }
+}
+
+describe('one audience across team routes', () => {
+  it.each([
+    ['named reader', reader, true], ['other colleague', colleague, false], ['other Workspace', outsider, false],
+    ['personal account', personal, false], ['no sign-in', null, false], ['unverified address', { ...reader, emailVerified: false }, false],
+    ['stale sign-in', { ...reader, authTime: 0 }, false], ['other provider', { ...reader, signInProvider: 'password' }, false],
+  ] as const)('guards direct and aggregate answers for %s', async (_label, who, allowed) => {
+    const { call, restrict, add, publish } = await world()
+    for (const one of [reader, colleague]) await call(one, 'PUT', LINK + '/watch')
+    await call(owner, 'PUT', LINK + '/listing')
+    await call(owner, 'PUT', LINK + '/hooks', hook)
+    await restrict()
+    await add()
+    await publish(owner, 1)
+
+    for (const [method, path] of [
+      ['GET', ''], ['GET', '/head'], ['GET', '/versions'], ['GET', '/versions/1'], ['GET', '/access'], ['DELETE', '/watch'], ['PUT', '/watch'],
+      ['GET', '/listing'], ['GET', '/hooks'], ['PUT', '/hooks'], ['POST', '/hooks/1'], ['DELETE', '/hooks/1'],
+    ] as const) {
+      const answer = await call(who, method, LINK + path)
+      if (allowed && !path.startsWith('/hooks') && path !== '/listing') expect(answer.status, path).toBe(method === 'DELETE' ? 204 : 200)
+      else {
+        expect([401, 403, 404], path).toContain(answer.status)
+        expect(answer.body, path).toEqual({ error: expect.stringMatching(/^(word|team|none|restricted)$/) })
+      }
+    }
+    const watched = await call(who, 'GET', '/me/watching')
+    if (allowed) expect(watched.body).toMatchObject({ watching: [{ title: 'Checkout', latestVersion: 2 }] })
+    else expect(watched.body).toEqual(who ? { watching: [] } : { error: 'word' })
+    expect((await call(who, 'GET', '/me/shares')).body).toEqual(who ? { shares: [] } : { error: 'word' })
+    for (const path of ['/directory', '/directory?q=Secret', '/directory?team=Payments+team', '/directory?cursor=%5B%22a%22,%22a%22%5D']) {
+      const found = await call(who, 'GET', path)
+      if (allowed) expect(found.body).toMatchObject({ systems: [{ title: 'Checkout', purpose: 'Takes payments' }], total: 1, teams: ['Payments team'] })
+      else expect(found.body).toEqual(found.status === 200 ? empty : { error: expect.stringMatching(/^(word|team)$/) })
+    }
+  })
+
+  it('filters before sorting, counting, suggesting teams and making cursors even for concurrent searches', async () => {
+    const { call, add } = await world('named')
+    await add()
+    await call(owner, 'PUT', LINK + '/listing')
+    for (let n = 0; n < 20; n++) {
+      const path = '/s/open' + String(n).padStart(12, '0')
+      await call(owner, 'PUT', path, { title: 'A' + n, diagram: {} })
+      await call(owner, 'PUT', path + '/listing')
+    }
+    const search = (who: Who, query = '') => call(who, 'GET', '/directory' + query)
+    const [all, visible, denied] = await Promise.all([search(owner), search(reader), search(colleague)])
+    expect(visible.body).toEqual(all.body)
+    expect(all.body).toMatchObject({ total: 21, teams: ['Payments team'], cursor: expect.any(String) })
+    expect(denied.body).toEqual({ systems: all.body.systems, total: 20, teams: [] })
+    const next = '?cursor=' + encodeURIComponent(all.body.cursor)
+    expect((await search(reader, next)).body.systems).toMatchObject([{ title: 'Checkout' }])
+    expect((await search(colleague, next)).body).toEqual({ ...empty, total: 20 })
+    expect(await call({ ...reader, uid: 'new' })).toEqual(restricted)
+  })
+
+  it('hides even owned rows after a change of Workspace or a stale sign-in', async () => {
+    const { call } = await world('named')
+    for (const path of ['/me/shares', '/me/watching']) {
+      expect(JSON.stringify((await call(owner, 'GET', path)).body)).toContain('Checkout')
+      for (const who of [{ ...owner, hd: undefined }, { ...owner, hd: 'other.example' }, { ...owner, authTime: 0 }]) {
+        expect((await call(who, 'GET', path)).body).toEqual(path.endsWith('shares') ? { shares: [] } : { watching: [] })
+      }
+    }
+  })
+
+  it('removes access with the same token, even when the first read was a watch summary', async () => {
+    const { call, add, restrict, remove, publish } = await world()
+    await call(reader, 'PUT', LINK + '/watch')
+    await add()
+    await restrict()
+    expect((await call(reader, 'GET', '/me/watching')).body.watching).toHaveLength(1)
+    expect(await call({ ...reader, uid: 'new' })).toEqual(restricted)
+    expect((await call({ ...reader, email: 'renamed@acme.example' })).status).toBe(200)
+    await remove()
+    await publish(owner, 1)
+    expect(await call(reader)).toEqual(restricted)
+    expect(await call(reader, 'GET', LINK + '/head')).toEqual(restricted)
+    expect((await call(reader, 'GET', '/me/watching')).body).toEqual({ watching: [] })
+    expect((await publish(reader, 1)).status).toBe(403)
+  })
+})
+
+describe('reader rights and ownership', () => {
+  it('records changes by verified owners, limits addresses and rate limits the new actions', async () => {
+    const { call, add, change, restrict, remove, env } = await world()
+    for (const email of [owner.email, 'ben', 'ben@other.example', 'a b@acme.example']) expect((await add(email)).status).toBe(400)
+    expect((await call(owner, 'POST', LINK + '/access', { action: 'set-audience', audience: 'everyone' })).status).toBe(400)
+    for (const action of [{ action: 'set-audience', audience: 'named' }, { action: 'add-reader', email: colleague.email }, { action: 'remove-reader', email: colleague.email }] as const) {
+      expect((await change(action, reader)).status).toBe(403)
+      expect((await change(action, { ...owner, emailVerified: false })).status).toBe(400)
+    }
+    await add(' Ben@Acme.example ')
+    await restrict()
+    expect((await call(reader, 'GET', LINK + '/access')).body).toEqual({ part: 'reader' })
+    expect((await add()).body.owned.readers).toEqual([{ email: reader.email, bound: true }])
+    expect(await call({ ...reader, uid: 'new' })).toEqual(restricted)
+    await remove()
+    const opened = await change({ action: 'set-audience', audience: 'workspace' })
+    const by = { by: owner.email, at: new Date(NOW).toISOString() }
+    expect(opened.body.owned.changes).toEqual([
+      { ...by, kind: 'opened' }, { ...by, kind: 'removed-reader', who: reader.email },
+      { ...by, kind: 'restricted' }, { ...by, kind: 'named-reader', who: reader.email },
+    ])
+    for (let n = 0; n < 20; n++) expect((await add(person('r' + n).email)).status).toBe(200)
+    expect(await add()).toEqual({ status: 400, body: { error: 'readers-full' } })
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect((await restrict()).status).toBe(429)
+    expect(limit).toHaveBeenCalledWith({ key: 'access:ana' })
+  })
+
+  it('keeps publisher and reader rights independent and checks a revoked publisher before reporting a stale version', async () => {
+    const { records, call, change, restrict, publish, add, remove } = await world()
+    await change({ action: 'invite', email: publisher.email })
+    await change({ action: 'accept-invitation' }, publisher)
+    await change({ action: 'invite', email: colleague.email })
+    await add()
+    await restrict()
+    expect(await call(colleague, 'GET', LINK + '/access')).toEqual(restricted)
+    expect((await publish(reader, 1)).status).toBe(403)
+    expect((await call(publisher)).status).toBe(200)
+    expect((await publish(publisher, 1)).status).toBe(200)
+    await change({ action: 'invite', email: reader.email })
+    await change({ action: 'accept-invitation' }, reader)
+    await remove()
+    expect((await call(reader)).status).toBe(200)
+    await change({ action: 'remove', email: reader.email })
+    expect(await call(reader)).toEqual(restricted)
+
+    const land = records.publishVersion.bind(records)
+    vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
+      await change({ action: 'remove', email: publisher.email })
+      await publish(owner, 2)
+      return land(...args)
+    })
+    expect((await publish(publisher, 2)).status).toBe(403)
+    expect(await call(publisher)).toEqual(restricted)
+    expect((await records.get(ID))?.version).toBe(3)
+  })
+
+  it('returns no offer details when leaving ends the last read grant', async () => {
+    const { call, change, restrict } = await world()
+    await change({ action: 'invite', email: publisher.email })
+    await change({ action: 'accept-invitation' }, publisher)
+    await change({ action: 'offer', email: publisher.email })
+    await restrict()
+    expect(await change({ action: 'leave' }, publisher)).toEqual({ status: 204, body: null })
+    expect(await call(publisher, 'GET', LINK + '/access')).toEqual(restricted)
+  })
+
+  it('rejects an invalid audience on creation and refuses to widen through a publish', async () => {
+    const { records, call } = await world('named')
+    const otherId = 'otherlink0000000'
+    expect((await call(owner, 'PUT', '/s/' + otherId, { ...content, audience: 'everyone' })).status).toBe(400)
+    expect(await records.get(otherId)).toBeNull()
+    expect((await call(owner, 'PUT', LINK, { ...content, audience: 'workspace' }, 1)).status).toBe(400)
+    expect(await call(colleague)).toEqual(restricted)
+    expect((await call(owner, 'GET', LINK + '/access')).body.owned.changes).toEqual([{ kind: 'restricted', by: owner.email, at: new Date(NOW).toISOString() }])
+  })
+
+  it('keeps the earlier owner by account on handover and preserves the audience on operator recovery', async () => {
+    const { records, call, change, add } = await world('named')
+    await add()
+    await add(colleague.email)
+    await change({ action: 'offer', email: reader.email })
+    const accepted = await change({ action: 'accept-ownership' }, reader)
+    expect(accepted.body.owned).toMatchObject({ audience: 'named', readers: [{ email: colleague.email }, { email: owner.email, bound: true }] })
+    expect((await call(owner)).status).toBe(200)
+    expect(await call({ ...owner, uid: 'new' })).toEqual(restricted)
+    const link = (await records.get(ID))!
+    await records.changeAccess(ID, link, (current) => moveByOperator(current, reader.uid, publisher, NOW))
+    expect((await call(publisher, 'GET', LINK + '/access')).body.owned.audience).toBe('named')
+    expect((await call(colleague)).status).toBe(200)
+    expect(await call(person('other'))).toEqual(restricted)
+  })
+
+  it.each(['handover', 'operator recovery'])('keeps the places of accounts whose address one of the owners has now, on %s', async (how) => {
+    const { records, call, change, add } = await world('named')
+    const [shared, gained] = [{ ...owner, email: 'team@acme.example' }, { ...reader, email: 'lead@acme.example' }]
+    // A reader joins with one shared address and a publisher with another. Then the Workspace gives both to other people.
+    await add(shared.email)
+    await call({ ...colleague, email: shared.email })
+    await add(gained.email)
+    await change({ action: 'invite', email: gained.email })
+    await call({ ...publisher, email: gained.email })
+    await change({ action: 'accept-invitation' }, { ...publisher, email: gained.email })
+    await change({ action: 'remove-reader', email: gained.email })
+    await add(reader.email)
+    await call(reader)
+
+    if (how === 'handover') {
+      await change({ action: 'offer', email: gained.email }, shared)
+      expect((await change({ action: 'accept-ownership' }, gained)).status).toBe(200)
+    } else {
+      const link = (await records.get(ID))!
+      await records.changeAccess(ID, link, (current) => moveByOperator(current, owner.uid, gained, NOW))
+    }
+
+    expect((await call(gained, 'GET', LINK + '/access')).body.part).toBe('owner')
+    expect((await call(colleague)).status).toBe(200)
+    expect((await call(publisher, 'GET', LINK + '/access')).body.part).toBe('publisher')
+    expect((await call(shared)).status).toBe(how === 'handover' ? 200 : 403)
+  })
+
+  it('keeps the audience when listed, updated, unlisted and renewed after expiry', async () => {
+    const { call, add, publish, wait } = await world('named')
+    await add()
+    expect((await call(owner, 'PUT', LINK + '/listing')).status).toBe(200)
+    expect((await publish(owner, 1)).status).toBe(200)
+    expect((await call(colleague, 'GET', '/directory')).body).toEqual(empty)
+    expect((await call(owner, 'DELETE', LINK + '/listing')).status).toBe(204)
+    wait(31)
+    const fresh = (who: Who) => ({ ...who, authTime: NOW / 1000 + 31 * 86_400 })
+    expect((await publish(fresh(owner), 2)).status).toBe(200)
+    expect((await call(fresh(reader))).status).toBe(200)
+    expect(await call(fresh(colleague))).toEqual(restricted)
+  })
+
+  it('recognizes old access but refuses unreadable audiences in every projection', async () => {
+    const { db, call, publish } = await world()
+    await call(owner, 'PUT', LINK + '/listing')
+    const doc = db.collection('shares').doc(ID)
+    const data = (await doc.get()).data!()!
+    const legacy = { publishers: [], changes: [] }
+    expect((await call(reader)).status).toBe(200)
+    await doc.set({ ...data, access: JSON.stringify(legacy) })
+    expect((await call(reader)).status).toBe(200)
+    for (const access of [null, {}, 'bad JSON', ...[{ audience: 'unknown', readers: [] }, { readers: [] }, { audience: null }, { audience: 'named', readers: [{}] }, { audience: 'workspace' }].map((extra) => JSON.stringify({ ...legacy, ...extra }))]) {
+      await doc.set({ ...data, access })
+      expect(await call(reader)).toEqual(restricted)
+      expect(await call(owner)).toEqual(restricted)
+      expect((await publish(owner, 1)).status).toBe(403)
+      expect((await call(owner, 'GET', '/directory')).body).toEqual(empty)
+      expect((await call(owner, 'GET', '/me/shares')).body).toEqual({ shares: [] })
+      expect((await call(owner, 'GET', '/me/watching')).body).toEqual({ watching: [] })
+    }
+  })
+})
+
+describe('changes in flight', () => {
+  it('binds only the first account and keeps concurrent changes on a GET', async () => {
+    const { records, add, call } = await world('named')
+    await add()
+    const land = records.changeAccess.bind(records)
+    vi.spyOn(records, 'changeAccess').mockImplementationOnce(async (...args) => {
+      await add(colleague.email)
+      return land(...args)
+    })
+    expect((await call(reader, 'GET', LINK + '/head')).status).toBe(200)
+    expect((await call(colleague)).status).toBe(200)
+    const shared = person('shared')
+    await add(shared.email)
+    const accounts = [shared, { ...shared, uid: 'new' }]
+    const results = await Promise.all(accounts.map((who) => call(who, 'GET', LINK + '/versions')))
+    expect(results.map((one) => one.status).toSorted()).toEqual([200, 403])
+    for (const [index, who] of accounts.entries()) expect((await call(who)).status).toBe(results[index]!.status)
+  })
+
+  it('excludes versions published after the link was read and access was taken away', async () => {
+    const { records, add, remove, call, publish } = await world('named')
+    await add()
+    const read = records.versions.bind(records)
+    vi.spyOn(records, 'versions').mockImplementationOnce(async (...args) => {
+      await remove()
+      await publish(owner, 1)
+      return read(...args)
+    })
+    expect((await call(reader, 'GET', LINK + '/versions')).body.versions).toMatchObject([{ n: 1 }])
+    expect(await call(reader, 'GET', LINK + '/versions/2')).toEqual(restricted)
+  })
+
+  it('checks the grant again inside an invitation acceptance', async () => {
+    const { records, add, remove, change, call } = await world('named')
+    await add()
+    await call(reader)
+    await change({ action: 'invite', email: reader.email })
+    const land = records.changeAccess.bind(records)
+    vi.spyOn(records, 'changeAccess').mockImplementationOnce(async (...args) => {
+      await remove()
+      return land(...args)
+    })
+    expect((await change({ action: 'accept-invitation' }, reader)).status).toBe(403)
+    expect(await call(reader)).toEqual(restricted)
+  })
+
+  it('cannot bind a reader who was removed during the GET', async () => {
+    const { records, add, remove, call } = await world('named')
+    await add()
+    const land = records.changeAccess.bind(records)
+    vi.spyOn(records, 'changeAccess').mockImplementationOnce(async (...args) => {
+      await remove()
+      return land(...args)
+    })
+    expect(await call(reader, 'GET', LINK + '/versions/1')).toEqual(restricted)
+    expect(await call(reader)).toEqual(restricted)
+  })
+
+  it.each(['watch', 'unwatch', 'setLastSeen'] as const)('rechecks the reader before %s', async (method) => {
+    const { records, add, remove, call, publish } = await world('named')
+    await add()
+    if (method !== 'watch') await call(reader, 'PUT', LINK + '/watch')
+    await publish(owner, 1)
+    const before = await records.watchers(ID)
+    const land = records[method].bind(records) as (...args: unknown[]) => Promise<boolean>
+    vi.spyOn(records, method).mockImplementationOnce(async (...args: unknown[]) => {
+      await remove()
+      return land(...args)
+    })
+    const result = method === 'setLastSeen' ? await call(reader) : await call(reader, method === 'watch' ? 'PUT' : 'DELETE', LINK + '/watch')
+    expect(result).toEqual(restricted)
+    expect(await records.watchers(ID)).toEqual(before)
+  })
+
+  it('pauses old channels and refuses new channels and test messages until widened', async () => {
+    const { records, call, change, restrict, post, publish } = await world()
+    await call(owner, 'PUT', LINK + '/hooks', hook)
+    const land = records.publishVersion.bind(records)
+    vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
+      await restrict()
+      return land(...args)
+    })
+    expect((await publish(owner, 1)).status).toBe(200)
+    const paused = { status: 403, body: { error: 'private-channel' } }
+    expect(await call(owner, 'PUT', LINK + '/hooks', hook)).toEqual(paused)
+    expect(await call(owner, 'POST', LINK + '/hooks/1')).toEqual(paused)
+    expect((await call(owner, 'GET', LINK + '/hooks')).body.hooks).toHaveLength(1)
+    expect(post).not.toHaveBeenCalled()
+    await change({ action: 'set-audience', audience: 'workspace' })
+    await publish(owner, 2)
+    await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
+  })
+
+  it('rechecks the audience when a channel is saved and before each message', async () => {
+    const { records, call, change, restrict, post, publish } = await world()
+    const land = records.putHook.bind(records)
+    vi.spyOn(records, 'putHook').mockImplementationOnce(async (...args) => {
+      await restrict()
+      return land(...args)
+    })
+    expect((await call(owner, 'PUT', LINK + '/hooks', hook)).body).toEqual({ error: 'private-channel' })
+    expect((await call(owner, 'GET', LINK + '/hooks')).body.hooks).toEqual([])
+    await change({ action: 'set-audience', audience: 'workspace' })
+    for (const suffix of ['a', 'b']) await call(owner, 'PUT', LINK + '/hooks', { url: hook.url + suffix })
+    post.mockImplementationOnce(async () => {
+      await restrict()
+      return true
+    })
+    await publish(owner, 1)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(post).toHaveBeenCalledOnce()
+  })
+})
