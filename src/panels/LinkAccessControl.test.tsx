@@ -304,7 +304,7 @@ it('takes Publish away once the account may no longer read the link', async () =
   expect(draw()).not.toContain('Leave publishing')
 })
 
-/** Passes requests on, but loses the answer to each change after the service has made it. `after` runs once a change is made. */
+/** Sends requests on, but loses the answer to each change after the service has made it. `after` runs once a change is made. */
 const loseAnswers = (after: () => void = () => {}) => shareFetchIs(async (input, init) => {
   const reply = await service.request(input, init)
   if (init?.method !== 'POST') return reply

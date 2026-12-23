@@ -22,7 +22,7 @@ export type AccessAnswer = {
   remaining?: Invitation
 }
 
-const CHANGE_UNKNOWN = 'We couldn’t confirm that change, so we can’t show who has access. Try again.'
+const CHANGE_UNKNOWN = 'We couldn’t confirm that change, so we can’t show who has access.'
 const CHANGE_NOT_MADE = 'We couldn’t confirm that change. This is who has access now.'
 
 const done = (access: LinkAccess | null): AccessAnswer => ({ access, isDone: true, trouble: null, retryable: false })
