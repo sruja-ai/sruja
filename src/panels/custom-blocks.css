@@ -226,6 +226,7 @@
 }
 
 /* The small buttons of a property stand at its left, over the width of their words and no more. */
+.custom-block-editor .form-section > .link-button,
 .custom-block-prop > .link-button,
 .custom-block-options > .link-button {
   align-self: flex-start;
