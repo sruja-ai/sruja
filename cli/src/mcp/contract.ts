@@ -116,6 +116,11 @@ const propertyDifferences = list({ oneOf: [
   object({ ...attributeRef, status: { const: 'notStated' } }),
   object({ ...attributeRef, status: { const: 'different' }, diagram: {}, inventory: {} }, ['attribute', 'property', 'status', 'inventory']),
 ] })
+// A sensitive attribute that no field maps has no block property to name.
+const mappingProblems = list({ oneOf: [
+  object({ kind: { const: 'sensitiveAttribute' }, resourceId: id, ...attributeRef }, ['kind', 'resourceId', 'attribute']),
+  object({ kind: { const: 'invalidAttribute' }, resourceId: id, ...attributeRef }),
+] })
 const comparedPair = { resource: resourceRef, block: resourceRef, properties: propertyDifferences }
 const unobserved = list(object({ block: resourceRef, resourceId: id }, ['block']))
 const resourceReport = {
@@ -129,7 +134,7 @@ const resourceReport = {
   notInDiagram: list(resourceRef),
   unknown: unobserved, absent: unobserved,
   unmappedTypes: list(object({ type: id, count: { type: 'integer', minimum: 1 } })),
-  mappingProblems: list(object({ kind: { enum: ['sensitiveAttribute', 'invalidAttribute'] }, resourceId: id, ...attributeRef })),
+  mappingProblems,
   bindingProblems: list(object({ kind: { enum: ['missingBlock', 'wrongBlockType', 'excludedBlock', 'conflictingBindings'] }, resourceId: id, blocks: strings })),
   freshness: { oneOf: [
     object({ status: { enum: ['current', 'old'] }, maxAgeDays: offset }),
