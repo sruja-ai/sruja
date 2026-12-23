@@ -442,6 +442,9 @@
       },
       "description": "Optional rules (off by default) switched on for this diagram."
     },
+    "policies": {
+      "description": "The policies applied to this diagram: a list of policy files, each kept whole. Their questions are part of the review. One that does not read is left out with a warning."
+    },
     "layers": {
       "type": "array",
       "description": "The stages or concerns of the diagram, such as ingestion, storage and processing, each drawn as a band behind the blocks. A block belongs to one through its \"layer\".",

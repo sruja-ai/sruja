@@ -31,6 +31,10 @@ export function reviewText(review: Review): string[] {
   const lines = [heading]
   if (review.questions.length === 0) lines.push('  nothing asked')
   for (const question of review.questions) lines.push(...questionLines(review, question))
+  // Said with every review, so a question that is not asked is never mistaken for one that was settled.
+  for (const pack of review.packs) {
+    if (pack.turnsOff !== undefined && pack.turnsOff.length > 0) lines.push(`  not asked, turned off by ${pack.name}: ${pack.turnsOff.join(', ')}`)
+  }
   return lines
 }
 

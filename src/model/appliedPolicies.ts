@@ -1,0 +1,121 @@
+import type { PackManifest } from '../packs/types.ts'
+import { parsePolicy } from '../rules/policyFormat.ts'
+import type { Policy } from '../rules/policyFormat.ts'
+import type { ConditionRule } from '../rules/types.ts'
+import { stableText } from './stableText.ts'
+import type { Model } from './types.ts'
+
+/** The most policies one diagram may have applied. */
+export const APPLIED_POLICY_LIMIT = 10
+
+/** The ids a policy and its checks may have where they are applied: they become part of the key a dismissed question is saved under. */
+const APPLICABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+/** The id of the pack an applied policy runs as. A bundled pack id has no slash, so the two never clash. */
+const packIdOf = (policy: Policy): string => `policy/${policy.id}`
+
+/** Returns a pack for each policy applied to a diagram, so its questions are asked with those of every other pack. */
+export function appliedPolicyPacks(policies: readonly Policy[] | undefined): PackManifest[] {
+  return (policies ?? []).map((policy) => ({
+    id: packIdOf(policy),
+    name: `${policy.name} ${policy.version}`,
+    version: policy.version,
+    author: policy.maintainer,
+    description: policy.description,
+    requires: ['core'],
+    notice: 'Your team’s policy: design questions only. They never block a check.',
+    // A rule id has to be unique across the active packs, and two teams may use the same one. No bundled rule id has a slash.
+    rules: policy.rules.map((rule) => ({ ...rule, id: `${policy.id}/${rule.id}` })),
+    ...(policy.turnsOff === undefined ? {} : { turnsOff: policy.turnsOff }),
+  }))
+}
+
+/** Returns why a policy cannot be applied to a diagram, or null when it can. */
+function applicationProblem(policy: Policy): string | null {
+  const wrong = [policy.id, ...policy.rules.map((rule) => rule.id)].find((id) => !APPLICABLE_ID.test(id))
+  return wrong === undefined ? null : `The id "${wrong}" may hold only letters, digits, dots, dashes and underscores.`
+}
+
+/** Returns the policies of a diagram file that read, or undefined when there are none. Each one left out adds a warning. */
+export function cleanAppliedPolicies(raw: unknown, warnings: string[]): Policy[] | undefined {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw)) {
+    warnings.push('policies: must be a list, so it is left out')
+    return undefined
+  }
+  const kept: Policy[] = []
+  raw.forEach((entry: unknown, at) => {
+    const read = parsePolicy(entry)
+    const problem = !read.ok
+      ? read.errors.join('; ')
+      : applicationProblem(read.policy) ??
+        (kept.some((policy) => policy.id === read.policy.id) ? `"${read.policy.id}" is already applied` : kept.length >= APPLIED_POLICY_LIMIT ? `a diagram has ${APPLIED_POLICY_LIMIT} policies at most` : null)
+    if (problem !== null) warnings.push(`policies[${at}]: ${problem}, so it is left out`)
+    else if (read.ok) kept.push(read.policy)
+  })
+  return kept.length > 0 ? kept : undefined
+}
+
+/** What applying a policy to a diagram does. */
+export type PolicyPlan = {
+  policy: Policy
+  /** The version the diagram has now, when it has this policy. */
+  versionHere?: string
+  /** The preview, line by line. */
+  lines: string[]
+  /** Why the policy cannot be applied, or null when it can. */
+  problem: string | null
+  /** Whether the diagram already has exactly this policy. */
+  upToDate: boolean
+}
+
+/** Returns what applying a policy would do. `packs` are the packs the diagram uses. The diagram is not changed. */
+export function planPolicy(model: Model, policy: Policy, packs: readonly PackManifest[]): PolicyPlan {
+  const applied = model.policies ?? []
+  const existing = applied.find((one) => one.id === policy.id)
+  const upToDate = existing !== undefined && stableText(existing) === stableText(policy)
+  const problem = applicationProblem(policy) ?? (existing === undefined && applied.length >= APPLIED_POLICY_LIMIT ? `This diagram has ${APPLIED_POLICY_LIMIT} policies, which is the most it can have. Remove one first.` : null)
+  const lines = [
+    ...(existing && !upToDate ? [existing.version === policy.version ? `This diagram has other content under the same version, ${policy.version}.` : `This diagram has version ${existing.version}. The file is version ${policy.version}.`] : []),
+    ...(upToDate ? ['This diagram already has this policy.'] : [...checkLines(existing?.rules ?? [], policy.rules), ...turnedOffLines(existing?.turnsOff ?? [], policy.turnsOff ?? [], packs)]),
+  ]
+  return { policy, ...(existing ? { versionHere: existing.version } : {}), lines, problem, upToDate }
+}
+
+function checkLines(before: readonly ConditionRule[], after: readonly ConditionRule[]): string[] {
+  const had = new Map(before.map((rule) => [rule.id, rule]))
+  const has = new Set(after.map((rule) => rule.id))
+  return [
+    ...after.flatMap((rule) => {
+      const old = had.get(rule.id)
+      if (old === undefined) return [`New check: ${rule.question}`]
+      return stableText(old) === stableText(rule) ? [] : [`Changed check: ${rule.question}`]
+    }),
+    ...before.filter((rule) => !has.has(rule.id)).map((rule) => `Removed check: ${rule.question}`),
+  ]
+}
+
+function turnedOffLines(before: readonly string[], after: readonly string[], packs: readonly PackManifest[]): string[] {
+  const rules = new Map(packs.flatMap((pack) => pack.rules ?? []).map((rule) => [rule.id, rule]))
+  const named = (id: string) => rules.get(id)?.question ?? id
+  return [
+    ...after.filter((id) => !before.includes(id)).map((id) => (rules.has(id) ? `No longer asked: ${named(id)}` : `Turns off "${id}", which no active pack asks`)),
+    ...before.filter((id) => !after.includes(id)).map((id) => `Asked again: ${named(id)}`),
+  ]
+}
+
+/** Applies the policy of a plan, in place of the version the diagram has. Returns the same model when there is nothing to change or the plan has a problem. */
+export function applyPolicy(model: Model, { policy, problem, upToDate }: PolicyPlan): Model {
+  if (problem !== null || upToDate) return model
+  const applied = model.policies ?? []
+  const known = applied.some((one) => one.id === policy.id)
+  return { ...model, policies: known ? applied.map((one) => (one.id === policy.id ? policy : one)) : [...applied, policy] }
+}
+
+/** Removes a policy from a diagram. Returns the same model when it is not applied. */
+export function removePolicy(model: Model, id: string): Model {
+  const { policies = [], ...rest } = model
+  const kept = policies.filter((policy) => policy.id !== id)
+  if (kept.length === policies.length) return model
+  return kept.length > 0 ? { ...rest, policies: kept } : rest
+}

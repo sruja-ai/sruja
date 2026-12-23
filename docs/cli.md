@@ -39,6 +39,10 @@ npm run cli -- library acme-platform.json
 npm run cli -- library --json acme-platform.json diagram.json
 ```
 
+A diagram can carry its team's review rules in [`policies`](diagram-file.md). Every command asks them with the
+rest. They are advisory, so they never change the exit code of `check`. A review lists the questions a policy
+turned off. `review_preview` always uses the policies of the file, not those of the proposal.
+
 Review commands require a single diagram. To explore a multi-diagram save, use `context`.
 
 ## Explore a system

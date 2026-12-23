@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+import { deltaSince, structuralSnapshot } from '../io/reviewDelta.ts'
+import { core } from '../packs/core/manifest.ts'
+import { createRegistry, packsFor } from '../packs/registry.ts'
+import { runRules } from '../rules/engine.ts'
+import type { Policy } from '../rules/policyFormat.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { APPLIED_POLICY_LIMIT, applyPolicy, planPolicy, removePolicy } from './appliedPolicies.ts'
+import type { Model } from './types.ts'
+import { parseModel } from './validate.ts'
+
+const policy = (patch: Partial<Policy> = {}): Policy => ({
+  schemaVersion: 1,
+  id: 'acme',
+  name: 'Acme rules',
+  version: '1.0.0',
+  maintainer: 'Platform team',
+  description: 'What our team asks.',
+  rules: [{ id: 'owner', severity: 'warn', appliesTo: ['database'], question: 'Who runs this store?', why: 'Someone has to be called.' }],
+  ...patch,
+})
+
+const registry = createRegistry([])
+const ask = (diagram: Model) => runRules(diagram, packsFor(diagram, registry))
+const apply = (diagram: Model, one: Policy) => applyPolicy(diagram, planPolicy(diagram, one, [core]))
+
+const drawing = model([node('api', 'service'), node('db', 'database')], [edge('api', 'db')])
+const known = ask(drawing)
+
+describe('a policy applied to a diagram', () => {
+  it('adds its questions under its own name and version, and leaves the others as they were', () => {
+    const applied = apply(drawing, policy())
+    const findings = ask(applied)
+
+    expect(findings.filter((finding) => finding.packId !== 'policy/acme')).toEqual(known)
+    expect(findings.find((finding) => finding.packId === 'policy/acme')).toMatchObject({ ruleId: 'acme/owner', targetId: 'db', question: 'Who runs this store?' })
+    expect(packsFor(applied, registry).at(-1)).toMatchObject({ id: 'policy/acme', name: 'Acme rules 1.0.0' })
+  })
+
+  it('turns off advisory questions and never an invariant', () => {
+    const advisory = known.find((finding) => finding.kind !== 'invariant')!
+    // The timeout budget is an invariant: the caller gives up after its callee may still be working.
+    const chain = model(
+      [node('web', 'service'), node('api', 'service'), node('db', 'database')],
+      [edge('web', 'api', { timeoutMs: 1000, retries: 0 }), edge('api', 'db', { timeoutMs: 5000, retries: 0 })],
+    )
+    const invariants = ask(chain).filter((finding) => finding.kind === 'invariant')
+    expect(invariants.length).toBeGreaterThan(0)
+
+    const off = policy({ turnsOff: [advisory.ruleId, ...invariants.map((finding) => finding.ruleId)] })
+    expect(ask(apply(drawing, off)).map((finding) => finding.ruleId)).not.toContain(advisory.ruleId)
+    expect(ask(apply(chain, off)).filter((finding) => finding.kind === 'invariant')).toEqual(invariants)
+  })
+
+  it('previews an update and applies it in place', () => {
+    const applied = apply(drawing, policy())
+    const [rule] = policy().rules
+    const next = policy({ version: '2.0.0', rules: [{ ...rule!, severity: 'high' }, { ...rule!, id: 'region', question: 'Which region?' }], turnsOff: ['core-db-no-backup', 'gone'] })
+
+    expect(planPolicy(applied, next, [core]).lines).toEqual([
+      'This diagram has version 1.0.0. The file is version 2.0.0.',
+      'Changed check: Who runs this store?',
+      'New check: Which region?',
+      `No longer asked: ${core.rules!.find((one) => one.id === 'core-db-no-backup')!.question}`,
+      'Turns off "gone", which no active pack asks',
+    ])
+    expect(apply(applied, next).policies).toEqual([next])
+    expect(planPolicy(apply(applied, next), policy(), [core]).lines).toContain('Removed check: Which region?')
+  })
+
+  it('says when the content is different under the same version, and changes nothing when it is the same', () => {
+    const applied = apply(drawing, policy())
+    expect(apply(applied, policy())).toBe(applied)
+    expect(planPolicy(applied, policy({ rules: [] }), [core]).lines[0]).toContain('other content under the same version')
+  })
+
+  it('refuses an id that cannot be part of a saved key, and more policies than a diagram holds', () => {
+    expect(planPolicy(drawing, policy({ id: 'acme:x' }), [core]).problem).toContain('"acme:x"')
+    const full: Model = { ...drawing, policies: Array.from({ length: APPLIED_POLICY_LIMIT }, (_, at) => policy({ id: `p${at}` })) }
+    expect(apply(full, policy())).toBe(full)
+    expect(apply(full, policy({ id: 'p1', version: '2.0.0' })).policies).toHaveLength(APPLIED_POLICY_LIMIT)
+  })
+
+  it('leaves nothing behind when it is removed', () => {
+    expect(removePolicy(apply(drawing, policy()), 'acme')).toEqual(drawing)
+    expect(removePolicy(drawing, 'acme')).toBe(drawing)
+  })
+
+  it('survives a file, and one that does not read is left out with a warning', async () => {
+    const applied = apply(drawing, policy({ turnsOff: ['core-db-no-backup'] }))
+    const read = await parseModel(JSON.parse(JSON.stringify(applied)), [core])
+    expect(read).toMatchObject({ ok: true, warnings: [], model: { policies: applied.policies } })
+
+    const proving = { ...policy({ id: 'other' }), rules: [{ ...policy().rules[0], kind: 'invariant' }] }
+    const mixed = await parseModel({ ...applied, policies: [policy(), proving, policy()] }, [core])
+    expect(mixed).toMatchObject({
+      ok: true,
+      model: { policies: [policy()] },
+      warnings: ['policies[1]: rules[0].kind: must be "advisory", so it is left out', 'policies[2]: "acme" is already applied, so it is left out'],
+    })
+  })
+
+  it('is a change since the last review', () => {
+    const snapshot = structuralSnapshot(drawing)
+    const applied = apply(drawing, policy())
+
+    expect(snapshot).not.toContain('policies')
+    expect(deltaSince(snapshot, applied, packsFor(applied, registry)).ruleChanges).toEqual(['policy Acme rules 1.0.0 applied'])
+    expect(deltaSince(structuralSnapshot(applied), applied, packsFor(applied, registry)).ruleChanges).toEqual([])
+    expect(deltaSince(structuralSnapshot(applied), drawing, [core]).ruleChanges).toEqual(['policy Acme rules 1.0.0 removed'])
+  })
+})
