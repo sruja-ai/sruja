@@ -1673,6 +1673,13 @@ select.text-input {
   padding: var(--space-4) 0;
   border-top: 1px solid var(--line);
 }
+.impact__open {
+  min-height: var(--control-s);
+  text-align: start;
+}
+.impact__link {
+  overflow-wrap: anywhere;
+}
 .impact__kind,
 .impact__reach,
 .impact__teams {

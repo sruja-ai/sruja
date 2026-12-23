@@ -9,14 +9,29 @@ import type { Model } from './types.ts'
 export const APPLIED_POLICY_LIMIT = 10
 
 /** The ids a policy and its checks may have where they are applied: they become part of the key a dismissed question is saved under. */
-const APPLICABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const APPLICABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
 /** The id of the pack an applied policy runs as. A bundled pack id has no slash, so the two never clash. */
-const packIdOf = (policy: Policy): string => `policy/${policy.id}`
+const POLICY_PACK_PREFIX = 'policy/'
+const packIdOf = (policy: Policy): string => `${POLICY_PACK_PREFIX}${policy.id}`
 
-/** Returns a pack for each policy applied to a diagram, so its questions are asked with those of every other pack. */
+/** Whether a pack is a policy applied to the diagram. Its name ends with its version. */
+export const isPolicyPack = (pack: Pick<PackManifest, 'id'>): boolean => pack.id.startsWith(POLICY_PACK_PREFIX)
+
+const readableOf = new WeakMap<readonly Policy[], readonly Policy[]>()
+
+/** Returns the policies that read. A diagram kept in this browser by an older version was stored without checking them. */
+function readablePolicies(policies: readonly Policy[]): readonly Policy[] {
+  const known = readableOf.get(policies)
+  if (known !== undefined) return known
+  const readable = cleanAppliedPolicies(policies, []) ?? []
+  readableOf.set(policies, readable)
+  return readable
+}
+
+/** Returns a pack for each policy applied to a diagram, so its questions are asked with those of every other pack. One that does not read is left out. */
 export function appliedPolicyPacks(policies: readonly Policy[] | undefined): PackManifest[] {
-  return (policies ?? []).map((policy) => ({
+  return (Array.isArray(policies) ? readablePolicies(policies) : []).map((policy) => ({
     id: packIdOf(policy),
     name: `${policy.name} ${policy.version}`,
     version: policy.version,
@@ -33,7 +48,7 @@ export function appliedPolicyPacks(policies: readonly Policy[] | undefined): Pac
 /** Returns why a policy cannot be applied to a diagram, or null when it can. */
 function applicationProblem(policy: Policy): string | null {
   const wrong = [policy.id, ...policy.rules.map((rule) => rule.id)].find((id) => !APPLICABLE_ID.test(id))
-  return wrong === undefined ? null : `The id "${wrong}" may hold only letters, digits, dots, dashes and underscores.`
+  return wrong === undefined ? null : `The id "${wrong}" may hold only letters, digits, dots, dashes and underscores, 100 at most.`
 }
 
 /** Returns the policies of a diagram file that read, or undefined when there are none. Each one left out adds a warning. */
@@ -54,6 +69,16 @@ export function cleanAppliedPolicies(raw: unknown, warnings: string[]): Policy[]
     else if (read.ok) kept.push(read.policy)
   })
   return kept.length > 0 ? kept : undefined
+}
+
+/** Returns a diagram from storage without the policies that do not read. Each one left out adds a warning. Returns the same model when all of them read. */
+export function withReadablePolicies(model: Model, warnings: string[] = []): Model {
+  if (model.policies === undefined) return model
+  const problems: string[] = []
+  const kept = cleanAppliedPolicies(model.policies, problems)
+  if (problems.length === 0) return model
+  warnings.push(...problems)
+  return { ...model, policies: kept }
 }
 
 /** What applying a policy to a diagram does. */
@@ -77,7 +102,7 @@ export function planPolicy(model: Model, policy: Policy, packs: readonly PackMan
   const problem = applicationProblem(policy) ?? (existing === undefined && applied.length >= APPLIED_POLICY_LIMIT ? `This diagram has ${APPLIED_POLICY_LIMIT} policies, which is the most it can have. Remove one first.` : null)
   const lines = [
     ...(existing && !upToDate ? [existing.version === policy.version ? `This diagram has other content under the same version, ${policy.version}.` : `This diagram has version ${existing.version}. The file is version ${policy.version}.`] : []),
-    ...(upToDate ? ['This diagram already has this policy.'] : [...checkLines(existing?.rules ?? [], policy.rules), ...turnedOffLines(existing?.turnsOff ?? [], policy.turnsOff ?? [], packs)]),
+    ...(upToDate ? ['This diagram already has this policy.'] : [...checkLines(existing?.rules ?? [], policy.rules), ...turnedOffLines(existing?.turnsOff ?? [], policy.turnsOff ?? [], new Set(applied.flatMap((one) => (one.id === policy.id ? [] : one.turnsOff ?? []))), packs)]),
   ]
   return { policy, ...(existing ? { versionHere: existing.version } : {}), lines, problem, upToDate }
 }
@@ -95,14 +120,16 @@ function checkLines(before: readonly ConditionRule[], after: readonly ConditionR
   ]
 }
 
-function turnedOffLines(before: readonly string[], after: readonly string[], packs: readonly PackManifest[]): string[] {
+/** `others` are the ids that the other policies of the diagram turn off, which stay off whatever this one says. */
+function turnedOffLines(before: readonly string[], after: readonly string[], others: ReadonlySet<string>, packs: readonly PackManifest[]): string[] {
   const rules = new Map(packs.flatMap((pack) => pack.rules ?? []).map((rule) => [rule.id, rule]))
   const named = (id: string) => rules.get(id)?.question ?? id
   // Such a rule can also raise questions that do not block, and those are turned off.
   const provesToo = (id: string) => (rules.get(id)?.kind === 'invariant' ? ' It is still raised where it blocks.' : '')
+  const stillOff = (id: string) => `Not asked either way: ${named(id)} Another policy turns it off.`
   return [
-    ...after.filter((id) => !before.includes(id)).map((id) => (rules.has(id) ? `No longer asked: ${named(id)}${provesToo(id)}` : `Turns off "${id}", which no active pack asks`)),
-    ...before.filter((id) => !after.includes(id)).map((id) => `Asked again: ${named(id)}`),
+    ...after.filter((id) => !before.includes(id)).map((id) => (others.has(id) ? stillOff(id) : rules.has(id) ? `No longer asked: ${named(id)}${provesToo(id)}` : `Turns off "${id}", which no active pack asks`)),
+    ...before.filter((id) => !after.includes(id)).map((id) => (others.has(id) ? stillOff(id) : `Asked again: ${named(id)}`)),
   ]
 }
 

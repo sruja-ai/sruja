@@ -30,6 +30,12 @@ describe('the steps back that are kept with the tab', () => {
     expect(keptUndo('orders')).toEqual(emptyHistory())
   })
 
+  it('leave out a policy that does not read, which an older version kept without checking it', () => {
+    keepUndo('lake', { past: [{ ...first, policies: [{}] } as unknown as typeof first], future: [] })
+
+    expect(keptUndo('lake').past).toEqual([{ ...first, policies: undefined }])
+  })
+
   it('are not the steps forward', () => {
     keepUndo('lake', { past: [first], future: [second, first] })
 

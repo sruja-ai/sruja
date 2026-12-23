@@ -3,7 +3,7 @@ import type { MapRow } from '../io/systemMap.ts'
 import { factsOf, systemMapOf } from '../io/systemMap.ts'
 import { aboutValueOf, resolveAbout } from '../model/about.ts'
 import type { Model } from '../model/types.ts'
-import { packRegistry } from '../packs/appRegistry.ts'
+import { packsOfModel } from '../packs/appRegistry.ts'
 
 /*
  * What lies beneath a block, at a glance (spec 19, N.2b): how many levels are under its marker and
@@ -16,8 +16,8 @@ export const PEEK_DELAY = 400
 /** How long a touch must hold a marker still before the peek appears (spec 19, N.2b). */
 export const LONG_PRESS = 500
 
-/** The packs a diagram is drawn with, active for it alone — the view its question counts are read under. */
-export const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
+/** The packs a diagram is reviewed with, its own blocks and policies among them — the view its question counts are read under. */
+export const packsOf = (model: Model) => packsOfModel(model)
 
 /** How much is beneath the diagram a marker opens: its levels, its open questions and who owns it. */
 export function beneathOf(diagrams: readonly StoredDiagram[], opensId: string): { levels: number; questions: number; name: string; level: MapRow['level']; blocks: number; owner: string } | null {

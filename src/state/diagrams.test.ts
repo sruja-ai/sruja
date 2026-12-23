@@ -1712,6 +1712,19 @@ describe('the actions the map asks of the store', () => {
     await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'api-in')!.model)
   }
 
+  it('opens a stored diagram without the policies that do not read, and says so', async () => {
+    await withInside()
+    const { model } = savedNow().diagrams.find((diagram) => diagram.id === 'top')!
+    const policies = [{}] as unknown as NonNullable<typeof model.policies>
+    saveSaved({ ...savedNow(), diagrams: savedNow().diagrams.map((diagram) => (diagram.id === 'top' ? { ...diagram, model: { ...model, policies } } : diagram)) }, storage)
+
+    await now().open('top')
+
+    expect(now().id).toBe('top')
+    expect(useDiagram.getState().model.policies).toBeUndefined()
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('Some policies of this diagram do not read, so they are left out.')
+  })
+
   it('opens a system where its visitor was', async () => {
     await twoSystems()
 

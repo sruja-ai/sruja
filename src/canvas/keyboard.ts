@@ -12,7 +12,7 @@ import { useDiagram } from '../state/store.ts'
 import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
 import { focusMapFilter } from '../panels/mapFilter.ts'
-import { deferToFocusedItem, keepItemFocus } from './focusedItem.ts'
+import { deferToFocusedItem, focusBlock, keepItemFocus } from './focusedItem.ts'
 import { chooseTool, connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
@@ -125,7 +125,7 @@ function chooseJoinable(direction: { dx: number; dy: number }): void {
   const id = joinables[next]!.id
   useUi.getState().select({ nodes: [id] }, { keepTab: true })
   // Enter targets the focused item, so the connection tool's arrow navigation moves focus too.
-  document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+  focusBlock(id)
 }
 
 /**

@@ -205,6 +205,9 @@ export function checkCondition(value: unknown, where: string, errors: string[]):
   for (const key of ['in', 'includesAny'] as const) {
     if (value[key] !== undefined && !Array.isArray(value[key])) errors.push(`${where}.${key}: must be an array`)
   }
+  for (const key of ['gt', 'gte', 'lt', 'lte'] as const) {
+    if (value[key] !== undefined && typeof value[key] !== 'number') errors.push(`${where}.${key}: must be a number`)
+  }
   for (const key of ['from', 'to'] as const) {
     if (value[key] !== undefined) checkCondition(value[key], `${where}.${key}`, errors)
   }

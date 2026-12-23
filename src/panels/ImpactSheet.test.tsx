@@ -82,7 +82,7 @@ describe('the impact sheet (roadmap #170)', () => {
     expect(said).toContain('Fulfilment worker')
     // A synchronous call is told apart from queued work.
     expect(said).toContain('waits for an answer')
-    expect(said).toContain('hands work over')
+    expect(said).toContain('writes to')
     // The teams of the affected blocks are resolved, inherited ones included.
     expect(said).toContain('Checkout team')
     expect(said).toContain('Web team')
