@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Finding } from '../rules/types.ts'
 import type { ReviewCards, ReviewReturn, ReviewSection } from '../state/uiReview.ts'
 import { useUi } from '../state/ui.ts'
-import { accountStands, landingOfReturn, sectionOfCard } from './reviewReturn.ts'
+import { accountStands, landingOfReturn } from './reviewReturn.ts'
 
 /** Where the review lands: a card, in the section it stands in, or nothing at all. A card is known by its key, which a card of the same words in another section shares: the section tells them apart. */
 export type Landed = { key: string; section: ReviewSection } | null
@@ -106,11 +106,12 @@ export function restoreReview(landed: Landed) {
 export function useReviewReturn(reviewReturn: ReviewReturn | null, wholeSystem: boolean, where: ReviewCards) {
   const [showAside, setShowAside] = useState(false)
   const landing = useMemo(
-    () => (reviewReturn === null ? null : wholeSystem ? { landed: reviewReturn.key, account: null } : landingOfReturn(reviewReturn, where)),
+    // The rows of the whole system stand among the open questions of their diagram, in no section of their own.
+    () => (reviewReturn === null ? null : wholeSystem ? { landed: reviewReturn.key, section: 'open' as const, account: null } : landingOfReturn(reviewReturn, where)),
     [reviewReturn, wholeSystem, where],
   )
-  // The section the card is landed in: said where something is said of it, and read off the screen where it is the card as it was.
-  const landedSection = landing === null || landing.landed === null ? null : (landing.account?.section ?? sectionOfCard(landing.landed, where))
+  // The section of the card landed in, with or without words: among the put aside, the section stands open for it.
+  const landedSection = landing === null ? null : landing.section
   const inAside = landedSection === 'aside'
   // What is said is set as the landing is scheduled, so that it is drawn in the frame the landing waits for. A put-aside
   // card is landed on in its section, which stands open for the first draw and stays open once the word is taken.

@@ -58,10 +58,10 @@ describe('where the review lands when it comes back to the question it left from
   it('lands on the card it left from, and says nothing, where that card still asks the question followed', () => {
     const question = card({ targetId: 'email' })
 
-    expect(landingOfReturn(leftFrom(question, 'email'), where([question, own('n1')]))).toEqual({ landed: key(question), account: null })
+    expect(landingOfReturn(leftFrom(question, 'email'), where([question, own('n1')]))).toEqual({ landed: key(question), section: 'open', account: null })
     // A card asking it of several things too, while the one followed is still among them.
     const both = asking('email', 'database')
-    expect(landingOfReturn(leftFrom(both, 'email'), where([both]))).toEqual({ landed: key(both), account: null })
+    expect(landingOfReturn(leftFrom(both, 'email'), where([both]))).toEqual({ landed: key(both), section: 'open', account: null })
   })
 
   it('lands on the card that asks it again in another form, and says the question is asked in other words', () => {
@@ -70,6 +70,7 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(leftFrom(gentle, 'email'), where([firm]))).toEqual({
       landed: key(firm),
+      section: 'open',
       account: { kind: 'changed', followed: askingKey('email'), landed: key(firm), section: 'open' },
     })
   })
@@ -83,6 +84,7 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(leftFrom(both, 'email'), where([stillAsking, firm]))).toEqual({
       landed: key(firm),
+      section: 'open',
       account: { kind: 'changed', followed: askingKey('email'), landed: key(firm), section: 'open' },
     })
   })
@@ -103,6 +105,7 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(leftFrom(both, 'email'), where([stillAsking]))).toEqual({
       landed: key(stillAsking),
+      section: 'open',
       account: { kind: 'cleared', followed: askingKey('email'), landed: key(stillAsking), section: 'open', stood: 'here', question: HANGS, about: EMAIL },
     })
   })
@@ -115,6 +118,7 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(leftFrom(gone, 'email', [first, gone, next, last]), where([first, next, last]))).toEqual({
       landed: key(next),
+      section: 'open',
       account: { kind: 'cleared', followed: askingKey('email'), landed: key(next), section: 'open', stood: 'before', question: HANGS, about: EMAIL },
     })
   })
@@ -125,6 +129,7 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(leftFrom(gone, 'email', [first, gone]), where([first]))).toEqual({
       landed: key(first),
+      section: 'open',
       account: { kind: 'cleared', followed: askingKey('email'), landed: key(first), section: 'open', stood: 'after', question: HANGS, about: EMAIL },
     })
   })
@@ -142,6 +147,7 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(leftFrom(gone, 'email'), where())).toEqual({
       landed: null,
+      section: null,
       account: { kind: 'cleared', followed: askingKey('email'), landed: null, section: null, stood: 'none', question: HANGS, about: EMAIL },
     })
   })
@@ -167,6 +173,7 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(left, where([first], [putAside]))).toEqual({
       landed: key(first),
+      section: 'open',
       account: { kind: 'cleared', followed: askingKey('email'), landed: key(first), section: 'open', stood: 'after', question: HANGS, about: EMAIL },
     })
   })
@@ -179,6 +186,7 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(left, where([next], [asking('database')]))).toEqual({
       landed: key(next),
+      section: 'open',
       account: { kind: 'cleared', followed: askingKey('email'), landed: key(next), section: 'open', stood: 'before', question: HANGS, about: EMAIL },
     })
   })
@@ -186,8 +194,8 @@ describe('where the review lands when it comes back to the question it left from
   it('lands on a card that was put aside or answered, where it still asks the question followed', () => {
     const question = card({ targetId: 'email' })
 
-    expect(landingOfReturn(leftFrom(question, 'email'), where([], [question]))).toEqual({ landed: key(question), account: null })
-    expect(landingOfReturn(leftFrom(question, 'email'), where([], [], [question]))).toEqual({ landed: key(question), account: null })
+    expect(landingOfReturn(leftFrom(question, 'email'), where([], [question]))).toEqual({ landed: key(question), section: 'aside', account: null })
+    expect(landingOfReturn(leftFrom(question, 'email'), where([], [], [question]))).toEqual({ landed: key(question), section: 'answered', account: null })
   })
 
   it('lands on a question asked again in another form among the answered, and among the put aside, and says so there', () => {
@@ -196,10 +204,12 @@ describe('where the review lands when it comes back to the question it left from
 
     expect(landingOfReturn(leftFrom(firm, 'email'), where([], [], [gentle]))).toEqual({
       landed: key(gentle),
+      section: 'answered',
       account: { kind: 'changed', followed: askingKey('email'), landed: key(gentle), section: 'answered' },
     })
     expect(landingOfReturn(leftFrom(firm, 'email'), where([], [gentle]))).toEqual({
       landed: key(gentle),
+      section: 'aside',
       account: { kind: 'changed', followed: askingKey('email'), landed: key(gentle), section: 'aside' },
     })
   })
@@ -216,10 +226,12 @@ describe('where the review lands when it comes back to the question it left from
     const landing = landingOfReturn(leftFrom(firm, 'email'), where([openTwin], [putAsideTwin]))
     expect(landing).toEqual({
       landed: presentationKey(putAsideTwin),
+      section: 'aside',
       account: { kind: 'changed', followed: askingKey('email'), landed: presentationKey(putAsideTwin), section: 'aside' },
     })
-    // Followed from the put-aside card itself, and still asked there: landed on there, with nothing said.
-    expect(landingOfReturn(leftFrom(putAsideTwin, 'email'), where([openTwin], [putAsideTwin]))).toEqual({ landed: presentationKey(putAsideTwin), account: null })
+    // Followed from the put-aside card itself, and still asked there: landed on there, in the put aside, with nothing said.
+    // The review was stopped here (round 2): the match dropped its section, and the open card of the same words took the focus.
+    expect(landingOfReturn(leftFrom(putAsideTwin, 'email'), where([openTwin], [putAsideTwin]))).toEqual({ landed: presentationKey(putAsideTwin), section: 'aside', account: null })
   })
 
   it('tells apart two cards that share a wording, by the one it lands on and by what the one that left was about', () => {
@@ -267,6 +279,19 @@ describe('whether what is said of the question still holds', () => {
     expect(accountStands(changed, where())).toBe(false)
     expect(accountStands(here, where([], [asking('database')]))).toBe(false)
     expect(accountStands(around, where([own('n1')]))).toBe(false)
+  })
+
+  // The review was stopped here (round 2): after the way back to a card that kept its key for another call, an undo or
+  // putting the followed call aside leaves that card on screen with the question asked elsewhere. The words and the mark go.
+  it('does not hold once the card it was said in no longer asks the question followed, though the card and the question both stay on screen', () => {
+    const firm = card({ targetId: 'email', severity: 'high', why: FIRM })
+    const ontoCombined = landingOfReturn(leftFrom(firm, 'email'), where([asking('email', 'database')])).account
+    if (ontoCombined?.kind !== 'changed') throw new Error('The way back said nothing of the question.')
+
+    // An undo: asked firmly again, in a card of its own, while the card it was said in goes on asking the other call.
+    expect(accountStands(ontoCombined, where([asking('database'), firm]))).toBe(false)
+    // The followed call put aside from that card: asked among the put aside now, in a card of the same words.
+    expect(accountStands(ontoCombined, where([asking('database')], [card({ targetId: 'email' })]))).toBe(false)
   })
 
   it('holds for one of two cards that share their words while it stays in its section, and goes once it is brought back', () => {

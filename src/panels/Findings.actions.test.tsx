@@ -730,6 +730,47 @@ describe('coming back to the review after a change', () => {
     expect(written(html)).toContain('This question is asked in other words now.')
   })
 
+  // The review was stopped here (round 2): the words stood on a card that kept its key for another call, and stayed after
+  // an undo, or after the followed call was put aside, with the question asked elsewhere.
+  it.each(['an undo', 'putting the followed call aside'])('clears the words and the mark after %s, though their card goes on asking another call', async (action) => {
+    await useDiagram.getState().open(calls(0, null))
+    const left = leftFrom(noTimeout())
+    useDiagram.getState().updateEdge('svc1->db1', { props: { timeoutMs: null } })
+    const combined = noTimeout()
+
+    const { html } = comeBack(left)
+    expect(written(html)).toContain('This question is asked in other words now.')
+    expect(html.split('is-marked').length - 1).toBe(1)
+
+    // Asked elsewhere now: firmly, in a card of its own; or among the put aside, in a card of the same words.
+    if (action === 'an undo') useDiagram.getState().updateEdge('svc1->db1', { props: { timeoutMs: 0 } })
+    else useDiagram.getState().setDismissed(['core-no-timeout:svc1->db1'], true)
+    const after = panel.draw()
+    expect(written(after)).not.toContain('review__account')
+    expect(after).not.toContain('is-marked')
+    // The other call's warning is still an open question, as the card of the same key.
+    expect(asked().map(presentationKey)).toContain(presentationKey(combined))
+    expect(cardWith(after, presentationKey(combined))).toContain(HANGS)
+  })
+
+  // The review was stopped here (round 2): the match dropped its section, and the open card of the same words took the focus.
+  it('lands on the card it left among the put aside, with nothing said, and not on the open card of the same words', async () => {
+    await useDiagram.getState().open(calls(null, null))
+    // One call's warning is put aside from the card asking of both: the card stays open about the other call, and stands
+    // among the put aside about that one.
+    useDiagram.getState().setDismissed(['core-no-timeout:svc1->db1'], true)
+    const asideCard = mergeFindings(runRules(useDiagram.getState().model, [core], { includeDismissed: true }).filter((finding) => finding.ruleId === 'core-no-timeout' && finding.targetId === 'svc1->db1'))[0]!
+    const shared = presentationKey(asideCard)
+    expect(asked().map(presentationKey)).toContain(shared)
+
+    const { html, focused } = comeBack(leftFrom(asideCard), (keys) => ({ [keys.lastIndexOf(shared)]: 'aside' }), [...asked(), asideCard])
+
+    expect(written(html)).toContain('Hide 1 put aside')
+    expect(focused).toEqual([`${shared}@aside`])
+    expect(html).not.toContain('review__account')
+    expect(html).not.toContain('is-marked')
+  })
+
   it('lands on the card that is still asked, and says nothing', async () => {
     await useDiagram.getState().open(calls(null, null))
     const still = asked()[0]!
