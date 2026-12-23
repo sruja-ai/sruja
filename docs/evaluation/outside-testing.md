@@ -8,8 +8,11 @@ The plan is [E.3 of the evaluation's specification](../spec/08-evaluation.md). W
 two systems from a one-line brief, this asks for one system of the engineer's own, in thirty
 minutes. What they need decides the order of what is built next.
 
-Nothing a tester draws leaves their browser. The app fetches its own files and nothing else. The one
-thing that would send a drawing out is a share link, and the share service is not put out.
+A drawing stays in the tester's browser unless they send it out. Sharing is live on https://sruja.ai:
+**Share**, **Publish** and **Save to Google Drive…** each send a copy. An anonymous link is encrypted,
+but anyone with the full link can open it. The share service can read a team link. The tasks below
+need none of these. Ask testers not to share during a session, and never to draw patient data,
+secrets or anything else confidential.
 
 ## Who does what
 
@@ -38,8 +41,9 @@ thing that would send a drawing out is a share link, and the share service is no
 > Could you spare 40 minutes to try a tool I am building? Sruja is for drawing a software system as
 > blocks and connections, and it raises the questions a design review would ask about the drawing.
 > I want to know what is hard to use and what it gets wrong. You would draw a system you know well,
-> and read what it asks about it. Nothing you draw leaves your browser. Please choose a system you
-> may draw, or change its names.
+> and read what it asks about it. What you draw stays in your browser unless you choose to share it
+> or save it to Google Drive, and nothing here asks you to. Please choose a system you may draw, or
+> change its names, and leave out anything confidential.
 
 ## The task
 
@@ -67,8 +71,8 @@ found is part of what is being found out.
 
 **4. Hand over the counts. 2 minutes.**
 
-> Open **More**, and under **Advanced** choose **Review stats**. Press **Download the counts as a
-> JSON file**, and send the file to me however you send files. The counts were made in your browser
+> At the foot of **Review**, open **What the review has asked, counted**. Press **Download the counts
+> as a JSON file**, and send the file to me however you send files. The counts were made in your browser
 > and sent nowhere else; the file is the only copy. Download before you reload or close the tab: how
 > many questions a change settled is counted while the page is open, and a reload starts it again.
 
