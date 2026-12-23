@@ -4,6 +4,7 @@ import { hookHostOk, hookMessage, hostOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
 import { mayPublish } from '../accessRules.ts'
+import { belongsTo } from '../shareDocs.ts'
 
 /*
  * The team routes: the head, the version history, one version, watching, the chat channels, the open link and the
@@ -268,7 +269,9 @@ async function notifyHooks(env: Env, name: string, made: Pick<LinkIdentity, 'cre
       const failures = ok ? 0 : hook.failures + 1
       // The counting is written back only where the channel is still there: one removed while the post was on its
       // way must not be brought back, url and all. Gone stays gone, and the next link reads no channel.
-      await records.adjustIfKept({ name, sub: 'hooks', doc: String(hook.n) }, (data) => ({ ...data, failures, disabled: failures >= 3 }))
+      // A channel of a link made again under this id meanwhile is left as it is.
+      await records.adjustIfKept({ name, sub: 'hooks', doc: String(hook.n) }, (data) =>
+        belongsTo(made, data.linkMadeAt, data.createdAt) ? { ...data, failures, disabled: failures >= 3 } : data)
     }
   } catch {
     // The publish itself is already answered and safe; a fault here loses only the telling of it.

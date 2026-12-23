@@ -342,6 +342,26 @@ describe('a link made again under the id of a stopped one', () => {
     expect(await watchingList(records, 'ben', NOW)).toEqual([])
   })
 
+  it('keeps its channel on when a notice of the earlier one goes unanswered', async () => {
+    const { records, call, publish, wait } = await world()
+    const url = 'https://hooks.slack.com/services/a/bcde'
+    await call(ana, 'PUT', '/hooks', { url })
+    const [channel] = await records.hooks(LINK, (await records.get(LINK))!)
+    await records.putHook(LINK, (await records.get(LINK))!, { ...channel!, failures: 2 })
+    const post = vi.fn(async () => {
+      await call(ana, 'DELETE')
+      wait(1 / DAY)
+      await publish(eve, 'Other')
+      await call(eve, 'PUT', '/hooks', { url })
+      return false
+    })
+    const counted = vi.spyOn(records, 'adjustIfKept')
+    await call(ana, 'PUT', '', { title: 'Checkout', days: 30, diagram: { version: 1, nodes: [] } }, { [VERSION_HEADER]: '1' }, { NOTIFY: { post } })
+    await vi.waitFor(() => expect(counted).toHaveBeenCalledOnce())
+    await counted.mock.results[0]!.value
+    expect(await records.hooks(LINK, (await records.get(LINK))!)).toMatchObject([{ failures: 0, disabled: false }])
+  })
+
   it('keeps its own history when the earlier one is still being cleared', async () => {
     const { db, records, call, publish, wait } = await world()
     const versions = db.collection(`shares/${LINK}/versions`)
