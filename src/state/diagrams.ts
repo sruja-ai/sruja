@@ -30,6 +30,7 @@ import {
   systemsCovering,
 } from '../io/diagrams.ts'
 import { childOfBlock, descendantIds, stopsTo, treeProblems, uniqueNameInSystem } from '../io/systems.ts'
+import { nameForUntitledSystem } from '../io/untouchedSystem.ts'
 import { DEFAULT_VIEWPORT, NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import type { Stop } from '../io/storage.ts'
@@ -833,6 +834,9 @@ export function createDiagramsState(): DiagramsState {
       const next = renameDiagram(saved, target, wanted)
       write(next)
       useDiagrams.setState({ name: next.diagrams.find((diagram) => diagram.id === current().id)?.name ?? UNTITLED_DIAGRAM, listing: summariesOf(next) })
+      // Someone who names the main diagram has named the system, unless they gave it a name of its own.
+      const systemName = nameForUntitledSystem(next, target, name)
+      if (systemName !== undefined) current().renameSystem(systemName.systemId, systemName.name)
     },
 
     renameSystem: (systemId, name) => {

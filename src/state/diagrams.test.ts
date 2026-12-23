@@ -1726,6 +1726,30 @@ describe('the actions the map asks of the store', () => {
     expect(treeProblems(savedNow())).toEqual([])
   })
 
+  it('names an untitled system after its root diagram, once', async () => {
+    await twoSystems()
+    now().renameSystem('s1', '')
+
+    now().rename('Payments overview')
+    expect(savedNow().systems['s1']?.name).toBe('Payments')
+    expect(now().name).toBe('Payments overview')
+
+    now().rename('Checkout')
+    expect(savedNow().systems['s1']?.name).toBe('Payments')
+    expect(now().name).toBe('Checkout')
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('does not give an untitled system the name another system has', async () => {
+    await twoSystems()
+    now().renameSystem('s1', '')
+
+    now().rename('beta')
+
+    expect(savedNow().systems['s1']?.name).toBe('beta (2)')
+    expect(savedNow().systems['s2']?.name).toBe('Beta')
+  })
+
   it('names a system with no name of its own "Untitled system"', async () => {
     await twoSystems()
 
