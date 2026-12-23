@@ -9,9 +9,10 @@ it('counts the questions of the policies applied to a diagram, and not the ones 
     schemaVersion: 1, id: 'acme', name: 'Acme rules', version: '1.0.0', maintainer: 'Platform team', description: '',
     rules: [{ id: 'owner', severity: 'warn', appliesTo: ['database'], question: 'Who runs this store?', why: 'Someone has to be called.' }],
   }
-  const questionsWith = (policies: Policy[]) => beneathOf([stored('top', 'Top', [], { model: { ...drawing, policies } })], 'top')!.questions
-  const usual = questionsWith([])
+  // Counts are kept per diagram and save, so each of these is a diagram of its own.
+  const questionsWith = (id: string, policies: Policy[]) => beneathOf([stored(id, 'Top', [], { model: { ...drawing, policies } })], id)!.questions
+  const usual = questionsWith('plain', [])
 
-  expect(questionsWith([policy])).toBe(usual + 1)
-  expect(questionsWith([{ ...policy, turnsOff: [coreFindings(drawing).find((finding) => finding.kind !== 'invariant')!.ruleId] }])).toBe(usual)
+  expect(questionsWith('asking', [policy])).toBe(usual + 1)
+  expect(questionsWith('turning-off', [{ ...policy, turnsOff: [coreFindings(drawing).find((finding) => finding.kind !== 'invariant')!.ruleId] }])).toBe(usual)
 })
