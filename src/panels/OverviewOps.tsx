@@ -50,9 +50,9 @@ function Ownership({ dossier }: { dossier: Dossier }) {
   return (
     <div className="overview__ownership">
       <p className="overview__note">
-        {owned} of {owned + unowned} part{owned + unowned === 1 ? '' : 's'} name an owner.{' '}
-        {unowned > 0 ? `${unowned} have no owner recorded — that is missing metadata, not a gap in production.` : 'Freshness of the reading is said below.'}
-        {fresh !== null && ` The reading is fresh as of: ${fresh.said}.`}
+        {owned} of {owned + unowned} part{owned + unowned === 1 ? '' : 's'} {owned + unowned === 1 ? 'names' : 'name'} an owner.{' '}
+        {unowned > 0 ? `${unowned} have no owner recorded — that is missing metadata, not a gap in production.` : ''}
+        {fresh !== null && ` How fresh the reading is: ${fresh.said}.`}
       </p>
       <button type="button" className="overview__fold-line" aria-expanded={shown} onClick={() => setShown((at) => !at)}>
         {shown ? 'Put the owners away' : 'Show the owners, diagram by diagram'}

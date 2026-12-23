@@ -125,6 +125,30 @@ describe('the system overview page', () => {
     }
   })
 
+  it('says where the key journeys of the first tab come from, in each state of the recording', () => {
+    // Recorded scenarios and no choice of any: the subtitle says the journeys stand in their
+    // drawing order, and the cards say nothing of a choice.
+    openOn('pay-components')
+    const shown = renderToStaticMarkup(<SystemOverview />)
+    expect(shown).toContain('Key journeys')
+    expect(shown).toContain('first of the recordings, in drawing order')
+    expect(shown).not.toContain('as chosen')
+
+    // Nothing recorded anywhere in the system: the subtitle says so; what stands instead is
+    // traced from the drawing, and each card of it says that for itself.
+    saved = {
+      version: 3,
+      systems: { s1: { id: 's1', name: 'Bare system', rootDiagramId: 'bare', createdAt: '', updatedAt: '' } },
+      open: 'bare',
+      prefs: {},
+      diagrams: [diagram('bare', 'Bare system', model([named('shopper', 'user', 'Shopper')]), null, 'system-context')],
+    }
+    saveSaved(saved, storage)
+    openOn('bare')
+    const empty = renderToStaticMarkup(<SystemOverview />)
+    expect(empty).toContain('none recorded')
+  })
+
   it('is the one main landmark of the page while it is open, with a system to show or without one', () => {
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
