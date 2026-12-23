@@ -211,9 +211,26 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
 function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; current: boolean; context: string | undefined; onDone: () => void }) {
   const [renaming, setRenaming] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const cancelled = useRef(false)
+  const renameFinished = useRef(false)
+  const restoreActionsFocus = useRef(false)
   const menu = usePopover()
   const { open, rename, remove, duplicate, duplicateSystem } = useDiagrams.getState()
+
+  // Move focus back to this row's Actions button after Enter saves or Escape cancels a rename.
+  useEffect(() => {
+    if (renaming || !restoreActionsFocus.current) return
+    restoreActionsFocus.current = false
+    menu.root.current?.querySelector<HTMLButtonElement>('.icon-button')?.focus()
+  }, [renaming, menu.root])
+
+  const finishRename = (rawValue: string, save: boolean, restoreFocus: boolean) => {
+    if (renameFinished.current) return
+    renameFinished.current = true
+    const name = rawValue.trim()
+    if (save && name !== '' && name !== row.name) rename(name, row.id)
+    if (restoreFocus) restoreActionsFocus.current = true
+    setRenaming(false)
+  }
   // A system's top is copied whole, new ids throughout — a bare copy of it would hang in no system
   // with its insides still opening the original's children — and a child is never duplicated alone
   // (the change, edge cases). The row's place in the tree picks the copy the menu offers.
@@ -231,21 +248,15 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
           aria-label={`New name for ${row.name}`}
           // The whole name is selected, so typing replaces it.
           onFocus={(event) => event.currentTarget.select()}
-          onBlur={(event) => {
-            const name = event.target.value.trim()
-            if (!cancelled.current && name !== '' && name !== row.name) rename(name, row.id)
-            onDone()
-          }}
+          onBlur={(event) => finishRename(event.target.value, true, false)}
           onKeyDown={(event) => {
-            // Enter and Escape are this box's alone: the sheet stays open either way. Every other
-            // key, Tab among them, goes on to the sheet, whose order of Tab belongs to it.
+            // Enter and Escape are this box's alone: the sheet stays open either way. Calling
+            // preventDefault keeps Enter from triggering a synthetic click on the Library opener.
             if (event.key !== 'Enter' && event.key !== 'Escape') return
+            event.preventDefault()
             event.stopPropagation()
-            if (event.key === 'Enter') event.currentTarget.blur()
-            if (event.key === 'Escape') {
-              cancelled.current = true
-              setRenaming(false)
-            }
+            if (event.key === 'Enter') finishRename(event.currentTarget.value, true, true)
+            if (event.key === 'Escape') finishRename(event.currentTarget.value, false, true)
           }}
         />
       </li>
@@ -325,7 +336,7 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
                 role="menuitem"
                 className="menu__option"
                 onClick={() => {
-                  cancelled.current = false
+                  renameFinished.current = false
                   menu.close()
                   setRenaming(true)
                 }}
