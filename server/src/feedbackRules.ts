@@ -41,15 +41,15 @@ function readAnchor(value: unknown): FeedbackAnchor | null {
 
 export function readFeedback(value: unknown): FeedbackRequest | 'feedback-message' | 'word' {
   if (!isRecord(value)) return 'word'
-  const { action, version, id } = value
+  const { action, version, id, linkMadeAt } = value
   if (action === 'resolve' || action === 'reopen') return isThreadId(id) ? { action, id } : 'word'
   if (action !== 'start' && action !== 'reply') return 'word'
   const text = typeof value.text === 'string' ? value.text.trim() : ''
   if (!text || Array.from(text).length > MESSAGE_LIMIT) return 'feedback-message'
   if (action === 'reply') return isThreadId(id) ? { action, id, text } : 'word'
   const anchor = readAnchor(value.anchor)
-  if (!anchor || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return 'word'
-  return { action, version, anchor, text }
+  if (!anchor || typeof linkMadeAt !== 'string' || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return 'word'
+  return { action, linkMadeAt, version, anchor, text }
 }
 
 /** Ambiguous ids have no target, even if the first entry looks right. */

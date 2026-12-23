@@ -20,6 +20,7 @@ export async function teamFeedback(request: Request, env: Env, record: ShareReco
   if (access instanceof Response) return access
   const person = verifiedPerson(access.who)
   if (request.method === 'POST') {
+    if (!env.FEEDBACK_WRITES) return reply(503, allowed, { error: 'setup' })
     if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `feedback:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
     if (!person.email) return reply(403, allowed, { error: 'word' })
   } else if (request.method !== 'GET') return reply(404, allowed, { error: 'unknown' })

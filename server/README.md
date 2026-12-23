@@ -46,7 +46,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
 | `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. The owner also gets the audience, readers, publishers, the open offer and the last 50 changes. |
 | `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
-| `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{threads}`, oldest first. |
+| `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first. |
 | `POST /s/<name>/feedback` | Start a thread (201), reply, resolve or reopen (200). Returns `{id}` for that thread. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
@@ -126,9 +126,12 @@ and server clock. Removing read rights cuts off access at once. Other readers st
 
 | POST body | Who can send it |
 | --- | --- |
-| `{"action":"start","version":2,"anchor":{"kind":"link"},"text":"Why the change?"}` | A reader |
+| `{"action":"start","linkMadeAt":"…","version":2,"anchor":{"kind":"link"},"text":"Why the change?"}` | A reader |
 | `{"action":"reply","id":"…","text":"For faster reads."}` | A reader |
 | `{"action":"resolve","id":"…"}` or `{"action":"reopen","id":"…"}` | The starter, owner or an accepted publisher |
+
+Copy `linkMadeAt` from the list into each start. A link stopped and made again under the same id has another value, so
+a question meant for the earlier link’s readers returns 409 `none`.
 
 Use `{"kind":"diagram","diagram":"shop"}` for one diagram in a bundle.
 For a block or connection, send its kind, diagram and id. For example,
@@ -159,6 +162,18 @@ Firestore keeps one JSON string per thread under `shares/<name>/threads/<id>`. T
 thread ids so two writers cannot take the same last spot. Each thread has its link’s creation time
 and expiry. A live renewal reads only thread metadata and updates only the expiry dates. Stopping it deletes the threads.
 Expiry cuts off access even before cleanup. Publishing after expiry starts with no threads.
+
+#### Turning feedback on
+
+Writing is off: every POST from a reader returns 503 `setup` until `FEEDBACK_WRITES` in `src/main.ts` is `true`. A service
+version from before feedback drops the list of threads when it publishes, and leaves the threads behind when it stops a link.
+Turn writing on in a later change, once:
+
+1. this version, or a later one, serves all traffic and no earlier revision is still running, and
+2. `server/infra/setup.sh` has run and the TTL on `threads.expiresAt` is active.
+
+After that, do not roll back past the version that added feedback. Turn writing off or roll forward with a fix instead.
+Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`
 and `threads.expiresAt`. Feedback needs no new index or migration. The script also creates the index on

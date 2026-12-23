@@ -21,7 +21,7 @@ const diagram = {
   edges: [{ id: 'e', from: 'a', to: 'db', label: 'Writes', props: {} }],
 }
 const block = { kind: 'block', diagram: null, id: 'a' } as const
-const start = { action: 'start', version: 1, anchor: block, text: '  <b>private words</b>\nWhy?  ' }
+const start = { action: 'start', linkMadeAt: new Date(NOW).toISOString(), version: 1, anchor: block, text: '  <b>private words</b>\nWhy?  ' }
 const unavailable = { status: 409, body: { error: 'none' } }
 const denied = { status: 403, body: { error: 'restricted' } }
 
@@ -31,7 +31,7 @@ async function world(file: unknown = diagram, audience?: 'named') {
   const records = shareRecords(db, () => new Date(now))
   const post = vi.fn(async () => true)
   const env: Env = {
-    RECORDS: records, NOTIFY: { post }, clientAddress: () => '192.0.2.1',
+    RECORDS: records, NOTIFY: { post }, FEEDBACK_WRITES: true, clientAddress: () => '192.0.2.1',
     SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
   }
   async function call(who: Who | null, method = 'GET', path = FEEDBACK, body?: unknown, version?: number) {
@@ -157,6 +157,7 @@ describe('team link feedback', () => {
     for (const body of [start, { action: 'reply', id, text: 'More' }, { action: 'resolve', id }, { action: 'reopen', id }]) {
       env.UPLOADS = undefined
       expect(await change(body, { ...reader, emailVerified: false })).toEqual({ status: 403, body: { error: 'word' } })
+      expect((await call({ ...reader, emailVerified: false })).body.threads[0].canResolve).toBe(false)
       env.UPLOADS = { limit }
       expect(await change(body)).toEqual({ status: 429, body: { error: 'often' } })
     }
@@ -234,7 +235,7 @@ describe('team link feedback', () => {
     const { change, threads } = await world()
     for (const body of [
       null, ' ', {}, [], { ...start, text: ' ' }, { ...start, text: 1 }, { ...start, text: 'x'.repeat(1001) },
-      { ...start, version: undefined }, { ...start, version: 1.1 }, { ...start, version: '1' }, { ...start, text: 'x'.repeat(25000) },
+      { ...start, linkMadeAt: undefined }, { ...start, version: undefined }, { ...start, version: 1.1 }, { ...start, version: '1' }, { ...start, text: 'x'.repeat(25000) },
       { action: 'reply' }, { action: 'resolve', id: '../other' }, { action: 'bad' },
       ...[null, {}, { kind: 'link', id: 'x' }, { kind: 'block', id: 'a' }, { ...block, id: 'x'.repeat(129) },
         { ...block, diagram: 'x'.repeat(129) }, { ...block, kind: 'question', id: 'q'.repeat(2049) }].map((anchor) => ({ ...start, anchor })),
@@ -382,6 +383,52 @@ describe('feedback lifetime and privacy', () => {
     await publish(1)
     expect((await doc.get()).data?.()).toEqual(earlier)
     expect(await threads()).toEqual([])
+  })
+
+  it('refuses a question written for an earlier link that had other readers', async () => {
+    const { call, publish, access, change, threads, advance } = await world(diagram, 'named')
+    await access('add-reader', reader.email)
+    const { linkMadeAt } = (await call(reader)).body
+    const question = { ...start, linkMadeAt, anchor: { kind: 'link' } }
+    expect((await call(owner, 'DELETE', LINK)).status).toBe(204)
+    advance(1)
+    expect((await call(peer, 'PUT', LINK, { title: 'Other', diagram, days: 30 })).status).toBe(201)
+    expect(await change(question)).toEqual(unavailable)
+    expect(await threads(peer)).toEqual([])
+    expect((await change({ ...question, linkMadeAt: (await call(reader)).body.linkMadeAt })).status).toBe(201)
+    expect((await publish(1, diagram, peer)).status).toBe(200)
+    expect(await threads(peer)).toHaveLength(1)
+  })
+
+  it('writes nothing until feedback is turned on, and keeps existing threads through publishes when it is turned off', async () => {
+    const { env, db, call, change, open, publish, threads } = await world()
+    const id = await open()
+    env.FEEDBACK_WRITES = undefined
+    const link = db.collection('shares').doc(ID)
+    const before = (await link.get()).data?.()
+    for (const body of [start, { action: 'reply', id, text: 'More' }, { action: 'resolve', id }, { action: 'reopen', id }]) {
+      expect(await change(body)).toEqual({ status: 503, body: { error: 'setup' } })
+    }
+    expect((await change(start, null)).body).toEqual({ error: 'none' })
+    expect((await link.get()).data?.()).toEqual(before)
+    expect((await publish(1)).status).toBe(200)
+    expect(await threads()).toMatchObject([{ id, resolved: false, messages: [{ text: start.text.trim() }] }])
+    expect((await call(owner, 'DELETE', LINK)).status).toBe(204)
+    expect((await db.collection('shares/' + ID + '/threads').doc(id).get()).exists).toBe(false)
+  })
+
+  it('shows no thread and still takes new ones after an older service version published over the list', async () => {
+    const { db, open, threads, publish, advance } = await world()
+    const id = await open()
+    const link = db.collection('shares').doc(ID)
+    const { threadIds, ...replaced } = (await link.get()).data!()!
+    expect(threadIds).toEqual([id])
+    await link.set(replaced)
+    advance(1)
+    expect(await threads()).toEqual([])
+    expect((await publish(1)).status).toBe(200)
+    const next = await open()
+    expect((await threads()).map((thread) => thread.id)).toEqual([next])
   })
 
   it('keeps feedback out of the file, version, directory, watchers and channels', async () => {

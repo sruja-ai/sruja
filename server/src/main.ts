@@ -73,6 +73,8 @@ const env: Omit<Env, 'clientAddress'> = {
   verifyFirebase: session?.verifyFirebase,
   RECORDS: shareRecords(firestoreShareDb(new Firestore())),
   NOTIFY,
+  // Turn on only once no revision that drops `threadIds` can run, and the TTL on threads is active. See the README.
+  FEEDBACK_WRITES: false,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }
 

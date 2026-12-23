@@ -51,6 +51,8 @@ export type Env = {
   RECORDS?: ShareStore
   /** Tells a team link's chat channels: one post per webhook url. Wired in `main.ts` with `fetch`; tests stand in. */
   NOTIFY?: { post(url: string, text: string): Promise<boolean> }
+  /** Whether people may write feedback. Reading it, and keeping it through a publish, work either way. */
+  FEEDBACK_WRITES?: boolean
   /** Where the app lives, for the link a channel notice points at. */
   APP_ORIGIN?: string
 }

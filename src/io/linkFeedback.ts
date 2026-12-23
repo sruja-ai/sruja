@@ -7,8 +7,9 @@ export type FeedbackAnchor =
   | (FeedbackTarget & { diagram: string | null })
   | { kind: 'question'; diagram: string | null; question: string; about?: FeedbackTarget }
 
+/** `linkMadeAt` is copied from the list, so a question written for one link cannot reach a later link with the same id. */
 export type FeedbackRequest =
-  | { action: 'start'; version: number; anchor: FeedbackAnchor; text: string }
+  | { action: 'start'; linkMadeAt: string; version: number; anchor: FeedbackAnchor; text: string }
   | { action: 'reply'; id: string; text: string }
   | { action: 'resolve' | 'reopen'; id: string }
 
@@ -29,5 +30,5 @@ export type FeedbackThread = {
   inHistory: boolean
 }
 
-export type LinkFeedback = { threads: FeedbackThread[] }
+export type LinkFeedback = { linkMadeAt: string; threads: FeedbackThread[] }
 export type FeedbackReceipt = { id: string }

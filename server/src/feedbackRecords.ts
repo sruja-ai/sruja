@@ -94,18 +94,21 @@ export function feedbackRecords(db: ShareDb, id: string) {
   /** Called only inside the transaction that checks the current link and its reader. */
   async function feedback(tx: ShareTransaction, link: ShareRecord, data: Fields, person: Person, now: Date, asked?: FeedbackRequest): Promise<FeedbackResult> {
     const ids = threadIds(data)
+    const linkMadeAt = link.createdAt.toISOString()
     if (!asked) {
-      if (!ids.length) return { threads: [] }
+      if (!ids.length) return { linkMadeAt, threads: [] }
       // Project only history metadata. The link read in this transaction guards against a concurrent publish.
       const history = await versions.select('n', 'linkMadeAt', 'publishedAt').where('n', '<=', link.version ?? 1).get()
       const kept = new Set(history.docs.map((doc) => doc.data()).filter((row) => belongsTo(link, row.linkMadeAt, row.publishedAt)).map((row) => Number(row.n)))
       const rows = await readAll(tx, data)
-      return { threads: rows.flatMap((row) => liveThread(link, row.data, now)
-        ? [visibleThread(JSON.parse(String(row.data.thread)), row.id, link, person.uid, now, kept)] : []) }
+      return { linkMadeAt, threads: rows.flatMap((row) => liveThread(link, row.data, now)
+        ? [visibleThread(JSON.parse(String(row.data.thread)), row.id, link, person, now, kept)] : []) }
     }
 
     const actor = { uid: person.uid, by: person.email, at: now.toISOString() }
     if (asked.action === 'start') {
+      // The id can belong to a later link with other readers. A thread id already belongs to one link.
+      if (asked.linkMadeAt !== linkMadeAt) return { error: 'feedback-missing' }
       const diagram = await diagramOf(tx, link, asked.version)
       const words = diagram && targetWords(diagram, asked.anchor)
       if (!words) return { error: 'feedback-target' }

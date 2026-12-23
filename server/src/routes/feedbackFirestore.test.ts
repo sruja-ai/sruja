@@ -18,7 +18,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('renews feedback and reads history
     }
     await records.publishVersion(id, initial, null, 20)
     const link = (await records.get(id))!
-    await records.feedback(link, person, { action: 'start', version: 1, anchor: { kind: 'link' }, text: 'Why?' })
+    await records.feedback(link, person, { action: 'start', linkMadeAt: createdAt.toISOString(), version: 1, anchor: { kind: 'link' }, text: 'Why?' })
     await records.list(id, link, 200, createdAt)
     const expiresAt = new Date(Date.now() + 2 * DAY)
     expect(await records.publishVersion(id, { ...initial, version: 2, expiresAt }, 1, 20)).toBe('ok')
