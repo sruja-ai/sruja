@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { isConfirmed } from '../model/evidence.ts'
 import { isServiceSetting, serviceSettingStatus } from '../model/serviceSettings.ts'
 import type { JsonValue, ModelNode } from '../model/types.ts'
@@ -16,6 +17,7 @@ export function BlockProperties({ node, packs, reviewField }: {
   reviewField: string | undefined
 }) {
   const { id } = node
+  const [pendingInstances, setPendingInstances] = useState(false)
   const defaults = defaultsOfNode(packs, node.type)
   const { updateBlock, confirmEvidence } = useDiagram.getState()
 
@@ -45,6 +47,8 @@ export function BlockProperties({ node, packs, reviewField }: {
             const setting = isServiceSetting(packs, node.type, field.key)
             const unknown = setting && serviceSettingStatus(field.key, node.props[field.key], node.evidence) === 'unknown'
             const confirmed = isConfirmed(evidence)
+            const instances = setting && field.key === 'instances' && field.type === 'number'
+            const canConfirm = !confirmed && !(instances && pendingInstances)
             const fieldState = stateOf(field.key)
             const reset = setting ? fieldState.onReset : undefined
             return (
@@ -54,7 +58,7 @@ export function BlockProperties({ node, packs, reviewField }: {
                   field={field}
                   value={node.props[field.key] ?? defaults[field.key]}
                   onChange={(value: JsonValue) => set(field.key, value)}
-                  state={setting ? { automatic: fieldState.automatic } : fieldState}
+                  state={setting ? { automatic: fieldState.automatic, onNumberDraftChange: instances ? setPendingInstances : undefined } : fieldState}
                 />
                 {reviewField === field.key && <BackToReviewSkip />}
                 {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={setting ? undefined : () => confirmEvidence(id, field.key)} />}
@@ -65,8 +69,8 @@ export function BlockProperties({ node, packs, reviewField }: {
                       type="button"
                       className="evidence__confirm evidence__confirm--setting"
                       aria-label={`Confirm ${field.label}`}
-                      aria-disabled={confirmed}
-                      onClick={() => { if (!confirmed) confirmEvidence(id, field.key) }}
+                      aria-disabled={!canConfirm}
+                      onClick={() => { if (canConfirm) confirmEvidence(id, field.key) }}
                     >
                       {confirmed ? 'Confirmed' : 'Confirm this value'}
                     </button>

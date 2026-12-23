@@ -8,11 +8,9 @@ export function isServiceSetting(packs: readonly PackManifest[], type: string, k
 }
 
 export function serviceSettingStatus(key: string, value: JsonValue | undefined, evidence: EvidenceRecord | undefined) {
-  if (value === undefined) {
-    return evidence?.['']?.tool === OUTLINE_SOURCE || evidence?.type?.tool === OUTLINE_SOURCE ? 'unknown' : 'default'
-  }
   const entry = evidence?.[key]
   if (isConfirmed(entry)) return 'confirmed'
   if (entry && needsConfirmation(entry)) return entry.origin === 'generated' ? 'generated' : 'inferred'
-  return 'set'
+  if (value !== undefined) return 'set'
+  return evidence?.['']?.tool === OUTLINE_SOURCE || evidence?.type?.tool === OUTLINE_SOURCE ? 'unknown' : 'default'
 }

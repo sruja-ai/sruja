@@ -102,6 +102,11 @@ describe('the GCP data lake pack', () => {
 
     // A block with no line of its own is summed up as the block it extends.
     expect(blockSummary(packs, 'apiApplication', {})).toBe('1 instance (default) · stateless (default)')
+    expect(blockSummary(packs, 'dataflow', {})).toBe('Batch · 2 workers (default) · autoscaling: on (default)')
+    expect(blockSummary(packs, 'dataflow', { instances: 2 }, {
+      instances: { origin: 'human', confirmedBy: 'Ada' }, autoscaling: { origin: 'inferred' },
+    })).toBe('Batch · 2 workers (confirmed) · autoscaling: on (inferred)')
+    expect(blockSummary(packs, 'dataproc', {})).toBe('ephemeral: on · 2 workers (default)')
   })
 })
 

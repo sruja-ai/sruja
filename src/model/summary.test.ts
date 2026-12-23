@@ -22,6 +22,11 @@ describe('blockSummary', () => {
     })).toBe('1 instance (inferred) · stateless (confirmed)')
   })
 
+  it('honors legacy evidence on implicit service settings', () => {
+    const evidence = { instances: { origin: 'human', confirmedBy: 'Ada' }, stateless: { origin: 'inferred' } } as const
+    expect(blockSummary([core], 'service', {}, evidence)).toBe('1 instance (confirmed) · stateless (inferred)')
+  })
+
   it('sums up a database', () => {
     expect(blockSummary([core], 'database', props('database'))).toBe('1 replica · no backups')
     expect(blockSummary([core], 'database', props('database', { replicas: 2, backups: true }))).toBe('2 replicas · backups')

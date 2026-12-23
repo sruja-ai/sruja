@@ -51,6 +51,27 @@ services:
     expect(updated.edges).toHaveLength(1)
   })
 
+  it('keeps synthetic service defaults implicit when importing and applying deployed additions', () => {
+    const deployed = readCompose(`
+services:
+  api:
+    image: node:22
+    scale: 3
+  worker:
+    image: node:22
+    scale: 1
+  unscaled:
+    image: node:22
+`)
+    if (!deployed.ok) throw new Error(deployed.error)
+    const expected = [{ instances: 3 }, { instances: 1 }, {}]
+    expect(deployed.model.nodes.map((block) => block.props)).toEqual(expected)
+    const current = model([])
+    const diff = diffDeployed(current, deployed.model)
+    const accepted = { addNodes: new Set(diff.addedNodes.map((block) => block.id)) }
+    expect(applyDeployedChanges(current, diff, accepted, [core]).nodes.map((block) => block.props)).toEqual(expected)
+  })
+
   it('keeps current diagram untouched when nothing is accepted', () => {
     const current = model([node('svc1', 'service')])
     const deployed = model([node('db1', 'database')])

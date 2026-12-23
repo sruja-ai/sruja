@@ -1,4 +1,4 @@
-import { nextId, defaultProps, defaultConnectionProps, idPrefix } from '../../model/defaults.ts'
+import { nextId, freshBlockProps, defaultConnectionProps, idPrefix } from '../../model/defaults.ts'
 import { isGroup } from '../../model/groups.ts'
 import { isNote } from '../../model/notes.ts'
 import { isStandIn } from '../../model/standIn.ts'
@@ -286,7 +286,7 @@ export function applyDeployedChanges(
   for (const dep of diff.addedNodes) {
     if (!accepted.addNodes?.has(dep.id)) continue
     const id = nextId({ ...next, nodes: [...next.nodes, ...addedNodes] }, idPrefix(packs, dep.type))
-    const props = { ...defaultProps(packs, dep.type), ...dep.props }
+    const props = { ...freshBlockProps(packs, dep.type), ...dep.props }
     const type = dep.type
     addPackForType(type)
     addedNodes.push({ id, type, name: dep.name, props })

@@ -127,7 +127,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
         </label>
       )}
 
-      <BlockProperties node={node} packs={packs} reviewField={reviewField} />
+      <BlockProperties key={node.type} node={node} packs={packs} reviewField={reviewField} />
 
       {group && (
         <FormSection title="Group">

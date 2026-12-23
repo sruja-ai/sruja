@@ -18,6 +18,7 @@ import { layers } from './starters.ts'
 /** How tall a block is with its name on one line, with a summary of two lines under it, and the warehouse, which five connections attach to. */
 const ONE_LINE = 64
 const TWO_LINES = 80
+const THREE_LINES = 94
 const WAREHOUSE = 120
 
 /** How far apart two rows are: a block, and the room below it. */
@@ -123,9 +124,9 @@ const placed: Placed[] = [
 
   // What is done to it, and what starts the batch work. The path through the lake turns once between each two zones: the line from a zone
   // to the block that works on it is straight, and the one back into the next zone turns down into it.
-  inProcessing(block('df-stream', 'dataflow', 'Dataflow: clean events', 'processing', undefined, { mode: 'streaming' }), ROW.streaming, TWO_LINES),
+  inProcessing(block('df-stream', 'dataflow', 'Dataflow: clean events', 'processing', undefined, { mode: 'streaming' }), ROW.streaming, THREE_LINES),
   inProcessing(block('composer', 'cloudComposer', 'Cloud Composer', 'processing'), ROW.changeData),
-  inProcessing(block('dp-spark', 'dataproc', 'Dataproc: Spark jobs', 'processing'), ROW.raw),
+  inProcessing(block('dp-spark', 'dataproc', 'Dataproc: Spark jobs', 'processing'), ROW.raw, TWO_LINES),
   inProcessing(block('sql', 'bigquerySqlTransform', 'BigQuery SQL transform', 'processing', undefined, { schedule: 'daily at 6am' }), ROW.curated),
 
   // Who uses it.

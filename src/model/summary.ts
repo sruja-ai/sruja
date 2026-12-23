@@ -1,4 +1,4 @@
-import { serviceSettingStatus } from './serviceSettings.ts'
+import { isServiceSetting, serviceSettingStatus } from './serviceSettings.ts'
 import type { EvidenceRecord, JsonValue, Props } from './types.ts'
 import { defaultsOfNode, fieldsOfNode } from '../packs/properties.ts'
 import { lineage } from '../packs/resolve.ts'
@@ -37,7 +37,12 @@ export function blockSummary(packs: readonly PackManifest[], type: string, props
   const values = { ...defaultsOfNode(packs, type), ...props }
 
   const own = chain.find((entry) => entry.summary !== undefined)?.summary
-  if (own !== undefined) return fromTemplate(own, values, fieldsOfNode(packs, type))
+  if (own !== undefined) {
+    const status = chain.some((entry) => entry.type === 'service')
+      ? (key: string) => isServiceSetting(packs, type, key) ? serviceSettingStatus(key, props[key], evidence) : 'set'
+      : undefined
+    return fromTemplate(own, values, fieldsOfNode(packs, type), status)
+  }
 
   const kind = chain.find((entry) => entry.type === 'service' || entry.type in summaries)
   if (kind?.type === 'service') return serviceSummary(values, props, evidence)
@@ -65,14 +70,21 @@ function serviceSummary(values: Props, stored: Props, evidence: EvidenceRecord |
  * The line a block states, with each "{property}" replaced. A part with a property that is not set
  * goes as a whole, and so do the dots between the parts.
  */
-function fromTemplate(template: string, values: Props, fields: readonly PropField[]): string {
+function fromTemplate(
+  template: string,
+  values: Props,
+  fields: readonly PropField[],
+  statusOf?: (key: string) => ReturnType<typeof serviceSettingStatus>,
+): string {
   const parts = template.split(' · ').flatMap((part) => {
     let said = part
-    for (const match of part.matchAll(/\{(\w+)\}/g)) {
-      const key = match[1] ?? ''
-      const text = textOf(values[key], fields.find((field) => field.key === key))
+    const placeholders = [...part.matchAll(/\{(\w+)\}/g)]
+    for (const [placeholder, key = ''] of placeholders) {
+      const status = statusOf?.(key) ?? 'set'
+      const text = status === 'unknown' ? 'unknown' : textOf(values[key], fields.find((field) => field.key === key))
       if (text === '') return []
-      said = said.replace(`{${key}}`, text)
+      const suffix = status === 'set' || status === 'unknown' ? '' : ` (${status})`
+      said = placeholders.length === 1 ? said.replace(placeholder, text) + suffix : said.replace(placeholder, text + suffix)
     }
     return [said]
   })

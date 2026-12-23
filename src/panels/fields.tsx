@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { JsonValue } from '../model/types.ts'
@@ -22,6 +22,7 @@ export type FieldState = {
   mixed?: boolean
   /** Puts the property back to its default. Given only when it has one. */
   onReset?: () => void
+  onNumberDraftChange?: (pending: boolean) => void
 }
 
 /** The name of a property, and what is known about its value. */
@@ -181,7 +182,7 @@ export function PropertyField({
       return (
         <label className="field">
           <FieldName label={field.label} state={state} />
-          <NumberInput field={field} value={!mixed && typeof value === 'number' ? value : null} onChange={onChange} mixed={mixed} automatic={state?.automatic === true && !mixed} />
+          <NumberInput field={field} value={!mixed && typeof value === 'number' ? value : null} onChange={onChange} mixed={mixed} automatic={state?.automatic === true && !mixed} onDraftChange={state?.onNumberDraftChange} />
           {hint}
         </label>
       )
@@ -196,29 +197,37 @@ function NumberInput({
   onChange,
   mixed = false,
   automatic = false,
+  onDraftChange,
 }: {
   field: NumberField
   value: number | null
   onChange: (value: number | null) => void
   mixed?: boolean
   automatic?: boolean
+  onDraftChange?: (pending: boolean) => void
 }) {
   const shown = value === null ? '' : String(value)
   const { draft, setDraft, changed } = useDraft(shown)
   // What is wrong with the text is said after an attempt to save it, so typing is not interrupted.
   const [attempted, setAttempted] = useState(false)
-  const problem = attempted ? numberProblem(draft, field) : null
+  const issue = numberProblem(draft, field)
+  const problem = attempted ? issue : null
+  const trimmed = draft.trim()
+  const next = trimmed === '' ? null : Number(trimmed)
+  const pending = changed && (issue !== null || next !== value)
+  useLayoutEffect(() => {
+    onDraftChange?.(pending)
+  }, [onDraftChange, pending])
   const id = useId()
   const message = useId()
 
   const commit = () => {
     if (!changed) return
-    if (numberProblem(draft, field) !== null) {
+    if (issue !== null) {
       setAttempted(true)
       return
     }
-    const trimmed = draft.trim()
-    onChange(trimmed === '' ? null : Number(trimmed))
+    onChange(next)
   }
 
   return (
