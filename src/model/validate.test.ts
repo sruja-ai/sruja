@@ -38,12 +38,60 @@ describe('the blocks a file defines', () => {
     expect(result.ok && result.warnings.join(' ')).toContain('blocks[0]')
   })
 
-  it('keeps twenty at most, and says the rest were left out', async () => {
-    const many = { ...diagram(), blocks: Array.from({ length: 23 }, (_, at) => ({ ...block, type: `block${at}` })) }
-    const result = await parseModel(many, [core])
+  const defining = (count: number, inUse: string[] = []) => ({
+    ...diagram(),
+    nodes: [...diagram().nodes, ...inUse.map((type, at) => ({ id: `own${at}`, type, name: `Own ${at}` }))],
+    blocks: Array.from({ length: count }, (_, at) => ({ ...block, type: `block${at + 1}`, label: `Block ${at + 1}` })),
+  })
 
+  it('opens twenty types, those in use among them, and refuses more with which are over', async () => {
+    const full = await parseModel(defining(20, ['block20']), [core])
+    expect(full.ok && full.model.blocks).toHaveLength(20)
+    expect(full.ok && full.warnings).toEqual([])
+
+    const one = await parseModel(defining(21, ['block21']), [core])
+    expect(one).toEqual({ ok: false, errors: [expect.stringMatching(/^blocks: 21 custom block types, and 20 at most\.\nKeep this file\. In a copy, .* remove one type, and open the copy\.\nOver the limit: Block 21 \(block21\), used by 1 block\.$/)] })
+
+    const many = await parseModel(defining(27, ['block22', 'block22']), [core])
+    const said = many.ok ? '' : many.errors.join()
+    expect(said).toContain('Block 21 (block21), not used; Block 22 (block22), used by 2 blocks')
+    for (const at of [21, 23, 24, 25, 26, 27]) expect(said).toContain(`Block ${at} (block${at}), not used`)
+  })
+
+  it('names the last of many types over the limit, with how many blocks use it', async () => {
+    const many = await parseModel(defining(27, ['block27']), [core])
+    expect(many.ok ? '' : many.errors.join()).toContain('Block 27 (block27), used by 1 block.')
+  })
+
+  it('says which entries are not block types in the refusal too, without counting them', async () => {
+    const entries = { ...defining(27, ['block27']), blocks: [...defining(27).blocks, { type: 'noLabel' }] }
+    const refused = await parseModel(entries, [core])
+    const said = refused.ok ? '' : refused.errors.join('\n')
+    expect(said).toContain('27 custom block types')
+    expect(said).toContain('blocks[27]: "noLabel" is not shaped like a block type')
+
+    const kept = await parseModel(entries, [core], { keepExtraBlockTypes: true })
+    expect(kept.ok && kept.model.blocks).toHaveLength(27)
+    expect(kept.ok && kept.warnings).toEqual(['blocks[27]: "noLabel" is not shaped like a block type, so it is left out'])
+  })
+
+  it('says a file has too many types before its other problems, since a message shows only the first few', async () => {
+    const broken = { ...defining(21), nodes: Array.from({ length: 6 }, () => ({ id: 'same', type: 'service', name: 'Same' })) }
+    const refused = await parseModel(broken, [core])
+    expect(refused.ok ? [] : refused.errors.length).toBeGreaterThan(1)
+    expect(refused.ok ? '' : refused.errors[0]).toContain('21 custom block types')
+  })
+
+  it('counts only the well-formed types towards the limit, and still says which are not', async () => {
+    const result = await parseModel({ ...defining(20), blocks: [...defining(20).blocks, { type: 'noLabel' }] }, [core])
     expect(result.ok && result.model.blocks).toHaveLength(20)
-    expect(result.ok && result.warnings.join(' ')).toContain('3')
+    expect(result.ok && result.warnings.join(' ')).toContain('blocks[20]')
+  })
+
+  it('keeps every type of a diagram already in use when asked to', async () => {
+    const result = await parseModel(defining(23, ['block23']), [core], { keepExtraBlockTypes: true })
+    expect(result.ok && result.model.blocks).toHaveLength(23)
+    expect(result.ok && result.warnings).toEqual([])
   })
 })
 

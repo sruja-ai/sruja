@@ -280,14 +280,13 @@ export function defineBlockType(model: Model, entry: PaletteEntry): { model: Mod
     return { model, warnings: [`A block type called ${entry.type} is already defined, so the new one is not added.`] }
   }
   if (defined.length >= CUSTOM_BLOCK_LIMIT) {
-    return { model, warnings: [`This diagram already has ${CUSTOM_BLOCK_LIMIT} custom block types. Remove an unused type before adding another.`] }
+    return { model, warnings: [`This diagram has ${defined.length} custom block types. One can be added only when there are fewer than ${CUSTOM_BLOCK_LIMIT}, so remove ${defined.length - CUSTOM_BLOCK_LIMIT + 1} first.`] }
   }
   return { model: { ...model, blocks: [...defined, entry] }, warnings: [] }
 }
 
 /** A block type taken away: its blocks become plain blocks of the kind they extended, keeping their
-    names, connections and properties, or go with it. At most twenty can be defined, so the type is
-    never in the file twice. */
+    names, connections and properties, or go with it. */
 export function removeBlockType(model: Model, type: string, withBlocks: 'plain' | 'blocks'): Model {
   const defined = (model.blocks ?? []).filter((one) => one.type !== type)
   const kind = model.blocks?.find((one) => one.type === type)?.extends

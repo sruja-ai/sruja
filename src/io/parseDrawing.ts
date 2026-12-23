@@ -2,6 +2,7 @@ import { isRecord, isText } from '../model/guards.ts'
 import { resolveFlowDiagrams } from '../model/flows.ts'
 import type { Model } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
+import type { ParseOptions } from '../model/validate.ts'
 import { besidesCore, packRefsOf } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
 import { emptyModel } from '../model/defaults.ts'
@@ -29,6 +30,9 @@ export type ImportResult =
     }
   | { ok: false; errors: string[] }
 
+/** How a file or link is read. `keepExtraBlockTypes` is for links, whose reader has no file to correct. */
+export type DrawingOptions = Pick<ParseOptions, 'keepExtraBlockTypes'>
+
 /**
  * Reads the text of a .json file as a diagram. A bad file comes back as problems, never as a
  * half-loaded diagram. The file says which packs it was drawn with, so those are the packs it is
@@ -38,7 +42,7 @@ export type ImportResult =
  * A file can hold several diagrams, when blocks in one of them open another. They are read all
  * together or not at all, so a link never arrives pointing at nothing because its diagram was left out.
  */
-export async function parseDrawing(text: string, registry: Registry): Promise<ImportResult> {
+export async function parseDrawing(text: string, registry: Registry, options?: DrawingOptions): Promise<ImportResult> {
   if (text.trim() === '') return { ok: false, errors: ['This file is empty.'] }
 
   let parsed: unknown
@@ -48,26 +52,26 @@ export async function parseDrawing(text: string, registry: Registry): Promise<Im
     return { ok: false, errors: ['This file is not valid JSON.'] }
   }
 
-  return parseDrawingValue(parsed, registry)
+  return parseDrawingValue(parsed, registry, options)
 }
 
 /** The CLI checks input limits before calling this shared model and bundle parser. */
-export async function parseDrawingValue(parsed: unknown, registry: Registry): Promise<ImportResult> {
+export async function parseDrawingValue(parsed: unknown, registry: Registry, options?: DrawingOptions): Promise<ImportResult> {
   if (isRecord(parsed) && parsed.diagrams !== undefined && !Array.isArray(parsed.nodes)) {
-    return Array.isArray(parsed.diagrams) ? importBundle(parsed.diagrams, registry, parsed) : { ok: false, errors: ['diagrams: must be array'] }
+    return Array.isArray(parsed.diagrams) ? importBundle(parsed.diagrams, registry, parsed, options) : { ok: false, errors: ['diagrams: must be array'] }
   }
 
   const listed = packRefsOf(parsed)
   // The bundled packs are fetched only when the file uses one besides core, which is always on.
   if (besidesCore(listed).length > 0) await registry.whenLoaded()
   const active = registry.activeFor(listed)
-  const result = await parseModel(parsed, active.packs)
+  const result = await parseModel(parsed, active.packs, options)
 
   return result.ok ? { ok: true, id: '', name: '', model: result.model, others: [], leftOut: active.leftOut, warnings: result.warnings } : result
 }
 
 /** Reads the diagrams of a file that holds several. The first is the one the file is about; the rest are saved beside it. A file written with systems carries them and each diagram's place in its system; one from before systems carries neither, and the tree is read from the opens links later. */
-async function importBundle(entries: unknown[], registry: Registry, whole?: Record<string, unknown>): Promise<ImportResult> {
+async function importBundle(entries: unknown[], registry: Registry, whole?: Record<string, unknown>, options?: DrawingOptions): Promise<ImportResult> {
   if (entries.length === 0) return { ok: false, errors: ['This file holds no diagram.'] }
   const systems = systemsOf(whole)
 
@@ -85,7 +89,7 @@ async function importBundle(entries: unknown[], registry: Registry, whole?: Reco
     if (diagrams.some((own) => own.id === entry.id)) return { ok: false, errors: [`${where}: repeats the id "${entry.id}"`] }
 
     const active = registry.activeFor(packRefsOf(entry.model))
-    const result = await parseModel(entry.model, active.packs, { around: () => 'defer' })
+    const result = await parseModel(entry.model, active.packs, { ...options, around: () => 'defer' })
     // One diagram that does not hold together means none is opened, so the links between them stay whole.
     if (!result.ok) return { ok: false, errors: result.errors.map((error) => `${entry.name}: ${error}`) }
     // What was left out of a diagram beside the main one is said with its name, so it is known where to look.

@@ -31,7 +31,8 @@ again unchanged. This is its shape, key by key.
   `dismissalNotes` says why each was put aside, by the question's key, where a reason was given.
 - `blocks` lists the block types this drawing defines (spec 10), each a kind of a core type with a
   label, an icon, one of the twelve colours, a category, and properties of its own, up to eight.
-  Twenty at most: the rest are left out when the file opens, with a word about which. A file opened
+  Twenty at most: a file with more is refused whole, with which types are over and how to bring a copy
+  within the limit. A diagram already saved in the browser, or opened from a link, keeps them all. A file opened
   where the types are not defined draws them as plain blocks, with the warning there already is.
 - `comments` carries the words left beside the drawing, each pinned to a block, a connection or a
   question by its `target`, with who wrote it and when. A comment whose target is gone stays, and is

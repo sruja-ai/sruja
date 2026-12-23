@@ -241,6 +241,13 @@ describe('block types a drawing defines', () => {
     expect(defineBlockType(full, full.blocks[0]!).warnings[0]).toContain('already defined')
   })
 
+  it('says how many types there are when a diagram has more than the limit', () => {
+    const full = { ...model([]), blocks: Array.from({ length: 23 }, (_, i) => ({ ...entry, type: `type${i}` })) }
+    const refused = defineBlockType(full, { ...entry, type: 'one-more' })
+    expect(refused.model).toBe(full)
+    expect(refused.warnings).toEqual(['This diagram has 23 custom block types. One can be added only when there are fewer than 20, so remove 4 first.'])
+  })
+
   it('takes a block type away, turning its blocks into the kind they extend, or taking them away with it', () => {
     const defined = { ...model([node('pay1', 'paymentService'), node('svc1', 'service')], [edge('pay1', 'svc1')]), blocks: [entry] }
 

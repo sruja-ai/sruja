@@ -1,5 +1,5 @@
 import { removeDiagram, reidentified, storedDiagram, uniqueDiagramName, upsertDiagram } from '../io/diagrams.ts'
-import { importDiagram, tellLeftOut } from '../io/importExport.ts'
+import { importDiagram, tellLeftOut, tellOverBlockLimit } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
 import { resolveOpens } from '../io/migrate.ts'
 import { describeLeftOut } from '../packs/registry.ts'
@@ -21,6 +21,9 @@ import type { DiagramsContext } from './diagrams.ts'
  * to the ones this browser gave them, kept with the preferences. The reads and writes of the kept
  * diagrams, and the putting of a diagram on screen, are the store's shared machinery (diagrams.ts).
  */
+
+/** The button of the top bar that opens the Library, where a file is chosen again after one was refused. */
+const LIBRARY_BUTTON = '.topbar__home, .topbar__diagram[aria-haspopup="dialog"]'
 
 /**
  * Ids a file gave its diagrams, mapped to the new ones this browser gave them when the file was
@@ -215,13 +218,14 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     // A pack it lists that this copy of the app cannot run is named, so its blocks are not a surprise.
     for (const leftOut of result.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
     tellLeftOut(source, result.warnings)
+    tellOverBlockLimit(source, result.model)
     tellOverlapping(useDiagram.getState().model)
   }
 
   async function importText(text: string, source: string): Promise<string | null> {
     const result = await importDiagram(text)
     if (!result.ok) {
-      useUi.getState().toast('error', `"${source}" is not a diagram this app can open. Nothing was changed.`, { detail: result.errors.slice(0, 4).join('\n') })
+      useUi.getState().toast('error', `"${source}" is not a diagram this app can open. Nothing was changed.`, { detail: result.errors.slice(0, 4).join('\n'), returnFocusTo: LIBRARY_BUTTON })
       return null
     }
     // A file that carries a system goes the bundle's way, so the system it named is remembered here
