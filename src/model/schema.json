@@ -535,6 +535,17 @@
           "type": "string",
           "minLength": 1,
           "description": "For a variant: the id of the step of the base flow that this one branches after."
+        },
+        "externalLinks": {
+          "description": "Links to records kept elsewhere: a list of the same shape as on a block. Anything else is left out when the file is read, with a warning.",
+          "examples": [
+            [
+              {
+                "url": "https://tracker.example.com/item/42",
+                "label": "Retry the charge"
+              }
+            ]
+          ]
         }
       }
     },

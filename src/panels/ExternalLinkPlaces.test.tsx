@@ -7,7 +7,8 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { ExternalLinkPlaces } from './ExternalLinkPlaces.tsx'
-import { scrollEdgesOf, showLinkPlaces } from './linkPlaces.ts'
+import { showLinkPlaces } from './linkPlaces.ts'
+import { scrollEdgesOf } from './scrollCue.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 

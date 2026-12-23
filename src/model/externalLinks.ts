@@ -1,5 +1,5 @@
 import { isRecord, isText } from './guards.ts'
-import type { ExternalLink, Model } from './types.ts'
+import type { ExternalLink, Flow, Model } from './types.ts'
 
 /*
  * Links from the drawing to records kept elsewhere, such as an issue in any tracker. Only the address
@@ -7,8 +7,8 @@ import type { ExternalLink, Model } from './types.ts'
  * inferred from it. A link sits on the element it belongs to, so it moves, copies and goes with it.
  */
 
-/** What a link is attached to: a block, a connection, or the diagram itself. */
-export type ExternalLinkTarget = { kind: 'block'; id: string } | { kind: 'connection'; id: string } | { kind: 'diagram' }
+/** What a link is attached to: a block, a connection, a flow, or the diagram itself. */
+export type ExternalLinkTarget = { kind: 'block' | 'connection' | 'flow'; id: string } | { kind: 'diagram' }
 
 /** Why an address is refused: blank, not HTTP or HTTPS, not a whole address, or carrying a user name or password. */
 export type ExternalUrlRefusal = 'empty' | 'scheme' | 'shape' | 'credentials'
@@ -39,7 +39,10 @@ export function readExternalUrl(text: string): { ok: true; url: string; host: st
  * undefined when none are left. Warnings name the place and never quote the address, which may hold a secret.
  */
 export function cleanExternalLinks(raw: unknown, where = '', warnings: string[] = []): ExternalLink[] | undefined {
-  if (!Array.isArray(raw)) return undefined
+  if (!Array.isArray(raw)) {
+    if (raw !== undefined) warnings.push(`${where}externalLinks: is not a list, so it is left out`)
+    return undefined
+  }
   const links: ExternalLink[] = []
   // A set, since a file or paste can hold any number of links.
   const seen = new Set<string>()
@@ -65,24 +68,45 @@ const NO_LINKS: readonly ExternalLink[] = []
 
 /** The links on a target, in the order they were added. Empty when it has none or is gone. */
 export function externalLinksOf(model: Model, target: ExternalLinkTarget): readonly ExternalLink[] {
-  const holder = target.kind === 'diagram' ? model : (target.kind === 'block' ? model.nodes : model.edges).find((one) => one.id === target.id)
-  return holder?.externalLinks ?? NO_LINKS
+  if (target.kind === 'diagram') return model.externalLinks ?? NO_LINKS
+  if (target.kind === 'flow') {
+    const flow = model.flows?.find((one) => one.id === target.id)
+    return flow ? flowLinks(flow) : NO_LINKS
+  }
+  const holders = target.kind === 'block' ? model.nodes : model.edges
+  return holders.find((one) => one.id === target.id)?.externalLinks ?? NO_LINKS
+}
+
+const checkedFlowLinks = new WeakMap<Flow, readonly ExternalLink[]>()
+
+/**
+ * Returns the links of a flow that are safe to show. Versions before links were shown on flows saved
+ * them unchecked, and a kept diagram is not read again as a file when it is opened from the Library.
+ */
+function flowLinks(flow: Flow): readonly ExternalLink[] {
+  const known = checkedFlowLinks.get(flow)
+  if (known) return known
+  const links = cleanExternalLinks(flow.externalLinks) ?? NO_LINKS
+  checkedFlowLinks.set(flow, links)
+  return links
 }
 
 /** A place that has a link, with the name to show for it. */
 export type ExternalLinkPlace = { target: ExternalLinkTarget; name: string }
 
 /**
- * Lists every other place in the diagram with a link to exactly this address: the diagram itself, then blocks, then
- * connections. Places that would read the same are told apart by their ids.
+ * Lists every other place in the diagram with a link to exactly this address: the diagram itself, then blocks,
+ * connections and flows. Places that would read the same are told apart by their ids.
  */
 export function otherPlacesOfLink(model: Model, url: string, from: ExternalLinkTarget): ExternalLinkPlace[] {
-  const has = (holder: { externalLinks?: ExternalLink[] }) => holder.externalLinks?.some((link) => link.url === url) === true
+  const isHere = (links: readonly ExternalLink[] | undefined) => links?.some((link) => link.url === url) === true
+  const has = (holder: { externalLinks?: ExternalLink[] }) => isHere(holder.externalLinks)
   const blockNames = new Map(model.nodes.map((node) => [node.id, node.name.trim() || node.id]))
   const nameOf = (id: string) => blockNames.get(id) ?? id
   const items = [
     ...model.nodes.filter(has).map((node) => ({ target: { kind: 'block', id: node.id } as const, name: nameOf(node.id) })),
     ...model.edges.filter(has).map((edge) => ({ target: { kind: 'connection', id: edge.id } as const, name: `${nameOf(edge.from)} → ${nameOf(edge.to)}` })),
+    ...(model.flows ?? []).filter((flow) => isHere(flowLinks(flow))).map((flow) => ({ target: { kind: 'flow', id: flow.id } as const, name: `Scenario: ${flow.name}` })),
   ]
   const times = new Map<string, number>()
   for (const { name } of items) times.set(name, (times.get(name) ?? 0) + 1)
@@ -111,9 +135,14 @@ function withLinks(model: Model, target: ExternalLinkTarget, links: ExternalLink
   if (target.kind === 'diagram') return holding(model, links)
   const change = <T extends { id: string; externalLinks?: ExternalLink[] }>(items: T[]): T[] =>
     items.some((item) => item.id === target.id) ? items.map((item) => (item.id === target.id ? holding(item, links) : item)) : items
-  const nodes = target.kind === 'block' ? change(model.nodes) : model.nodes
-  const edges = target.kind === 'connection' ? change(model.edges) : model.edges
-  return nodes === model.nodes && edges === model.edges ? model : { ...model, nodes, edges }
+  if (target.kind === 'block') return replacing(model, 'nodes', change(model.nodes))
+  if (target.kind === 'connection') return replacing(model, 'edges', change(model.edges))
+  return model.flows ? replacing(model, 'flows', change(model.flows)) : model
+}
+
+/** Returns the model with one list replaced, or the same model when the list is the same. */
+function replacing<K extends 'nodes' | 'edges' | 'flows'>(model: Model, key: K, items: Model[K]): Model {
+  return items === model[key] ? model : { ...model, [key]: items }
 }
 
 /** The holder with these links, and without the key when there are none. */
@@ -124,7 +153,7 @@ function holding<T extends { externalLinks?: ExternalLink[] }>(holder: T, links:
   return next
 }
 
-/** Every place in a model that can hold links. A flow keeps the ones a file gives it. */
+/** Every place in a model that can hold links. */
 const holdersOf = (model: Model): { externalLinks?: ExternalLink[] }[] => [model, ...model.nodes, ...model.edges, ...(model.flows ?? [])]
 
 /** Whether the model holds a link anywhere. */

@@ -268,6 +268,11 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           steps: { type: 'array', items: { $ref: '#/$defs/step' } },
           base: { type: 'string', minLength: 1, description: 'For a variant: the id of the flow it varies. The steps of that flow up to branchAfter play first.' },
           branchAfter: { type: 'string', minLength: 1, description: 'For a variant: the id of the step of the base flow that this one branches after.' },
+          // Not checked here: earlier versions accepted any value, and a wrong one must not refuse the whole file.
+          externalLinks: {
+            description: 'Links to records kept elsewhere: a list of the same shape as on a block. Anything else is left out when the file is read, with a warning.',
+            examples: [[{ url: 'https://tracker.example.com/item/42', label: 'Retry the charge' }]],
+          },
         },
       },
       step: {
