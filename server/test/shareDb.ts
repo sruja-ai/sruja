@@ -2,7 +2,7 @@ import type { ShareDb, ShareDoc } from '../src/shareRecords.ts'
 
 /*
  * The version methods run against a fake db, so these run without an emulator. The fake keeps every document in one
- * map keyed by its whole path: `runTransaction` applies `tx.set` and `tx.delete` to that map right away, and
+ * map keyed by its whole path, and
  * `collectionGroup` scans every collection path that ends in the name.
  */
 
@@ -98,23 +98,32 @@ export function aFakeDb(txGot?: string[]): ShareDb {
         }),
       }
     },
+    // Like Firestore, writes land together at the end, and only when no document that was read has changed since.
+    // Otherwise the whole transaction runs again.
     async runTransaction(fn) {
-      return fn({
-        // Reads go through here like the writes do: the fake applies the writes to `docs` at once, so a read in the
-        // same transaction sees what an earlier write in it put down — the way a transaction reads its own writes.
-        get: async (doc) => {
-          const key = (doc as FakeDoc).key
-          txGot?.push(key)
-          const data = docs.get(key)
-          return data === undefined ? { exists: false } : { exists: true, data: () => data }
-        },
-        set: async (doc, data) => {
-          docs.set((doc as FakeDoc).key, data)
-        },
-        delete: async (doc) => {
-          docs.delete((doc as FakeDoc).key)
-        },
-      })
+      for (;;) {
+        const read = new Map<string, Record<string, unknown> | undefined>()
+        const written = new Map<string, Record<string, unknown> | null>()
+        const said = await fn({
+          get: async (doc) => {
+            const key = (doc as FakeDoc).key
+            txGot?.push(key)
+            const own = written.get(key)
+            if (own !== undefined) return own === null ? { exists: false } : { exists: true, data: () => own }
+            const data = docs.get(key)
+            read.set(key, data)
+            return data === undefined ? { exists: false } : { exists: true, data: () => data }
+          },
+          set: async (doc, data) => written.set((doc as FakeDoc).key, data),
+          delete: async (doc) => written.set((doc as FakeDoc).key, null),
+        })
+        if ([...read].some(([key, data]) => docs.get(key) !== data)) continue
+        for (const [key, data] of written) {
+          if (data === null) docs.delete(key)
+          else docs.set(key, data)
+        }
+        return said
+      }
     },
   }
   return db
