@@ -162,6 +162,15 @@ describe('what differs between two drawings', () => {
     ])
   })
 
+  it('names a changed connection by its label, so two between the same blocks are told apart', () => {
+    const drawn = (timeouts: number[]) =>
+      model([node('svc1', 'service'), node('db1', 'database')], ['orders', 'refunds'].map((label, at) => ({ ...edge('svc1', 'db1', { timeoutMs: timeouts[at]! }, `e${at + 1}`), label })))
+
+    expect(compare(drawn([1000, 1000]), drawn([1000, 2000])).changed).toEqual([
+      { id: 'e2', what: 'svc1 → db1 “refunds”', changes: [{ label: 'Timeout (ms)', before: '1000', after: '2000' }] },
+    ])
+  })
+
   it('says a block left its group when the group was taken away, whichever way they are compared', () => {
     const grouped = orders()
     grouped.nodes.push(named('grp1', 'group', 'Mumbai'))

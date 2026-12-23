@@ -55,7 +55,8 @@ export function drawingDifferences(mine: Design, other: Design): DrawingDifferen
   const nameInOther = namesIn(other.model)
   const changedConnections = connections.map((pair) => ({
     id: pair.other.id,
-    what: `${nameInOther(pair.other.from)} → ${nameInOther(pair.other.to)}`,
+    // A label both have says which connection this is when several join the same blocks. A changed label is a change of its own.
+    what: `${nameInOther(pair.other.from)} → ${nameInOther(pair.other.to)}${pair.other.label && pair.other.label === pair.mine.label ? ` “${pair.other.label}”` : ''}`,
     changes: connectionChanges(pair, mine.packs, other.packs),
   }))
 
