@@ -267,12 +267,6 @@
   font-weight: var(--weight-bold);
 }
 
-.statusbar__zoom {
-  min-width: var(--space-44);
-  text-align: right;
-  white-space: nowrap;
-}
-
 /*
  * A short line gives up what is written elsewhere first: the names of the other packs, which the Packs menu shows too, and
  * the way to the source, which stands beside the guide in the repository. The way to the guide stays, as the only one

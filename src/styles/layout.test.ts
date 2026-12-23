@@ -233,9 +233,9 @@ describe('the layout of the app shell', () => {
     expect(sheet).toMatch(/\n\.app--loading \.toasts\s*\{[^}]*bottom:\s*calc\(var\(--statusbar-h\) \+ var\(--space-24\)\);/)
   })
 
-  it('keeps the names of the packs, the ways out and the zoom of the status line to one line each', () => {
+  it('keeps the names of the packs and the ways out of the status line to one line each', () => {
     // A side wraps what it holds now. These are cut with an ellipsis, or kept whole, as they were when nothing in the line wrapped.
-    for (const selector of ['.statusbar__packs', '.statusbar__link', '.statusbar__zoom']) {
+    for (const selector of ['.statusbar__packs', '.statusbar__link']) {
       expect(sheet?.match(new RegExp(`\\n${selector}\\s*\\{[^}]*\\}`))?.[0]).toMatch(/white-space:\s*nowrap;/)
     }
   })
