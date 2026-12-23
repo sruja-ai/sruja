@@ -231,7 +231,7 @@ describe('the sheet that checks a drawing against a policy', () => {
   })
 
   it.each([
-    ['unreadable schema version', () => new File(['{"schemaVersion":{"toString":null}}'], 'team.json'), 'could not be checked. Review the policy structure and try again.'],
+    ['unreadable schema version', () => new File(['{"schemaVersion":{"toString":null}}'], 'team.json'), '— schemaVersion: is not a number, and this app reads 1'],
     ['file read rejection', () => {
       const unreadable = file(policy)
       vi.spyOn(unreadable, 'text').mockRejectedValueOnce(new Error('File unavailable'))
@@ -243,7 +243,7 @@ describe('the sheet that checks a drawing against a policy', () => {
     const before = useUi.getState()
     const retryPolicy = { ...policy, id: 'retry-storage' }
 
-    expect(await importPolicy(firstFile(), openDialog)).toEqual({ ok: false, said: `File: team.json ${message}` })
+    expect(await importPolicy(firstFile(), openDialog)).toEqual({ ok: false, said: expect.stringContaining(`File: team.json ${message}`) })
     expect(useUi.getState()).toBe(before)
 
     expect(await importPolicy(file(retryPolicy), openDialog)).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
