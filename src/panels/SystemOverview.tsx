@@ -358,7 +358,7 @@ function DiagramRow({
           {current && <span className="overview__here">Last viewed</span>}
         </button>
         <span className="overview__counts">
-          {`${row.blocks} part${row.blocks === 1 ? '' : 's'}${row.questions > 0 ? ` · ${row.questions} open question${row.questions === 1 ? '' : 's'}` : ''}`}
+          {`${row.blocks} block${row.blocks === 1 ? '' : 's'} inside${row.questions > 0 ? ` · ${row.questions} open question${row.questions === 1 ? '' : 's'}` : ''}`}
         </span>
         {blocks.length > 0 && (
           <button

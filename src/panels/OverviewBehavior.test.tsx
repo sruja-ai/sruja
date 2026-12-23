@@ -102,8 +102,8 @@ async function until(read: () => boolean, what: string): Promise<void> {
 }
 
 /** How many parts the row of one diagram of the tree says it holds. */
-function partsOf(markup: string, name: string): string | undefined {
-  return markup.match(new RegExp(`title="Open &quot;${name}&quot;(?:(?!overview__counts)[\\s\\S])*?<span class="overview__counts">(\\d+) parts?</span>`))?.[1]
+function blocksInside(markup: string, name: string): string | undefined {
+  return markup.match(new RegExp(`title="Open &quot;${name}&quot;(?:(?!overview__counts)[\\s\\S])*?<span class="overview__counts">(\\d+) blocks? inside`))?.[1]
 }
 
 /** A block that says its own name, the way a drawn one does. */
@@ -326,12 +326,12 @@ describe('walking the system overview page', () => {
   it('reads the edits on screen, and reads them undone when they are taken back', () => {
     openOn('pay-components')
     useUi.setState({ overviewTab: 'diagrams' })
-    expect(partsOf(draw().markup, 'Payment service, inside')).toBe('1')
+    expect(blocksInside(draw().markup, 'Payment service, inside')).toBe('1')
     const kept = useDiagram.getState().model
     useDiagram.setState({ model: { ...kept, nodes: [...kept.nodes, named('audit', 'service', 'Audit log')] } })
-    expect(partsOf(draw().markup, 'Payment service, inside')).toBe('2')
+    expect(blocksInside(draw().markup, 'Payment service, inside')).toBe('2')
     useDiagram.setState({ model: kept })
-    expect(partsOf(draw().markup, 'Payment service, inside')).toBe('1')
+    expect(blocksInside(draw().markup, 'Payment service, inside')).toBe('1')
   })
 
   it('says nothing is open until a diagram is, then reads the system it belongs to', () => {

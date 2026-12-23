@@ -35,7 +35,7 @@ function ordersExample(packs: readonly PackManifest[]): Sample {
   return {
     id: bundle.id,
     packId: core.id,
-    packName: 'Core building blocks',
+    packName: core.name,
     name: bundle.name,
     description: 'A small order-processing system: a few questions worth answering, and some places where the design already has an answer.',
     model: bundle.model,

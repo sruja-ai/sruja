@@ -108,6 +108,23 @@ describe('the system overview page', () => {
     expect(shown).not.toContain('no owner recorded')
   })
 
+  it('says what each diagram row counts: the blocks inside it, and its open questions', () => {
+    openOn('pay-components')
+    useUi.setState({ overviewTab: 'diagrams' })
+    try {
+      const shown = renderToStaticMarkup(<SystemOverview />)
+
+      // The count names what is counted — the blocks drawn inside each diagram — and not "parts",
+      // which could be read as the parent's or the child's. Where the diagram asks questions, the
+      // count says so beside the blocks.
+      expect(shown).toContain('blocks inside')
+      expect(shown).toContain('1 block inside')
+      expect(shown).not.toMatch(/\d+ parts? ·/)
+    } finally {
+      useUi.setState({ overviewTab: 'home' })
+    }
+  })
+
   it('is the one main landmark of the page while it is open, with a system to show or without one', () => {
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)

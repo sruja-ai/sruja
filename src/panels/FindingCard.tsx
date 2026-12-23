@@ -239,7 +239,7 @@ export function FindingCard({
           <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={(said) => writeDraft(said, answerWho, true)} />
           <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={(said) => writeDraft(answerWords, said, true)} />
           <button type="button" className="link-button" onClick={saveAnswer}>
-            Answer with these words
+            Save answer
           </button>
         </div>
       )}
