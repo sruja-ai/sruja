@@ -11,7 +11,11 @@ export function TurnedOffQuestions() {
     <details className="policy__said">
       <summary>{plural(off.length, 'question')} turned off by a policy</summary>
       <ul className="policy__changes">
-        {off.map(({ ruleId, question, policy }) => <li key={`${policy}:${ruleId}`}>{question} ({policy})</li>)}
+        {off.map(({ ruleId, question, policy, blocks }) => (
+          <li key={`${policy}:${ruleId}`}>
+            {question} ({policy}){blocks && ' It is still raised where it blocks.'}
+          </li>
+        ))}
       </ul>
     </details>
   )
