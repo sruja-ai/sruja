@@ -5,14 +5,18 @@ import type { Model } from '../model/types.ts'
 import { phoneWindow } from '../state/layout.ts'
 import { useUi } from '../state/ui.ts'
 
-/** Selects a place that has a link and shows its properties, with the focus on the same link there. The view it moves to is not saved. */
+/** Opens a place that has a link, in the tab that shows it, with the focus on the same link there. The view it moves to is not saved. */
 export function goToLinkPlace(target: ExternalLinkTarget, url: string, flow: ReactFlowInstance, model: Model): void {
-  useUi.getState().select(target.kind === 'block' ? { nodes: [target.id] } : target.kind === 'connection' ? { edges: [target.id] } : {}, { keepTab: true })
+  const ui = useUi.getState()
+  const tab = target.kind === 'flow' ? 'flows' : 'properties'
+  ui.select(target.kind === 'block' ? { nodes: [target.id] } : target.kind === 'connection' ? { edges: [target.id] } : {}, { keepTab: true })
+  ui.setTab(tab)
+  if (target.kind === 'flow') ui.setFlow(target.id)
   lookAtBlocks(flow, blocksOf([target], model))
   // The button pressed goes away with the form it was in. The next frame has the form of the place.
   requestAnimationFrame(() => {
     const link = [...document.querySelectorAll<HTMLElement>('.external-links__open')].find((one) => one.dataset.link === url)
-    ;(link ?? document.getElementById('tab-properties'))?.focus()
+    ;(link ?? document.getElementById(`tab-${tab}`))?.focus()
   })
 }
 
