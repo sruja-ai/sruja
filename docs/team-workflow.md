@@ -1,5 +1,7 @@
 # Pick and ship a task
 
+Maintainer-run agents follow their project rules where they differ from this page. See [which rules apply](agent-start.md#which-rules-apply).
+
 Handle urgent incidents first. Before taking new work, finish merge-ready PRs when authorized or route them to the decision owner, then unblock existing PRs through approved reviews and fixes. Skip work waiting on external decisions.
 
 Anyone can pick a [ready issue](https://github.com/sruja-ai/sruja/issues?q=is%3Aissue+is%3Aopen+label%3A%22status%3A+ready%22). With authenticated GitHub CLI access, run `npm run --silent task -- next` for up to three eligible tasks ranked by priority within each group. P0 and P1 come first. Routine tasks labeled only with CI or coordination surfaces that unblock nothing come last. All other tasks form the middle group. Ties favor tasks that unblock more issues, then lower issue numbers. It also excludes paths changed by open PRs. Run `npm run --silent task -- context 385` with your chosen number to read the issue, parent link, open blockers and active claims. Both commands are read-only. Check the discussion and follow the claim steps below before editing. For the full audit shortlist use `node scripts/audit-claims.mjs --ready`. Pick a task you can verify. Prefer urgent fixes and work that unblocks others.

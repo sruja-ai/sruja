@@ -1,6 +1,6 @@
 # Working rules for this repository
 
-Implementation agents can start with the [one-task guide](docs/agent-start.md) for selection, ownership, verification and PR handoff.
+Implementation agents can start with the [one-task guide](docs/agent-start.md) for selection, ownership, verification and PR handoff. It also says [which rules apply](docs/agent-start.md#which-rules-apply) to maintainer-run agents and to everyone else.
 
 These rules apply to every session that works in this repo. Where older documents in
 `docs/` are written in a narrative voice, that voice is for the product's own words;
