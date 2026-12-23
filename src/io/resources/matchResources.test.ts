@@ -183,6 +183,14 @@ describe('matchResources', () => {
     expect(match(inventory, bindings, { now: Date.parse('2027-01-23T08:00:00Z') }).freshness.status).toBe('current')
   })
 
+  it('names a sensitive attribute the mapping does not use, without its value', () => {
+    const secret = { ...resource(ID), attributes: { apiToken: 'secret-example' }, sensitive: ['apiToken'] }
+    const result = match(snapshot([secret]))
+    expect(result.mappingProblems).toEqual([{ kind: 'sensitiveAttribute', resourceId: ID, attribute: 'apiToken' }])
+    expect(JSON.stringify(result)).not.toContain('secret-example')
+    expect(resourceMatchLines(result, snapshot([secret])).join('\n')).toContain('marks attribute "apiToken" as sensitive')
+  })
+
   it('exposes only mapped, usable values and reports sensitive keys even without a candidate', () => {
     const secret = { ...resource(ID), attributes: { class: 'secret-example', copies: 'wrong-kind-example', internal: { note: 'unlisted-example' } }, sensitive: ['class'] }
     const current = snapshot([secret])

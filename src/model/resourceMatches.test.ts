@@ -131,6 +131,15 @@ describe('confirming and forgetting resource matches', () => {
     expect(confirmResourceMatches(drawing, [confirmation, { ...next, block: 'missing' }])).toBe(drawing)
   })
 
+  it('replaces and adds in one batch, and keeps the order and the fields it does not know', () => {
+    const other = { ...confirmation, resourceId: 'other' }
+    const saved = { ...drawing, resourceMatches: [{ ...confirmation, extra: 'kept' }, other] }
+    const renamed = { ...confirmation, name: 'Renamed' }
+    const added = { ...confirmation, resourceId: 'added' }
+    expect(confirmResourceMatches(saved, [renamed, added]).resourceMatches).toEqual([{ ...renamed, extra: 'kept' }, other, added])
+    expect(confirmResourceMatches(saved, [confirmation, other])).toBe(saved)
+  })
+
   it('changes only the list, replaces within a scope, and keeps other resources on the same block', () => {
     const observedResource = { ...confirmation, attributes: { key: 'secret' }, sensitive: ['key'] }
     const confirmed = confirmResourceMatch(drawing, observedResource)
