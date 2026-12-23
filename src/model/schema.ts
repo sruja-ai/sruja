@@ -188,6 +188,9 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
         items: { type: 'string', minLength: 1 },
         description: 'Optional rules (off by default) switched on for this diagram.',
       },
+      policies: {
+        description: 'The policies applied to this diagram: a list of policy files, each kept whole. Their questions are part of the review. One that does not read is left out with a warning.',
+      },
       layers: {
         type: 'array',
         description:

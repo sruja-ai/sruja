@@ -147,6 +147,21 @@ describe('the MCP server over stdio', () => {
     expect(data.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-timeout-budget', targetId: 'e2' }))
   })
 
+  it('asks the policies of the file whatever a proposal says of them', async () => {
+    const rule = { id: 'who', severity: 'warn', appliesTo: ['node'], question: 'Who runs this?', why: 'Someone has to.' }
+    const policy = { schemaVersion: 1, id: 'acme', name: 'Acme rules', version: '1.0.0', maintainer: 'Platform', description: '', rules: [rule], turnsOff: ['core-db-no-backup'] }
+    await writeFile(join(dir, 'policy.json'), JSON.stringify({ ...DIAGRAM, policies: [policy] }))
+    const revision = (JSON.parse((await call('review_open', { path: 'policy.json' })).text) as { revision: string }).revision
+
+    for (const policies of [undefined, [{ ...policy, id: 'mine', turnsOff: ['core-timeout-missing'] }]]) {
+      const { text, isError } = await call('review_preview', { path: 'policy.json', baseRevision: revision, proposal: { ...DIAGRAM, policies } })
+      expect(isError).toBe(false)
+      const data = JSON.parse(text) as { packs: { id: string }[]; questions: { ruleId: string }[] }
+      expect(data.packs.filter((pack) => pack.id.startsWith('policy/'))).toEqual([{ id: 'policy/acme', version: '1.0.0', name: 'Acme rules 1.0.0', turnsOff: ['core-db-no-backup'] }])
+      expect(data.questions.map((question) => question.ruleId)).toContain('acme/who')
+    }
+  })
+
   it('refuses a stale revision', async () => {
     const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: 'sha256:00', proposal: DIAGRAM })
     expect(isError).toBe(true)
