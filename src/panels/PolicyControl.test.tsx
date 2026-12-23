@@ -11,7 +11,6 @@ import { draftOf } from './policyDraft.ts'
 import { FindingCard } from './FindingCard.tsx'
 import { PolicyCheckEditor } from './PolicyCheckEditor.tsx'
 import { PolicyControl } from './PolicyControl.tsx'
-import { PolicyControlEditor } from './PolicyControlEditor.tsx'
 import type { CheckControl } from '../rules/policyControl.ts'
 
 /*
@@ -134,7 +133,7 @@ describe('where a check comes from, in the editor', () => {
   it('is a closed part of each check, with the six fields, each named and showing what the policy wrote', () => {
     const part = partOf(drawn())
 
-    expect(part).toMatch(/^<details class="policy-editor__control"><summary id="rules\[0\]\.control">Where this comes from<\/summary>/)
+    expect(part).toMatch(/^<details class="policy-editor__control"><summary>Where this comes from<\/summary>/)
     expect(part).not.toMatch(/<details[^>]*\sopen/)
     expect([...part.matchAll(/<label class="field__label" for="(rules\[0\]\.control\.[a-zA-Z]+)">([^<]+)<\/label>/g)].map((match) => [match[1], match[2]])).toEqual([
       ['rules[0].control.source', 'Source'],
@@ -159,15 +158,5 @@ describe('where a check comes from, in the editor', () => {
 
     expect(part).toMatch(/<input id="rules\[0\]\.control\.reviewBy"[^>]*aria-invalid="true"[^>]*aria-describedby="rules\[0\]\.control\.reviewBy-note"/)
     expect(part).toContain('<span id="rules[0].control.reviewBy-note" class="field__problem" role="alert">must be a calendar date written YYYY-MM-DD</span>')
-  })
-
-  it('says a control that is not an object at the heading of its part, where the editor looks for its first invalid control', () => {
-    const check = draftOf('access').rules[0]!
-    check.rule = { ...check.rule, control: 'none' } as unknown as typeof check.rule
-    const html = renderToStaticMarkup(<PolicyControlEditor check={check} index={0} problems={{ 'rules[0].control': 'must be an object' }} change={() => undefined} />)
-
-    expect(html).toContain('<summary id="rules[0].control" aria-invalid="true" aria-describedby="rules[0].control-note">Where this comes from</summary><span id="rules[0].control-note" class="field__problem" role="alert">must be an object</span>')
-    // Nothing of it can be shown in a field, and writing in any field replaces it.
-    expect(html).not.toContain('value="none"')
   })
 })

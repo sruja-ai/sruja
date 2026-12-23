@@ -13,7 +13,7 @@ const HINTS: Partial<Record<ControlField, string>> = {
 
 /**
  * The control of one check in the policy editor: a closed part with the six fields, each showing what the policy wrote
- * and nothing where it cannot be read. A field left empty is left out of the file. What the part does not show of the
+ * and the problem with it, if any. A field left empty is left out of the file. What the part does not show of the
  * control is kept as the policy wrote it, and the part says so.
  */
 export function PolicyControlEditor({ check, index, problems, change }: {
@@ -24,19 +24,15 @@ export function PolicyControlEditor({ check, index, problems, change }: {
 }) {
   const { rule } = check
   const base = `rules[${index}].control`
-  // The draft holds the control as the editor keeps it: each field is text, read from the file or written here.
   const written = (field: ControlField): string => {
     const value = isRecord(rule.control) ? rule.control[field] : undefined
     return isText(value) ? value : ''
   }
-  const problem = problems[base]
   const known = new Set<string>(controlFields.map(([field]) => field))
   const kept = isRecord(rule.control) ? Object.keys(rule.control).filter((key) => !known.has(key)) : []
   return (
     <details className="policy-editor__control">
-      {/* The heading carries the problem of a control that is not an object, so the editor's first invalid control is found. */}
-      <summary id={base} {...(problem ? { 'aria-invalid': true, 'aria-describedby': `${base}-note` } : {})}>Where this comes from</summary>
-      {problem && <span id={`${base}-note`} className="field__problem" role="alert">{problem}</span>}
+      <summary>Where this comes from</summary>
       {controlFields.map(([field, label]) => (
         <PolicyEditorField key={field} id={`${base}.${field}`} label={label} value={written(field)} problem={problems[`${base}.${field}`]}
           hint={HINTS[field]} onChange={(text) => change({ ...check, rule: withControlField(rule, field, text) })} />

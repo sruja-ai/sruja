@@ -1,9 +1,9 @@
 import { freshLinkText } from '../io/shareCrypto.ts'
 import { idProblem } from '../model/appliedPolicies.ts'
-import { isRecord } from '../model/guards.ts'
+import { isRecord, isText } from '../model/guards.ts'
 import type { Condition } from '../rules/conditions.ts'
 import { parsePolicy, type Policy } from '../rules/policyFormat.ts'
-import { controlFields, controlProblems, readableControl } from '../rules/policyControl.ts'
+import { controlFields, controlProblems } from '../rules/policyControl.ts'
 import type { CheckControl, ControlField } from '../rules/policyControl.ts'
 import type { ConditionRule } from '../rules/types.ts'
 
@@ -52,17 +52,25 @@ function checkOf(rule: ConditionRule): CheckDraft {
 /** The names of the six fields of a control, to tell them from whatever else a control holds. */
 const controlFieldNames: ReadonlySet<string> = new Set(controlFields.map(([field]) => field))
 
-/** Returns the control the editor shows and keeps of one written in a file: its fields as they can be read, and whatever else it holds, in the order of the file. Undefined when that is nothing. */
+/** Returns a value written where text belongs as text the editor can show: `4.2` for a number, JSON for a list. Empty for null or blank text. */
+function textOfWritten(written: unknown): string {
+  if (written === undefined || written === null) return ''
+  const text = isText(written) ? written : JSON.stringify(written)
+  return text.trim() === '' ? '' : text
+}
+
+/**
+ * Returns the control the editor shows of one written in a file, with its six fields as text and whatever else it
+ * holds unchanged, in the order of the file. Undefined when that is nothing. Nothing written wrong is dropped: it is
+ * shown at its field, where `readDraft` says what is wrong with it. A control that is not an object is shown as its source.
+ */
 export function editableControlOf(control: unknown): CheckControl | undefined {
-  if (!isRecord(control)) return undefined
-  const read = readableControl(control) ?? {}
-  const kept: Record<string, unknown> = {}
-  // In the order the file has them, so a policy the editor does not change reads the same when it is saved again.
-  for (const [key, written] of Object.entries(control)) {
-    const value = controlFieldNames.has(key) ? read[key as ControlField] : written
-    if (value !== undefined) kept[key] = value
+  const shown: Record<string, unknown> = {}
+  for (const [key, written] of Object.entries(isRecord(control) ? control : { source: control })) {
+    const value = controlFieldNames.has(key) ? textOfWritten(written) : written
+    if (value !== '' || !controlFieldNames.has(key)) shown[key] = value
   }
-  return Object.keys(kept).length === 0 ? undefined : (kept as CheckControl)
+  return Object.keys(shown).length === 0 ? undefined : (shown as CheckControl)
 }
 
 /** Returns the check with one field of its control set to `text`: a field left empty is left out, and so is a control with nothing left in it. Whatever else the control holds is kept as the draft has it, a date half written included. */
@@ -77,7 +85,8 @@ export function draftOf(id: string, policy?: Policy): PolicyDraft {
   if (!policy) return { schemaVersion: 1, id, name: '', version: '1.0.0', maintainer: '', description: '', rules: [newCheck()] }
   const rules = policy.rules.map((rule) => {
     const control = editableControlOf(rule.control)
-    return checkOf(control === undefined ? rule : { ...rule, control })
+    const { control: _written, ...rest } = rule
+    return checkOf(control === undefined ? rest : { ...rule, control })
   })
   return { ...policy, id, rules }
 }

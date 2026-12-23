@@ -94,8 +94,8 @@ traced to the standard it comes from and to the person who owns it:
   (`YYYY-MM-DD`) by which the control itself should be looked at again. The reason a check asks
   stays in `why`. Fields this app does not know are kept, and the schema version stays 1.
 - **In the editor**, each check has a closed **Where this comes from** part with the six fields. A
-  field left empty is left out of the file. What the editor does not show of a control is kept as
-  the policy wrote it.
+  field left empty is left out of the file. Other details a control holds are kept as the
+  policy wrote them. A field written wrong is shown with its problem, so it can be put right.
 - **A file or an address** whose `control` is written wrong is refused, with one line for each
   problem: a field that is not text or is over 500 characters, a `reviewBy` that is not a calendar
   date (`2027-02-30` is not one), or a `control` that is not an object.
