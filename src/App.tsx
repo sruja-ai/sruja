@@ -13,7 +13,6 @@ import { MoveDialog } from './panels/MoveDialog.tsx'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { TimelineDialog } from './panels/TimelineDialog.tsx'
-import { CompareDialog } from './panels/CompareDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
 const SystemOverview = lazy(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
@@ -222,7 +221,6 @@ export function App() {
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
         {!presenting && <OnDemandSheets />}
-        {!presenting && <CompareDialog />}
         {!presenting && <TimelineDialog />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
