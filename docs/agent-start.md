@@ -36,6 +36,6 @@ Push the branch and open one PR to main. Link the issue without automatic closur
 
 For delegated work, return the issue and PR links, tested SHA and risks to the planner. Only the planner requests review. For standalone work, coordinate the handoff yourself. Follow the [independent review rules](reviewer-rules.md) for risk classification, reviewer selection and incremental verification. Check existing assignments and verdicts before requesting review. Record the evidence, findings and covered SHAs on the issue.
 
-Never review or approve your own PR. Never merge it either, unless you are maintainer-run and your project rules allow it. An agent verdict cannot supply a GitHub approval. Leave approval, merge, deployment and closure to the planner for delegated work or to a maintainer for standalone work.
+Never review or approve your own PR. An agent verdict cannot supply a GitHub approval. If you are maintainer-run and your project rules allow it, merge the PR, verify main and close the finished issue yourself. Otherwise, leave merge, deployment and closure to the planner for delegated work or to a maintainer for standalone work.
 
 If blocked after claiming, record the blocker and next action on the issue, release your claim and update the status. Keep private evidence local. Use GitHub Issues as the only tracker.
