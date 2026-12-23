@@ -16,6 +16,7 @@ import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from '
 import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
 import { ShareSheet } from './ShareSheet.tsx'
 import { PublishSheet } from './PublishSheet.tsx'
+import { withPublishAccess } from './publishAccess.ts'
 import type { ReactNode } from 'react'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import type { TeamPublishPrefs } from './teamPublishPrefs.ts'
@@ -342,7 +343,7 @@ function ShareForm() {
         <PublishSheet
           owner={owner}
           lifetime={prefs.days}
-          sheet={{ ...sheet, mode, teamTitle: prefs.title || (teamId && ownedRecordOf(teamId)?.title) || '', teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+          sheet={{ ...withPublishAccess(sheet, access, teamId !== null && ownedRecordOf(teamId) !== null), mode, teamTitle: prefs.title || (teamId && ownedRecordOf(teamId)?.title) || '', teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
           actions={{ ...actions, publishTeam: (note) => publish(note, prefs) }}
         />
       )

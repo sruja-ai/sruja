@@ -23,6 +23,7 @@ import { emptyHooks } from './teamChannels.ts'
 export { addChannel, emptyHooks, loadTeamHooks, removeChannel, testChannel } from './teamChannels.ts'
 export type { HooksSaid } from './teamChannels.ts'
 import type { ShareSheet as Sheet, TeamPublish } from './share.ts'
+import { PUBLISH_ACCESS_LOST } from './publishAccess.ts'
 
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
@@ -97,6 +98,10 @@ export async function publishTeamUpdate(
           record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt, title: prior?.title ?? what.title, days: prior?.days ?? what.days ?? 90, publisherUid: uid }
           if (uid !== firebaseAuth().current()?.uid) return
           setTeamLinkRecord(what.id, record, storage)
+        } else if (was.reason === 'restricted') {
+          if (uid) forgetTeamLinkRecord(what.id, uid, storage)
+          say({ ...what.team, publishing: false, accessLost: true, summary: null }, PUBLISH_ACCESS_LOST)
+          return
         }
       }
     }
@@ -226,7 +231,7 @@ export async function publishTeamUpdate(
     }
     if (made.reason === 'publish-access') {
       if (uid) forgetTeamLinkRecord(what.id, uid, storage)
-      say({ ...what.team, publishing: false, accessLost: true, summary: null }, 'You can no longer publish to this team link. Your copy and its changes are still here.')
+      say({ ...what.team, publishing: false, accessLost: true, summary: null }, PUBLISH_ACCESS_LOST)
       return
     }
     if (made.reason === 'version') {

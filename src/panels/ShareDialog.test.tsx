@@ -12,6 +12,7 @@ import { useUi } from '../state/ui.ts'
 import { panelTest } from '../testing/panelTest.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { ShareDialog } from './ShareDialog.tsx'
+import { publishTeamUpdate } from './shareFlows.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -105,6 +106,38 @@ it.each(['cam', null])('closes Publish when the account changes to %s, so Share 
   useUi.setState({ sharing: true })
   remount()
   await see('aria-label="Share')
+})
+
+it.each(['named', 'workspace'] as const)('withdraws Publish in the open sheet once the access answer says it is gone, on a %s link', async (audience) => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')
+  signIn('ben')
+  keepBaseFor('ben')
+  // The access controls load on demand. Once they have, a new sheet asks for the access at once.
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Publish update')
+  await new Promise((done) => setTimeout(done, 0))
+  await changeLinkAccess(ID, { action: 'set-audience', audience }, 'ana')
+  await changeLinkAccess(ID, { action: 'remove', email: 'ben@acme.example' }, 'ana')
+  const sent = vi.fn(service.request)
+  shareFetchIs(sent)
+  remount()
+  await see('You can no longer publish to this team link')
+  expect(() => panel.button('Publish update')).toThrow('Missing button')
+  expect(draw()).not.toContain('Reload the latest')
+  expect(sent.mock.calls.filter(([, init]) => init?.method === 'PUT')).toEqual([])
+  expect(useDiagram.getState().model).toEqual(MODEL)
+  expect(useUi.getState().publishing).toBe(true)
+})
+
+it('says access is lost when the version to publish on may no longer be read', async () => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  signIn('ben')
+  const say = vi.fn()
+  const team = { url: '', until: '', version: 1, publishing: false, conflict: false, note: 'Mine', summary: null }
+  await publishTeamUpdate({ id: ID, diagramId: DIAGRAM, title: '', note: 'Mine', team }, say)
+  expect(say.mock.lastCall).toEqual([{ ...team, accessLost: true }, expect.stringContaining('You can no longer publish')])
 })
 
 it('says in Share that the service does not answer when Publish cannot open', async () => {
