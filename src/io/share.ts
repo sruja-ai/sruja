@@ -155,11 +155,12 @@ function readLanding(raw: unknown): Landing | undefined {
 /**
  * Puts or replaces a team share: every publish is a version. `lastSeen` is the version this page last saw; where it
  * has seen none (a first make) it is null and no version is named. A publish that says an older one is refused with
- * `version` rather than silently lost. Needs a fresh Google sign-in and a Firebase ID token.
+ * `version` rather than silently lost. An update also names the audience the person was shown, where it is known, and is
+ * refused with `audience` when the link is for other people by now. Needs a fresh Google sign-in and a Firebase ID token.
  */
 export async function sendTeamShare(
   id: string,
-  share: TeamShare & { audience?: Audience; note: string; summary: string; lastSeen: number | null; landing?: Landing },
+  share: TeamShare & { audience?: Audience; expectedAudience?: Audience; note: string; summary: string; lastSeen: number | null; landing?: Landing },
   idToken: string,
 ): Promise<Reply<TeamLink & { version?: number; publishedAt?: string }> | { ok: false; reason: 'publish-access' }> {
   const response = await askShareServiceFor(
@@ -173,7 +174,7 @@ export async function sendTeamShare(
         ...(share.lastSeen !== null ? { [VERSION_HEADER]: String(share.lastSeen) } : {}),
       },
       body: JSON.stringify({
-        ...(share.lastSeen === null ? { audience: share.audience } : {}),
+        ...(share.lastSeen === null ? { audience: share.audience } : { expectedAudience: share.expectedAudience }),
         title: share.title,
         days: share.days,
         diagram: share.diagram,
@@ -188,7 +189,8 @@ export async function sendTeamShare(
   if (!response.ok) {
     const reason = await readRefusal(response)
     // Expired or missing sign-in is 401. A 403 with one of these codes on an update means this account may not publish.
-    return { ok: false, reason: response.status === 403 && (reason === 'word' || reason === 'restricted') && share.lastSeen !== null ? 'publish-access' : reason }
+    if (response.status === 403 && (reason === 'word' || reason === 'restricted') && share.lastSeen !== null) return { ok: false, reason: 'publish-access' }
+    return { ok: false, reason }
   }
   const said = (await response.json().catch(() => null)) as Partial<TeamLink & { version?: number; publishedAt?: string }> | null
   return said?.id ? { ok: true, value: said as TeamLink & { version?: number; publishedAt?: string } } : { ok: false, reason: 'bad-answer' }

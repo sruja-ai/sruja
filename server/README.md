@@ -34,7 +34,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 
 | Request | Result |
 | --- | --- |
-| `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. An update to a link that has stopped returns 404 `none` and does not make it again. |
+| `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. An update may also send `expectedAudience`, the audience its publisher was shown. If the link is for other people by then, it returns 409 `audience` and publishes nothing. An update to a link that has stopped returns 404 `none` and does not make it again. |
 | `GET /s/<name>` | Open the published diagram. |
 | `GET /s/<name>/head` | Check the current version. |
 | `GET /s/<name>/versions` | List version history without diagram bodies. |

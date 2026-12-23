@@ -81,7 +81,8 @@ export type ShareActions = {
   /** Keeps what the owner says changed, while they type it. */
   setTeamNote: (note: string) => void
   /** Publishes the next version of this sheet's team link, with the note on it. */
-  publishTeam: (note: string) => void
+  /** `shown` is the audience the sheet names as the press lands. The service publishes to no other. */
+  publishTeam: (note: string, shown?: Audience) => void
   /** Brings the sheet back onto the latest published version, where a publish was beaten. */
   reloadLatest: () => void
   /** Starts or stops watching the link a copy came from. */

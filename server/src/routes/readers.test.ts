@@ -316,6 +316,46 @@ describe('changes in flight', () => {
     for (const [index, who] of accounts.entries()) expect((await call(who)).status).toBe(results[index]!.status)
   })
 
+  it.each([['named', 'workspace'], ['workspace', 'named']] as const)('refuses a publish that was shown %s once the link is for %s', async (shown, now) => {
+    const { records, env, post, call, change, add } = await world(shown)
+    await add(publisher.email)
+    await change({ action: 'invite', email: publisher.email })
+    await change({ action: 'accept-invitation' }, publisher)
+    await call(owner, 'PUT', LINK + '/hooks', hook)
+    // The owner's change lands after the publish was let in, so only the transaction can see it.
+    env.RECORDS = {
+      ...records,
+      publishVersion: async (...asked) => {
+        await change({ action: 'set-audience', audience: now })
+        return records.publishVersion(...asked)
+      },
+    }
+    const publish = (expectedAudience: string) => call(publisher, 'PUT', LINK, { ...content, expectedAudience }, 1)
+    expect(await publish(shown)).toEqual({ status: 409, body: { error: 'audience' } })
+    expect(post).not.toHaveBeenCalled()
+    expect((await call(owner, 'GET', LINK + '/head')).body.version).toBe(1)
+    expect((await publish(now)).status).toBe(200)
+  })
+
+  it('tells a removed publisher nothing about a changed audience, and refuses an expectation it cannot read', async () => {
+    const { records, env, call, change, add } = await world('named')
+    await add(publisher.email)
+    await change({ action: 'invite', email: publisher.email })
+    await change({ action: 'accept-invitation' }, publisher)
+    for (const expectedAudience of ['everyone', null, 1]) {
+      expect((await call(publisher, 'PUT', LINK, { ...content, expectedAudience }, 1)).status).toBe(400)
+    }
+    env.RECORDS = {
+      ...records,
+      publishVersion: async (...asked) => {
+        await change({ action: 'set-audience', audience: 'workspace' })
+        await change({ action: 'remove', email: publisher.email })
+        return records.publishVersion(...asked)
+      },
+    }
+    expect(await call(publisher, 'PUT', LINK, { ...content, expectedAudience: 'named' }, 1)).toEqual({ status: 403, body: { error: 'word' } })
+  })
+
   it('excludes versions published after the link was read and access was taken away', async () => {
     const { records, add, remove, call, publish } = await world('named')
     await add()

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { fetchTeamHead, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { changeLinkAccess } from '../io/teamAccess.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -135,6 +135,32 @@ it.each(['named', 'workspace'] as const)('withdraws Publish in the open sheet on
   expect(useUi.getState().publishing).toBe(false)
   expect(hasPublishBase(DIAGRAM)).toBe(false)
   expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
+})
+
+it('publishes nothing when the audience changed under the open sheet, and shows the new one before the next try', async () => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  await changeLinkAccess(ID, { action: 'add-reader', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')
+  signIn('ben')
+  keepBaseFor('ben')
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Only the owner, accepted publishers and named readers can open this link.')
+  const version = async () => {
+    const head = await fetchTeamHead(ID, 'ben')
+    return head.ok ? head.value.version : null
+  }
+
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'workspace' }, 'ana')
+  click('Publish update')
+  await see('Who can open this link has just changed, so nothing was published.')
+  await see('Everyone in your Workspace can open this link.')
+  expect(await version()).toBe(1)
+
+  click('Publish update')
+  await vi.waitFor(async () => expect(await version()).toBe(2))
+  await vi.waitFor(() => expect(draw()).not.toContain('nothing was published'))
 })
 
 it('stops offering Publish to the earlier owner once the open sheet has withdrawn it after a handover', async () => {

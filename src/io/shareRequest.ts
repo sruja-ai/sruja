@@ -37,9 +37,9 @@ export function sharingOn(at: string = service): boolean {
 export const shareServiceAddress = (): string => service
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
-export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'readers-full' | 'threads-full' | 'replies-full' | 'feedback-message' | 'version' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'readers-full' | 'threads-full' | 'replies-full' | 'feedback-message' | 'version' | 'audience' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'threads-full', 'replies-full', 'feedback-message', 'version', 'hook', 'hooks', 'full', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'threads-full', 'replies-full', 'feedback-message', 'version', 'audience', 'hook', 'hooks', 'full', 'unknown']
 
 /** `status` is the HTTP status of a refusal, given where the caller tells refusals apart by it. */
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal; status?: number }
@@ -58,6 +58,7 @@ export function shareRefusalReason(reason: Refusal, about: 'link' | 'open' | 'st
   if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
   // A beaten publish and channel trouble say their one thing wherever they are met.
   if (reason === 'version') return 'Someone published a newer version just now. Reload the latest, then publish again.'
+  if (reason === 'audience') return 'Who can open this link has just changed, so nothing was published. Check who it is for now, then publish again.'
   if (reason === 'hook') return 'The channel did not take the message. Check the webhook URL, or make a new one.'
   if (reason === 'hooks') return 'A link can have at most three channels.'
   if (reason === 'full') return 'The directory of your Workspace lists as many links as it can. Remove one that is no longer needed, then try again.'

@@ -216,7 +216,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       const asked = (await versionsAt(id).get()).docs.map((one) => one.data())
       return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.publishedAt)).map(fromVersionData).sort((a, b) => a.n - b.n)
     },
-    async publishVersion(id, record, previousN, keep, baseline) {
+    async publishVersion(id, record, previousN, keep, baseline, expectedAudience) {
       const feedback = feedbackRecords(db, id)
       const result = await db.runTransaction(async (tx) => {
         // The link is read through the transaction: only a read tx.get makes is checked against what else wrote
@@ -248,6 +248,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // Asked here for the same reason: the owner may have taken the publisher away, or the link may have expired, since
         // the request was let in.
         if (current && !mayPublish(current, record.publisherUid, now)) return 'refused'
+        // A change of audience leaves the version as it is, so the version alone would let this reach people the publisher was not told of.
+        if (current && expectedAudience !== undefined && workspaceWide(current) !== (expectedAudience === 'workspace')) return 'audience'
         const isListed = wasListed && isLive(before, now)
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
