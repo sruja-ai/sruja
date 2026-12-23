@@ -7,7 +7,7 @@ export const RESOURCE_SCOPE_TEXT_LIMIT = 256
 export const RESOURCE_ID_LIMIT = 1024
 export const RESOURCE_NAME_LIMIT = 512
 export const RESOURCE_OBSERVED_AT_LIMIT = 64
-/** The most the fields this version does not know may take in one entry, written as JSON. */
+/** The most the fields this version does not know may take in one entry, written as the indented JSON of a diagram file. */
 export const RESOURCE_EXTRA_LIMIT = 1000
 const KNOWN_FIELDS: ReadonlySet<string> = new Set<keyof ResourceMatch>(['source', 'environment', 'resourceId', 'block', 'name', 'observedAt', 'revision'])
 const TIMESTAMP_ZONE = /T.*(?:Z|[+-]\d\d:?\d\d)$/
@@ -34,7 +34,7 @@ function checkedText(value: unknown, limit: number, warn: (problem: string) => v
 /** Whether these fields are small enough to keep. Values nested too deep to be written are not. */
 function areFieldsSmall(fields: [string, unknown][]): boolean {
   try {
-    return fields.length === 0 || JSON.stringify(fields).length <= RESOURCE_EXTRA_LIMIT
+    return fields.length === 0 || JSON.stringify(fields, null, 2).length <= RESOURCE_EXTRA_LIMIT
   } catch {
     return false
   }

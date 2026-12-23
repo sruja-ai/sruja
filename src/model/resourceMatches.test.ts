@@ -64,10 +64,12 @@ describe('saved resource confirmations', () => {
 
   it('keeps an entry without the unknown fields that are too large or too deep to write', () => {
     let deep: unknown = 1
+    for (let level = 0; level < 400; level += 1) deep = [deep]
+    const nested = deep
     for (let level = 0; level < 100_000; level += 1) deep = [deep]
-    const { matches, warnings } = readResourceMatches([{ ...confirmation, future: 'x'.repeat(1001) }, { ...confirmation, resourceId: 'deep', future: deep }])
-    expect(matches).toEqual([confirmation, { ...confirmation, resourceId: 'deep' }])
-    expect(warnings).toEqual([expect.stringContaining('resourceMatches[0]: fields'), expect.stringContaining('resourceMatches[1]: fields')])
+    const { matches, warnings } = readResourceMatches([{ ...confirmation, future: 'x'.repeat(1001) }, { ...confirmation, resourceId: 'deep', future: deep }, { ...confirmation, resourceId: 'nested', future: nested }])
+    expect(matches).toEqual([confirmation, { ...confirmation, resourceId: 'deep' }, { ...confirmation, resourceId: 'nested' }])
+    expect(warnings).toEqual([0, 1, 2].map((at) => expect.stringContaining(`resourceMatches[${at}]: fields`)))
   })
 
   it('checks the matches of a diagram that is written to a file without having been opened', () => {

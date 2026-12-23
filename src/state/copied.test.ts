@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { copiedInTab, cutFromDiagram, forgetCut, markCut } from './copied.ts'
+import { clipboardText } from '../io/systemClipboard.ts'
+import type { Clipboard } from '../model/clipboard.ts'
+import { node } from '../testing/fixtures.ts'
+import { copiedInTab, forgetCut, markCut, takeReturningCut } from './copied.ts'
 
 /*
  * What this tab copied, in the shape it is asked for while pasting: kept as text, marked when it
@@ -36,19 +39,30 @@ describe('what was copied in this tab', () => {
   })
 })
 
-describe('the diagram a cut was made in', () => {
-  it('is said once and used up by the saying: a paste is a cut’s one way back', () => {
-    markCut('orders')
+describe('a cut on its way back', () => {
+  const copyOfBlock = (name: string): Clipboard => ({ nodes: [{ ...node('db1', 'database'), name }], edges: [], layout: { db1: { x: 0, y: 0, w: 200, h: 80 } } })
+  const orders = copyOfBlock('Orders')
+  const cutOrders = () => {
+    copiedInTab.keep(clipboardText(orders))
+    markCut('main')
+  }
 
-    expect(cutFromDiagram()).toBe('orders')
-    expect(cutFromDiagram()).toBeNull()
+  it('is taken once, by the diagram it was made in', () => {
+    cutOrders()
+    expect(takeReturningCut('main', orders)).toBe(true)
+    expect(takeReturningCut('main', orders)).toBe(false)
+    cutOrders()
+    expect(takeReturningCut('other', orders)).toBe(false)
+  })
+
+  it('is not taken for other blocks with the same ids, which another tab copied', () => {
+    cutOrders()
+    expect(takeReturningCut('main', copyOfBlock('Billing'))).toBe(false)
   })
 
   it('is forgotten when what was copied is not a cut', () => {
-    markCut('orders')
-
+    cutOrders()
     forgetCut()
-
-    expect(cutFromDiagram()).toBeNull()
+    expect(takeReturningCut('main', orders)).toBe(false)
   })
 })
