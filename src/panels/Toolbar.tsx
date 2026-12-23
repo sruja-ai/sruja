@@ -286,9 +286,8 @@ function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonEl
   const { said, label, origin, head } = useWhereItLives()
 
   // The click goes where the words point: every one to a place that already exists.
-  const doAct = (act: WhereItLivesAct) => {
-    if (act === 'library') useUi.getState().setLibrary(true)
-    else if (act === 'save') void useDiagrams.getState().save()
+  const doAct = (act: Exclude<WhereItLivesAct, 'library'>) => {
+    if (act === 'save') void useDiagrams.getState().save()
     else if (act === 'download') downloadDiagram(useDiagram.getState().model, name)
     else if (act === 'latest' && origin !== null && head !== null) void openVersionAt(origin.share, head.version, head.landing)
     else useUi.getState().setSharing(true)
@@ -313,9 +312,18 @@ function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonEl
         </div>
       )}
       <span className="topbar__line-row">
-        <button type="button" className="topbar__line" title={said.title} onClick={() => doAct(said.act)}>
-          {said.words}
-        </button>
+        {(() => {
+          const { act } = said
+          return act === 'library' ? (
+            <span className="topbar__line" title={said.words}>
+              {said.words}
+            </span>
+          ) : (
+            <button type="button" className="topbar__line" title={said.title} onClick={() => doAct(act)}>
+              {said.words}
+            </button>
+          )
+        })()}
         <button type="button" className="topbar__line-icon" aria-label={label} title={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
           <Link2 size={12} aria-hidden="true" />
         </button>

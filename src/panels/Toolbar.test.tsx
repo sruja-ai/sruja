@@ -477,11 +477,13 @@ describe('the link to here under the name', () => {
     try {
       const bare = nameArea(renderToStaticMarkup(<Toolbar />))
       expect(bare).toContain('aria-label="Share a link to here…"')
-      expect(bare).toContain('>Only in this browser</button>')
+      expect(bare).toContain('<span class="topbar__line" title="Only in this browser">Only in this browser</span>')
+      expect(bare).not.toContain('>Only in this browser</button>')
 
       noteShare('d1', share)
       const shared = nameArea(renderToStaticMarkup(<Toolbar />))
       expect(shared).toContain('aria-label="Copy link to here"')
+      expect(shared).toMatch(/<button type="button" class="topbar__line" title="Open Share">Anyone with the link/)
       expect(shared).not.toContain('Share a link to here…')
     } finally {
       vi.unstubAllGlobals()
