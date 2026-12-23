@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { addExternalLink, cleanExternalLinks, externalLinksOf, hasExternalLinks, readExternalUrl, removeExternalLink, withoutExternalLinks } from './externalLinks.ts'
+import { addExternalLink, cleanExternalLinks, externalLinksOf, hasExternalLinks, otherPlacesOfLink, readExternalUrl, removeExternalLink, withoutExternalLinks } from './externalLinks.ts'
 import type { Model } from './types.ts'
 import { parseModel } from './validate.ts'
 
@@ -116,5 +116,42 @@ describe('links in a file', () => {
     const many = Array.from({ length: 50_000 }, (_, index) => ({ url: `https://a.example/${index}`, label: `Item ${index}` }))
     const repeated = many.map(({ url }) => ({ url, label: 'Again' }))
     expect(cleanExternalLinks([...many, ...repeated])).toEqual(many)
+  })
+})
+
+describe('the other places of a link', () => {
+  const url = 'https://tracker.internal/42'
+  const link = { url }
+  const linked = (): Model => {
+    const drawn = model([node('svc1', 'service'), node('svc2', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1'), edge('svc2', 'db1', {}, 'e2')])
+    const names: Record<string, string> = { svc1: 'Checkout', svc2: 'Refunds', db1: 'Payments' }
+    for (const one of drawn.nodes) one.name = names[one.id]!
+    return [BLOCK, { kind: 'block', id: 'db1' } as const, CONNECTION].reduce((next, target) => addExternalLink(next, target, link), drawn)
+  }
+  const named = (drawn: Model, from: Parameters<typeof otherPlacesOfLink>[2], address = url) => otherPlacesOfLink(drawn, address, from).map((place) => place.name)
+
+  it('names blocks and connections, and leaves out the place asked from', () => {
+    expect(named(linked(), BLOCK)).toEqual(['Payments', 'Checkout → Payments'])
+    expect(named(linked(), CONNECTION)).toEqual(['Checkout', 'Payments'])
+  })
+
+  it('names the diagram, and leaves it out when asked from it', () => {
+    const drawn = addExternalLink(linked(), DIAGRAM, link)
+    expect(named(drawn, BLOCK)[0]).toBe('The diagram itself')
+    expect(named(drawn, DIAGRAM)).toEqual(['Checkout', 'Payments', 'Checkout → Payments'])
+  })
+
+  it('compares whole addresses', () => {
+    const drawn = addExternalLink(linked(), { kind: 'block', id: 'svc2' }, { url: `${url}#comment` })
+    expect(named(drawn, BLOCK)).not.toContain('Refunds')
+    expect(named(drawn, { kind: 'block', id: 'svc2' }, `${url}#comment`)).toEqual([])
+  })
+
+  it('tells places with the same name apart by id, and names an unnamed block by its id', () => {
+    const drawn = linked()
+    drawn.nodes[2]!.name = 'Checkout'
+    expect(named(drawn, CONNECTION)).toEqual(['Checkout (svc1)', 'Checkout (db1)'])
+    drawn.nodes[2]!.name = ' '
+    expect(named(drawn, CONNECTION)).toEqual(['Checkout', 'db1'])
   })
 })

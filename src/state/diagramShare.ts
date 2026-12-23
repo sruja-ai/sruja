@@ -194,7 +194,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           )
           return
         }
-        const result = await importDiagram(JSON.stringify(fetched.value.diagram))
+        const result = await importDiagram(JSON.stringify(fetched.value.diagram), undefined, { keepExtraBlockTypes: true })
         if (!result.ok) {
           useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
           return
@@ -219,7 +219,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
         useUi.getState().toast('error', 'The link is not whole: its key does not open what was shared. Ask for the link again.')
         return
       }
-      const result = await importDiagram(new TextDecoder().decode(opened.plain))
+      const result = await importDiagram(new TextDecoder().decode(opened.plain), undefined, { keepExtraBlockTypes: true })
       if (!result.ok) {
         useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
         return
@@ -233,7 +233,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
     },
 
     openTeamVersion: async (share, n, text) => {
-      const result = await importDiagram(text)
+      const result = await importDiagram(text, undefined, { keepExtraBlockTypes: true })
       if (!result.ok) {
         useUi.getState().toast('error', 'That version is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
         return false

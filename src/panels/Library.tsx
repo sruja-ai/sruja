@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Copy, Ellipsis, FolderOpen, Pencil, Plus, Trash } from 'lucide-react'
+import { ChevronDown, ChevronUp, FolderOpen, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { linkTo } from '../io/share.ts'
@@ -9,15 +9,14 @@ import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { bundledExamples, bundledExamplesIfReady, openExample } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
-import { diagramsKept, recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
+import { recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
 import { SampleList } from './SampleList.tsx'
-import { IconButton } from './IconButton.tsx'
+import { DiagramRow } from './LibraryDiagramRow.tsx'
 import { CMD } from './more.ts'
-import { usePopover } from './popover.ts'
 import { useWhereItLives } from './whereItLives.ts'
 
 /*
@@ -61,16 +60,18 @@ function LibrarySheet() {
       <div className="library">
         <div className="library__head">
           <NewActions create={create} />
-          <button type="button" className="library__action button" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
-            <FolderOpen size={14} aria-hidden="true" />
-            Open a file…
-          </button>
-          {remoteProviders.map((provider) => (
-            <button type="button" className="library__action button" key={provider.id} onClick={() => then(() => openRemote(provider.id))}>
+          <div className="library__opens">
+            <button type="button" className="library__action button" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
               <FolderOpen size={14} aria-hidden="true" />
-              Open from {provider.label}…
+              Open a file…
             </button>
-          ))}
+            {remoteProviders.map((provider) => (
+              <button type="button" className="library__action button" key={provider.id} onClick={() => then(() => openRemote(provider.id))}>
+                <FolderOpen size={14} aria-hidden="true" />
+                Open from {provider.label}…
+              </button>
+            ))}
+          </div>
         </div>
 
         <OnThisDevice onDone={close} />
@@ -187,6 +188,31 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   }
   const rows = [...listing].sort((one, other) => rank(one.id) - rank(other.id) || other.savedAt - one.savedAt)
 
+  // A child of a kept parent hangs under it, the recent order kept within a family; one whose parent
+  // is not kept here stands at the top, with only its words to say where it belongs. The set-in is
+  // the map tree's, so the two lists read alike.
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  const childrenOf = new Map<string, DiagramSummary[]>()
+  const tops: DiagramSummary[] = []
+  for (const row of rows) {
+    const parentId = byId.get(row.id)?.parent?.diagramId ?? null
+    if (parentId !== null && byId.has(parentId)) {
+      const family = childrenOf.get(parentId)
+      if (family === undefined) childrenOf.set(parentId, [row])
+      else family.push(row)
+    } else tops.push(row)
+  }
+  const placed: { row: DiagramSummary; depth: number }[] = []
+  const hang = (row: DiagramSummary, depth: number) => {
+    placed.push({ row, depth })
+    for (const child of childrenOf.get(row.id) ?? []) hang(child, depth + 1)
+  }
+  for (const top of tops) hang(top, 0)
+  // A kept tree has no circle, the checker refusing one, but a listing come round anyway is still
+  // shown: what the walk above did not reach stands at the top, in the order it was listed in.
+  const seen = new Set(placed.map(({ row }) => row.id))
+  for (const row of rows) if (!seen.has(row.id)) placed.push({ row, depth: 0 })
+
   return (
     <section className="library__section">
       <h3 className="help__heading">On this device</h3>
@@ -198,184 +224,11 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
         <p className="share__note">No diagrams kept here yet. New, or an example below, begins one.</p>
       ) : (
         <ul className="library__diagrams">
-          {rows.map((row) => (
-            <DiagramRow key={row.id} row={row} current={row.id === openId} context={contextOf.get(row.id)} onDone={onDone} />
+          {placed.map(({ row, depth }) => (
+            <DiagramRow key={row.id} row={row} current={row.id === openId} context={contextOf.get(row.id)} depth={depth} onDone={onDone} />
           ))}
         </ul>
       )}
     </section>
   )
-}
-
-/** One diagram kept here: opening it, and its actions in one menu. Deleting asks first, because it cannot be undone. */
-function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; current: boolean; context: string | undefined; onDone: () => void }) {
-  const [renaming, setRenaming] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const renameFinished = useRef(false)
-  const restoreActionsFocus = useRef(false)
-  const menu = usePopover()
-  const { open, rename, remove, duplicate, duplicateSystem } = useDiagrams.getState()
-
-  // Move focus back to this row's Actions button after Enter saves or Escape cancels a rename.
-  useEffect(() => {
-    if (renaming || !restoreActionsFocus.current) return
-    restoreActionsFocus.current = false
-    menu.root.current?.querySelector<HTMLButtonElement>('.icon-button')?.focus()
-  }, [renaming, menu.root])
-
-  const finishRename = (rawValue: string, save: boolean, restoreFocus: boolean) => {
-    if (renameFinished.current) return
-    renameFinished.current = true
-    const name = rawValue.trim()
-    if (save && name !== '' && name !== row.name) rename(name, row.id)
-    if (restoreFocus) restoreActionsFocus.current = true
-    setRenaming(false)
-  }
-  // A system's top is copied whole, new ids throughout — a bare copy of it would hang in no system
-  // with its insides still opening the original's children — and a child is never duplicated alone
-  // (the change, edge cases). The row's place in the tree picks the copy the menu offers.
-  const own = diagramsKept().find((one) => one.id === row.id)
-  const copyRow = () => (own !== undefined && own.parent === null && own.systemId !== '' ? duplicateSystem(row.id) : duplicate(row.id))
-
-  if (renaming) {
-    return (
-      <li className="library__row">
-        <input
-          id={`library-rename-${row.id}`}
-          className="text-input library__rename"
-          autoFocus
-          defaultValue={row.name}
-          aria-label={`New name for ${row.name}`}
-          // The whole name is selected, so typing replaces it.
-          onFocus={(event) => event.currentTarget.select()}
-          onBlur={(event) => finishRename(event.target.value, true, false)}
-          onKeyDown={(event) => {
-            // Enter and Escape are this box's alone: the sheet stays open either way. Calling
-            // preventDefault keeps Enter from triggering a synthetic click on the Library opener.
-            if (event.key !== 'Enter' && event.key !== 'Escape') return
-            event.preventDefault()
-            event.stopPropagation()
-            if (event.key === 'Enter') finishRename(event.currentTarget.value, true, true)
-            if (event.key === 'Escape') finishRename(event.currentTarget.value, false, true)
-          }}
-        />
-      </li>
-    )
-  }
-
-  if (confirming) {
-    return (
-      <li className="library__row is-confirming">
-        <span className="library__ask">Delete “{row.name}”? There is no way to undo that.</span>
-        <button
-          type="button"
-          className="button is-danger"
-          onClick={() => {
-            void remove(row.id)
-            onDone()
-          }}
-        >
-          <Trash size={14} aria-hidden="true" />
-          Delete
-        </button>
-        <button type="button" className="button" onClick={() => setConfirming(false)}>
-          <Check size={14} aria-hidden="true" />
-          Keep
-        </button>
-      </li>
-    )
-  }
-
-  // The row's actions, in one place: opening is the row itself, so the menu holds the rest.
-  const act = (action: () => void | Promise<unknown>) => {
-    menu.close()
-    void action()
-    onDone()
-  }
-
-  return (
-    <li className={current ? 'library__row is-current' : 'library__row'}>
-      <div
-        className="popover-anchor"
-        ref={menu.root}
-        onKeyDown={(event) => {
-          // Escape is the menu's way back first: it closes the menu and is not let on to the sheet,
-          // which the next Escape closes, as a sheet's Escape does.
-          if (menu.open && event.key === 'Escape') {
-            event.stopPropagation()
-            menu.close()
-          }
-        }}
-      >        <button
-          type="button"
-          className="library__open"
-          disabled={current}
-          aria-current={current ? 'true' : undefined}
-          title={current ? 'This is the open diagram' : `Open ${row.name}`}
-          onClick={() => act(() => open(row.id))}
-        >
-          <span className="library__name">{row.name}</span>
-          <span className="library__when">
-            {current ? 'Open now' : `Saved ${when(row.savedAt)}`}
-            {context !== undefined && ` · part of ${context}`}
-          </span>
-        </button>
-        <IconButton label={`Actions for ${row.name}`} onClick={menu.toggle} hasPopup="menu" expanded={menu.open}>
-          <Ellipsis size={14} />
-        </IconButton>
-        {menu.open && (
-          <ul className="menu library__menu" role="menu" aria-label={`Actions for ${row.name}`}>
-            <li role="none">
-              <button type="button" role="menuitem" className="menu__option" disabled={current} onClick={() => act(() => open(row.id))}>
-                <span className="menu__label">Open</span>
-              </button>
-            </li>
-            <li role="none">
-              <button
-                type="button"
-                role="menuitem"
-                className="menu__option"
-                onClick={() => {
-                  renameFinished.current = false
-                  menu.close()
-                  setRenaming(true)
-                }}
-              >
-                <span className="menu__label">
-                  <Pencil size={14} aria-hidden="true" /> Rename
-                </span>
-              </button>
-            </li>
-            <li role="none">
-              <button type="button" role="menuitem" className="menu__option" onClick={() => act(() => copyRow())}>
-                <span className="menu__label">
-                  <Copy size={14} aria-hidden="true" /> {own !== undefined && own.parent === null && own.systemId !== '' ? 'Duplicate system' : 'Duplicate'}
-                </span>
-              </button>
-            </li>
-            <li role="none">
-              <button
-                type="button"
-                role="menuitem"
-                className="menu__option"
-                onClick={() => {
-                  menu.close()
-                  setConfirming(true)
-                }}
-              >
-                <span className="menu__label">
-                  <Trash size={14} aria-hidden="true" /> Delete
-                </span>
-              </button>
-            </li>
-          </ul>
-        )}
-      </div>
-    </li>
-  )
-}
-
-/** When a diagram was saved, shortly: "Dec 5, 14:03". */
-function when(stamp: number): string {
-  return new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }

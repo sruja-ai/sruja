@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import panelsCss from '../styles/app-panels.css?raw'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { useProviders } from '../io/files/providers.ts'
@@ -103,6 +104,13 @@ describe('the Library', () => {
     expect(offered).not.toContain('Export…')
     expect(offered).not.toContain('Save to a file…')
     expect(offered).not.toContain('Mark as checked')
+
+    // The open actions stand in one group of their own, and the group is the unit that wraps: where
+    // the head runs out of room, the second row is theirs to fill, and no single button strands there.
+    const opens = html.match(/<div class="library__opens">([\s\S]*?)<\/div>/)?.[1] ?? ''
+    expect(opens).toContain('Open a file…')
+    expect(opens).toContain('Open from Google Drive…')
+    expect(panelsCss).toMatch(/\.library__opens\s*\{[^}]*?flex-wrap:\s*wrap/s)
   })
 
   it('asks the local file picker where there is no local provider, and offers each remote one', () => {
@@ -122,10 +130,11 @@ describe('the Library', () => {
     expect(foot(renderToStaticMarkup(<Library />))).toBe('Ctrl/Cmd+S saves to "orders.json" on this computer.')
   })
 
-  it('sorts local diagrams by recent use, the open one first, and says which system each is part of', () => {
+  it('hangs children under their kept parent, the recent order within it, and says which system each is part of', () => {
     vi.stubGlobal('localStorage', fakeStorage())
     try {
-      // The kept diagrams say which system they belong to: a block of Orders system opens Orders API.
+      // The kept diagrams say which system they belong to: a block of Orders system opens Orders API,
+      // and Orders API's own block opens a sketch of its own.
       const systemTop = { id: 'd1', name: 'Orders system', savedAt: savedAt(1), viewport: DEFAULT_VIEWPORT, model: model([{ ...node('svc', 'service'), opens: 'd2' }, node('payblk', 'service'), node('oldblk', 'service')]), systemId: 's1', parent: null }
       saveSaved(
         {
@@ -137,7 +146,7 @@ describe('the Library', () => {
             systemTop,
             { id: 'd2', name: 'Orders API', savedAt: savedAt(2), viewport: DEFAULT_VIEWPORT, model: model([node('api', 'service')]), systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc' } },
             { id: 'd3', name: 'Payments sketch', savedAt: savedAt(3), viewport: DEFAULT_VIEWPORT, model: model([node('pay', 'service')]), systemId: 's1', parent: { diagramId: 'd1', blockId: 'payblk' } },
-            { id: 'd4', name: 'Old checkout', savedAt: savedAt(4), viewport: DEFAULT_VIEWPORT, model: model([node('old', 'service')]), systemId: 's1', parent: { diagramId: 'd1', blockId: 'oldblk' } },
+            { id: 'd4', name: 'Old checkout', savedAt: savedAt(4), viewport: DEFAULT_VIEWPORT, model: model([node('old', 'service')]), systemId: 's1', parent: { diagramId: 'd2', blockId: 'api' } },
           ],
         },
         localStorage as unknown as Parameters<typeof saveSaved>[1],
@@ -156,9 +165,15 @@ describe('the Library', () => {
       const html = renderToStaticMarkup(<Library />)
       const names = [...html.matchAll(/<span class="library__name">([^<]*)<\/span>/g)].map((match) => match[1])
 
-      // The open one first, then the recent order, then the rest; the top of a system needs no context of its own.
-      expect(names).toEqual(['Payments sketch', 'Orders API', 'Old checkout', 'Orders system'])
-      // The member row says which system holds it, and the top's row says nothing of one.
+      // The top of the system first, then its children the recent order holds — the open one of them
+      // before its siblings — and a grandchild under the child it hangs from.
+      expect(names).toEqual(['Orders system', 'Payments sketch', 'Orders API', 'Old checkout'])
+      // The top stands without an indent of its own; each child under it is set in by a step, and the
+      // grandchild by another, as the map's own tree sets its rows in.
+      expect(html).not.toMatch(/<li class="library__row" style=/)
+      expect(html).toMatch(/<li[^>]*class="library__row is-nested is-current"[^>]*style="padding-inline-start:8px"/)
+      expect(html).toMatch(/<li[^>]*class="library__row is-nested"[^>]*style="padding-inline-start:16px"/)
+      // The member rows say which system holds them, and the top's row says nothing of one.
       expect(html).toContain('Open now')
       expect(html).toMatch(/<span class="library__when">Saved [^<]*· part of Orders system<\/span>/)
       expect(html).not.toMatch(/Orders system<\/span><span class="library__when">[^<]*part of/)

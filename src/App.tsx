@@ -8,22 +8,16 @@ import { sharedLinkIn } from './io/share.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
+import { OnDemandSheets } from './panels/OnDemandSheets.tsx'
 import { MoveDialog } from './panels/MoveDialog.tsx'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
-import { DossierSheet } from './panels/DossierSheet.tsx'
+import { TimelineDialog } from './panels/TimelineDialog.tsx'
+import { CompareDialog } from './panels/CompareDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
 const SystemOverview = lazy(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
-const CompareDialog = lazy(() => import('./panels/CompareDialog.tsx').then((part) => ({ default: part.CompareDialog })))
-const TimelineDialog = lazy(() => import('./panels/TimelineDialog.tsx').then((part) => ({ default: part.TimelineDialog })))
-import { ImpactSheet } from './panels/ImpactSheet.tsx'
-import { BackstageSheet } from './panels/BackstageSheet.tsx'
-import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
-import { DescribeSheet } from './panels/DescribeSheet.tsx'
 import { TidySheet } from './panels/TidySheet.tsx'
-import { SequenceSheet } from './panels/SequenceSheet.tsx'
-import { PolicySheet } from './panels/PolicySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
 import { ShareDialog } from './panels/ShareDialog.tsx'
@@ -88,8 +82,6 @@ export function App() {
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
   const overview = useUi((state) => state.overview)
-  const comparing = useUi((state) => state.comparing)
-  const timelineOpen = useUi((state) => state.timeline)
   const describing = useUi((state) => state.describing)
   const deleting = useUi((state) => state.deleting)
   // A selector must return the same value until the state really changes, so several settings are selected through a
@@ -229,27 +221,13 @@ export function App() {
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
-        {!presenting && comparing && (
-          <Suspense fallback={null}>
-            <CompareDialog />
-          </Suspense>
-        )}
-        {!presenting && timelineOpen && (
-          <Suspense fallback={null}>
-            <TimelineDialog />
-          </Suspense>
-        )}
-        {!presenting && <DossierSheet />}
-        {!presenting && <ImpactSheet />}
-        {!presenting && <BackstageSheet />}
+        {!presenting && <OnDemandSheets />}
+        {!presenting && <CompareDialog />}
+        {!presenting && <TimelineDialog />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
         <StaleTabDialog />
         {!presenting && <TidySheet />}
-        {!presenting && <SequenceSheet />}
-        {!presenting && <PolicySheet />}
-        {!presenting && <DescribeSheet />}
-        {!presenting && <CustomBlocksSheet />}
         {!presenting && <ShareDialog />}
         {!presenting && <Library />}
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}

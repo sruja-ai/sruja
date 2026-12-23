@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 export function IconButton({
   id,
   label,
+  tip,
   shortcut,
   disabled = false,
   pressed,
@@ -13,6 +14,8 @@ export function IconButton({
   children,
 }: {
   label: string
+  /** Optional shorter hover/focus label when the accessible name includes a long value. */
+  tip?: string
   id?: string
   shortcut?: string
   disabled?: boolean
@@ -31,7 +34,7 @@ export function IconButton({
       type="button"
       className={className}
       id={id}
-      data-tip={shortcut ? `${label} (${shortcut})` : label}
+      data-tip={tip ?? (shortcut ? `${label} (${shortcut})` : label)}
       aria-label={label}
       aria-pressed={pressed === undefined ? undefined : pressed}
       aria-haspopup={hasPopup}

@@ -69,6 +69,29 @@ export function externalLinksOf(model: Model, target: ExternalLinkTarget): reado
   return holder?.externalLinks ?? NO_LINKS
 }
 
+/** A place that has a link, with the name to show for it. */
+export type ExternalLinkPlace = { target: ExternalLinkTarget; name: string }
+
+/**
+ * Lists every other place in the diagram with a link to exactly this address: the diagram itself, then blocks, then
+ * connections. Places that would read the same are told apart by their ids.
+ */
+export function otherPlacesOfLink(model: Model, url: string, from: ExternalLinkTarget): ExternalLinkPlace[] {
+  const has = (holder: { externalLinks?: ExternalLink[] }) => holder.externalLinks?.some((link) => link.url === url) === true
+  const blockNames = new Map(model.nodes.map((node) => [node.id, node.name.trim() || node.id]))
+  const nameOf = (id: string) => blockNames.get(id) ?? id
+  const items = [
+    ...model.nodes.filter(has).map((node) => ({ target: { kind: 'block', id: node.id } as const, name: nameOf(node.id) })),
+    ...model.edges.filter(has).map((edge) => ({ target: { kind: 'connection', id: edge.id } as const, name: `${nameOf(edge.from)} → ${nameOf(edge.to)}` })),
+  ]
+  const times = new Map<string, number>()
+  for (const { name } of items) times.set(name, (times.get(name) ?? 0) + 1)
+  const others = items
+    .filter(({ target }) => target.kind !== from.kind || target.id !== from.id)
+    .map(({ target, name }) => ({ target, name: times.get(name)! > 1 ? `${name} (${target.id})` : name }))
+  return has(model) && from.kind !== 'diagram' ? [{ target: { kind: 'diagram' }, name: 'The diagram itself' }, ...others] : others
+}
+
 /** Attaches a link. Returns the same model when the address is refused, already there, or the target is gone. */
 export function addExternalLink(model: Model, target: ExternalLinkTarget, link: ExternalLink): Model {
   const read = readExternalUrl(link.url)

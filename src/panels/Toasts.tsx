@@ -21,7 +21,10 @@ export function Toasts() {
 }
 
 function ToastItem({ toast }: { toast: Toast }) {
-  const dismiss = () => useUi.getState().dismissToast(toast.id)
+  const dismiss = () => {
+    useUi.getState().dismissToast(toast.id)
+    if (toast.returnFocusTo) document.querySelector<HTMLElement>(toast.returnFocusTo)?.focus()
+  }
 
   // A message about a problem stays until it is read; the rest go away after a few seconds.
   useEffect(() => {
@@ -41,7 +44,12 @@ function ToastItem({ toast }: { toast: Toast }) {
       )}
       <div className="toast__body">
         <p className="toast__message">{toast.message}</p>
-        {toast.detail && <p className="toast__detail">{toast.detail}</p>}
+        {/* What went wrong can be longer than its box, so the keys can reach it to scroll it. */}
+        {toast.detail && (
+          <div className="toast__detail" {...(toast.tone === 'error' ? { role: 'group', 'aria-label': 'What went wrong', tabIndex: 0 } : {})}>
+            {toast.detail}
+          </div>
+        )}
         {toast.action && (
           <button
             type="button"

@@ -15,6 +15,8 @@ export type Toast = {
   /** Kept when another diagram goes on screen: for what is about the browser itself, and not about a diagram. */
   stays?: boolean
   dismissOnInspect?: boolean
+  /** A selector for the control that gets the focus when the message is dismissed, so whoever it told can try again. */
+  returnFocusTo?: string
 }
 
 export function toastsWhileInspecting(toasts: Toast[]): Toast[] {

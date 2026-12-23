@@ -7,6 +7,7 @@ import type { ExternalLinkTarget, ExternalUrlRefusal } from '../model/externalLi
 import type { ExternalLink } from '../model/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { ExternalLinkPlaces } from './ExternalLinkPlaces.tsx'
 import { FormSection } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 import './external-links.css'
@@ -47,7 +48,7 @@ export function ExternalLinksSection({ target }: { target: ExternalLinkTarget })
       {links.length > 0 && (
         <ul className="external-links">
           {links.map((link) => (
-            <ExternalLinkRow key={link.url} link={link} onRemove={() => remove(link)} />
+            <ExternalLinkRow key={link.url} link={link} target={target} onRemove={() => remove(link)} />
           ))}
         </ul>
       )}
@@ -63,7 +64,7 @@ export function ExternalLinksSection({ target }: { target: ExternalLinkTarget })
   )
 }
 
-function ExternalLinkRow({ link, onRemove }: { link: ExternalLink; onRemove: () => void }) {
+function ExternalLinkRow({ link, target, onRemove }: { link: ExternalLink; target: ExternalLinkTarget; onRemove: () => void }) {
   const read = readExternalUrl(link.url)
   if (!read.ok) return null
   const name = link.label ?? link.url
@@ -73,7 +74,7 @@ function ExternalLinkRow({ link, onRemove }: { link: ExternalLink; onRemove: () 
   }
   return (
     <li className="external-links__row">
-      <a className="external-links__open" href={read.url} target="_blank" rel="noopener noreferrer">
+      <a className="external-links__open" data-link={link.url} href={read.url} target="_blank" rel="noopener noreferrer">
         <span className="external-links__name">{name}</span>
         <span className="external-links__host">
           {read.host}
@@ -81,12 +82,13 @@ function ExternalLinkRow({ link, onRemove }: { link: ExternalLink; onRemove: () 
         </span>
         <span className="visually-hidden">(opens in a new tab)</span>
       </a>
-      <IconButton label={`Copy address of ${name}`} onClick={() => void copy()}>
+      <IconButton label={`Copy address of ${name}`} tip="Copy address" onClick={() => void copy()}>
         <Copy size={14} aria-hidden="true" />
       </IconButton>
-      <IconButton label={`Remove link ${name}`} onClick={onRemove}>
+      <IconButton label={`Remove link ${name}`} tip="Remove link" onClick={onRemove}>
         <Trash2 size={14} aria-hidden="true" />
       </IconButton>
+      <ExternalLinkPlaces url={link.url} name={name} target={target} />
     </li>
   )
 }

@@ -1,7 +1,8 @@
 import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js'
 import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { CUSTOM_BLOCK_LIMIT, startSize } from './defaults.ts'
+import { blockLimitProblem, malformedBlockTypes, wellFormedBlockTypes } from './blockLimit.ts'
+import { startSize } from './defaults.ts'
 import { readFlows } from './flows.ts'
 import type { ReadFlowsOptions } from './flows.ts'
 import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
@@ -17,10 +18,17 @@ import { cleanChecked } from './checked.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import type { DiagramLevel } from './levels.ts'
 import type { EvidenceRecord, Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
-import type { PaletteEntry } from '../packs/types.ts'
 
 /** `warnings` say what was left out or moved for the diagram to hold together; the diagram itself is fine to use. */
 export type ParseResult = { ok: true; model: Model; warnings: string[] } | { ok: false; errors: string[] }
+
+export type ParseOptions = ReadFlowsOptions & {
+  /**
+   * Keeps every block type of a diagram that defines more than the limit, instead of refusing it. For what is already in
+   * use and cannot be corrected first: diagrams saved in this browser, and shared links.
+   */
+  keepExtraBlockTypes?: boolean
+}
 
 /**
  * Checks that something is a well-formed diagram, then completes it. On success the result is a
@@ -31,7 +39,7 @@ export type ParseResult = { ok: true; model: Model; warnings: string[] } | { ok:
  * file or a `parent` that is not a group, is not a reason to refuse the file: that one reference
  * is left out, the rest is loaded, and each one is said in a warning.
  */
-export async function parseModel(input: unknown, packs: readonly PackManifest[], options?: ReadFlowsOptions): Promise<ParseResult> {
+export async function parseModel(input: unknown, packs: readonly PackManifest[], options?: ParseOptions): Promise<ParseResult> {
   const validate = await validatorFor(packs)
 
   // An "if" error only says that a "then" branch did not hold; the error inside that branch is already listed.
@@ -43,6 +51,9 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   // The schema has checked every shape by now; these types describe what it guaranteed.
   const diagram = input as LooseDiagram
   const { errors, warnings } = crossCheck(diagram)
+  const overLimit = options?.keepExtraBlockTypes ? null : blockLimitProblem(diagram.blocks ?? [], diagram.nodes)
+  // First, since a message shows only the first few problems.
+  if (overLimit) errors.unshift(overLimit)
   if (errors.length > 0) return { ok: false, errors }
 
   return { ok: true, model: complete(diagram, packs, warnings, options), warnings }
@@ -240,18 +251,10 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   if (flows) model.flows = flows
   // Why questions were put aside, when the file says.
   if (diagram.dismissalNotes !== undefined) model.dismissalNotes = diagram.dismissalNotes
-  // The block types the drawing defines: the well-formed ones, twenty at most, and a word about the rest.
+  // The block types the drawing defines: the well-formed ones, and a word about the rest.
   if (diagram.blocks !== undefined) {
-    const wellFormed = diagram.blocks.filter(
-      (one): one is PaletteEntry =>
-        typeof one.type === 'string' && typeof one.label === 'string' && typeof one.colour === 'string' && typeof one.category === 'string' && typeof one.extends === 'string',
-    )
-    const kept = new Set<unknown>(wellFormed)
-    for (const [at, one] of diagram.blocks.entries()) {
-      if (!kept.has(one)) warnings.push(`blocks[${at}]: "${String(one.type ?? one.label ?? '?')}" is not shaped like a block type, so it is left out`)
-    }
-    model.blocks = wellFormed.slice(0, CUSTOM_BLOCK_LIMIT)
-    if (wellFormed.length > CUSTOM_BLOCK_LIMIT) warnings.push(`blocks: only the first twenty are kept; ${wellFormed.length - CUSTOM_BLOCK_LIMIT} are left out`)
+    warnings.push(...malformedBlockTypes(diagram.blocks).map((problem) => `${problem}, so it is left out`))
+    model.blocks = wellFormedBlockTypes(diagram.blocks)
   }
   // The comments, as the file carries them. A comment whose target is gone stays: it is listed apart as belonging to nothing.
   if (diagram.comments !== undefined) model.comments = diagram.comments

@@ -1,12 +1,20 @@
 {
-  "_comment": "Sizes measured on the build of 5948c05 with node:zlib's gzipSync (its default level, what a server's on-the-fly gzip does): the entry chunk is 665,398 B raw and 196,439 B gzipped, and elkjs - lazy-loaded from src/model/tidy.ts, so not a startup cost - is 1,465,635 B raw and 447,082 B gzipped. Each raw budget is its measured size plus ~15% headroom; the elkjs budgets are round numbers, a little more, warn-only: a warning threshold, not a target no change could meet (issue #162). The check that reads this is scripts/bundle-budget.mjs, run in CI on the build the check step already made. A chunk over a budget whose warnOnly is true is reported but never fails the run.",
+  "_comment": "Sizes measured with node:zlib's gzipSync (its default level, what a server's on-the-fly gzip does). The app's own code at startup is two chunks: the entry (485,571 B raw, 142,558 B gzipped) and what it shares with the sheets fetched later (312,881 B raw, 98,181 B gzipped), measured when those sheets left the entry. Both load at startup, so both have a budget, about 6% over the measured size: together less than the entry and packs chunks could take before. elkjs - lazy-loaded from src/model/tidy.ts, so not a startup cost - has round, warn-only budgets (issue #162). The check that reads this is scripts/bundle-budget.mjs, run in CI on the build the check step already made. A chunk over a budget whose warnOnly is true is reported but never fails the run.",
   "chunks": [
     {
       "name": "entry",
       "pattern": "^index-.+\\.js$",
       "loadedByIndexHtml": true,
-      "maxRawBytes": 765000,
-      "maxGzipBytes": 225000,
+      "maxRawBytes": 515000,
+      "maxGzipBytes": 151500,
+      "warnOnly": false
+    },
+    {
+      "name": "shared (loaded at startup with the entry)",
+      "pattern": "^shared-.+\\.js$",
+      "loadedByIndexHtml": true,
+      "maxRawBytes": 332000,
+      "maxGzipBytes": 104500,
       "warnOnly": false
     },
     {

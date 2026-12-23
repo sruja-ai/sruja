@@ -404,9 +404,9 @@
   background: var(--panel-quiet);
 }
 
-/* The way in is Google's own button: white in every theme, its words dark on the white, its mark in the four brand
-   colours (the colours stand in system.test.ts's list of reasons, next to the switch knob that keeps its white). It
-   keeps the shape of the dialog's buttons, so the sheet reads as one thing. */
+/* The way in is Google's own button: white, dark words on it, and the standard-colour mark, as the
+   light theme and the loud way in draw it — the dark theme's quiet variant is its own rule below.
+   It keeps the shape of the dialog's buttons, so the sheet reads as one thing. */
 .share__google {
   display: inline-flex;
   align-items: center;
@@ -426,6 +426,18 @@
 
 .share__google:hover {
   box-shadow: var(--shadow-m);
+}
+
+/* The sign-in inside Share waits on the choice it serves: while that choice is not the one on
+   offer, it stands quieter than the sheet's own primary action. The quieting is Google's own
+   themes, never a fade — a fade dimmed the words below the contrast minimum on the light sheet
+   and washed the standard-colour mark over the dark one (review of #552). On a dark sheet the
+   button is Google's dark one, its fill, stroke and words as that spec draws them, the mark in
+   its standard colours; on a light sheet the white button is quiet by itself. */
+[data-theme='dark'] .share__google.is-quiet {
+  background: #131314;
+  border-color: #8e918f;
+  color: #e3e3e3;
 }
 
 /* The account of whoever is in: the address, the Workspace it belongs to, and the way out, on one line. */

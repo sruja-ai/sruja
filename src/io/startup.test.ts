@@ -7,6 +7,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { keepUndo, useUndoStorage } from '../state/undoKeeper.ts'
 import { useUi } from '../state/ui.ts'
+import { saveOpen } from '../state/saving.ts'
 import { storedDiagram, upsertDiagram } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, saveSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
@@ -275,6 +276,56 @@ describe('restore', () => {
     await restore(storage)
 
     expect(useUi.getState().toasts).toEqual([])
+  })
+})
+
+describe('a saved diagram with more block types than the limit', () => {
+  it('opens with every type, stays as it was saved, and says a downloaded copy has to be reduced', async () => {
+    storage = fakeStorage()
+    useDiagramStorage(storage)
+    const count = 23
+    const blocks = Array.from({ length: count }, (_, at) => ({ type: `own${at + 1}`, label: `Own ${at + 1}`, extends: 'database', category: 'Data', colour: '#4F6BED' }))
+    const kept: Saved = { ...valid(), diagrams: [{ ...orders(), model: { ...model([node('svc1', 'own23')]), blocks } }] }
+    saveSaved(kept, storage)
+
+    const start = await restore(storage)
+    expect(start.name).toBe('Orders')
+
+    expect(useDiagram.getState().model.blocks).toEqual(blocks)
+    expect(parseSaved(storage.getItem(STORAGE_KEY)!).saved?.diagrams[0]?.model.blocks).toHaveLength(23)
+    expect(storage.getItem(UNREADABLE_KEY)).toBeNull()
+    expect(useUi.getState().toasts).toEqual([expect.objectContaining({ message: expect.stringContaining('23 custom block types'), detail: expect.stringContaining('once 3 are removed') })])
+
+    // An edit is saved with every type, and the next start finds them all again.
+    useDiagrams.getState().adopt(start)
+    useDiagram.getState().addBlock('own22', { x: 300, y: 0 })
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs }, storage)
+    const saved = parseSaved(storage.getItem(STORAGE_KEY)).saved?.diagrams[0]?.model
+    expect(saved?.nodes.map((one) => one.type)).toEqual(['own23', 'own22'])
+    expect(saved?.blocks).toEqual(blocks)
+    await restore(storage)
+    expect(useDiagram.getState().model.blocks).toEqual(blocks)
+  })
+
+  it('does not undo to a step an older version trimmed, when it opens at a start or is opened again', async () => {
+    storage = fakeStorage()
+    useDiagramStorage(storage)
+    const blocks = Array.from({ length: 23 }, (_, at) => ({ type: `own${at + 1}`, label: `Own ${at + 1}`, extends: 'database', category: 'Data', colour: '#4F6BED' }))
+    const whole = { ...model([node('svc1', 'own23')]), blocks }
+    saveSaved({ ...valid(), diagrams: [{ ...orders(), model: whole }] }, storage)
+    // An older tab that had fallen behind kept its steps, and did not save over the diagram.
+    keepUndo('d1', { past: [{ ...whole, blocks: blocks.slice(0, 20) }], future: [] })
+
+    const start = await restore(storage)
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.blocks).toEqual(blocks)
+
+    useDiagrams.getState().adopt(start)
+    await useDiagrams.getState().create()
+    keepUndo('d1', { past: [{ ...whole, blocks: blocks.slice(0, 20) }], future: [] })
+    await useDiagrams.getState().open('d1')
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.blocks).toEqual(blocks)
   })
 })
 

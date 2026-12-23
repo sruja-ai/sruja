@@ -5,6 +5,7 @@ import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
 import { rectOf, type Rect } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
+import { movePassing } from './passingMove.ts'
 import { presentationKey, questionsAbout } from '../rules/engine.ts'
 import { narrowWindow, phoneWindow } from '../state/layout.ts'
 import { reducedMotion } from '../state/navMove.ts'
@@ -90,6 +91,17 @@ export function pressBadge(target: BadgeTarget, byKeys = false): void {
 export function showMoved(flow: ReactFlowInstance, nodeIds: readonly string[]): void {
   if (fullyOnScreen(flow, nodeIds, 24)) return
   fitWithoutZoomingIn(flow, 350, FIT_ROOM)
+}
+
+/**
+ * Shows the blocks named, and only those, when any of them is off screen, without zooming in and without keeping the
+ * move as the diagram's view. It zooms out as far as they need, past what the zoom buttons reach.
+ */
+export function lookAtBlocks(flow: ReactFlowInstance, nodeIds: readonly string[]): void {
+  const element = flowElement()
+  if (!element || nodeIds.length === 0 || fullyOnScreen(flow, nodeIds, 24)) return
+  const viewport = getViewportForBounds(flow.getNodesBounds([...nodeIds]), element.clientWidth, element.clientHeight, 0, flow.getZoom(), withFootRoom(FIT_ROOM) ?? FIT_ROOM)
+  void movePassing(() => flow.setViewport(viewport, { duration: reducedMotion() ? 0 : 350 }))
 }
 
 /**

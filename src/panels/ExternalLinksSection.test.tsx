@@ -1,3 +1,4 @@
+import { ReactFlowProvider } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExternalLink } from '../model/types.ts'
@@ -11,7 +12,11 @@ vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts'))
 
 const draw = (externalLinks?: ExternalLink[]) => {
   useDiagram.setState({ model: model([{ ...node('svc1', 'service'), ...(externalLinks ? { externalLinks } : {}) }]) })
-  return renderToStaticMarkup(<ExternalLinksSection target={{ kind: 'block', id: 'svc1' }} />)
+  return renderToStaticMarkup(
+    <ReactFlowProvider>
+      <ExternalLinksSection target={{ kind: 'block', id: 'svc1' }} />
+    </ReactFlowProvider>,
+  )
 }
 
 beforeEach(() => useDiagram.setState(createInitialState(), true))
@@ -30,6 +35,17 @@ describe('the links of a block', () => {
     expect(html).toMatch(/external-links__host">tracker\.internal:8080</)
     expect(html).toContain('aria-label="Copy address of github.com/acme"')
     expect(html).toContain('aria-label="Remove link github.com/acme"')
+  })
+
+  it('keeps hover labels short for long unlabeled addresses while preserving distinct accessible names', () => {
+    const longUrl = 'https://tracker.example.com/a/long/path/without/a/label/item/42?view=all&filter=everything#comment-7'
+    const html = draw([{ url: longUrl }, { url: 'https://tracker.example.com/other' }])
+    expect(html).toContain('data-tip="Copy address"')
+    expect(html).toContain('data-tip="Remove link"')
+    expect(html).toContain(`aria-label="Copy address of ${longUrl.replaceAll('&', '&amp;')}"`)
+    expect(html).toContain(`aria-label="Remove link ${longUrl.replaceAll('&', '&amp;')}"`)
+    expect(html).toContain('aria-label="Copy address of https://tracker.example.com/other"')
+    expect(html).toContain('aria-label="Remove link https://tracker.example.com/other"')
   })
 
   it('treats every host alike, and loads nothing from any of them', () => {
