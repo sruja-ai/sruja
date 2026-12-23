@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { IconButton } from './IconButton.tsx'
 import type { usePopover } from './popover.ts'
+import { useScrollCue } from './scrollCue.ts'
 
 type PopoverProps = {
   popover: ReturnType<typeof usePopover>
@@ -31,9 +32,21 @@ export function Popover({ popover, label, sheetName, icon, wide = false, childre
               <X size={16} />
             </IconButton>
           </header>
-          <div className="popover__body" key={sheetName}>{children}</div>
+          <PopoverBody key={sheetName}>{children}</PopoverBody>
         </div>
       )}
+    </div>
+  )
+}
+
+/** What the sheet says, scrolling under its title. A component of its own, so that each page is measured when it opens. */
+function PopoverBody({ children }: { children: ReactNode }) {
+  const cue = useScrollCue<HTMLDivElement>()
+  return (
+    <div className={`popover__scroll ${cue.className}`}>
+      <div className="popover__body" ref={cue.ref}>
+        {children}
+      </div>
     </div>
   )
 }

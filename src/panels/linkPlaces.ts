@@ -33,14 +33,6 @@ export function showLinkPlaces(targets: readonly ExternalLinkTarget[], flow: Rea
   document.querySelector<HTMLElement>('main.app__canvas')?.focus({ preventScroll: true })
 }
 
-/** Reports whether a scrollable list has hidden items above or below the visible frame. */
-export function scrollEdgesOf(el: Pick<HTMLElement, 'scrollTop' | 'clientHeight' | 'scrollHeight'>): { above: boolean; below: boolean } {
-  return {
-    above: el.scrollTop > 1,
-    below: el.scrollTop + el.clientHeight < el.scrollHeight - 1,
-  }
-}
-
 /** Returns the blocks among the places, and both ends of each connection among them. */
 function blocksOf(targets: readonly ExternalLinkTarget[], model: Model): string[] {
   const ends = model.edges.filter((edge) => targets.some((target) => target.kind === 'connection' && target.id === edge.id)).flatMap((edge) => [edge.from, edge.to])
