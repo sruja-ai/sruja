@@ -184,20 +184,26 @@ it.each([
   if (!entry) throw new Error('Missing rename input')
   const control = entry[1] as {
     onBlur: (event: { target: { value: string } }) => void
-    onKeyDown: (event: { key: string; currentTarget: { blur: () => void }; stopPropagation: () => void }) => void
+    onKeyDown: (event: { key: string; currentTarget: { value: string; blur: () => void }; stopPropagation: () => void; preventDefault: () => void }) => void
   }
   const blur = () => control.onBlur({ target: { value: name } })
   const stopPropagation = vi.fn()
-  control.onKeyDown({ key: 'Tab', currentTarget: { blur }, stopPropagation })
+  const preventDefault = vi.fn()
+  control.onKeyDown({ key: 'Tab', currentTarget: { value: name, blur }, stopPropagation, preventDefault })
   expect(stopPropagation).not.toHaveBeenCalled()
+  expect(preventDefault).not.toHaveBeenCalled()
   if (cancel) {
-    control.onKeyDown({ key: 'Escape', currentTarget: { blur }, stopPropagation })
+    control.onKeyDown({ key: 'Escape', currentTarget: { value: name, blur }, stopPropagation, preventDefault })
+    expect(preventDefault).toHaveBeenCalledOnce()
+    blur()
     expect(draw()).toContain('Actions for Orders')
     expect(rename).not.toHaveBeenCalled()
     return
   }
-  control.onKeyDown({ key: 'Enter', currentTarget: { blur }, stopPropagation })
-  expect(draw()).toBe('')
+  control.onKeyDown({ key: 'Enter', currentTarget: { value: name, blur }, stopPropagation, preventDefault })
+  expect(preventDefault).toHaveBeenCalledOnce()
+  blur()
+  expect(draw()).toContain('Actions for Orders')
   if (renameTo) expect(rename).toHaveBeenCalledExactlyOnceWith(renameTo, 'orders')
   else expect(rename).not.toHaveBeenCalled()
 })

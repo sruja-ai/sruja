@@ -21,6 +21,9 @@ export async function checkLibraryActions(browser, url) {
     await rename.waitFor()
     await rename.fill('Discard this name')
     await rename.press('Escape')
+    await actions.waitFor()
+    assert(await actions.isVisible(), 'Escape closed the Library while canceling rename')
+    assert.equal(await actions.evaluate((el) => document.activeElement === el), true, 'Escape did not restore focus to Actions button')
 
     const menu = page.getByRole('menu', { name: 'Actions for Orders system example' })
     await actions.click()
@@ -52,7 +55,7 @@ export async function checkLibraryActions(browser, url) {
       !field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })),
     )
     assert(handled, 'Tab escaped the dialog focus trap')
-    await library.click()
+    await page.getByRole('button', { name: 'Library — Scratch diagram', exact: true }).waitFor()
     assert.equal(await current.innerText(), 'Scratch diagram')
 
     await choose(child, 'Open')
@@ -77,8 +80,39 @@ export async function checkLibraryActions(browser, url) {
     await choose('Orders system example (2) overview', 'Rename')
     const overview = page.getByRole('textbox', { name: 'New name for Orders system example (2) overview' })
     await overview.fill('Draft')
+    const openerClicks = await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('button')].find((b) => /^Library/.test(b.getAttribute('aria-label') ?? ''))
+      const state = { clicks: 0, keyupFired: false }
+      const onClick = () => { state.clicks += 1 }
+      const onKeyup = (event) => { if (event.key === 'Enter') state.keyupFired = true }
+      btn?.addEventListener('click', onClick)
+      window.addEventListener('keyup', onKeyup, { capture: true })
+      window.__renameProbe = {
+        result: () => {
+          btn?.removeEventListener('click', onClick)
+          window.removeEventListener('keyup', onKeyup, { capture: true })
+          return {
+            clicks: state.clicks,
+            keyupFired: state.keyupFired,
+            activeLabel: document.activeElement?.getAttribute('aria-label') ?? '',
+            activeText: document.activeElement?.textContent ?? '',
+            dialogOpen: Boolean(document.querySelector('[role="dialog"][aria-label="Library"]')),
+          }
+        },
+      }
+      return Boolean(btn)
+    })
+    assert(openerClicks, 'Library opener button not found')
     await overview.press('Enter')
+    const draftActions = page.getByRole('button', { name: 'Actions for Draft', exact: true })
+    await draftActions.waitFor()
     await page.getByRole('button', { name: 'Library — Draft', exact: true }).waitFor()
+    const probe = await page.evaluate(() => window.__renameProbe.result())
+    assert.equal(probe.keyupFired, true, 'Enter keyup never fired')
+    assert.equal(probe.clicks, 0, 'Enter rename activated the Library opener button')
+    assert.equal(probe.dialogOpen, true, 'Enter rename closed the Library dialog')
+    assert.equal(probe.activeLabel, 'Actions for Draft', `Focus landed on ${probe.activeLabel || probe.activeText} instead of Actions for Draft`)
+    assert.equal(await current.innerText(), 'Draft')
   } finally {
     await page.close()
   }
