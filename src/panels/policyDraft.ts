@@ -1,7 +1,10 @@
 import { freshLinkText } from '../io/shareCrypto.ts'
 import { idProblem } from '../model/appliedPolicies.ts'
+import { isRecord } from '../model/guards.ts'
 import type { Condition } from '../rules/conditions.ts'
 import { parsePolicy, type Policy } from '../rules/policyFormat.ts'
+import { controlFields, controlProblems, readableControl } from '../rules/policyControl.ts'
+import type { CheckControl, ControlField } from '../rules/policyControl.ts'
 import type { ConditionRule } from '../rules/types.ts'
 
 export const comparisons = {
@@ -46,10 +49,37 @@ function checkOf(rule: ConditionRule): CheckDraft {
   return { rule, mode: 'kept', parts: [] }
 }
 
-export function draftOf(id: string, policy?: Policy): PolicyDraft {
-  return policy ? { ...policy, id, rules: policy.rules.map(checkOf) } : {
-    schemaVersion: 1, id, name: '', version: '1.0.0', maintainer: '', description: '', rules: [newCheck()],
+/** The names of the six fields of a control, to tell them from whatever else a control holds. */
+const controlFieldNames: ReadonlySet<string> = new Set(controlFields.map(([field]) => field))
+
+/** Returns the control the editor shows and keeps of one written in a file: its fields as they can be read, and whatever else it holds, in the order of the file. Undefined when that is nothing. */
+export function editableControlOf(control: unknown): CheckControl | undefined {
+  if (!isRecord(control)) return undefined
+  const read = readableControl(control) ?? {}
+  const kept: Record<string, unknown> = {}
+  // In the order the file has them, so a policy the editor does not change reads the same when it is saved again.
+  for (const [key, written] of Object.entries(control)) {
+    const value = controlFieldNames.has(key) ? read[key as ControlField] : written
+    if (value !== undefined) kept[key] = value
   }
+  return Object.keys(kept).length === 0 ? undefined : (kept as CheckControl)
+}
+
+/** Returns the check with one field of its control set to `text`: a field left empty is left out, and so is a control with nothing left in it. Whatever else the control holds is kept as the draft has it, a date half written included. */
+export function withControlField({ control: before, ...rest }: ConditionRule, field: ControlField, text: string): ConditionRule {
+  const next: Record<string, unknown> = isRecord(before) ? { ...before } : {}
+  if (text.trim() === '') delete next[field]
+  else next[field] = text
+  return { ...rest, ...(Object.keys(next).length === 0 ? {} : { control: next as CheckControl }) }
+}
+
+export function draftOf(id: string, policy?: Policy): PolicyDraft {
+  if (!policy) return { schemaVersion: 1, id, name: '', version: '1.0.0', maintainer: '', description: '', rules: [newCheck()] }
+  const rules = policy.rules.map((rule) => {
+    const control = editableControlOf(rule.control)
+    return checkOf(control === undefined ? rule : { ...rule, control })
+  })
+  return { ...policy, id, rules }
 }
 
 function ruleOf({ rule, mode, parts }: CheckDraft, base: string, problems: Problems): ConditionRule {
@@ -84,15 +114,19 @@ export function readDraft(draft: PolicyDraft, reserved: readonly Policy[]) {
     if (wrongCheckId) problems[`${base}.id`] = wrongCheckId
     return ruleOf(check, base, problems)
   })
-  const result = parsePolicy({ ...draft, rules })
-  if (!result.ok) {
-    for (const error of result.errors) {
+  const read = { ...draft, rules }
+  const result = parsePolicy(read)
+  // Where a check comes from is checked here and where a file is imported, and never when a diagram is read: a
+  // diagram keeps the policy it has, with the questions it asks.
+  const wrongControl = controlProblems(read)
+  if (!result.ok || wrongControl.length > 0) {
+    for (const error of [...(result.ok ? [] : result.errors), ...wrongControl]) {
       const separator = error.indexOf(':')
       const key = error.slice(0, separator)
       problems[key] ??= error.slice(separator + 2)
     }
   }
-  return { problems, policy: result.ok && !Object.keys(problems).length ? result.policy : undefined }
+  return { problems, policy: result.ok && wrongControl.length === 0 && !Object.keys(problems).length ? result.policy : undefined }
 }
 
 export function availableId(base: string, taken: ReadonlySet<string>): string {
