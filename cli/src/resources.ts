@@ -42,7 +42,7 @@ async function readResourceFile<T>(path: string, parse: (input: unknown) => Reso
     throw new InputError(`${path}: is not JSON`)
   }
   const result = parse(parsed)
-  if (!result.ok) throw new InputError(result.errors.map((problem) => `${path}: ${problem}`))
+  if (!result.ok) throw new InputError(printable(result.errors.map((problem) => `${path}: ${problem}`)))
   return result.value
 }
 
@@ -59,8 +59,14 @@ function textLength(value: unknown): number {
   return Object.entries(value).reduce((sum, [key, item]) => sum + (Array.isArray(value) ? 0 : key.length) + textLength(item), 0)
 }
 
-function writeReport(io: Io, json: boolean, data: object, linesOf: () => string[]): void {
+/** Returns the data as it is, or throws when it holds too much text to print. */
+function printable<T>(data: T): T {
   if (textLength(data) > MAX_REPORT_TEXT) throw new InputError('resources: the result is too large to print. Compare fewer resources or map fewer attributes.')
+  return data
+}
+
+function writeReport(io: Io, json: boolean, data: object, linesOf: () => string[]): void {
+  printable(data)
   if (json) io.out(resourceLineText(JSON.stringify(data, null, 2), true))
   else for (const line of linesOf()) io.out(resourceLineText(line))
 }
@@ -82,7 +88,7 @@ export async function resourcesCommand(args: readonly string[], io: Io, registry
     const matches = matchResources({ model, packs, mapping, inventory, bindings: [], now: Date.now(), maxAgeDays })
     const { mappingProblems } = matches
     if (mappingProblems.some(({ kind }) => kind !== 'sensitiveAttribute' && kind !== 'invalidAttribute')) {
-      throw new InputError(mappingProblems.map((problem) => `${mappingPath}: ${mappingProblemLine(problem)}`))
+      throw new InputError(printable(mappingProblems).map((problem) => `${mappingPath}: ${mappingProblemLine(problem)}`))
     }
     const { source, environment, observedAt, revision, complete } = inventory
     const observation = { source, environment, observedAt, revision, complete: complete === true }
