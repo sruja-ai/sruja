@@ -44,7 +44,12 @@ function ToastItem({ toast }: { toast: Toast }) {
       )}
       <div className="toast__body">
         <p className="toast__message">{toast.message}</p>
-        {toast.detail && <p className="toast__detail">{toast.detail}</p>}
+        {/* What went wrong can be longer than its box, so the keys can reach it to scroll it. */}
+        {toast.detail && (
+          <div className="toast__detail" {...(toast.tone === 'error' ? { role: 'group', 'aria-label': 'What went wrong', tabIndex: 0 } : {})}>
+            {toast.detail}
+          </div>
+        )}
         {toast.action && (
           <button
             type="button"

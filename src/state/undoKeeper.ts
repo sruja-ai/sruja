@@ -1,3 +1,4 @@
+import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
 import { isRecord } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
 import { emptyHistory } from './history.ts'
@@ -52,18 +53,34 @@ export function keepUndo(diagramId: string, history: History): void {
   }
 }
 
-/** The steps kept for a diagram. None when none were kept, when they were kept for another diagram, or when they no longer read back as diagrams. */
-export function keptUndo(diagramId: string): History {
+/** The steps kept for a diagram. None when none were kept, when they were kept for another diagram, or when they no longer read back as diagrams. Given the diagram as it opens, steps that would lose its block types are left out. */
+export function keptUndo(diagramId: string, opening?: Model): History {
   const where = storage()
   if (!where) return emptyHistory()
 
   try {
     const parsed: unknown = JSON.parse(where.getItem(UNDO_KEY) ?? 'null')
     if (!isRecord(parsed) || parsed.diagramId !== diagramId || !Array.isArray(parsed.past) || !parsed.past.every(isDiagram)) return emptyHistory()
-    return { past: parsed.past as Model[], future: [] }
+    const past = parsed.past as Model[]
+    return { past: opening ? stepsWithEveryBlockType(past, opening) : past, future: [] }
   } catch {
     return emptyHistory()
   }
+}
+
+/**
+ * Returns the steps after the last one that lacks a block type of the diagram, for a diagram over the limit. Versions
+ * before the limit was refused opened such a diagram with the first twenty types only, and could keep steps of that
+ * without saving it. No type can be added over the limit, so a step from this version has every type the diagram has.
+ */
+function stepsWithEveryBlockType(past: Model[], opening: Model): Model[] {
+  const types = (opening.blocks ?? []).map((one) => one.type)
+  if (types.length <= CUSTOM_BLOCK_LIMIT) return past
+  const lacking = past.findLastIndex((step) => {
+    const defined = new Set((step.blocks ?? []).map((one) => one.type))
+    return !types.every((type) => defined.has(type))
+  })
+  return past.slice(lacking + 1)
 }
 
 const isDiagram = (value: unknown): boolean => isRecord(value) && Array.isArray(value.nodes) && Array.isArray(value.edges)

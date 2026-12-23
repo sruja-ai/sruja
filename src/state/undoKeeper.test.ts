@@ -36,6 +36,25 @@ describe('the steps back that are kept with the tab', () => {
     expect(keptUndo('lake')).toEqual({ past: [first], future: [] })
   })
 
+  it('leave out what an older version trimmed, and every step before it, when the diagram has more block types than the limit', () => {
+    const defining = (from: number, to: number) => ({
+      ...first,
+      blocks: Array.from({ length: to - from + 1 }, (_, at) => ({ type: `own${from + at}`, label: `Own ${from + at}`, extends: 'database', category: 'Data', colour: '#4F6BED' })),
+    })
+    const whole = defining(1, 23)
+    // Trimmed to the first twenty, and trimmed and then added to: as long as the limit allows, and still short of three types.
+    for (const lacking of [defining(1, 20), { ...first, blocks: [...defining(1, 20).blocks, ...defining(30, 30).blocks] }]) {
+      keepUndo('lake', { past: [whole, lacking, whole], future: [] })
+      expect(keptUndo('lake', whole).past).toEqual([whole])
+    }
+    // Taking types away leaves steps with more of them, which are as they were.
+    keepUndo('lake', { past: [whole, defining(1, 22)], future: [] })
+    expect(keptUndo('lake', defining(1, 21)).past).toHaveLength(2)
+    // Within the limit nothing was trimmed, so a step before a type was added stays.
+    keepUndo('lake', { past: [defining(1, 2)], future: [] })
+    expect(keptUndo('lake', defining(1, 3)).past).toHaveLength(1)
+  })
+
   it('go when the diagram has none left', () => {
     keepUndo('lake', { past: [first], future: [] })
     keepUndo('lake', emptyHistory())

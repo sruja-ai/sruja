@@ -306,6 +306,27 @@ describe('a saved diagram with more block types than the limit', () => {
     await restore(storage)
     expect(useDiagram.getState().model.blocks).toEqual(blocks)
   })
+
+  it('does not undo to a step an older version trimmed, when it opens at a start or is opened again', async () => {
+    storage = fakeStorage()
+    useDiagramStorage(storage)
+    const blocks = Array.from({ length: 23 }, (_, at) => ({ type: `own${at + 1}`, label: `Own ${at + 1}`, extends: 'database', category: 'Data', colour: '#4F6BED' }))
+    const whole = { ...model([node('svc1', 'own23')]), blocks }
+    saveSaved({ ...valid(), diagrams: [{ ...orders(), model: whole }] }, storage)
+    // An older tab that had fallen behind kept its steps, and did not save over the diagram.
+    keepUndo('d1', { past: [{ ...whole, blocks: blocks.slice(0, 20) }], future: [] })
+
+    const start = await restore(storage)
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.blocks).toEqual(blocks)
+
+    useDiagrams.getState().adopt(start)
+    await useDiagrams.getState().create()
+    keepUndo('d1', { past: [{ ...whole, blocks: blocks.slice(0, 20) }], future: [] })
+    await useDiagrams.getState().open('d1')
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.blocks).toEqual(blocks)
+  })
 })
 
 describe('the steps kept with the tab', () => {

@@ -55,7 +55,31 @@ describe('the blocks a file defines', () => {
     const many = await parseModel(defining(27, ['block22', 'block22']), [core])
     const said = many.ok ? '' : many.errors.join()
     expect(said).toContain('Block 21 (block21), not used; Block 22 (block22), used by 2 blocks')
-    expect(said).toContain('Block 25 (block25), not used; and 2 more.')
+    for (const at of [21, 23, 24, 25, 26, 27]) expect(said).toContain(`Block ${at} (block${at}), not used`)
+  })
+
+  it('names the last of many types over the limit, with how many blocks use it', async () => {
+    const many = await parseModel(defining(27, ['block27']), [core])
+    expect(many.ok ? '' : many.errors.join()).toContain('Block 27 (block27), used by 1 block.')
+  })
+
+  it('says which entries are not block types in the refusal too, without counting them', async () => {
+    const entries = { ...defining(27, ['block27']), blocks: [...defining(27).blocks, { type: 'noLabel' }] }
+    const refused = await parseModel(entries, [core])
+    const said = refused.ok ? '' : refused.errors.join('\n')
+    expect(said).toContain('27 custom block types')
+    expect(said).toContain('blocks[27]: "noLabel" is not shaped like a block type')
+
+    const kept = await parseModel(entries, [core], { keepExtraBlockTypes: true })
+    expect(kept.ok && kept.model.blocks).toHaveLength(27)
+    expect(kept.ok && kept.warnings).toEqual(['blocks[27]: "noLabel" is not shaped like a block type, so it is left out'])
+  })
+
+  it('says a file has too many types before its other problems, since a message shows only the first few', async () => {
+    const broken = { ...defining(21), nodes: Array.from({ length: 6 }, () => ({ id: 'same', type: 'service', name: 'Same' })) }
+    const refused = await parseModel(broken, [core])
+    expect(refused.ok ? [] : refused.errors.length).toBeGreaterThan(1)
+    expect(refused.ok ? '' : refused.errors[0]).toContain('21 custom block types')
   })
 
   it('counts only the well-formed types towards the limit, and still says which are not', async () => {

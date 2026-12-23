@@ -209,7 +209,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
       const checked = await check(pick, registry, around)
       if (checked.ok) {
         // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
-        await useDiagram.getState().open(checked.model, keptUndo(pick.id))
+        await useDiagram.getState().open(checked.model, keptUndo(pick.id, checked.model))
         // A challenge opens on its goals; any other diagram on the review.
         useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
         for (const leftOut of checked.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))

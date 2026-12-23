@@ -1,7 +1,7 @@
 import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js'
 import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { blockLimitProblem, wellFormedBlockTypes } from './blockLimit.ts'
+import { blockLimitProblem, malformedBlockTypes, wellFormedBlockTypes } from './blockLimit.ts'
 import { startSize } from './defaults.ts'
 import { readFlows } from './flows.ts'
 import type { ReadFlowsOptions } from './flows.ts'
@@ -52,7 +52,8 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   const diagram = input as LooseDiagram
   const { errors, warnings } = crossCheck(diagram)
   const overLimit = options?.keepExtraBlockTypes ? null : blockLimitProblem(diagram.blocks ?? [], diagram.nodes)
-  if (overLimit) errors.push(overLimit)
+  // First, since a message shows only the first few problems.
+  if (overLimit) errors.unshift(overLimit)
   if (errors.length > 0) return { ok: false, errors }
 
   return { ok: true, model: complete(diagram, packs, warnings, options), warnings }
@@ -252,12 +253,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   if (diagram.dismissalNotes !== undefined) model.dismissalNotes = diagram.dismissalNotes
   // The block types the drawing defines: the well-formed ones, and a word about the rest.
   if (diagram.blocks !== undefined) {
-    const wellFormed = wellFormedBlockTypes(diagram.blocks)
-    const kept = new Set<unknown>(wellFormed)
-    for (const [at, one] of diagram.blocks.entries()) {
-      if (!kept.has(one)) warnings.push(`blocks[${at}]: "${String(one.type ?? one.label ?? '?')}" is not shaped like a block type, so it is left out`)
-    }
-    model.blocks = wellFormed
+    warnings.push(...malformedBlockTypes(diagram.blocks).map((problem) => `${problem}, so it is left out`))
+    model.blocks = wellFormedBlockTypes(diagram.blocks)
   }
   // The comments, as the file carries them. A comment whose target is gone stays: it is listed apart as belonging to nothing.
   if (diagram.comments !== undefined) model.comments = diagram.comments
