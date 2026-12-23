@@ -256,6 +256,32 @@ credentials — and, since 15 December, the shapes of the team paths that need n
 head and its history all say `none` to someone with no sign-in, and a bad token is refused. The team
 checks that need a signed-in person are listed at the end of the script's output.
 
+## When the owner of a team link has left
+
+An owner can hand a link over while they still have their account. When they cannot, an operator can move it. A reader
+cannot claim a link, and an address in the right Workspace is not enough.
+
+1. Get the request from an administrator of the link’s Workspace, and check that they are one through a channel you
+   already trust. A message from a colleague of the owner is not enough.
+2. Ask the new owner to sign in once under **Share → My team**, so that their account has its Workspace.
+3. With your own Google credentials for the project, look at what would happen, then do it:
+
+   ```sh
+   cd server
+   gcloud auth application-default login
+   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email>
+   GOOGLE_CLOUD_PROJECT=<project> node scripts/move-team-link.ts <link id> <email> --confirm
+   ```
+
+The script refuses an account from another Workspace, a disabled account and a link that has expired. The link keeps its
+id, history, listing, watchers and channels, and its list of changes says that an operator moved it. Tell the new owner
+to check the publishers and chat channels.
+
+- **The owner’s account is deleted or suspended:** the link keeps working for its readers and publishers until it expires.
+  Nobody can manage it until an operator moves it.
+- **The link is about to expire:** a publisher renews it by publishing a version. An expired link cannot be
+  moved. Publish the diagram as a new link instead.
+
 ## What the deploy workflow needs
 
 | What | Where it is set | Name |

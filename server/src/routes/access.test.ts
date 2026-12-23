@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AccessRequest } from '../../../src/io/linkAccess.ts'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
+import { moveByOperator } from '../accessRules.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
 import type { Who } from '../http.ts'
 import { answer } from '../service.ts'
@@ -180,6 +181,18 @@ describe('handing a team link over', () => {
     })
     expect((await publish(ana, 'Late', 1)).status).toBe(409)
     expect(await records.get(LINK)).toMatchObject({ title: 'Checkout', ownerUid: 'ben' })
+  })
+
+  it('can be done by an operator for an owner who has left', async () => {
+    const { records, publish, access, ask, appoint } = await world()
+    await appoint(ben)
+    await ask(ana, { action: 'offer', email: 'cat@acme.example' })
+    const link = (await records.get(LINK))!
+    await records.changeAccess(LINK, link, (now) => moveByOperator(now, { uid: 'ben', email: 'Ben@acme.example' }, NOW))
+    expect(await access(ben)).toMatchObject({ part: 'owner', owned: { publishers: [], changes: [{ by: 'operator', kind: 'took-over', who: 'ben@acme.example' }, {}, {}, {}] } })
+    expect((await ask(cat, { action: 'accept-ownership' })).status).toBe(409)
+    expect((await publish(ana, 'Back', 1)).status).toBe(403)
+    expect(await records.changeAccess(LINK, link, (now) => moveByOperator(now, { uid: 'ben', email: '' }, NOW))).toEqual({ ok: false, reason: 'nothing-open' })
   })
 
   it('can be withdrawn or declined', async () => {

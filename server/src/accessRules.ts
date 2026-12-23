@@ -106,3 +106,12 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   // The new owner needs no entry as a publisher. The earlier one keeps a reader's rights.
   return changed('took-over', { offer: undefined, publishers: access.publishers.filter((one) => one.uid !== person.uid && one.email !== self) }, undefined, person.uid)
 }
+
+/** Returns the access of a link after an operator moved it to someone whose identity a Workspace administrator confirmed. It leaves no open offer. */
+export function moveByOperator(link: LinkWithAccess, person: Person, now: number): AccessOutcome {
+  if (person.uid === link.ownerUid) return { ok: false, reason: 'nothing-open' }
+  const email = emailOf(person.email)
+  const { publishers, changes } = currentAccess(link, now)
+  const change: AccessChange = { at: new Date(now).toISOString(), by: 'operator', kind: 'took-over', who: email }
+  return { ok: true, ownerUid: person.uid, access: { publishers: publishers.filter((one) => one.uid !== person.uid && one.email !== email), changes: [...changes, change].slice(-CHANGES_KEPT) } }
+}
