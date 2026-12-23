@@ -286,6 +286,16 @@ export function defineBlockType(model: Model, entry: PaletteEntry): { model: Mod
   return { model: { ...model, blocks: [...defined, entry] }, warnings: [] }
 }
 
+/** Changes a block type the drawing defines: the entry with the same id is replaced where it stood,
+    so the blocks drawn with it keep their type and take the new name, icon, colour and fields. The
+    same model when nothing changed or no type of that id is defined. */
+export function redefineBlockType(model: Model, entry: PaletteEntry): Model {
+  const defined = model.blocks ?? []
+  const current = defined.find((one) => one.type === entry.type)
+  if (current === undefined || JSON.stringify(current) === JSON.stringify(entry)) return model
+  return { ...model, blocks: defined.map((one) => (one.type === entry.type ? entry : one)) }
+}
+
 /** A block type taken away: its blocks become plain blocks of the kind they extended, keeping their
     names, connections and properties, or go with it. */
 export function removeBlockType(model: Model, type: string, withBlocks: 'plain' | 'blocks'): Model {
