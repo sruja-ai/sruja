@@ -257,9 +257,9 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   if (diagram.blocks !== undefined) {
     warnings.push(...malformedBlockTypes(diagram.blocks).map((problem) => `${problem}, so it is left out`))
     model.blocks = wellFormedBlockTypes(diagram.blocks)
-    const blockSources = cleanBlockSources(diagram.blockSources, model.blocks)
-    if (blockSources) model.blockSources = blockSources
   }
+  const blockSources = cleanBlockSources(diagram.blockSources, model.blocks ?? [], warnings)
+  if (blockSources) model.blockSources = blockSources
   // The comments, as the file carries them. A comment whose target is gone stays: it is listed apart as belonging to nothing.
   if (diagram.comments !== undefined) model.comments = diagram.comments
   // The level the diagram is drawn at, when it names one this version knows.

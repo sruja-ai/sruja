@@ -41,6 +41,36 @@ describe('reading a block library', () => {
     expect(await problemsOf(input)).toContain(problem)
   })
 
+  it('says every problem in one go, whether the schema or the content is wrong', async () => {
+    expect(await problemsOf({ ...library, script: 'x', blocks: [payments, payments] })).toEqual([
+      'the library: has "script", which is not a known field',
+      'blocks[1].type: "paymentService" is already the id of another type in this library',
+    ])
+    expect(await problemsOf(withType({ colour: 'red', extends: 'nothing', defaults: { tier: 'tin' } }))).toEqual([
+      'blocks[0].colour: must match pattern "^#[0-9A-Fa-f]{6}$"',
+      'blocks[0].extends: "nothing" is not a core type',
+      'blocks[0].defaults.tier: must be one of "gold"',
+    ])
+  })
+
+  it('does not call a default unknown when the property it is for could not be read', async () => {
+    expect(await problemsOf(withType({ props: [{ key: 'tier', label: 'Tier', type: 'colour' }] }))).toEqual([
+      'blocks[0].props[0].type: must be one of "number", "boolean", "enum", "text"',
+    ])
+  })
+
+  it.each([
+    ['blocks', { ...library, blocks: 'x' }],
+    ['a type', { ...library, blocks: [null, 7, []] }],
+    ['properties', withType({ props: 'x' })],
+    ['a property', withType({ props: [null, { key: 4 }, { key: 'tier', label: 'Tier', type: 'enum', options: 'gold' }] })],
+    ['an option', withType({ props: [{ key: 'tier', label: 'Tier', type: 'enum', options: [null] }] })],
+    ['defaults', withType({ defaults: [] })],
+    ['the kind it extends', withType({ extends: 4 })],
+  ])('refuses %s of the wrong shape and does not throw', async (_name, input) => {
+    expect(await problemsOf(input)).not.toEqual([])
+  })
+
   it('keeps the published schema up to date (run "npm run schema")', () => {
     expect(published).toEqual(buildBlockLibrarySchema())
   })
@@ -71,11 +101,18 @@ describe('where a type came from', () => {
     expect(result).toMatchObject({ ok: true, model: { blockSources: file.blockSources }, warnings: [] })
   })
 
-  it('is left out when it is malformed or for a type that is not there, and the file opens', async () => {
-    for (const blockSources of ['x', { paymentService: { library: 'acme' } }, { gone: file.blockSources.paymentService }]) {
-      const result = await parseModel({ ...file, blockSources }, [core])
-      expect(result.ok && 'blockSources' in result.model).toBe(false)
-      expect(result.ok).toBe(true)
-    }
+  it.each([
+    ['x', 'blockSources: is not an object, so it is left out'],
+    [{ paymentService: 'x' }, 'blockSources.paymentService: has no text for "library", "name", "version", so it is left out'],
+    [{ paymentService: { library: 'acme', name: 'Acme' } }, 'blockSources.paymentService: has no text for "version", so it is left out'],
+  ])('is left out with a warning when it cannot be used, and the file opens', async (blockSources, warning) => {
+    const result = await parseModel({ ...file, blockSources }, [core])
+    expect(result).toMatchObject({ ok: true, warnings: [warning] })
+    expect(result.ok && 'blockSources' in result.model).toBe(false)
+  })
+
+  it('is left out without a word when an older app removed its type', async () => {
+    const result = await parseModel({ ...file, blockSources: { ...file.blockSources, gone: file.blockSources.paymentService } }, [core])
+    expect(result).toMatchObject({ ok: true, model: { blockSources: file.blockSources }, warnings: [] })
   })
 })

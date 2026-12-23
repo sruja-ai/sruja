@@ -5,6 +5,7 @@ import type { PaletteEntry } from '../packs/types.ts'
 import { model as diagram } from '../testing/fixtures.ts'
 import type { BlockLibrary } from './blockLibrary.ts'
 import { applyBlockLibrary, blockLibraryPlanLines, planBlockLibrary } from './blockLibraryPlan.ts'
+import { defineBlockType, removeBlockType } from './ops.ts'
 import type { Model } from './types.ts'
 
 const type = (id: string, patch: Partial<PaletteEntry> = {}): PaletteEntry => ({ type: id, label: id, colour: '#4F6BED', category: 'Acme', extends: 'service', ...patch })
@@ -59,6 +60,16 @@ describe('adding a block library', () => {
     expect(add(others, first)).toBe(others)
     expect(lines(own, first)[0]).toContain('Conflict: payments. "payments" was defined in this diagram and is different here')
     expect(lines(others, first)[0]).toContain('came from the library "Other"')
+  })
+
+  it('treats a type removed and defined again under the same id as the diagram’s own', () => {
+    const removed = removeBlockType(inUse, 'payments', 'plain')
+    expect(Object.keys(removed.blockSources ?? {})).toEqual(['ledger'])
+    const redefined = defineBlockType(removed, type('payments', { colour: '#000000' })).model
+    expect(planBlockLibrary(redefined, first, [core]).changes[0]?.status).toBe('conflict')
+    expect(add(redefined, first)).toBe(redefined)
+
+    expect(removeBlockType(removed, 'ledger', 'plain')).not.toHaveProperty('blockSources')
   })
 
   it('records the library for a type the diagram already had with the same content', () => {

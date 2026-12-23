@@ -1,9 +1,10 @@
 import type { Ajv2020, ValidateFunction } from 'ajv/dist/2020.js'
 import { core } from '../packs/core/manifest.ts'
 import { fieldsOfNode } from '../packs/properties.ts'
-import type { PaletteEntry } from '../packs/types.ts'
+import type { PaletteEntry, PropField } from '../packs/types.ts'
 import { BLOCK_LIBRARY_FORMAT, buildBlockLibrarySchema } from './blockLibrarySchema.ts'
-import { isRecord } from './guards.ts'
+import { blockTypeSchema } from './blockTypeSchema.ts'
+import { isRecord, isText } from './guards.ts'
 import { propsSchema } from './propSchema.ts'
 import { describeSchemaError } from './schemaErrors.ts'
 import type { Model } from './types.ts'
@@ -52,47 +53,69 @@ export async function parseBlockLibrary(input: unknown): Promise<BlockLibraryRes
   }
 
   const { ajv, validate } = await compiledSchema()
-  if (!validate(input)) return { ok: false, errors: (validate.errors ?? []).map((error) => describeSchemaError(error, ROOT)) }
-
-  const library = input as BlockLibrary
-  const errors = library.blocks.flatMap((entry, at) => [
-    ...typeProblems(library.blocks, at),
-    ...propertyProblems(entry, `blocks[${at}]`),
-    ...defaultProblems(ajv, entry, `blocks[${at}]`),
-  ])
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, library }
+  const formatErrors = validate(input) ? [] : (validate.errors ?? [])
+  const errors = [...formatErrors.map((error) => describeSchemaError(error, ROOT)), ...contentProblems(ajv, input.blocks)]
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, library: input as BlockLibrary }
 }
 
-/** Returns the problems with the id of a type and with the type it extends. */
-function typeProblems(blocks: readonly PaletteEntry[], at: number): string[] {
-  const { type, extends: base } = blocks[at]!
+/** A block type as a file has it: any field can be missing or of the wrong kind, which the schema reports. */
+type UncheckedType = Partial<Record<keyof PaletteEntry, unknown>>
+
+const isField = (value: unknown): value is PropField => isRecord(value) && isText(value.key) && isText(value.type)
+
+/** Returns the problems the schema cannot describe. What the schema already refuses is skipped, so one problem hides no other. */
+function contentProblems(ajv: Ajv2020, blocks: unknown): string[] {
+  if (!Array.isArray(blocks)) return []
+  const seen = new Set<string>()
+  return blocks.flatMap((entry: unknown, at) => {
+    if (!isRecord(entry)) return []
+    const where = `blocks[${at}]`
+    const problems = [...typeProblems(entry, where, seen), ...propertyProblems(entry, where), ...defaultProblems(ajv, entry, where)]
+    if (isText(entry.type)) seen.add(entry.type)
+    return problems
+  })
+}
+
+/** Returns the problems with the id of a type and with the type it extends. `seen` has the ids before it. */
+function typeProblems({ type, extends: base }: UncheckedType, where: string, seen: ReadonlySet<string>): string[] {
   const problems: string[] = []
-  if (blocks.findIndex((entry) => entry.type === type) < at) problems.push(`blocks[${at}].type: "${type}" is already the id of another type in this library`)
-  if (coreTypes.has(type)) problems.push(`blocks[${at}].type: "${type}" is the id of a core type`)
+  if (isText(type) && seen.has(type)) problems.push(`${where}.type: "${type}" is already the id of another type in this library`)
+  if (isText(type) && coreTypes.has(type)) problems.push(`${where}.type: "${type}" is the id of a core type`)
   // One level only, so a type cannot extend itself, directly or through another.
-  if (!coreTypes.has(base ?? '')) problems.push(`blocks[${at}].extends: "${base}" is not a core type`)
+  if (isText(base) && !coreTypes.has(base)) problems.push(`${where}.extends: "${base}" is not a core type`)
   return problems
 }
 
+const coreFieldsOf = (base: unknown): PropField[] => (isText(base) ? fieldsOfNode([core], base) : [])
+const hasNoOptions = (field: PropField): boolean => field.type === 'enum' && (field.options === undefined || (Array.isArray(field.options) && field.options.length === 0))
+
 /** Returns the problems with the properties a type adds: a key used twice, one the core type has, or a choice with no options. */
-function propertyProblems(entry: PaletteEntry, where: string): string[] {
-  const inherited = new Set(fieldsOfNode([core], entry.extends ?? '').map((field) => field.key))
+function propertyProblems(entry: UncheckedType, where: string): string[] {
+  if (!Array.isArray(entry.props)) return []
+  const inherited = new Set(coreFieldsOf(entry.extends).map((field) => field.key))
   const seen = new Set<string>()
-  return (entry.props ?? []).flatMap((field, at) => {
+  return entry.props.flatMap((field: unknown, at) => {
+    if (!isField(field)) return []
     const problems: string[] = []
     if (seen.has(field.key)) problems.push(`${where}.props[${at}].key: "${field.key}" is already a property of this type`)
-    if (inherited.has(field.key)) problems.push(`${where}.props[${at}].key: "${field.key}" is already a property of ${entry.extends}`)
-    if (field.type === 'enum' && !((field.options as unknown[] | undefined)?.length)) problems.push(`${where}.props[${at}].options: must have at least one option`)
+    if (inherited.has(field.key)) problems.push(`${where}.props[${at}].key: "${field.key}" is already a property of ${String(entry.extends)}`)
+    if (hasNoOptions(field)) problems.push(`${where}.props[${at}].options: must have at least one option`)
     seen.add(field.key)
     return problems
   })
 }
 
+/** Whether a property is well-formed, so that a default can be checked against it. */
+const isUsableField = (ajv: Ajv2020, field: PropField): boolean => ajv.validate(blockTypeSchema.properties.props.items, field) === true && !hasNoOptions(field)
+
 /** Returns the problems with the defaults of a type: a property it does not have, or a value the property does not take. */
-function defaultProblems(ajv: Ajv2020, entry: PaletteEntry, where: string): string[] {
-  if (entry.defaults === undefined) return []
-  const fields = [...fieldsOfNode([core], entry.extends ?? ''), ...(entry.props ?? []).filter((field) => field.type !== 'enum' || (field.options as unknown[] | undefined)?.length)]
-  const validate = ajv.compile({ ...propsSchema(fields), additionalProperties: false })
+function defaultProblems(ajv: Ajv2020, entry: UncheckedType, where: string): string[] {
+  if (!isRecord(entry.defaults)) return []
+  const added: unknown[] = Array.isArray(entry.props) ? entry.props : entry.props === undefined ? [] : [undefined]
+  const usable = added.filter((field): field is PropField => isField(field) && isUsableField(ajv, field))
+  // With part of the type unreadable, a default for no known property may belong to that part.
+  const allKnown = usable.length === added.length && isText(entry.extends) && coreTypes.has(entry.extends)
+  const validate = ajv.compile({ ...propsSchema([...coreFieldsOf(entry.extends), ...usable]), additionalProperties: !allKnown })
   if (validate(entry.defaults)) return []
   return (validate.errors ?? []).map((error) => `${where}.${describeSchemaError({ ...error, instancePath: `/defaults${error.instancePath}` }, ROOT)}`)
 }

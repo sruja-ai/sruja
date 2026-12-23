@@ -23,7 +23,7 @@ describe('sruja library', () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'sruja-library-'))
-    const files = { library, diagram, conflicting, newer: { ...library, schemaVersion: 2 } }
+    const files = { library, diagram, conflicting, newer: { ...library, schemaVersion: 2 }, unsourced: { ...diagram, blocks: library.blocks, blockSources: { payments: { library: 'acme', name: 'Acme' } } } }
     for (const [name, value] of Object.entries(files)) await writeFile(at(`${name}.json`), JSON.stringify(value))
   })
   afterAll(() => rm(dir, { recursive: true }))
@@ -46,6 +46,10 @@ describe('sruja library', () => {
     const { code, out } = await run('--json', at('library.json'), at('conflicting.json'))
     expect(code).toBe(1)
     expect(JSON.parse(out.join('\n'))).toMatchObject({ library: { version: '1.0.0' }, changes: [{ status: 'conflict' }], problem: expect.stringContaining('in conflict') })
+  })
+
+  it('names a source in the diagram that it cannot read', async () => {
+    expect(await run(at('library.json'), at('unsourced.json'))).toMatchObject({ code: 2, err: [expect.stringContaining('blockSources.payments: has no text for "version"')] })
   })
 
   it('asks for a file when none is named', async () => {
