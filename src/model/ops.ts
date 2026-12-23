@@ -7,7 +7,7 @@ import { forget } from './flows.ts'
 import { absoluteOf, addGroup, canJoin, descendants, dropNode, isGroup, storedOf } from './groups.ts'
 import { isNote } from './notes.ts'
 import type { DiagramLevel } from './levels.ts'
-import { coreRef, defaultProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
+import { coreRef, freshBlockProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
 import { evidenceAfterChange } from './evidence.ts'
@@ -41,7 +41,7 @@ export function addBlock(model: Model, type: string, at: Point, packs: readonly 
     type,
     // A note starts with nothing in it. Any other block is named after its type, so that no two are called the same.
     name: isNote({ type }) ? '' : uniqueName(model, typeLabel(packs, type)),
-    props: defaultProps(packs, type),
+    props: freshBlockProps(packs, type),
   }
   const added = { ...model, nodes: [...model.nodes, node], layout: { ...model.layout, [node.id]: { x: 0, y: 0, ...startSizeOf(model, packs, type) } } }
   return dropNode(added, node.id, freeSpot(model, at))

@@ -296,6 +296,16 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       props: [],
     },
     {
+      type: 'unclassified',
+      label: 'Unclassified',
+      description: 'A block whose type has yet to be decided.',
+      icon: 'group',
+      colour: '#64748B',
+      category: 'Annotations',
+      defaults: {},
+      props: [],
+    },
+    {
       type: 'note',
       label: 'Note',
       description: 'A few words beside the blocks: a question for the review, a decision, a caveat.',

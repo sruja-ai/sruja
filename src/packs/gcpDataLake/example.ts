@@ -132,7 +132,7 @@ const placed: Placed[] = [
   inServing(block('looker', 'looker', 'Looker', 'serving'), serving[0]),
   inServing(block('notebook', 'notebook', 'Vertex AI Workbench', 'serving'), serving[1]),
   inServing(block('vertex', 'vertexAi', 'Vertex AI', 'serving', undefined, { model: 'demand forecast' }), serving[2]),
-  inServing(block('api', 'apiApplication', 'Data API', 'serving', undefined, { instances: 2 }), serving[3]),
+  inServing(block('api', 'apiApplication', 'Data API', 'serving', undefined, { instances: 2 }), serving[3], TWO_LINES),
 
   // Across everything: four blocks spread over the width of the diagram, with 40 to spare at the right.
   ...[0, 500, 1000, 1500].map((x, at) =>

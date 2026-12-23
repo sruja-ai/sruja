@@ -54,7 +54,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const linkSource: string | null = connection.inProgress ? (connection.fromNode?.id ?? null) : toolLinkFrom
 
   // The words are broken into lines here, so that the block can be made tall enough for all of them.
-  const summary = useMemo(() => (node ? blockSummary(packs, node.type, node.props) : ''), [packs, node])
+  const summary = useMemo(() => (node ? blockSummary(packs, node.type, node.props, node.evidence) : ''), [packs, node])
   const lines = useMemo(() => (node ? blockLines(node.name, summary, width) : NO_LINES), [node, summary, width])
   const words = useMemo(
     // The font may be wider than the estimate. Whatever the browser wrapped onto a line of its own is given room too.

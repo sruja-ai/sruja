@@ -2,10 +2,11 @@ import { MarkerType } from '@xyflow/react'
 import type { Edge, Node } from '@xyflow/react'
 import { callOf, describeConnection, wordsOf } from '../model/connections.ts'
 import { depthOf, kindOf, parentsFirst, storedOf } from '../model/groups.ts'
+import { blockSummary } from '../model/summary.ts'
 import { lineOf } from '../model/lines.ts'
 import type { Travel } from '../model/playback.ts'
 import type { LineStyle, Model } from '../model/types.ts'
-import { typeLabel } from '../packs/resolve.ts'
+import { isKindOf, typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
 import { routesOf } from './routing.ts'
@@ -80,6 +81,7 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
     const asked = questions.get(node.id)
     const isSelected = selected.has(node.id)
     const kind = kindOf(node)
+    const summary = isKindOf(packs, node.type, 'service') ? blockSummary(packs, node.type, node.props, node.evidence) : ''
     const common = {
       id: node.id,
       position: { x, y },
@@ -95,7 +97,7 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
       // A locked block stays where it is put. Any other one follows the "nodesDraggable" setting of the canvas.
       draggable: node.locked ? false : undefined,
       // For screen readers: the name, what kind of thing it is — for a block, its type, as the palette names it — how many open questions it carries, when it has notes, and when a step shows it as out of action. A note's words are capped, as they may run on.
-      ariaLabel: `${kind === 'note' ? spoken(node.name) : node.name}, ${kind === 'block' ? `${typeLabel(packs, node.type)}, ` : ''}${kind}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${node.notes ? ', with notes' : ''}${down ? ', out of action' : ''}, ${isSelected ? 'selected' : 'not selected'}`,
+      ariaLabel: `${kind === 'note' ? spoken(node.name) : node.name}, ${kind === 'block' ? `${typeLabel(packs, node.type)}, ` : ''}${kind}${summary ? `, ${summary.replaceAll(' · ', ', ')}` : ''}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${node.notes ? ', with notes' : ''}${down ? ', out of action' : ''}, ${isSelected ? 'selected' : 'not selected'}`,
       // A block inside a group is placed relative to that group.
       ...(node.parent === undefined ? {} : { parentId: node.parent }),
     }

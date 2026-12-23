@@ -3,7 +3,7 @@ import { paletteEntry } from '../packs/resolve.ts'
 import type { PackManifest, PropField } from '../packs/types.ts'
 import { freshConnectionProps } from './connectionDefaults.ts'
 import { describeConnection, interactionOf, without } from './connections.ts'
-import { evidenceAfterChange } from './evidence.ts'
+import { evidenceAfterChange, OUTLINE_SOURCE } from './evidence.ts'
 import { isGroup } from './groups.ts'
 import { isNote } from './notes.ts'
 import { isStandIn } from './standIn.ts'
@@ -41,13 +41,14 @@ export function planBlockTypeChange(model: Model, packs: readonly PackManifest[]
   // Outline and Mermaid imports record the type guess under the empty key.
   // Other importers use that key for the block itself, so retain their provenance.
   const source = node.evidence?.['']
-  const guessedType = source?.origin === 'inferred' && (source.tool === 'outline import' || source.tool === 'mermaid import')
+  const guessedType = source?.origin === 'inferred' && (source.tool === OUTLINE_SOURCE || source.tool === 'mermaid import')
   const typeKey = guessedType ? '' : 'type'
+  const tool = source?.tool === OUTLINE_SOURCE || node.evidence?.type?.tool === OUTLINE_SOURCE ? OUTLINE_SOURCE : undefined
   const replacement: ModelNode = {
     ...node,
     type,
     props: without(node.props, removed),
-    evidence: { ...evidenceAfterChange(node.evidence, [], removed), [typeKey]: { origin: 'human' } },
+    evidence: { ...evidenceAfterChange(node.evidence, [], removed), [typeKey]: { origin: 'human', ...(tool && { tool }) } },
   }
   const nodes = model.nodes.map(candidate => candidate === node ? replacement : candidate)
   const byId = new Map(nodes.map(candidate => [candidate.id, candidate]))

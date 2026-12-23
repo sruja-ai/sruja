@@ -1,12 +1,15 @@
 import { isRecord } from './guards.ts'
-import type { Evidence, EvidenceRecord, Model } from './types.ts'
+import type { Evidence, EvidenceRecord, JsonValue, Model } from './types.ts'
 
-/**
- * Whether a value is still a guess: it was inferred or generated and no person has confirmed it.
- * A human-entered or imported value is not a guess, and a confirmed one no longer is.
- */
+export const OUTLINE_SOURCE = 'outline import'
+
+export function isConfirmed(evidence: Evidence | undefined): boolean {
+  return evidence?.confirmedBy !== undefined || evidence?.confirmed === true
+}
+
+/** Whether an inferred or generated value still needs a person to check it. */
 export function needsConfirmation(evidence: Evidence): boolean {
-  return (evidence.origin === 'inferred' || evidence.origin === 'generated') && evidence.confirmedBy === undefined && evidence.confirmed !== true
+  return (evidence.origin === 'inferred' || evidence.origin === 'generated') && !isConfirmed(evidence)
 }
 
 /**
@@ -20,11 +23,11 @@ export function evidenceAfterChange(evidence: EvidenceRecord | undefined, change
   const next: EvidenceRecord = {}
   for (const [key, entry] of Object.entries(evidence)) {
     if (removed.includes(key)) continue
-    if (!changed.includes(key) || entry.confirmedBy === undefined) {
+    if (!changed.includes(key) || !isConfirmed(entry)) {
       next[key] = entry
       continue
     }
-    const { confirmedBy: _by, confirmedAt: _at, ...rest } = entry
+    const { confirmedBy: _by, confirmedAt: _at, confirmed: _confirmed, ...rest } = entry
     next[key] = rest
   }
   return Object.keys(next).length === 0 ? undefined : next
@@ -84,17 +87,19 @@ export function withNormalizedEvidenceKeys(model: Model): Model {
 
 /**
  * Confirms the value of one property without changing its origin, so an inferred value stays
- * inferred and is known to have been checked. Returns the model as it was when there is no such
- * evidence to confirm.
+ * inferred and is known to have been checked. A supplied default lets a block setting acquire
+ * evidence even when its value was implicit. Both are saved together.
  */
-export function confirmEvidence(model: Model, targetId: string, key: string, by: string, at: string): Model {
+export function confirmEvidence(model: Model, targetId: string, key: string, by: string, at: string, defaultValue?: JsonValue): Model {
   const confirm = (entry: Evidence): Evidence => ({ ...entry, confirmedBy: by, confirmedAt: at })
   let confirmed = false
   const nodes = model.nodes.map((node) => {
-    const entry = node.evidence?.[key]
-    if (node.id !== targetId || entry === undefined) return node
+    if (node.id !== targetId) return node
+    const entry = node.evidence?.[key] ?? (defaultValue === undefined ? undefined : { origin: 'human' })
+    if (entry === undefined || isConfirmed(entry)) return node
+    const props = node.props[key] === undefined && defaultValue !== undefined ? { ...node.props, [key]: defaultValue } : node.props
     confirmed = true
-    return { ...node, evidence: { ...node.evidence, [key]: confirm(entry) } }
+    return { ...node, props, evidence: { ...node.evidence, [key]: confirm(entry) } }
   })
   const edges = model.edges.map((edge) => {
     const entry = edge.evidence?.[key]

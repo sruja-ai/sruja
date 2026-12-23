@@ -1,5 +1,6 @@
 import type { PackManifest } from '../packs/types.ts'
 import { freshConnectionProps } from './connectionDefaults.ts'
+import { OUTLINE_SOURCE } from './evidence.ts'
 import { withCall } from './connections.ts'
 import type { Interaction } from './connections.ts'
 import { idPrefix, nextId } from './defaults.ts'
@@ -138,8 +139,10 @@ export function systemFromOutline(text: string, packs: readonly PackManifest[], 
     while (taken.has(name)) name = `${said} (${withNumber++})`
     // The kind is a guess from the words unless the person chose it in the sheet; a guess is recorded
     // as inferred, so the review asks for it to be confirmed before trusting it.
-    const evidence: EvidenceRecord | undefined = overrides[at] ? undefined : { '': { origin: 'inferred', tool: 'outline import' } }
-    nodes.push({ id, type: kind, name, props: {}, ...(evidence ? { evidence } : {}) })
+    const evidence: EvidenceRecord = overrides[at]
+      ? { type: { origin: 'human', tool: OUTLINE_SOURCE } }
+      : { '': { origin: 'inferred', tool: OUTLINE_SOURCE } }
+    nodes.push({ id, type: kind, name, props: {}, evidence })
     const above = [...stack].reverse().find((one) => one.depth < depth)
     // A line says of its two ends what a line drawn by hand between the same kinds would say:
     // a queue is sent to, a cache read from, and a store left for the person to decide.

@@ -101,7 +101,7 @@ describe('the GCP data lake pack', () => {
     expect(blockSummary(packs, 'datastream', { sourceType: 'PostgreSQL' })).toBe('CDC from PostgreSQL')
 
     // A block with no line of its own is summed up as the block it extends.
-    expect(blockSummary(packs, 'apiApplication', {})).toBe('1 instance · stateless')
+    expect(blockSummary(packs, 'apiApplication', {})).toBe('1 instance (default) · stateless (default)')
   })
 })
 
@@ -186,7 +186,7 @@ describe('the sample diagram', () => {
     expect(bands.map((band) => band.layer.id)).toEqual(['sources', 'ingestion', 'storage', 'processing', 'serving', 'governance'])
     // The band across the top has the top of the diagram to itself: it is as wide as the diagram, and every band that runs down begins where it ends.
     expect([governance.x, governance.y, governance.w, governance.h]).toEqual([-28, -28, 1816, 120])
-    expect([sources.x, sources.y, sources.w, sources.h]).toEqual([-28, 92, 286, 1008])
+    expect([sources.x, sources.y, sources.w, sources.h]).toEqual([-28, 92, 286, 1016])
     for (const band of bands) expect(band.y, band.layer.id).toBe(band.layer.orientation === 'row' ? governance.y : governance.y + governance.h)
 
     // So no two of them lie on top of each other, and no two names are written in one place.

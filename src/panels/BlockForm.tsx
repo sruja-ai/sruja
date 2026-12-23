@@ -9,7 +9,6 @@ import { blocksInside, GROUP_KINDS, GROUP_KIND_LABEL, groupKind, isGroup } from 
 import { isStandIn } from '../model/standIn.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { BlockAbout, JsonValue } from '../model/types.ts'
-import { defaultsOfNode, sectionKeyOf, sectionsOfNode } from '../packs/properties.ts'
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
 import { diagramsWithLive, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
@@ -18,19 +17,18 @@ import { factsOf } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { appearsIn } from '../io/systemSearch.ts'
 import { openSearchHit } from '../state/playback.ts'
-import { BackToReviewSkip, ReviewBlockName, ReviewReturn } from './ReviewNavigation.tsx'
+import { ReviewReturn } from './ReviewNavigation.tsx'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { BlockProperties } from './BlockProperties.tsx'
 import { ChangeBlockType } from './ChangeBlockType.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
-import type { FieldState } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
-import { isSet } from './shared.ts'
 
 export function BlockForm({ id, insideMenuShown = false }: { id: string; insideMenuShown?: boolean }) {
   const reviewField = useUi(state => state.reviewField)
@@ -44,23 +42,10 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
 
   const entry = paletteEntry(packs, node.type)
   const layerList = sortedLayers(storedLayers ?? [])
-  const defaults = defaultsOfNode(packs, node.type)
   const { updateBlock, ungroup, setLayer, confirmEvidence } = useDiagram.getState()
   const group = isGroup(node)
   // A group is shown in the colour of its kind, as it is on the canvas.
   const colour = group ? `var(--group-${groupKind(node)})` : (entry?.colour ?? 'var(--ink-400)')
-
-  // An empty text or a cleared number means the property is not set, so it is taken away rather than stored as "" or null.
-  const set = (key: string, value: JsonValue) => {
-    const cleared = value === '' || value === null
-    updateBlock(id, cleared ? { removeProps: [key] } : { props: { [key]: value } })
-  }
-
-  // A property left at its default is marked as such, and one that was changed can go back to it.
-  const stateOf = (key: string): FieldState => ({
-    automatic: defaults[key] !== undefined && !isSet(node.props[key], defaults[key]),
-    onReset: isSet(node.props[key], defaults[key]) ? () => updateBlock(id, { removeProps: [key] }) : undefined,
-  })
 
   return (
     <form className="form" onSubmit={(event) => event.preventDefault()}>
@@ -142,29 +127,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
         </label>
       )}
 
-      {/* The settings of the block's kind come first: a question points at them, and the links and
-          the ownership below are filled in once, when the drawing is settled (spec 19, N.5). */}
-      {sectionsOfNode(packs, node.type).map((section) => (
-        <FormSection key={sectionKeyOf(section)} title={section.title}>
-          {section.fields.map((field) => {
-            const evidence = node.evidence?.[field.key]
-            return (
-              <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
-                {reviewField === field.key && <ReviewBlockName name={node.name || node.id} />}
-                <PropertyField
-                  field={field}
-                  value={node.props[field.key] ?? defaults[field.key]}
-                  onChange={(value: JsonValue) => set(field.key, value)}
-                  state={stateOf(field.key)}
-                />
-                {reviewField === field.key && <BackToReviewSkip />}
-                {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
-              </div>
-            )
-          })}
-          {section.notice && <p className="form__notice">{section.notice}</p>}
-        </FormSection>
-      ))}
+      <BlockProperties node={node} packs={packs} reviewField={reviewField} />
 
       {group && (
         <FormSection title="Group">

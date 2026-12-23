@@ -8,7 +8,7 @@ const packs = [core, healthcare]
 describe('finding a block', () => {
   it('lists every block when nothing is typed', () => {
     // Five common blocks (spec 11) and the software system (spec 12) joined the twelve that were there, and the group and the note.
-    expect(searchPalette(packs, '')).toHaveLength(20)
+    expect(searchPalette(packs, '')).toHaveLength(21)
   })
 
   it('finds the note by what it is, so that it can be added by typing on the canvas', () => {

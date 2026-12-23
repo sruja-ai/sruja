@@ -8,7 +8,7 @@ const CONTROL = 'input, textarea, select, [role="switch"], [role="radio"][aria-c
  * The change is drawn first, so a screen reader reads the new value as the control takes the focus.
  */
 export function changeAndFocusField(button: Element, change: () => void): void {
-  const field = button.closest('.field')
+  const field = button.closest('.field') ?? button.closest('.field-with-evidence')
   flushSync(change)
   const control = field?.querySelector<HTMLElement>(CONTROL) ?? field?.querySelector<HTMLElement>('[role="radio"]')
   control?.focus()

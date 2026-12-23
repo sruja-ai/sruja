@@ -370,7 +370,7 @@ function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode
   // A type no active pack defines is drawn plain and grey, as it is on the canvas.
   const colour = entry?.colour ?? colours.link
   const outlined = isKindOf(packs, block.type, 'externalSystem') || !entry
-  const lines = blockLines(block.name, blockSummary(packs, block.type, block.props), w)
+  const lines = blockLines(block.name, blockSummary(packs, block.type, block.props, block.evidence), w)
   const icon = iconMarkup(iconOf(packs, block.type), 18)?.replaceAll('currentColor', colour)
   // A block is never drawn shorter than its words, since it is never shown shorter on the canvas.
   const tall = Math.max(h, blockHeight(lines))

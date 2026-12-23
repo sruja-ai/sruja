@@ -42,7 +42,7 @@ describe('Change type', () => {
       nodes: before.nodes.map(block => block.id === 'messages' ? {
         ...block,
         type: 'eventLog',
-        evidence: { ...block.evidence, '': { origin: 'human' } },
+        evidence: { ...block.evidence, '': { origin: 'human', tool: 'outline import' } },
       } : block),
     })
     expect(rules()).not.toContain('core-queue-no-dead-letter')
@@ -63,7 +63,7 @@ describe('Change type', () => {
     expect(now().model).toEqual(before)
     now().changeBlockType('messages', 'service')
     expect(now().model.nodes[1]?.props).toEqual({ vendorField: 'kept' })
-    expect(now().model.nodes[1]?.evidence).toEqual({ '': { origin: 'human' }, vendorField: { origin: 'human' } })
+    expect(now().model.nodes[1]?.evidence).toEqual({ '': { origin: 'human', tool: 'outline import' }, vendorField: { origin: 'human' } })
     expect(now().model.edges).toEqual(before.edges)
   })
 

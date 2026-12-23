@@ -41,16 +41,19 @@ export function DescribePreview({
   lines,
   overrides,
   onKind,
+  outline = true,
 }: {
   lines: { name: string; kind: string; depth: number }[]
   overrides: readonly string[]
   onKind: (at: number, kind: string) => void
+  outline?: boolean
 }) {
   return (
     <ul className="describe__kinds">
       {lines.map((line, at) => {
         const kind = overrides[at] || line.kind
         const said = KINDS.find((one) => one.type === kind)
+        const guess = KINDS.find((one) => one.type === line.kind)?.label ?? line.kind
         return (
           <li key={at} className="describe__kind">
             <span className="describe__kind-name">
@@ -62,12 +65,13 @@ export function DescribePreview({
               id={`describe-kind-${at}`}
               className="describe__kind-select"
               aria-label={`Kind of ${line.name}`}
-              value={kind}
+              value={outline ? (overrides[at] ?? '') : kind}
               onChange={(event) => onKind(at, event.target.value)}
             >
-              {KINDS.map((one) => (
+              {outline && <option value="">{guess} (guessed)</option>}
+              {KINDS.filter((one) => outline || one.type !== 'unclassified').map((one) => (
                 <option key={one.type} value={one.type}>
-                  {one.label}
+                  {one.type === 'unclassified' ? 'Decide later' : one.label}
                 </option>
               ))}
             </select>
@@ -268,6 +272,7 @@ function DescribeForm() {
           <DescribePreview
             lines={lines}
             overrides={overrides}
+            outline={source === 'outline'}
             onKind={(at, kind) => setOverrides(withKindAt(overrides, at, kind))}
           />
         )}

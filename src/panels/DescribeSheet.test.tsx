@@ -79,8 +79,8 @@ describe('the kinds shown before anything is drawn', () => {
   it('stands each kind where the person put it, and offers every kind of the core', () => {
     const said = renderToStaticMarkup(<DescribePreview lines={lines} overrides={['', 'database', 'queue']} onKind={() => {}} />)
 
-    // The guess stands where nothing was said: the gateway's own dropdown stands at API gateway.
-    expect(said).toMatch(/<option[^>]*value="apiGateway"[^>]*selected|<option[^>]*selected[^>]*value="apiGateway"/)
+    expect(said).toContain('<option value="" selected="">API gateway (guessed)</option>')
+    expect(said).toContain('<option value="unclassified">Decide later</option>')
     expect(said).toMatch(/<option[^>]*value="database"[^>]*selected|<option[^>]*selected[^>]*value="database"/)
     expect(said).toMatch(/<option[^>]*value="queue"[^>]*selected|<option[^>]*selected[^>]*value="queue"/)
     expect(said).toContain('Search index')

@@ -18,7 +18,7 @@ describe('groupPalette', () => {
       ['Clients', ['client']],
       ['External', ['externalSystem', 'identityProvider']],
       ['Containers', ['group']],
-      ['Annotations', ['note']],
+      ['Annotations', ['unclassified', 'note']],
     ])
   })
 
@@ -43,7 +43,7 @@ describe('groupPalette', () => {
       ['Clients', ['client']],
       ['External', ['externalSystem', 'identityProvider']],
       ['Containers', ['group']],
-      ['Annotations', ['note']],
+      ['Annotations', ['unclassified', 'note']],
     ])
   })
 })

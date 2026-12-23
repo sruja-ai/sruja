@@ -1,6 +1,6 @@
 import { typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { DEFAULT_SIZE, defaultProps, GROUP_SIZE, uniqueName } from './defaults.ts'
+import { DEFAULT_SIZE, freshBlockProps, GROUP_SIZE, uniqueName } from './defaults.ts'
 import { NOTE_SIZE, NOTE_TYPE } from './notes.ts'
 import { blockSummary } from './summary.ts'
 import { textWidth, wrapText } from './text.ts'
@@ -76,5 +76,5 @@ export function startSizeOf(model: Model, packs: readonly PackManifest[], type: 
   if (type === 'group') return GROUP_SIZE
   // A note starts empty, and is made tall enough for its words as they are written.
   if (type === NOTE_TYPE) return NOTE_SIZE
-  return sizeFor(uniqueName(model, typeLabel(packs, type)), blockSummary(packs, type, defaultProps(packs, type)))
+  return sizeFor(uniqueName(model, typeLabel(packs, type)), blockSummary(packs, type, freshBlockProps(packs, type)))
 }
