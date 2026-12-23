@@ -1,5 +1,6 @@
 import { parsePolicy } from '../io/policy.ts'
-import { isRecord } from '../model/guards.ts'
+import { stableText } from '../model/stableText.ts'
+import { policyAsideKey } from './policyStanding.ts'
 import { standardPolicies } from '../packs/policies/index.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -61,7 +62,7 @@ export async function importPolicy(input: File | string, signal: AbortSignal): P
   }
 }
 
-function admitPolicy(data: unknown, source: string): ImportResult {
+export function admitPolicy(data: unknown, source: string): ImportResult {
   const result = parsePolicy(data)
   if (!result.ok) return { ok: false, said: `${source} — ${result.errors.slice(0, 4).join(' ')}` }
 
@@ -71,23 +72,28 @@ function admitPolicy(data: unknown, source: string): ImportResult {
     return { ok: false, said: `${source} uses ID "${policy.id}", reserved for the built-in policy "${bundled.policy.name}" (v${bundled.policy.version}). Choose the built-in policy above or import a copy with a new ID.` }
   }
 
-  // Compare JSON content independently of formatting and object key order.
-  const content = JSON.stringify(data, (_key, value: unknown) =>
-    isRecord(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value,
-  )
-  const { importedPolicies, checkedPolicies } = useUi.getState()
+  const content = stableText(policy)
+  const { importedPolicies, checkedPolicies, policyAside } = useUi.getState()
   const existing = importedPolicies.find((entry) => entry.policy.id === policy.id)
-  if (existing) {
-    if (existing.content === content) return { ok: true, said: `${source} — "${policy.name}" v${policy.version} is already imported.` }
-    return {
-      ok: false,
-      said: `${source} conflicts with ID "${policy.id}" already imported as v${existing.policy.version} (${existing.source}). The incoming v${policy.version} differs. Use a new ID to review both, or reload the page before importing the replacement.`,
-    }
+  if (existing?.content === content) {
+    if (!checkedPolicies.includes(policy.id)) useUi.getState().choosePolicy(policy.id, true)
+    return { ok: true, said: `${source} — "${policy.name}" v${policy.version} is already imported.` }
   }
 
+  // A reason for setting aside an old question should never hide a changed one.
+  const aside = { ...policyAside }
+  if (existing) {
+    const incoming = new Map(policy.rules.map((rule) => [rule.id, rule]))
+    for (const rule of existing.policy.rules) {
+      if (stableText(incoming.get(rule.id)) !== stableText(rule)) delete aside[policyAsideKey(policy.id, rule.id)]
+    }
+  }
+  const replacement = { policy, source, content }
   useUi.setState({
-    importedPolicies: [...importedPolicies, { policy, source, content }],
+    importedPolicies: existing ? importedPolicies.map((entry) => entry === existing ? replacement : entry) : [...importedPolicies, replacement],
     checkedPolicies: [...new Set([...checkedPolicies, policy.id])],
+    policyAside: aside,
   })
-  return { ok: true, said: `${source} — ${policy.rules.length} ${policy.rules.length === 1 ? 'check' : 'checks'} read.` }
+  const update = existing ? ` Replaced "${existing.policy.name}" v${existing.policy.version} in this session.` : ''
+  return { ok: true, said: `${source} — ${policy.rules.length} ${policy.rules.length === 1 ? 'check' : 'checks'} read.${update}` }
 }

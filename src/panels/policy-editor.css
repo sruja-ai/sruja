@@ -1,0 +1,69 @@
+.policy-editor {
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.policy-editor__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-12);
+}
+
+.policy-editor__check,
+.policy-editor__part,
+.policy-editor details[open] {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-8);
+}
+
+.policy-editor__check {
+  margin: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.policy-editor__part {
+  padding: var(--space-8);
+  background: var(--raised);
+}
+
+.policy-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.policy-editor .link-button {
+  justify-self: start;
+}
+
+.policy-editor summary,
+.policy-editor .choice {
+  cursor: pointer;
+  font-size: var(--text-m);
+  padding-block: var(--space-6);
+}
+
+.policy-editor .choice {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.policy-editor :is(input, select, .field) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .policy-editor :is(button, summary, .choice, .text-input) {
+    min-height: var(--space-44);
+  }
+}
+
+/* The dialog computes Tab stops from layout boxes. Chromium can retain those inside closed details. */
+.policy-editor details:not([open]) > :not(summary) {
+  display: none;
+}
