@@ -1,13 +1,29 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ComponentType } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
 import { LINE_MEANING } from '../model/legend.ts'
+import type { HelpGuidesProps } from './HelpGuides.tsx'
 import { SHORTCUTS, filterShortcuts } from './shortcuts.ts'
 import type { Shortcut } from './shortcuts.ts'
 
-/** Every shortcut, with a box at the top to find one. */
+/** Every shortcut and guide, with a box at the top to find one. */
 export function HelpSheet() {
   const [query, setQuery] = useState('')
   const groups = useMemo(() => filterShortcuts(SHORTCUTS, query), [query])
+  const [Guides, setGuides] = useState<ComponentType<HelpGuidesProps> | null>(null)
+
+  // The guides are fetched when the sheet opens. Where they cannot be, the shortcuts are still here.
+  useEffect(() => {
+    let isOpen = true
+    import('./HelpGuides.tsx').then((part) => { if (isOpen) setGuides(() => part.HelpGuides) }, () => {})
+    return () => { isOpen = false }
+  }, [])
+
+  const nothing = groups.length > 0 ? null : (
+    <p className="popover__text" role="status">
+      Nothing matches "{query.trim()}".
+    </p>
+  )
 
   return (
     <>
@@ -16,17 +32,11 @@ export function HelpSheet() {
         className="text-input help__search"
         type="search"
         autoFocus
-        placeholder="Find an action, like copy or zoom"
-        aria-label="Find a shortcut"
+        placeholder="Find a shortcut or a guide"
+        aria-label="Find a shortcut or a guide"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
-
-      {groups.length === 0 && (
-        <p className="popover__text" role="status">
-          Nothing matches "{query.trim()}".
-        </p>
-      )}
 
       {groups.map((group) => (
         <section key={group.title} aria-label={group.title}>
@@ -41,6 +51,8 @@ export function HelpSheet() {
           </ul>
         </section>
       ))}
+
+      {Guides ? <Guides query={query} nothing={nothing} /> : nothing}
 
       <h3 className="help__heading">Lines and marks</h3>
       <ul className="help__legend">

@@ -160,7 +160,7 @@ export function moreItems(view: MoreView): MoreSection[] {
       items: [
         { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
         { label: 'Walkthrough', action: 'walkthrough', hint: 'A first review, step by step, in a small sample' },
-        { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
+        { label: 'Help and shortcuts', action: 'help', shortcut: '?' },
       ],
     },
     {

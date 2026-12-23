@@ -29,7 +29,7 @@ describe('what the More sheet offers', () => {
       'Custom blocks',
       'Challenges',
       'Walkthrough',
-      'Keyboard shortcuts',
+      'Help and shortcuts',
       'Match the computer',
       'Light',
       'Dark',
@@ -47,7 +47,7 @@ describe('what the More sheet offers', () => {
     expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Learn', 'View', undefined])
     expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
     expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline', 'Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
-    expect(labels([sections[2]!])).toEqual(['Challenges', 'Walkthrough', 'Keyboard shortcuts'])
+    expect(labels([sections[2]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
     // The view's choices fold, so the menu is short until they are wanted.
     expect(sections[3]!.fold).toBe(true)
     expect(sections[4]!.title).toBeUndefined()
@@ -94,7 +94,7 @@ describe('what the More sheet offers', () => {
   it('says which theme is in use, and gives the keys where there are any', () => {
     expect(items(everything).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer'])
     expect(items({ ...everything, theme: 'projector' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Projector'])
-    expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Keyboard shortcuts'])
+    expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Help and shortcuts'])
   })
 
   it('says a challenge is finished by its goals, and not by a review gone silent', () => {
