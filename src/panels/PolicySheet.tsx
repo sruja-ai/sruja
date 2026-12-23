@@ -80,8 +80,8 @@ function PolicyForm() {
     <Dialog title="Check against a policy" onClose={() => useUi.getState().setChecking(false)} wide>
       <div className="policy">
         <p className="dialog__text">
-          Policies use design checks to offer advice about this drawing. Results and notes here stay in this session,
-          unless you add the policy to the diagram’s review. Set-aside notes apply only to policy checks.
+          Policies use design checks to offer advice about this drawing. Results and set-aside notes here stay in this
+          session, also when you add the policy to the diagram’s review. Set-aside notes apply only to policy checks.
         </p>
         <button type="button" className="button policy__view-results" disabled={checked.length === 0}
           onClick={() => focusPolicyElement(document.getElementById(resultsId))}>

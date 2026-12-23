@@ -44,10 +44,16 @@ describe('a policy applied to a diagram', () => {
 
   it('lists the questions it turns off by name, leaves out ids no pack has, and marks those still raised', () => {
     const applied = apply(drawing, policy({ turnsOff: ['core-timeout-budget', 'core-db-no-backup', 'gone'] }))
-    expect(turnedOffQuestions(packsFor(applied, registry)).map(({ ruleId, policy: by, blocks }) => [ruleId, by, blocks])).toEqual([
-      ['core-timeout-budget', 'Acme rules 1.0.0', true],
-      ['core-db-no-backup', 'Acme rules 1.0.0', false],
+    expect(turnedOffQuestions(packsFor(applied, registry)).map(({ ruleId, policies, blocks }) => [ruleId, policies, blocks]).toSorted()).toEqual([
+      ['core-db-no-backup', ['Acme rules 1.0.0'], false],
+      ['core-timeout-budget', ['Acme rules 1.0.0'], true],
     ])
+  })
+
+  it('counts a question once when two policies turn it off', () => {
+    const off = { turnsOff: ['core-db-no-backup'] }
+    const both = apply(apply(drawing, policy(off)), policy({ id: 'other', name: 'Other rules', ...off }))
+    expect(turnedOffQuestions(packsFor(both, registry))).toMatchObject([{ ruleId: 'core-db-no-backup', policies: ['Acme rules 1.0.0', 'Other rules 1.0.0'] }])
   })
 
   it('says in the preview when another policy keeps a question off', () => {
