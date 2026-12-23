@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest'
+import { structuralSnapshot } from './reviewDelta.ts'
+import type { Model } from '../model/types.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import {
+  buildLocalRevisions,
+  buildTeamRevisions,
+  diffTimelineRevisions,
+  formatTimelineDate,
+  mergeTimelineRevisions,
+  parseTimelineDate,
+} from './timeline.ts'
+
+describe('architecture evolution timeline (#281)', () => {
+  it('returns only the current copy when no baseline or team versions exist', () => {
+    const plain = model([node('svc1', 'service')], [])
+    const result = buildLocalRevisions(plain, '2026-12-23T10:00:00Z')
+
+    expect(result.legacyCheckedWithoutBaseline).toBe(false)
+    expect(result.revisions).toHaveLength(1)
+    expect(result.revisions[0]).toMatchObject({
+      id: 'current',
+      source: 'current',
+      scope: 'diagram',
+      label: 'Current working copy',
+      at: '2026-12-23T10:00:00Z',
+    })
+  })
+
+  it('flags legacy checked diagrams that have no baseline snapshot', () => {
+    const legacy: Model = {
+      ...model([node('svc1', 'service')], []),
+      checked: { by: 'Asha', at: '2026-12-01' },
+    }
+    const result = buildLocalRevisions(legacy)
+
+    expect(result.legacyCheckedWithoutBaseline).toBe(true)
+    expect(result.baselineSnapshotUnavailable).toBe(false)
+    expect(result.revisions).toHaveLength(1)
+  })
+
+  it('exposes baselineSnapshotUnavailable when a recorded baseline snapshot is empty or unreadable', () => {
+    const emptySnapshot: Model = {
+      ...model([node('svc1', 'service')], []),
+      checked: { by: 'Asha', at: '2026-12-01' },
+      reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot: '' },
+    }
+    const badResult = buildLocalRevisions(emptySnapshot)
+    expect(badResult.legacyCheckedWithoutBaseline).toBe(false)
+    expect(badResult.baselineSnapshotUnavailable).toBe(true)
+    expect(badResult.revisions).toHaveLength(1)
+  })
+
+  it('includes a review baseline and merges team versions newest-first without inventing events', () => {
+    const base = model([node('svc1', 'service')], [])
+    const current: Model = {
+      ...base,
+      nodes: [node('svc1', 'service'), node('db1', 'database')],
+      edges: [edge('svc1', 'db1')],
+      checked: { by: 'Asha', at: '2026-12-10T09:00:00Z' },
+      reviewBaseline: { at: '2026-12-10T09:00:00Z', by: 'Asha', snapshot: structuralSnapshot(base) },
+    }
+    const local = buildLocalRevisions(current, '2026-12-23T10:00:00Z').revisions
+    const team = buildTeamRevisions('share123', [
+      { n: 1, publishedAt: '2026-12-05T12:00:00Z', publishedBy: 'Dev', note: 'Initial', summary: '+ API' },
+      { n: 2, publishedAt: '2026-12-15T12:00:00Z', publishedBy: 'Asha', note: 'Add DB', summary: '+ DB' },
+    ])
+
+    const merged = mergeTimelineRevisions(local, team)
+    expect(merged.map((one) => one.id)).toEqual(['current', 'team:2', 'review-baseline', 'team:1'])
+    expect(merged[1]?.scope).toBe('team-link')
+    expect(merged[2]?.scope).toBe('diagram')
+  })
+
+  it('computes readable diffs and links only matching or diagram-level decisions with safe hrefs', () => {
+    const before = model(
+      [{ ...node('svc1', 'service'), name: 'Orders' }, { ...node('old1', 'cache'), name: 'Old cache' }],
+      [edge('svc1', 'old1')],
+    )
+    const after: Model = {
+      ...model(
+        [{ ...node('svc1', 'service'), name: 'Orders API' }, { ...node('db1', 'database'), name: 'Orders DB' }],
+        [edge('svc1', 'db1', {}, 'e-db')],
+      ),
+      decisions: [
+        {
+          id: 'd1',
+          target: 'db1',
+          statement: 'Use Postgres for orders durability.',
+          status: 'accepted',
+          date: '2026-12-20',
+          link: 'https://example.com/adr/001',
+        },
+        {
+          id: 'd2',
+          target: 'diagram',
+          statement: 'Drop caching until read latency exceeds target.',
+          status: 'accepted',
+          link: 'javascript:alert(1)',
+        },
+        {
+          id: 'd3',
+          target: 'unrelated',
+          statement: 'Not related to this diff.',
+          status: 'accepted',
+        },
+      ],
+    }
+
+    const result = diffTimelineRevisions(before, after, after)
+    expect(result.counts).toEqual({ added: 2, removed: 2, renamed: 1, changed: 0 })
+    expect(result.summaryText).toBe('2 added, 2 removed, 1 renamed')
+    expect(result.items.map((item) => [item.kind, item.targetType, item.name])).toEqual([
+      ['added', 'block', 'Orders DB'],
+      ['removed', 'block', 'Old cache'],
+      ['renamed', 'block', 'Orders → Orders API'],
+      ['added', 'connection', 'Orders API → Orders DB'],
+      ['removed', 'connection', 'Orders → Old cache'],
+    ])
+    expect(result.decisions.map((decision) => [decision.id, decision.href, decision.selectable])).toEqual([
+      ['d1', 'https://example.com/adr/001', true],
+      ['d2', null, false],
+    ])
+  })
+
+  it('detects reversed and retargeted connections with the same ID and preserves their linked decisions', () => {
+    const before = model(
+      [
+        { ...node('a', 'service'), name: 'Service A' },
+        { ...node('b', 'service'), name: 'Service B' },
+        { ...node('c', 'service'), name: 'Service C' },
+      ],
+      [edge('a', 'b', {}, 'e1')],
+    )
+    const reversed: Model = {
+      ...model(before.nodes, [edge('b', 'a', {}, 'e1')]),
+      decisions: [{ id: 'd-rev', target: 'e1', statement: 'Reverse call direction.', status: 'accepted' }],
+    }
+    const retargeted: Model = {
+      ...model(before.nodes, [edge('a', 'c', {}, 'e1')]),
+      decisions: [{ id: 'd-ret', target: 'e1', statement: 'Route through Service C.', status: 'accepted' }],
+    }
+
+    const revResult = diffTimelineRevisions(before, reversed, reversed)
+    expect(revResult.counts).toEqual({ added: 0, removed: 0, renamed: 0, changed: 1 })
+    expect(revResult.summaryText).toBe('1 changed')
+    expect(revResult.items).toEqual([
+      { id: 'e1', targetType: 'connection', kind: 'changed', name: 'Service B → Service A', detail: 'Service A → Service B → Service B → Service A' },
+    ])
+    expect(revResult.decisions.map((d) => d.id)).toEqual(['d-rev'])
+
+    const retResult = diffTimelineRevisions(before, retargeted, retargeted)
+    expect(retResult.counts).toEqual({ added: 0, removed: 0, renamed: 0, changed: 1 })
+    expect(retResult.summaryText).toBe('1 changed')
+    expect(retResult.items).toEqual([
+      { id: 'e1', targetType: 'connection', kind: 'changed', name: 'Service A → Service C', detail: 'Service A → Service B → Service A → Service C' },
+    ])
+    expect(retResult.decisions.map((d) => d.id)).toEqual(['d-ret'])
+  })
+
+  it('detects block type changes and preserves settings edits alongside renames', () => {
+    const beforeType = model([{ ...node('q1', 'queue', { consumers: 1 }), name: 'Events' }], [])
+    const afterType = model([{ ...node('q1', 'eventLog', { consumers: 1 }), name: 'Events' }], [])
+    const typeResult = diffTimelineRevisions(beforeType, afterType, afterType)
+    expect(typeResult.counts).toEqual({ added: 0, removed: 0, renamed: 0, changed: 1 })
+    expect(typeResult.summaryText).toBe('1 changed')
+    expect(typeResult.items).toEqual([
+      { id: 'q1', targetType: 'block', kind: 'changed', name: 'Events', detail: 'queue → eventLog' },
+    ])
+
+    const beforeRename = model([{ ...node('svc1', 'service', { instances: 1 }), name: 'Orders' }], [])
+    const afterRename = model([{ ...node('svc1', 'service', { instances: 2 }), name: 'Orders API' }], [])
+    const renameResult = diffTimelineRevisions(beforeRename, afterRename, afterRename)
+    expect(renameResult.counts).toEqual({ added: 0, removed: 0, renamed: 1, changed: 1 })
+    expect(renameResult.summaryText).toBe('1 renamed, 1 changed')
+    expect(renameResult.items).toEqual([
+      { id: 'svc1', targetType: 'block', kind: 'renamed', name: 'Orders → Orders API' },
+      { id: 'svc1', targetType: 'block', kind: 'changed', name: 'Orders API', detail: 'settings changed' },
+    ])
+  })
+
+  it('rejects malformed dates cleanly and formats valid ISO dates for display', () => {
+    expect(parseTimelineDate('0')).toBeNull()
+    expect(parseTimelineDate('2026-02-30')).toBeNull()
+    expect(formatTimelineDate('not-a-date')).toBe('Date unavailable')
+    expect(formatTimelineDate(null)).toBe('Date unavailable')
+    expect(formatTimelineDate('2026-12-20')).toBe(
+      new Date(Date.parse('2026-12-20')).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }),
+    )
+    expect(formatTimelineDate('2026-12-20T10:15:00Z')).toBe(
+      new Date(Date.parse('2026-12-20T10:15:00Z')).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    )
+  })
+})
