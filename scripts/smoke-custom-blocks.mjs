@@ -160,7 +160,8 @@ async function walk(browser, url, { width, height }) {
     const openSheet = async () => {
       await act(phone, page.getByRole('button', { name: 'More', exact: true }))
       await act(phone, page.getByRole('button', { name: /^Custom blocks/ }))
-      await sheet.waitFor()
+      // A card with the same name stands in while the sheet is fetched, and is taken away when it arrives.
+      await sheet.getByRole('button', { name: 'Add a block type', exact: true }).waitFor()
     }
     const save = () => act(phone, sheet.getByRole('button', { name: 'Save changes', exact: true }))
     const nameField = sheet.getByLabel('Name', { exact: true })
