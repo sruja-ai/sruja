@@ -43,6 +43,7 @@ import { isStandIn, originalOf, standInRef, followingAll } from '../model/standI
 import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { withNormalizedEvidenceKeys } from '../model/evidence.ts'
+import { withReadablePolicies } from '../model/appliedPolicies.ts'
 import type { Model } from '../model/types.ts'
 import { sameDiagram } from './history.ts'
 import { useDiagram, watchHistory } from './store.ts'
@@ -592,7 +593,8 @@ export function createDiagramsState(): DiagramsState {
     // A diagram kept in this browser is put on screen without being read through the schema again,
     // so its saved question keys are brought to their stable form here, at the boundary every
     // stored diagram goes through on its way to the canvas.
-    model = withNormalizedEvidenceKeys(model)
+    const policyWarnings: string[] = []
+    model = withReadablePolicies(withNormalizedEvidenceKeys(model), policyWarnings)
     // Load any packs listed by the diagram first, before writing or changing the screen, so a newer
     // navigation ask that arrives in the meantime can step in without leaving a stale write behind.
     const beforePrepare = read()
@@ -659,6 +661,7 @@ export function createDiagramsState(): DiagramsState {
     // in it, since its blocks are not this one's. What is said from here on is about the new one. The words of answers being
     // written and the word of where the review left from are the leaving diagram's too, and go with it.
     useUi.getState().clearToasts()
+    if (policyWarnings.length > 0) useUi.getState().toast('info', 'Some policies of this diagram do not read, so they are left out.', { detail: policyWarnings.slice(0, 4).join('\n') })
     useUi.getState().setReviewOpen([])
     useUi.getState().clearReviewDrafts()
     useUi.getState().setReviewReturn(null)
@@ -791,7 +794,7 @@ export function createDiagramsState(): DiagramsState {
         ...(open !== undefined && open.name !== useDiagrams.getState().name ? { name: open.name } : {}),
       })
       if (open !== undefined && JSON.stringify(open.model) !== JSON.stringify(useDiagram.getState().model)) {
-        useDiagram.getState().assume(withNormalizedEvidenceKeys(open.model))
+        useDiagram.getState().assume(withReadablePolicies(withNormalizedEvidenceKeys(open.model)))
       }
       return true
     },

@@ -5,7 +5,7 @@ import { createRegistry, packsFor } from '../packs/registry.ts'
 import { runRules } from '../rules/engine.ts'
 import type { Policy } from '../rules/policyFormat.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { APPLIED_POLICY_LIMIT, applyPolicy, planPolicy, removePolicy } from './appliedPolicies.ts'
+import { APPLIED_POLICY_LIMIT, applyPolicy, planPolicy, removePolicy, withReadablePolicies } from './appliedPolicies.ts'
 import type { Model } from './types.ts'
 import { parseModel } from './validate.ts'
 
@@ -103,6 +103,38 @@ describe('a policy applied to a diagram', () => {
       model: { policies: [policy()] },
       warnings: ['policies[1]: rules[0].kind: must be "advisory", so it is left out', 'policies[2]: "acme" is already applied, so it is left out'],
     })
+  })
+
+  it('keeps the fields this version does not know when a diagram is read', async () => {
+    const noted = { ...policy(), teamMetadata: { owner: 'platform' }, rules: [{ ...policy().rules[0]!, reviewedBy: 'Asha' }] }
+    expect(await parseModel({ ...drawing, policies: [noted] }, [core])).toMatchObject({ ok: true, warnings: [], model: { policies: [noted] } })
+  })
+
+  it('leaves out a hostile entry with a warning, and keeps the policies around it', async () => {
+    let nested: unknown = { prop: 'engine', isSet: true }
+    for (let level = 0; level < 5000; level += 1) nested = { not: nested }
+    const withRule = (when: unknown) => ({ ...policy(), id: 'bad', rules: [{ ...policy().rules[0]!, when }] })
+    const hostile = [{ schemaVersion: { toString: null } }, withRule(nested), withRule({ prop: 'replicas', gt: { toString: null, valueOf: null } })]
+    const read = await parseModel({ ...drawing, policies: [policy(), ...hostile, policy({ id: 'other' })] }, [core])
+
+    expect(read).toMatchObject({ ok: true, model: { policies: [policy(), policy({ id: 'other' })] } })
+    expect(read.ok && read.warnings).toEqual([
+      expect.stringContaining('policies[1]: schemaVersion: is not a number'),
+      'policies[2]: the policy: is nested deeper than 32 levels, so it is left out',
+      'policies[3]: rules[0].when.gt: must be a number, so it is left out',
+    ])
+  })
+
+  it('never runs a stored policy that was not checked', () => {
+    const proving = { ...policy(), id: 'proves', rules: [{ ...policy().rules[0]!, kind: 'invariant' }] }
+    const stored = { ...drawing, policies: [{}, proving, policy()] } as unknown as Model
+    expect(ask(stored)).toEqual(ask(apply(drawing, policy())))
+    expect(ask({ ...drawing, policies: {} } as unknown as Model)).toEqual(known)
+
+    const warnings: string[] = []
+    expect(withReadablePolicies(stored, warnings).policies).toEqual([policy()])
+    expect(warnings).toHaveLength(2)
+    expect(withReadablePolicies(drawing)).toBe(drawing)
   })
 
   it('is a change since the last review', () => {

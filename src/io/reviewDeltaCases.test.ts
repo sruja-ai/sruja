@@ -286,7 +286,7 @@ describe('ownership wording', () => {
     expect(change.ownership).toEqual(['Orders is now owned by "Finance"'])
   })
 
-  it.each([{}, 'acme', [{ id: 'acme' }]])('does not read a baseline whose policies are %j', (policies) => {
+  it.each([{}, 'acme', [null], [{ id: 'acme' }], [{ schemaVersion: 2, id: 'acme', name: 'Acme', version: '1' }], [{ id: 'acme', name: 'Acme', version: '1', checksum: 'x', rules: {} }]])('does not read a baseline whose policies are %j', (policies) => {
     const snapshot = JSON.stringify({ ...JSON.parse(structuralSnapshot(model([orders]))), policies })
     expect(readSnapshot(snapshot)).toBeUndefined()
     expect(deltaSince(snapshot, model([orders]), [])).toMatchObject({ ruleChanges: [] })

@@ -1,10 +1,10 @@
-import type { Policy } from '../rules/policyFormat.ts'
 import { ownershipOf } from './reviewOwnership.ts'
 import { diffDesigns, sameValue } from './compare.ts'
 import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
-import { cleanAppliedPolicies } from '../model/appliedPolicies.ts'
+import { packsOfEachSide, policyChanges, readRecordedPolicies, recordPolicies } from './policyBaseline.ts'
+import type { PolicyRecord } from './policyBaseline.ts'
 import type { Finding } from '../rules/types.ts'
 
 /*
@@ -51,8 +51,8 @@ type Projection = {
   dismissed: string[]
   dismissalNotes?: Record<string, string>
   enabledRules?: string[]
-  /** The policies applied, whole, so a check changed under the same version is seen. */
-  policies?: Policy[]
+  /** The policies applied, each with a checksum, so a check changed under the same version is seen. */
+  policies?: PolicyRecord[]
   packs: { id: string; version?: string }[]
 }
 
@@ -75,24 +75,8 @@ function evidenceOf(projected: EvidenceProjection | undefined): EvidenceRecord |
   )
 }
 
-/** The policies applied to a drawing, in the order of their ids. */
-const sortedPolicies = (model: Model): Policy[] => (model.policies ?? []).toSorted((one, other) => (one.id < other.id ? -1 : 1))
-
-/** Returns a line for each policy applied, removed or changed between two drawings. */
-function policyChanges(before: Model, after: Model): string[] {
-  const label = (policy: Policy) => `policy ${policy.name} ${policy.version}`
-  const old = new Map(sortedPolicies(before).map((policy) => [policy.id, policy]))
-  const kept = new Set(sortedPolicies(after).map((policy) => policy.id))
-  return [
-    ...sortedPolicies(after).flatMap((policy) => {
-      const was = old.get(policy.id)
-      if (was === undefined) return [`${label(policy)} applied`]
-      if (sameValue(was, policy)) return []
-      return [was.version === policy.version ? `${label(policy)} changed under the same version` : `${label(policy)} applied in place of version ${was.version}`]
-    }),
-    ...[...old.values()].filter((policy) => !kept.has(policy.id)).map((policy) => `${label(policy)} removed`),
-  ]
-}
+/** How long a baseline may get with its policies: under the 100,000 characters the command line takes in one text. */
+const BASELINE_ROOM = 90_000
 
 /** The drawing reduced to what it means, ignoring layout and anything a reviewer would not act on. */
 export function structuralSnapshot(modelLike: Model): string {
@@ -130,9 +114,9 @@ export function structuralSnapshot(modelLike: Model): string {
     dismissed: [...modelLike.dismissed].sort(),
     ...(modelLike.dismissalNotes !== undefined ? { dismissalNotes: modelLike.dismissalNotes } : {}),
     ...(modelLike.enabledRules !== undefined ? { enabledRules: [...modelLike.enabledRules].sort() } : {}),
-    ...(modelLike.policies !== undefined ? { policies: sortedPolicies(modelLike) } : {}),
     packs: modelLike.packs,
   }
+  if (modelLike.policies !== undefined) projection.policies = recordPolicies(modelLike.policies, BASELINE_ROOM - JSON.stringify(projection).length)
   return JSON.stringify(projection)
 }
 
@@ -217,8 +201,9 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   // no longer asked.
   const identityOf = (finding: Finding): string =>
     [finding.packId, finding.ruleId, finding.targetId, finding.severity, finding.kind ?? '', finding.propertyKey ?? ''].join(':')
-  const beforeFindings = runRules(before, packs)
-  const afterFindings = runRules(after, packs)
+  const sides = packsOfEachSide(before, after, packs)
+  const beforeFindings = runRules(before, sides.before)
+  const afterFindings = runRules(after, sides.after)
   const had = new Set(beforeFindings.map(identityOf))
   const has = new Set(afterFindings.map(identityOf))
   // The words are still what a person reads, once per distinct sentence.
@@ -249,19 +234,18 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
 
 /** Whether the drawing was reviewed as it now stands: nothing to do when it matches its baseline. */
 export function deltaSince(snapshot: string, live: Model, packs: readonly PackManifest[]): ReviewDelta {
-  const before = readSnapshot(snapshot)
+  const before = readSnapshot(snapshot, live)
   if (!before) return emptyDelta()
   return deltaBetween(before, live, packs)
 }
 
-/** Reads a baseline snapshot back into a model to compare against; undefined when the text is not one of ours. */
-export function readSnapshot(snapshot: string): Model | undefined {
+/** Reads a baseline snapshot back into a model to compare with the live drawing; undefined when the text is not one of ours. */
+export function readSnapshot(snapshot: string, live?: Model): Model | undefined {
   try {
     const read = JSON.parse(snapshot) as Projection
     // A file is checked when it opens, and the text of its baseline is not.
-    const problems: string[] = []
-    const policies = cleanAppliedPolicies(read.policies, problems)
-    if (problems.length > 0) return undefined
+    const policies = readRecordedPolicies(read.policies, live?.policies)
+    if (policies === null) return undefined
     return {
       version: 1,
       nodes: read.nodes.map((one) => ({
@@ -289,7 +273,7 @@ export function readSnapshot(snapshot: string): Model | undefined {
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
-      ...(policies !== undefined ? { policies } : {}),
+      ...(policies.length > 0 ? { policies } : {}),
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),
       packs: read.packs ?? [],

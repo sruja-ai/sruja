@@ -19,7 +19,7 @@ export function ReviewChanges() {
   const packs = useDiagram((state) => state.packs)
   const baseline = reviewBaselineOf(model)
   const unavailable = comparisonUnavailableOf(model)
-  const unreadable = baseline !== undefined && readSnapshot(baseline.snapshot) === undefined
+  const unreadable = baseline !== undefined && readSnapshot(baseline.snapshot, model) === undefined
   const [open, setOpen] = useState(false)
   const delta: ReviewDelta | null = useMemo(
     () => (baseline === undefined || unreadable ? null : deltaSince(baseline.snapshot, model, packs)),
@@ -57,7 +57,7 @@ export function ReviewChanges() {
               type="button"
               className="link-button"
               onClick={() => {
-                const before = readSnapshot(baseline!.snapshot)
+                const before = readSnapshot(baseline!.snapshot, model)
                 if (before === undefined) return
                 void navigator.clipboard.writeText(changeSummaryOf(before, model, packs)).then(() => useUi.getState().toast('info', 'The change summary is on the clipboard as Markdown.'))
               }}
@@ -68,7 +68,7 @@ export function ReviewChanges() {
               type="button"
               className="link-button"
               onClick={() => {
-                const before = readSnapshot(baseline!.snapshot)
+                const before = readSnapshot(baseline!.snapshot, model)
                 if (before === undefined) return
                 downloadBlob(new Blob([changeSummaryOf(before, model, packs)], { type: 'text/markdown' }), 'architecture-change.md')
               }}
@@ -92,7 +92,7 @@ function DeltaGroups({ delta }: { delta: ReviewDelta }) {
     { title: 'Connections', lines: delta.connections },
     { title: 'Settings retyped', lines: delta.propertyEdits },
     { title: 'Ownership', lines: delta.ownership },
-    { title: 'Optional rules', lines: delta.ruleChanges },
+    { title: 'Rules and policies', lines: delta.ruleChanges },
   ]
   return (
     <ul className="review-changes__groups">

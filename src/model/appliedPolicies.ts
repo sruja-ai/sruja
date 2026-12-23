@@ -9,7 +9,7 @@ import type { Model } from './types.ts'
 export const APPLIED_POLICY_LIMIT = 10
 
 /** The ids a policy and its checks may have where they are applied: they become part of the key a dismissed question is saved under. */
-const APPLICABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const APPLICABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
 /** The id of the pack an applied policy runs as. A bundled pack id has no slash, so the two never clash. */
 const POLICY_PACK_PREFIX = 'policy/'
@@ -18,9 +18,20 @@ const packIdOf = (policy: Policy): string => `${POLICY_PACK_PREFIX}${policy.id}`
 /** Whether a pack is a policy applied to the diagram. Its name ends with its version. */
 export const isPolicyPack = (pack: Pick<PackManifest, 'id'>): boolean => pack.id.startsWith(POLICY_PACK_PREFIX)
 
-/** Returns a pack for each policy applied to a diagram, so its questions are asked with those of every other pack. */
+const readableOf = new WeakMap<readonly Policy[], readonly Policy[]>()
+
+/** Returns the policies that read. A diagram kept in this browser by an older version was stored without checking them. */
+function readablePolicies(policies: readonly Policy[]): readonly Policy[] {
+  const known = readableOf.get(policies)
+  if (known !== undefined) return known
+  const readable = cleanAppliedPolicies(policies, []) ?? []
+  readableOf.set(policies, readable)
+  return readable
+}
+
+/** Returns a pack for each policy applied to a diagram, so its questions are asked with those of every other pack. One that does not read is left out. */
 export function appliedPolicyPacks(policies: readonly Policy[] | undefined): PackManifest[] {
-  return (policies ?? []).map((policy) => ({
+  return (Array.isArray(policies) ? readablePolicies(policies) : []).map((policy) => ({
     id: packIdOf(policy),
     name: `${policy.name} ${policy.version}`,
     version: policy.version,
@@ -37,7 +48,7 @@ export function appliedPolicyPacks(policies: readonly Policy[] | undefined): Pac
 /** Returns why a policy cannot be applied to a diagram, or null when it can. */
 function applicationProblem(policy: Policy): string | null {
   const wrong = [policy.id, ...policy.rules.map((rule) => rule.id)].find((id) => !APPLICABLE_ID.test(id))
-  return wrong === undefined ? null : `The id "${wrong}" may hold only letters, digits, dots, dashes and underscores.`
+  return wrong === undefined ? null : `The id "${wrong}" may hold only letters, digits, dots, dashes and underscores, 100 at most.`
 }
 
 /** Returns the policies of a diagram file that read, or undefined when there are none. Each one left out adds a warning. */
@@ -58,6 +69,16 @@ export function cleanAppliedPolicies(raw: unknown, warnings: string[]): Policy[]
     else if (read.ok) kept.push(read.policy)
   })
   return kept.length > 0 ? kept : undefined
+}
+
+/** Returns a diagram from storage without the policies that do not read. Each one left out adds a warning. Returns the same model when all of them read. */
+export function withReadablePolicies(model: Model, warnings: string[] = []): Model {
+  if (model.policies === undefined) return model
+  const problems: string[] = []
+  const kept = cleanAppliedPolicies(model.policies, problems)
+  if (problems.length === 0) return model
+  warnings.push(...problems)
+  return { ...model, policies: kept }
 }
 
 /** What applying a policy to a diagram does. */

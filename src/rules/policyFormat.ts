@@ -18,18 +18,21 @@ export type Policy = {
 
 export type PolicyCheck = { ok: true; policy: Policy } | { ok: false; errors: string[] }
 
+/** How deeply a policy may nest. Conditions nest a few levels, and this stops one made to exhaust the reader. */
+const POLICY_DEPTH_LIMIT = 32
+
 const SEVERITIES: readonly Severity[] = ['high', 'warn', 'info']
 
-/** Reads a policy from data, saying each thing that is not right about it in plain words. */
+/** Reads a policy from data, saying each thing that is not right about it in plain words. Fields this version does not know are kept. */
 export function parsePolicy(input: unknown): PolicyCheck {
   if (!isRecord(input)) return { ok: false, errors: ['the policy: must be an object'] }
+  if (isNestedDeeperThan(input, POLICY_DEPTH_LIMIT)) return { ok: false, errors: [`the policy: is nested deeper than ${POLICY_DEPTH_LIMIT} levels`] }
   const errors: string[] = []
 
-  if (input.schemaVersion !== 1) errors.push(`schemaVersion: is ${String(input.schemaVersion)}, and this app reads 1`)
+  if (input.schemaVersion !== 1) errors.push(`schemaVersion: is ${typeof input.schemaVersion === 'object' ? 'not a number' : String(input.schemaVersion)}, and this app reads 1`)
   for (const key of ['id', 'name', 'version', 'maintainer', 'description'] as const) text(input[key], key, errors)
   if (isText(input.id) && input.id === '') errors.push('id: must not be empty')
 
-  const rules: ConditionRule[] = []
   if (!Array.isArray(input.rules)) {
     errors.push('rules: must be a list of checks')
   } else if (input.rules.length === 0) {
@@ -42,7 +45,7 @@ export function parsePolicy(input: unknown): PolicyCheck {
         if (ids.has(rule.id)) errors.push(`${where}.id: "${rule.id}" is already used by another check in this policy`)
         ids.add(rule.id)
       }
-      readRule(rule, where, errors, rules)
+      readRule(rule, where, errors)
     })
   }
 
@@ -50,13 +53,17 @@ export function parsePolicy(input: unknown): PolicyCheck {
     errors.push('turnsOff: must be a list of the ids of questions')
   }
 
-  return errors.length === 0
-    ? { ok: true, policy: { schemaVersion: 1, id: input.id as string, name: input.name as string, version: input.version as string, maintainer: input.maintainer as string, description: input.description as string, rules, ...(input.turnsOff === undefined ? {} : { turnsOff: input.turnsOff as string[] }) } }
-    : { ok: false, errors }
+  return errors.length === 0 ? { ok: true, policy: input as unknown as Policy } : { ok: false, errors }
+}
+
+/** Whether a value read from JSON has more levels of lists and objects than the limit. */
+function isNestedDeeperThan(value: unknown, limit: number): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  return limit === 0 || Object.values(value).some((item) => isNestedDeeperThan(item, limit - 1))
 }
 
 /** Reads one check. A check that carries code is refused: a policy is only data. */
-function readRule(value: unknown, where: string, errors: string[], rules: ConditionRule[]): void {
+function readRule(value: unknown, where: string, errors: string[]): void {
   if (!isRecord(value)) {
     errors.push(`${where}: must be an object`)
     return
@@ -65,7 +72,6 @@ function readRule(value: unknown, where: string, errors: string[], rules: Condit
     errors.push(`${where}.evaluate: a policy may not hold code`)
     return
   }
-  const before = errors.length
   // Only a rule of the app can prove something. A check written by a team asks a question, and never blocks.
   if (value.kind !== undefined && value.kind !== 'advisory') errors.push(`${where}.kind: must be "advisory"`)
   text(value.id, `${where}.id`, errors)
@@ -79,8 +85,6 @@ function readRule(value: unknown, where: string, errors: string[], rules: Condit
     return
   }
   if (value.when !== undefined) checkCondition(value.when, `${where}.when`, errors)
-
-  if (errors.length === before) rules.push(value as unknown as ConditionRule)
 }
 
 function text(value: unknown, where: string, errors: string[]): void {
