@@ -163,6 +163,15 @@ export function SystemSwitcher({
     if (event.key === 'Escape') setAsking(null)
   }
 
+  const shown = nameless ? (compact ? initialsOf('Systems') : 'Systems') : compact ? initialsOf(current.name) : current.name
+  const triggerLabel = nameless
+    ? compact
+      ? `Systems (${shown})`
+      : 'Systems'
+    : compact
+      ? `System: ${current.name} (${shown})`
+      : `System: ${current.name}`
+
   return (
     <div ref={wrap} className="system-switcher">
       <button
@@ -171,14 +180,14 @@ export function SystemSwitcher({
         className={compact ? 'system-switcher__trigger is-compact' : 'system-switcher__trigger'}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={nameless ? 'Systems' : `System: ${current.name}`}
+        aria-label={triggerLabel}
         title={compact && !nameless ? current.name : undefined}
         onClick={() => {
           setAsking(null)
           setOpen((was) => !was)
         }}
       >
-        {nameless ? (compact ? initialsOf('Systems') : 'Systems') : compact ? initialsOf(current.name) : current.name}
+        {shown}
       </button>
       {open && (
         <div className="system-switcher__menu" role="menu" aria-label="Systems" onKeyDown={onMenuKeyDown}>

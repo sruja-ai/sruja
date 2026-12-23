@@ -597,7 +597,7 @@ button.block__badge {
   height: 100%;
   border-radius: var(--radius-l);
   background: color-mix(in srgb, var(--group) 7%, transparent);
-  border: 1.5px solid color-mix(in srgb, var(--group) 55%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--group) 70%, transparent);
   color: var(--group);
   cursor: grab;
   transition:
