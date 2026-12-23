@@ -28,6 +28,8 @@ import type { Registry } from '../packs/registry.ts'
 import { emptyHistory, record, sameDiagram } from './history.ts'
 import { useUi } from './ui.ts'
 import type { History } from './history.ts'
+import { createBlocksSlice } from './storeBlocks.ts'
+import type { BlocksSlice } from './storeBlocks.ts'
 import { createClipboardSlice } from './storeClipboard.ts'
 import type { ClipboardSlice } from './storeClipboard.ts'
 import { createFlowsSlice } from './storeFlows.ts'
@@ -52,7 +54,8 @@ type PackChange = { ok: true } | { ok: false; error: string }
  * hook — the clipboard, the flows, the layers, the gestures and the undo walk live beside the core,
  * which holds the model's own editing and the lasting-change machinery every slice funnels through.
  */
-export type DiagramState = ClipboardSlice &
+export type DiagramState = BlocksSlice &
+  ClipboardSlice &
   FlowsSlice &
   GesturesSlice &
   HistorySlice &
@@ -97,6 +100,8 @@ export type DiagramState = ClipboardSlice &
     tidy: (direction: TidyDirection, only?: readonly string[]) => Promise<void>
     /** Defines a block type in the drawing (spec 10). One undo step. Says what went wrong, if it did. */
     defineBlockType: (entry: PaletteEntry) => string[]
+    /** Changes a block type the drawing defines, keeping its id: the blocks drawn with it keep their type. One undo step, and none when nothing changed. */
+    redefineBlockType: (entry: PaletteEntry) => void
     /** Takes a block type away: its blocks become plain blocks of the kind they extended, or go with it. One undo step. */
     removeBlockType: (type: string, withBlocks: 'plain' | 'blocks') => void
     updateComment: (id: string, text: string) => void
@@ -205,6 +210,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
   return {
     ...shown(emptyModel()),
     putOnScreen: false,
+    ...createBlocksSlice(core),
     ...createClipboardSlice(core),
     ...createFlowsSlice(core),
     ...createGesturesSlice(core),
@@ -285,6 +291,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       commit(model)
       return warnings
     },
+    redefineBlockType: (entry) => change((model) => ops.redefineBlockType(model, entry)),
     removeBlockType: (type, withBlocks) => change((model) => ops.removeBlockType(model, type, withBlocks)),
     updateComment: (id, text) => change((model) => ops.updateComment(model, id, text)),
     removeComment: (id) => change((model) => ops.removeComment(model, id)),

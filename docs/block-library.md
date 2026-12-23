@@ -1,0 +1,67 @@
+# Block libraries
+
+A block library lets a team define its own services and resources once and use them in many diagrams.
+It is a JSON file you keep wherever your team keeps shared files, such as a repository.
+
+## Make one
+
+1. Open **More → Custom blocks** and define the block types.
+2. Choose **Save these types as a library**.
+3. Give it a name, an id such as `acme.platform` and a version, then download it.
+
+Keep the same id in every version. Change the version whenever the types change.
+
+## Add or update
+
+In another diagram, open **More → Custom blocks** and choose the file under **Add from a library file**.
+A preview lists each type before anything changes:
+
+| Status | Meaning |
+| --- | --- |
+| New | The diagram does not have the type. It is added. |
+| Unchanged | The diagram has the same type already. |
+| Changed | The type came from this library and is different in this version. The preview names each field and how many blocks use the type, and a block whose value the new version does not take. |
+| Conflict | The type was defined in the diagram, was changed there after it was added, or came from another library or pack, and is different. Nothing is added until you remove it from the diagram or give it another id in the library. |
+
+Adding or updating is one undo step. Blocks already drawn keep the values they have. A type that the new
+version no longer has stays in the diagram. To go back later, add the earlier version of the file.
+
+A type you change in the diagram is the diagram's own from then on, so an update never overwrites your change.
+To use the library's again, remove the type from the diagram and add the library.
+
+Each diagram keeps its own copy of the types, so it opens and can be shared without the library file.
+
+## The file
+
+[`src/model/block-library.schema.json`](../src/model/block-library.schema.json) is the schema.
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "acme.platform",
+  "name": "Acme platform",
+  "version": "1.0.0",
+  "maintainer": "Platform team",
+  "blocks": [
+    {
+      "type": "paymentLedger",
+      "label": "Payment ledger",
+      "colour": "#0E9F8A",
+      "category": "Payments",
+      "extends": "database",
+      "defaults": { "replicas": 3, "tier": "gold" },
+      "props": [
+        { "key": "tier", "label": "Tier", "type": "enum", "options": [{ "value": "gold", "label": "Gold" }, { "value": "silver", "label": "Silver" }] }
+      ]
+    }
+  ]
+}
+```
+
+- A library has up to 20 types, and so does a diagram.
+- Each type extends one core type, and the review rules read it as that type.
+- `defaults` can set the properties of the core type and the ones in `props`.
+- A library is only data. Nothing in it is run, and no address in it is fetched. A file with an unknown
+  field, a newer `schemaVersion` or any other problem is refused whole, with a line for each problem.
+
+Check a file or preview an update without a browser using [`sruja library`](cli.md).

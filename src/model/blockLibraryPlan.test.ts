@@ -27,6 +27,26 @@ describe('adding a block library', () => {
     expect(next.blockSources).toMatchObject({ payments: { library: 'acme', name: 'Acme', version: '1.0.0' }, ledger: { library: 'acme', name: 'Acme', version: '1.0.0' } })
   })
 
+  it('names a block whose value an update does not take', () => {
+    const withTier = (...values: string[]) => type('payments', { props: [{ key: 'tier', label: 'Tier', type: 'enum', options: values.map((value) => ({ value, label: value })) }] })
+    const drawn: Model = { ...add(empty, library('1.0.0', withTier('gold', 'tin'))), nodes: [{ id: 'p1', type: 'payments', name: 'Pay', props: { tier: 'gold' } }] }
+    const said = 'the block "Pay" has a value for "Tier" that this version does not take'
+    expect(lines(drawn, library('2.0.0', withTier('silver', 'tin'))).join(' ')).toContain(said)
+    expect(lines(drawn, library('2.0.0', withTier('gold', 'silver'))).join(' ')).not.toContain(said)
+  })
+
+  it('names a type of the diagram that starts with a value an update does not take, unless the update changes that type too', () => {
+    const withTier = (value: string) => type('payments', { props: [{ key: 'tier', label: 'Tier', type: 'enum', options: [value, 'tin'].map((one) => ({ value: one, label: one })) }] })
+    const starting = (tier: string) => type('refunds', { label: 'Refunds', extends: 'payments', defaults: { tier } })
+    const said = 'the block type "Refunds" has a value for "Tier" that this version does not take'
+    const update = (model: Model, from: BlockLibrary) => blockLibraryPlanLines(planBlockLibrary(model, from, [core, { ...core, id: 'custom', palette: [...model.blocks!], rules: [] }])).join(' ')
+
+    const own = defineBlockType(add(empty, library('1.0.0', withTier('gold'))), starting('gold')).model
+    expect(update(own, library('2.0.0', withTier('silver')))).toContain(said)
+    const both = add(empty, library('1.0.0', withTier('gold'), starting('gold')))
+    expect(update(both, library('2.0.0', withTier('silver'), starting('silver')))).not.toContain(said)
+  })
+
   it('changes nothing the second time, whatever the order of the keys', () => {
     const model = { ...inUse, blocks: inUse.blocks!.map((entry) => Object.fromEntries(Object.entries(entry).toReversed()) as PaletteEntry) }
     expect(add(model, first)).toBe(model)

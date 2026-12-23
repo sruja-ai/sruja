@@ -4,6 +4,7 @@ import type { Overlap } from '../model/overlaps.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
+import { toastWithUndo } from './undoToast.ts'
 
 /*
  * Blocks that sit on top of each other are worked out from the diagram and never stored. These
@@ -30,7 +31,7 @@ export function useOverlappingIds(): ReadonlySet<string> {
 export function moveApart(ids: readonly string[]): void {
   useDiagram.getState().separate()
   useUi.getState().setShowRequest(ids)
-  useUi.getState().toast('info', 'The blocks were moved apart.', { action: { label: 'Undo', run: () => useDiagram.getState().undo() } })
+  toastWithUndo('The blocks were moved apart.')
 }
 
 /**

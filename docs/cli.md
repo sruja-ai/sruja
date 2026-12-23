@@ -30,8 +30,8 @@ stand between that baseline and the drawing now. With `--gate` it exits 1 when a
 drawing changed after it was reviewed. A drawing never reviewed, and one whose checked date has
 no baseline to compare against, are said but do not fail the gate.
 
-`library` checks a [block library](../src/model/block-library.schema.json). With a diagram it also previews adding the library:
-each type is new, unchanged, changed or in conflict, and nothing is written. It exits 0 when the library can be added, 1 when
+`library` checks a [block library](block-library.md). With a diagram it also previews adding the library:
+the same lines the browser shows, with nothing written. It exits 0 when the library can be added, 1 when
 a type is in conflict or the diagram would have too many types, and 2 when a file cannot be used.
 
 ```sh
