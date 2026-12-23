@@ -20,8 +20,9 @@ export const isPolicyPack = (pack: Pick<PackManifest, 'id'>): boolean => pack.id
 
 const readableOf = new WeakMap<readonly Policy[], readonly Policy[]>()
 
-/** Returns the policies that read. A diagram kept in this browser by an older version was stored without checking them. */
-function readablePolicies(policies: readonly Policy[]): readonly Policy[] {
+/** Returns the policies of a diagram that read. One kept in this browser by an older version was stored without checking them, so read them only through this. */
+export function policiesOf({ policies }: Pick<Model, 'policies'>): readonly Policy[] {
+  if (!Array.isArray(policies)) return []
   const known = readableOf.get(policies)
   if (known !== undefined) return known
   const readable = cleanAppliedPolicies(policies, []) ?? []
@@ -31,7 +32,7 @@ function readablePolicies(policies: readonly Policy[]): readonly Policy[] {
 
 /** Returns a pack for each policy applied to a diagram, so its questions are asked with those of every other pack. One that does not read is left out. */
 export function appliedPolicyPacks(policies: readonly Policy[] | undefined): PackManifest[] {
-  return (Array.isArray(policies) ? readablePolicies(policies) : []).map((policy) => ({
+  return policiesOf({ policies: policies as Policy[] | undefined }).map((policy) => ({
     id: packIdOf(policy),
     name: `${policy.name} ${policy.version}`,
     version: policy.version,
@@ -96,7 +97,7 @@ export type PolicyPlan = {
 
 /** Returns what applying a policy would do. `packs` are the packs the diagram uses. The diagram is not changed. */
 export function planPolicy(model: Model, policy: Policy, packs: readonly PackManifest[]): PolicyPlan {
-  const applied = model.policies ?? []
+  const applied = policiesOf(model)
   const existing = applied.find((one) => one.id === policy.id)
   const upToDate = existing !== undefined && stableText(existing) === stableText(policy)
   const problem = applicationProblem(policy) ?? (existing === undefined && applied.length >= APPLIED_POLICY_LIMIT ? `This diagram has ${APPLIED_POLICY_LIMIT} policies, which is the most it can have. Remove one first.` : null)
@@ -136,14 +137,15 @@ function turnedOffLines(before: readonly string[], after: readonly string[], oth
 /** Applies the policy of a plan, in place of the version the diagram has. Returns the same model when there is nothing to change or the plan has a problem. */
 export function applyPolicy(model: Model, { policy, problem, upToDate }: PolicyPlan): Model {
   if (problem !== null || upToDate) return model
-  const applied = model.policies ?? []
+  const applied = policiesOf(model)
   const known = applied.some((one) => one.id === policy.id)
   return { ...model, policies: known ? applied.map((one) => (one.id === policy.id ? policy : one)) : [...applied, policy] }
 }
 
 /** Removes a policy from a diagram. Returns the same model when it is not applied. */
 export function removePolicy(model: Model, id: string): Model {
-  const { policies = [], ...rest } = model
+  const { policies: _all, ...rest } = model
+  const policies = policiesOf(model)
   const kept = policies.filter((policy) => policy.id !== id)
   if (kept.length === policies.length) return model
   return kept.length > 0 ? { ...rest, policies: kept } : rest

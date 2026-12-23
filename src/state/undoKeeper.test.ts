@@ -30,10 +30,11 @@ describe('the steps back that are kept with the tab', () => {
     expect(keptUndo('orders')).toEqual(emptyHistory())
   })
 
-  it('leave out a policy that does not read, which an older version kept without checking it', () => {
-    keepUndo('lake', { past: [{ ...first, policies: [{}] } as unknown as typeof first], future: [] })
+  it('leave out a step with a policy that does not read, and every step before it', () => {
+    const unread = { ...first, policies: [{ schemaVersion: 2, id: 'acme' }] } as unknown as typeof first
+    keepUndo('lake', { past: [first, unread, second], future: [] })
 
-    expect(keptUndo('lake').past).toEqual([{ ...first, policies: undefined }])
+    expect(keptUndo('lake').past).toEqual([second])
   })
 
   it('are not the steps forward', () => {

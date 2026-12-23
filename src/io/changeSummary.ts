@@ -3,6 +3,7 @@ import { diffDesigns } from './compare.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { packsOfEachSide } from './policyBaseline.ts'
+import type { BaselineModel } from './policyBaseline.ts'
 import { deltaBetween, deltaCountOf } from './reviewDelta.ts'
 import { runRules } from '../rules/engine.ts'
 
@@ -34,7 +35,7 @@ const teamsOf = (modelLike: Model, id: string): string[] => {
  * The summary of a change between two versions of one drawing (roadmap #175). The same drawings
  * always read the same; the words name blocks by name; nothing private leaves with it.
  */
-export function changeSummaryOf(before: Model, after: Model, packs: readonly PackManifest[], options: ChangeSummaryOptions = {}): string {
+export function changeSummaryOf(before: BaselineModel, after: Model, packs: readonly PackManifest[], options: ChangeSummaryOptions = {}): string {
   const delta = deltaBetween(before, after, packs)
   const total = deltaCountOf(delta)
 
