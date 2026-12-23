@@ -1,13 +1,11 @@
 import { useRef } from 'react'
+import { policiesOf } from '../model/appliedPolicies.ts'
 import { plural } from '../model/summary.ts'
-import type { Policy } from '../rules/policyFormat.ts'
 import { useDiagram } from '../state/store.ts'
-
-const NONE: readonly Policy[] = []
 
 /** The policies whose questions are part of the review of the open diagram. */
 export function AppliedPolicies() {
-  const policies = useDiagram((state) => state.model.policies ?? NONE)
+  const policies = useDiagram((state) => policiesOf(state.model))
   const heading = useRef<HTMLHeadingElement>(null)
 
   const remove = (id: string) => {

@@ -18,11 +18,12 @@ export const policyPackId = (policyId: string): string => `${POLICY_PACK_PREFIX}
 /** Whether a pack is a policy applied to the diagram. Its name ends with its version. */
 export const isPolicyPack = (pack: Pick<PackManifest, 'id'>): boolean => pack.id.startsWith(POLICY_PACK_PREFIX)
 
+const NONE: readonly Policy[] = []
 const readableOf = new WeakMap<readonly Policy[], readonly Policy[]>()
 
-/** Returns the policies of a diagram that read. One kept in this browser by an older version was stored without checking them, so read them only through this. */
+/** Returns the policies of a diagram that read. One kept in this browser by an older version was stored without checking them, so read them only through this. The same diagram gives the same list. */
 export function policiesOf({ policies }: Pick<Model, 'policies'>): readonly Policy[] {
-  if (!Array.isArray(policies)) return []
+  if (!Array.isArray(policies)) return NONE
   const known = readableOf.get(policies)
   if (known !== undefined) return known
   const readable = cleanAppliedPolicies(policies, []) ?? []
