@@ -14,6 +14,7 @@ import { systemsOf } from '../io/systemMap.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
+import { WorkspaceDirectory } from './WorkspaceDirectory.tsx'
 import { SampleList } from './SampleList.tsx'
 import { DiagramRow } from './LibraryDiagramRow.tsx'
 import { CMD } from './more.ts'
@@ -49,6 +50,10 @@ function LibrarySheet() {
     void bundledExamples().then(setSamples)
   }, [])
 
+  // The directory and Watching both show what is watched. Each reads it again after the other changes it.
+  const [watchingChanges, setWatchingChanges] = useState(0)
+  const onWatchingChanged = () => setWatchingChanges((count) => count + 1)
+
   // Every action here is the last thing the sheet does.
   const then = (action: () => void | Promise<unknown>) => {
     void action()
@@ -78,8 +83,17 @@ function LibrarySheet() {
 
         {sharingOn() && firebaseAuth().available && (
           <section className="library__section">
+            <h3 className="help__heading">Workspace</h3>
+            <WorkspaceDirectory watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
+          </section>
+        )}
+
+        {sharingOn() && firebaseAuth().available && (
+          <section className="library__section">
             <h3 className="help__heading">My links</h3>
             <MyLinks
+              watchingChanges={watchingChanges}
+              onWatchingChanged={onWatchingChanged}
               onOpen={(one: MyShare) => {
                 // A team link opens by its id, so its link can be copied from a row. An anonymous one
                 // opens by its key, which only the browser that made it has: its settings stand in.

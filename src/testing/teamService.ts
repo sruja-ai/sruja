@@ -1,4 +1,5 @@
 import type { Who } from '../../server/src/http.ts'
+import { watchingList } from '../../server/src/routes/session.ts'
 import { answer } from '../../server/src/service.ts'
 import { shareRecords } from '../../server/src/shareRecords.ts'
 import { aFakeDb } from '../../server/test/shareDb.ts'
@@ -10,12 +11,19 @@ export function fakeTeamService() {
   const signUp = (uid: string, hd?: string) => {
     people.set(uid, { uid, hd, email: `${uid}@${hd ?? 'mail.example'}`, authTime: Date.now() / 1000, signInProvider: 'google.com' })
   }
-  const request = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
-    answer(new Request(input, init), {
+  const request = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const asked = new Request(input, init)
+    // The Node server answers this path itself, outside `answer`.
+    if (new URL(asked.url).pathname === '/me/watching') {
+      const who = people.get(asked.headers.get('Authorization')?.replace('Bearer ', '') ?? '')
+      return who ? Response.json({ watching: await watchingList(records, who.uid, Date.now()) }) : Response.json({ error: 'word' }, { status: 401 })
+    }
+    return answer(asked, {
       SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
       RECORDS: records,
       verifyFirebase: async (token) => people.get(token) ?? null,
       clientAddress: () => '192.0.2.1',
     })
+  }
   return { signUp, request }
 }

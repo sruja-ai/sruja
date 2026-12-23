@@ -29,7 +29,7 @@ const drawing = (blocks: string[]) => ({
   diagrams: [{ id: 'top', name: 'Top', model: { overview: { purpose: 'Takes payments' }, about: {}, nodes: blocks.map((name, at) => ({ id: `b${at}`, name, type: 'service' })) } }],
 })
 const listedTitles = async () => {
-  const found = await searchWorkspaceDirectory('', null, 'ben')
+  const found = await searchWorkspaceDirectory({ words: '', team: '' }, null, 'ben')
   return found.ok ? found.value.systems.map((system) => system.title) : found.reason
 }
 const open = async () => {

@@ -147,7 +147,8 @@ export function SignInWithGoogle({ then, quiet = false }: { then?: () => void; q
   )
 }
 
-export function MyLinks({ onOpen }: { onOpen?: (one: MyShare) => void }) {
+/** `watchingChanges` goes up when a watch changes elsewhere, and `onWatchingChanged` runs after one was ended here. */
+export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { onOpen?: (one: MyShare) => void; watchingChanges?: number; onWatchingChanged?: () => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [rows, setRows] = useState<MyShare[]>([])
   // The team links this person watches, with why the list said nothing, where it said nothing.
@@ -193,7 +194,7 @@ export function MyLinks({ onOpen }: { onOpen?: (one: MyShare) => void }) {
     return () => {
       live = false
     }
-  }, [who, readLinks, showLinks])
+  }, [who, watchingChanges, readLinks, showLinks])
 
   if (!firebaseAuth().available) return null
 
@@ -212,7 +213,10 @@ export function MyLinks({ onOpen }: { onOpen?: (one: MyShare) => void }) {
     if (!token) return
     const stopped = await unwatchTeam(one.id, token)
     setWatchSaid(stopped.ok ? null : shareRefusalReason(stopped.reason, 'stop'))
-    if (stopped.ok) showLinks(await readLinks())
+    if (stopped.ok) {
+      showLinks(await readLinks())
+      onWatchingChanged?.()
+    }
   }
 
   // The confirm of the Workspace did not go through at the last sign-in: sign in once more, and the links are read

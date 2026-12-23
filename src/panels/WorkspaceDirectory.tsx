@@ -1,0 +1,157 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import type { SignedIn } from '../io/firebaseAuth.ts'
+import { shareRefusalReason } from '../io/share.ts'
+import type { Refusal } from '../io/share.ts'
+import { plural } from '../model/summary.ts'
+import { useDirectorySearch } from '../state/directorySearch.ts'
+import { DirectoryResult } from './DirectoryResult.tsx'
+import { SignInWithGoogle } from './MyLinks.tsx'
+import { resultIdOf } from './openDirectorySystem.ts'
+import { useWatchedLinks } from './useWatchedLinks.ts'
+import './workspace-directory.css'
+
+/**
+ * The systems a person's Workspace has listed, in the Library. Each is the latest published version of a team link, kept
+ * apart from the diagrams on this device. `watchingChanges` goes up when a watch changes elsewhere in the Library.
+ */
+export function WorkspaceDirectory({ watchingChanges, onWatchingChanged }: { watchingChanges: number; onWatchingChanged: () => void }) {
+  const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
+  const keepFor = useDirectorySearch((state) => state.keepFor)
+
+  useEffect(
+    () =>
+      firebaseAuth().whenChanged((next) => {
+        keepFor(next)
+        setWho(next)
+      }),
+    [keepFor],
+  )
+
+  if (who === null) return <p className="share__note">Sign in under My links to find the systems your team has listed.</p>
+  if (who.hd === null) {
+    return (
+      <p className="share__note">
+        {who.sessionFailed ? 'We could not confirm your Workspace just now, so its directory stays closed. Try again under My links.' : 'The directory is for Google Workspace accounts. You are signed in with a personal account.'}
+      </p>
+    )
+  }
+  return <DirectorySearch who={who} watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
+}
+
+function DirectorySearch({ who, watchingChanges, onWatchingChanged }: { who: SignedIn; watchingChanges: number; onWatchingChanged: () => void }) {
+  const { query, found, isSearching, refusal, search, searchNextPage, keepFor, returnTo } = useDirectorySearch()
+  const [words, setWords] = useState(query.words)
+  // Read once, as the sheet opens: the row that takes the focus when the person comes back to the results.
+  const [returnToId] = useState(() => useDirectorySearch.getState().returnToId)
+  const { watchedIds, toggleWatch, trouble } = useWatchedLinks(watchingChanges, onWatchingChanged)
+
+  useEffect(() => {
+    keepFor(who)
+    returnTo(null)
+    // The results on show are read again as well: a link can be stopped or published while the Library is closed.
+    void search(useDirectorySearch.getState().query)
+  }, [who, keepFor, returnTo, search])
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    void search({ ...query, words: words.trim() })
+  }
+
+  const showMore = useCallback(async () => {
+    const shown = useDirectorySearch.getState().found?.systems.length ?? 0
+    await searchNextPage()
+    // The button can go away with the last page, so the focus moves to the first system it added.
+    const next = useDirectorySearch.getState().found?.systems.at(shown)
+    if (next) requestAnimationFrame(() => document.getElementById(resultIdOf(next.id))?.focus())
+  }, [searchNextPage])
+
+  const isFiltered = query.words !== '' || query.team !== ''
+  return (
+    <div className="directory">
+      <p className="share__note">What your Workspace has published. Opening one makes a copy on this device. Your own diagrams stay as they are.</p>
+      <form className="directory__search" role="search" aria-label="Workspace directory" onSubmit={submit}>
+        <input
+          id="directory-words"
+          type="search"
+          className="text-input"
+          maxLength={100}
+          placeholder="System, team or block"
+          aria-label="Find a system, team or block"
+          value={words}
+          onChange={(event) => setWords(event.target.value)}
+        />
+        {found !== null && (found.teams.length > 0 || query.team !== '') && (
+          <select id="directory-team" className="text-input" aria-label="Team" value={query.team} onChange={(event) => void search({ words: words.trim(), team: event.target.value })}>
+            <option value="">Every team</option>
+            {/* A team whose last system was taken out stays on the list while it is chosen. */}
+            {[...new Set([...found.teams, ...(query.team === '' ? [] : [query.team])])].map((team) => (
+              <option key={team}>{team}</option>
+            ))}
+          </select>
+        )}
+        <button type="submit" className="button">
+          Search
+        </button>
+      </form>
+
+      <p className="share__note" role="status">
+        {isSearching ? 'Searching…' : refusal === null && found !== null && countLine(found.total, isFiltered)}
+      </p>
+      {!isSearching && refusal !== null && <SearchTrouble refusal={refusal} onRetry={() => void search(query)} />}
+      {trouble !== null && (
+        <p className="share__note is-warning" role="status">
+          {trouble}
+        </p>
+      )}
+
+      {found !== null && found.systems.length > 0 && (
+        <ul className="directory__results">
+          {found.systems.map((system) => (
+            <DirectoryResult key={system.id} system={system} isWatched={watchedIds?.has(system.id) ?? null} takesFocus={system.id === returnToId} onToggleWatch={() => toggleWatch(system.id)} />
+          ))}
+        </ul>
+      )}
+      {found?.cursor !== undefined && (
+        <button type="button" className="button directory__more" onClick={() => void showMore()}>
+          Show more
+        </button>
+      )}
+    </div>
+  )
+}
+
+function countLine(total: number, isFiltered: boolean): string {
+  if (total > 0) return `${plural(total, 'system')}${isFiltered ? ' found' : ''}`
+  if (isFiltered) return 'Nothing matches. Try a shorter word or another team.'
+  return 'Nothing is listed yet. The owner of a team link can list it from Share or Link settings.'
+}
+
+function SearchTrouble({ refusal, onRetry }: { refusal: Refusal; onRetry: () => void }) {
+  if (refusal === 'word') {
+    return (
+      <div className="directory__trouble">
+        <p className="share__note is-warning" role="status">
+          Your sign-in is too old to search. Sign in again.
+        </p>
+        <SignInWithGoogle then={onRetry} />
+      </div>
+    )
+  }
+  return (
+    <p className="share__note is-warning" role="status">
+      {troubleLine(refusal)}{' '}
+      <button type="button" className="text-button" onClick={onRetry}>
+        Try again
+      </button>
+    </p>
+  )
+}
+
+function troubleLine(refusal: Refusal): string {
+  if (refusal === 'no-answer') return 'The share service did not answer.'
+  if (refusal === 'often') return 'That is a lot of searches in a minute. Wait a moment.'
+  if (refusal === 'team') return 'Your Workspace could not be confirmed.'
+  return shareRefusalReason(refusal, 'open')
+}
