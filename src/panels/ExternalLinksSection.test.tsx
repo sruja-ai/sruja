@@ -1,3 +1,4 @@
+import { ReactFlowProvider } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExternalLink } from '../model/types.ts'
@@ -11,7 +12,11 @@ vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts'))
 
 const draw = (externalLinks?: ExternalLink[]) => {
   useDiagram.setState({ model: model([{ ...node('svc1', 'service'), ...(externalLinks ? { externalLinks } : {}) }]) })
-  return renderToStaticMarkup(<ExternalLinksSection target={{ kind: 'block', id: 'svc1' }} />)
+  return renderToStaticMarkup(
+    <ReactFlowProvider>
+      <ExternalLinksSection target={{ kind: 'block', id: 'svc1' }} />
+    </ReactFlowProvider>,
+  )
 }
 
 beforeEach(() => useDiagram.setState(createInitialState(), true))
