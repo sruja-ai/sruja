@@ -98,8 +98,10 @@ function checkLines(before: readonly ConditionRule[], after: readonly ConditionR
 function turnedOffLines(before: readonly string[], after: readonly string[], packs: readonly PackManifest[]): string[] {
   const rules = new Map(packs.flatMap((pack) => pack.rules ?? []).map((rule) => [rule.id, rule]))
   const named = (id: string) => rules.get(id)?.question ?? id
+  // Such a rule can also raise questions that do not block, and those are turned off.
+  const provesToo = (id: string) => (rules.get(id)?.kind === 'invariant' ? ' It is still raised where it blocks.' : '')
   return [
-    ...after.filter((id) => !before.includes(id)).map((id) => (rules.has(id) ? `No longer asked: ${named(id)}` : `Turns off "${id}", which no active pack asks`)),
+    ...after.filter((id) => !before.includes(id)).map((id) => (rules.has(id) ? `No longer asked: ${named(id)}${provesToo(id)}` : `Turns off "${id}", which no active pack asks`)),
     ...before.filter((id) => !after.includes(id)).map((id) => `Asked again: ${named(id)}`),
   ]
 }

@@ -37,6 +37,11 @@ describe('a policy applied to a diagram', () => {
     expect(packsFor(applied, registry).at(-1)).toMatchObject({ id: 'policy/acme', name: 'Acme rules 1.0.0' })
   })
 
+  it('says in the preview that an invariant it names is still raised', () => {
+    const { lines } = planPolicy(drawing, policy({ turnsOff: ['core-timeout-budget', 'core-db-no-backup'] }), [core])
+    expect(lines.filter((line) => line.startsWith('No longer asked: ')).map((line) => line.endsWith('It is still raised where it blocks.'))).toEqual([true, false])
+  })
+
   it('turns off advisory questions and never an invariant', () => {
     const advisory = known.find((finding) => finding.kind !== 'invariant')!
     // The timeout budget is an invariant: the caller gives up after its callee may still be working.
