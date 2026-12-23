@@ -38,10 +38,10 @@ export function DirectoryListingControl({ id }: { id: string }) {
       ) : (
         <>
           <p className="share__note" role="status">
-            {listing.listed ? 'Listed. Anyone in your Workspace can find this system by its title, team or block names.' : 'Not listed. Teammates need the link to find this system.'}
+            {listing.listed ? 'Listed. Teammates with access can find this system by its title, team or block names.' : 'Not listed. Teammates need the link to find this system.'}
           </p>
           <ListingPreview {...listing} />
-          <p className="share__note">Listing does not change who can open the link: anyone signed in to your Workspace can, listed or not.</p>
+          <p className="share__note">Listing does not change who can open the link.</p>
           <div>
             {/* Not disabled while it saves: a disabled button loses the keyboard focus. */}
             <button type="button" className="button" aria-disabled={isSaving} onClick={() => setListed(!listing.listed)}>

@@ -152,6 +152,21 @@ it('stops offering Publish to the earlier owner once the open sheet has withdraw
   expect(hasPublishBase(DIAGRAM)).toBe(true)
 })
 
+it('remembers a publish the service took while another diagram was opened, and says nothing on its sheet', async () => {
+  keepBaseFor('ana')
+  shareFetchIs(async (input, init) => {
+    const reply = await service.request(input, init)
+    if (init?.method === 'PUT') useDiagrams.setState({ id: 'elsewhere' })
+    return reply
+  })
+  const say = vi.fn()
+  const team = { url: '', until: '', version: 1, publishing: false, conflict: false, note: 'Mine', summary: null }
+  await publishTeamUpdate({ id: ID, diagramId: DIAGRAM, title: '', note: 'Mine', team }, say)
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 2 })
+  expect(ownedRecordOf(ID)).toMatchObject({ version: 2, note: 'Mine' })
+  expect(say.mock.lastCall?.[0]).toMatchObject({ publishing: true })
+})
+
 it('says access is lost when the version to publish on may no longer be read', async () => {
   await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
   signIn('ben')
@@ -183,14 +198,14 @@ it('keeps the retry on screen when the version cannot be read after accepting ow
   shareFetchIs((input, init) => String(input).includes('/versions/') ? Promise.reject(new Error('offline')) : service.request(input, init))
   click('Accept ownership')
   await see('Try again')
-  expect(draw()).toContain('Manage who can publish in')
+  expect(draw()).toContain('Manage access in')
   expect(ownedRecordOf(ID)).toBeNull()
 
   shareFetchIs(service.request)
   click('Try again')
   await vi.waitFor(() => expect(ownedRecordOf(ID)).toMatchObject({ version: 1, publisherUid: 'ben' }))
   await vi.waitFor(() => expect(draw()).not.toContain('Try again'))
-  expect(draw()).toContain('Manage who can publish in')
+  expect(draw()).toContain('Manage access in')
 })
 
 it('offers a link that was made after Share closed and could not be kept', async () => {

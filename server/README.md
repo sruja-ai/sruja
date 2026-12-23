@@ -44,7 +44,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `GET /me/shares` | List the person’s live links. Team links require current read access. |
 | `GET /s/<name>/listing` | Show the link owner whether the link is listed, with the title, purpose, team and block names the directory would show. |
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
-| `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. The owner also gets the audience, readers, publishers, the open offer and the last 50 changes. |
+| `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. Everyone with access learns whether the link is for the Workspace or named people. Only the owner gets the readers, publishers, the open offer and the last 50 changes. |
 | `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
 | `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first. |
 | `POST /s/<name>/feedback` | Start a thread (201), reply, resolve or reopen (200). Returns `{id}` for that thread. |

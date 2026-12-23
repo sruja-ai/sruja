@@ -151,7 +151,7 @@ describe('reader rights and ownership', () => {
     }
     await add(' Ben@Acme.example ')
     await restrict()
-    expect((await call(reader, 'GET', LINK + '/access')).body).toEqual({ part: 'reader' })
+    expect((await call(reader, 'GET', LINK + '/access')).body).toEqual({ part: 'reader', audience: 'named' })
     expect((await add()).body.owned.readers).toEqual([{ email: reader.email, bound: true }])
     expect(await call({ ...reader, uid: 'new' })).toEqual(restricted)
     await remove()

@@ -40,38 +40,51 @@ const LinkAccess = lazy(() => import('./LinkAccessControl.tsx').then((module) =>
    a channel is a secret the service keeps, so a channel is named by its host and last four alone. */
 export function HooksBlock({
   hooks,
+  paused,
   onUrl,
   onAdd,
   onTest,
   onRemove,
 }: {
   hooks: TeamHooks
+  paused?: boolean
   onUrl: (url: string) => void
   onAdd: () => void
   onTest: (n: number) => void
   onRemove: (n: number) => void
 }) {
+  const group = useRef<HTMLDivElement>(null)
   return (
-    <div className="share__hooks">
+    <div className="share__hooks" ref={group} tabIndex={-1}>
       <p className="share__note">
         <strong>Tell a channel</strong>
       </p>
-      <label className="field">
-        <span className="field__label">Incoming webhook URL</span>
-        <input id="settings-hook-url" className="text-input" value={hooks.url} onChange={(event) => onUrl(event.target.value)} />
-      </label>
-      <button type="button" className="button" disabled={hooks.adding === true} onClick={onAdd}>
-        {hooks.adding === true ? 'Adding…' : 'Add'}
-      </button>
-      {hooks.list.map((hook) => (
+      {paused ? <p className="share__note">Channels are paused while this link is for named people.</p> : (
+        <>
+          <label className="field">
+            <span className="field__label">Incoming webhook URL</span>
+            <input id="settings-hook-url" className="text-input" value={hooks.url} onChange={(event) => onUrl(event.target.value)} />
+          </label>
+          <button type="button" className="button" disabled={hooks.adding === true} onClick={onAdd}>
+            {hooks.adding === true ? 'Adding…' : 'Add'}
+          </button>
+        </>
+      )}
+      {hooks.list.map((hook, index) => (
         <div key={hook.n} className="share__hook">
           <span className="share__hook-name">
             {hook.host} ····{hook.last4}
           </span>
-          <button type="button" className="button" onClick={() => onTest(hook.n)}>
+          {!paused && <button type="button" className="button" onClick={() => onTest(hook.n)}>
             Send a test
-          </button>
-          <button type="button" className="button" onClick={() => onRemove(hook.n)}>
+          </button>}
+          <button type="button" className="button" onClick={() => {
+            const rows = group.current?.querySelectorAll('.share__hook')
+            const next = rows?.[index + 1] ?? rows?.[index - 1]
+            const target = next?.querySelector('button') ?? group.current?.querySelector('input') ?? group.current
+            target?.focus()
+            onRemove(hook.n)
+          }}>
             Remove
           </button>
           {hook.disabled && <p className="share__note is-warning">A hook that misses three times in a row is switched off.</p>}
@@ -115,7 +128,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
   // What the service says of a team link: how far it has come, and when it stops. Read where it can be.
   const [details, setDetails] = useState<{ id: string; uid: string; info?: { expiresAt: string; title: string; version?: number }; trouble?: string } | null>(null)
   const shownDetails = details?.id === row.id && details.uid === uid ? details : null
-  const info = shownDetails?.info ?? null
+  const info = access?.denied ? null : shownDetails?.info ?? null
   const [trouble, setTrouble] = useState<string | null>(null)
   const [channels, setChannels] = useState<{ id: string; uid: string | null; hooks: TeamHooks } | null>(null)
   const hooks = channels?.id === row.id && channels.uid === uid ? channels.hooks : null
@@ -261,6 +274,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
             <p className="share__note">A change to the title or the lifetime takes effect on the next publish.</p>
             {hooks !== null && (
               <HooksBlock
+                paused={access?.access?.owned?.audience === 'named'}
                 hooks={hooks}
                 onUrl={(url) => setChannels((current) => current ? { ...current, hooks: { ...current.hooks, url } } : current)}
                 onAdd={() => hooks && askHooks((say) => addChannel({ id: row.id, hooks }, say))}
@@ -273,7 +287,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
 
         {owner && <DirectoryListingControl key={`directory:${uid}`} id={row.id} />}
 
-        {(trouble ?? shownDetails?.trouble) && (
+        {!access?.denied && (trouble ?? shownDetails?.trouble) && (
           <p className="share__note is-warning" role="status">
             {trouble ?? shownDetails?.trouble}
           </p>

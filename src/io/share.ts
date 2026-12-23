@@ -1,3 +1,4 @@
+import type { Audience } from './linkAccess.ts'
 import type { Landing } from './compare.ts'
 import { KEY_AS_LINK, freshLinkText } from './shareCrypto.ts'
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER, sharePath } from './shareProtocol.ts'
@@ -158,7 +159,7 @@ function readLanding(raw: unknown): Landing | undefined {
  */
 export async function sendTeamShare(
   id: string,
-  share: TeamShare & { note: string; summary: string; lastSeen: number | null; landing?: Landing },
+  share: TeamShare & { audience?: Audience; note: string; summary: string; lastSeen: number | null; landing?: Landing },
   idToken: string,
 ): Promise<Reply<TeamLink & { version?: number; publishedAt?: string }> | { ok: false; reason: 'publish-access' }> {
   const response = await askShareServiceFor(
@@ -172,6 +173,7 @@ export async function sendTeamShare(
         ...(share.lastSeen !== null ? { [VERSION_HEADER]: String(share.lastSeen) } : {}),
       },
       body: JSON.stringify({
+        ...(share.lastSeen === null ? { audience: share.audience } : {}),
         title: share.title,
         days: share.days,
         diagram: share.diagram,

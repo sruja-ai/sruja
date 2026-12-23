@@ -11,7 +11,8 @@ import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { whileSharing } from './diagramLink.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
-import { useDiagrams } from './diagrams.ts'
+import { publishBundleOf, useDiagrams } from './diagrams.ts'
+import { useDiagram } from './store.ts'
 import { hasExternalLinks, withoutExternalLinks } from '../model/externalLinks.ts'
 import { needsConfirmation, withNormalizedEvidenceKeys } from '../model/evidence.ts'
 import { withReadableResourceMatches } from '../model/resourceMatches.ts'
@@ -78,7 +79,8 @@ function sharedBundle(ctx: DiagramsContext) {
     the share itself reports why it cannot go, so the sheet still opens. */
 function someSharedModel(ctx: DiagramsContext, holds: (model: Model) => boolean): boolean {
   try {
-    return sharedBundle(ctx).diagrams.some(({ model }) => holds(model))
+    // Previewing the share while React draws must not flush the diagram or notify other views.
+    return publishBundleOf(ctx.current().id, useDiagram.getState().model).some(({ model }) => holds(model))
   } catch {
     return false
   }
@@ -174,7 +176,13 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           useUi.getState().toast('error', 'Team links need a sign-in, and this build has no sign-in to give.', { stays: true })
           return
         }
-        const token = await firebaseAuth().idToken()
+        const auth = firebaseAuth()
+        const before = auth.current()?.uid
+        const token = await auth.idToken()
+        // The first token request can restore a saved session.
+        const uid = auth.current()?.uid
+        const current = () => uid === auth.current()?.uid
+        if (before && before !== uid) return
         if (!token) {
           // The link stays in the address: sign in, then the same open is tried again.
           useUi.getState().toast('error', 'Sign in to open this team link.', {
@@ -192,6 +200,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           return
         }
         const fetched = await fetchTeamShare(link.id, token)
+        if (!current()) return
         if (!fetched.ok) {
           useUi.getState().toast(
             'error',
@@ -202,6 +211,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           return
         }
         const result = await importDiagram(JSON.stringify(fetched.value.diagram), undefined, { keepExtraBlockTypes: true })
+        if (!current()) return
         if (!result.ok) {
           useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
           return

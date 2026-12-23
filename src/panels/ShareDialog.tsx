@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
+import { withToken } from '../io/withToken.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
@@ -15,14 +16,13 @@ import { NOTHING_ASKED } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
 import { COPIED_FOR, asksPerson, madeTeamSheet, oneAtATime, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
 import { ShareSheet } from './ShareSheet.tsx'
-import { PublishSheet } from './PublishSheet.tsx'
-import { withPublishAccess } from './publishAccess.ts'
 import type { ReactNode } from 'react'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import type { TeamPublishPrefs } from './teamPublishPrefs.ts'
 import { teamPublishPrefs } from './teamPublishPrefs.ts'
-import { LinkSettings } from './LinkSettings.tsx'
 
+const PublishSheet = lazy(() => import('./PublishSheet.tsx').then((module) => ({ default: module.PublishSheet })))
+const LinkSettings = lazy(() => import('./LinkSettings.tsx').then((module) => ({ default: module.LinkSettings })))
 const LinkAccess = lazy(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
 
 /**
@@ -33,6 +33,7 @@ const LinkAccess = lazy(() => import('./LinkAccessControl.tsx').then((module) =>
  */
 
 export function ShareDialog() {
+  const activeDiagram = useDiagrams((state) => state.id)
   const sharing = useUi((state) => state.sharing)
   const publishing = useUi((state) => state.publishing)
   const settingsFor = useUi((state) => state.linkSettings)
@@ -40,9 +41,13 @@ export function ShareDialog() {
   useEffect(() => {
     if (sharing || publishing) return firebaseAuth().whenChanged((who) => setPerson(who?.uid ?? null))
   }, [sharing, publishing])
-  if (settingsFor !== null) return <LinkSettings key={settingsFor.id} row={settingsFor} onClose={() => useUi.getState().setLinkSettings(null)} />
+  if (settingsFor !== null) return (
+    <Suspense fallback={null}>
+      <LinkSettings key={JSON.stringify([activeDiagram, settingsFor.id])} row={settingsFor} onClose={() => useUi.getState().setLinkSettings(null)} />
+    </Suspense>
+  )
   if (!sharing && !publishing) return null
-  return <ShareForm key={person} />
+  return <ShareForm key={JSON.stringify([activeDiagram, person])} />
 }
 
 /** Asks the service what it wants, keeps the sheet up to date, and does what the sheet is asked to do. */
@@ -144,7 +149,7 @@ function ShareForm() {
           const heard = await listWatching(token)
           if (!live) return
           const mine = heard.ok ? heard.value.some((one) => one.id === home.share) : false
-          setSheet((sheet) => (sheet.copy?.share === home.share ? { ...sheet, copy: { ...sheet.copy, watching: mine } } : sheet))
+          setSheet((sheet) => (sheet.copy?.share === home.share && sheet.copy.saving === undefined ? { ...sheet, copy: { ...sheet.copy, watching: mine } } : sheet))
         })()
       }
       // The owner's channels are brought once, where the owner's block is shown. A teammate's copy shows none, and
@@ -244,7 +249,10 @@ function ShareForm() {
     const { id: diagramId, toTeamJson } = useDiagrams.getState()
     const diagramJson = toTeamJson(sheet.includeEvidence)
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
-    const made = await makeTeamLink({ diagramId, diagramJson, ...what })
+    const uid = firebaseAuth().current()?.uid
+    const isCurrent = () => uid === firebaseAuth().current()?.uid && diagramId === useDiagrams.getState().id
+    const made = await makeTeamLink({ diagramId, diagramJson, audience: sheet.teamAudience ?? 'workspace', ...what })
+    if (!isCurrent()) return
     if (made.ok) {
       const { id, version } = made
       setTeamId(id)
@@ -289,24 +297,24 @@ function ShareForm() {
     })
   }
 
-  // The Watch under a copy's link: the label turns at once, the ask of the service follows, and where it is
-  // refused, the label turns back and the reason is said where the row is.
-  const toggleCopyWatch = () => {
+  const toggleCopyWatch = (recheck?: () => void) => {
     const copy = sheet.copy
-    if (!copy) return
+    if (!copy || copy.saving) return
     const next = !copy.watching
-    setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: next, trouble: null } } : sheet))
-    void (async () => {
-      const token = await firebaseAuth().idToken()
-      if (!token) {
-        setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: !next, trouble: 'Sign in to watch this team link.' } } : sheet))
-        return
-      }
-      const back = next ? await watchTeam(copy.share, token) : await unwatchTeam(copy.share, token)
-      if (!back.ok) {
-        setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: !next, trouble: shareRefusalReason(back.reason, 'open') } } : sheet))
-      }
-    })()
+    setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, saving: true, trouble: null } } : sheet))
+    const uid = firebaseAuth().current()?.uid
+    const current = () => uid === firebaseAuth().current()?.uid && diagram.current === useDiagrams.getState().id
+    void withToken(async (token) => {
+      if (!current()) return { ok: false, reason: 'no-answer' }
+      return next ? await watchTeam(copy.share, token) : await unwatchTeam(copy.share, token)
+    }).then((back) => {
+      if (!current()) return
+      if (back && !back.ok && back.reason === 'restricted') recheck?.()
+      const trouble = !back ? 'Sign in to watch this team link.' : back.ok ? null : shareRefusalReason(back.reason, 'open')
+      setSheet((sheet) => sheet.copy ? { ...sheet, copy: {
+        ...sheet.copy, saving: false, watching: back?.ok ? next : copy.watching, trouble,
+      } } : sheet)
+    })
   }
 
   const actions: ShareActions = {
@@ -316,6 +324,7 @@ function ShareForm() {
       setMode(next)
       setSheet((current) => ({ ...current, mode: next, stopping: false, copying: 'idle', trouble: null }))
     },
+    setTeamAudience: (teamAudience) => setSheet((current) => ({ ...current, teamAudience })),
     setTeamTitle: (title) => setTeamTitle(title),
     setTeamDays: (days) => setTeamDays(days),
     setTeamNote: (note) =>
@@ -369,21 +378,26 @@ function ShareForm() {
   const renderSheet = (access?: LinkAccessState, controls?: ReactNode) => {
     const owner = access?.access?.part === 'owner'
     const prefs = access?.uid && owner && teamId ? teamPublishPrefs(teamId, access.uid) : {}
-    if (publishing) {
+    if (publishing && sheet.check === 'asking') return null
+    if (publishing && sheet.team) {
       return (
-        <PublishSheet
-          owner={owner}
-          lifetime={prefs.days}
-          sheet={{ ...withPublishAccess(sheet, access, teamId !== null && ownedRecordOf(teamId) !== null), mode, teamTitle: prefs.title || (teamId && ownedRecordOf(teamId)?.title) || '', teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
-          actions={{ ...actions, publishTeam: (note) => publish(note, prefs) }}
-        />
+        <Suspense fallback={null}>
+          <PublishSheet
+            access={access}
+            owner={owner}
+            lifetime={prefs.days}
+            sheet={{ ...sheet, mode, teamTitle: access?.access ? prefs.title || (teamId && ownedRecordOf(teamId)?.title) || '' : '', teamDays }}
+            actions={{ ...actions, publishTeam: (note) => publish(note, prefs) }}
+          />
+        </Suspense>
       )
     }
     return (
       <ShareSheet
+        denied={access?.denied}
         linkAccess={controls}
         sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
-        actions={actions}
+        actions={{ ...actions, toggleCopyWatch: () => toggleCopyWatch(access?.retry) }}
       >
         {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
       </ShareSheet>

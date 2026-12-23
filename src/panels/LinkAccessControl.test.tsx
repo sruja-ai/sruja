@@ -133,7 +133,7 @@ it('invites, accepts, publishes local edits from the open copy, then removes the
   await see('· Invited')
   expect(draw()).toContain('Invited · ben@acme.example · ana@acme.example')
   expect(draw()).toContain('<time dateTime=')
-  expect(await fetchLinkAccess(ID, 'cam')).toEqual({ ok: true, value: { part: 'reader' } })
+  expect(await fetchLinkAccess(ID, 'cam')).toEqual({ ok: true, value: { part: 'reader', audience: 'workspace' } })
 
   signIn('ben')
   expect(draw()).not.toContain('ana@acme.example')
@@ -153,7 +153,7 @@ it('invites, accepts, publishes local edits from the open copy, then removes the
   signIn('ana')
   await see('· Accepted')
   state.change({ action: 'remove', email: 'ben@acme.example' })
-  await see('Removed access · ben@acme.example · ana@acme.example')
+  await see('Removed publishing access · ben@acme.example · ana@acme.example')
   signIn('ben')
   await hide('Link access')
   expect(draw()).toContain('>Publish</button>')
@@ -182,7 +182,7 @@ it('keeps the copy’s older version when accepting, so publishing reports the c
 it('makes an offer, withdraws it, handles a decline, and hands a live link over', async () => {
   draw()
   await see('New owner’s email')
-  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader' } })
+  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader', audience: 'workspace' } })
   state.change({ action: 'offer', email: 'ben@acme.example' })
   await see('Offered to ben@acme.example')
   state.change({ action: 'withdraw' })
@@ -247,7 +247,7 @@ it('shows the owner a history that includes changes of who may read the link', a
   await see('Recent access changes')
   const html = draw()
   expect(html).toContain('Added a reader · ben@acme.example · ana@acme.example')
-  expect(html).toContain('Limited the link to named readers · ana@acme.example')
+  expect(html).toContain('Limited the link to named people · ana@acme.example')
   expect(html).toContain('Opened the link to the Workspace · ana@acme.example')
   expect(html).toContain('Removed a reader · ben@acme.example · ana@acme.example')
 })
@@ -341,7 +341,7 @@ it('drops a late owner answer after sign-out, account change, and unmount', asyn
   signIn('cam')
   send()
   await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(3))
-  expect(draw()).toBe('')
+  expect(draw()).not.toContain('New owner’s email')
 
   shareFetchIs(service.request)
   await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
@@ -360,4 +360,101 @@ it('drops a late owner answer after sign-out, account change, and unmount', asyn
   send()
   await vi.waitFor(async () => expect(await fetchLinkAccess(ID, 'ben')).toMatchObject({ value: { part: 'publisher' } }))
   expect(ownedRecordOf(ID)).toBeNull()
+})
+
+it('keeps named readers through both switches, reports opens and denies a forwarded link without disclosing names', async () => {
+  draw()
+  await see('Everyone in your Workspace')
+  state.change({ action: 'add-reader', email: 'ben@acme.example' })
+  await see('Not opened yet')
+  state.change({ action: 'set-audience', audience: 'named' })
+  await see('Limited the link to named people')
+  expect(draw()).toContain('You can’t take back earlier downloads')
+  expect(await fetchTeamShare(ID, 'cam')).toEqual({ ok: false, reason: 'restricted' })
+  signIn('cam')
+  await see('Ask the owner')
+  expect(draw()).not.toMatch(/Orders|acme.example|Publishers|Recent access/)
+  expect(originOf(DIAGRAM)?.share).toBe(ID)
+  expect(useDiagrams.getState().toTeamJson()).toBe(JSON.stringify(EDIT))
+  signIn('ben')
+  await see('Only the owner, accepted publishers and named readers')
+  expect(draw()).not.toContain('acme.example')
+  signIn('ana')
+  await see('· Opened')
+  state.change({ action: 'set-audience', audience: 'workspace' })
+  await see('Opened the link to the Workspace')
+  expect(draw()).toContain('Remove reader ben@acme.example')
+  expect((await fetchTeamShare(ID, 'cam')).ok).toBe(true)
+  state.change({ action: 'set-audience', audience: 'named' })
+  await see('Open to Workspace…')
+  state.change({ action: 'remove-reader', email: 'ben@acme.example' })
+  await see('Removed a reader')
+  expect(await fetchTeamShare(ID, 'ben')).toEqual({ ok: false, reason: 'restricted' })
+})
+
+it.each(['invite', 'offer'] as const)('adds a reader first and retries only the unconfirmed %s', async (action) => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  draw()
+  await see('Open to Workspace…')
+  const changes: string[] = []
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'POST') {
+      changes.push(JSON.parse(String(init.body)).action)
+      if (changes.length === 2) {
+        if (action === 'invite') return Response.json({ error: 'often' }, { status: 429 })
+        throw new Error('offline')
+      }
+    }
+    return service.request(input, init)
+  })
+  state.change({ action, email: 'ben@acme.example' })
+  await see('Added ben@acme.example as a reader')
+  expect(draw()).toContain(action === 'invite' ? 'invitation was refused' : 'ownership offer could not be confirmed')
+  expect(draw()).toContain(action === 'invite' ? 'Retry invitation' : 'Retry ownership offer')
+  expect(state.access?.owned?.readers).toEqual([{ email: 'ben@acme.example', bound: false }])
+  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader', audience: 'named' } })
+  state.retry()
+  await see(action === 'invite' ? '· Invited' : 'Offered to ben')
+  expect(changes).toEqual(['add-reader', action, action])
+  signIn('ben')
+  await see(action === 'invite' ? 'Accept invitation' : 'Accept ownership')
+  state.change({ action: action === 'invite' ? 'accept-invitation' : 'accept-ownership' })
+  await see(action === 'invite' ? 'You can publish updates' : 'Remove reader ana@acme.example')
+  if (action === 'invite') {
+    await changeLinkAccess(ID, { action: 'remove-reader', email: 'ben@acme.example' }, 'ana')
+    state.change({ action: 'leave' })
+    await see('You left this link')
+    expect(ownedRecordOf(ID)).toBeNull()
+    expect(draw()).not.toContain('acme.example')
+  } else {
+    expect(state.access?.owned?.audience).toBe('named')
+    expect(await fetchLinkAccess(ID, 'ana')).toEqual({ ok: true, value: { part: 'reader', audience: 'named' } })
+  }
+})
+
+it.each(['account', 'diagram', 'sign-out'])('does not continue an offer after a change of %s', async (what) => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  draw()
+  await see('Open to Workspace…')
+  let release = () => {}
+  let started = () => {}
+  const pending = new Promise<void>((resolve) => { release = resolve })
+  const received = new Promise<void>((resolve) => { started = resolve })
+  shareFetchIs(async (input, init) => {
+    const response = await service.request(input, init)
+    if (init?.method === 'POST') {
+      started()
+      await pending
+    }
+    return response
+  })
+  state.change({ action: 'offer', email: 'ben@acme.example' })
+  await received
+  expect(draw()).not.toContain('ben@acme.example')
+  if (what === 'diagram') vi.mocked(useDiagrams.getState).mockReturnValue({ ...useDiagrams.getState(), id: 'elsewhere' })
+  else signIn(what === 'account' ? 'cam' : null)
+  release()
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  expect(draw()).not.toContain('ben@acme.example')
+  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader', audience: 'named' } })
 })

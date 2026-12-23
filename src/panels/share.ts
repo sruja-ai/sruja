@@ -3,6 +3,7 @@
  * (more.ts), it is plain data: the sheet only has to draw it, and the part that asks the service keeps it up to date.
  */
 
+import type { Audience } from '../io/linkAccess.ts'
 import type { TeamHook } from '../io/share.ts'
 
 export type ShareSheet = {
@@ -33,6 +34,7 @@ export type ShareSheet = {
   /** True while the person is signed in with a Workspace whose confirm did not go through: the reason team links are off is said differently, and not as if the account were personal. */
   workspaceUnsure?: boolean
   mode: 'link' | 'team'
+  teamAudience?: Audience
   teamTitle?: string
   teamDays?: 30 | 90 | 365
   /** The team link this sheet is its own of (the owner's), with what a publish of the next version is doing. */
@@ -40,7 +42,7 @@ export type ShareSheet = {
   /** The channels the owner's own team link is told on. A copy shows none: channels are the owner's to set. */
   hooks?: TeamHooks
   /** The team link a copy of someone else's was opened from, with whether this person watches it. */
-  copy?: { share: string; url: string; watching: boolean; trouble: string | null }
+  copy?: { share: string; url: string; watching: boolean; saving?: boolean; trouble: string | null }
   /** True while the team link on the sheet was made by this very sheet, so it is said where the next versions go. */
   madeTeamHere?: boolean
 }
@@ -73,6 +75,7 @@ export type ShareActions = {
   make: () => void
   makeTeam: (input: { title: string; days: 30 | 90 | 365 }) => void
   setMode: (mode: 'link' | 'team') => void
+  setTeamAudience: (choice: Audience) => void
   setTeamTitle: (title: string) => void
   setTeamDays: (days: 30 | 90 | 365) => void
   /** Keeps what the owner says changed, while they type it. */
@@ -129,4 +132,13 @@ export function worksUntil(until: string, now: number = Date.now()): string {
   if (Number.isNaN(at)) return ''
   const day = new Date(at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
   return at < now ? `This link stopped working on ${day}.` : `This link works until ${day}.`
+}
+
+export const PUBLISH_ACCESS_LOST = 'You can no longer publish to this team link. Your copy and its changes are still here.'
+
+/** Describes only the access the service has confirmed for this link. */
+export function whoCanOpen(audience?: Audience): string {
+  if (audience === 'named') return 'Only the owner, accepted publishers and named readers can open this link.'
+  if (audience === 'workspace') return 'Everyone in your Workspace can open this link.'
+  return 'We couldn’t check who can open this link.'
 }

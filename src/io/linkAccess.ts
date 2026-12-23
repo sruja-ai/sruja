@@ -15,6 +15,8 @@ export type AccessChange = { at: string; by: string; kind: AccessChangeKind; who
 
 export type LinkAccess = {
   part: LinkPart
+  /** For teammates. The owner receives this with the reader list in owned. */
+  audience?: Audience
   /** Who invited the person asking, while that invitation is open. */
   invitedBy?: string
   /** Who offers the ownership to the person asking, while that offer is open. */

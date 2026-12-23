@@ -49,14 +49,23 @@ async function world() {
 }
 
 describe('publishers of a team link', () => {
+  it('tells readers and publishers who can open a restricted link without sharing the list', async () => {
+    const { access, ask, appoint } = await world()
+    await appoint(ben)
+    await ask(ana, { action: 'add-reader', email: cat.email! })
+    await ask(ana, { action: 'set-audience', audience: 'named' })
+    expect(await access(ben)).toEqual({ part: 'publisher', audience: 'named' })
+    expect(await access(cat)).toEqual({ part: 'reader', audience: 'named' })
+  })
+
   it('may publish once they have accepted, and nothing else', async () => {
     const { records, call, publish, access, ask } = await world()
     expect((await publish(ben, 'By Ben', 1)).status).toBe(403)
     expect((await ask(ana, { action: 'invite', email: ' Ben@Acme.example ' })).body.owned.publishers).toEqual([{ email: 'ben@acme.example', accepted: false }])
-    expect(await access(ben)).toEqual({ part: 'invited', invitedBy: 'ana@acme.example' })
+    expect(await access(ben)).toEqual({ part: 'invited', audience: 'workspace', invitedBy: 'ana@acme.example' })
     expect((await publish(ben, 'By Ben', 1)).status).toBe(403)
 
-    expect((await ask(ben, { action: 'accept-invitation' })).body).toEqual({ part: 'publisher' })
+    expect((await ask(ben, { action: 'accept-invitation' })).body).toEqual({ part: 'publisher', audience: 'workspace' })
     expect((await publish(ben, 'By Ben', 1, 365)).status).toBe(200)
     expect(await records.get(LINK)).toMatchObject({ title: 'By Ben', version: 2, ownerUid: 'ana', days: 30 })
     expect((await records.versions(LINK, (await records.get(LINK))!)).map((one) => one.publishedBy)).toEqual(['ana@acme.example', 'ben@acme.example'])
@@ -97,7 +106,7 @@ describe('publishers of a team link', () => {
     })
     expect((await publish(ben, 'Late', 1)).status).toBe(403)
     expect(await records.get(LINK)).toMatchObject({ title: 'Checkout', version: 1 })
-    expect(await access(ben)).toEqual({ part: 'reader' })
+    expect(await access(ben)).toEqual({ part: 'reader', audience: 'workspace' })
     expect((await ask(ben, { action: 'accept-invitation' })).status).toBe(409)
   })
 
@@ -150,9 +159,9 @@ describe('publishers of a team link', () => {
   it('can decline or leave, and an owner cannot leave without someone to take over', async () => {
     const { ask, appoint, access } = await world()
     await ask(ana, { action: 'invite', email: 'cat@acme.example' })
-    expect((await ask(cat, { action: 'decline-invitation' })).body).toEqual({ part: 'reader' })
+    expect((await ask(cat, { action: 'decline-invitation' })).body).toEqual({ part: 'reader', audience: 'workspace' })
     await appoint(ben)
-    expect((await ask(ben, { action: 'leave' })).body).toEqual({ part: 'reader' })
+    expect((await ask(ben, { action: 'leave' })).body).toEqual({ part: 'reader', audience: 'workspace' })
     expect((await ask(ana, { action: 'leave' })).status).toBe(403)
     expect((await access(ana)).owned.changes.map((one: { kind: string; by: string }) => `${one.by} ${one.kind}`)).toEqual([
       'ben@acme.example left', 'ben@acme.example accepted', 'ana@acme.example invited', 'cat@acme.example declined', 'ana@acme.example invited',
@@ -163,7 +172,7 @@ describe('publishers of a team link', () => {
     const { publish, ask, appoint, access } = await world()
     await appoint(ben)
     const later = { ...person('someone-new'), email: ben.email! }
-    expect(await access(later)).toEqual({ part: 'reader' })
+    expect(await access(later)).toEqual({ part: 'reader', audience: 'workspace' })
     expect((await publish(later, 'Mine now', 1)).status).toBe(403)
     expect((await ask(later, { action: 'accept-invitation' })).status).toBe(409)
   })
@@ -174,7 +183,7 @@ describe('publishers of a team link', () => {
     await ask(ana, { action: 'invite', email: 'ben@acme.example' })
     await ask(ana, { action: 'offer', email: 'cat@acme.example' })
     wait(31)
-    expect(await access(ben)).toEqual({ part: 'reader' })
+    expect(await access(ben)).toEqual({ part: 'reader', audience: 'workspace' })
     expect((await ask(ben, { action: 'accept-invitation' })).status).toBe(409)
     expect((await ask(cat, { action: 'accept-ownership' })).status).toBe(409)
     expect((await access(ana)).owned).toMatchObject({ publishers: [] })
@@ -189,7 +198,7 @@ describe('handing a team link over', () => {
     await call(ana, 'PUT', '/listing')
     await publish(ana, 'Checkout', 1)
     await ask(ana, { action: 'offer', email: 'ben@acme.example' })
-    expect(await access(ben)).toEqual({ part: 'reader', offeredBy: 'ana@acme.example' })
+    expect(await access(ben)).toEqual({ part: 'reader', audience: 'workspace', offeredBy: 'ana@acme.example' })
     expect((await publish(ben, 'Early', 2)).status).toBe(403)
     expect((await ask(cat, { action: 'accept-ownership' })).status).toBe(409)
 
@@ -202,7 +211,7 @@ describe('handing a team link over', () => {
     expect(await records.versions(LINK, (await records.get(LINK))!)).toHaveLength(2)
     expect((await records.listedIn('acme.example')).map((one) => one.id)).toEqual([LINK])
 
-    expect(await access(ana)).toEqual({ part: 'reader' })
+    expect(await access(ana)).toEqual({ part: 'reader', audience: 'workspace' })
     expect((await publish(ana, 'Mine still', 2)).status).toBe(403)
     expect((await call(ana, 'DELETE')).status).toBe(403)
     expect((await publish(ben, 'Mine', 2)).status).toBe(200)
@@ -300,7 +309,7 @@ describe('handing a team link over', () => {
     expect((await ask(ana, { action: 'withdraw' })).body.owned).not.toHaveProperty('offeredTo')
     expect((await ask(ben, { action: 'accept-ownership' })).status).toBe(409)
     await ask(ana, { action: 'offer', email: 'ben@acme.example' })
-    expect((await ask(ben, { action: 'decline-ownership' })).body).toEqual({ part: 'reader' })
+    expect((await ask(ben, { action: 'decline-ownership' })).body).toEqual({ part: 'reader', audience: 'workspace' })
     expect((await access(ana)).owned.changes[0]).toEqual({ at: new Date(NOW).toISOString(), by: 'ben@acme.example', kind: 'refused-offer' })
   })
 })
@@ -355,7 +364,7 @@ describe('who can ask about access', () => {
     await ask(ana, { action: 'offer', email: 'ben@acme.example' })
     for (const emailVerified of [false, undefined]) {
       const unverified = { ...ben, emailVerified }
-      expect(await access(unverified)).toEqual({ part: 'reader' })
+      expect(await access(unverified)).toEqual({ part: 'reader', audience: 'workspace' })
       expect((await ask(unverified, { action: 'accept-ownership' })).status).toBe(400)
       expect((await ask(unverified, { action: 'accept-invitation' })).status).toBe(400)
       expect((await publish(unverified, 'Taken', 1)).status).toBe(403)
@@ -379,7 +388,7 @@ describe('who can ask about access', () => {
     const stored = { publishers: [null, { ...named, uid: '' }, { ...named, uid: 'cat', since: 'soon' }], offer: { ...named, email: 4 }, changes: [null, {}] }
     await doc.set({ ...data, access: JSON.stringify(stored) })
     expect((await publish(cat, 'Taken', 1)).status).toBe(403)
-    expect(await access(cat)).toEqual({ part: 'reader' })
+    expect(await access(cat)).toEqual({ part: 'reader', audience: 'workspace' })
     expect((await ask(cat, { action: 'accept-ownership' })).status).toBe(409)
     expect((await access(ana)).owned).toEqual({ publishers: [], changes: [], audience: 'workspace', readers: [] })
   })

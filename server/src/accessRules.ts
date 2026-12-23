@@ -111,7 +111,7 @@ export function accessFor(link: LinkWithAccess, person: Person, now: number): Li
             changes: access.changes.toReversed(),
           },
         }
-      : {}),
+      : { audience: access.audience }),
   }
 }
 

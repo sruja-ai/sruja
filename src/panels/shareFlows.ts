@@ -12,6 +12,7 @@ import { endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, sendTeam
 import type { Refusal } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
+import type { Audience } from '../io/linkAccess.ts'
 import { isRecord } from '../model/guards.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
@@ -22,8 +23,8 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { emptyHooks } from './teamChannels.ts'
 export { addChannel, emptyHooks, loadTeamHooks, removeChannel, testChannel } from './teamChannels.ts'
 export type { HooksSaid } from './teamChannels.ts'
+import { PUBLISH_ACCESS_LOST } from './share.ts'
 import type { ShareSheet as Sheet, TeamPublish } from './share.ts'
-import { PUBLISH_ACCESS_LOST } from './publishAccess.ts'
 
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
@@ -68,21 +69,27 @@ export type TeamSaid = (team: TeamPublish, trouble?: string | null) => void
  * from the version this browser last published (fetched again where its record is gone, or the sheet has heard of a
  * newer one), and put on the sheet before the send. The send names that version, so a publish beaten by a newer one
  * comes back as such and the sheet says so, with the latest on offer; a publish that went out is remembered with the
- * version and note it carried, so the next one stands on it.
+ * version and note it carried, so the next one stands on it. Where the link is for other people than `expectedAudience`
+ * by now, nothing goes out and `recheckAccess` brings the sheet up to date.
  */
 export async function publishTeamUpdate(
-  what: { id: string; diagramId: string; title: string; days?: 30 | 90 | 365; note: string; team: TeamPublish; includeEvidence?: boolean },
+  what: { id: string; diagramId: string; title: string; days?: 30 | 90 | 365; note: string; team: TeamPublish; includeEvidence?: boolean; expectedAudience?: Audience; recheckAccess?: () => void },
   say: TeamSaid,
   storage: StorageLike = pageStorage(),
 ): Promise<void> {
   if (what.team.accessLost) return
   say({ ...what.team, publishing: true, conflict: false, summary: null })
   const uid = firebaseAuth().current()?.uid
+  // The publish goes on for the diagram it was started for, whatever is opened meanwhile. Another account ends it.
+  const isSameAccount = () => uid === firebaseAuth().current()?.uid
+  const diagram = useDiagrams.getState().id
+  const current = () => isSameAccount() && diagram === useDiagrams.getState().id
   try {
     // Read before anything is waited for: another diagram can be opened meanwhile, and must not go out on this link.
     const teamJson = useDiagrams.getState().toTeamJson(what.includeEvidence ?? false)
     const token = await firebaseAuth().idToken()
-    if (!token || uid !== firebaseAuth().current()?.uid) {
+    if (!isSameAccount()) return
+    if (!token) {
       say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
       return
     }
@@ -94,18 +101,20 @@ export async function publishTeamUpdate(
       let at = baseVersion
       if (at === null) {
         const head = await fetchTeamHead(what.id, token)
+        if (!isSameAccount()) return
         if (head.ok) at = head.value.version
       }
       if (at !== null) {
         const was = await fetchTeamVersion(what.id, at, token)
+        if (!isSameAccount()) return
         if (was.ok) {
           // A version's own answer carries no title or lifetime, so the record keeps what this browser knew, or what this sheet would send.
           record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt, title: prior?.title ?? what.title, days: prior?.days ?? what.days ?? 90, publisherUid: uid }
-          if (uid !== firebaseAuth().current()?.uid) return
           setTeamLinkRecord(what.id, record, storage)
         } else if (was.reason === 'restricted') {
           if (uid) forgetTeamLinkRecord(what.id, uid, storage)
           say({ ...what.team, publishing: false, accessLost: true, summary: null }, PUBLISH_ACCESS_LOST)
+          what.recheckAccess?.()
           return
         }
       }
@@ -185,11 +194,11 @@ export async function publishTeamUpdate(
       if (typeof was.id !== 'string' || stoodInPositionally.has(was) || outgoing.some((out) => out.id === was.id)) continue
       lines.push(`− drawing "${typeof was.name === 'string' && was.name !== '' ? was.name : was.id}"`)
     }
+    if (!isSameAccount()) return
     const summary = lines.join('\n')
     // What the watchers will be told stands on the sheet before the send goes out.
     say({ ...what.team, publishing: true, conflict: false, summary })
 
-    if (uid !== firebaseAuth().current()?.uid) return
     const made = await sendTeamShare(
       what.id,
       {
@@ -199,10 +208,13 @@ export async function publishTeamUpdate(
         note: what.note,
         summary,
         lastSeen: record?.version ?? null,
+        expectedAudience: what.expectedAudience,
         ...(landing !== undefined ? { landing } : {}),
       },
       token,
     )
+    // The service has answered for this diagram, so what it said is kept even when another one is open by now.
+    const tell: TeamSaid = (team, trouble) => { if (current()) say(team, trouble) }
     if (made.ok) {
       const version = made.value.version ?? (record?.version ?? 0) + 1
       // The record keeps the title and lifetime this publish went out under, so the sheet that opens next sends them again.
@@ -223,31 +235,35 @@ export async function publishTeamUpdate(
       )
       setOrigin(what.diagramId, { share: what.id, version }, storage)
       // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
-      say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
+      tell({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
       return
     }
     if (made.reason === 'none' && record !== null) {
       // The link is gone for everyone, so this copy can be shared again under a new one.
       if (uid) forgetTeamLinkRecord(what.id, uid, storage)
       forgetOrigin(what.diagramId, storage)
-      say({ ...what.team, publishing: false, accessLost: true, summary: null }, 'This team link no longer works, so nothing was published. Your copy and its changes are still here.')
+      tell({ ...what.team, publishing: false, accessLost: true, summary: null }, 'This team link no longer works, so nothing was published. Your copy and its changes are still here.')
       return
     }
     if (made.reason === 'publish-access') {
       if (uid) forgetTeamLinkRecord(what.id, uid, storage)
-      say({ ...what.team, publishing: false, accessLost: true, summary: null }, PUBLISH_ACCESS_LOST)
+      tell({ ...what.team, publishing: false, accessLost: true, summary: null }, PUBLISH_ACCESS_LOST)
+      // The refusal does not say whether the link still opens for this person. The access does, and what to do if not.
+      if (current()) what.recheckAccess?.()
       return
     }
     if (made.reason === 'version') {
       // Beaten by a newer publish: the sheet says so, and the latest stays on offer below.
-      say({ ...what.team, publishing: false, conflict: true, summary })
+      tell({ ...what.team, publishing: false, conflict: true, summary })
       return
     }
-    say(
+    if (made.reason === 'audience' && current()) what.recheckAccess?.()
+    tell(
       { ...what.team, publishing: false, summary },
       publishRefusalReason(made.reason, record !== null && record !== undefined),
     )
   } catch {
+    if (!current()) return
     // Nothing leaves the sheet hanging busy, whatever went wrong on the way: the publish is stood down, and the way back is said.
     say({ ...what.team, publishing: false, conflict: false, summary: null }, RECORD_UNREADABLE)
   }
@@ -289,21 +305,28 @@ export async function reloadLatestTeam(
 ): Promise<void> {
   const isWanted = what.isWanted ?? (() => true)
   const uid = firebaseAuth().current()?.uid
+  const diagram = useDiagrams.getState().id
+  const current = () => uid === firebaseAuth().current()?.uid && diagram === useDiagrams.getState().id
   const token = await firebaseAuth().idToken()
-  if (!token || uid !== firebaseAuth().current()?.uid) {
+  if (!current()) return
+  if (!token) {
     say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
     return
   }
   const fetched = await fetchTeamShare(what.id, token)
-  if (uid !== firebaseAuth().current()?.uid || !isWanted()) return
+  if (!current() || !isWanted()) return
   if (!fetched.ok) {
-    say({ ...what.team }, shareRefusalReason(fetched.reason, 'open'))
+    const lost = fetched.reason === 'restricted'
+    if (lost && uid) forgetTeamLinkRecord(what.id, uid, storage)
+    say(lost ? { ...what.team, accessLost: true, summary: null } : what.team, shareRefusalReason(fetched.reason, 'open'))
     return
   }
   const record = ownedRecordOf(what.id, storage)
   // A reply that does not say its version is not opened: a guess could let the next publish replace a newer one.
   const { version } = fetched.value
-  if (version === undefined || !(await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted))) {
+  const opened = version !== undefined && (await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted))
+  if (uid !== firebaseAuth().current()?.uid) return
+  if (!opened) {
     // The next publish stands on the latest only once the person has it in front of them, so the conflict stays.
     if (isWanted()) say({ ...what.team }, LATEST_NOT_OPENED)
     return

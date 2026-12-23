@@ -21,7 +21,7 @@ function isReader(value: unknown): value is { email: string; bound: boolean } {
 
 function readAccess(value: unknown): LinkAccess | null {
   if (!isRecord(value)) return null
-  const { part, invitedBy, offeredBy, owned } = value
+  const { part, audience, invitedBy, offeredBy, owned } = value
   if (part === 'owner') {
     if (!isRecord(owned) || (owned.audience !== 'workspace' && owned.audience !== 'named') ||
       !Array.isArray(owned.readers) || !owned.readers.every(isReader) ||
@@ -33,6 +33,7 @@ function readAccess(value: unknown): LinkAccess | null {
   if (part !== 'publisher' && part !== 'invited' && part !== 'reader') return null
   return {
     part,
+    ...(audience === 'workspace' || audience === 'named' ? { audience } : {}),
     ...(part === 'invited' && isText(invitedBy) ? { invitedBy } : {}),
     ...(isText(offeredBy) ? { offeredBy } : {}),
   }
