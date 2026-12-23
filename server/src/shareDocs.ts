@@ -1,5 +1,6 @@
 import { TITLE_LIMIT, directoryEntryOf, directoryText } from '../../src/io/directoryEntry.ts'
-import type { Hook, Landing, ListedShare, ShareRecord, ShareSummary, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import { readAccess } from './accessRules.ts'
+import type { Hook, Landing, LinkIdentity, ListedShare, ShareRecord, ShareSummary, TeamPublish, TeamVersion, Watcher } from './records.ts'
 
 /* Converts records to and from the data of their Firestore docs. `shareRecords.ts` reads and writes the docs. */
 
@@ -22,7 +23,19 @@ export function listedShareOf(id: string, data: Record<string, unknown>): Listed
   return { id, mode, title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
 }
 
-/** The listing is not written from here: a record read earlier could list a link its owner has unlisted since. */
+/** Marks a version, watcher or channel with the link it is made for, since an id can be used again once its link has stopped. */
+export const madeFor = (link: Pick<LinkIdentity, 'createdAt'>, data: Record<string, unknown>): Record<string, unknown> => ({ ...data, linkMadeAt: link.createdAt })
+
+/**
+ * Whether a version, watcher or channel belongs to this link, and not to an earlier one with the same id. One written
+ * before `linkMadeAt` was kept is told by its own time: it is never older than its link.
+ */
+export function belongsTo(link: Pick<LinkIdentity, 'createdAt'>, linkMadeAt: unknown, writtenAt: unknown): boolean {
+  const made = link.createdAt.getTime()
+  return linkMadeAt === undefined ? when(writtenAt).getTime() >= made : when(linkMadeAt).getTime() === made
+}
+
+/** The listing and the access are not written from here: a record read earlier could bring back what its owner has taken away since. */
 export function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown> {
   return {
     ownerUid: record.ownerUid,
@@ -63,6 +76,7 @@ export function fromData(id: string, data: Record<string, unknown>): ShareRecord
     ...(landing !== undefined ? { landing } : {}),
     ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
     ...(typeof data.listedDomain === 'string' ? { listedDomain: data.listedDomain } : {}),
+    ...(typeof data.access === 'string' ? { access: readAccess(readJson(data.access)) } : {}),
     createdAt: when(data.createdAt),
     updatedAt: when(data.updatedAt),
     expiresAt: when(data.expiresAt),

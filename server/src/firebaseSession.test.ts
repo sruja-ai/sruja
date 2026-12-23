@@ -32,7 +32,7 @@ describe('the Firebase check of a session bearer token', () => {
 
     const said = await sessionDeps('client-id').verifyFirebase('bearer')
 
-    expect(said).toEqual({ uid: 'user-1', hd: 'example.com', authTime: 1760000000, signInProvider: 'google.com', email: undefined })
+    expect(said).toEqual({ uid: 'user-1', hd: 'example.com', authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
     // `true` also checks the session was not revoked.
     expect(auth.verifyIdToken).toHaveBeenCalledWith('bearer', true)
   })

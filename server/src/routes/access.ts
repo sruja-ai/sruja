@@ -1,0 +1,52 @@
+import type { AccessRequest } from '../../../src/io/linkAccess.ts'
+import { readToLimit, reply, type Allowed } from '../http.ts'
+import type { ShareRecord } from '../records.ts'
+import type { Env } from '../service.ts'
+import { accessFor, changeAccess, type AccessOutcome } from '../accessRules.ts'
+import { admitWithoutTelling } from './team.ts'
+
+/* Who may publish to a team link, and who owns it: `GET` and `POST /s/{id}/access`. */
+
+const WITH_EMAIL = ['invite', 'remove', 'offer']
+const WITHOUT_EMAIL = ['withdraw', 'accept-invitation', 'decline-invitation', 'leave', 'accept-ownership', 'decline-ownership']
+
+async function readRequest(request: Request): Promise<AccessRequest | null> {
+  const body = await readToLimit(request, 1024)
+  if (!body.ok) return null
+  try {
+    const { action, email } = JSON.parse(new TextDecoder().decode(body.bytes)) as { action?: unknown; email?: unknown }
+    if (typeof action !== 'string') return null
+    if (WITH_EMAIL.includes(action)) return typeof email === 'string' ? ({ action, email } as AccessRequest) : null
+    return WITHOUT_EMAIL.includes(action) ? ({ action } as AccessRequest) : null
+  } catch {
+    return null
+  }
+}
+
+const REFUSALS: Record<Extract<AccessOutcome, { ok: false }>['reason'], [number, string]> = {
+  'not-allowed': [403, 'word'],
+  // The invitation or offer was withdrawn, answered or has lapsed.
+  'nothing-open': [409, 'none'],
+  'bad-request': [400, 'word'],
+  full: [400, 'full'],
+}
+
+/** Tells a teammate their part in a link, or makes one change to who may do what. Returns null for any other method. */
+export async function teamAccess(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response | null> {
+  const access = await admitWithoutTelling(request, env, record, gone, now(), allowed)
+  if (access instanceof Response) return access
+  // An invitation or an offer is for whoever holds the address, so one that is not verified counts as none.
+  const person = { uid: access.who.uid, email: (access.who.emailVerified && access.who.email) || '' }
+  if (request.method === 'GET') return reply(200, allowed, accessFor(access.record, person, now()))
+  if (request.method !== 'POST') return null
+
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `access:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
+  // Every change is recorded with an address, so an account without a verified one can only read.
+  const asked = person.email === '' ? null : await readRequest(request)
+  if (asked === null) return reply(400, allowed, { error: 'word' })
+  const outcome = await env.RECORDS!.changeAccess(name, access.record, (link) => changeAccess(link, person, asked, now()))
+  if (outcome === 'gone') return reply(404, allowed, { error: 'none' })
+  if (outcome.ok) return reply(200, allowed, accessFor(outcome, person, now()))
+  const [status, error] = REFUSALS[outcome.reason]
+  return reply(status, allowed, { error })
+}
