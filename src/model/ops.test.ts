@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
-import type { PackManifest } from '../packs/types.ts'
+import type { PaletteEntry, PackManifest } from '../packs/types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Model, ModelNode } from './types.ts'
 import { emptyModel, nextId } from './defaults.ts'
@@ -15,6 +15,7 @@ import {
   removeGroup,
   resizeBlock,
   defineBlockType,
+  redefineBlockType,
   removeBlockType,
   setDismissalNote,
   setDismissed,
@@ -260,6 +261,47 @@ describe('block types a drawing defines', () => {
     expect(gone.blocks).toBeUndefined()
     expect(gone.nodes.map((n) => n.id)).toEqual(['svc1'])
     expect(gone.edges).toEqual([])
+  })
+
+  describe('changing one that is defined (#571)', () => {
+    const other = { type: 'ledger', label: 'Ledger', colour: '#0E9F8A', category: 'Data', extends: 'database' }
+    const drawn = { ...model([node('pay1', 'paymentService', { instances: 2 }), node('svc1', 'service')]), blocks: [entry, other] }
+    const changed: PaletteEntry = { ...entry, label: 'Payment ledger', icon: 'database', props: [{ key: 'settlesIn', label: 'Settles in', type: 'text' }] }
+
+    it('replaces the type where it stood, and the blocks drawn with it keep their type and their values', () => {
+      const next = redefineBlockType(drawn, changed)
+
+      expect(next.blocks).toEqual([changed, other])
+      expect(next.nodes).toBe(drawn.nodes)
+      expect(next.edges).toBe(drawn.edges)
+      expect(next.layout).toBe(drawn.layout)
+      expect(drawn.blocks).toEqual([entry, other])
+    })
+
+    it('hands back the same model when nothing changed, or when no type of that id is defined', () => {
+      const empty = model([])
+      expect(redefineBlockType(drawn, entry)).toBe(drawn)
+      expect(redefineBlockType(drawn, { ...entry, label: 'Payment ledger', type: 'notDefined' })).toBe(drawn)
+      expect(redefineBlockType(empty, changed)).toBe(empty)
+    })
+
+    it('is not an addition: a diagram at the limit of types can still change one', () => {
+      const full = { ...model([]), blocks: Array.from({ length: 20 }, (_, i) => ({ ...entry, type: `type${i}` })) }
+      const next = redefineBlockType(full, { ...full.blocks[7]!, label: 'Renamed' })
+
+      expect(next.blocks).toHaveLength(20)
+      expect(next.blocks?.map((one) => one.label)).toEqual([...Array.from({ length: 20 }, (_, i) => (i === 7 ? 'Renamed' : 'Payment service'))])
+      expect(defineBlockType(full, { ...entry, type: 'one-more' }).warnings).toHaveLength(1)
+    })
+
+    it('writes a file that opens again as it was, values included', async () => {
+      const { parseModel } = await import('./validate.ts')
+      const saved = JSON.parse(JSON.stringify(redefineBlockType(drawn, changed)))
+      const opened = await parseModel(saved, [core])
+
+      expect(opened.ok && opened.model.blocks).toEqual([changed, other])
+      expect(opened.ok && opened.model.nodes[0]?.props).toEqual({ instances: 2 })
+    })
   })
 })
 

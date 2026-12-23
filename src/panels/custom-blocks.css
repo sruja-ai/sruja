@@ -1,0 +1,258 @@
+/* ---------- The block types a drawing defines (spec 10) ---------- */
+
+.custom-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.custom-blocks__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.custom-blocks__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.custom-blocks__name {
+  min-width: 0;
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.custom-blocks__kind {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.custom-blocks__actions {
+  display: flex;
+  gap: var(--space-4);
+  margin-left: auto;
+}
+
+.custom-blocks__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  width: 100%;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+/* The way to add a type, with room beside it for bringing types in from a file and sending them out. */
+.custom-blocks__tools {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+/* ---------- Writing one ---------- */
+
+.custom-block-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.custom-block-editor__actions,
+.custom-block-leave__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.custom-block-leave {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+/* ---------- A group where one tile is chosen: a colour, an icon ---------- */
+
+.custom-block-choice {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.custom-block-choice__tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--space-36);
+  height: var(--space-36);
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: var(--ink-700);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+
+.custom-block-choice:hover .custom-block-choice__tile,
+.custom-block-choice.is-chosen .custom-block-choice__tile {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.custom-block-choice.is-chosen .custom-block-choice__tile {
+  color: var(--accent-strong);
+}
+
+/* The radio itself is out of sight; the tile around it shows where the keyboard is. */
+.custom-block-choice:has(input:focus-visible) .custom-block-choice__tile {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The mark that says a tile is chosen, on a disc of the sheet: the colour is never the only sign. */
+.custom-block-choice__mark {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  padding: 1px;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--accent-strong);
+}
+
+.custom-block-choice__name {
+  font-size: var(--text-s);
+  line-height: var(--leading-tight);
+  color: var(--ink-700);
+  text-align: center;
+}
+
+.custom-block-choice__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--space-44), 1fr));
+  gap: var(--space-8) var(--space-4);
+  justify-items: center;
+}
+
+/* Five colours to a row on the sheet's width, each with room for its name on one line. */
+.custom-block-colours {
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-48) + var(--space-24)), 1fr));
+}
+
+.custom-block-colours__swatch {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-xs);
+  /* A line round a swatch, so a pale colour and a dark sheet are told apart. */
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+/* A tile of an icon is a square the picture sits in, and the label around it is as wide and as tall: it is what a finger lands on. */
+.custom-block-icons .custom-block-choice {
+  width: var(--space-36);
+  height: var(--space-36);
+}
+
+.custom-block-icons .custom-block-choice__tile {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+}
+
+.custom-block-icons .custom-block-choice__options {
+  grid-template-columns: repeat(auto-fill, minmax(var(--space-40), 1fr));
+}
+
+/* ---------- A property, and the options of a choice ---------- */
+
+.custom-block-prop,
+.custom-block-options {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.custom-block-prop {
+  gap: var(--space-10);
+  padding: var(--space-10);
+}
+
+.custom-block-options {
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-radius: var(--radius-s);
+}
+
+.custom-block-options__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+
+.custom-block-options__row > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Level with the field's control, under its label. */
+.custom-block-options__row > .link-button {
+  flex: none;
+  margin-top: var(--space-28);
+}
+
+/* The small buttons of a property stand at its left, over the width of their words and no more. */
+.custom-block-prop > .link-button,
+.custom-block-options > .link-button {
+  align-self: flex-start;
+}
+
+/* Where a finger is the pointer, every tile and every small button is as tall as any other control. */
+@media (pointer: coarse) {
+  .custom-block-choice__tile {
+    width: var(--space-44);
+    height: var(--space-44);
+  }
+
+  .custom-block-icons .custom-block-choice {
+    width: var(--space-44);
+    height: var(--space-44);
+  }
+
+  .custom-block-icons .custom-block-choice__options {
+    grid-template-columns: repeat(auto-fill, minmax(var(--space-48), 1fr));
+  }
+
+  .custom-block-colours {
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-44) + var(--space-24)), 1fr));
+  }
+
+  .custom-blocks .link-button,
+  .custom-block-editor .link-button,
+  .custom-block-prop__nullable {
+    min-height: var(--space-44);
+  }
+
+  .custom-blocks .link-button,
+  .custom-block-editor .link-button {
+    min-width: var(--space-44);
+  }
+
+}

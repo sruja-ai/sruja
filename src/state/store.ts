@@ -94,6 +94,8 @@ export type DiagramState = ClipboardSlice &
     tidy: (direction: TidyDirection, only?: readonly string[]) => Promise<void>
     /** Defines a block type in the drawing (spec 10). One undo step. Says what went wrong, if it did. */
     defineBlockType: (entry: PaletteEntry) => string[]
+    /** Changes a block type the drawing defines, keeping its id: the blocks drawn with it keep their type. One undo step, and none when nothing changed. */
+    redefineBlockType: (entry: PaletteEntry) => void
     /** Takes a block type away: its blocks become plain blocks of the kind they extended, or go with it. One undo step. */
     removeBlockType: (type: string, withBlocks: 'plain' | 'blocks') => void
     updateComment: (id: string, text: string) => void
@@ -281,6 +283,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       commit(model)
       return warnings
     },
+    redefineBlockType: (entry) => change((model) => ops.redefineBlockType(model, entry)),
     removeBlockType: (type, withBlocks) => change((model) => ops.removeBlockType(model, type, withBlocks)),
     updateComment: (id, text) => change((model) => ops.updateComment(model, id, text)),
     removeComment: (id) => change((model) => ops.removeComment(model, id)),

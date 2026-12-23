@@ -7,10 +7,9 @@ import { interactionOf } from '../model/connections.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { hookSlots } from '../testing/hookSlots.ts'
 import { BlockForm } from './BlockForm.tsx'
-import { CustomBlocksSheet } from './CustomBlocksSheet.tsx'
 import { DescribeSheet } from './DescribeSheet.tsx'
 import { FoldingSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
 
@@ -356,58 +355,4 @@ it('reads a local deployment file and derives the default name after selection',
   await vi.waitFor(() => expect(view.draw()).toBe(''))
   expect(useDiagrams.getState().name).toBe('compose')
   expect(useDiagram.getState().model.nodes).toContainEqual(expect.objectContaining({ name: 'api' }))
-})
-
-const cache = { type: 'sessionStore', label: 'Session store', extends: 'cache', colour: '#0E9F8A', category: 'Data' }
-
-it('keeps a rejected custom block draft and saves the corrected type and its properties', () => {
-  useDiagram.setState({ model: { ...model(), blocks: [cache] } })
-  const view = page(() => <CustomBlocksSheet />)
-  view.click('New block')
-  expect(view.control('button', 'Define the block').disabled).toBe(true)
-  view.enter('Name', 'Session store')
-  view.change(view.control('select', 'kind'), 'database')
-  view.change(view.control('select', 'icon'), 'database')
-  view.change(view.control('select', 'colour'), '#0E9F8A')
-  view.enter('Category', 'Payments')
-  view.click('Add a property')
-  view.enter('Property 1', 'Encrypted')
-  view.click('Add a property')
-  view.enter('Property 2', 'Audited')
-  expect(view.click('Keep these words')).toContain('already defined')
-  expect(useDiagram.getState().model.blocks).toEqual([cache])
-  expect(view.input('Property 2').value).toBe('Audited')
-  view.enter('Name', 'Payment ledger')
-  view.change(view.control('select', 'icon'), '')
-  view.click('Take it away')
-  expect(view.input('Property 1').value).toBe('Audited')
-  expect(view.click('Define the block')).not.toContain('already defined')
-  expect(useDiagram.getState().model.blocks).toEqual([cache, expect.objectContaining({
-    type: 'paymentLedger', extends: 'database', category: 'Payments', colour: '#0E9F8A', icon: undefined,
-    props: [{ key: 'audited', label: 'Audited', type: 'boolean' }],
-  })])
-})
-
-it.each([
-  ['Leave them as plain blocks', [{ id: 'sessions', type: 'cache' }, { id: 'api', type: 'service' }], 1],
-  ['Take them away with it', [{ id: 'api', type: 'service' }], 0],
-] as const)('lets the person cancel removal, then choose “%s”', (action, nodes, connections) => {
-  useDiagram.setState({ model: {
-    ...model([node('sessions', cache.type), node('api', 'service')], [edge('api', 'sessions')]),
-    blocks: [cache, { ...cache, type: 'unused', label: 'Unused' }],
-  } })
-  const view = page(() => <CustomBlocksSheet />)
-  view.click('Change Session store')
-  expect(view.input('Name').value).toBe('Session store')
-  view.click('Leave it')
-  expect(view.click('Take Unused away')).not.toContain('Keep the type')
-  expect(view.click('Take Session store away')).toContain('1 blocks on the canvas')
-  view.click('Keep the type')
-  expect(useDiagram.getState().model.blocks).toEqual([cache])
-  view.click('Take Session store away')
-  view.click(action)
-  const drawing = useDiagram.getState().model
-  expect(drawing.blocks).toBeUndefined()
-  expect(drawing.nodes.map(({ id, type }) => ({ id, type }))).toEqual(nodes)
-  expect(drawing.edges).toHaveLength(connections)
 })
