@@ -6,6 +6,24 @@ as other packs. Policy results offer design advice.
 Open **More → Check against a policy** to choose a policy. Results and set-aside reasons stay in
 the current session.
 
+## Write a policy in the browser
+
+Choose **New policy**, or choose a policy from the diagram, the session or the built-in list
+and select **Change a copy**. A built-in copy gets a new ID. For an update, keep the policy
+and check IDs and change the version. To keep two policies, give the copy a different ID.
+
+For example, to ask who owns a database, write the question and why it matters. Set
+**Applies to** to **Database**. Open **Conditions**, choose **When all conditions are true**,
+then choose **Owner**, **Is empty** and **Yes**. This reads the `owner` property, which is
+separate from the Owner recorded in About. Without a condition, the question applies to
+every matching target. The editor keeps more complex conditions unchanged and labels them.
+
+Under **Turn off advisory questions**, select any pack questions to skip in the review.
+**Preview** shows what the checks ask about the open diagram. **Download** saves a JSON
+file you can import again. **Use in this session** selects the policy in the sheet.
+Only **Add to this diagram’s review** or **Update this diagram** puts it into the diagram,
+where it travels with saved and shared copies.
+
 ## The format
 
 A policy is one JSON document, read against schema version 1. A version this app does not know is
@@ -59,8 +77,8 @@ refused with a word about it, so a newer policy never half-loads.
 
 Importing the same policy content again, from either a file or an address, keeps one entry with
 its original source and set-aside reasons. Formatting and object key order do not affect this
-comparison. A changed document or version with an ID already imported is refused. To review both
-definitions, use a new ID. To replace an imported policy, reload the page and import the replacement.
+comparison. A changed document or version with the same ID replaces the session copy and
+keeps set-aside reasons only for unchanged checks. The diagram keeps its version until you update it.
 Reloading clears the session's imports and set-aside reasons. Built-in policy IDs are reserved.
 Choose the built-in policy in the sheet or give your copy a new ID before importing it.
 

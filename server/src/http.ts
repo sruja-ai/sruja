@@ -12,7 +12,7 @@ export const DAY = 24 * 60 * 60 * 1000
 /** The page that asked, if it is one that was named. Nothing when it is not, or when nothing asked from a page. */
 export type Allowed = { origin: string } | null
 
-export type Who = { uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string }
+export type Who = { uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean }
 
 export type Read = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: 'size' | 'empty' }
 

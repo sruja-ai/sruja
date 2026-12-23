@@ -196,3 +196,15 @@ it('keeps the newer decision when a read dismissed earlier succeeds after a retr
   expect(panel.draw()).toContain('Import complete.')
   expect(panel.draw()).not.toContain('Stale policy')
 })
+
+it.each(late)('ends a pending read when the editor opens, so that its late %s cannot replace what is written there', async (_outcome, settle) => {
+  const written = { policy: { ...policy, name: 'Written here' } as never, source: 'Written in this session', content: 'written' }
+  const slow = startSlowFetch('https://example.test/team.json')
+  panel.click('New policy')
+  expect(slow.lifetime.aborted).toBe(true)
+  useUi.setState({ importedPolicies: [written], policyAside: { [policyAsideKey('team-policy', 'retry')]: 'Noted' } })
+  const before = useUi.getState()
+  slow.settle(settle)
+  await flushReads()
+  expect(useUi.getState()).toBe(before)
+})
