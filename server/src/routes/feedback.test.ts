@@ -133,6 +133,23 @@ describe('team link feedback', () => {
     expect(await change(resolve, publisher)).toEqual(role)
   })
 
+  it('keeps threads when the link is listed, unlisted, published by someone else and handed over', async () => {
+    const { call, open, threads, access, publish, change } = await world()
+    const id = await open()
+    const words = async (who: Who) => (await threads(who)).map((thread) => thread.id)
+    expect((await call(owner, 'PUT', LINK + '/listing')).status).toBe(200)
+    expect(await words(owner)).toEqual([id])
+    await access('invite', publisher.email)
+    await access('accept-invitation', undefined, publisher)
+    expect((await publish(1, diagram, publisher)).status).toBe(200)
+    expect((await call(owner, 'DELETE', LINK + '/listing')).status).toBe(204)
+    await access('offer', peer.email)
+    expect((await access('accept-ownership', undefined, peer)).status).toBe(200)
+    expect(await words(peer)).toEqual([id])
+    expect((await change({ action: 'resolve', id }, owner)).body).toEqual({ error: 'word' })
+    expect((await change({ action: 'resolve', id }, peer)).status).toBe(200)
+  })
+
   it('takes every write from the same account limit and requires a verified author', async () => {
     const { env, open, change, call } = await world()
     const id = await open()
