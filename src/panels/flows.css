@@ -602,3 +602,46 @@
   }
 }
 
+
+/* On short landscape screens the camera needs the upper half of the window.
+   Keep both control rows in view and let only the caption scroll. */
+@media (width < 980px) and (height < 500px) and (orientation: landscape) {
+  .present {
+    bottom: var(--space-6);
+    max-height: 44dvh;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-8);
+  }
+
+  .present__keys {
+    display: none;
+  }
+
+  .present__row {
+    flex: none;
+    gap: var(--space-4);
+  }
+
+  .present__flow {
+    flex: 1 1 0;
+  }
+
+  .present__caption {
+    overflow-y: auto;
+    padding: var(--space-4) var(--space-8);
+  }
+
+  .present__text {
+    font-size: var(--text-l);
+  }
+
+  .present__ticks {
+    order: 0;
+    flex: 1;
+    overflow-x: auto;
+  }
+
+  .present__tick {
+    min-width: 24px;
+  }
+}

@@ -272,22 +272,7 @@ export async function checkPresentClear(browser, url) {
     else await page.getByRole('button', { name: 'Present a scenario' }).click()
     await page.locator('.present').waitFor()
 
-    // Every lit block whole above the bar, and its centre the block itself.
-    const clear = async (at) => {
-      const lit = await page.evaluate(() => {
-        const bar = document.querySelector('.present').getBoundingClientRect()
-        return [...document.querySelectorAll('.react-flow__node.is-lit')].map((node) => {
-          const box = node.getBoundingClientRect()
-          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-          return { id: node.getAttribute('data-id'), centre: hit !== null && node.contains(hit), foot: box.bottom, bar: bar.top }
-        })
-      })
-      assert(lit.length > 0, `${at}: no block is lit`)
-      for (const { id, centre, foot, bar } of lit) {
-        assert(centre, `${at}: the centre of ${id} is not the block: it is under the bar`)
-        assert(foot <= bar, `${at}: ${id} reaches ${Math.round(foot - bar)}px under the bar`)
-      }
-    }
+    const clear = (at) => checkLitBlocks(page, at)
     const count = () => page.locator('.present__count').innerText()
     const view = () => page.evaluate(() => getComputedStyle(document.querySelector('.react-flow__viewport')).transform)
 
@@ -321,6 +306,85 @@ export async function checkPresentClear(browser, url) {
 
     assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
     console.log('1024 by 664 under a talk: every lit block stands above the bar and its centre is the block, after the window was made shorter, after Next, after Back, and after the following is turned back on.')
+  } finally {
+    await page.close()
+  }
+
+  if (browser.browserType?.().name() === 'chromium') await checkLandscape(browser, url)
+}
+
+// Every lit block whole above the bar, and its centre the block itself.
+async function checkLitBlocks(page, at) {
+  const lit = await page.evaluate(() => {
+    const bar = document.querySelector('.present').getBoundingClientRect()
+    return [...document.querySelectorAll('.react-flow__node.is-lit')].map((node) => {
+      const box = node.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return { id: node.getAttribute('data-id'), centre: hit !== null && node.contains(hit), foot: box.bottom, bar: bar.top }
+    })
+  })
+  assert(lit.length > 0, `${at}: no block is lit`)
+  for (const { id, centre, foot, bar } of lit) {
+    assert(centre, `${at}: the centre of ${id} is not the block: it is under the bar`)
+    assert(foot <= bar, `${at}: ${id} reaches ${Math.round(foot - bar)}px under the bar`)
+  }
+}
+
+// A short phone can lose the active blocks behind the playback controls even when the bar fits the window.
+async function checkLandscape(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  try {
+    // Chromium cannot resize a fullscreen window to simulate rotation.
+    await page.addInitScript(() => { Element.prototype.requestFullscreen = undefined })
+    await page.goto(`${url}?example=orders`)
+    await page.locator('.react-flow__node').nth(6).waitFor()
+    const review = button('Review panel')
+    if (await review.isVisible() && await review.getAttribute('aria-pressed') === 'true') await review.tap()
+    await page.locator('.canvas-play').tap()
+    await page.locator('.present').waitFor()
+    for (const [width, height] of [[568, 320], [667, 375], [844, 390]]) {
+      await page.setViewportSize({ width, height })
+      const check = async (step) => {
+        await button(`Step ${step}`).and(page.locator('[aria-current="step"]')).waitFor()
+        await cameraSettled(page)
+        await checkLitBlocks(page, `${width}×${height} step ${step}`)
+      }
+      await check(1)
+      await button('Next').tap()
+      await check(2)
+      const missed = await page.locator('.present button, .present select').evaluateAll((controls) =>
+        controls.filter((control) => {
+          const box = control.getBoundingClientRect()
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          return box.width < 24 || box.height < 24 || !control.contains(hit)
+        }).map((control) => control.getAttribute('aria-label') || control.textContent),
+      )
+      assert.deepEqual(missed, [], `${width}: playback targets too small or obscured`)
+
+      // Exercise a caption longer than the sample's without changing the saved diagram.
+      const caption = page.locator('.present__caption')
+      await caption.locator('.present__line').first().evaluate((line) => { line.textContent = line.textContent.repeat(12) })
+      await button('Stop presenting').focus()
+      await page.keyboard.press('Tab')
+      await page.locator('.present__caption:focus-visible').waitFor()
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction(() => document.querySelector('.present__caption').scrollTop > 0)
+      await page.keyboard.press('Tab')
+      assert(await button('Back').evaluate((el) => el.matches(':focus-visible')))
+      await button('Step 5').tap()
+      await check(5)
+      await button('Back').tap()
+      await check(4)
+      await page.keyboard.press('ArrowLeft')
+      await check(3)
+      await button('The end').tap()
+      assert(await button('Next').isDisabled())
+      await button('Step 1').tap()
+    }
+    await button('Stop presenting').tap()
+    await page.locator('.app__canvas:focus').waitFor()
   } finally {
     await page.close()
   }
