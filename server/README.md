@@ -94,6 +94,8 @@ watching result. Only the owner sees reader addresses and whether each has been 
 
 Publishing, renewing or listing a link keeps its audience. A handover makes the previous owner a
 named reader by account. If that would exceed 20 readers, make room before transferring ownership.
+A reader who joined with an address the previous owner has now keeps their place. The address then
+stands twice, and removing it removes both.
 A reader grant and a publisher grant are separate. Remove both to end access for someone who has both.
 
 Chat channels stay saved while the audience is `named`. Publishing sends no channel messages.
