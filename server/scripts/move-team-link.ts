@@ -2,6 +2,7 @@ import { getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { Firestore } from '@google-cloud/firestore'
 import { moveByOperator } from '../src/accessRules.ts'
+import { firestoreShareDb } from '../src/firestoreShareDb.ts'
 import { moveCode } from '../src/moveCode.ts'
 import { shareRecords } from '../src/shareRecords.ts'
 
@@ -17,7 +18,7 @@ const [id, email, flag, confirmedCode] = process.argv.slice(2)
 /** Moves the link when `confirmed` is the code of the first run, and otherwise only says what would happen. Returns what to tell the operator, and throws when the move is not possible. */
 async function moveLink(linkId: string, address: string, confirmed: string | undefined): Promise<string> {
   if (getApps().length === 0) initializeApp()
-  const records = shareRecords(new Firestore())
+  const records = shareRecords(firestoreShareDb(new Firestore()))
   const link = await records.get(linkId)
   if (link?.mode !== 'team' || link.expiresAt <= new Date()) throw new Error('No team link with this id is live.')
   const user = await getAuth().getUserByEmail(address)
