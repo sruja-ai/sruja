@@ -1,0 +1,35 @@
+/* The Workspace directory: listing a team link in it, and what it shows of one. */
+
+.directory-listing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+}
+
+.directory-listing__heading {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+.directory-listing__preview {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-4) var(--space-12);
+  margin: 0;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+.directory-listing__preview dt {
+  color: var(--ink-500);
+}
+
+.directory-listing__preview dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

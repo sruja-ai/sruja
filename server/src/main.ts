@@ -6,6 +6,7 @@ import { answer } from './service.ts'
 import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
 import { firestoreLimiter } from './firestoreLimiter.ts'
+import { firestoreShareDb } from './firestoreShareDb.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
 import { meSession, meShares, meWatching } from './routes/session.ts'
 import { shareRecords } from './shareRecords.ts'
@@ -70,7 +71,7 @@ const env: Omit<Env, 'clientAddress'> = {
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
-  RECORDS: shareRecords(new Firestore()),
+  RECORDS: shareRecords(firestoreShareDb(new Firestore())),
   NOTIFY,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }

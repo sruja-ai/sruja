@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
+import { DirectoryListingControl } from './DirectoryListingControl.tsx'
+import { sharedLinkIn } from '../io/share.ts'
 import { worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
 import { asksPerson } from './shareFlows.ts'
@@ -32,6 +34,8 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   const upToDate = link !== null && !link.changed
   // The team link this sheet made here, or the one this diagram already has: shown with its Copy link.
   const teamLink = sheet.team ?? null
+  // An owner who opened their own link in another browser has it as a copy. The service says whose it is.
+  const teamLinkId = teamLink ? sharedLinkIn(new URL(teamLink.url).hash)?.id : sheet.copy?.share
   // The team link this diagram already has: the choice is not asked again where it stands.
   const hasTeam = sheet.team !== undefined
   // The choice is offered while there is nothing of this sheet's own to manage: a link asked for
@@ -149,6 +153,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             )}
           </>
         )}
+        {!nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />
         {!nothingToMake && commentCount > 0 && (
