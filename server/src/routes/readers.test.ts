@@ -52,7 +52,7 @@ async function world(audience?: string) {
   const restrict = () => change({ action: 'set-audience', audience: 'named' })
   const add = (email = reader.email) => change({ action: 'add-reader', email })
   const remove = () => change({ action: 'remove-reader', email: reader.email })
-  const publish = (who: Who, version: number) => call(who, 'PUT', LINK, content, version)
+  const publish = (who: Who, version: number, shown?: string) => call(who, 'PUT', LINK, { ...content, audience: shown }, version)
   expect((await call(owner, 'PUT', LINK, { ...content, audience })).status).toBe(201)
   return { db, records, env, post, call, change, restrict, add, remove, publish, wait: (days: number) => now += days * 86_400_000 }
 }
@@ -151,7 +151,7 @@ describe('reader rights and ownership', () => {
     }
     await add(' Ben@Acme.example ')
     await restrict()
-    expect((await call(reader, 'GET', LINK + '/access')).body).toEqual({ part: 'reader', audience: 'named' })
+    expect((await call(reader, 'GET', LINK + '/access')).body).toEqual({ part: 'reader', audience: 'named', revision: expect.any(String) })
     expect((await add()).body.owned.readers).toEqual([{ email: reader.email, bound: true }])
     expect(await call({ ...reader, uid: 'new' })).toEqual(restricted)
     await remove()
@@ -213,7 +213,7 @@ describe('reader rights and ownership', () => {
     const otherId = 'otherlink0000000'
     expect((await call(owner, 'PUT', '/s/' + otherId, { ...content, audience: 'everyone' })).status).toBe(400)
     expect(await records.get(otherId)).toBeNull()
-    expect((await call(owner, 'PUT', LINK, { ...content, audience: 'workspace' }, 1)).status).toBe(400)
+    expect(await call(owner, 'PUT', LINK, { ...content, audience: 'workspace' }, 1)).toEqual({ status: 409, body: { error: 'audience' } })
     expect(await call(colleague)).toEqual(restricted)
     expect((await call(owner, 'GET', LINK + '/access')).body.owned.changes).toEqual([{ kind: 'restricted', by: owner.email, at: new Date(NOW).toISOString() }])
   })
@@ -330,7 +330,7 @@ describe('changes in flight', () => {
         return records.publishVersion(...asked)
       },
     }
-    const publish = (expectedAudience: string) => call(publisher, 'PUT', LINK, { ...content, expectedAudience }, 1)
+    const publish = (expectedAudience: string) => call(publisher, 'PUT', LINK, { ...content, audience: expectedAudience }, 1)
     expect(await publish(shown)).toEqual({ status: 409, body: { error: 'audience' } })
     expect(post).not.toHaveBeenCalled()
     expect((await call(owner, 'GET', LINK + '/head')).body.version).toBe(1)
@@ -343,7 +343,7 @@ describe('changes in flight', () => {
     await change({ action: 'invite', email: publisher.email })
     await change({ action: 'accept-invitation' }, publisher)
     for (const expectedAudience of ['everyone', null, 1]) {
-      expect((await call(publisher, 'PUT', LINK, { ...content, expectedAudience }, 1)).status).toBe(400)
+      expect((await call(publisher, 'PUT', LINK, { ...content, audience: expectedAudience }, 1)).status).toBe(400)
     }
     env.RECORDS = {
       ...records,
@@ -353,7 +353,7 @@ describe('changes in flight', () => {
         return records.publishVersion(...asked)
       },
     }
-    expect(await call(publisher, 'PUT', LINK, { ...content, expectedAudience: 'named' }, 1)).toEqual({ status: 403, body: { error: 'word' } })
+    expect(await call(publisher, 'PUT', LINK, { ...content, audience: 'named' }, 1)).toEqual({ status: 403, body: { error: 'word' } })
   })
 
   it('excludes versions published after the link was read and access was taken away', async () => {
@@ -426,7 +426,9 @@ describe('changes in flight', () => {
     expect((await call(owner, 'GET', LINK + '/hooks')).body.hooks).toHaveLength(1)
     expect(post).not.toHaveBeenCalled()
     await change({ action: 'set-audience', audience: 'workspace' })
-    await publish(owner, 2)
+    // A page from before audiences were sent names none. It may not know that the link was opened up.
+    expect(await publish(owner, 2)).toEqual({ status: 409, body: { error: 'audience' } })
+    expect((await publish(owner, 2, 'workspace')).status).toBe(200)
     await vi.waitFor(() => expect(post).toHaveBeenCalledOnce())
   })
 
@@ -445,7 +447,7 @@ describe('changes in flight', () => {
       await restrict()
       return true
     })
-    await publish(owner, 1)
+    await publish(owner, 1, 'workspace')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(post).toHaveBeenCalledOnce()
   })

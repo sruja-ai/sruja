@@ -263,7 +263,7 @@ describe('share records against a fake db', () => {
 
     // The read that decides ok or stale went through tx.get on the link doc itself: only a read the transaction
     // made is checked against what else wrote while this one ran.
-    expect(gotInTx).toEqual([`shares/${id}`])
+    expect(gotInTx).toEqual([`shares/${id}`, `cancelledPublishes/${id}`])
   })
 
   it('the last-seen bookkeeping reads its doc through the transaction too', async () => {

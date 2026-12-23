@@ -133,7 +133,7 @@ it('invites, accepts, publishes local edits from the open copy, then removes the
   await see('· Invited')
   expect(draw()).toContain('Invited · ben@acme.example · ana@acme.example')
   expect(draw()).toContain('<time dateTime=')
-  expect(await fetchLinkAccess(ID, 'cam')).toEqual({ ok: true, value: { part: 'reader', audience: 'workspace' } })
+  expect(await fetchLinkAccess(ID, 'cam')).toEqual({ ok: true, value: { part: 'reader', audience: 'workspace', revision: expect.any(String) } })
 
   signIn('ben')
   expect(draw()).not.toContain('ana@acme.example')
@@ -182,7 +182,7 @@ it('keeps the copy’s older version when accepting, so publishing reports the c
 it('makes an offer, withdraws it, handles a decline, and hands a live link over', async () => {
   draw()
   await see('New owner’s email')
-  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader', audience: 'workspace' } })
+  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader', audience: 'workspace', revision: expect.any(String) } })
   state.change({ action: 'offer', email: 'ben@acme.example' })
   await see('Offered to ben@acme.example')
   state.change({ action: 'withdraw' })
@@ -304,10 +304,16 @@ it('takes Publish away once the account may no longer read the link', async () =
   expect(draw()).not.toContain('Leave publishing')
 })
 
+const actionOf = (init?: RequestInit): string | undefined => {
+  if (init?.method !== 'POST') return undefined
+  const asked = JSON.parse(String(init.body)) as { action?: string; change?: { action: string } }
+  return asked.change?.action ?? asked.action
+}
+
 /** Sends requests on, but loses the answer to each change after the service has made it. `after` runs once a change is made. */
 const loseAnswers = (after: () => void = () => {}) => shareFetchIs(async (input, init) => {
   const reply = await service.request(input, init)
-  if (init?.method !== 'POST') return reply
+  if (init?.method !== 'POST' || actionOf(init) === 'settle') return reply
   after()
   throw new Error('offline')
 })
@@ -345,7 +351,7 @@ it('hides the owner’s lists from an earlier owner as soon as a change is refus
   await see('Remove reader cam@acme.example')
   await changeLinkAccess(ID, { action: 'accept-ownership' }, 'ben')
   state.change({ action: 'remove-reader', email: 'cam@acme.example' })
-  await see('You can’t make that change')
+  await see('Access to this link changed in the meantime')
   expect(draw()).not.toMatch(/acme.example|Recent access changes|Limit to named people/)
   expect(await fetchLinkAccess(ID, 'ben')).toMatchObject({ value: { owned: { readers: expect.arrayContaining([expect.objectContaining({ email: 'cam@acme.example' })]) } } })
 })
@@ -355,7 +361,7 @@ it.each(['invite', 'offer'] as const)('sends no %s to someone who cannot open th
   await see('Everyone in your Workspace')
   await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
   state.change({ action, email: 'ben@acme.example' })
-  await see('Nothing was sent. Check below, then try again.')
+  await see('nothing was changed now. Check it, then try again.')
   expect(await fetchLinkAccess(ID, 'ana')).toMatchObject({ value: { owned: { readers: [], publishers: [] } } })
   expect(state.access?.owned).toMatchObject({ audience: 'named' })
   expect(state.access?.owned?.offeredTo).toBeUndefined()
@@ -364,35 +370,100 @@ it.each(['invite', 'offer'] as const)('sends no %s to someone who cannot open th
   expect(await fetchLinkAccess(ID, 'ben')).toMatchObject({ ok: true })
 })
 
-it('adds the reader again when they were removed before the offer is retried', async () => {
+it('makes no change that arrives after its answer was given up, and says so', async () => {
   await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
   draw()
   await see('Open to Workspace…')
-  shareFetchIs(async (input, init) =>
-    String(init?.body).includes('"offer"') ? Response.json({ error: 'often' }, { status: 429 }) : service.request(input, init))
-  state.change({ action: 'offer', email: 'ben@acme.example' })
-  await see('Retry ownership offer')
-  await changeLinkAccess(ID, { action: 'remove-reader', email: 'ben@acme.example' }, 'ana')
+  let arrive = async (): Promise<Response> => { throw new Error('nothing was sent') }
+  shareFetchIs(async (input, init) => {
+    if (actionOf(init) !== 'set-audience') return service.request(input, init)
+    arrive = () => service.request(input, init)
+    throw new Error('timed out')
+  })
+  state.change({ action: 'set-audience', audience: 'workspace' })
+  await see('That change didn’t go through')
+  expect(state.access?.owned?.audience).toBe('named')
+  expect((await arrive()).status).toBe(409)
+  expect(await fetchTeamShare(ID, 'cam')).toEqual({ ok: false, reason: 'restricted' })
+  // The next change stands on what the service said last.
   shareFetchIs(service.request)
-  state.retry()
-  await see('Offered to ben')
-  expect(await fetchLinkAccess(ID, 'ben')).toMatchObject({ value: { offeredBy: 'ana@acme.example' } })
+  state.change({ action: 'add-reader', email: 'ben@acme.example' })
+  await see('Remove reader ben@acme.example')
 })
 
-it('keeps the last confirmed state while the service cannot be reached to change anything', async () => {
+it('claims nothing until a change is settled, also on a later look at the link', async () => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  draw()
+  await see('Open to Workspace…')
+  let arrive = async (): Promise<Response> => { throw new Error('nothing was sent') }
+  shareFetchIs(async (input, init) => {
+    if (actionOf(init) === 'set-audience') arrive = () => service.request(input, init)
+    // Reads get through, so a read alone would show access that the change can still undo.
+    if (init?.method === 'POST') throw new Error('timed out')
+    return service.request(input, init)
+  })
+  state.change({ action: 'set-audience', audience: 'workspace' })
+  await see('we can’t show who has access')
+  expect(draw()).not.toContain('Open to Workspace…')
+  signIn('cam')
+  signIn('ana')
+  await see('we can’t show who has access')
+  shareFetchIs(service.request)
+  state.retry()
+  await see('Open to Workspace…')
+  expect((await arrive()).status).toBe(409)
+})
+
+it.each([['restricted by a refusal', 403, 'word'], ['limited', 429, 'often']])('hides an earlier owner’s lists while a change that was %s is looked into', async (_what, status, error) => {
+  await changeLinkAccess(ID, { action: 'add-reader', email: 'cam@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')
+  draw()
+  await see('Remove reader cam@acme.example')
+  await changeLinkAccess(ID, { action: 'accept-ownership' }, 'ben')
+  let release = () => {}
+  const slow = new Promise<void>((resolve) => { release = resolve })
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'POST') return Response.json({ error }, { status })
+    await slow
+    return service.request(input, init)
+  })
+  state.change({ action: 'remove-reader', email: 'cam@acme.example' })
+  await see('Checking link access…')
+  await hide('cam@acme.example')
+  expect(draw()).not.toMatch(/acme.example|Recent access changes|Limit to named people/)
+  release()
+  await see(status === 429 ? 'Too many changes' : 'You can’t make that change')
+  expect(draw()).not.toMatch(/acme.example|Recent access changes|Limit to named people/)
+})
+
+it('shows access but changes nothing on a service from before revisions', async () => {
+  const changes = vi.fn()
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'POST') changes()
+    const { revision: _revision, ...told } = await (await service.request(input, init)).json() as { revision: string }
+    return Response.json(told)
+  })
+  draw()
+  await see('Everyone in your Workspace')
+  state.change({ action: 'set-audience', audience: 'named' })
+  await see('share service is being updated')
+  expect(draw()).toContain('Everyone in your Workspace')
+  expect(changes).not.toHaveBeenCalled()
+})
+
+it('says nothing of access it could not confirm when the service cannot be reached', async () => {
   draw()
   await see('New owner’s email')
   shareFetchIs(async () => { throw new Error('offline') })
   state.change({ action: 'invite', email: 'ben@acme.example' })
   await see('Try again')
-  expect(draw()).toContain('You’re the only person')
+  expect(draw()).not.toContain('You’re the only person')
   state.retry()
   await see('Try again')
-  expect(draw()).toContain('You’re the only person')
   shareFetchIs(service.request)
   state.retry()
-  await hide('Try again')
-  expect(draw()).toContain('New owner’s email')
+  await see('You’re the only person')
+  expect(draw()).not.toContain('Try again')
 })
 
 it('drops a late owner answer after sign-out, account change, and unmount', async () => {
@@ -467,47 +538,39 @@ it('keeps named readers through both switches, reports opens and denies a forwar
   expect(await fetchTeamShare(ID, 'ben')).toEqual({ ok: false, reason: 'restricted' })
 })
 
-it.each(['invite', 'offer'] as const)('adds a reader first and retries only the unconfirmed %s', async (action) => {
+it.each(['invite', 'offer'] as const)('names a reader in the same request as an %s to someone who cannot open the link', async (action) => {
   await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
   draw()
   await see('Open to Workspace…')
-  const changes: string[] = []
+  const changes: (string | undefined)[] = []
   shareFetchIs(async (input, init) => {
-    if (init?.method === 'POST') {
-      changes.push(JSON.parse(String(init.body)).action)
-      if (changes.length === 2) {
-        if (action === 'invite') return Response.json({ error: 'often' }, { status: 429 })
-        throw new Error('offline')
-      }
-    }
+    if (init?.method === 'POST') changes.push(actionOf(init))
     return service.request(input, init)
   })
   state.change({ action, email: 'ben@acme.example' })
-  await see('Added ben@acme.example as a reader')
-  expect(draw()).toContain(action === 'invite' ? 'invitation was refused' : 'ownership offer could not be confirmed')
-  expect(draw()).toContain(action === 'invite' ? 'Retry invitation' : 'Retry ownership offer')
-  expect(state.access?.owned?.readers).toEqual([{ email: 'ben@acme.example', bound: false }])
-  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader', audience: 'named' } })
-  state.retry()
   await see(action === 'invite' ? '· Invited' : 'Offered to ben')
-  expect(changes).toEqual(['add-reader', action, action])
+  expect(changes).toEqual([action])
+  expect(state.access?.owned?.readers).toEqual([{ email: 'ben@acme.example', bound: false }])
   signIn('ben')
   await see(action === 'invite' ? 'Accept invitation' : 'Accept ownership')
   state.change({ action: action === 'invite' ? 'accept-invitation' : 'accept-ownership' })
   await see(action === 'invite' ? 'You can publish updates' : 'Remove reader ana@acme.example')
   if (action === 'invite') {
     await changeLinkAccess(ID, { action: 'remove-reader', email: 'ben@acme.example' }, 'ana')
+    signIn('cam')
+    signIn('ben')
+    await see('You can publish updates')
     state.change({ action: 'leave' })
     await see('You left this link')
     expect(ownedRecordOf(ID)).toBeNull()
     expect(draw()).not.toContain('acme.example')
   } else {
     expect(state.access?.owned?.audience).toBe('named')
-    expect(await fetchLinkAccess(ID, 'ana')).toEqual({ ok: true, value: { part: 'reader', audience: 'named' } })
+    expect(await fetchLinkAccess(ID, 'ana')).toEqual({ ok: true, value: { part: 'reader', audience: 'named', revision: expect.any(String) } })
   }
 })
 
-it.each(['account', 'diagram', 'sign-out'])('does not continue an offer after a change of %s', async (what) => {
+it.each(['account', 'diagram', 'sign-out'])('shows no answer to an offer after a change of %s', async (what) => {
   await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
   draw()
   await see('Open to Workspace…')
@@ -531,5 +594,4 @@ it.each(['account', 'diagram', 'sign-out'])('does not continue an offer after a 
   release()
   await new Promise<void>((resolve) => setTimeout(resolve, 0))
   expect(draw()).not.toContain('ben@acme.example')
-  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader', audience: 'named' } })
 })

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
-import type { AccessRequest, Audience } from '../io/linkAccess.ts'
+import type { Audience, LinkAccessChange } from '../io/linkAccess.ts'
 import { whoCanOpen } from './share.ts'
 import { LinkAccessOwner } from './LinkAccessOwner.tsx'
 import { useLinkAccess } from './useLinkAccess.ts'
@@ -30,23 +30,33 @@ export function LinkAccessControl({ state, sectionRef, onManage }: { state: Link
   const heading = useId()
   const localSection = useRef<HTMLElement>(null)
   const section = sectionRef ?? localSection
-  const { access, busy, trouble, retryable, change, retry } = state
+  const { access, busy, trouble, retryable, change, retry, checking } = state
+  /** The sheet to give the focus to when this section goes away with it. */
+  const sheet = useRef<HTMLElement | null>(null)
   useEffect(() => {
     const element = section.current
     // The page body has the focus once the control that held it has gone, as the owner's do when their rights end.
-    if (element && ((state.remaining && element.contains(document.activeElement)) || ((state.denied || trouble) && document.activeElement === document.body))) {
-      element.querySelector<HTMLElement>('[data-access-retry]')?.focus()
+    const isFocusLost = document.activeElement === document.body
+    if (element && isFocusLost && (checking || state.denied || trouble)) {
+      sheet.current = element.closest('[role="dialog"]')
+      const retryButton = element.querySelector<HTMLElement>('[data-access-retry]')
+      ;(retryButton ?? element).focus()
+    } else if (!element && !busy && isFocusLost && sheet.current) {
+      sheet.current.querySelector<HTMLElement>('.dialog__header button')?.focus()
     } else if (!busy && element && document.activeElement === element) {
       element.querySelector<HTMLElement>(trouble ? '[data-access-retry]' : '[data-access-next]')?.focus()
     }
-  }, [access, busy, section, state.denied, state.remaining, trouble])
-  const keepFocus = () => section.current?.focus()
+    if (!busy) sheet.current = null
+  }, [access, busy, checking, section, state.denied, trouble])
+  const keepFocus = () => {
+    sheet.current = section.current?.closest('[role="dialog"]') ?? null
+    section.current?.focus()
+  }
   const retryAccess = () => {
-    if (state.remaining) keepFocus()
-    else focusSheetClose(section.current)
+    keepFocus()
     retry()
   }
-  const colleagueChange = (asked: AccessRequest) => {
+  const colleagueChange = (asked: LinkAccessChange) => {
     if (busy) return
     if ((asked.action === 'decline-invitation' && !access?.offeredBy) ||
         (asked.action === 'decline-ownership' && !access?.invitedBy && access?.part !== 'publisher') ||
@@ -54,7 +64,7 @@ export function LinkAccessControl({ state, sectionRef, onManage }: { state: Link
     else keepFocus()
     change(asked)
   }
-  if (!trouble && !access) return null
+  if (!trouble && !access && !checking) return null
   if (!trouble && access?.part === 'reader' && !access.offeredBy) {
     return access.audience ? <p className="share__note">{whoCanOpen(access.audience)}</p> : null
   }
@@ -85,11 +95,11 @@ export function LinkAccessControl({ state, sectionRef, onManage }: { state: Link
         <p className="share__note is-warning" role="status">
           {trouble}{' '}
           {retryable && <button type="button" className="text-button" data-access-retry onClick={retryAccess}>
-            {state.remaining?.action === 'invite' ? 'Retry invitation' : state.remaining ? 'Retry ownership offer' : 'Try again'}
+            Try again
           </button>}
         </p>
       )}
-      <span className="visually-hidden" role="status">{busy ? 'Checking link access…' : ''}</span>
+      <span className={checking ? 'share__note' : 'visually-hidden'} role="status">{busy ? 'Checking link access…' : ''}</span>
     </section>
   )
 }
@@ -97,7 +107,7 @@ export function LinkAccessControl({ state, sectionRef, onManage }: { state: Link
 function AccessAnswer({ kind, busy, change }: {
   kind: 'invitation' | 'ownership'
   busy: boolean
-  change: (asked: AccessRequest) => void
+  change: (asked: LinkAccessChange) => void
 }) {
   return (
     <div className="link-access__actions">
@@ -111,7 +121,7 @@ function AccessAnswer({ kind, busy, change }: {
   )
 }
 
-function LeavePublishing({ audience, busy, change }: { audience?: Audience; busy: boolean; change: (asked: AccessRequest) => void }) {
+function LeavePublishing({ audience, busy, change }: { audience?: Audience; busy: boolean; change: (asked: LinkAccessChange) => void }) {
   const [confirm, setConfirm] = useState(false)
   const leave = useRef<HTMLButtonElement>(null)
   const focusKeep = useCallback((button: HTMLButtonElement | null) => { button?.focus() }, [])

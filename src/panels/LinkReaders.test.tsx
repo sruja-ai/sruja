@@ -1,16 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
-import { fetchTeamShare, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { endTeamShare, fetchTeamShare, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { changeLinkAccess, fetchLinkAccess } from '../io/teamAccess.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { originOf, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { ownedRecordOf, originOf, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { LinkAccessOwner } from './LinkAccessOwner.tsx'
 import { makeTeamLink } from './makeTeamLink.ts'
 import { needsReader } from './linkAccessRequest.ts'
+import { openVersionAt } from './linkOpen.ts'
 
 const original = firebaseAuth()
 const domain = 'work.example'
@@ -48,7 +49,7 @@ it('creates a restricted link with a single request, then publishes without chan
   expect(send).toHaveBeenCalledOnce()
   expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
   expect(await fetchTeamShare(made.id, 'cat')).toEqual({ ok: false, reason: 'team' })
-  expect(await sendTeamShare(made.id, { ...creation, diagram, audience: 'workspace', note: '', summary: '', lastSeen: 1 }, 'ana')).toMatchObject({ ok: true })
+  expect(await sendTeamShare(made.id, { ...creation, diagram, expectedAudience: 'named', note: '', summary: '', lastSeen: 1 }, 'ana')).toMatchObject({ ok: true })
   expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
   const lookup = await fetchLinkAccess(made.id, 'ana')
   if (!lookup.ok || !lookup.value.owned) throw new Error('Missing owner access')
@@ -65,7 +66,7 @@ it('keeps Workspace access by default and tells a publisher only what the servic
   const restricted = await changeLinkAccess(made.id, { action: 'set-audience', audience: 'named' }, 'ana')
   if (!restricted.ok || !restricted.value?.owned) throw new Error('Missing owner access')
   expect(needsReader(restricted.value.owned, 'Ben@WORK.example')).toBe(false)
-  expect(await fetchLinkAccess(made.id, 'ben')).toEqual({ ok: true, value: { part: 'publisher', audience: 'named' } })
+  expect(await fetchLinkAccess(made.id, 'ben')).toEqual({ ok: true, value: { part: 'publisher', audience: 'named', revision: expect.any(String) } })
   shareFetchIs(async () => Response.json({ part: 'publisher', owned: restricted.value?.owned }))
   expect(await fetchLinkAccess(made.id, 'ben')).toEqual({ ok: true, value: { part: 'publisher' } })
 })
@@ -140,37 +141,108 @@ it('sends nothing when the account changes first, and remembers a link the servi
   expect(teamLinkRecordOf(made.id)).toMatchObject({ publisherUid: 'ana' })
 })
 
-it('finishes the same link when an answer is lost, for the people chosen on the next try', async () => {
-  const offline = async () => { throw new Error('offline') }
-  const links = new Set<string>()
-  const note = (input: RequestInfo | URL, init?: RequestInit) => { if (init?.method === 'PUT') links.add(new Request(input).url) }
-  shareFetchIs(async (input, init) => {
-    const reply = await service.request(input, init)
-    if (init?.method === 'PUT') {
-      note(input, init)
-      shareFetchIs(offline)
-      return offline()
-    }
-    return reply
-  })
-  const lost = await makeTeamLink({ ...creation, audience: 'workspace' })
-  expect(lost).toEqual({ ok: false, trouble: expect.stringContaining('couldn’t confirm whether the link was made') })
-  // Still unreachable: the earlier link cannot be checked, so nothing else is made.
-  expect((await makeTeamLink({ ...creation, audience: 'named' })).ok).toBe(false)
+const isMake = (init?: RequestInit) => init?.method === 'PUT'
+const offline = async (): Promise<Response> => { throw new Error('offline') }
 
+it('makes no link that arrives after its answer was given up, and another on the next try', async () => {
+  let arrive = offline
   shareFetchIs(async (input, init) => {
-    note(input, init)
+    if (!isMake(init)) return service.request(input, init)
+    arrive = () => service.request(input, init)
+    return offline()
+  })
+  expect(await makeTeamLink(creation)).toEqual({ ok: false, trouble: expect.stringContaining('no link was made') })
+  expect((await arrive()).status).toBe(403)
+  shareFetchIs(service.request)
+  const made = await makeTeamLink({ ...creation, audience: 'named' })
+  if (!made.ok) throw new Error(made.trouble)
+  expect(made.version).toBe(1)
+  expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
+})
+
+it('settles an unconfirmed link after a reload before it makes another, and leaves the first one as it is', async () => {
+  let first = ''
+  shareFetchIs(async (input, init) => {
+    if (isMake(init)) {
+      first = new URL(String(input)).pathname.split('/').at(-1)!
+      await service.request(input, init)
+    }
+    return offline()
+  })
+  const lost = await makeTeamLink({ ...creation, title: 'Open orders' })
+  expect(lost).toEqual({ ok: false, trouble: expect.stringContaining('couldn’t confirm whether the link was made') })
+  const sent = vi.fn(offline)
+  shareFetchIs(sent)
+  // Another copy of the module stands for the page after a reload: only the storage is left.
+  vi.resetModules()
+  const { makeTeamLink: makeAgain } = await import('./makeTeamLink.ts')
+  const auth = await import('../io/firebaseAuth.ts')
+  auth.firebaseAuthIs({ ...original, available: true, current: () => owner, idToken: async () => owner.uid })
+  const share = await import('../io/share.ts')
+  share.shareServiceIs('https://share.example')
+  share.shareFetchIs(sent)
+  expect((await makeAgain({ ...creation, audience: 'named' })).ok).toBe(false)
+  expect(sent.mock.calls).toHaveLength(1)
+
+  share.shareFetchIs(service.request)
+  const told = await makeAgain({ ...creation, audience: 'named' })
+  expect(told).toEqual({ ok: false, trouble: expect.stringContaining('An earlier try did make a link, “Open orders”') })
+  const made = await makeAgain({ ...creation, title: 'Named orders', audience: 'named' })
+  if (!made.ok) throw new Error(made.trouble)
+  expect(made.id).not.toBe(first)
+  shareFetchIs(service.request)
+  expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
+  expect(await fetchTeamShare(first, 'ben')).toMatchObject({ value: { title: 'Open orders', version: 1 } })
+})
+
+it.each(['stopped', 'handed over'])('is not held up by an unconfirmed link that was %s meanwhile', async (what) => {
+  let first = ''
+  shareFetchIs(async (input, init) => {
+    if (isMake(init)) {
+      first = new URL(String(input)).pathname.split('/').at(-1)!
+      await service.request(input, init)
+    }
+    return offline()
+  })
+  await makeTeamLink(creation)
+  shareFetchIs(service.request)
+  if (what === 'stopped') await endTeamShare(first, 'ana')
+  else {
+    await changeLinkAccess(first, { action: 'offer', email: 'ben@work.example' }, 'ana')
+    await changeLinkAccess(first, { action: 'accept-ownership' }, 'ben')
+  }
+  const made = await makeTeamLink(creation)
+  if (!made.ok) throw new Error(made.trouble)
+  expect(made.id).not.toBe(first)
+  expect((await fetchTeamShare(first, 'ana')).ok).toBe(what === 'handed over')
+  expect(ownedRecordOf(first)).toBeNull()
+})
+
+it('leaves a link another tab is still waiting for alone', async () => {
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => { answer = resolve })
+  let isFirst = true
+  shareFetchIs(async (input, init) => {
+    if (isMake(init) && isFirst) {
+      isFirst = false
+      await waiting
+    }
     return service.request(input, init)
   })
-  const made = await makeTeamLink({ ...creation, title: 'Named orders', audience: 'named' })
-  if (!made.ok) throw new Error(made.trouble)
-  expect(made.version).toBe(2)
-  expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
-  expect(await fetchTeamShare(made.id, 'ana')).toMatchObject({ value: { title: 'Named orders', version: 2 } })
-  expect([...links]).toEqual([`https://share.example/s/${made.id}`])
-  // A later link is a new one.
-  const next = await makeTeamLink({ ...creation, diagramId: 'two' })
-  expect(next.ok && next.id !== made.id).toBe(true)
+  const one = makeTeamLink(creation)
+  await vi.waitFor(() => expect(isFirst).toBe(false))
+  expect((await makeTeamLink({ ...creation, diagramId: 'two' })).ok).toBe(true)
+  answer()
+  expect((await one).ok).toBe(true)
+})
+
+it('asks for no version when the account changes while its token is on the way', async () => {
+  let who = owner
+  const sent = vi.fn(service.request)
+  shareFetchIs(sent)
+  firebaseAuthIs({ ...original, available: true, current: () => who, idToken: async () => { who = { ...owner, uid: 'ben' }; return 'ana' } })
+  expect(await openVersionAt('abcdefghijklmnop', 1)).toBeNull()
+  expect(sent).not.toHaveBeenCalled()
 })
 
 it('keeps a link whose answer was lost when the service still says it is there', async () => {

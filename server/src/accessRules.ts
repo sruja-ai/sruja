@@ -1,4 +1,4 @@
-import type { AccessChange, AccessChangeKind, AccessRequest, LinkAccess, LinkPart } from '../../src/io/linkAccess.ts'
+import type { AccessChange, AccessChangeKind, AccessRequest, AccessRequestOn, Audience, LinkAccess, LinkPart } from '../../src/io/linkAccess.ts'
 import type { AccessState, NamedPerson, ShareRecord } from './records.ts'
 
 /*
@@ -14,7 +14,7 @@ const OPEN_FOR = 30 * 24 * 60 * 60 * 1000
 
 export type Person = { uid: string; email: string }
 type LinkWithAccess = Pick<ShareRecord, 'ownerUid' | 'access' | 'teamDomain'>
-export type AccessOutcome = { ok: true; ownerUid: string; access: AccessState } | { ok: false; reason: 'not-allowed' | 'nothing-open' | 'bad-request' | 'full' | 'readers-full' }
+export type AccessOutcome = { ok: true; ownerUid: string; access: AccessState } | { ok: false; reason: 'not-allowed' | 'nothing-open' | 'bad-request' | 'full' | 'readers-full' | 'changed' }
 
 const EMAIL = /^[^\s@<>(),;]{1,64}@[^\s@<>(),;]{1,190}$/
 const emailOf = (text: string): string => text.trim().toLowerCase()
@@ -29,12 +29,13 @@ const isChange = (value: unknown): value is AccessChange => isFields(value) && i
 /** Only the old publisher format (neither audience nor readers) defaults to the Workspace. */
 export function readAccess(stored: unknown): AccessState | null {
   if (!isFields(stored)) return null
-  const { publishers, offer, changes, audience, readers } = stored
+  const { publishers, offer, changes, audience, readers, revision } = stored
   if (!Array.isArray(publishers) || !Array.isArray(changes)) return null
   const previous = {
     publishers: publishers.filter(isNamed),
     ...(isNamed(offer) ? { offer } : {}),
     changes: changes.filter(isChange),
+    ...(typeof revision === 'string' ? { revision } : {}),
   }
   if (audience === undefined && readers === undefined) return { ...previous, audience: 'workspace', readers: [] }
   if (audience !== 'workspace' && audience !== 'named') return null
@@ -44,15 +45,19 @@ export function readAccess(stored: unknown): AccessState | null {
 
 /** Returns the access of a link without the invitations and the offer that have lapsed. */
 function currentAccess(link: LinkWithAccess, now: number): AccessState {
-  const { audience, readers, publishers, offer, changes } = link.access ?? NO_ACCESS
+  const { audience, readers, publishers, offer, changes, revision } = link.access ?? NO_ACCESS
   const isOpen = (since: string) => now - Date.parse(since) < OPEN_FOR
   return {
     audience, readers,
     publishers: publishers.filter((one) => one.uid !== undefined || isOpen(one.since)),
     ...(offer !== undefined && isOpen(offer.since) ? { offer } : {}),
     changes,
+    ...(revision === undefined ? {} : { revision }),
   }
 }
+
+/** Names the access as it stands. A link from before revisions is told by its last change. */
+const revisionOf = ({ revision, changes }: AccessState): string => revision ?? `${changes.length}:${changes.at(-1)?.at ?? ''}`
 
 function partOf(link: LinkWithAccess, access: AccessState, person: Person): LinkPart {
   if (person.uid === link.ownerUid) return 'owner'
@@ -68,6 +73,15 @@ const isSomeoneElse = (one: { email: string; uid?: string }, person: Person): bo
 
 /** A missing access field predates audiences. Unreadable access never opens a link. */
 export const workspaceWide = (link: LinkWithAccess): boolean => link.access === undefined || link.access?.audience === 'workspace'
+
+/**
+ * Whether a publisher was shown the audience the link has now. A page from before audiences were sent names none, which is
+ * taken only where the link was never opened up: until then nobody can get the update who could not before.
+ */
+export function isAudienceShown(link: LinkWithAccess, shown: Audience | undefined): boolean {
+  if (shown !== undefined) return workspaceWide(link) === (shown === 'workspace')
+  return !workspaceWide(link) || !link.access?.changes.some((one) => one.kind === 'opened')
+}
 
 /** The account must already be signed in to this Workspace. A pending address must be bound before it can grant a read. */
 export function mayRead(link: LinkWithAccess, uid: string): boolean {
@@ -99,6 +113,7 @@ export function accessFor(link: LinkWithAccess, person: Person, now: number): Li
   const isOffered = part !== 'owner' && access.offer !== undefined && isOpenFor(access.offer, person)
   return {
     part,
+    revision: revisionOf(access),
     ...(invitation ? { invitedBy: invitation.by } : {}),
     ...(isOffered ? { offeredBy: access.offer!.by } : {}),
     ...(part === 'owner'
@@ -125,9 +140,14 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   const changed = (kind: AccessChangeKind, next: Partial<AccessState>, who?: string, ownerUid = link.ownerUid): AccessOutcome => {
     const change: AccessChange = { at, by: self, kind, ...(who === undefined ? {} : { who }) }
     const { offer, ...rest } = { ...access, ...next }
-    return { ok: true, ownerUid, access: { ...rest, ...(offer ? { offer } : {}), changes: [...access.changes, change].slice(-CHANGES_KEPT) } }
+    return { ok: true, ownerUid, access: { ...rest, ...(offer ? { offer } : {}), changes: [...access.changes, change].slice(-CHANGES_KEPT), revision: crypto.randomUUID() } }
   }
   if (!mayRead(link, person.uid)) return refused('not-allowed')
+  if (asked.action === 'settle') {
+    // A plain reader has no change to settle, and must not hold up the owner's.
+    if (part === 'reader' && !(access.offer && isOpenFor(access.offer, person))) return refused('not-allowed')
+    return { ok: true, ownerUid: link.ownerUid, access: { ...access, revision: crypto.randomUUID() } }
+  }
   if (asked.action === 'set-audience') {
     if (part !== 'owner') return refused('not-allowed')
     if (asked.audience === access.audience) return { ok: true, ownerUid: link.ownerUid, access }
@@ -181,6 +201,27 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   return changed('took-over', { offer: undefined, readers, publishers: access.publishers.filter((one) => isSomeoneElse(one, person)) }, undefined, person.uid)
 }
 
+/** Whether an invitation or offer to this address would be for someone who cannot open the link. */
+function needsReader(access: AccessState, address: string): boolean {
+  const email = emailOf(address)
+  return access.audience === 'named' && !access.readers.some((one) => one.email === email) &&
+    !access.publishers.some((one) => one.uid !== undefined && one.email === email)
+}
+
+/**
+ * Returns the owner and access of a link after a change asked for on the access the person was shown, or why it is
+ * refused: `'changed'` when the access is another one by now. An invitation or offer also makes its person a reader where
+ * they could not open the link, or changes nothing.
+ */
+export function changeShownAccess(link: LinkWithAccess, person: Person, { change, revision }: AccessRequestOn, now: number): AccessOutcome {
+  const access = currentAccess(link, now)
+  if (!mayRead(link, person.uid)) return { ok: false, reason: 'not-allowed' }
+  if (change.action !== 'settle' && revision !== revisionOf(access)) return { ok: false, reason: 'changed' }
+  if ((change.action !== 'invite' && change.action !== 'offer') || !needsReader(access, change.email)) return changeAccess(link, person, change, now)
+  const named = changeAccess(link, person, { action: 'add-reader', email: change.email }, now)
+  return named.ok ? changeAccess({ ...link, access: named.access }, person, change, now) : named
+}
+
 /**
  * Returns the access of a link after an operator moved it from the owner they were shown to someone whose identity a
  * Workspace administrator confirmed. It leaves no open offer. Refused when the link has another owner by now.
@@ -199,6 +240,7 @@ export function moveByOperator(link: LinkWithAccess, shownOwnerUid: string, pers
       readers: readers.filter((one) => isSomeoneElse(one, person)),
       publishers: publishers.filter((one) => isSomeoneElse(one, person)),
       changes: [...changes, change].slice(-CHANGES_KEPT),
+      revision: crypto.randomUUID(),
     },
   }
 }

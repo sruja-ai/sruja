@@ -1,10 +1,10 @@
 import { useCallback, useId, useRef, useState } from 'react'
-import type { AccessRequest, LinkAccess } from '../io/linkAccess.ts'
+import type { LinkAccessChange, LinkAccess } from '../io/linkAccess.ts'
 
 export function LinkReaders({ owned, busy, change }: {
   owned: NonNullable<LinkAccess['owned']>
   busy: boolean
-  change: (asked: AccessRequest) => void
+  change: (asked: LinkAccessChange) => void
 }) {
   const readerId = useId()
   const input = useRef<HTMLInputElement>(null)

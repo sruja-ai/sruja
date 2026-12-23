@@ -23,10 +23,10 @@ async function world() {
   let at = NOW
   const db = aFakeDb()
   const records = shareRecords(db, () => new Date(at))
-  const call = async (who: Who | null, method: string, path = '', body?: unknown, headers: Record<string, string> = {}, more: Partial<Env> = {}) => {
+  const call = async (who: Who | null, method: string, path = '', body?: unknown, headers: Record<string, string> = {}, more: Partial<Env> = {}, id = LINK) => {
     const fresh = who && who.authTime !== 0 ? { ...who, authTime: at / 1000 } : who
     const env: Env = { SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} }, RECORDS: records, verifyFirebase: async () => fresh, clientAddress: () => '192.0.2.1', ...more }
-    const request = new Request(`https://share.example/s/${LINK}${path}`, {
+    const request = new Request(`https://share.example/s/${id}${path}`, {
       method,
       headers: { ...(who ? { Authorization: 'Bearer token' } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -37,7 +37,12 @@ async function world() {
   }
   const publish = (who: Who, title: string, version?: number, days = 30) =>
     call(who, 'PUT', '', { title, days, diagram: { version: 1, nodes: [] } }, version === undefined ? {} : { [VERSION_HEADER]: String(version) })
-  const access = async (who: Who) => (await call(who, 'GET', '/access')).body
+  const access = async (who: Who) => {
+    const { revision: _revision, ...told } = (await call(who, 'GET', '/access')).body
+    return told
+  }
+  const revision = async (who: Who): Promise<string> => (await call(who, 'GET', '/access')).body.revision
+  const askOn = (who: Who, revision: string | undefined, change: AccessRequest) => call(who, 'POST', '/access', { change, revision })
   const ask = (who: Who, asked: AccessRequest) => call(who, 'POST', '/access', asked)
   /** Makes someone a publisher who has accepted. */
   const appoint = async (who: Who) => {
@@ -45,7 +50,7 @@ async function world() {
     await ask(who, { action: 'accept-invitation' })
   }
   await publish(ana, 'Checkout')
-  return { db, records, call, publish, access, ask, appoint, wait: (days: number) => (at += days * DAY) }
+  return { db, records, call, publish, access, revision, ask, askOn, appoint, wait: (days: number) => (at += days * DAY) }
 }
 
 describe('publishers of a team link', () => {
@@ -65,7 +70,7 @@ describe('publishers of a team link', () => {
     expect(await access(ben)).toEqual({ part: 'invited', audience: 'workspace', invitedBy: 'ana@acme.example' })
     expect((await publish(ben, 'By Ben', 1)).status).toBe(403)
 
-    expect((await ask(ben, { action: 'accept-invitation' })).body).toEqual({ part: 'publisher', audience: 'workspace' })
+    expect((await ask(ben, { action: 'accept-invitation' })).body).toEqual({ part: 'publisher', audience: 'workspace', revision: expect.any(String) })
     expect((await publish(ben, 'By Ben', 1, 365)).status).toBe(200)
     expect(await records.get(LINK)).toMatchObject({ title: 'By Ben', version: 2, ownerUid: 'ana', days: 30 })
     expect((await records.versions(LINK, (await records.get(LINK))!)).map((one) => one.publishedBy)).toEqual(['ana@acme.example', 'ben@acme.example'])
@@ -159,9 +164,9 @@ describe('publishers of a team link', () => {
   it('can decline or leave, and an owner cannot leave without someone to take over', async () => {
     const { ask, appoint, access } = await world()
     await ask(ana, { action: 'invite', email: 'cat@acme.example' })
-    expect((await ask(cat, { action: 'decline-invitation' })).body).toEqual({ part: 'reader', audience: 'workspace' })
+    expect((await ask(cat, { action: 'decline-invitation' })).body).toEqual({ part: 'reader', audience: 'workspace', revision: expect.any(String) })
     await appoint(ben)
-    expect((await ask(ben, { action: 'leave' })).body).toEqual({ part: 'reader', audience: 'workspace' })
+    expect((await ask(ben, { action: 'leave' })).body).toEqual({ part: 'reader', audience: 'workspace', revision: expect.any(String) })
     expect((await ask(ana, { action: 'leave' })).status).toBe(403)
     expect((await access(ana)).owned.changes.map((one: { kind: string; by: string }) => `${one.by} ${one.kind}`)).toEqual([
       'ben@acme.example left', 'ben@acme.example accepted', 'ana@acme.example invited', 'cat@acme.example declined', 'ana@acme.example invited',
@@ -309,7 +314,7 @@ describe('handing a team link over', () => {
     expect((await ask(ana, { action: 'withdraw' })).body.owned).not.toHaveProperty('offeredTo')
     expect((await ask(ben, { action: 'accept-ownership' })).status).toBe(409)
     await ask(ana, { action: 'offer', email: 'ben@acme.example' })
-    expect((await ask(ben, { action: 'decline-ownership' })).body).toEqual({ part: 'reader', audience: 'workspace' })
+    expect((await ask(ben, { action: 'decline-ownership' })).body).toEqual({ part: 'reader', audience: 'workspace', revision: expect.any(String) })
     expect((await access(ana)).owned.changes[0]).toEqual({ at: new Date(NOW).toISOString(), by: 'ben@acme.example', kind: 'refused-offer' })
   })
 })
@@ -475,5 +480,92 @@ describe('a link made again under the id of a stopped one', () => {
     expect((await call(ana, 'DELETE')).status).toBe(204)
     expect(await records.versions(LINK, (await records.get(LINK))!)).toHaveLength(1)
     expect((await versions.get()).docs).toHaveLength(1)
+  })
+})
+
+describe('a change on the access a person was shown', () => {
+  it('is refused once anything about the access has changed, whoever changed it', async () => {
+    const { ask, askOn, access, revision, appoint } = await world()
+    const shown = await revision(ana)
+    expect(await revision(ana)).toBe(shown)
+    await appoint(ben)
+    expect(await askOn(ana, shown, { action: 'set-audience', audience: 'named' })).toEqual({ status: 409, body: { error: 'changed' } })
+    expect((await access(ana)).owned.audience).toBe('workspace')
+    const answered = await askOn(ana, await revision(ana), { action: 'set-audience', audience: 'named' })
+    expect(answered.status).toBe(200)
+    expect(answered.body.revision).toBe(await revision(ana))
+    // A page from before revisions moves it on too.
+    await ask(ana, { action: 'set-audience', audience: 'workspace' })
+    expect((await askOn(ana, answered.body.revision, { action: 'withdraw' })).status).toBe(409)
+  })
+
+  it('refuses one without a revision, or in a form it cannot read', async () => {
+    const { askOn, call } = await world()
+    expect((await askOn(ana, undefined, { action: 'invite', email: ben.email! })).status).toBe(400)
+    for (const change of [null, 1, {}, { action: 'invite' }, { action: 'everything' }]) {
+      expect((await call(ana, 'POST', '/access', { change, revision: 'x' })).status, JSON.stringify(change)).toBe(400)
+    }
+  })
+
+  it('can no longer be made once the access is settled, which changes nothing else', async () => {
+    const { askOn, access, revision, call } = await world()
+    await askOn(ana, await revision(ana), { action: 'set-audience', audience: 'named' })
+    const late = await revision(ana)
+    const before = await access(ana)
+    const settled = await call(ana, 'POST', '/access', { change: { action: 'settle' } })
+    expect(settled.status).toBe(200)
+    expect(settled.body.revision).not.toBe(late)
+    expect(await access(ana)).toEqual(before)
+    expect((await askOn(ana, late, { action: 'set-audience', audience: 'workspace' })).status).toBe(409)
+    expect((await access(ana)).owned.audience).toBe('named')
+  })
+
+  it('lets only people with a part in the link settle it', async () => {
+    const { ask, askOn, appoint } = await world()
+    await appoint(ben)
+    await ask(ana, { action: 'offer', email: cat.email! })
+    for (const who of [ana, ben, cat]) expect((await askOn(who, undefined, { action: 'settle' })).status).toBe(200)
+    expect((await askOn(person('dan'), undefined, { action: 'settle' })).status).toBe(403)
+    await ask(ana, { action: 'set-audience', audience: 'named' })
+    expect((await askOn(cat, undefined, { action: 'settle' })).body).toEqual({ error: 'restricted' })
+  })
+
+  it.each(['invite', 'offer'] as const)('names a reader together with an %s to someone who could not open the link, or does neither', async (action) => {
+    const { ask, askOn, access, revision } = await world()
+    await ask(ana, { action: 'set-audience', audience: 'named' })
+    expect((await askOn(ana, await revision(ana), { action, email: 'eve@other.example' })).status).toBe(400)
+    expect((await access(ana)).owned).toMatchObject({ readers: [], publishers: [] })
+    const sent = await askOn(ana, await revision(ana), { action, email: ' Ben@acme.example' })
+    expect(sent.body.owned.readers).toEqual([{ email: ben.email, bound: false }])
+    expect(sent.body.owned.changes.map((one: { kind: string }) => one.kind).slice(0, 2)).toEqual([action === 'invite' ? 'invited' : 'offered', 'named-reader'])
+    expect(await access(ben)).toMatchObject(action === 'invite' ? { part: 'invited' } : { offeredBy: ana.email })
+    for (let n = 0; n < 19; n += 1) await ask(ana, { action: 'add-reader', email: `p${n}@acme.example` })
+    expect(await askOn(ana, await revision(ana), { action, email: cat.email! })).toEqual({ status: 400, body: { error: 'readers-full' } })
+    expect(JSON.stringify((await access(ana)).owned)).not.toContain(cat.email)
+  })
+})
+
+describe('a first publish whose answer was lost', () => {
+  const cancel = (call: Awaited<ReturnType<typeof world>>['call'], who: Who | null, id: string) => call(who, 'POST', '/cancel', undefined, {}, undefined, id)
+
+  it('makes no link when it arrives after it was cancelled', async () => {
+    const { call, records } = await world()
+    const id = 'otherlink0000000'
+    const make = (who: Who) => call(who, 'PUT', '', { title: 'Late', days: 30, diagram: {} }, {}, undefined, id)
+    expect(await cancel(call, ana, id)).toEqual({ status: 200, body: { made: false } })
+    expect((await make(ana)).status).toBe(403)
+    expect(await records.get(id)).toBeNull()
+    // It holds for the person who cancelled, so nobody can keep an id from someone else.
+    expect((await make(ben)).status).toBe(201)
+  })
+
+  it('says when it did make a link, leaves the link alone, and tells nobody about another person’s', async () => {
+    const { call, records } = await world()
+    expect((await cancel(call, ana, LINK)).body).toEqual({ made: true })
+    expect((await cancel(call, ben, LINK)).body).toEqual({ made: false })
+    expect(await records.get(LINK)).not.toBeNull()
+    expect((await cancel(call, null, LINK)).status).toBe(404)
+    expect((await cancel(call, personal, LINK)).status).toBe(403)
+    expect((await cancel(call, { ...ana, authTime: 0 }, LINK)).status).toBe(401)
   })
 })

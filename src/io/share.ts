@@ -174,7 +174,8 @@ export async function sendTeamShare(
         ...(share.lastSeen !== null ? { [VERSION_HEADER]: String(share.lastSeen) } : {}),
       },
       body: JSON.stringify({
-        ...(share.lastSeen === null ? { audience: share.audience } : { expectedAudience: share.expectedAudience }),
+        // On an update this is what the publisher was shown, not a change. An older service refuses it there.
+        audience: share.lastSeen === null ? share.audience : share.expectedAudience,
         title: share.title,
         days: share.days,
         diagram: share.diagram,
@@ -190,6 +191,7 @@ export async function sendTeamShare(
     const reason = await readRefusal(response)
     // Expired or missing sign-in is 401. A 403 with one of these codes on an update means this account may not publish.
     if (response.status === 403 && (reason === 'word' || reason === 'restricted') && share.lastSeen !== null) return { ok: false, reason: 'publish-access' }
+    if (response.status === 400 && reason === 'word' && share.lastSeen !== null) return { ok: false, reason: 'bad-answer' }
     return { ok: false, reason }
   }
   const said = (await response.json().catch(() => null)) as Partial<TeamLink & { version?: number; publishedAt?: string }> | null

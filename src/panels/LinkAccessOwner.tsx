@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { AccessChangeKind, AccessRequest, LinkAccess } from '../io/linkAccess.ts'
+import type { AccessChangeKind, LinkAccessChange, LinkAccess } from '../io/linkAccess.ts'
 import { LinkReaders } from './LinkReaders.tsx'
 import { needsReader } from './linkAccessRequest.ts'
 
@@ -23,7 +23,7 @@ const CHANGE_WORDS: Record<AccessChangeKind, string> = {
 export function LinkAccessOwner({ owned, busy, change }: {
   owned: NonNullable<LinkAccess['owned']>
   busy: boolean
-  change: (asked: AccessRequest) => void
+  change: (asked: LinkAccessChange) => void
 }) {
   const inviteId = useId()
   const offerId = useId()
@@ -74,7 +74,7 @@ export function LinkAccessOwner({ owned, busy, change }: {
           <span className="field__label">Teammate’s email</span>
           <input ref={invite} id={inviteId} data-access-next type="email" className="text-input" required maxLength={255} value={inviteValue} onChange={(event) => setAddress(event.target.value)} />
         </label>
-        {addForInvite && <p className="share__note" role="status">They can’t open this link yet. We’ll add them as a reader first, then invite them to publish.</p>}
+        {addForInvite && <p className="share__note" role="status">They can’t open this link yet. Inviting them to publish also adds them as a reader.</p>}
         <div className="link-access__actions"><button type="submit" className="button" aria-disabled={busy}>{addForInvite ? 'Invite and add as reader' : 'Invite to publish'}</button></div>
       </form>
       <h4 className="link-access__heading link-access__divider">Ownership</h4>
@@ -91,7 +91,7 @@ export function LinkAccessOwner({ owned, busy, change }: {
           <span className="field__label">New owner’s email</span>
           <input ref={offer} id={offerId} type="email" className="text-input" required maxLength={255} value={recipient} readOnly={confirm} onChange={(event) => setRecipient(event.target.value)} />
         </label>
-        {addForOffer && <p className="share__note" role="status">They can’t open this link yet. Offering ownership will add them as a reader first.</p>}
+        {addForOffer && <p className="share__note" role="status">They can’t open this link yet. Offering ownership also adds them as a reader.</p>}
         <div className="link-access__actions"><button type="submit" className="button" aria-disabled={busy || confirm}>Offer ownership…</button></div>
         {confirm && (
           <div className="link-access__group">

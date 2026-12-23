@@ -1,10 +1,9 @@
-import type { AccessRequest, LinkAccess } from '../io/linkAccess.ts'
+import type { LinkAccess, LinkAccessChange } from '../io/linkAccess.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import type { Reply } from '../io/shareRequest.ts'
 import { changeLinkAccess, fetchLinkAccess } from '../io/teamAccess.ts'
 import { withToken } from '../io/withToken.ts'
 
-type Invitation = Extract<AccessRequest, { action: 'invite' | 'offer' }>
 type Refused = Extract<Reply<unknown>, { ok: false }>
 
 /** What one request came to: what the service says of the link now, and what to tell the person. */
@@ -14,22 +13,25 @@ export type AccessAnswer = {
   isDone: boolean
   /** This account may no longer open the link. */
   denied?: boolean
-  /** The link has stopped. */
-  isGone?: boolean
   trouble: string | null
   retryable: boolean
-  /** The invitation or offer still to send, after its reader was added. */
-  remaining?: Invitation
 }
 
 const CHANGE_UNKNOWN = 'We couldn’t confirm that change, so we can’t show who has access.'
-const CHANGE_NOT_MADE = 'We couldn’t confirm that change. This is who has access now.'
+const CHANGE_NOT_MADE = 'That change didn’t go through. This is who has access now.'
+const ACCESS_CHANGED = 'Access to this link changed in the meantime, so nothing was changed now. Check it, then try again.'
 
 const done = (access: LinkAccess | null): AccessAnswer => ({ access, isDone: true, trouble: null, retryable: false })
 const DENIED: AccessAnswer = { access: null, isDone: false, denied: true, trouble: shareRefusalReason('restricted', 'open'), retryable: true }
 
-function accessTrouble(refused: Refused, asked?: AccessRequest): Pick<AccessAnswer, 'trouble' | 'retryable'> {
-  const { reason, status } = refused
+/**
+ * Links with a change that was asked for in this page and never answered, by account. The service may still make it, so
+ * nothing is said of their access until it has been settled.
+ */
+const unsettledLinks = new Set<string>()
+
+function accessTrouble({ reason, status }: Refused, asked?: LinkAccessChange): Pick<AccessAnswer, 'trouble' | 'retryable'> {
+  if (reason === 'changed') return { trouble: ACCESS_CHANGED, retryable: false }
   if (reason === 'readers-full') return { trouble: shareRefusalReason(reason, 'open'), retryable: false }
   if (status === 409 && asked?.action === 'remove-reader') return { trouble: 'That reader is no longer on the list.', retryable: true }
   if (status === 400 && asked?.action === 'add-reader') return { trouble: 'Use a teammate’s email in your Workspace, different from your own.', retryable: false }
@@ -50,15 +52,15 @@ function accessTrouble(refused: Refused, asked?: AccessRequest): Pick<AccessAnsw
   return { trouble: 'Could not check access with the share service.', retryable: true }
 }
 
-/** What a refusal leaves known. Only a stopped link takes away what was shown. */
-function refusedAnswer(refused: Refused, asked?: AccessRequest): AccessAnswer {
+/** What a refusal leaves known. A stopped link takes away what was shown. */
+function refusedAnswer(refused: Refused, asked?: LinkAccessChange): AccessAnswer {
   if (refused.reason === 'restricted') return DENIED
-  return { ...accessTrouble(refused, asked), isDone: false, ...(refused.status === 404 ? { access: null, isGone: true } : {}) }
+  return { ...accessTrouble(refused, asked), isDone: false, ...(refused.status === 404 ? { access: null } : {}) }
 }
 
 const emailOf = (address: string): string => address.trim().toLowerCase()
 
-/** Whether this person could not open the link yet, going by what the owner was told of it. */
+/** Whether this person could not open the link yet, going by what the owner was told of it. The service then names them a reader with the invitation or offer. */
 export function needsReader(owned: LinkAccess['owned'], address: string): boolean {
   const email = emailOf(address)
   return owned?.audience === 'named' && email !== '' &&
@@ -67,7 +69,7 @@ export function needsReader(owned: LinkAccess['owned'], address: string): boolea
 }
 
 /** Whether the link stands as the change asked for, whoever made it so. */
-function isAsAsked(asked: AccessRequest, { part, owned, invitedBy, offeredBy }: LinkAccess): boolean {
+function isAsAsked(asked: LinkAccessChange, { part, owned, invitedBy, offeredBy }: LinkAccess): boolean {
   switch (asked.action) {
     case 'accept-invitation': return part === 'publisher'
     case 'accept-ownership': return part === 'owner'
@@ -87,82 +89,63 @@ function isAsAsked(asked: AccessRequest, { part, owned, invitedBy, offeredBy }: 
   }
 }
 
-/**
- * Makes one change and returns how the link stands after it. A lost answer does not say whether the change was made, and
- * a refusal can mean that this person's rights changed meanwhile, so both read the access again.
- */
-async function makeChange(id: string, asked: AccessRequest, token: string): Promise<AccessAnswer> {
-  const reply = await changeLinkAccess(id, asked, token)
-  if (reply.ok) return done(reply.value)
-  const isUnknown = reply.status === undefined || reply.status >= 500
-  if (reply.reason === 'restricted' || !(isUnknown || reply.status === 403 || reply.status === 409)) return refusedAnswer(reply, asked)
-  const now = await fetchLinkAccess(id, token)
-  if (now.ok) {
-    if (isAsAsked(asked, now.value)) return done(now.value)
-    return { access: now.value, isDone: false, ...(isUnknown ? { trouble: CHANGE_NOT_MADE, retryable: true } : accessTrouble(reply, asked)) }
+const isUnanswered = (refused: Refused): boolean => refused.status === undefined || refused.status >= 500
+
+/** Reads the access of a link. Where a change to it was never answered, that change is settled first, so it cannot be made after this read. */
+async function readAccess(id: string, key: string, token: string): Promise<Reply<LinkAccess>> {
+  if (!unsettledLinks.has(key)) return fetchLinkAccess(id, token)
+  const settled = await changeLinkAccess(id, { action: 'settle' }, token)
+  if (settled.ok && settled.value) {
+    unsettledLinks.delete(key)
+    return { ok: true, value: settled.value }
   }
-  if (now.reason === 'restricted') return asked.action === 'leave' ? done(null) : DENIED
-  if (now.status === 404) return refusedAnswer(now, asked)
-  return { access: null, isDone: false, trouble: CHANGE_UNKNOWN, retryable: true }
+  if (settled.ok || isUnanswered(settled) || settled.status === 401 || settled.reason === 'often') return settled.ok ? { ok: false, reason: 'bad-answer' } : settled
+  // Refused for good: the link has stopped, or this person has no part in it left that a change could use.
+  unsettledLinks.delete(key)
+  return settled.status === 403 && settled.reason !== 'restricted' ? fetchLinkAccess(id, token) : settled
 }
 
 /**
- * Invites a publisher or offers the ownership, adding the person as a reader first where the link is for named people.
- * It goes by the access of this moment, not by what is on the screen. Returns null when the page has moved on.
+ * Makes one change on the access the person was shown, and returns how the link stands after it. A lost answer does not say
+ * whether the change was made, and a refusal can mean that this person's rights are others by now. Both hide what was
+ * shown through `withdraw` and ask the service again.
  */
-async function sendInvitation(
-  id: string, asked: Invitation, shown: LinkAccess | null, isRetry: boolean, token: string, isCurrent: () => boolean,
-): Promise<AccessAnswer | null> {
-  const now = await fetchLinkAccess(id, token)
-  if (!isCurrent()) return null
-  if (!now.ok) return { ...refusedAnswer(now, asked), ...(isRetry ? { remaining: asked } : {}) }
-  let latest: LinkAccess | null = now.value
-  let isAdded = isRetry
-  if (needsReader(now.value.owned, asked.email)) {
-    // Naming a reader gives a right, so it is done only where the screen said it would be.
-    if (!isRetry && !needsReader(shown?.owned, asked.email)) {
-      return {
-        access: now.value, isDone: false, retryable: false,
-        trouble: `Only named people can open this link now, and ${asked.email} isn’t one of them. Nothing was sent. Check below, then try again.`,
-      }
-    }
-    const added = await makeChange(id, { action: 'add-reader', email: asked.email }, token)
-    if (!isCurrent()) return null
-    if (!added.isDone || !added.access) return added
-    latest = added.access
-    isAdded = true
+async function makeChange(id: string, key: string, asked: LinkAccessChange, shown: LinkAccess | null, token: string, withdraw: () => void): Promise<AccessAnswer> {
+  if (shown?.revision === undefined) return { isDone: false, trouble: 'The share service is being updated, so nothing was changed. Try again in a moment.', retryable: true }
+  unsettledLinks.add(key)
+  const reply = await changeLinkAccess(id, asked, token, shown.revision)
+  const isUnknown = !reply.ok && isUnanswered(reply)
+  if (!isUnknown) unsettledLinks.delete(key)
+  if (reply.ok) return done(reply.value)
+  if (reply.reason === 'restricted' || reply.status === 404 || reply.status === 400) return refusedAnswer(reply, asked)
+  withdraw()
+  const now = await readAccess(id, key, token)
+  if (now.ok) {
+    if (isUnknown && isAsAsked(asked, now.value)) return done(now.value)
+    return { access: now.value, isDone: false, ...(isUnknown ? { trouble: CHANGE_NOT_MADE, retryable: false } : accessTrouble(reply, asked)) }
   }
-  const sent = await makeChange(id, asked, token)
-  if (sent.isDone) {
-    if (!needsReader(sent.access?.owned, asked.email)) return sent
-    return { ...sent, isDone: false, trouble: `${asked.email} can’t open this link yet. Add them as a reader.` }
-  }
-  const isStillOwner = !sent.access || sent.access.part === 'owner'
-  if (!isAdded || sent.denied || sent.isGone || !isStillOwner) return sent
-  const kind = asked.action === 'invite' ? 'invitation' : 'ownership offer'
-  const outcome = sent.trouble === CHANGE_NOT_MADE || sent.trouble === CHANGE_UNKNOWN ? 'could not be confirmed' : 'was refused'
-  return {
-    access: sent.access === undefined ? latest : sent.access, isDone: false, retryable: true, remaining: asked,
-    trouble: `Added ${asked.email} as a reader. The ${kind} ${outcome}.`,
-  }
+  if (now.reason === 'restricted') return isUnknown && asked.action === 'leave' ? done(null) : DENIED
+  if (now.status === 404) return refusedAnswer(now, asked)
+  return { access: null, isDone: false, ...(isUnknown ? { trouble: CHANGE_UNKNOWN } : accessTrouble(reply, asked)), retryable: true }
 }
 
 /**
  * Reads the access of a link, or makes one change to it, as the person signed in now. `shown` is what the screen says of
- * the link, and `isRetry` sends an invitation again whose reader was added. Returns the token used beside the answer,
- * or null when the page has moved on.
+ * the link. `withdraw` is called where that can no longer be relied on, before the service is asked again. Returns the
+ * token used beside the answer, or null when the page has moved on.
  */
 export async function askLinkAccess(
-  id: string, asked: AccessRequest | undefined, shown: LinkAccess | null, isRetry: boolean, isCurrent: () => boolean,
+  id: string, uid: string, asked: LinkAccessChange | undefined, shown: LinkAccess | null, isCurrent: () => boolean, withdraw: () => void,
 ): Promise<{ answer: AccessAnswer; token: string } | null> {
+  const key = JSON.stringify([uid, id])
   let token = ''
   const reply = await withToken<AccessAnswer | null>(async (word) => {
     token = word
     if (!isCurrent()) return { ok: true, value: null }
-    if (asked?.action === 'invite' || asked?.action === 'offer') return { ok: true, value: await sendInvitation(id, asked, shown, isRetry, word, isCurrent) }
-    if (asked) return { ok: true, value: await makeChange(id, asked, word) }
-    const read = await fetchLinkAccess(id, word)
-    return { ok: true, value: read.ok ? done(read.value) : refusedAnswer(read) }
+    if (asked) return { ok: true, value: await makeChange(id, key, asked, shown, word, withdraw) }
+    const read = await readAccess(id, key, word)
+    if (read.ok) return { ok: true, value: done(read.value) }
+    return { ok: true, value: unsettledLinks.has(key) ? { access: null, isDone: false, trouble: CHANGE_UNKNOWN, retryable: true } : refusedAnswer(read) }
   }) ?? { ok: false, reason: 'word', status: 401 } as const
   if (!isCurrent()) return null
   const answer = reply.ok ? reply.value : refusedAnswer(reply, asked)

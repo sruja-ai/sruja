@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import type { AccessRequest, LinkAccess } from '../io/linkAccess.ts'
+import type { LinkAccess, LinkAccessChange } from '../io/linkAccess.ts'
 import { forgetTeamLinkRecord } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { askLinkAccess } from './linkAccessRequest.ts'
@@ -14,12 +14,13 @@ type AccessState = {
   trouble: string | null
   retryable: boolean
   denied?: boolean
-  remaining?: Extract<AccessRequest, { action: 'invite' | 'offer' }>
+  /** What was shown is withdrawn until the service has said who has access. */
+  checking?: boolean
 }
 
 export type LinkAccessState = Omit<AccessState, 'id' | 'uid'> & {
   uid: string | null
-  change: (asked: AccessRequest) => void
+  change: (asked: LinkAccessChange) => void
   retry: () => void
 }
 
@@ -34,7 +35,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
   const auth = firebaseAuth()
   const uid = auth.current()?.hd ? auth.current()?.uid ?? null : null
   const [state, setState] = useState<AccessState | null>(null)
-  const run = useRef<(asked?: AccessRequest, confirmed?: LinkAccess | null, retrying?: boolean) => void>(() => {})
+  const run = useRef<(asked?: LinkAccessChange, shown?: LinkAccess | null) => void>(() => {})
 
   useEffect(() => {
     if (!id || !auth.available) return
@@ -44,21 +45,25 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
     let live = true
     let prepareAcceptedBase = false
 
-    run.current = (asked, confirmed, retrying) => {
+    run.current = (asked, shown) => {
       if (!live || !person || (busy && asked)) return
       const current = person
       const diagram = useDiagrams.getState().id
       const at = ++session
       const isCurrent = () => live && at === session && auth.current()?.uid === current && useDiagrams.getState().id === diagram
       busy = true
-      setState((previous) => ({
-        ...(previous?.uid === current && previous.id === id ? previous : EMPTY), id, uid: current, busy: true, trouble: null, retryable: false, remaining: undefined,
-      }))
+      setState((previous) => {
+        const before = previous?.uid === current && previous.id === id ? previous : EMPTY
+        return { ...before, id, uid: current, busy: true, trouble: null, retryable: false, checking: before.access === null && before.trouble !== null }
+      })
+      const withdraw = () => {
+        if (isCurrent()) setState({ ...EMPTY, id, uid: current, busy: true, checking: true })
+      }
       void (async () => {
-        const heard = await askLinkAccess(id, asked, confirmed ?? null, retrying === true, isCurrent)
+        const heard = await askLinkAccess(id, current, asked, shown ?? null, isCurrent, withdraw)
         if (!heard || !isCurrent()) return
         const { answer, token } = heard
-        const { isDone, trouble, retryable, remaining } = answer
+        const { isDone, trouble, retryable } = answer
         if (answer.denied || (isDone && !answer.access)) {
           busy = false
           forgetTeamLinkRecord(id, current)
@@ -72,7 +77,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
         if (!answer.access) {
           busy = false
           setState((previous) => ({
-            ...(previous ?? EMPTY), trouble, retryable, remaining, id, uid: current, busy, ...(answer.access === null ? { access: null } : {}),
+            ...(previous ?? EMPTY), trouble, retryable, id, uid: current, busy, checking: false, ...(answer.access === null ? { access: null } : {}),
           }))
           return
         }
@@ -90,7 +95,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
         busy = false
         const isUnprepared = !prepared && trouble === null
         setState({
-          id, uid: current, access: value, busy, remaining,
+          id, uid: current, access: value, busy,
           trouble: isUnprepared ? 'Could not read the published version this copy came from.' : trouble,
           retryable: isUnprepared || retryable,
         })
@@ -122,6 +127,6 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
   return {
     ...visible, uid,
     change: (asked) => run.current(asked, visible.access),
-    retry: () => run.current(visible.remaining, visible.access, Boolean(visible.remaining)),
+    retry: () => run.current(),
   }
 }

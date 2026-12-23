@@ -742,6 +742,9 @@ describe('a team link', () => {
     async changeAccess() {
       return 'gone' as const
     },
+    async cancelFirstPublish() {
+      return 'not-made' as const
+    },
     async deleteTeam(id: string, _link: LinkIdentity) {
       versionDocs.delete(id)
       for (const key of [...hookDocs.keys()]) {
@@ -1612,6 +1615,9 @@ describe('a team id and a sealed id cannot replace each other', () => {
     },
     async changeAccess() {
       return 'gone' as const
+    },
+    async cancelFirstPublish() {
+      return 'not-made' as const
     },
     async deleteTeam(id: string, _link: LinkIdentity) {
       records.delete(id)

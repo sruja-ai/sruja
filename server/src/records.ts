@@ -17,7 +17,7 @@ export type Landing = { diagram: string; block?: string }
 export type NamedPerson = { email: string; uid?: string; by: string; since: string }
 
 /** Who may read or publish to a team link besides its owner, who is offered the ownership, and the last changes, oldest first. */
-export type AccessState = { audience: Audience; readers: NamedPerson[]; publishers: NamedPerson[]; offer?: NamedPerson; changes: AccessChange[] }
+export type AccessState = { audience: Audience; readers: NamedPerson[]; publishers: NamedPerson[]; offer?: NamedPerson; changes: AccessChange[]; /** Another text after every change of access. Missing on links nobody has changed since it was added. */ revision?: string }
 
 export type ShareRecord = {
   /** The document id, so My links can open, update or stop a share. */
@@ -103,6 +103,11 @@ export type ShareStore = {
    * `'audience'` where the link is for other people than `expectedAudience`, which the publisher was shown. A 'quiet' publish must never send a chat message.
    */
   publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number, baseline?: TeamVersion, expectedAudience?: Audience): Promise<'ok' | 'quiet' | 'stale' | 'refused' | 'gone' | 'audience'>
+  /**
+   * Settles whether a first publish whose answer was lost made a link. Returns `'made'` when this person owns a link under
+   * the id. Otherwise returns `'not-made'`, and a first publish of theirs that arrives later is refused.
+   */
+  cancelFirstPublish(id: string, uid: string): Promise<'made' | 'not-made'>
   /** Changes who may read or publish to a link and who owns it, on the link as it is in the transaction. Returns `'gone'` when it has stopped or is another one under the same id. */
   changeAccess(id: string, link: LinkIdentity, change: (link: ShareRecord) => AccessOutcome): Promise<AccessOutcome | 'gone'>
   /**

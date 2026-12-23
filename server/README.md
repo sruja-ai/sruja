@@ -34,7 +34,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 
 | Request | Result |
 | --- | --- |
-| `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. An update may also send `expectedAudience`, the audience its publisher was shown. If the link is for other people by then, it returns 409 `audience` and publishes nothing. An update to a link that has stopped returns 404 `none` and does not make it again. |
+| `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. An update sends as `audience` the one its publisher was shown. If the link is for other people by then, it returns 409 `audience` and publishes nothing. An update that sends none is refused the same way once a link has been opened up from named people to the Workspace. An update to a link that has stopped returns 404 `none` and does not make it again. |
 | `GET /s/<name>` | Open the published diagram. |
 | `GET /s/<name>/head` | Check the current version. |
 | `GET /s/<name>/versions` | List version history without diagram bodies. |
@@ -44,6 +44,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `GET /me/shares` | List the person’s live links. Team links require current read access. |
 | `GET /s/<name>/listing` | Show the link owner whether the link is listed, with the title, purpose, team and block names the directory would show. |
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
+| `POST /s/<name>/cancel` | Settle a first publish whose answer was lost. Returns `{"made":true}` when the caller owns a link under this name, and leaves it alone. Otherwise returns `{"made":false}`, and a first publish by the caller that arrives within a day is refused. |
 | `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. Everyone with access learns whether the link is for the Workspace or named people. Only the owner gets the readers, publishers, the open offer and the last 50 changes. |
 | `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
 | `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first. |
@@ -88,7 +89,15 @@ same limit per account as publisher invitations.
 | `accept-ownership`, `decline-ownership` | The person offered it | |
 | `leave` | A publisher | |
 
-With `named`, only the owner, accepted publishers and named readers can open the link. Give a new
+Every answer about access has a `revision`, which is another text after each change. Send
+`{"change":{"action":"set-audience","audience":"named"},"revision":"…"}` to make a change only on the access you were
+shown. If anything changed since, it returns 409 `changed` and does nothing. In this form an `invite` or `offer` to
+someone who cannot open a restricted link also names them a reader, in the same transaction or not at all. When the answer to a change
+is lost, `{"change":{"action":"settle"}}` gives the access a new revision and returns it, so the lost change can no longer
+be made. It is for the owner, publishers and people with an open invitation or offer.
+
+With `named`, only the owner, accepted publishers and named readers can open the link. A change sent without a revision does not
+name readers by itself, so give a new
 colleague read access before asking them to answer an invitation or offer on a restricted link.
 The first read with a verified address binds that reader to the account, including a directory or
 watching result. Only the owner sees reader addresses and whether each has been bound. Repeating

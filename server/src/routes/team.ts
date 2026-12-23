@@ -307,17 +307,15 @@ export async function putTeam(
   const payload = await readToLimit(request)
   if (!payload.ok) return reply(payload.reason === 'size' ? 413 : 400, allowed, { error: payload.reason })
 
-  let body: { audience?: unknown; expectedAudience?: unknown; title?: string; days?: number; diagram?: unknown; note?: string; summary?: string; landing?: unknown } = {}
+  let body: { audience?: unknown; title?: string; days?: number; diagram?: unknown; note?: string; summary?: string; landing?: unknown } = {}
   try {
     body = JSON.parse(new TextDecoder().decode(payload.bytes)) as typeof body
   } catch {
     return reply(400, allowed, { error: 'word' })
   }
-  // A first publish can be private from the outset. Later changes go through the owner's access route, and an update
-  // only says which audience its publisher was shown. A page from before that says nothing.
-  if (!body || (body.audience !== undefined && (existing || !isAudience(body.audience)))) return reply(400, allowed, { error: 'word' })
-  const { expectedAudience } = body
-  if (expectedAudience !== undefined && !(existing && isAudience(expectedAudience))) return reply(400, allowed, { error: 'word' })
+  // A first publish chooses the audience. An update changes nothing about it: it says which one its publisher was shown.
+  // Services before that refused an audience on an update, so one of them never publishes to people the page did not name.
+  if (!body || (body.audience !== undefined && !isAudience(body.audience))) return reply(400, allowed, { error: 'word' })
   const diagramJson = JSON.stringify(body.diagram ?? null)
   if (diagramJson.length > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
@@ -368,7 +366,7 @@ export async function putTeam(
     publishedBy: who.email ?? '',
     publisherUid: who.uid,
   }
-  if (body.audience === 'named') {
+  if (!existing && body.audience === 'named') {
     const person = verifiedPerson(who)
     if (!person.email) return reply(400, allowed, { error: 'word' })
     const initial = changeAccess(record, person, { action: 'set-audience', audience: 'named' }, at)
@@ -378,7 +376,7 @@ export async function putTeam(
   // The link doc, its version doc and the one prune land in one transaction, which re-reads the link inside itself:
   // two publishes standing on the same version cannot both go through, and the one that finds the version moved is
   // answered 409, the same as the cheap If-Match check above says.
-  const published = await env.RECORDS.publishVersion(name, record, previousN, 20, baseline, expectedAudience)
+  const published = await env.RECORDS.publishVersion(name, record, previousN, 20, baseline, existing ? body.audience : undefined)
   if (published === 'refused') return reply(403, allowed, { error: 'word' })
   if (published === 'stale') return reply(409, allowed, { error: 'version' })
   if (published === 'gone') return reply(404, allowed, { error: 'none' })
