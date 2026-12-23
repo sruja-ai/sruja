@@ -71,6 +71,15 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   request, including directory counts, team names, page results and watch summaries. Remove both reader
   and publisher rights if someone has both. Earlier downloads, copies and messages cannot be recalled.
   The owner can see who changed access and when for the last 50 changes.
+- **Team feedback.** Everyone who can read the link can see its threads, including earlier messages
+  from people who have lost access. Those people lose their view at once. Writers need a verified
+  address. Readers see the address and time of each message. The person who started a thread,
+  the owner or an accepted publisher can resolve or reopen it. When a link has 100 threads,
+  the next one replaces the thread that has been resolved the longest. If all are open, none are removed.
+- **Where feedback goes.** The service stores threads apart from the diagram. They stay out of
+  downloads, anonymous links, chat notices and the directory. The original words stay with a thread
+  even after its version leaves history. Renewing a live link keeps its threads. Stopping it deletes
+  them. Expiry hides them at once, even if Firestore removes them later. They never come back on a new link.
 - **Chat channels.** A restricted link sends no publish notices or test messages. The owner can remove
   saved channels. Widening access to the Workspace resumes notices for future publishes.
 - **How old the sign-in is.** Team create, open, update and stop need a sign-in newer than seven days. A refresh

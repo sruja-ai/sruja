@@ -1,0 +1,363 @@
+import type { DependencyList, EffectCallback } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { SignedIn } from '../io/firebaseAuth.ts'
+import { endTeamShare, fetchTeamShare, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { changeLinkAccess, fetchLinkAccess } from '../io/teamAccess.ts'
+import { emptyModel } from '../model/defaults.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { usePublishOffer } from '../state/publishOffer.ts'
+import { originOf, ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
+import { hookSlots } from '../testing/hookSlots.ts'
+import { fakeTeamService } from '../testing/teamService.ts'
+import { LinkAccessControl } from './LinkAccessControl.tsx'
+import { publishTeamUpdate } from './shareFlows.ts'
+import type { LinkAccessState } from './useLinkAccess.ts'
+import { useLinkAccess } from './useLinkAccess.ts'
+
+let active: ReturnType<typeof hookSlots> | undefined
+vi.mock('react', async (original) => {
+  const react = await original<typeof import('react')>()
+  return {
+    ...react,
+    useState: (initial: unknown) => active ? active.state(initial) : react.useState(initial),
+    useRef: (initial: unknown) => active ? active.slot(() => ({ current: initial })) : react.useRef(initial),
+    useEffect: (effect: EffectCallback, deps?: DependencyList) => {
+      if (active) active.effect(effect, deps)
+      else react.useEffect(effect, deps)
+    },
+  }
+})
+
+const ID = 'abcdefghijklmnop'
+const DOMAIN = 'acme.example'
+const DIAGRAM = 'open-copy'
+const ORIGINAL = firebaseAuth()
+const MODEL = { ...emptyModel(), nodes: [{ id: 'core', name: 'Orders', type: 'service', props: {} }] }
+const EDIT = { ...MODEL, nodes: MODEL.nodes.map((node) => ({ ...node, name: 'Orders and returns' })) }
+const BASE = { title: 'Orders', days: 365 as const, note: '', summary: '', lastSeen: null, diagram: MODEL }
+const TEAM = { until: '', url: 'https://app.example/#s=' + ID, version: 1, publishing: false, conflict: false, note: '', summary: null }
+
+let slots: ReturnType<typeof hookSlots>
+let state: LinkAccessState
+
+function Example({ tell }: { tell: (access: LinkAccessState) => void }) {
+  const access = useLinkAccess(ID)
+  const publish = usePublishOffer(DIAGRAM)
+  tell(access)
+  return <>{publish && <button type="button">Publish</button>}<LinkAccessControl key={access.uid} state={access} /></>
+}
+
+function drawExample() {
+  active = slots
+  try {
+    return Example({ tell: (access) => { state = access } })
+  } finally {
+    active = undefined
+  }
+}
+
+function draw() {
+  slots.reset()
+  const Harness = drawExample
+  const html = renderToStaticMarkup(<Harness />)
+  slots.commit()
+  return html
+}
+
+const see = (text: string) => vi.waitFor(() => expect(draw()).toContain(text))
+const hide = (text: string) => vi.waitFor(() => expect(draw()).not.toContain(text))
+let service: ReturnType<typeof fakeTeamService>
+let signedIn: SignedIn | null
+const listeners = new Set<(who: SignedIn | null) => void>()
+
+function signIn(uid: string | null) {
+  signedIn = uid === null ? null : { uid, hd: DOMAIN, email: `${uid}@${DOMAIN}` }
+  for (const listen of listeners) listen(signedIn)
+}
+
+const teamHead = async () => {
+  const result = await fetchTeamShare(ID, 'ana')
+  return result.ok ? result.value : null
+}
+const publish = async (version: number) => {
+  const say = vi.fn()
+  await publishTeamUpdate({ id: ID, diagramId: DIAGRAM, title: '', note: 'Edited here', team: { ...TEAM, version } }, say)
+  return say.mock.lastCall
+}
+
+beforeEach(async () => {
+  slots = hookSlots()
+  listeners.clear()
+  const values = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+    removeItem: (key: string) => void values.delete(key),
+  })
+  vi.spyOn(useDiagrams, 'getState').mockReturnValue({ ...useDiagrams.getState(), id: DIAGRAM, toTeamJson: () => JSON.stringify(EDIT) })
+  service = fakeTeamService()
+  for (const uid of ['ana', 'ben', 'cam']) service.signUp(uid, DOMAIN)
+  signIn('ana')
+  firebaseAuthIs({
+    ...ORIGINAL, available: true, current: () => signedIn, idToken: async () => signedIn?.uid ?? null,
+    whenChanged: (heard) => {
+      listeners.add(heard)
+      heard(signedIn)
+      return () => { listeners.delete(heard) }
+    },
+  })
+  shareServiceIs('https://share.example')
+  shareFetchIs(service.request)
+  expect((await sendTeamShare(ID, BASE, 'ana')).ok).toBe(true)
+  setOrigin(DIAGRAM, { share: ID, version: 1 })
+  setTeamLinkRecord(ID, { version: 1, summary: '', note: '', diagramJson: JSON.stringify(MODEL), publishedAt: new Date().toISOString(), title: BASE.title, days: BASE.days, publisherUid: 'ana' })
+})
+
+afterEach(() => {
+  slots.dispose()
+  listeners.clear()
+  firebaseAuthIs(ORIGINAL)
+  shareServiceIs(null)
+  shareFetchIs(fetch)
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+it('invites, accepts, publishes local edits from the open copy, then removes the publisher', async () => {
+  draw()
+  await see('Publishers can only publish')
+  expect(draw()).toContain('directory listing, channels, lifetime and access, or stop the link')
+  state.change({ action: 'invite', email: 'ben@acme.example' })
+  await see('· Invited')
+  expect(draw()).toContain('Invited · ben@acme.example · ana@acme.example')
+  expect(draw()).toContain('<time dateTime=')
+  expect(await fetchLinkAccess(ID, 'cam')).toEqual({ ok: true, value: { part: 'reader' } })
+
+  signIn('ben')
+  expect(draw()).not.toContain('ana@acme.example')
+  await see('ana@acme.example invited you')
+  expect(draw()).not.toContain('Recent access changes')
+  expect(draw()).not.toContain('>Publish</button>')
+
+  state.change({ action: 'accept-invitation' })
+  await see('You can publish updates')
+  expect(draw()).toContain('>Publish</button>')
+  expect(ownedRecordOf(ID)).toMatchObject({ version: 1, publisherUid: 'ben', diagramJson: JSON.stringify(MODEL) })
+  expect((await publish(1))?.[0]).toMatchObject({ version: 2, conflict: false })
+  const published = await teamHead()
+  expect(published).toMatchObject({ title: BASE.title, version: 2, diagram: EDIT })
+  expect(Math.round((Date.parse(published!.expiresAt) - Date.parse(ownedRecordOf(ID)!.publishedAt)) / 86_400_000)).toBe(BASE.days)
+
+  signIn('ana')
+  await see('· Accepted')
+  state.change({ action: 'remove', email: 'ben@acme.example' })
+  await see('Removed access · ben@acme.example · ana@acme.example')
+  signIn('ben')
+  await hide('Link access')
+  expect(draw()).toContain('>Publish</button>')
+  expect((await publish(2))?.[1]).toContain('You can no longer publish')
+  expect(draw()).not.toContain('>Publish</button>')
+  expect(ownedRecordOf(ID)).toBeNull()
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 2 })
+  expect(useDiagrams.getState().toTeamJson()).toBe(JSON.stringify(EDIT))
+  expect(await teamHead()).toMatchObject({ version: 2 })
+})
+
+it('keeps the copy’s older version when accepting, so publishing reports the conflict', async () => {
+  expect((await sendTeamShare(ID, { ...BASE, lastSeen: 1, diagram: EDIT }, 'ana')).ok).toBe(true)
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  signIn('ben')
+  draw()
+  await see('Accept invitation')
+  state.change({ action: 'accept-invitation' })
+  await see('>Publish</button>')
+  expect(ownedRecordOf(ID)).toMatchObject({ version: 1, diagramJson: JSON.stringify(MODEL) })
+  expect((await publish(1))?.[0]).toMatchObject({ conflict: true, version: 1 })
+  expect(await teamHead()).toMatchObject({ version: 2, diagram: EDIT })
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
+})
+
+it('makes an offer, withdraws it, handles a decline, and hands a live link over', async () => {
+  draw()
+  await see('New owner’s email')
+  expect(await fetchLinkAccess(ID, 'ben')).toEqual({ ok: true, value: { part: 'reader' } })
+  state.change({ action: 'offer', email: 'ben@acme.example' })
+  await see('Offered to ben@acme.example')
+  state.change({ action: 'withdraw' })
+  await see('Withdrew an offer')
+  expect(draw()).not.toContain('Offered to ben@acme.example')
+
+  state.change({ action: 'offer', email: 'ben@acme.example' })
+  await see('Offered to ben@acme.example')
+  signIn('ben')
+  await see('ana@acme.example offered you ownership')
+  state.change({ action: 'decline-ownership' })
+  await hide('Link access')
+
+  signIn('ana')
+  await see('Declined ownership · ben@acme.example')
+  state.change({ action: 'offer', email: 'ben@acme.example' })
+  await see('Offered to ben@acme.example')
+  signIn('ben')
+  await see('Accept ownership')
+  state.change({ action: 'accept-ownership' })
+  await see('Publishers can only publish')
+  expect(draw()).toContain('Accepted ownership · ben@acme.example')
+  expect(draw()).toContain('>Publish</button>')
+  expect(ownedRecordOf(ID)).toMatchObject({ publisherUid: 'ben', version: 1 })
+  expect((await publish(1))?.[0]).toMatchObject({ version: 2, conflict: false })
+  signIn('ana')
+  await hide('Link access')
+  expect(draw()).toContain('>Publish</button>')
+  expect((await publish(1))?.[1]).toContain('You can no longer publish')
+  expect(draw()).not.toContain('>Publish</button>')
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 2 })
+})
+
+it('can decline an invitation or leave publishing, and keeps the diagram and origin', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  signIn('ben')
+  draw()
+  await see('Decline invitation')
+  state.change({ action: 'decline-invitation' })
+  await hide('Link access')
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  signIn('cam')
+  signIn('ben')
+  await see('Accept invitation')
+  state.change({ action: 'accept-invitation' })
+  await see('Leave publishing…')
+  state.change({ action: 'leave' })
+  await hide('Link access')
+  expect(draw()).not.toContain('>Publish</button>')
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
+})
+
+it('shows the owner a history that includes changes of who may read the link', async () => {
+  const changes = [
+    { action: 'add-reader', email: 'ben@acme.example' },
+    { action: 'set-audience', audience: 'named' },
+    { action: 'set-audience', audience: 'workspace' },
+    { action: 'remove-reader', email: 'ben@acme.example' },
+  ] as const
+  for (const change of changes) expect(await changeLinkAccess(ID, change, 'ana')).toMatchObject({ ok: true })
+  draw()
+  await see('Recent access changes')
+  const html = draw()
+  expect(html).toContain('Added a reader · ben@acme.example · ana@acme.example')
+  expect(html).toContain('Limited the link to named readers · ana@acme.example')
+  expect(html).toContain('Opened the link to the Workspace · ana@acme.example')
+  expect(html).toContain('Removed a reader · ben@acme.example · ana@acme.example')
+})
+
+it('takes Publish away when the owner has stopped the link, and keeps the edited copy', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  signIn('ben')
+  draw()
+  await see('Accept invitation')
+  state.change({ action: 'accept-invitation' })
+  await see('>Publish</button>')
+  expect((await endTeamShare(ID, 'ana')).ok).toBe(true)
+
+  const [team, trouble] = (await publish(1))!
+  expect(team).toMatchObject({ publishing: false, accessLost: true })
+  expect(trouble).toContain('no longer works')
+  expect(await teamHead()).toBeNull()
+  expect(draw()).not.toContain('>Publish</button>')
+  expect(ownedRecordOf(ID)).toBeNull()
+  expect(useDiagrams.getState().toTeamJson()).toBe(JSON.stringify(EDIT))
+})
+
+it('takes Publish and an open offer away when leaving ends the right to read', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')
+  await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  signIn('ben')
+  draw()
+  await see('Accept ownership')
+  expect(draw()).toContain('>Publish</button>')
+  state.change({ action: 'leave' })
+  await see('You left this link')
+  const html = draw()
+  expect(html).not.toContain('Could not check')
+  expect(html).not.toContain('Accept ownership')
+  expect(html).not.toContain('Leave publishing')
+  expect(html).not.toContain('>Publish</button>')
+  expect(ownedRecordOf(ID)).toBeNull()
+})
+
+it('takes Publish away once the account may no longer read the link', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')
+  signIn('ben')
+  draw()
+  await see('>Publish</button>')
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  await changeLinkAccess(ID, { action: 'remove', email: 'ben@acme.example' }, 'ana')
+  expect((await publish(1))?.[0]).toMatchObject({ accessLost: true })
+  expect(draw()).not.toContain('>Publish</button>')
+  state.retry()
+  await see('Ask the owner to add you as a reader')
+  expect(draw()).not.toContain('Leave publishing')
+})
+
+it('keeps the last confirmed state through a lost response and an unanswered retry', async () => {
+  draw()
+  await see('New owner’s email')
+  shareFetchIs(async () => { throw new Error('offline') })
+  state.change({ action: 'invite', email: 'ben@acme.example' })
+  await see('Try again')
+  expect(draw()).toContain('You’re the only person')
+  state.retry()
+  await see('Try again')
+  expect(draw()).toContain('You’re the only person')
+  shareFetchIs(service.request)
+  state.retry()
+  await hide('Try again')
+  expect(draw()).toContain('New owner’s email')
+})
+
+it('drops a late owner answer after sign-out, account change, and unmount', async () => {
+  let send = () => {}
+  const asked = vi.fn<typeof fetch>(async (input, init) => {
+    if (new Headers(init?.headers).get('Authorization') === 'Bearer ana') {
+      await new Promise<void>((resolve) => { send = resolve })
+    }
+    return service.request(input, init)
+  })
+  shareFetchIs(asked)
+  draw()
+  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1))
+  signIn(null)
+  expect(draw()).toBe('')
+  send()
+  await hide('New owner’s email')
+
+  signIn('ana')
+  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(2))
+  signIn('cam')
+  send()
+  await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(3))
+  expect(draw()).toBe('')
+
+  shareFetchIs(service.request)
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  const received = vi.fn()
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'POST') {
+      await new Promise<void>((resolve) => { send = resolve; received() })
+    }
+    return service.request(input, init)
+  })
+  signIn('ben')
+  await see('Accept invitation')
+  state.change({ action: 'accept-invitation' })
+  await vi.waitFor(() => expect(received).toHaveBeenCalledOnce())
+  slots.dispose()
+  send()
+  await vi.waitFor(async () => expect(await fetchLinkAccess(ID, 'ben')).toMatchObject({ value: { part: 'publisher' } }))
+  expect(ownedRecordOf(ID)).toBeNull()
+})

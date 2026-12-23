@@ -114,6 +114,20 @@ export function aFakeDb(txGot?: string[]): ShareDb {
             read.set(key, data)
             return data === undefined ? { exists: false } : { exists: true, data: () => data }
           },
+          async getAll(...args) {
+            const { fieldMask } = args.pop() as { fieldMask: string[] }
+            const refs = args.filter((doc): doc is FakeDoc => 'key' in doc)
+            return Promise.all(refs.map(async (doc) => {
+              const data = (await this.get(doc)).data?.()
+              return { id: doc.key.split('/').at(-1)!, data: () => data && only(data, fieldMask) }
+            }))
+          },
+          update(doc, fields) {
+            const key = (doc as FakeDoc).key
+            const data = docs.get(key)
+            if (!data) throw new Error('Cannot update a missing document')
+            written.set(key, { ...data, ...fields })
+          },
           set: async (doc, data) => written.set((doc as FakeDoc).key, data),
           delete: async (doc) => written.set((doc as FakeDoc).key, null),
         })

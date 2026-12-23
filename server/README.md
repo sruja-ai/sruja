@@ -34,7 +34,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 
 | Request | Result |
 | --- | --- |
-| `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. |
+| `PUT /s/<name>` | On creation, set `audience` to `named` to start with the owner alone. The default is `workspace`. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. An update to a link that has stopped returns 404 `none` and does not make it again. |
 | `GET /s/<name>` | Open the published diagram. |
 | `GET /s/<name>/head` | Check the current version. |
 | `GET /s/<name>/versions` | List version history without diagram bodies. |
@@ -46,6 +46,8 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
 | `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. The owner also gets the audience, readers, publishers, the open offer and the last 50 changes. |
 | `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
+| `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first. |
+| `POST /s/<name>/feedback` | Start a thread (201), reply, resolve or reopen (200). Returns `{id}` for that thread. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
@@ -116,8 +118,65 @@ one exists do not roll the service back past the version that added them. Roll f
 Each change and each publish checks access inside its own transaction, so a publisher who is taken away cannot finish a publish. 409 `none` means that the invitation or
 offer is no longer open.
 
-Firestore stores an expiry on each version, watcher and channel record. The setup script enables TTL
-on `versions.expiresAt`, `watchers.expiresAt` and `hooks.expiresAt`. It also creates the index on
+### Feedback on a version
+
+Readers with a verified address can write. Each POST counts against 20 changes per account per minute.
+The service checks read rights again in the transaction. It takes the author and time from the sign-in
+and server clock. Removing read rights cuts off access at once. Other readers still see earlier messages.
+
+| POST body | Who can send it |
+| --- | --- |
+| `{"action":"start","linkMadeAt":"…","version":2,"anchor":{"kind":"link"},"text":"Why the change?"}` | A reader |
+| `{"action":"reply","id":"…","text":"For faster reads."}` | A reader |
+| `{"action":"resolve","id":"…"}` or `{"action":"reopen","id":"…"}` | The starter, owner or an accepted publisher |
+
+Copy `linkMadeAt` from the list into each start. A link stopped and made again under the same id has another value, so
+a question meant for the earlier link’s readers returns 409 `none`.
+
+Use `{"kind":"diagram","diagram":"shop"}` for one diagram in a bundle.
+For a block or connection, send its kind, diagram and id. For example,
+`{"kind":"block","diagram":"shop","id":"cart"}`. Use the edge id for a connection.
+Set `diagram` to `null` for a single diagram.
+
+A question can name a block or connection in `about`. For example,
+`{"kind":"question","diagram":"shop","question":"team:cart","about":{"kind":"block","id":"cart"}}`.
+Without `about`, it asks about the whole diagram. The service checks that the target exists in the
+named version and copies up to 500 characters of its words into `words`. For a whole diagram it
+copies the diagram name, or “Whole diagram” for a single diagram. The service does not vouch for
+the question key. The page uses its own rules to show the question.
+
+A link holds 100 threads. When full, starting a thread deletes the one that has been resolved
+the longest. If all 100 are open, resolve one first. Each thread takes 20 replies.
+Messages take 1 to 1,000 characters after trimming.
+Diagram, block and connection ids take up to 128 characters and question keys up to 2,048.
+Each POST can hold 24 KiB. See the [request and response types](../src/io/linkFeedback.ts).
+Treat all words as plain text. The service returns 400 with `feedback-message` for a blank or
+long message, `threads-full` for a full link or `replies-full` for a full thread. A missing target
+or thread returns 409 `none`. The link itself may still be open.
+
+Each thread keeps its original version and anchor. `current` says whether that version is the latest.
+`inHistory` says whether its numbered copy can still be opened. A reused id in a later version
+does not move a thread. Readers can still reply after the version leaves history.
+
+Firestore keeps one JSON string per thread under `shares/<name>/threads/<id>`. The link holds the
+thread ids so two writers cannot take the same last spot. Each thread has its link’s creation time
+and expiry. A live renewal reads only thread metadata and updates only the expiry dates. Stopping it deletes the threads.
+Expiry cuts off access even before cleanup. Publishing after expiry starts with no threads.
+
+#### Turning feedback on
+
+Writing is off: every POST from a reader returns 503 `setup` until `FEEDBACK_WRITES` in `src/main.ts` is `true`. A service
+version from before feedback drops the list of threads when it publishes, and leaves the threads behind when it stops a link.
+Turn writing on in a later change, once:
+
+1. this version, or a later one, serves all traffic and no earlier revision is still running, and
+2. `server/infra/setup.sh` has run and the TTL on `threads.expiresAt` is active.
+
+After that, do not roll back past the version that added feedback. Turn writing off or roll forward with a fix instead.
+Both keep the threads that exist.
+
+The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`
+and `threads.expiresAt`. Feedback needs no new index or migration. The script also creates the index on
 `watchers.uid` used to list watched links. Run `server/infra/setup.sh` again for an existing project.
 
 ## Snapshot errors

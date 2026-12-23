@@ -9,7 +9,7 @@ export function fakeTeamService() {
   const records = shareRecords(aFakeDb())
   const people = new Map<string, Who>()
   const signUp = (uid: string, hd?: string) => {
-    people.set(uid, { uid, hd, email: `${uid}@${hd ?? 'mail.example'}`, authTime: Date.now() / 1000, signInProvider: 'google.com' })
+    people.set(uid, { uid, hd, email: `${uid}@${hd ?? 'mail.example'}`, emailVerified: true, authTime: Date.now() / 1000, signInProvider: 'google.com' })
   }
   const request = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const asked = new Request(input, init)

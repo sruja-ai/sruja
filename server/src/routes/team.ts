@@ -1,6 +1,6 @@
 import { VERSION_HEADER, SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import { DAY, counted, readToLimit, reply, signedIn, type Allowed, type Who } from '../http.ts'
-import { hookHostOk, hookMessage, hostOf, noticeLink } from '../words.ts'
+import { hookHostOk, hookMessage, hostOf, landingOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
 import { changeAccess, mayPublish, workspaceWide } from '../accessRules.ts'
@@ -231,18 +231,6 @@ export async function teamOpen(request: Request, env: Env, name: string, record:
   })
 }
 
-const LANDING_ID = /^[A-Za-z0-9_-]{1,100}$/
-
-/** Keeps only landings whose ids match plain diagram/block ids; anything else is dropped rather than failing publish. */
-function landingOf(raw: unknown): Landing | undefined {
-  if (!raw || typeof raw !== 'object') return undefined
-  const { diagram, block } = raw as { diagram?: unknown; block?: unknown }
-  if (typeof diagram !== 'string' || !LANDING_ID.test(diagram)) return undefined
-  if (block === undefined) return { diagram }
-  if (typeof block !== 'string' || !LANDING_ID.test(block)) return undefined
-  return { diagram, block }
-}
-
 /**
  * Tells one link's chat channels that a new version is there. Each post is awaited here, in the promise the caller
  * let go, so the posts race nothing and hold nothing. A channel that misses three publishes in a row is switched off
@@ -297,6 +285,9 @@ export async function putTeam(
   if (existing?.mode === 'team' && request.headers.get(VERSION_HEADER) !== String(existing.version ?? 1)) {
     return reply(409, allowed, { error: 'version' })
   }
+  // An update names the version it stands on. Without this, publishing to a link that has stopped would make a new one
+  // under its address, open to the whole Workspace and owned by whoever published.
+  if (!existing && request.headers.has(VERSION_HEADER)) return reply(404, allowed, { error: 'none' })
   // An anonymous share lives only in the bucket. Its id must not be taken over as a team link, or everyone holding
   // the old sealed link would be locked out of it.
   const sealed = await env.SHARES.head(name)
@@ -384,6 +375,7 @@ export async function putTeam(
   const published = await env.RECORDS.publishVersion(name, record, previousN, 20, baseline)
   if (published === 'refused') return reply(403, allowed, { error: 'word' })
   if (published === 'stale') return reply(409, allowed, { error: 'version' })
+  if (published === 'gone') return reply(404, allowed, { error: 'none' })
   // The maker watches their own link from the first publish, and every publish of their own counts as seen at once.
   // After they stop watching, the last-seen write says nothing, so a publish does not put them back.
   if (!existing) {
