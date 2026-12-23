@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useUi } from '../state/ui.ts'
-import { shiftToShow, standAtTheSide, standOf, withFootRoom } from './focus.ts'
+import { shiftToShow, withFootRoom } from './focus.ts'
+import { standAtTheSide, standOf } from './overlays.ts'
 import { roomAtTheFoot, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 
 describe('room at the foot of the canvas', () => {

@@ -4,7 +4,8 @@ import { severityLabel } from '../rules/severity.ts'
 import { presentationKey, questionsAbout } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { beside, boxOnCanvas } from './focus.ts'
+import { beside } from './focus.ts'
+import { boxOnCanvas } from './overlays.ts'
 
 /** How many questions the list names before it counts the rest. */
 const LISTED_MOST = 4
