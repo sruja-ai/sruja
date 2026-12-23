@@ -205,7 +205,7 @@ describe('publishing a listed link', () => {
       })
       expect(await publish(ana, 1, 'Private to Acme', [], 1)).toEqual({ status: 409, body: { error: 'version' } })
       expect(await records.get(idOf(1))).toMatchObject({ title: 'Made again', teamDomain: next.hd, version: 1 })
-      expect(await records.versions(idOf(1))).toHaveLength(1)
+      expect(await records.versions(idOf(1), (await records.get(idOf(1)))!)).toHaveLength(1)
     }
   })
 

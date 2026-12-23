@@ -45,19 +45,38 @@ function readResourceFile<T>(file: SourceFile, parse: (input: unknown) => Resour
     throw new InputError(`${path}: is not JSON`)
   }
   const result = parse(parsed)
-  if (!result.ok) throw new InputError(result.errors.map((problem) => `${path}: ${problem}`))
+  if (!result.ok) throw new InputError(printable(result.errors.map((problem) => `${path}: ${problem}`)))
   return result.value
 }
 
-function writeReport(io: Io, json: boolean, data: object, lines: string[]): void {
+/**
+ * How much text a report may repeat from the files. One translated value can stand in the report of every resource, and
+ * escaping can make a character six times as long, so files within their own limits could ask for more than a string holds.
+ */
+const MAX_REPORT_TEXT = 20_000_000
+
+/** Returns how many characters of text a value holds, with its keys. */
+function textLength(value: unknown): number {
+  if (typeof value === 'string') return value.length
+  if (typeof value !== 'object' || value === null) return 0
+  return Object.entries(value).reduce((sum, [key, item]) => sum + (Array.isArray(value) ? 0 : key.length) + textLength(item), 0)
+}
+
+/** Returns the data as it is, or throws when it holds too much text to print. */
+function printable<T>(data: T): T {
+  if (textLength(data) > MAX_REPORT_TEXT) throw new InputError('resources: the result is too large to print. Compare fewer resources or map fewer attributes.')
+  return data
+}
+
+function writeReport(io: Io, json: boolean, data: object, linesOf: () => string[]): void {
   if (json) io.out(resourceLineText(JSON.stringify(data, null, 2), true))
-  else for (const line of lines) io.out(resourceLineText(line))
+  else for (const line of linesOf()) io.out(resourceLineText(line))
 }
 
 type ResourceComparePaths = { mappingPath: string; inventoryPath: string; diagramPath: string }
 const mappingAbout = ({ id, name, version }: ResourceMapping) => ({ id, name, version })
 
-/** Reads the same files for the CLI and MCP. MCP supplies the reader for its granted directories. */
+/** Compares the same files for the CLI and MCP, and throws when the result is too large to give back. MCP supplies the reader for its granted directories. */
 export async function compareResourceFiles(
   { mappingPath, inventoryPath, diagramPath }: ResourceComparePaths, maxAgeDays: number, registry: Registry,
   readFile = readSourceFile,
@@ -72,15 +91,15 @@ export async function compareResourceFiles(
   })
   const { mappingProblems } = matches
   if (mappingProblems.some(({ kind }) => kind !== 'sensitiveAttribute' && kind !== 'invalidAttribute')) {
-    throw new InputError(mappingProblems.map((problem) => `${mappingPath}: ${mappingProblemLine(problem)}`))
+    throw new InputError(printable(mappingProblems).map((problem) => `${mappingPath}: ${mappingProblemLine(problem)}`))
   }
   const { source, environment, observedAt, revision, complete } = inventory
-  return {
+  return printable({
     mapping: mappingAbout(mapping), diagram: diagramPath, revision: file.revision,
     inventory: { source, environment, observedAt, ...(revision === undefined ? {} : { revision }), complete: complete === true },
     ...matches,
     ...(resourceMatchIssues === undefined ? {} : { warnings: resourceMatchIssues.warnings }),
-  }
+  })
 }
 
 /** Checks a local mapping and optionally compares an inventory with one diagram. */
@@ -90,13 +109,12 @@ export async function resourcesCommand(args: readonly string[], io: Io, registry
     if (inventoryPath === undefined || diagramPath === undefined) {
       const mapping = readResourceFile(await readSourceFile(mappingPath), parseResourceMapping)
       const types = mapping.resources.map(({ resource, block }) => ({ resource, block }))
-      writeReport(io, json, { mapping: mappingAbout(mapping), types }, [`${mapping.name} ${mapping.version} (${mapping.id}): ${plural(types.length, 'resource type')}`])
+      writeReport(io, json, printable({ mapping: mappingAbout(mapping), types }), () => [`${mapping.name} ${mapping.version} (${mapping.id}): ${plural(types.length, 'resource type')}`])
       return 0
     }
 
     const report = await compareResourceFiles({ mappingPath, inventoryPath, diagramPath }, maxAgeDays, registry)
-    const lines = json ? [] : [...(report.warnings ?? []).map((warning) => `Warning: ${warning}`), ...resourceMatchLines(report, report.inventory)]
-    writeReport(io, json, report, lines)
+    writeReport(io, json, report, () => [...(report.warnings ?? []).map((warning) => `Warning: ${warning}`), ...resourceMatchLines(report, report.inventory)])
     return 0
   } catch (error) {
     const lines = error instanceof InputError ? error.lines : ['resources: could not read or compare the files']
