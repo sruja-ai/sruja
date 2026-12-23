@@ -63,6 +63,9 @@ export type ReturnAccount =
 /** What the review looks at: the diagram on screen, or the whole system it belongs to. */
 export type ReviewScope = 'diagram' | 'system'
 
+/** Which review lens is active: all questions together, or conceptual questions with deployment assumptions grouped separately. */
+export type ReviewView = 'full' | 'conceptual'
+
 /** The cards of the review on screen now, by the section each stands in. */
 export type ReviewCards = Record<ReviewSection, readonly Question[]>
 
@@ -71,6 +74,10 @@ export type ReviewSlice = {
   reviewOpen: readonly string[]
   /** What the review looks at: the diagram on screen, or every diagram of the system it belongs to. */
   reviewScope: ReviewScope
+  /** Whether deployment assumptions are shown inline (`full`) or grouped separately (`conceptual`). */
+  reviewView: ReviewView
+  /** Whether the collapsible Deployment assumptions section in Conceptual review is expanded. */
+  reviewDeploymentOpen: boolean
   /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
   reviewFocus: ReviewFocus | null
   /**
@@ -97,6 +104,10 @@ export type ReviewSlice = {
   setReviewOpen: (keys: readonly string[]) => void
   /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
   setReviewScope: (scope: ReviewScope) => void
+  /** Switches between Full review and Conceptual view without altering model data, answers, or enabled rules. */
+  setReviewView: (view: ReviewView) => void
+  /** Expands or collapses the Deployment assumptions section in Conceptual review. */
+  setReviewDeploymentOpen: (open: boolean) => void
   setReviewFocus: (focus: ReviewFocus | null) => void
   setReviewReturn: (left: ReviewReturn | null) => void
   /** Says what became of the question the review left from, or takes the words away: when the review is left. */
@@ -125,6 +136,8 @@ export type ReviewSlice = {
 export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (set) => ({
   reviewOpen: [],
   reviewScope: 'diagram',
+  reviewView: 'full',
+  reviewDeploymentOpen: false,
   reviewFocus: null,
   reviewReturn: null,
   reviewAccount: null,
@@ -134,6 +147,8 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
 
   setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
   setReviewScope: (reviewScope) => set({ reviewScope }),
+  setReviewView: (reviewView) => set({ reviewView }),
+  setReviewDeploymentOpen: (reviewDeploymentOpen) => set({ reviewDeploymentOpen }),
   setReviewFocus: (reviewFocus) => set({ reviewFocus }),
   setReviewReturn: (reviewReturn) => set({ reviewReturn }),
   setReviewAccount: (reviewAccount) => set({ reviewAccount }),

@@ -1,26 +1,28 @@
-import { Download, Info, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { Download, Info } from 'lucide-react'
+import { useEffect, useMemo, useRef } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
+import { isDeploymentFinding, questionInputs } from '../packs/core/deployment.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
-import type { Finding, Severity } from '../rules/types.ts'
+import type { Finding } from '../rules/types.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { downloadDesignNotes } from '../io/designNotes.ts'
-import { moveApart, useOverlaps } from '../state/overlaps.ts'
+import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { Segmented } from './fields.tsx'
 import { useSystemReview } from '../state/systemReview.ts'
-import type { ReviewScope } from '../state/ui.ts'
+import type { ReviewScope, ReviewView } from '../state/ui.ts'
 import type { ReviewSection } from '../state/uiReview.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
+import { DeploymentAssumptions, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
 import { useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
-import { returnWordOf } from './reviewReturn.ts'
+import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
@@ -55,6 +57,8 @@ export function Findings() {
   // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
   // The walk behind both is one and the same, cached; only what is drawn differs by the scope.
   const scope = useUi((state) => state.reviewScope)
+  const view = useUi((state) => state.reviewView)
+  const deploymentShown = useUi((state) => state.reviewDeploymentOpen)
   const system = useSystemReview(true)
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
@@ -82,8 +86,16 @@ export function Findings() {
   // The answer of a question, when there is one. An answer belongs to the question, however each of
   // its cards came out, so both read it and either can carry it on.
   const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
-  const groups = useMemo(() => groupFindings(open, packs), [open, packs])
-  const openCards = useMemo(() => groups.flatMap(([, own]) => own), [groups])
+  const deploymentOpen = useMemo(() => open.filter(isDeploymentFinding), [open])
+  const conceptualOpen = useMemo(() => open.filter((finding) => !isDeploymentFinding(finding)), [open])
+  const displayedOpen = view === 'conceptual' ? conceptualOpen : open
+  const groups = useMemo(() => groupFindings(displayedOpen, packs), [displayedOpen, packs])
+  const deploymentCards = useMemo(() => mergeFindings(deploymentOpen), [deploymentOpen])
+  const deploymentKeys = useMemo(() => new Set(deploymentCards.map(presentationKey)), [deploymentCards])
+  const openCards = useMemo(
+    () => (view === 'conceptual' ? [...groups.flatMap(([, own]) => own), ...deploymentCards] : groups.flatMap(([, own]) => own)),
+    [view, groups, deploymentCards],
+  )
   const where = useMemo(() => ({ open: openCards, aside: asideCards, answered: answeredCards }), [openCards, asideCards, answeredCards])
   // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
@@ -109,8 +121,24 @@ export function Findings() {
     useUi.getState().setReviewReturn(returnWordOf(question, finding, nameOf, openCards.map(presentationKey)))
   const { said, asideShown, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
+  const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
+  const returnInDeployment = useMemo(() => {
+    if (reviewReturn === null || scope !== 'diagram' || view !== 'conceptual') return false
+    const landed = landingOfReturn(reviewReturn, where)
+    return landed.section === 'open' && landed.landed !== null && deploymentKeys.has(landed.landed)
+  }, [reviewReturn, scope, view, where, deploymentKeys])
+  const lastExpandedFocusAt = useRef<number | null>(null)
+  const lastExpandedReturn = useRef<typeof reviewReturn>(null)
 
-  const counts = countBySeverity(open)
+  // Persist deployment expansion once per navigation event so the card stays mounted after the 5s highlight
+  // expires, while leaving Hide able to collapse it even while a return message or highlight remains active.
+  useEffect(() => {
+    const expandForFocus = focus !== null && view === 'conceptual' && scope === 'diagram' && focusInDeployment && lastExpandedFocusAt.current !== focus.at
+    const expandForReturn = reviewReturn !== null && returnInDeployment && lastExpandedReturn.current !== reviewReturn
+    if (expandForFocus && focus) lastExpandedFocusAt.current = focus.at
+    if (expandForReturn) lastExpandedReturn.current = reviewReturn
+    if ((expandForFocus || expandForReturn) && !useUi.getState().reviewDeploymentOpen) useUi.getState().setReviewDeploymentOpen(true)
+  }, [focus, view, scope, focusInDeployment, reviewReturn, returnInDeployment])
 
   // The first of the cards a badge stands for is brought into view, and by the keys the focus follows to it. The focus is
   // taken once, and not each time the review is drawn: it may be put away and brought back while the mark lasts, and the
@@ -119,6 +147,8 @@ export function Findings() {
     if (!focus) return
     // One that lasted its time while the review was put away is not marked again when the review comes back.
     if (Date.now() - focus.at >= MARK_HOLDS) return useUi.getState().setReviewFocus(null)
+    // Wait until a deployment section auto-expansion renders before querying and focusing the card.
+    if (scope === 'diagram' && view === 'conceptual' && focusInDeployment && !deploymentShown) return
     // A badge stands on the diagram on screen. In the whole system its cards are that diagram's rows,
     // known by the diagram they are asked in; in this diagram's own review, the cards themselves.
     const mark = (key: string) => (useUi.getState().reviewScope === 'system' ? `${useDiagrams.getState().id}::${key}` : key)
@@ -133,7 +163,7 @@ export function Findings() {
     }
     const goes = setTimeout(() => useUi.getState().setReviewFocus(null), MARK_HOLDS)
     return () => clearTimeout(goes)
-  }, [focus])
+  }, [focus, scope, view, focusInDeployment, deploymentShown])
 
   // The kept words belong to the questions on screen: where a question is gone (its block taken away, or the diagram's
   // contents replaced), its words have nobody to go back to, and are given up. The words are known by the key a question
@@ -150,6 +180,7 @@ export function Findings() {
         {/* The review looks at the diagram on screen, or at every diagram of the system it belongs to. The choice
             is kept while a question of the system is followed from one diagram to another. */}
         <Segmented
+          ariaLabel="Review scope"
           options={[
             { value: 'diagram', label: 'This diagram' },
             { value: 'system', label: 'Whole system' },
@@ -157,15 +188,25 @@ export function Findings() {
           value={scope}
           onChange={(value) => useUi.getState().setReviewScope(value as ReviewScope)}
         />
+        {scope === 'diagram' && (
+          <Segmented
+            ariaLabel="Review view"
+            options={[
+              { value: 'full', label: 'Full review' },
+              { value: 'conceptual', label: 'Conceptual' },
+            ]}
+            value={view}
+            onChange={(value) => useUi.getState().setReviewView(value as ReviewView)}
+          />
+        )}
         {/* Said while there is anything to count. One that blocks is counted though it is put aside or answered: the check
             still blocks on it, which the list below no longer says. */}
         {scope === 'diagram' && (open.length > 0 || blocking > 0) && (
-          <p className="review__summary">
-            <SeverityCount severity="high" count={counts.high} />
-            <SeverityCount severity="warn" count={counts.warn} />
-            <SeverityCount severity="info" count={counts.info} />
-            <BlockingCount count={blocking} />
-          </p>
+          <ReviewSummary
+            findings={displayedOpen}
+            deploymentCount={view === 'conceptual' ? deploymentOpen.length : 0}
+            blocking={blocking}
+          />
         )}
         {/* The packs that ask, with the one place their switches live, and what someone takes to the design meeting, on one
             line of the head: the questions, what was set aside and why, and what the review leaves to the room. The notes
@@ -205,6 +246,10 @@ export function Findings() {
 
       {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
 
+      {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentOpen.length > 0 && (
+        <EmptyReview text={`No conceptual questions right now. ${deploymentOpen.length} deployment ${deploymentOpen.length === 1 ? 'assumption is' : 'assumptions are'} grouped below.`} />
+      )}
+
       {scope === 'system' && <WholeSystem system={system} focus={focus} />}
 
       {scope === 'diagram' && groups.map(([pack, own]) => (
@@ -235,6 +280,7 @@ export function Findings() {
                   about={aboutOf(question)}
                   pack={severalPacks ? pack.name : undefined}
                   nameOf={nameOf}
+                  inputs={questionInputs(question, model, packs, nameOf)}
                   marked={focus?.keys.includes(key) === true || words !== undefined}
                   markedRow={focus?.target}
                   account={words}
@@ -245,6 +291,24 @@ export function Findings() {
           </ul>
         </section>
       ))}
+
+      {scope === 'diagram' && view === 'conceptual' && deploymentOpen.length > 0 && (
+        <DeploymentAssumptions
+          count={deploymentOpen.length}
+          expanded={deploymentShown}
+          cards={deploymentCards}
+          model={model}
+          packs={packs}
+          severalPacks={severalPacks}
+          reviewOpen={reviewOpen}
+          focus={focus}
+          nameOf={nameOf}
+          aboutOf={aboutOf}
+          packOf={packOf}
+          wordsFor={(key) => wordsFor(key, 'open')}
+          leaveFrom={leaveFrom}
+        />
+      )}
 
       {/* The children that ask something of their own, pointed at from here. These are derived, and
           asked by no rule: they never count towards this diagram's questions, the totals, the
@@ -287,6 +351,7 @@ export function Findings() {
                 about={aboutOf(question)}
                 pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                 nameOf={nameOf}
+                inputs={questionInputs(question, model, packs, nameOf)}
                 answer={answerOf(question)}
                 marked={wordsFor(presentationKey(question), 'answered') !== undefined}
                 account={wordsFor(presentationKey(question), 'answered')}
@@ -314,6 +379,7 @@ export function Findings() {
                   pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                   putAside
                   nameOf={nameOf}
+                  inputs={questionInputs(question, model, packs, nameOf)}
                   marked={wordsFor(presentationKey(question), 'aside') !== undefined}
                   account={wordsFor(presentationKey(question), 'aside')}
                   leave={leaveFrom(question)}
@@ -328,56 +394,4 @@ export function Findings() {
       <ReviewStats />
     </div>
   )
-}
-
-/** Blocks that sit on top of each other, so part of them is hidden, with a way to find them and to move them apart. */
-function OverlapNote({ count, ids, fixable }: { count: number; ids: readonly string[]; fixable: boolean }) {
-  const show = () => useUi.getState().select({ nodes: [...ids] }, { keepTab: true })
-  const separate = () => moveApart(ids)
-
-  return (
-    <section className="review__layout" aria-label="Blocks that overlap">
-      <p>
-        <TriangleAlert size={16} aria-hidden="true" />
-        <span>
-          <strong>{count} blocks sit on top of each other,</strong> so part of them is hidden.
-          {fixable && ' Moving them apart takes each one down below what it covers. Locked blocks stay where they are.'}
-        </span>
-      </p>
-      <div className="review__layout-actions">
-        <button type="button" className="button" onClick={show}>
-          Show them
-        </button>
-        {fixable && (
-          <button type="button" className="button button--primary" onClick={separate}>
-            Move apart
-          </button>
-        )}
-      </div>
-    </section>
-  )
-}
-
-function SeverityCount({ severity, count }: { severity: Severity; count: number }) {
-  if (count === 0) return null
-  return (
-    <span className={`review__count is-${severity}`}>
-      {count} {severityLabel(severity).toLowerCase()}
-    </span>
-  )
-}
-
-/** How many findings block a check, in the words the cards use, beside the severity counts. Said at zero too, since a high or warn severity does not say it. */
-function BlockingCount({ count }: { count: number }) {
-  return <span className="review__count">{count === 0 ? 'Nothing blocks CI' : `${count} ${count === 1 ? 'blocks' : 'block'} CI`}</span>
-}
-
-function countBySeverity(findings: readonly Finding[]) {
-  const counts = { high: 0, warn: 0, info: 0 }
-  for (const finding of findings) {
-    if (finding.severity === 'high') counts.high += 1
-    else if (finding.severity === 'warn') counts.warn += 1
-    else counts.info += 1
-  }
-  return counts
 }

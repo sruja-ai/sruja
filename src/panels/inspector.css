@@ -701,6 +701,18 @@ select.text-input {
   color: var(--info);
 }
 
+.review__count--grouped {
+  color: var(--ink-500);
+  font-weight: var(--weight-medium);
+}
+
+.review__deployment-note {
+  margin: 0;
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-500);
+}
+
 /* The questions of one pack, under the pack's name. */
 .review__group {
   display: flex;

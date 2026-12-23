@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { systemFromOutline } from '../model/fromOutline.ts'
+import { isDeploymentFinding } from '../packs/core/deployment.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
@@ -795,11 +797,12 @@ describe('the review of the whole system', () => {
 
   it('offers the two scopes at the top, this diagram the one chosen at first', () => {
     const html = renderToStaticMarkup(<Findings />)
-    expect(html).toContain('role="radiogroup"')
+    const scopeGroup = html.match(/role="radiogroup" aria-label="Review scope"[\s\S]*?<\/span>/)?.[0] ?? ''
+    expect(scopeGroup).not.toBe('')
     // One scope is chosen, and at first it is this diagram's own.
-    expect(html.split('aria-checked="true"').length - 1).toBe(1)
-    expect(html).toMatch(/aria-checked="true"[\s\S]{0,120}>This diagram</)
-    expect(html).toContain('>Whole system<')
+    expect(scopeGroup.split('aria-checked="true"').length - 1).toBe(1)
+    expect(scopeGroup).toMatch(/aria-checked="true"[\s\S]{0,120}>This diagram</)
+    expect(scopeGroup).toContain('>Whole system<')
   })
 
   it('with the whole system chosen, lists the questions diagram by diagram in tree order, each with its way from the top', () => {
@@ -948,5 +951,141 @@ describe('keeping an answer as a decision (roadmap #172)', () => {
     // The words are not retyped: the answer becomes the decision, with the question as its context.
     const [source] = Object.values(import.meta.glob<string>('./FindingCard.tsx', { eager: true, query: '?raw', import: 'default' }))
     expect(source).toMatch(/addDecision\([\s\S]{0,120}answer\.text[\s\S]{0,120}question\.question/)
+  })
+})
+
+describe('conceptual review view (#226)', () => {
+  const OUTLINE = 'Client app\n  Orders API\n    Real-time stream\n    Billing API'
+
+  function openOutlineModel() {
+    const built = systemFromOutline(OUTLINE, [core])
+    if (!built.ok) throw new Error(built.trouble)
+    return built.model
+  }
+
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full', reviewDeploymentOpen: false })
+  })
+
+  it('groups deployment assumptions separately in conceptual view while keeping counts and invariants accessible', async () => {
+    const outlineModel = openOutlineModel()
+    await useDiagram.getState().open(outlineModel)
+
+    const fullHtml = renderToStaticMarkup(<Findings />)
+    expect(fullHtml).toContain('aria-label="Review scope"')
+    expect(fullHtml).toContain('aria-label="Review view"')
+    expect(words(fullHtml)).toContain('2 high')
+    expect(words(fullHtml)).toContain('6 consider')
+    expect(words(fullHtml)).toContain('4 block CI')
+    expect(fullHtml).toContain('What happens when this instance dies?')
+
+    useUi.getState().setReviewView('conceptual')
+    const conceptualHtml = renderToStaticMarkup(<Findings />)
+    expect(conceptualHtml).toContain('role="status" aria-live="polite"')
+    expect(words(conceptualHtml)).toContain('6 consider')
+    expect(words(conceptualHtml)).toContain('2 deployment assumptions grouped separately')
+    expect(words(conceptualHtml)).toContain('4 block CI')
+    expect(conceptualHtml).toContain('aria-label="Deployment assumptions"')
+    expect(conceptualHtml).toContain('Show 2 deployment assumptions')
+    expect(conceptualHtml).toContain('aria-expanded="false"')
+    // Invariants and conceptual questions remain in the main list.
+    expect(conceptualHtml).toContain('Has a person checked this value?')
+    expect(conceptualHtml).toContain('Who is allowed to call this?')
+    expect(conceptualHtml).toContain('What happens when the downstream hangs?')
+    // Deployment card is collapsed until expanded.
+    expect(conceptualHtml).not.toContain('What happens when this instance dies?')
+
+    // Switching back restores full review without mutating model, answers, enabled rules, or rule results.
+    const snapshot = JSON.stringify(useDiagram.getState().model)
+    const beforeRules = runRules(useDiagram.getState().model, [core])
+    useUi.getState().setReviewView('full')
+    const restoredHtml = renderToStaticMarkup(<Findings />)
+    expect(restoredHtml).toContain('What happens when this instance dies?')
+    expect(JSON.stringify(useDiagram.getState().model)).toBe(snapshot)
+    expect(runRules(useDiagram.getState().model, [core])).toEqual(beforeRules)
+  })
+
+  it('auto-expands deployment assumptions when reviewFocus targets a deployment card', async () => {
+    const outlineModel = openOutlineModel()
+    await useDiagram.getState().open(outlineModel)
+    const deploymentQuestion = mergeFindings(runRules(outlineModel, [core]).filter((f) => f.ruleId === 'core-single-instance-service'))[0]!
+    useUi.setState({
+      reviewView: 'conceptual',
+      reviewDeploymentOpen: true,
+      reviewFocus: { target: 'svc1', keys: [presentationKey(deploymentQuestion)], byKeys: true, at: Date.now() },
+    })
+
+    const html = renderToStaticMarkup(<Findings />)
+    expect(html).toContain('Hide 2 deployment assumptions')
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).toContain('What happens when this instance dies?')
+  })
+
+  it('keeps Deployment assumptions collapsed when Hide is chosen even while a return message or highlight stands', async () => {
+    const outlineModel = openOutlineModel()
+    await useDiagram.getState().open(outlineModel)
+    const deploymentQuestion = mergeFindings(runRules(outlineModel, [core]).filter((f) => f.ruleId === 'core-single-instance-service'))[0]!
+    const key = presentationKey(deploymentQuestion)
+    useUi.setState({
+      reviewView: 'conceptual',
+      reviewDeploymentOpen: false,
+      reviewFocus: { target: 'svc1', keys: [key], byKeys: false, at: Date.now() },
+      reviewAccount: { kind: 'changed', followed: findingKey(deploymentQuestion.findings[0]!), landed: key, section: 'open' },
+    })
+
+    const html = renderToStaticMarkup(<Findings />)
+    expect(html).toContain('Show 2 deployment assumptions')
+    expect(html).toContain('aria-expanded="false"')
+    expect(html).not.toContain('What happens when this instance dies?')
+  })
+
+  it('groups writer-rate database sizing with deployment assumptions and updates counts in both views', async () => {
+    const sizedModel = model(
+      [
+        { ...node('svc', 'service', { requestsPerSecond: 1000 }), name: 'Orders API' },
+        { ...node('db', 'database'), name: 'Orders DB' },
+      ],
+      [edge('svc', 'db', { interaction: 'writes' })],
+    )
+    await useDiagram.getState().open(sizedModel)
+    const fullHtml = renderToStaticMarkup(<Findings />)
+    expect(fullHtml).toContain('How much data does this hold over time?')
+
+    useUi.setState({ reviewView: 'conceptual', reviewDeploymentOpen: false })
+    const conceptualHtml = renderToStaticMarkup(<Findings />)
+    expect(conceptualHtml).not.toContain('How much data does this hold over time?')
+    expect(conceptualHtml).toContain('What happens when the downstream hangs?')
+    const deploymentCount = runRules(sizedModel, [core]).filter(isDeploymentFinding).length
+    expect(words(conceptualHtml)).toContain(`${deploymentCount} deployment assumptions grouped separately`)
+    expect(conceptualHtml).toContain(`Show ${deploymentCount} deployment assumptions`)
+    expect(fullHtml).toContain(`${deploymentCount + 1} questions`)
+  })
+
+  it('updates deployment counts for explicit counts without altering CI results', async () => {
+    const explicitModel: Model = {
+      ...openOutlineModel(),
+      nodes: openOutlineModel().nodes.map((one) => {
+        if (one.id === 'svc1') return { ...one, props: { instances: 2 } }
+        if (one.id === 'svc2') return { ...one, props: { instances: 1 } }
+        return one
+      }),
+    }
+    await useDiagram.getState().open(explicitModel)
+    useUi.setState({ reviewView: 'conceptual' })
+
+    const html = renderToStaticMarkup(<Findings />)
+    expect(words(html)).toContain('1 deployment assumption grouped separately')
+    expect(html).toContain('Show 1 deployment assumption')
+    expect(words(html)).toContain('4 block CI')
+  })
+
+  it('explains conceptual-only empty state when only deployment assumptions remain', async () => {
+    await useDiagram.getState().open(model([node('lb', 'loadBalancer'), node('svc', 'service')], [edge('lb', 'svc')]))
+    useUi.setState({ reviewView: 'conceptual' })
+
+    const html = renderToStaticMarkup(<Findings />)
+    expect(words(html)).toContain('No conceptual questions right now. 1 deployment assumption is grouped below.')
+    expect(html).toContain('Show 1 deployment assumption')
   })
 })

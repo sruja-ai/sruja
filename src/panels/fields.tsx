@@ -297,17 +297,31 @@ export function Switch({
 }
 
 /** A short list of choices side by side, one chosen: the review's scopes, a format, a size. */
-export function Segmented({ options, value, onChange }: { options: readonly Option[]; value: string; onChange: (value: string) => void }) {
+export function Segmented({ options, value, onChange, ariaLabel }: { options: readonly Option[]; value: string; onChange: (value: string) => void; ariaLabel?: string }) {
+  const active = options.findIndex((option) => option.value === value)
+  const tabStop = active >= 0 ? active : 0
+  const move = (index: number, key: string, el: HTMLButtonElement) => {
+    const n = options.length
+    const next = key === 'ArrowRight' || key === 'ArrowDown' ? (index + 1) % n
+      : key === 'ArrowLeft' || key === 'ArrowUp' ? (index - 1 + n) % n
+      : key === 'Home' ? 0 : key === 'End' ? n - 1 : -1
+    if (next < 0 || !options[next]) return false
+    onChange(options[next]!.value)
+    el.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus()
+    return true
+  }
   return (
-    <span className="segmented" role="radiogroup">
-      {options.map((option) => (
+    <span className="segmented" role="radiogroup" aria-label={ariaLabel}>
+      {options.map((option, index) => (
         <button
           key={option.value}
           type="button"
           role="radio"
           aria-checked={option.value === value}
+          tabIndex={index === tabStop ? 0 : -1}
           className={option.value === value ? 'segmented__option is-active' : 'segmented__option'}
           onClick={() => onChange(option.value)}
+          onKeyDown={(event) => { if (move(index, event.key, event.currentTarget)) event.preventDefault() }}
         >
           {option.label}
         </button>
