@@ -1,7 +1,7 @@
 import { fieldAccepts } from '../model/changeBlockType.ts'
 import type { ModelNode, Props } from '../model/types.ts'
 import { fieldsOfNode } from '../packs/properties.ts'
-import { paletteEntry } from '../packs/resolve.ts'
+import { isKindOf, paletteEntry } from '../packs/resolve.ts'
 import type { Option, PaletteEntry, PropField } from '../packs/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { EXTENDABLE_KINDS, freeId, typeIdOf } from './customBlocks.ts'
@@ -123,7 +123,8 @@ export function draftOf(entry: PaletteEntry): BlockDraft {
       label: field.label,
       kind: field.type === 'number' || field.type === 'boolean' || field.type === 'enum' ? field.type : 'text',
       nullable: field.type === 'number' && field.nullable === true,
-      options: field.type === 'enum' ? field.options.map((option, index) => ({ id: `o${index + 1}`, label: option.label, value: option.value })) : [],
+      // A file is read without a check of its choices, so one can come with no options at all.
+      options: field.type === 'enum' ? ((field.options as Option[] | undefined) ?? []).map((option, index) => ({ id: `o${index + 1}`, label: option.label, value: option.value })) : [],
     })),
   }
 }
@@ -167,8 +168,12 @@ export function entryOf(draft: BlockDraft, context: DraftContext): DraftResult {
   // Keys already spoken for: every field the kind it extends gives a block (its own, those of what it extends, and what
   // the packs add to it), the key of every property already saved, wherever it stands in the list, and every key a
   // drawn block has a value under: a value left by a property since removed is not one of the new property.
+  const kindFields = fieldsOfNode(packs, kind)
+  // A type defined from this one has its own properties beside the ones it gets from here.
+  const subtypes = draft.type === '' ? [] : defined.filter((one) => one.type !== draft.type && isKindOf(packs, one.type, draft.type))
+  const subtypeProps = subtypes.flatMap((one) => one.props ?? [])
   const heldKeys = drawnOf(nodes, packs, draft.type).flatMap((node) => Object.keys(node.props))
-  const keys = new Set([...fieldsOfNode(packs, kind).map((field) => field.key), ...heldKeys, ...draft.props.flatMap((one) => (one.key === '' ? [] : [one.key]))])
+  const keys = new Set([...[...kindFields, ...subtypeProps].map((field) => field.key), ...heldKeys, ...draft.props.flatMap((one) => (one.key === '' ? [] : [one.key]))])
   const labels = new Map<string, string>()
   const props = draft.props.map((prop): PropField => {
     const at = `prop-${prop.id}`
@@ -187,8 +192,18 @@ export function entryOf(draft: BlockDraft, context: DraftContext): DraftResult {
   })
   if (draft.props.length > PROPS_MAX) problems['prop-add'] = `A block type has ${PROPS_MAX} properties at most.`
 
+  const before = defined.find((one) => one.type === draft.type)
+  if (before !== undefined && kind !== '' && kind !== before.extends) {
+    // Two fields under one key would share a value, and only one of them could read it.
+    const saved = new Set([...draft.props.map((one) => one.key), ...subtypeProps.map((one) => one.key)])
+    const shared = kindFields.find((field) => saved.has(field.key))
+    const own = shared && (props.find((one) => one.key === shared.key) ?? subtypeProps.find((one) => one.key === shared.key))
+    if (own) problems.extends = `This kind already has a field stored under the same key as the property "${own.label}". Remove that property first, or keep the kind.`
+  }
+
   if (Object.keys(problems).length > 0) return { ok: false, problems }
-  const defaults = keptDefaults(draft.defaults ?? {}, props)
+  const fieldsBefore = before === undefined ? [] : [...(before.props ?? []), ...fieldsOfNode(packs, before.extends ?? '')]
+  const defaults = keptDefaults(draft.defaults ?? {}, [...props, ...kindFields], new Set(fieldsBefore.map((field) => field.key)))
   const entry: PaletteEntry = {
     type,
     label,
@@ -226,12 +241,15 @@ function optionsOf(prop: PropDraft, at: string, problems: Record<string, string>
   })
 }
 
-/** What a fresh block starts with, as far as the properties still hold it: a value no property can hold is not a start for anything. The order of the file is kept. */
-function keptDefaults(defaults: Props, props: readonly PropField[]): Props {
-  const fields = new Map(props.map((field) => [field.key, field]))
+/**
+ * Returns the defaults without those the change leaves no field for, or a field that does not take them. A default that
+ * had no field before either belongs to a pack that is switched off, and is kept. The order of the file is kept.
+ */
+function keptDefaults(defaults: Props, fields: readonly PropField[], keysBefore: ReadonlySet<string>): Props {
   return Object.fromEntries(Object.entries(defaults).filter(([key, value]) => {
-    const field = fields.get(key)
-    return field !== undefined && value !== undefined && fieldAccepts(field, value)
+    // A property of the type itself comes first, and hides one of the same key in its kind.
+    const field = fields.find((one) => one.key === key)
+    return field === undefined ? !keysBefore.has(key) : value !== undefined && fieldAccepts(field, value)
   }))
 }
 

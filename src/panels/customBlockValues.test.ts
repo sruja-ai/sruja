@@ -62,4 +62,44 @@ describe('a change to a type that blocks are drawn with', () => {
     if (!result.ok) throw new Error(JSON.stringify(result.problems))
     expect(await opensAgain(redefineBlockType(drawn, result.entry))).toBe(true)
   })
+
+  it('is refused at the kind when that kind has a field under the key of a property', () => {
+    const replicas = { key: 'replicas', label: 'Replicas', type: 'text' } as const
+    const refused = { ok: false, problems: { extends: expect.stringContaining('"Replicas"') } }
+    const own = { ...ledger, props: [replicas] }
+    // Refused with nothing drawn too: a value written later would be read by the other field.
+    for (const props of [{}, { replicas: 'east' }] as Props[]) {
+      const drawn = { ...drawing('ledger', props), blocks: [own] }
+      expect(entryOf({ ...draftOf(own), extends: 'database' }, contextOf(drawn))).toEqual(refused)
+      expect(entryOf({ ...draftOf(own), label: 'Renamed' }, contextOf(drawn)).ok).toBe(true)
+    }
+    const inherited = { ...drawing('auditLedger', {}), blocks: [ledger, { ...auditLedger, props: [replicas] }] }
+    expect(entryOf({ ...draftOf(ledger), extends: 'database' }, contextOf(inherited))).toEqual(refused)
+  })
+
+  it('gives a new property a key that no type defined from this one uses', () => {
+    const drawn = { ...drawing('ledger', {}), blocks: [ledger, { ...auditLedger, props: [{ key: 'region', label: 'Region', type: 'text' as const }] }] }
+    const result = entryOf({ ...draftOf(ledger), props: [{ ...newProp(draftOf(ledger)), label: 'Region' }] }, contextOf(drawn))
+    expect(result.ok && result.entry.props?.map((prop) => prop.key)).toEqual(['region2'])
+  })
+
+  it('keeps the defaults of the kind it extends, and drops those the new kind has no field for', () => {
+    const drawn = drawing('ledger', {})
+    const tuned = { ...ledger, defaults: { instances: 3, quota: 5, fromAnotherPack: true } }
+    const context = contextOf({ ...drawn, blocks: [tuned] })
+    const defaultsAfter = (over: Partial<BlockDraft>) => {
+      const result = entryOf({ ...draftOf(tuned), ...over }, context)
+      return result.ok && result.entry.defaults
+    }
+    expect(defaultsAfter({ label: 'Renamed' })).toEqual(tuned.defaults)
+    expect(defaultsAfter({ extends: 'queue' })).toEqual({ quota: 5, fromAnotherPack: true })
+    expect(defaultsAfter({ props: [] })).toEqual({ instances: 3, fromAnotherPack: true })
+  })
+
+  it('opens a choice that came from a file without its options, and asks for them', () => {
+    const broken = { ...ledger, props: [{ key: 'tier', label: 'Tier', type: 'enum' }] } as unknown as PaletteEntry
+    const draft = draftOf(broken)
+    expect(draft.props[0]?.options).toEqual([])
+    expect(entryOf(draft, contextOf({ ...drawing('ledger', {}), blocks: [broken] }))).toEqual({ ok: false, problems: { 'prop-p1-option-add': 'A choice needs at least two options.' } })
+  })
 })

@@ -130,8 +130,9 @@ describe('a block type read into a draft and written back', () => {
 
   it('keeps what a fresh block starts with only where a property still holds that value', () => {
     const draft = { ...draftOf(specExample), defaults: { ...specExample.defaults, fallsBack: true, settlesIn: 'weeks', gone: 1, fallsBackInWords: 'yes' } }
-    // `gone` and `fallsBackInWords` are not properties of this type.
-    expect(saved(draft).defaults).toEqual({ fallsBack: true, settlesIn: 'weeks' })
+    // `gone` and `fallsBackInWords` were properties of this type before the change.
+    const before = { ...specExample, props: [...(specExample.props ?? []), { key: 'gone', label: 'Gone', type: 'number' as const }, { key: 'fallsBackInWords', label: 'In words', type: 'text' as const }] }
+    expect(saved(draft, context({ defined: [before] })).defaults).toEqual({ fallsBack: true, settlesIn: 'weeks' })
     // A value of the wrong kind is not a start for anything.
     expect(saved({ ...draftOf(specExample), defaults: { fallsBack: 'yes' } }).defaults).toEqual({})
     // A choice that stops offering a value cannot start blocks with it.
