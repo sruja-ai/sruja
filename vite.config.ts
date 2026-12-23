@@ -20,6 +20,9 @@ export default defineConfig({
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: 'canvas', test: /node_modules[\\/]@xyflow[\\/]/ },
             { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
+            // What the first load shares with the parts fetched later. It loads at startup too, so it has a budget of its own
+            // in scripts/bundle-budget.json, under a name that stays the same.
+            { name: 'shared', test: /src[\\/]/, minShareCount: 2, priority: -1 },
           ],
         },
       },
