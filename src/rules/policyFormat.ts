@@ -79,7 +79,9 @@ function readRule(value: unknown, where: string, errors: string[]): void {
   if (!SEVERITIES.includes(value.severity as Severity)) errors.push(`${where}.severity: must be one of "high", "warn", "info"`)
   text(value.question, `${where}.question`, errors)
   text(value.why, `${where}.why`, errors)
-  if (value.suggestion !== undefined) text(value.suggestion, `${where}.suggestion`, errors)
+  for (const key of ['suggestion', 'ref'] as const) {
+    if (value[key] !== undefined) text(value[key], `${where}.${key}`, errors)
+  }
   if (!Array.isArray(value.appliesTo) || value.appliesTo.length === 0 || !value.appliesTo.every(isText)) {
     errors.push(`${where}.appliesTo: must name at least one block type, "edge", "node" or "#tag"`)
     return

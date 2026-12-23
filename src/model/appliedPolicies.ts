@@ -102,7 +102,7 @@ export function planPolicy(model: Model, policy: Policy, packs: readonly PackMan
   const problem = applicationProblem(policy) ?? (existing === undefined && applied.length >= APPLIED_POLICY_LIMIT ? `This diagram has ${APPLIED_POLICY_LIMIT} policies, which is the most it can have. Remove one first.` : null)
   const lines = [
     ...(existing && !upToDate ? [existing.version === policy.version ? `This diagram has other content under the same version, ${policy.version}.` : `This diagram has version ${existing.version}. The file is version ${policy.version}.`] : []),
-    ...(upToDate ? ['This diagram already has this policy.'] : [...checkLines(existing?.rules ?? [], policy.rules), ...turnedOffLines(existing?.turnsOff ?? [], policy.turnsOff ?? [], packs)]),
+    ...(upToDate ? ['This diagram already has this policy.'] : [...checkLines(existing?.rules ?? [], policy.rules), ...turnedOffLines(existing?.turnsOff ?? [], policy.turnsOff ?? [], new Set(applied.flatMap((one) => (one.id === policy.id ? [] : one.turnsOff ?? []))), packs)]),
   ]
   return { policy, ...(existing ? { versionHere: existing.version } : {}), lines, problem, upToDate }
 }
@@ -120,14 +120,16 @@ function checkLines(before: readonly ConditionRule[], after: readonly ConditionR
   ]
 }
 
-function turnedOffLines(before: readonly string[], after: readonly string[], packs: readonly PackManifest[]): string[] {
+/** `others` are the ids that the other policies of the diagram turn off, which stay off whatever this one says. */
+function turnedOffLines(before: readonly string[], after: readonly string[], others: ReadonlySet<string>, packs: readonly PackManifest[]): string[] {
   const rules = new Map(packs.flatMap((pack) => pack.rules ?? []).map((rule) => [rule.id, rule]))
   const named = (id: string) => rules.get(id)?.question ?? id
   // Such a rule can also raise questions that do not block, and those are turned off.
   const provesToo = (id: string) => (rules.get(id)?.kind === 'invariant' ? ' It is still raised where it blocks.' : '')
+  const stillOff = (id: string) => `Not asked either way: ${named(id)} Another policy turns it off.`
   return [
-    ...after.filter((id) => !before.includes(id)).map((id) => (rules.has(id) ? `No longer asked: ${named(id)}${provesToo(id)}` : `Turns off "${id}", which no active pack asks`)),
-    ...before.filter((id) => !after.includes(id)).map((id) => `Asked again: ${named(id)}`),
+    ...after.filter((id) => !before.includes(id)).map((id) => (others.has(id) ? stillOff(id) : rules.has(id) ? `No longer asked: ${named(id)}${provesToo(id)}` : `Turns off "${id}", which no active pack asks`)),
+    ...before.filter((id) => !after.includes(id)).map((id) => (others.has(id) ? stillOff(id) : `Asked again: ${named(id)}`)),
   ]
 }
 

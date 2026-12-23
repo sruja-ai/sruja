@@ -16,7 +16,7 @@ import { sameValue } from './compare.ts'
 /** A policy as a baseline keeps it. Without `rules` there was no room for its checks. */
 export type PolicyRecord = Pick<Policy, 'id' | 'name' | 'version' | 'turnsOff'> & {
   checksum: string
-  rules?: Omit<ConditionRule, 'why' | 'suggestion'>[]
+  rules?: Omit<ConditionRule, 'why' | 'suggestion' | 'ref'>[]
 }
 
 /** The most characters the checks of all policies may take in one baseline. */
@@ -32,7 +32,13 @@ export function recordPolicies(policies: readonly Policy[], room: number): Polic
   return policies.toSorted(byId).map((policy) => {
     const record: PolicyRecord = { id: policy.id, name: policy.name.slice(0, LABEL_LENGTH), version: policy.version.slice(0, LABEL_LENGTH), checksum: contentChecksum(policy) }
     const checks = {
-      rules: policy.rules.map(({ id, severity, appliesTo, when, question }) => ({ id, severity, appliesTo, ...(when === undefined ? {} : { when }), question })),
+      rules: policy.rules.map(({ id, severity, appliesTo, when, question, inside, defaultOff }) => ({
+        id, severity, appliesTo, question,
+        ...(when === undefined ? {} : { when }),
+        // These two decide whether the check is asked at all.
+        ...(inside === undefined ? {} : { inside }),
+        ...(defaultOff === undefined ? {} : { defaultOff }),
+      })),
       ...(policy.turnsOff === undefined ? {} : { turnsOff: policy.turnsOff }),
     }
     const size = JSON.stringify(checks).length

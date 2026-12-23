@@ -42,6 +42,13 @@ describe('a policy applied to a diagram', () => {
     expect(lines.filter((line) => line.startsWith('No longer asked: ')).map((line) => line.endsWith('It is still raised where it blocks.'))).toEqual([true, false])
   })
 
+  it('says in the preview when another policy keeps a question off', () => {
+    const off = { turnsOff: ['core-db-no-backup'] }
+    const both = apply(apply(drawing, policy(off)), policy({ id: 'other', ...off }))
+    expect(planPolicy(both, policy(), [core]).lines.slice(1)).toEqual([expect.stringMatching(/^Not asked either way: .+ Another policy turns it off\.$/)])
+    expect(planPolicy(apply(drawing, policy(off)), policy(), [core]).lines.slice(1)).toEqual([expect.stringMatching(/^Asked again: /)])
+  })
+
   it('turns off advisory questions and never an invariant', () => {
     const advisory = known.find((finding) => finding.kind !== 'invariant')!
     // The timeout budget is an invariant: the caller gives up after its callee may still be working.
@@ -114,7 +121,7 @@ describe('a policy applied to a diagram', () => {
     let nested: unknown = { prop: 'engine', isSet: true }
     for (let level = 0; level < 5000; level += 1) nested = { not: nested }
     const withRule = (when: unknown) => ({ ...policy(), id: 'bad', rules: [{ ...policy().rules[0]!, when }] })
-    const hostile = [{ schemaVersion: { toString: null } }, withRule(nested), withRule({ prop: 'replicas', gt: { toString: null, valueOf: null } })]
+    const hostile = [{ schemaVersion: { toString: null } }, withRule(nested), withRule({ prop: 'replicas', gt: { toString: null, valueOf: null } }), { ...policy(), id: 'bad', rules: [{ ...policy().rules[0]!, ref: {} }] }]
     const read = await parseModel({ ...drawing, policies: [policy(), ...hostile, policy({ id: 'other' })] }, [core])
 
     expect(read).toMatchObject({ ok: true, model: { policies: [policy(), policy({ id: 'other' })] } })
@@ -122,6 +129,7 @@ describe('a policy applied to a diagram', () => {
       expect.stringContaining('policies[1]: schemaVersion: is not a number'),
       'policies[2]: the policy: is nested deeper than 32 levels, so it is left out',
       'policies[3]: rules[0].when.gt: must be a number, so it is left out',
+      'policies[4]: rules[0].ref: must be text, so it is left out',
     ])
   })
 

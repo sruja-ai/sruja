@@ -41,6 +41,12 @@ describe('the policies of a review baseline', () => {
     expect(delta).toMatchObject({ questions: { new: [], resolved: [] }, ruleChanges: ['policy Acme rules 1.0.0 changed under the same version'] })
   })
 
+  it('does not call a question answered that was never asked', () => {
+    const asked = policy().rules[0]!
+    const never = using(policy({ rules: [{ ...asked, defaultOff: true }, { ...asked, id: 'inside', inside: true, appliesTo: ['edge'] }] }))
+    expect(since(never, drawing).questions).toEqual({ new: [], resolved: [] })
+  })
+
   it('stays small however long the policies are, and still tells whether they changed', () => {
     const wordy = using(policy({ description: long(90_000) }), policy({ id: 'b', name: long(90_000) }))
     expect(structuralSnapshot(wordy).length).toBeLessThan(2_000)
