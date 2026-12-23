@@ -63,6 +63,9 @@ function partOf(link: LinkWithAccess, access: AccessState, person: Person): Link
 /** An address counts only until its invitation is accepted. From then on the account does. */
 const isOpenFor = (one: { email: string; uid?: string }, person: Person): boolean => one.uid === undefined && person.email !== '' && one.email === emailOf(person.email)
 
+/** Whether a place belongs to another person. A place an account holds stays that account's when a Workspace gives its address to someone else. */
+const isSomeoneElse = (one: { email: string; uid?: string }, person: Person): boolean => one.uid !== person.uid && !isOpenFor(one, person)
+
 /** A missing access field predates audiences. Unreadable access never opens a link. */
 export const workspaceWide = (link: LinkWithAccess): boolean => link.access === undefined || link.access?.audience === 'workspace'
 
@@ -171,11 +174,11 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   if (part === 'owner' || !access.offer || !isOpenFor(access.offer, person)) return refused('nothing-open')
   if (asked.action === 'decline-ownership') return changed('refused-offer', { offer: undefined })
   // The offer records the earlier owner's verified address. Keep their account even if the address changes.
-  const previousEmail = access.offer.by
-  const readers = access.readers.filter((one) => one.uid !== person.uid && one.uid !== link.ownerUid && one.email !== previousEmail)
+  const earlierOwner = { email: access.offer.by, uid: link.ownerUid }
+  const readers = access.readers.filter((one) => isSomeoneElse(one, person) && isSomeoneElse(one, earlierOwner))
   if (readers.length >= READER_LIMIT) return refused('readers-full')
-  readers.push({ email: previousEmail, uid: link.ownerUid, by: self, since: at })
-  return changed('took-over', { offer: undefined, readers, publishers: access.publishers.filter((one) => one.uid !== person.uid && one.email !== self) }, undefined, person.uid)
+  readers.push({ ...earlierOwner, by: self, since: at })
+  return changed('took-over', { offer: undefined, readers, publishers: access.publishers.filter((one) => isSomeoneElse(one, person)) }, undefined, person.uid)
 }
 
 /**
@@ -193,8 +196,8 @@ export function moveByOperator(link: LinkWithAccess, shownOwnerUid: string, pers
     ownerUid: person.uid,
     access: {
       audience,
-      readers: readers.filter((one) => one.uid !== person.uid && !isOpenFor(one, person)),
-      publishers: publishers.filter((one) => one.uid !== person.uid && one.email !== email),
+      readers: readers.filter((one) => isSomeoneElse(one, person)),
+      publishers: publishers.filter((one) => isSomeoneElse(one, person)),
       changes: [...changes, change].slice(-CHANGES_KEPT),
     },
   }

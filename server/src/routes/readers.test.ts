@@ -234,6 +234,34 @@ describe('reader rights and ownership', () => {
     expect(await call(person('other'))).toEqual(restricted)
   })
 
+  it.each(['handover', 'operator recovery'])('keeps the places of accounts whose address one of the owners has now, on %s', async (how) => {
+    const { records, call, change, add } = await world('named')
+    const [shared, gained] = [{ ...owner, email: 'team@acme.example' }, { ...reader, email: 'lead@acme.example' }]
+    // A reader joins with one shared address and a publisher with another. Then the Workspace gives both to other people.
+    await add(shared.email)
+    await call({ ...colleague, email: shared.email })
+    await add(gained.email)
+    await change({ action: 'invite', email: gained.email })
+    await call({ ...publisher, email: gained.email })
+    await change({ action: 'accept-invitation' }, { ...publisher, email: gained.email })
+    await change({ action: 'remove-reader', email: gained.email })
+    await add(reader.email)
+    await call(reader)
+
+    if (how === 'handover') {
+      await change({ action: 'offer', email: gained.email }, shared)
+      expect((await change({ action: 'accept-ownership' }, gained)).status).toBe(200)
+    } else {
+      const link = (await records.get(ID))!
+      await records.changeAccess(ID, link, (current) => moveByOperator(current, owner.uid, gained, NOW))
+    }
+
+    expect((await call(gained, 'GET', LINK + '/access')).body.part).toBe('owner')
+    expect((await call(colleague)).status).toBe(200)
+    expect((await call(publisher, 'GET', LINK + '/access')).body.part).toBe('publisher')
+    expect((await call(shared)).status).toBe(how === 'handover' ? 200 : 403)
+  })
+
   it('keeps the audience when listed, updated, unlisted and renewed after expiry', async () => {
     const { call, add, publish, wait } = await world('named')
     await add()
