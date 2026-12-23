@@ -125,10 +125,12 @@ export function FindingCard({
   // the open ones, sits under Answered, and its answer goes with the file, the design notes, the map
   // and the block's own panel. An answer belongs to the question, however the card came out.
   const saveAnswer = () => {
-    const said = answerWords.trim()
+    // Read from the fields: they update the draft on blur, and a tap in Firefox does not blur them before the click.
+    const said = (answerForm.current?.querySelector('textarea')?.value ?? answerWords).trim()
+    const who = (answerForm.current?.querySelector('input')?.value ?? answerWho).trim()
     if (said === '') return
-    addComment(questionKey(question), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
-    useUi.getState().setAuthor(answerWho.trim())
+    addComment(questionKey(question), who === '' ? 'Someone' : who, said)
+    useUi.getState().setAuthor(who)
     useUi.getState().setReviewDraft(questionKey(question), undefined)
   }
 
