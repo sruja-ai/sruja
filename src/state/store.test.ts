@@ -46,6 +46,35 @@ describe('the diagram store', () => {
     expect(now().model.blocks?.at(-1)).toEqual(archive(21))
   })
 
+  it('changes a defined block type in one undo step, and records nothing when nothing changed', async () => {
+    const ledger = { type: 'ledger', label: 'Payment ledger', extends: 'service', category: 'Payments', colour: '#4F6BED' }
+    now().defineBlockType(ledger)
+    const id = now().addBlock('ledger', { x: 0, y: 0 })
+    now().updateBlock(id, { props: { instances: 3 } })
+    const before = now().model
+    const { history } = now()
+
+    // The label changes and a property is added; the id stays.
+    now().redefineBlockType({ ...ledger, label: 'Settlement ledger', props: [{ key: 'settlesIn', label: 'Settles in', type: 'text' }] })
+    expect(now().model.blocks).toEqual([{ ...ledger, label: 'Settlement ledger', props: [{ key: 'settlesIn', label: 'Settles in', type: 'text' }] }])
+    expect(now().model.nodes).toEqual(before.nodes)
+    expect(now().packs.at(-1)?.palette?.[0]?.label).toBe('Settlement ledger')
+    expect(now().history.past).toHaveLength(history.past.length + 1)
+    expect(now().history.past.at(-1)).toBe(before)
+
+    // Saving the same entry again is not a step.
+    now().redefineBlockType(now().model.blocks![0]!)
+    expect(now().history.past).toHaveLength(history.past.length + 1)
+
+    now().undo()
+    expect(now().model).toBe(before)
+    now().redo()
+    expect(now().model.blocks?.[0]?.label).toBe('Settlement ledger')
+
+    const reopened = await parseModel(JSON.parse(JSON.stringify(now().model)), [core])
+    expect(reopened.ok && reopened.model.nodes[0]?.props.instances).toBe(3)
+  })
+
   it('asks the rules again after every change', () => {
     now().addBlock('service', { x: 0, y: 0 })
     expect(now().findings).toEqual([])
