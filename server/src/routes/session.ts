@@ -1,6 +1,7 @@
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { daysIn, readToLimit, reply, type Allowed } from '../http.ts'
+import { daysIn, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import type { Landing, ShareStore } from '../records.ts'
+import { mayOpen } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
 import { startSession, type SessionDeps } from '../session.ts'
 import type { Env } from '../service.ts'
@@ -28,11 +29,11 @@ export type WatchingRow = { id: string; title: string; latestVersion: number; la
  * doc can outlive its link for a while — a link that is gone or was made again under its id, one that is not a team link, and one whose time ran
  * out are all left out.
  */
-export async function watchingList(records: ShareStore, uid: string, at: number): Promise<WatchingRow[]> {
+export async function watchingList(records: ShareStore, who: Who, at: number): Promise<WatchingRow[]> {
   const rows: WatchingRow[] = []
-  for (const watch of await records.watchingFor(uid)) {
+  for (const watch of await records.watchingFor(who.uid)) {
     const record = await records.get(watch.id)
-    if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= at || !belongsTo(record, watch.linkMadeAt, watch.watcher.since)) continue
+    if (!record || !belongsTo(record, watch.linkMadeAt, watch.watcher.since) || !(await mayOpen(records, record, who, at))) continue
     rows.push({
       id: watch.id,
       title: record.title,
@@ -84,7 +85,7 @@ function meAnswers(request: Request, res: MeRes, env: MeEnv, session: SessionDep
     }
     res.end()
   }
-  const bearer = async (): Promise<{ uid: string; email?: string } | null> => {
+  const bearer = async (): Promise<Who | null> => {
     const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
     if (!session) return null
     return token ? await session.verifyFirebase(token) : null
@@ -106,9 +107,14 @@ export async function meShares(request: Request, res: MeRes, env: MeEnv, session
     reply(401, { error: 'word' })
     return
   }
-  const all = env.RECORDS ? await env.RECORDS.listFor(who.uid) : []
-  // TTL can take a day; expired links are not listed.
-  const live = all.filter((one) => one.expiresAt.getTime() > Date.now())
+  const live = []
+  const at = Date.now()
+  if (env.RECORDS) {
+    for (const one of await env.RECORDS.listFor(who.uid)) {
+      if (one.ownerUid !== who.uid || one.expiresAt.getTime() <= at) continue
+      if (one.mode === 'link' || await mayOpen(env.RECORDS, one, who, at)) live.push(one)
+    }
+  }
   reply(200, {
     shares: live.map((one) => ({
       id: one.id,
@@ -136,7 +142,7 @@ export async function meWatching(request: Request, res: MeRes, env: MeEnv, sessi
     return
   }
   // The expired and the gone are left out in the list itself, which sorts newest publish first.
-  const watching = env.RECORDS ? await watchingList(env.RECORDS, who.uid, Date.now()) : []
+  const watching = env.RECORDS ? await watchingList(env.RECORDS, who, Date.now()) : []
   reply(200, { watching })
 }
 

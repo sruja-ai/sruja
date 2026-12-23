@@ -2,20 +2,22 @@ import type { AccessRequest } from '../../../src/io/linkAccess.ts'
 import { readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
-import { accessFor, changeAccess, type AccessOutcome } from '../accessRules.ts'
+import { accessFor, changeAccess, mayRead, type AccessOutcome } from '../accessRules.ts'
+import { verifiedPerson } from './reader.ts'
 import { admitWithoutTelling } from './team.ts'
 
-/* Who may publish to a team link, and who owns it: `GET` and `POST /s/{id}/access`. */
+/* Who may read, publish or take ownership of a team link: `GET` and `POST /s/{id}/access`. */
 
-const WITH_EMAIL = ['invite', 'remove', 'offer']
+const WITH_EMAIL = ['invite', 'remove', 'offer', 'add-reader', 'remove-reader']
 const WITHOUT_EMAIL = ['withdraw', 'accept-invitation', 'decline-invitation', 'leave', 'accept-ownership', 'decline-ownership']
 
 async function readRequest(request: Request): Promise<AccessRequest | null> {
   const body = await readToLimit(request, 1024)
   if (!body.ok) return null
   try {
-    const { action, email } = JSON.parse(new TextDecoder().decode(body.bytes)) as { action?: unknown; email?: unknown }
+    const { action, email, audience } = JSON.parse(new TextDecoder().decode(body.bytes)) as { action?: unknown; email?: unknown; audience?: unknown }
     if (typeof action !== 'string') return null
+    if (action === 'set-audience') return audience === 'workspace' || audience === 'named' ? { action, audience } : null
     if (WITH_EMAIL.includes(action)) return typeof email === 'string' ? ({ action, email } as AccessRequest) : null
     return WITHOUT_EMAIL.includes(action) ? ({ action } as AccessRequest) : null
   } catch {
@@ -29,6 +31,7 @@ const REFUSALS: Record<Extract<AccessOutcome, { ok: false }>['reason'], [number,
   'nothing-open': [409, 'none'],
   'bad-request': [400, 'word'],
   full: [400, 'full'],
+  'readers-full': [400, 'readers-full'],
 }
 
 /** Tells a teammate their part in a link, or makes one change to who may do what. Returns null for any other method. */
@@ -36,7 +39,7 @@ export async function teamAccess(request: Request, env: Env, name: string, recor
   const access = await admitWithoutTelling(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
   // An invitation or an offer is for whoever holds the address, so one that is not verified counts as none.
-  const person = { uid: access.who.uid, email: (access.who.emailVerified && access.who.email) || '' }
+  const person = verifiedPerson(access.who)
   if (request.method === 'GET') return reply(200, allowed, accessFor(access.record, person, now()))
   if (request.method !== 'POST') return null
 
@@ -46,7 +49,8 @@ export async function teamAccess(request: Request, env: Env, name: string, recor
   if (asked === null) return reply(400, allowed, { error: 'word' })
   const outcome = await env.RECORDS!.changeAccess(name, access.record, (link) => changeAccess(link, person, asked, now()))
   if (outcome === 'gone') return reply(404, allowed, { error: 'none' })
-  if (outcome.ok) return reply(200, allowed, accessFor(outcome, person, now()))
+  // Leaving as publisher can end the caller's last right to see even an outstanding offer.
+  if (outcome.ok) return mayRead(outcome, person.uid) ? reply(200, allowed, accessFor(outcome, person, now())) : reply(204, allowed)
   const [status, error] = REFUSALS[outcome.reason]
   return reply(status, allowed, { error })
 }

@@ -273,7 +273,7 @@ describe('share records against a fake db', () => {
     await store.put(id, LINK)
     await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
-    await store.setLastSeen(id, 'user-2', 4)
+    await store.setLastSeen(id, 'user-2', 4, LINK)
 
     expect(gotInTx.at(-1)).toBe(`shares/${id}/watchers/user-2`)
   })
@@ -364,10 +364,10 @@ describe('share records against a fake db', () => {
     await store.put(id, LINK)
     await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
-    await store.unwatch(id, 'user-2')
+    await store.unwatch(id, 'user-2', LINK)
     expect(await store.watchers(id)).toEqual([])
 
-    await store.unwatch(id, 'user-2')
+    await store.unwatch(id, 'user-2', LINK)
     expect(await store.watchers(id)).toEqual([])
   })
 
@@ -378,11 +378,11 @@ describe('share records against a fake db', () => {
     await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
     // Someone who does not watch the link leaves nothing behind and changes nothing.
-    await store.setLastSeen(id, 'user-9', 9)
+    await store.setLastSeen(id, 'user-9', 9, LINK)
     expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }])
 
     // Moving the last seen leaves the expiry alone: a publish extends the link, not the watcher docs already kept.
-    await store.setLastSeen(id, 'user-2', 4)
+    await store.setLastSeen(id, 'user-2', 4, LINK)
     expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 4, expiresAt: LINK_EXPIRES }])
   })
 
@@ -454,13 +454,13 @@ describe('share records against a fake db', () => {
     await store.watch(id, LINK, watcher)
 
     // A watcher who stopped while the ask was on its way is not written back.
-    await store.unwatch(id, 'user-2')
-    await store.setLastSeen(id, 'user-2', 4)
+    await store.unwatch(id, 'user-2', LINK)
+    await store.setLastSeen(id, 'user-2', 4, LINK)
     expect(await store.watchers(id)).toEqual([])
 
     // Where they still watch, the last seen moves and the rest of the doc stands.
     await store.watch(id, LINK, watcher)
-    await store.setLastSeen(id, 'user-2', 4)
+    await store.setLastSeen(id, 'user-2', 4, LINK)
     expect(await store.watchers(id)).toEqual([{ ...watcher, lastSeenVersion: 4 }])
   })
 
