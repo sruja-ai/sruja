@@ -63,6 +63,37 @@ a,
   scrollbar-color: var(--line-strong) transparent;
 }
 
+/* Around a scrolling element: fades the edge that has more content past it (useScrollCue). The fade is the colour of the
+   surface the content is on, which is a panel's unless --scroll-cue-surface says otherwise. */
+.scroll-cue {
+  position: relative;
+}
+.scroll-cue::before,
+.scroll-cue::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--space-32);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.scroll-cue::before {
+  top: 0;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(to bottom, var(--scroll-cue-surface, var(--panel)), transparent);
+}
+.scroll-cue::after {
+  bottom: 0;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(to top, var(--scroll-cue-surface, var(--panel)), transparent);
+}
+.scroll-cue.is-more-above::before,
+.scroll-cue.is-more-below::after {
+  opacity: 1;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
