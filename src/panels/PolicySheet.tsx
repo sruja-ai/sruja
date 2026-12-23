@@ -1,7 +1,8 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import { aboutOf, coverageOf } from '../io/policy.ts'
-import type { CheckResult } from '../io/policy.ts'
+import { policiesOf } from '../model/appliedPolicies.ts'
+import type { CheckResult, Policy } from '../io/policy.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { AppliedPolicies } from './AppliedPolicies.tsx'
@@ -9,6 +10,8 @@ import { ApplyPolicy } from './ApplyPolicy.tsx'
 import { Dialog } from './Dialog.tsx'
 import { importPolicy, standard } from './policyImport.ts'
 import { groupPolicyChecks, policyAsideKey, policyResultLabels } from './policyStanding.ts'
+
+const PolicyEditor = lazy(() => import('./PolicyEditor.tsx').then(({ PolicyEditor }) => ({ default: PolicyEditor })))
 
 export function PolicySheet() {
   const open = useUi((state) => state.checking)
@@ -25,6 +28,9 @@ function PolicyForm() {
   const [importResults, setImportResults] = useState<ImportAttempt[]>([])
   const [address, setAddress] = useState('')
   const [fetching, setFetching] = useState(false)
+  const [editor, setEditor] = useState<{ source?: Policy }>()
+  const leave = useRef<(() => void) | null>(null)
+  const [copy, setCopy] = useState('')
   const resultsId = useId()
   const [confirmation, setConfirmation] = useState<{ controlId: string; fallbackId: string; message: string }>()
 
@@ -76,8 +82,28 @@ function PolicyForm() {
     }
   }
 
+  const close = () => useUi.getState().setChecking(false)
+  const choices = [
+    ...policiesOf(model).map((policy) => ({ policy, group: 'Diagram' })),
+    ...imported.map(({ policy }) => ({ policy, group: 'Session' })),
+    ...standard.offered.map(({ policy }) => ({ policy, group: 'Built-in' })),
+  ]
+  const keyOf = (group: string, policy: Policy) => JSON.stringify([group, policy.id])
+  const source = choices.find((entry) => keyOf(entry.group, entry.policy) === copy)?.policy
+  const returnToList = (policy?: Policy) => {
+    setEditor(undefined)
+    const controlId = policy ? `${resultsId}-${encodeURIComponent(JSON.stringify(policy.id))}` : editor?.source ? 'policy-copy' : 'policy-new'
+    setConfirmation({ controlId, fallbackId: controlId, message: policy ? 'Policy selected for this session.' : '' })
+  }
+  if (editor) return (
+    <Dialog title="Check against a policy" onClose={() => leave.current ? leave.current() : close()} wide>
+      <Suspense fallback={<p role="status">Opening editor…</p>}>
+        <PolicyEditor source={editor.source} leave={leave} close={close} back={returnToList} />
+      </Suspense>
+    </Dialog>
+  )
   return (
-    <Dialog title="Check against a policy" onClose={() => useUi.getState().setChecking(false)} wide>
+    <Dialog title="Check against a policy" onClose={close} wide>
       <div className="policy">
         <p className="dialog__text">
           Policies use design checks to offer advice about this drawing. Results and notes here stay in this session,
@@ -87,6 +113,17 @@ function PolicyForm() {
           onClick={() => focusPolicyElement(document.getElementById(resultsId))}>
           View policy results
         </button>
+
+        <button type="button" className="button policy__view-results" id="policy-new" onClick={() => setEditor({})}>New policy</button>
+        <div className="policy__fetch">
+          <select id="policy-source" className="text-input" aria-label="Policy to copy" value={copy} onChange={(event) => setCopy(event.target.value)}>
+            <option value="">Choose a policy to copy</option>
+            {choices.map(({ policy, group }) => (
+              <option key={keyOf(group, policy)} value={keyOf(group, policy)}>{group} · {policy.name} · v{policy.version}</option>
+            ))}
+          </select>
+          <button type="button" id="policy-copy" className="button" disabled={!source} onClick={() => setEditor({ source })}>Change a copy</button>
+        </div>
 
         <AppliedPolicies />
 

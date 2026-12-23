@@ -1,7 +1,6 @@
 import type { Condition } from '../rules/conditions.ts'
 import { parsePolicy, type Policy } from '../rules/policyFormat.ts'
 import type { ConditionRule } from '../rules/types.ts'
-import { freeId } from './customBlocks.ts'
 
 export const comparisons = {
   isEmpty: 'Is empty', isSet: 'Is set', eq: 'Equals', ne: 'Does not equal',
@@ -22,7 +21,7 @@ export function newPart(): Part {
 }
 
 export function newCheck(checks: CheckDraft[]): CheckDraft {
-  const id = freeId('check', new Set(checks.map(({ rule }) => rule.id)))
+  const id = availableId('check', new Set(checks.map(({ rule }) => rule.id)))
   return { rule: { id, question: '', why: '', severity: 'warn', appliesTo: ['node'] }, mode: 'always', parts: [] }
 }
 
@@ -88,4 +87,10 @@ export function readDraft(draft: PolicyDraft, reserved: readonly Policy[]) {
     }
   }
   return { problems, policy: result.ok && !Object.keys(problems).length ? result.policy : undefined }
+}
+
+export function availableId(base: string, taken: ReadonlySet<string>): string {
+  let id = base
+  for (let index = 2; taken.has(id); index++) id = `${base}-${index}`
+  return id
 }
