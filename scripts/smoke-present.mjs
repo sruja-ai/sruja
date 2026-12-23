@@ -310,7 +310,10 @@ export async function checkPresentClear(browser, url) {
     await page.close()
   }
 
-  if (browser.browserType?.().name() === 'chromium') await checkLandscape(browser, url)
+  if (browser.browserType?.().name() === 'chromium') {
+    await checkCaptionChange(browser, url)
+    await checkLandscape(browser, url)
+  }
 }
 
 // Every lit block whole above the bar, and its centre the block itself.
@@ -344,7 +347,7 @@ async function checkLandscape(browser, url) {
     if (await review.isVisible() && await review.getAttribute('aria-pressed') === 'true') await review.tap()
     await page.locator('.canvas-play').tap()
     await page.locator('.present').waitFor()
-    for (const [width, height] of [[568, 320], [667, 375], [844, 390]]) {
+    for (const [width, height] of [[568, 260], [568, 320], [667, 375], [844, 390]]) {
       await page.setViewportSize({ width, height })
       const check = async (step) => {
         await button(`Step ${step}`).and(page.locator('[aria-current="step"]')).waitFor()
@@ -366,6 +369,12 @@ async function checkLandscape(browser, url) {
       // Exercise a caption longer than the sample's without changing the saved diagram.
       const caption = page.locator('.present__caption')
       await caption.locator('.present__line').first().evaluate((line) => { line.textContent = line.textContent.repeat(12) })
+      const room = await caption.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+          - parseFloat(getComputedStyle(el.querySelector('.present__text')).lineHeight)
+      })
+      assert(room >= -0.5, `${width}×${height}: less than one line of caption is visible`)
       await button('Stop presenting').focus()
       await page.keyboard.press('Tab')
       await page.locator('.present__caption:focus-visible').waitFor()
@@ -385,6 +394,33 @@ async function checkLandscape(browser, url) {
     }
     await button('Stop presenting').tap()
     await page.locator('.app__canvas:focus').waitFor()
+  } finally {
+    await page.close()
+  }
+}
+
+async function checkCaptionChange(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  try {
+    const saved = twoStepSaved()
+    const flow = saved.diagrams[0].model.flows[0]
+    for (const step of flow.steps) step.caption = step.caption.repeat(30)
+    await page.addInitScript((data) => {
+      localStorage.setItem('sruja', data)
+      localStorage.setItem('sruja:tips', 'put away')
+      Element.prototype.requestFullscreen = undefined
+    }, JSON.stringify(saved))
+    await page.goto(url)
+    await page.locator('.canvas-play').tap()
+    const caption = page.locator('.present__caption')
+    const region = await caption.elementHandle()
+    await caption.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    assert(await caption.evaluate((el) => el.scrollTop > 0))
+    await page.getByRole('button', { name: 'Next', exact: true }).tap()
+    await caption.getByText(/The API saves/).waitFor()
+    await cameraSettled(page)
+    assert(await region.evaluate((el) => el.isConnected && el.scrollTop === 0), 'the next caption must start at the top of the same live region')
   } finally {
     await page.close()
   }

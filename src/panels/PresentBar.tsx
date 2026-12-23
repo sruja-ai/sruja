@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { stepContextOf } from '../io/stepContext.ts'
@@ -37,6 +37,11 @@ export function PresentBar() {
   const count = stage ? stepsOf(model, stage.flow).length : 0
   const index = stage?.index ?? 0
   const frame = stage?.frame
+  const captionRef = useRef<HTMLDivElement>(null)
+  // Keep the live region mounted, but start each new caption at its first line.
+  useLayoutEffect(() => {
+    if (captionRef.current) captionRef.current.scrollTop = 0
+  }, [stage?.flow.id, index])
   // After the last step the whole diagram is shown, and the scenario is over.
   const ended = frame?.step === undefined && index >= count
 
@@ -111,7 +116,7 @@ export function PresentBar() {
       </div>
 
       {/* Read out by screen readers as each step comes up. */}
-      <div className="present__caption" aria-live="polite">
+      <div className="present__caption" aria-live="polite" ref={captionRef}>
         {frame?.actor && <span className="present__actor">{frame.actor}</span>}
         <p className="present__text">
           {caption.split('\n').map((line, at) => (
