@@ -116,6 +116,7 @@ export function runRules(
 ): Finding[] {
   const dismissed = new Set(includeDismissed ? [] : model.dismissed)
   const scope = ruleScope(model, packs)
+  const turnedOff = new Set(packs.flatMap((pack) => pack.turnsOff ?? []))
   const findings: Finding[] = []
 
   for (const pack of packs) {
@@ -146,6 +147,8 @@ export function runRules(
           : raise(scope.targetsFor(rule).filter((target) => rule.when === undefined || test(rule.when, target, context)))
       for (const finding of worried) {
         if (dismissed.has(findingKey(finding))) continue
+        // Decided by the finding and not by the rule, since one rule can both ask and prove.
+        if (finding.kind !== 'invariant' && turnedOff.has(finding.ruleId)) continue
         findings.push(finding)
       }
     }

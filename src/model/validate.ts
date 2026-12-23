@@ -11,6 +11,7 @@ import { buildModelSchema } from './schema.ts'
 import { describeSchemaError } from './schemaErrors.ts'
 import { cleanBlockSources } from './blockSources.ts'
 import { cleanAbout } from './about.ts'
+import { cleanAppliedPolicies } from './appliedPolicies.ts'
 import { cleanOverview } from './overview.ts'
 import { withNormalizedEvidenceKeys } from './evidence.ts'
 import { cleanDecisions } from './decisions.ts'
@@ -289,6 +290,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     const cleanRules = diagram.enabledRules.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
     if (cleanRules.length > 0) model.enabledRules = cleanRules
   }
+  const policies = cleanAppliedPolicies(diagram.policies, warnings)
+  if (policies) model.policies = policies
   // The canvas needs every group to come before the blocks inside it.
   model.nodes = parentsFirst(nodes)
 
@@ -299,7 +302,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'reviewBaseline'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'reviewBaseline'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {

@@ -1,3 +1,4 @@
+import type { Policy } from '../rules/policyFormat.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import type { DiagramLevel } from './levels.ts'
 /** A value that can live in the JSON file. */
@@ -249,6 +250,8 @@ export type Model = {
   reviewBaseline?: { at: string; by: string; snapshot: string }
   /** Optional rules (off by default) switched on for this diagram. Left out when empty. */
   enabledRules?: string[]
+  /** The policies applied to this diagram, whose questions are part of its review. Left out when there are none. */
+  policies?: Policy[]
   [key: string]: unknown
 }
 
