@@ -196,4 +196,16 @@ describe('centring a pasted set', () => {
 
     expect({ x: box.x + box.w / 2, y: box.y + box.h / 2 }).toEqual(centre)
   })
+
+  it('brings a cut back beside a connection drawn meanwhile, with every id still used once', () => {
+    const m = drawn()
+    const cut = copyOf(m, ['svc1', 'db1', 'cache1'])
+    const left = { ...m, nodes: [node('db2', 'database'), node('svc9', 'service')], edges: [edge('svc9', 'db2', {}, 'e1')] }
+
+    const { model: back, nodeIds, edgeIds } = pasted(cut, left, [core], undefined, true)
+
+    expect(nodeIds.toSorted()).toEqual(['cache1', 'db1', 'svc1'])
+    expect(edgeIds).toEqual(['e3', 'e2'])
+    expect(new Set(back.edges.map((one) => one.id)).size).toBe(back.edges.length)
+  })
 })

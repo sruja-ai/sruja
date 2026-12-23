@@ -75,7 +75,8 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   )
   const shift = at ? { x: at.x - origin.x, y: at.y - origin.y } : { x: OFFSET, y: OFFSET }
 
-  const id = freshId(takenNow)
+  // The ids that come back are spoken for as well, so a new id never lands on one of them.
+  const id = freshId(safe ? new Set([...takenNow, ...clipboard.nodes.map((node) => node.id), ...clipboard.edges.map((edge) => edge.id)]) : takenNow)
   const ids = new Map<string, string>()
   const placed = ordered(clipboard.nodes).map((copy) => {
     // The old opens field has no say any more: a paste never carries a link to another diagram.
@@ -97,8 +98,9 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   const edges = clipboard.edges.flatMap((edge) => {
     const from = ids.get(edge.from)
     const to = ids.get(edge.to)
-    // A connection whose end did not come along has nothing to join. A kept set keeps its own edge ids too.
-    return from && to ? [{ ...structuredClone(edge), id: safe ? edge.id : id('e'), from, to }] : []
+    // A connection whose end did not come along has nothing to join. A kept set keeps its own edge ids too, except one
+    // that a connection drawn since the cut has taken.
+    return from && to ? [{ ...structuredClone(edge), id: safe && !inUse.has(edge.id) ? edge.id : id('e'), from, to }] : []
   })
 
   const layout = { ...model.layout }
