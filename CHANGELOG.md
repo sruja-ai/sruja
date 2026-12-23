@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/sruja-ai/sruja/compare/sruja-v0.7.1...sruja-v0.7.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **review:** say what became of a cleared question on the way back ([#512](https://github.com/sruja-ai/sruja/issues/512)) ([49c9afb](https://github.com/sruja-ai/sruja/commit/49c9afb40499eacedc4d1dda681befea90cc51a0))
+
 ## [0.7.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.7.0...sruja-v0.7.1) (2026-12-23)
 
 
