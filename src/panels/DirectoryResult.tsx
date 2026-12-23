@@ -4,6 +4,7 @@ import type { DirectoryBlock } from '../io/directoryEntry.ts'
 import { linkTo } from '../io/share.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import type { DirectorySystem } from '../io/workspaceDirectory.ts'
+import { keepDialogFocus } from './keepDialogFocus.ts'
 import { openDirectorySystem, resultIdOf } from './openDirectorySystem.ts'
 
 type DirectoryResultProps = {
@@ -25,7 +26,7 @@ export function DirectoryResult({ system, isWatched, takesFocus, onToggleWatch }
   const copy = async () => setCopied((await copyText(linkTo(window.location.href, { id, key: null }))) ? 'copied' : 'refused')
 
   return (
-    <li className="directory__result">
+    <li className="directory__result" ref={keepDialogFocus}>
       <button type="button" id={resultIdOf(id)} className="directory__title text-button" data-first={takesFocus || undefined} onClick={() => void openDirectorySystem(system)}>
         {name}
       </button>

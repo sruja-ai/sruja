@@ -76,7 +76,7 @@ it('says that nothing is listed, and offers another try when the service does no
   await useDirectorySearch.getState().search({ words: '', team: '' })
   expect(draw()).toContain('The share service did not answer.')
   shareFetchIs(team.service.request)
-  click('Try again')
+  ;(panel.button('Try again').onClick as (event: unknown) => void)({ currentTarget: { closest: () => null } })
   expect(await settled()).toContain('Nothing is listed yet.')
 })
 

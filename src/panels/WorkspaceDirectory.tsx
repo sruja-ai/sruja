@@ -7,6 +7,7 @@ import type { Refusal } from '../io/share.ts'
 import { plural } from '../model/summary.ts'
 import { useDirectorySearch } from '../state/directorySearch.ts'
 import { DirectoryResult } from './DirectoryResult.tsx'
+import { keepDialogFocus } from './keepDialogFocus.ts'
 import { SignInWithGoogle } from './MyLinks.tsx'
 import { resultIdOf } from './openDirectorySystem.ts'
 import { useWatchedLinks } from './useWatchedLinks.ts'
@@ -70,7 +71,7 @@ function DirectorySearch({ who, watchingChanges, onWatchingChanged }: { who: Sig
 
   const isFiltered = query.words !== '' || query.team !== ''
   return (
-    <div className="directory">
+    <div className="directory" ref={keepDialogFocus}>
       <p className="share__note">What your Workspace has published. Opening one makes a copy on this device. Your own diagrams stay as they are.</p>
       <form className="directory__search" role="search" aria-label="Workspace directory" onSubmit={submit}>
         <input
@@ -132,7 +133,7 @@ function countLine(total: number, isFiltered: boolean): string {
 function SearchTrouble({ refusal, onRetry }: { refusal: Refusal; onRetry: () => void }) {
   if (refusal === 'word') {
     return (
-      <div className="directory__trouble">
+      <div className="directory__trouble" ref={keepDialogFocus}>
         <p className="share__note is-warning" role="status">
           Your sign-in is too old to search. Sign in again.
         </p>
@@ -141,9 +142,17 @@ function SearchTrouble({ refusal, onRetry }: { refusal: Refusal; onRetry: () => 
     )
   }
   return (
-    <p className="share__note is-warning" role="status">
+    <p className="share__note is-warning" role="status" ref={keepDialogFocus}>
       {troubleLine(refusal)}{' '}
-      <button type="button" className="text-button" onClick={onRetry}>
+      <button
+        type="button"
+        className="text-button"
+        onClick={(event) => {
+          // This button goes away as the search starts. The field stays, close to where the results come.
+          event.currentTarget.closest('.directory')?.querySelector('input')?.focus()
+          onRetry()
+        }}
+      >
         Try again
       </button>
     </p>
