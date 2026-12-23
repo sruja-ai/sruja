@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,13 +15,15 @@ import type { Question } from '../../src/rules/engine.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { shownReview } from '../../src/rules/shown.ts'
+import { TRUST } from './mcp/contract.ts'
 import { allowedRoots } from './mcp/paths.ts'
 import { handleMessage } from './mcp/server.ts'
-import type { McpContext } from './mcp/tools.ts'
+import type { McpContext, ToolResult } from './mcp/tools.ts'
 import { nodeRegistry } from './packs.ts'
-import { revisionOf } from './readInput.ts'
+import { MAX_FILE_BYTES, revisionOf } from './readInput.ts'
 import * as report from './reviewData.ts'
 import { reviewDiagram } from './review.ts'
+import { runCli } from './run.ts'
 import { CUSTOM } from './testing/custom.ts'
 
 /*
@@ -287,5 +289,73 @@ describe('the same review on every surface', () => {
       expect(guesses.map((finding) => finding.propertyKey)).toEqual(['timeoutMs', 'retries'])
       expect(answered).not.toBe('')
     })
+  })
+})
+
+describe('resource inventory comparison parity', () => {
+  let dir: string
+  let context: McpContext
+  const secret = 'secret-observation-value'
+  const unlisted = 'unlisted-observation-value'
+  const diagram = {
+    version: 1, nodes: [{ id: 'orders', type: 'database', name: 'Renamed block', props: { replicas: 2 } }], edges: [],
+    resourceMatches: [{
+      source: 'registry', environment: 'prod', resourceId: '__proto__', block: 'orders',
+      name: 'Previous resource name', observedAt: '2026-12-24T08:00:00Z', revision: 'export-41',
+    }],
+  }
+  const inventory = {
+    schemaVersion: 'sruja.resource-inventory/1', source: 'registry', environment: 'prod', observedAt: '2026-12-24T08:00:00Z', revision: 'export-42',
+    resources: [{ id: '__proto__', type: 'ledger', name: 'New resource name', attributes: { copies: 3, token: secret, other: unlisted }, sensitive: ['token'] }],
+  }
+  const mapping = { schemaVersion: 'sruja.resource-mapping/1', id: 'registry', name: 'Registry', version: '1', resources: [
+    { resource: 'ledger', block: 'database', fields: [{ from: 'copies', to: 'replicas' }, { from: 'token', to: 'backups' }] },
+  ] }
+  const files = { mappingPath: 'mapping.json', inventoryPath: 'inventory.json', diagramPath: 'diagram.json' }
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'sruja-parity-resource-'))
+    for (const [name, data] of [['mapping', mapping], ['inventory', inventory], ['diagram', diagram]] as const) {
+      await writeFile(join(dir, name + '.json'), JSON.stringify(data))
+    }
+    context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
+  })
+
+  afterAll(() => rm(dir, { recursive: true, force: true }))
+
+  async function compare(args: Record<string, unknown>) {
+    const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'resource_compare', arguments: args } }
+    const reply = await handleMessage(JSON.stringify(request), context)
+    return (JSON.parse(reply ?? '') as { result: ToolResult }).result
+  }
+
+  it('returns the same comparison as CLI JSON, without sensitive or unlisted attribute values', async () => {
+    const paths = Object.fromEntries(Object.entries(files).map(([key, path]) => [key, join(dir, path)]))
+    const stdout: string[] = []
+    const stderr: string[] = []
+    const code = await runCli(['resources', '--json', '--max-age-days', '14', ...Object.values(paths)],
+      { out: (line) => stdout.push(line), err: (line) => stderr.push(line) })
+    expect(code, stderr.join('\n')).toBe(0)
+    const result = await compare({ ...paths, maxAgeDays: 14 })
+    expect(result.isError).toBeUndefined()
+    const { trust, ...data } = result.structuredContent
+    expect(trust).toBe(TRUST)
+    expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent)
+    expect(data).toEqual(JSON.parse(stdout.join('\n')))
+    expect(data).toMatchObject({
+      revision: revisionOf(new TextEncoder().encode(JSON.stringify(diagram))),
+      matched: [{ resource: { id: '__proto__' }, properties: [{ property: 'replicas', inventory: 3, diagram: 2 }] }],
+      mappingProblems: [{ kind: 'sensitiveAttribute', attribute: 'token' }],
+    })
+    expect(JSON.stringify([result, stdout, stderr])).not.toMatch(new RegExp(`${secret}|${unlisted}`))
+    expect(await readFile(join(dir, files.diagramPath), 'utf8')).toBe(JSON.stringify(diagram))
+  })
+
+  it.each(Object.keys(files))('refuses an ungranted file for %s and enforces the same byte cap', async (key) => {
+    const answer = await compare({ ...files, [key]: '../outside.json' })
+    expect(answer).toMatchObject({ isError: true, structuredContent: { code: 'input_error', error: expect.stringContaining('outside the directories') } })
+    await writeFile(join(dir, 'oversized.json'), 'x'.repeat(MAX_FILE_BYTES + 1))
+    const large = await compare({ ...files, [key]: 'oversized.json' })
+    expect(large).toMatchObject({ isError: true, structuredContent: { code: 'input_error', error: expect.stringContaining('byte limit') } })
   })
 })

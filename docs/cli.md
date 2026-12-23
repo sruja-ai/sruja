@@ -39,7 +39,7 @@ npm run cli -- library acme-platform.json
 npm run cli -- library --json acme-platform.json diagram.json
 ```
 
-`resources` checks a local resource mapping or compares an exported inventory with a diagram. It shows proposed matches, competing candidates, and what the inventory says about the mapped blocks. See the [complete resource inventory example](resource-inventory.md).
+`resources` checks a local resource mapping or compares an exported inventory with a diagram. It uses the diagram’s saved confirmations and shows proposed matches, competing candidates, and property differences. See the [complete resource inventory example](resource-inventory.md).
 
 ```sh
 npm run cli -- resources mapping.json
@@ -214,6 +214,11 @@ network requests. Its tools are:
 - `review_open` — review a file; returns its revision, packs and classified questions.
 - `review_questions` — the questions alone.
 - `review_diff` — what changed between two files.
+- `resource_compare` reads `mappingPath`, `inventoryPath` and `diagramPath` under the granted
+  directories. It accepts optional `maxAgeDays` (30 by default) and returns the same comparison
+  as `sruja resources --json`, with the MCP trust label. The report’s top-level `revision` identifies
+  the diagram bytes. `inventory.revision`, when present, is the exporter’s revision. The tool
+  only reads the diagram’s confirmations.
 - `review_preview` — review an in-memory proposal against the file it would replace, with a
   checked `baseRevision`. A proposal is one diagram object, or a patch:
   `{ "patchVersion": 1, "operations": [...] }`, whose operations add, remove and update one block

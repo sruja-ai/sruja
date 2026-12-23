@@ -3,13 +3,14 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import { fitWhole, fullyOnScreen, withFootRoom, fitWithoutZoomingIn, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
-import { copiedInTab } from '../state/copied.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
+import type { Clipboard } from '../model/clipboard.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
+import type { Point } from '../model/ops.ts'
 import { useDiagram } from '../state/store.ts'
-import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
+import { copiedInTab, forgetCut, markCut, takeReturningCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
 import { focusMapFilter } from '../panels/mapFilter.ts'
 import { deferToFocusedItem, focusBlock, keepItemFocus } from './focusedItem.ts'
@@ -234,11 +235,7 @@ export function useShortcuts(): void {
       if (!clipboard) return
 
       event.preventDefault()
-      // A cut pasted back into the diagram it was cut from keeps its ids, so what hangs from a block stays hanging from it.
-      const from = cutFromDiagram()
-      const keepIds = from !== null && from === useDiagrams.getState().id
-      const result = useDiagram.getState().paste(clipboard, undefined, keepIds)
-      showPasted(flow, result.nodeIds, result.edgeIds)
+      pasteBlocks(flow, clipboard)
     }
 
     // Leaving the page means the system clipboard may hold something else since.
@@ -358,9 +355,7 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
   } else if (key === 'c') copySelection()
   // While the diagram is only looked at, a chord may copy and choose, and may not cut, double or group.
   else if (key === 'x' && !viewOnly) {
-    copySelection()
-    markCut(useDiagrams.getState().id)
-    requestRemoval(selected.nodes, selected.edges, { cutting: true })
+    cutSelection()
   } else if (key === 'd' && !viewOnly) {
     event.preventDefault()
     const result = useDiagram.getState().duplicate(selected.nodes)
@@ -390,6 +385,24 @@ export function copySelection(): void {
     // Without permission the copy still works inside this tab.
     () => undefined,
   )
+}
+
+/** Copies the selection, then takes it out of the diagram. */
+export function cutSelection(): void {
+  const { nodes, edges } = useUi.getState().selected
+  copySelection()
+  markCut(useDiagrams.getState().id)
+  requestRemoval(nodes, edges, { cutting: true })
+}
+
+/**
+ * Pastes and selects blocks, with the top-left corner at a point when one is given. A cut pasted back into its own
+ * diagram keeps its ids, so what hangs from a block stays hanging from it.
+ */
+export function pasteBlocks(flow: ReactFlowInstance, clipboard: Clipboard, at?: Point): void {
+  const keepIds = takeReturningCut(useDiagrams.getState().id, clipboard)
+  const result = useDiagram.getState().paste(clipboard, at, keepIds)
+  showPasted(flow, result.nodeIds, result.edgeIds)
 }
 
 /** Selects what was just pasted without leaving the open tab, and brings it into view when it is off screen. */

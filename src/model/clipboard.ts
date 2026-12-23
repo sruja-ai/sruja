@@ -57,9 +57,11 @@ export function copyOf(model: Model, nodeIds: readonly string[]): Clipboard {
 export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackManifest[], at?: Point, keepIds = false): Pasted {
   if (clipboard.nodes.length === 0) return { model, nodeIds: [], edgeIds: [] }
 
-  // A cut's ids come back only when nothing in the diagram uses them already.
+  // A cut's ids come back only when nothing in the diagram uses them already. A resource match that still names the
+  // block is waiting for just this block.
   const takenNow = takenIds(model)
-  const safe = keepIds && !clipboard.nodes.some((node) => takenNow.has(node.id))
+  const inUse = keepIds ? takenIds({ ...model, resourceMatches: undefined }) : takenNow
+  const safe = keepIds && !clipboard.nodes.some((node) => inUse.has(node.id))
 
   // Top-level blocks move as one set. Blocks inside a copied group keep their place relative to it.
   const inside = new Set(clipboard.nodes.map((node) => node.id))
@@ -73,7 +75,8 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   )
   const shift = at ? { x: at.x - origin.x, y: at.y - origin.y } : { x: OFFSET, y: OFFSET }
 
-  const id = freshId(takenNow)
+  // The ids that come back are spoken for as well, so a new id never lands on one of them.
+  const id = freshId(safe ? new Set([...takenNow, ...clipboard.nodes.map((node) => node.id), ...clipboard.edges.map((edge) => edge.id)]) : takenNow)
   const ids = new Map<string, string>()
   const placed = ordered(clipboard.nodes).map((copy) => {
     // The old opens field has no say any more: a paste never carries a link to another diagram.
@@ -95,8 +98,9 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   const edges = clipboard.edges.flatMap((edge) => {
     const from = ids.get(edge.from)
     const to = ids.get(edge.to)
-    // A connection whose end did not come along has nothing to join. A kept set keeps its own edge ids too.
-    return from && to ? [{ ...structuredClone(edge), id: safe ? edge.id : id('e'), from, to }] : []
+    // A connection whose end did not come along has nothing to join. A kept set keeps its own edge ids too, except one
+    // that a connection drawn since the cut has taken.
+    return from && to ? [{ ...structuredClone(edge), id: safe && !inUse.has(edge.id) ? edge.id : id('e'), from, to }] : []
   })
 
   const layout = { ...model.layout }

@@ -1,3 +1,4 @@
+import type { ResourceMatchIssues } from '../../src/model/resourceMatches.ts'
 import type { Model } from '../../src/model/types.ts'
 import { parseModel } from '../../src/model/validate.ts'
 import { describeLeftOut, packRefsOf, packsFor } from '../../src/packs/registry.ts'
@@ -50,10 +51,12 @@ function diagramInputOf(file: SourceFile): DiagramInput {
   return input
 }
 
-/** Reads a single diagram and its active packs without running review rules. */
-export async function readDiagramSource(file: SourceFile, registry: Registry): Promise<Pick<Review, 'model' | 'packs'>> {
+type ReadDiagramModel = Pick<Review, 'model' | 'packs'> & { resourceMatchIssues?: ResourceMatchIssues }
+
+/** Reads a diagram for resource comparison, including confirmation issues the report can show. */
+export async function readDiagramSource(file: SourceFile, registry: Registry): Promise<ReadDiagramModel> {
   const { diagram } = diagramInputOf(file)
-  return await readDiagramModel(diagram, registry, file.path)
+  return await readDiagramModel(diagram, registry, file.path, true)
 }
 
 /**
@@ -83,7 +86,7 @@ export async function reviewDiagram(diagram: Record<string, unknown>, registry: 
   }
 }
 
-async function readDiagramModel(diagram: Record<string, unknown>, registry: Registry, path: string): Promise<Pick<Review, 'model' | 'packs'>> {
+async function readDiagramModel(diagram: Record<string, unknown>, registry: Registry, path: string, reportResourceIssues = false): Promise<ReadDiagramModel> {
   // The registry finds its packs the first time it is asked: a headless run must wait for that like the browser does.
   await registry.whenLoaded()
   const active = registry.activeFor(packRefsOf(diagram))
@@ -94,9 +97,11 @@ async function readDiagramModel(diagram: Record<string, unknown>, registry: Regi
   // The shared parser loads what holds together and says what it left out, as the browser must: a
   // person can still see and fix the rest. A headless review must not: a connection it dropped, a
   // group it moved, a rule it never read would make the gate pass on something the file does not say.
-  if (result.warnings.length > 0) throw new InputError(result.warnings.map((warning) => `${path}: ${warning}`))
+  const issues = reportResourceIssues ? result.resourceMatchIssues : undefined
+  const warningCount = result.warnings.length - (issues?.warnings.length ?? 0)
+  if (warningCount > 0) throw new InputError(result.warnings.slice(0, warningCount).map((warning) => `${path}: ${warning}`))
 
   // The same packs the browser runs: the installed ones, plus one made from the block types the
   // drawing defines, so a block that extends a core kind is read as that kind by the rules.
-  return { model: result.model, packs: packsFor(result.model, registry) }
+  return { model: result.model, packs: packsFor(result.model, registry), resourceMatchIssues: issues }
 }
