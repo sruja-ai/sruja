@@ -37,7 +37,8 @@ export function WorkspaceDirectory({ watchingChanges, onWatchingChanged }: { wat
       </p>
     )
   }
-  return <DirectorySearch who={who} watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
+  // Another account starts anew, so it never sees which systems the last one watches.
+  return <DirectorySearch key={`${who.uid} ${who.hd}`} who={who} watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
 }
 
 function DirectorySearch({ who, watchingChanges, onWatchingChanged }: { who: SignedIn; watchingChanges: number; onWatchingChanged: () => void }) {

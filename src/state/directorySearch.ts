@@ -1,7 +1,7 @@
 import { create } from 'zustand'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import type { Refusal } from '../io/share.ts'
+import { withToken } from '../io/withToken.ts'
 import { searchWorkspaceDirectory } from '../io/workspaceDirectory.ts'
 import type { DirectoryPage, DirectoryQuery } from '../io/workspaceDirectory.ts'
 
@@ -39,8 +39,7 @@ export const useDirectorySearch = create<DirectorySearchState>((set, get) => {
   const ask = async (query: DirectoryQuery, cursor: string | null): Promise<DirectoryPage | null> => {
     const at = ++latest
     set({ query, isSearching: true, refusal: null })
-    const token = await firebaseAuth().idToken()
-    const answer = token ? await searchWorkspaceDirectory(query, cursor, token) : ({ ok: false, reason: 'word' } as const)
+    const answer = (await withToken((token) => searchWorkspaceDirectory(query, cursor, token))) ?? ({ ok: false, reason: 'word' } as const)
     if (at !== latest) return null
     set({ isSearching: false, refusal: answer.ok ? null : answer.reason })
     return answer.ok ? answer.value : null

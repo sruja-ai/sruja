@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { listWatching, shareRefusalReason, unwatchTeam, watchTeam } from '../io/share.ts'
+import { withToken } from '../io/withToken.ts'
 
 /**
  * Reads which team links the person watches, and starts or ends a watch. The set is null until it is known. It is read
@@ -13,8 +13,7 @@ export function useWatchedLinks(changes: number, onChanged: () => void) {
   useEffect(() => {
     let live = true
     void (async () => {
-      const token = await firebaseAuth().idToken()
-      const heard = token ? await listWatching(token) : null
+      const heard = await withToken(listWatching)
       if (live && heard?.ok) setWatchedIds(new Set(heard.value.map((one) => one.id)))
     })()
     return () => {
@@ -25,8 +24,7 @@ export function useWatchedLinks(changes: number, onChanged: () => void) {
   const toggleWatch = (id: string) => {
     const isWatched = watchedIds?.has(id) === true
     void (async () => {
-      const token = await firebaseAuth().idToken()
-      const done = token ? await (isWatched ? unwatchTeam : watchTeam)(id, token) : null
+      const done = await withToken((token) => (isWatched ? unwatchTeam : watchTeam)(id, token))
       setTrouble(done === null ? 'Sign in again to watch a system.' : done.ok ? null : shareRefusalReason(done.reason, 'open'))
       if (!done?.ok) return
       setWatchedIds((ids) => new Set(isWatched ? [...(ids ?? [])].filter((one) => one !== id) : [...(ids ?? []), id]))

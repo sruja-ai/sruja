@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import { shareFetchIs } from '../io/share.ts'
 import { BEN, listedSystems } from '../testing/listedSystems.ts'
 import { useDirectorySearch } from './directorySearch.ts'
@@ -45,6 +46,15 @@ it('keeps the results when the service does not answer, and says why', async () 
   await team.list({ id: idOf(1), title: 'Checkout' })
   await now().search(EVERYTHING)
   shareFetchIs(async () => Promise.reject(new Error('offline')))
+  await now().search(EVERYTHING)
+  expect(now()).toMatchObject({ refusal: 'no-answer', isSearching: false })
+  expect(titles()).toEqual(['Checkout'])
+})
+
+it('ends the search when the sign-in could not be renewed', async () => {
+  await team.list({ id: idOf(1), title: 'Checkout' })
+  await now().search(EVERYTHING)
+  firebaseAuthIs({ ...firebaseAuth(), idToken: async () => Promise.reject(new Error('offline')) })
   await now().search(EVERYTHING)
   expect(now()).toMatchObject({ refusal: 'no-answer', isSearching: false })
   expect(titles()).toEqual(['Checkout'])
