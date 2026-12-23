@@ -297,9 +297,19 @@ export function Switch({
 }
 
 /** A short list of choices side by side, one chosen: the review's scopes, a format, a size. */
-export function Segmented({ options, value, onChange }: { options: readonly Option[]; value: string; onChange: (value: string) => void }) {
+export function Segmented({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  options: readonly Option[]
+  value: string
+  onChange: (value: string) => void
+  ariaLabel?: string
+}) {
   return (
-    <span className="segmented" role="radiogroup">
+    <span className="segmented" role="radiogroup" aria-label={ariaLabel}>
       {options.map((option) => (
         <button
           key={option.value}

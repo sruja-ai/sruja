@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { extname, join, resolve } from 'node:path'
+import { chromium } from 'playwright'
+
+const OUTLINE = 'Client app\n  Orders API\n    Real-time stream\n    Billing API'
+const DIST = resolve(process.env.SMOKE_DIST ?? 'dist')
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+}
+
+async function serveDist() {
+  const server = createServer(async (req, res) => {
+    const cleanPath = (req.url ?? '/').split('?')[0]
+    let filePath = join(DIST, cleanPath === '/' ? 'index.html' : cleanPath)
+    try {
+      const info = await stat(filePath)
+      if (info.isDirectory()) filePath = join(filePath, 'index.html')
+    } catch {
+      filePath = join(DIST, 'index.html')
+    }
+    res.setHeader('Content-Type', MIME[extname(filePath)] ?? 'application/octet-stream')
+    createReadStream(filePath).pipe(res)
+  })
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  const address = server.address()
+  return { server, url: `http://127.0.0.1:${address.port}` }
+}
+
+/** Exercises Conceptual vs Full review on desktop and phone with keyboard access and explicit counts. */
+export async function checkReviewViews(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+
+  await page.addInitScript(() => localStorage.setItem('sruja:tips', 'put away'))
+  await page.goto(url)
+  await button('More').click()
+  await page.getByText('Describe a system', { exact: true }).click()
+  await page.locator('textarea[name="outline"]').fill(OUTLINE)
+  await button('Draw it').press('Enter')
+  await button('Draw it').press('Enter')
+
+  // Open Review tab if not already open.
+  const reviewTab = page.getByRole('tab', { name: /Review/ })
+  if ((await reviewTab.getAttribute('aria-selected')) !== 'true') {
+    await reviewTab.click()
+  }
+
+  // Full review shows the single-instance question with omitted default provenance.
+  const status = page.locator('#inspector-panel [role="status"]').first()
+  const fullSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
+  assert.match(fullSummary, /2 high/)
+  assert.match(fullSummary, /6 consider/)
+  assert.match(fullSummary, /4 block CI/)
+
+  const singleInstanceCard = page.locator('.finding').filter({ hasText: 'What happens when this instance dies?' })
+  await singleInstanceCard.getByRole('button', { name: /Why this question/ }).press('Enter')
+  const omittedDetails = await singleInstanceCard.locator('.finding__inputs').innerText()
+  assert.match(omittedDetails, /Orders API · Instances: not supplied — assumed default 1/)
+  assert.match(omittedDetails, /Billing API · Instances: not supplied — assumed default 1/)
+
+  // Switch to Conceptual via keyboard and confirm counts and disclosure.
+  const viewGroup = page.getByRole('radiogroup', { name: 'Review view' })
+  const conceptualRadio = viewGroup.getByRole('radio', { name: 'Conceptual' })
+  const fullRadio = viewGroup.getByRole('radio', { name: 'Full review' })
+  await conceptualRadio.focus()
+  await conceptualRadio.press('Space')
+  assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true')
+  const conceptualSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
+  assert.match(conceptualSummary, /6 consider/)
+  assert.match(conceptualSummary, /2 deployment assumptions grouped separately/)
+  assert.match(conceptualSummary, /4 block CI/)
+  assert.equal(await singleInstanceCard.count(), 0)
+
+  const toggle = page.getByRole('button', { name: 'Show 2 deployment assumptions', exact: true })
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+  await toggle.focus()
+  await toggle.press('Enter')
+  assert.equal(await page.getByRole('button', { name: 'Hide 2 deployment assumptions', exact: true }).getAttribute('aria-expanded'), 'true')
+  assert.equal(await singleInstanceCard.count(), 1)
+  assert.match(await page.locator('.review__deployment').innerText(), /Omitted settings use pack defaults until confirmed/)
+
+  // Change Orders API to 2 instances and Billing API to explicit 1 instance.
+  const orders = page.locator('.react-flow__node').filter({ hasText: 'Orders API' })
+  await orders.locator('.block__name').click()
+  const instances = page.getByRole('textbox', { name: 'Instances', exact: true })
+  await instances.fill('2')
+  await instances.press('Enter')
+
+  const billing = page.locator('.react-flow__node').filter({ hasText: 'Billing API' })
+  await billing.locator('.block__name').click()
+  await button('Confirm Instances').click()
+
+  await reviewTab.click()
+  assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true')
+  const updatedSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
+  assert.match(updatedSummary, /1 deployment assumption grouped separately/)
+  assert.match(updatedSummary, /4 block CI/)
+  assert.equal(await singleInstanceCard.count(), 1)
+
+  const whyButton = singleInstanceCard.getByRole('button', { name: /Why this question/ })
+  if ((await whyButton.getAttribute('aria-expanded')) !== 'true') await whyButton.press('Enter')
+  const confirmedDetails = await singleInstanceCard.locator('.finding__inputs').innerText()
+  assert.match(confirmedDetails, /Instances: 1 \(confirmed\)/)
+  assert.doesNotMatch(confirmedDetails, /not supplied/)
+
+  // Desktop screenshot (dark default or active theme) for visual check.
+  await page.screenshot({ path: '/tmp/review-views-desktop.png' })
+
+  // Check contrast of .finding__input.is-default on a default-based finding or restore omitted instance via Undo.
+  // Returning to Full review restores the full summary without losing changes.
+  await fullRadio.focus()
+  await fullRadio.press('Enter')
+  assert.equal(await fullRadio.getAttribute('aria-checked'), 'true')
+  const restoredSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
+  assert.match(restoredSummary, /1 high/)
+  assert.match(restoredSummary, /6 consider/)
+  assert.match(restoredSummary, /4 block CI/)
+
+  // Phone viewport check: reopen Review drawer if responsive layout collapsed it, then confirm Conceptual view fits.
+  await page.setViewportSize({ width: 390, height: 844 })
+  if (!(await viewGroup.isVisible().catch(() => false))) {
+    await page.getByRole('button', { name: /Review/ }).first().click()
+  }
+  await conceptualRadio.click()
+  const overflow = await page.evaluate(() => {
+    const panel = document.getElementById('inspector-panel')
+    if (!panel) return 0
+    return Math.max(0, panel.scrollWidth - panel.clientWidth)
+  })
+  assert.equal(overflow, 0, 'inspector panel should not horizontally overflow on phone')
+  await page.screenshot({ path: '/tmp/review-views-phone.png' })
+
+  await page.close()
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { server, url } = await serveDist()
+  const browser = await chromium.launch()
+  try {
+    await checkReviewViews(browser, url)
+    console.log('smoke-review-views: passed')
+  } finally {
+    await browser.close()
+    server.close()
+  }
+}

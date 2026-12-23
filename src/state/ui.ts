@@ -33,7 +33,7 @@ export type { Away, Presentation } from './uiPresentation.ts'
 export type { RecordingVisit, RecordingContext } from './uiFlows.ts'
 export type { MorePage, DetailRequest, DeleteRequest } from './uiSheets.ts'
 export type { Tool, ContextMenu, QuickAdd } from './uiCanvas.ts'
-export type { BadgeTarget, BadgeHover, ReviewFocus, ReviewScope } from './uiReview.ts'
+export type { BadgeTarget, BadgeHover, ReviewFocus, ReviewScope, ReviewView } from './uiReview.ts'
 
 /**
  * What is on screen but not in the diagram: the selection, which tab is open, messages, and the rest

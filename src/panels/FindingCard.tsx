@@ -4,6 +4,7 @@ import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
 import type { Comment, Model } from '../model/types.ts'
+import type { TargetInputs } from '../packs/core/deployment.ts'
 import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
@@ -49,6 +50,7 @@ export function FindingCard({
   pack,
   putAside = false,
   nameOf,
+  inputs,
   marked = false,
   markedRow,
   answer,
@@ -64,6 +66,8 @@ export function FindingCard({
   pack?: string
   putAside?: boolean
   nameOf: (id: string) => string
+  /** Triggering inputs and provenance notes shown when "Why this question" is open. */
+  inputs?: readonly TargetInputs[]
   /** Whether a badge on the canvas was pressed for it, so that it is marked until the mark goes. */
   marked?: boolean
   /** What that badge is on, when the question is about several things: its row is the one marked. */
@@ -242,6 +246,7 @@ export function FindingCard({
       {whyOpen && (
         <div className="finding__details">
           <span className="finding__why">{question.why}</span>
+          {inputs && inputs.length > 0 && <FindingInputsList entries={inputs} />}
           {question.suggestion && (
             <span className="finding__suggestion">
               <Lightbulb size={12} aria-hidden="true" />
@@ -309,6 +314,26 @@ export function FindingCard({
         </div>
       )}
     </li>
+  )
+}
+
+/** Lists the inputs that prompted a question, distinguishing omitted defaults from explicit values. */
+function FindingInputsList({ entries }: { entries: readonly TargetInputs[] }) {
+  const showTarget = entries.length > 1
+  return (
+    <div className="finding__inputs">
+      <span className="finding__inputs-heading">Based on</span>
+      <ul className="finding__inputs-list">
+        {entries.flatMap((entry) =>
+          entry.inputs.map((input) => (
+            <li key={`${entry.targetId}:${input.key}`} className={`finding__input is-${input.source}`}>
+              {showTarget && <span className="finding__input-target">{entry.targetName} · </span>}
+              <span className="finding__input-label">{input.label}:</span> {input.value}
+            </li>
+          )),
+        )}
+      </ul>
+    </div>
   )
 }
 

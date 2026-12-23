@@ -48,6 +48,44 @@
   color: var(--ink-700);
 }
 
+.finding__inputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+  background: var(--panel-quiet);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.finding__inputs-heading {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.finding__inputs-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding__input-label,
+.finding__input-target {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.finding__input.is-default {
+  color: var(--warn);
+}
+
 .finding__suggestion {
   display: flex;
   gap: var(--space-6);
