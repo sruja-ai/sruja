@@ -79,14 +79,18 @@ export async function searchDirectory(request: Request, env: Env, allowed: Allow
   if (!env.RECORDS) return reply(503, allowed, { error: 'setup' })
   const asked = new URL(request.url).searchParams
   const query = folded((asked.get('q') ?? '').trim())
+  const team = folded((asked.get('team') ?? '').trim())
   const after = asked.has('cursor') ? readCursor(asked.get('cursor') ?? '') : null
-  if (query.length > QUERY_LIMIT || after === undefined) return reply(400, allowed, { error: 'word' })
+  if (query.length > QUERY_LIMIT || team.length > QUERY_LIMIT || after === undefined) return reply(400, allowed, { error: 'word' })
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `directory:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
 
   const has = (text: string) => folded(text).includes(query)
-  const found = (await env.RECORDS.listedIn(who.hd))
-    // Asked again of each record, so that an entry is never shown past what opening its link allows.
-    .filter((share) => share.mode === 'team' && share.teamDomain === who.hd && share.expiresAt.getTime() > at)
+  // Asked again of each record, so that an entry is never shown past what opening its link allows.
+  const visible = (await env.RECORDS.listedIn(who.hd)).filter((share) => share.mode === 'team' && share.teamDomain === who.hd && share.expiresAt.getTime() > at)
+  // Every team to filter by, whatever was searched for. The first spelling stands for those that differ in case.
+  const teams = new Map(visible.toReversed().flatMap((share) => (share.entry.team === '' ? [] : [[folded(share.entry.team), share.entry.team]])))
+  const found = visible
+    .filter((share) => team === '' || folded(share.entry.team) === team)
     .flatMap((share) => {
       const matches = query === '' ? [] : share.entry.blocks.filter((block) => has(block.name))
       return query === '' || matches.length > 0 || has(share.title) || has(share.entry.team) ? [{ share, matches }] : []
@@ -98,6 +102,7 @@ export async function searchDirectory(request: Request, env: Env, allowed: Allow
   return reply(200, allowed, {
     systems: page.map(({ share, matches }) => systemRow(share, matches)),
     total: found.length,
+    teams: [...teams].sort(([one], [other]) => (one > other ? 1 : -1)).map(([, name]) => name),
     ...(rest.length > PAGE && last ? { cursor: JSON.stringify(placeOf(last.share)) } : {}),
   })
 }

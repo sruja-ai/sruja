@@ -42,7 +42,7 @@ different Workspace returns 403 `team`.
 | `GET /me/watching` | List active team links the signed-in person watches. |
 | `GET /s/<name>/listing` | Show the link owner whether the link is listed, with the title, purpose, team and block names the directory would show. |
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links. |
-| `GET /directory?q=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. |
+| `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
 ### The Workspace directory

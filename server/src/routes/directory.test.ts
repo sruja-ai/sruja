@@ -148,7 +148,7 @@ describe('searching the directory', () => {
     expect((await search(ben)).body).toMatchObject({ total: 1, systems: [{ title: 'System 2' }] })
     wait(31)
     const later = { ...ben, authTime: NOW / 1000 + 31 * 86_400 }
-    expect((await search(later)).body).toEqual({ systems: [], total: 0 })
+    expect((await search(later)).body).toEqual({ systems: [], total: 0, teams: [] })
   })
 
   it('finds by title, team and block, says where a block is, and sends nothing private', async () => {
@@ -163,6 +163,34 @@ describe('searching the directory', () => {
     ])
     expect(JSON.stringify(found.body)).not.toMatch(/private|ana@|ana"/)
     expect(await titles(ben, 'private words')).toEqual([])
+  })
+
+  it('keeps to one team, and names the teams of the listed links the caller can see', async () => {
+    const { call, list } = world()
+    const ownedBy = async (who: Who, n: number, title: string, owner?: string) => {
+      const made = diagram('API')
+      Object.assign(made.diagrams[0]!.model, { about: owner === undefined ? {} : { owner } })
+      await call(who, 'PUT', `/s/${idOf(n)}`, { title, days: 30, diagram: made })
+    }
+    await ownedBy(ana, 1, 'Billing', 'Payments')
+    await ownedBy(ana, 2, 'Tax', 'payments')
+    await ownedBy(ana, 3, 'Search', 'Discovery')
+    await ownedBy(ana, 4, 'Nobody knows')
+    await ownedBy(ana, 5, 'Not listed', 'Secret team')
+    await ownedBy(eve, 6, 'Elsewhere', 'Other company')
+    for (const n of [1, 2, 3, 4]) await list(ana, n)
+    await list(eve, 6)
+
+    const found = async (query: string) => {
+      const { body } = await call(ben, 'GET', `/directory?${query}`)
+      return { titles: body.systems.map((row: { title: string }) => row.title), total: body.total, teams: body.teams }
+    }
+    const teams = ['Discovery', expect.stringMatching(/^payments$/i)]
+    expect(await found('team=PAYMENTS')).toEqual({ titles: ['Billing', 'Tax'], total: 2, teams })
+    expect(await found('team=Payments&q=tax')).toEqual({ titles: ['Tax'], total: 1, teams })
+    expect(await found('team=Secret+team')).toEqual({ titles: [], total: 0, teams })
+    expect((await found('')).titles).toEqual(['Billing', 'Nobody knows', 'Search', 'Tax'])
+    expect((await call(ben, 'GET', `/directory?team=${'t'.repeat(101)}`)).status).toBe(400)
   })
 
   it('pages through links that share a title, each once', async () => {
