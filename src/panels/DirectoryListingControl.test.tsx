@@ -17,6 +17,7 @@ vi.mock('react', async (original) => ({
 const ID = 'abcdefghijklmnop'
 const panel = panelTest(() => renderToStaticMarkup(<DirectoryListingControl id={ID} />))
 const { draw, click } = panel
+const retry = () => (panel.button('Try again').onClick as (event: unknown) => void)({ currentTarget: { closest: () => null } })
 const originalAuth = firebaseAuth()
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 5))
 
@@ -50,8 +51,11 @@ beforeEach(async () => {
     ...originalAuth,
     available: true,
     idToken: async () => signedIn,
+    // As the real one does, it tells the sign-in at once, and again when Firebase has loaded.
     whenChanged: (heard) => {
       notify = heard
+      heard(null)
+      void Promise.resolve().then(() => heard(null))
       return () => {}
     },
   })
@@ -86,6 +90,13 @@ it('shows the owner what would be listed, then lists and unlists the link', asyn
   expect(await listedTitles()).toEqual([])
 })
 
+it('asks the service once as the sheet opens', async () => {
+  const request = vi.fn(service.request)
+  shareFetchIs(request)
+  expect(await open()).toContain('Not listed.')
+  expect(request).toHaveBeenCalledOnce()
+})
+
 it('draws nothing for a teammate, and goes away when the owner signs out', async () => {
   signedIn = 'ben'
   expect(await open()).toBe('')
@@ -103,7 +114,7 @@ it('offers another try when the service does not answer', async () => {
   shareFetchIs(async () => Promise.reject(new Error('offline')))
   expect(await open()).toContain('Could not check whether this link is in the Workspace directory.')
   shareFetchIs(service.request)
-  click('Try again')
+  retry()
   await settle()
   expect(draw()).toContain('Not listed.')
 })
@@ -139,7 +150,7 @@ it('offers another try when the sign-in could not be renewed', async () => {
   firebaseAuthIs({ ...firebaseAuth(), idToken: renew })
   expect(await open()).toContain('Could not check whether this link is in the Workspace directory.')
   renew.mockResolvedValueOnce('ana')
-  click('Try again')
+  retry()
   await settle()
   expect(draw()).toContain('Not listed.')
 

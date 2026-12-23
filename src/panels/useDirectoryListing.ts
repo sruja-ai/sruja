@@ -19,18 +19,38 @@ export type DirectoryListingState = {
   retry: () => void
 }
 
+/** Stands for a request that was not sent. It is never shown. */
+const NOT_SENT = { ok: false, reason: 'no-answer' } as const
+
 /** Reads and changes whether a team link is in the Workspace directory. An answer for an earlier link or sign-in is dropped. */
 export function useDirectoryListing(id: string): DirectoryListingState {
   const [listing, setListing] = useState<DirectoryListing | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
-  // Goes up with each change of link or sign-in, so that a late answer to an earlier one is known.
+  // Goes up with each read that is sent and each change of account, so that a late answer to an earlier one is known.
   const session = useRef(0)
+  // Goes up with each read, sent or not.
+  const latestRead = useRef(0)
+  // The token of the request that is under way or was answered well, or null when the next read must ask.
+  const askedWith = useRef<string | null>(null)
 
   const read = useCallback(async () => {
-    const at = ++session.current
-    const heard = await withToken((token) => fetchDirectoryListing(id, token))
-    if (at !== session.current) return
+    const began = ++latestRead.current
+    let at = 0
+    const heard = await withToken(async (token) => {
+      // Firebase tells of one sign-in several times as a sheet opens. The request already sent for it is enough.
+      if (began !== latestRead.current || token === askedWith.current) return NOT_SENT
+      askedWith.current = token
+      at = ++session.current
+      return await fetchDirectoryListing(id, token)
+    })
+    if (heard === NOT_SENT) return
+    if (at === 0) {
+      // Nobody is signed in, or the token could not be renewed. A later read says it instead of this one.
+      if (began !== latestRead.current) return
+      session.current++
+    } else if (at !== session.current) return
+    if (!heard?.ok) askedWith.current = null
     setIsSaving(false)
     setListing(heard?.ok ? heard.value : null)
     setTrouble(heard && !heard.ok && WORTH_RETRY.includes(heard.reason) ? 'Could not check whether this link is in the Workspace directory.' : null)
@@ -38,11 +58,14 @@ export function useDirectoryListing(id: string): DirectoryListingState {
 
   useEffect(() => {
     if (!firebaseAuth().available) return
-    void read()
+    askedWith.current = null
     let account = firebaseAuth().current()?.uid
+    // This calls back at once as well, which makes the first read.
     return firebaseAuth().whenChanged((who) => {
       // What the last account could see goes away at once, not when the answer for the next one comes.
       if (who?.uid !== account) {
+        session.current++
+        askedWith.current = null
         setListing(null)
         setTrouble(null)
         setIsSaving(false)

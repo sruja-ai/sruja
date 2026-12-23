@@ -25,6 +25,7 @@ export function sessionDeps(googleClientId: string): SessionDeps {
           authTime: decoded.auth_time,
           signInProvider: decoded.firebase?.sign_in_provider,
           email: decoded.email,
+          emailVerified: decoded.email_verified === true,
         }
       } catch {
         return null

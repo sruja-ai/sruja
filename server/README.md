@@ -42,6 +42,8 @@ different Workspace returns 403 `team`.
 | `GET /me/watching` | List active team links the signed-in person watches. |
 | `GET /s/<name>/listing` | Show the link owner whether the link is listed, with the title, purpose, team and block names the directory would show. |
 | `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links, and counts against the same limit per person as a search. Anyone outside the Workspace gets the same answer as for a link that does not exist. |
+| `GET /s/<name>/access` | Tell a teammate their part in the link: owner, publisher, invited, offered the ownership, or reader. The owner also gets the publishers, the open offer and the last 50 changes. |
+| `POST /s/<name>/access` | Make one change to who may publish or who owns the link. See below. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
@@ -52,7 +54,7 @@ can open it either way. An entry has the title, the purpose and owner written on
 time of the last publish, and the names of up to 300 blocks. A search returns up to five matching blocks for each
 link, with the ids of their diagrams. It never returns a diagram, a comment, a note, who owns the link or its settings.
 
-Email addresses in the purpose or owner are left out.
+Email addresses are left out of every text in an entry.
 
 The listing is two fields on the link’s own Firestore document, `listedDomain` and `directoryEntry`. There is no
 separate index to repair. `directories/<workspace>` holds only the time of the last listing there, so that two listings
@@ -63,6 +65,29 @@ unlisted.
 
 A team link stays in the Workspace it was made in, with its history, watchers and channels. Publishing it from another
 Workspace returns 403 `team`: the owner stops it and makes a new one.
+
+### Publishers and the owner
+
+The person who made a team link owns it. `POST /s/<name>/access` takes `{ "action": …, "email": … }`:
+
+| Action | Who | What it does |
+| --- | --- | --- |
+| `invite`, `remove` with `email` | Owner | Name a colleague as a publisher, or take that away. At most 20. |
+| `offer` with `email`, `withdraw` | Owner | Offer the ownership to one person, or take the offer back. |
+| `accept-invitation`, `decline-invitation` | The person invited | |
+| `accept-ownership`, `decline-ownership` | The person offered it | |
+| `leave` | A publisher | |
+
+A publisher can publish a new version against the latest one. The owner alone lists the link, sets its chat channels,
+chooses how long it works, changes access and stops it. After a transfer the earlier owner has a reader’s rights. The
+owner cannot leave without a successor. The owner written on the diagram gives no rights.
+
+An invitation or offer names an email address and lapses after 30 days. Only someone signed in from the link’s own
+Workspace with that address can accept it. Accepting ties it to their account, so the address gives nothing from then on.
+
+Access is one JSON string, `access`, on the link’s Firestore document. Each change and each publish checks it inside
+its own transaction, so a publisher who is taken away cannot finish a publish. 409 `none` means that the invitation or
+offer is no longer open.
 
 Firestore stores an expiry on each version, watcher and channel record. The setup script enables TTL
 on `versions.expiresAt`, `watchers.expiresAt` and `hooks.expiresAt`. It also creates the index on
