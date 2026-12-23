@@ -37,6 +37,17 @@ describe('the links of a block', () => {
     expect(html).toContain('aria-label="Remove link github.com/acme"')
   })
 
+  it('keeps hover labels short for long unlabeled addresses while preserving distinct accessible names', () => {
+    const longUrl = 'https://tracker.example.com/a/long/path/without/a/label/item/42?view=all&filter=everything#comment-7'
+    const html = draw([{ url: longUrl }, { url: 'https://tracker.example.com/other' }])
+    expect(html).toContain('data-tip="Copy address"')
+    expect(html).toContain('data-tip="Remove link"')
+    expect(html).toContain(`aria-label="Copy address of ${longUrl.replaceAll('&', '&amp;')}"`)
+    expect(html).toContain(`aria-label="Remove link ${longUrl.replaceAll('&', '&amp;')}"`)
+    expect(html).toContain('aria-label="Copy address of https://tracker.example.com/other"')
+    expect(html).toContain('aria-label="Remove link https://tracker.example.com/other"')
+  })
+
   it('treats every host alike, and loads nothing from any of them', () => {
     const shape = (host: string) => draw([{ url: `https://${host}/42` }]).replaceAll(host, 'HOST')
     const familiar = ['acme.atlassian.net', 'linear.app', 'github.com'].map(shape)
