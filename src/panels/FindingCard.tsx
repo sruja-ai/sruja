@@ -7,8 +7,7 @@ import type { Comment, Model } from '../model/types.ts'
 import type { TargetInputs } from '../packs/core/deployment.ts'
 import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
-import { findingKey } from '../rules/types.ts'
-import type { Finding } from '../rules/types.ts'
+import { findingKey, type Finding } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
 import { phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
@@ -16,6 +15,7 @@ import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
 import { TextAreaField, TextField } from './fields.tsx'
 import { openFindingProperties } from './reviewFocus.ts'
+import { PolicyControl } from './PolicyControl.tsx'
 import { accountWords } from './reviewReturn.ts'
 import type { ReturnAccount } from '../state/uiReview.ts'
 import './finding-details.css'
@@ -259,6 +259,7 @@ export function FindingCard({
               {question.ref}
             </span>
           )}
+          {question.control && <PolicyControl control={question.control} />}
           {/* A question about several things is not about the first of them: with the why open, each of them is offered by
               name, the one already picked out excepted, since its way stands on the card above and is not said twice. */}
           {whyOffers.map((finding) => (

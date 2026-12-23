@@ -10,6 +10,7 @@ import { ApplyPolicy } from './ApplyPolicy.tsx'
 import { Dialog } from './Dialog.tsx'
 import { importPolicy, standard } from './policyImport.ts'
 import { groupPolicyChecks, policyAsideKey, policyResultLabels } from './policyStanding.ts'
+import { PolicyControl } from './PolicyControl.tsx'
 
 const PolicyEditor = lazy(() => import('./PolicyEditor.tsx').then(({ PolicyEditor }) => ({ default: PolicyEditor })))
 
@@ -228,6 +229,7 @@ function PolicyForm() {
                   {check.missingDetails && <p className="policy__why">{check.missingDetails}</p>}
                   <p className="policy__why">{check.why}</p>
                   {check.suggestion && <p className="policy__fix">Advice: {check.suggestion}</p>}
+                  {check.control && <PolicyControl control={check.control} />}
                   {renderPutAside(check)}
                 </div>
               ))}
@@ -281,6 +283,8 @@ function UnraisedChecks({ heading, checks, renderPutAside }: {
           {check.status === 'notRaised' && check.suggestion && ` Advice: ${check.suggestion}`}
           {check.status === 'notRaised' && check.missingDetails && <p className="policy__why">{check.missingDetails}</p>}
           {renderPutAside(check)}
+          {/* A check the drawing has nothing to ask of still says where it comes from. */}
+          {check.control && <PolicyControl control={check.control} />}
         </div>
       ))}
     </div>

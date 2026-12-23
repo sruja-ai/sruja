@@ -208,3 +208,18 @@ it.each(late)('ends a pending read when the editor opens, so that its late %s ca
   await flushReads()
   expect(useUi.getState()).toBe(before)
 })
+
+// Where each check of a policy comes from is held to the file's rules at import: a file that breaks them is refused, and
+// each problem is said on a line of its own, under the word that says the import did not happen.
+it('draws each problem with the control of an imported file on a line of its own', async () => {
+  const before = useUi.getState()
+  change('policy-file', { files: [new File([JSON.stringify({ ...policy, rules: [{ ...policy.rules[0], control: { reviewBy: '2027-02-30', owner: 42 } }] })], 'wrong.json')] })
+  await vi.waitFor(() => expect(panel.draw()).toContain('Could not import policy.'))
+
+  const report = panel.draw().match(/<p class="policy__said policy__said--wrong">([\s\S]*?)<\/p>/)?.[1]
+  expect(report).toContain('<strong>Could not import policy.</strong>')
+  expect(report).toContain('File: wrong.json — rules[0].control.owner: must be text\nrules[0].control.reviewBy: must be a calendar date written YYYY-MM-DD')
+  expect(useUi.getState().importedPolicies).toBe(before.importedPolicies)
+  const [sheet] = Object.values(import.meta.glob<string>('./inspector.css', { eager: true, query: '?raw', import: 'default' }))
+  expect(sheet).toMatch(/\.policy__said\s*\{[^}]*white-space:\s*pre-line;/)
+})
