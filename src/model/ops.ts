@@ -7,7 +7,7 @@ import { forget } from './flows.ts'
 import { absoluteOf, addGroup, canJoin, descendants, dropNode, isGroup, storedOf } from './groups.ts'
 import { isNote } from './notes.ts'
 import type { DiagramLevel } from './levels.ts'
-import { coreRef, freshBlockProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
+import { CUSTOM_BLOCK_LIMIT, coreRef, freshBlockProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
 import { evidenceAfterChange } from './evidence.ts'
@@ -278,6 +278,9 @@ export function defineBlockType(model: Model, entry: PaletteEntry): { model: Mod
   const defined = model.blocks ?? []
   if (defined.some((one) => one.type === entry.type)) {
     return { model, warnings: [`A block type called ${entry.type} is already defined, so the new one is not added.`] }
+  }
+  if (defined.length >= CUSTOM_BLOCK_LIMIT) {
+    return { model, warnings: [`This diagram already has ${CUSTOM_BLOCK_LIMIT} custom block types. Remove an unused type before adding another.`] }
   }
   return { model: { ...model, blocks: [...defined, entry] }, warnings: [] }
 }

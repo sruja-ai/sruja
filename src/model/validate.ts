@@ -1,7 +1,7 @@
 import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js'
 import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { startSize } from './defaults.ts'
+import { CUSTOM_BLOCK_LIMIT, startSize } from './defaults.ts'
 import { readFlows } from './flows.ts'
 import type { ReadFlowsOptions } from './flows.ts'
 import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
@@ -250,8 +250,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     for (const [at, one] of diagram.blocks.entries()) {
       if (!kept.has(one)) warnings.push(`blocks[${at}]: "${String(one.type ?? one.label ?? '?')}" is not shaped like a block type, so it is left out`)
     }
-    model.blocks = wellFormed.slice(0, 20)
-    if (wellFormed.length > 20) warnings.push(`blocks: only the first twenty are kept; ${wellFormed.length - 20} are left out`)
+    model.blocks = wellFormed.slice(0, CUSTOM_BLOCK_LIMIT)
+    if (wellFormed.length > CUSTOM_BLOCK_LIMIT) warnings.push(`blocks: only the first twenty are kept; ${wellFormed.length - CUSTOM_BLOCK_LIMIT} are left out`)
   }
   // The comments, as the file carries them. A comment whose target is gone stays: it is listed apart as belonging to nothing.
   if (diagram.comments !== undefined) model.comments = diagram.comments

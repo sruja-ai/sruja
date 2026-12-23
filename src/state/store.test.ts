@@ -29,6 +29,23 @@ describe('the diagram store', () => {
     expect(now().history).toEqual({ past: [], future: [] })
   })
 
+  it('keeps all twenty custom types on reopen and leaves history alone at the limit', async () => {
+    const archive = (i: number) => ({ type: 'archive' + i, label: 'Archive ' + i, extends: 'database', category: 'Data', colour: '#4F6BED' })
+    for (let i = 1; i <= 20; i++) expect(now().defineBlockType(archive(i))).toEqual([])
+    const { model: full, history } = now()
+    expect(full.blocks).toHaveLength(20)
+    expect(now().defineBlockType(archive(21))).toHaveLength(1)
+    expect(now().model).toBe(full)
+    expect(now().history).toBe(history)
+    const reopened = await parseModel(JSON.parse(JSON.stringify(now().model)), [core])
+    expect(reopened.ok && reopened.model.blocks).toEqual(full.blocks)
+
+    now().removeBlockType('archive1', 'plain')
+    expect(now().defineBlockType(archive(21))).toEqual([])
+    expect(now().model.blocks).toHaveLength(20)
+    expect(now().model.blocks?.at(-1)).toEqual(archive(21))
+  })
+
   it('asks the rules again after every change', () => {
     now().addBlock('service', { x: 0, y: 0 })
     expect(now().findings).toEqual([])

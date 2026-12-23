@@ -7,6 +7,9 @@ import { lineage } from '../packs/resolve.ts'
 import { isServiceSetting } from './serviceSettings.ts'
 import { NOTE_SIZE, NOTE_TYPE } from './notes.ts'
 
+/** Maximum number of custom block types kept when a diagram reopens. */
+export const CUSTOM_BLOCK_LIMIT = 20
+
 /** The size a block starts at, in flow units. */
 export const DEFAULT_SIZE = { w: 200, h: 64 }
 
