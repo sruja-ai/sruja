@@ -32,6 +32,13 @@ export async function checkMoreScroll(browser, url) {
       await page.getByRole('button', { name: 'More', exact: true }).click()
       await sheet.waitFor()
 
+      // The Overview is still loading when the sheet opens on a first visit. Its arrival leaves the focus in the sheet.
+      const rows = page.locator('.popover__body button')
+      await rows.first().focus()
+      await page.locator('.ovpage').waitFor()
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+      assert(await rows.first().evaluate((row) => row === document.activeElement), `${where}: the Overview took the focus from the More sheet`)
+
       await cueIs(false, true)
       await scrollTo(0.5)
       await cueIs(true, true)
@@ -41,7 +48,6 @@ export async function checkMoreScroll(browser, url) {
       assert(await closeInView(), `${where}: Close left the More sheet with the rows`)
 
       // Rows walked by keyboard scroll clear of the fades, in both directions.
-      const rows = page.locator('.popover__body button')
       const count = await rows.count()
       await scrollTo(0)
       await rows.first().focus()
