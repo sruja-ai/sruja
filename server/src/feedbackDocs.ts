@@ -10,7 +10,11 @@ export type StoredThread = Pick<FeedbackThread, 'version' | 'anchor' | 'words' |
 }
 
 export const threadData = (link: ShareRecord, thread: StoredThread) =>
-  madeFor(link, { thread: JSON.stringify(thread), expiresAt: link.expiresAt })
+  madeFor(link, {
+    thread: JSON.stringify(thread), expiresAt: link.expiresAt,
+    // A full link can pick a replacement without loading every message.
+    resolvedAt: thread.resolved ? thread.changed?.at ?? null : null,
+  })
 
 export function liveThread(link: ShareRecord, data: Record<string, unknown> | undefined, now: Date): data is Record<string, unknown> {
   return !!data && data.linkMadeAt !== undefined && belongsTo(link, data.linkMadeAt, undefined) && when(data.expiresAt) > now

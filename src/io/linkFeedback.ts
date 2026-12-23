@@ -1,8 +1,11 @@
+export type FeedbackTarget = { kind: 'block' | 'connection'; id: string }
+
 /** A single published diagram has no file id. Its block, connection and question anchors use null. */
 export type FeedbackAnchor =
   | { kind: 'link' }
   | { kind: 'diagram'; diagram: string }
-  | { kind: 'block' | 'connection' | 'question'; diagram: string | null; id: string }
+  | (FeedbackTarget & { diagram: string | null })
+  | { kind: 'question'; diagram: string | null; question: string; about?: FeedbackTarget }
 
 export type FeedbackRequest =
   | { action: 'start'; version: number; anchor: FeedbackAnchor; text: string }

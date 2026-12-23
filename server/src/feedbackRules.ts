@@ -1,8 +1,6 @@
-/// <reference types="node" />
-import type { FeedbackAnchor, FeedbackRequest } from '../../src/io/linkFeedback.ts'
-import { isRecord } from '../../src/model/guards.ts'
+import type { FeedbackAnchor, FeedbackRequest, FeedbackTarget } from '../../src/io/linkFeedback.ts'
 
-export const THREAD_LIMIT = 32
+export const THREAD_LIMIT = 100
 export const REPLY_LIMIT = 20
 const MESSAGE_LIMIT = 1000
 const WORDS_LIMIT = 500
@@ -14,18 +12,31 @@ export const isThreadId = (id: unknown): id is string =>
   typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
 
 type Fields = Record<string, unknown>
+const isRecord = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 const validId = (value: unknown, limit = ID_LIMIT): value is string =>
   typeof value === 'string' && value.length <= 2 * limit && value.trim() !== '' && Array.from(value).length <= limit
 
+function readTarget(value: Fields): FeedbackTarget | null {
+  const { kind, id } = value
+  return (kind === 'block' || kind === 'connection') && validId(id) ? { kind, id } : null
+}
+
 function readAnchor(value: unknown): FeedbackAnchor | null {
   if (!isRecord(value)) return null
-  const { kind, diagram, id } = value
+  const { kind, diagram, question, about } = value
   const size = Object.keys(value).length
   if (kind === 'link') return size === 1 ? { kind } : null
   if (kind === 'diagram') return size === 2 && validId(diagram) ? { kind, diagram } : null
-  if (kind !== 'block' && kind !== 'connection' && kind !== 'question') return null
-  if (size !== 3 || (diagram !== null && !validId(diagram)) || !validId(id, kind === 'question' ? QUESTION_LIMIT : ID_LIMIT)) return null
-  return { kind, diagram, id }
+  if (diagram !== null && !validId(diagram)) return null
+  if (kind !== 'question') {
+    const target = readTarget(value)
+    return size === 3 && target ? { ...target, diagram } : null
+  }
+  if (!validId(question, QUESTION_LIMIT)) return null
+  if (about === undefined) return size === 3 ? { kind, diagram, question } : null
+  if (size !== 4 || !isRecord(about) || Object.keys(about).length !== 2) return null
+  const target = readTarget(about)
+  return target ? { kind, diagram, question, about: target } : null
 }
 
 export function readFeedback(value: unknown): FeedbackRequest | 'feedback-message' | 'word' {
@@ -58,7 +69,7 @@ function blockName(model: Fields, id: unknown): string | null {
 }
 
 /** Copies only words found in the named version. Diagram ids are mandatory in bundles and absent in a single model. */
-export async function targetWords(json: string, anchor: FeedbackAnchor): Promise<string | null> {
+export function targetWords(json: string, anchor: FeedbackAnchor): string | null {
   if (anchor.kind === 'link') return 'Whole link'
   let file: unknown
   try {
@@ -71,34 +82,14 @@ export async function targetWords(json: string, anchor: FeedbackAnchor): Promise
   const model = file.diagrams === undefined && anchor.diagram === null ? file : entry?.model
   if (!isRecord(model) || !Array.isArray(model.nodes)) return null
   if (anchor.kind === 'diagram') return words(entry?.name)
-  if (anchor.kind === 'block') return blockName(model, anchor.id)
-  if (anchor.kind === 'question') return words(await reviewQuestion(model, anchor.id))
-  const edge = unique(model.edges, anchor.id)
+  // A question key is opaque here. Only the page knows the rules that generated it.
+  const target = anchor.kind === 'question' ? anchor.about : anchor
+  if (!target) return entry ? words(entry.name) : 'Whole diagram'
+  if (target.kind === 'block') return blockName(model, target.id)
+  const edge = unique(model.edges, target.id)
   const from = blockName(model, edge?.from)
   const to = blockName(model, edge?.to)
   if (!from || !to) return null
   const label = words(edge?.label)
   return words(label ? `${label} (${from} → ${to})` : `${from} → ${to}`)
-}
-
-// Some review rules walk every path in a graph. Bound the time and memory they can use on a shared instance.
-let activeReviews = 0
-
-async function reviewQuestion(model: Fields, id: string): Promise<unknown> {
-  const { Worker } = await import('node:worker_threads')
-  if (activeReviews >= 2) throw new Error('Review workers busy')
-  return new Promise((resolve) => {
-    const worker = new Worker(new URL('./routes/feedbackQuestion.ts', import.meta.url), {
-      workerData: { model, id }, resourceLimits: { maxOldGenerationSizeMb: 32 },
-    })
-    activeReviews++
-    const timer = setTimeout(() => void worker.terminate(), 2000)
-    worker.once('message', resolve)
-    worker.once('error', () => resolve(null))
-    worker.once('exit', () => {
-      activeReviews--
-      clearTimeout(timer)
-      resolve(null)
-    })
-  })
 }

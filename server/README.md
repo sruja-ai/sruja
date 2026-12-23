@@ -131,13 +131,20 @@ and server clock. Removing read rights cuts off access at once. Other readers st
 | `{"action":"resolve","id":"…"}` or `{"action":"reopen","id":"…"}` | The starter, owner or an accepted publisher |
 
 Use `{"kind":"diagram","diagram":"shop"}` for one diagram in a bundle.
-For a block, connection or question, send its kind, diagram and id, such as
-`{"kind":"block","diagram":"shop","id":"cart"}`. Set `diagram` to `null` for a single diagram.
-Use `connection` with the edge id or `question` with the review’s saved `questionKey`.
-The service finds the target in that version and copies up to 500 characters into `words`.
-A question must match the rules the service ships. If it cannot check one, ask about the whole link.
+For a block or connection, send its kind, diagram and id. For example,
+`{"kind":"block","diagram":"shop","id":"cart"}`. Use the edge id for a connection.
+Set `diagram` to `null` for a single diagram.
 
-A link holds 32 threads. Each takes 20 replies. Messages take 1 to 1,000 characters after trimming.
+A question can name a block or connection in `about`. For example,
+`{"kind":"question","diagram":"shop","question":"team:cart","about":{"kind":"block","id":"cart"}}`.
+Without `about`, it asks about the whole diagram. The service checks that the target exists in the
+named version and copies up to 500 characters of its words into `words`. For a whole diagram it
+copies the diagram name, or “Whole diagram” for a single diagram. The service does not vouch for
+the question key. The page uses its own rules to show the question.
+
+A link holds 100 threads. When full, starting a thread deletes the one that has been resolved
+the longest. If all 100 are open, resolve one first. Each thread takes 20 replies.
+Messages take 1 to 1,000 characters after trimming.
 Diagram, block and connection ids take up to 128 characters and question keys up to 2,048.
 Each POST can hold 24 KiB. See the [request and response types](../src/io/linkFeedback.ts).
 Treat all words as plain text. The service returns 400 with `feedback-message` for a blank or
@@ -150,7 +157,7 @@ does not move a thread. Readers can still reply after the version leaves history
 
 Firestore keeps one JSON string per thread under `shares/<name>/threads/<id>`. The link holds the
 thread ids so two writers cannot take the same last spot. Each thread has its link’s creation time
-and expiry. Renewing a live link updates those expiry dates. Stopping it deletes the threads.
+and expiry. A live renewal reads only thread metadata and updates only the expiry dates. Stopping it deletes the threads.
 Expiry cuts off access even before cleanup. Publishing after expiry starts with no threads.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`

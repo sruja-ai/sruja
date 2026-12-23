@@ -71,7 +71,7 @@ export type ShareDb = {
   }
   /**
    * Every read and write in `fn` lands together or not at all, and what `fn` says comes back. Only a read taken
-   * through `tx.get` joins the transaction — a plain `doc.get()` beside it is not checked against what else wrote
+   * through `tx.get` or `tx.getAll` joins the transaction — a plain `doc.get()` beside it is not checked against what else wrote
    * while `fn` ran, so two callers could both find the check true and both write. The ops take the same doc objects
    * `collection().doc()` returns.
    */
@@ -80,6 +80,8 @@ export type ShareDb = {
 
 export type ShareTransaction = {
   get(doc: ShareDoc): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
+  getAll(...args: [...ShareDoc[], { fieldMask: string[] }]): Promise<{ id: string; data(): Record<string, unknown> | undefined }[]>
+  update(doc: ShareDoc, data: Record<string, unknown>): unknown
   set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>
   delete(doc: ShareDoc): Promise<unknown>
 }
@@ -215,7 +217,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.publishedAt)).map(fromVersionData).sort((a, b) => a.n - b.n)
     },
     async publishVersion(id, record, previousN, keep, baseline) {
-      return db.runTransaction(async (tx) => {
+      const feedback = feedbackRecords(db, id)
+      const result = await db.runTransaction(async (tx) => {
         // The link is read through the transaction: only a read tx.get makes is checked against what else wrote
         // while this one ran, so two publishes standing on the same version cannot both go through.
         const doc = at(id)
@@ -233,8 +236,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // belong to someone else or to another Workspace.
         if (kept.exists && !isSameOwner(before, record)) return 'stale'
         // Firestore requires all reads before the directory write.
-        const feedback = feedbackRecords(db, id)
-        const threads = await feedback.readAll(tx, before)
+        const threads = await feedback.metadata(tx, before)
         // An unlisted or expired link has given up its spot in the directory.
         const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
         if (wasListed) await touchDirectory(tx, record.teamDomain!)
@@ -247,15 +249,18 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const isListed = wasListed && isLive(before, now)
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
-        const renewed = current ? await feedback.renew(tx, threads, current, now, record.expiresAt) : {}
-        const data = { ...toData(record), ...renewed, ...(access === undefined ? {} : { access }) }
+        const renewed = feedback.renew(tx, threads, current, now, record.expiresAt)
+        const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
         if (previousN !== null && previousN >= keep) await tx.delete(versionsAt(id).doc(String(previousN + 1 - keep)))
-        return workspaceWide(current ?? record) ? 'ok' : 'quiet'
+        return { workspaceWide: workspaceWide(current ?? record), cleanup: renewed.cleanup }
       })
+      if (typeof result === 'string') return result
+      await result.cleanup()
+      return result.workspaceWide ? 'ok' : 'quiet'
     },
     async list(id, link, limit, now) {
       return db.runTransaction(async (tx) => {

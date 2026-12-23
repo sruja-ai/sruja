@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { FeedbackAnchor, FeedbackThread } from '../../../src/io/linkFeedback.ts'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
-import type { Model } from '../../../src/model/types.ts'
-import { core } from '../../../src/packs/core/manifest.ts'
-import { mergeFindings, questionKey, runRules } from '../../../src/rules/engine.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
 import { DAY, type Who } from '../http.ts'
 import { answer, type Env } from '../service.ts'
@@ -18,7 +15,7 @@ const owner = person('ana')
 const reader = person('ben')
 const peer = person('cat')
 const publisher = person('dan')
-const diagram: Model = {
+const diagram = {
   version: 1, layout: {}, dismissed: [], packs: [],
   nodes: [{ id: 'a', name: 'Checkout', type: 'service', props: {} }, { id: 'db', name: 'Orders', type: 'database', props: { backups: false } }],
   edges: [{ id: 'e', from: 'a', to: 'db', label: 'Writes', props: {} }],
@@ -158,13 +155,54 @@ describe('team link feedback', () => {
     for (let i = 1; i < 20; i++) expect((await change(reply)).status).toBe(200)
     const lastReplies = await Promise.all([change(reply), change(reply, owner)])
     expect(lastReplies.map((one) => one.body)).toEqual(expect.arrayContaining([{ id }, { error: 'replies-full' }]))
-    for (let i = 1; i < 31; i++) await open()
+    for (let i = 1; i < 99; i++) await open()
     const lastStarts = await Promise.all([change(start), change(start, owner)])
     expect(lastStarts.map((one) => one.status).sort()).toEqual([201, 400])
     expect(lastStarts.find((one) => one.status === 400)?.body).toEqual({ error: 'threads-full' })
     const kept = await threads()
-    expect(kept).toHaveLength(32)
+    expect(kept).toHaveLength(100)
     expect(kept[0]!.messages).toHaveLength(21)
+  })
+
+  it('only one concurrent start can replace the sole resolved thread, deleting its document', async () => {
+    const { db, change, open, threads } = await world()
+    const id = await open()
+    for (let i = 1; i < 100; i++) await open()
+    expect(await change(start)).toEqual({ status: 400, body: { error: 'threads-full' } })
+    expect((await change({ action: 'resolve', id })).status).toBe(200)
+    const doc = db.collection('shares/' + ID + '/threads').doc(id)
+    expect(await change({ ...start, version: 2 })).toEqual(unavailable)
+    expect((await doc.get()).exists).toBe(true)
+    const results = await Promise.all([change(start), change(start, peer)])
+    expect(results.map((r) => r.status).sort()).toEqual([201, 400])
+    expect(results.find((r) => r.status === 400)?.body).toEqual({ error: 'threads-full' })
+    expect((await doc.get()).exists).toBe(false)
+    const kept = await threads()
+    expect(kept).toHaveLength(100)
+    expect(kept.every((one) => !one.resolved && one.id !== id)).toBe(true)
+  })
+
+  it('chooses the longest resolved thread by its latest resolution, ignoring open threads and later replies', async () => {
+    const { open, change, threads, advance } = await world()
+    const first = await open()
+    const second = await open()
+    const third = await open()
+    const fourth = await open()
+    for (let i = 4; i < 100; i++) await open()
+    await change({ action: 'resolve', id: first })
+    await change({ action: 'resolve', id: second })
+    advance(1)
+    await change({ action: 'resolve', id: third })
+    advance(1)
+    await change({ action: 'reopen', id: first })
+    await change({ action: 'resolve', id: first })
+    await change({ action: 'reopen', id: second })
+    await change({ action: 'resolve', id: fourth })
+    await change({ action: 'reply', id: third, text: 'Thanks' })
+    await open()
+    const kept = (await threads()).map(({ id }) => id)
+    expect(kept.slice(0, 3)).toEqual([first, second, fourth])
+    expect(kept).not.toContain(third)
   })
 
   it('counts Unicode characters and keeps words whole at the boundary', async () => {
@@ -191,20 +229,38 @@ describe('team link feedback', () => {
 })
 
 describe('feedback on the named version', () => {
-  it('checks diagram, block, connection and generated question against only the named diagram', async () => {
+  it('accepts team question keys and checks their targets only in the named diagram', async () => {
     const other = { nodes: [{ id: 'a', name: 'Another' }], edges: [] }
     const { change, threads } = await world({ diagrams: [{ id: 'main', name: 'Payment', model: diagram }, { id: 'other', name: 'Shop', model: other }] })
-    const question = mergeFindings(runRules(diagram, [core])).find((one) => one.ruleId === 'core-db-no-backup')!
-    const key = questionKey(question)
-    const anchor = (kind: 'block' | 'connection' | 'question', id: string, diagram = 'main'): FeedbackAnchor => ({ kind, diagram, id })
+    const question = { kind: 'question', diagram: 'main', question: 'team:policy:custom' } as const
+    const about = { kind: 'connection', id: 'e' } as const
     const targets: FeedbackAnchor[] = [
-      { kind: 'link' }, { kind: 'diagram', diagram: 'main' }, anchor('block', 'a', 'other'), anchor('connection', 'e'), anchor('question', key),
+      { kind: 'link' }, { kind: 'diagram', diagram: 'main' }, { ...block, diagram: 'other' }, { ...about, diagram: 'main' },
+      question, { ...question, about }, { ...question, about: { kind: 'block', id: 'db' } },
     ]
     for (const anchor of targets) expect((await change({ ...start, anchor })).status, anchor.kind).toBe(201)
-    expect((await threads()).map((one) => one.words)).toEqual(['Whole link', 'Payment', 'Another', 'Writes (Checkout → Orders)', question.question])
-    for (const target of [block, anchor('block', 'db', 'other'), anchor('connection', 'e', 'other'), anchor('question', key, 'other'), anchor('question', key + 'x'), anchor('block', 'a', 'lost')]) {
-      expect(await change({ ...start, anchor: target })).toEqual(unavailable)
+    const kept = await threads()
+    expect(kept.map((one) => one.anchor)).toEqual(targets)
+    expect(kept.map((one) => one.words)).toEqual(['Whole link', 'Payment', 'Another', 'Writes (Checkout → Orders)', 'Payment', 'Writes (Checkout → Orders)', 'Orders'])
+    for (const anchor of [block, { ...about, diagram: 'other' }, { ...question, diagram: 'lost' }, { ...question, diagram: 'other', about },
+      { ...question, diagram: 'other', about: { kind: 'block', id: 'db' } }]) {
+      expect(await change({ ...start, anchor })).toEqual(unavailable)
     }
+  })
+
+  it('bounds the key, rejects malformed subjects and checks the single diagram', async () => {
+    const { change, threads, publish } = await world()
+    const anchor = { kind: 'question', diagram: null, question: '🛒'.repeat(2048) }
+    expect((await change({ ...start, anchor })).status).toBe(201)
+    expect(await threads()).toMatchObject([{ words: 'Whole diagram', anchor }])
+    for (const question of ['', ' ', null, 3, anchor.question + 'x']) {
+      expect((await change({ ...start, anchor: { ...anchor, question } })).status).toBe(400)
+    }
+    for (const about of [null, {}, { kind: 'link', id: 'a' }, { kind: 'block', id: 'a'.repeat(129) }, block]) {
+      expect((await change({ ...start, anchor: { ...anchor, about } })).status).toBe(400)
+    }
+    await publish(1, { nodes: {} })
+    expect(await change({ ...start, version: 2, anchor })).toEqual(unavailable)
   })
 
   it('keeps the original words when ids are reused, and can still discuss a version after pruning', async () => {

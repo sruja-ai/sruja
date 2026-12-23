@@ -30,18 +30,56 @@ export function feedbackRecords(db: ShareDb, id: string) {
     return rows.filter((row) => row !== null)
   }
 
-  /** A publish after expiry cannot revive messages still awaiting TTL cleanup. */
-  const renew = async (tx: ShareTransaction, rows: ThreadDoc[], link: ShareRecord, now: Date, expiresAt: Date) => {
+  /** Only the expiry, link identity and last resolution are needed on a full link or a renewal. */
+  async function metadata(tx: ShareTransaction, data: Fields): Promise<ThreadDoc[]> {
+    const docs = threadIds(data).map((id) => threads.doc(id))
+    if (!docs.length) return []
+    const rows = await tx.getAll(...docs, { fieldMask: ['expiresAt', 'linkMadeAt', 'resolvedAt'] })
+    return rows.flatMap((row) => {
+      const fields = row.data()
+      return fields ? [{ id: row.id, doc: threads.doc(row.id), data: fields }] : []
+    })
+  }
+
+  function renew(tx: ShareTransaction, rows: ThreadDoc[], link: ShareRecord | null, now: Date, expiresAt: Date) {
     const kept: string[] = []
+    const expired: ShareDoc[] = []
     for (const row of rows) {
-      if (!belongsTo(link, row.data.linkMadeAt, undefined)) continue
-      if (link.expiresAt <= now || !liveThread(link, row.data, now)) await tx.delete(row.doc)
+      if (!link || !belongsTo(link, row.data.linkMadeAt, undefined)) continue
+      if (link.expiresAt <= now || !liveThread(link, row.data, now)) expired.push(row.doc)
       else {
         kept.push(row.id)
-        await tx.set(row.doc, { ...row.data, expiresAt })
+        tx.update(row.doc, { expiresAt })
       }
     }
-    return kept.length ? { threadIds: kept } : {}
+    // The publish drops expired ids atomically. Firestore counts the full size of deletes, so remove
+    // those documents separately. TTL can finish cleanup if the service stops after the commit.
+    async function cleanup() {
+      if (!link) return
+      await Promise.allSettled(expired.map((doc) => db.runTransaction(async (tx) => {
+        const data = (await tx.get(doc)).data?.()
+        if (data && belongsTo(link, data.linkMadeAt, undefined) && !liveThread(link, data, now)) await tx.delete(doc)
+      })))
+    }
+    return { fields: kept.length ? { threadIds: kept } : {}, cleanup }
+  }
+
+  /** Server timestamps are UTC ISO strings. On a tie keep the first candidate in creation order. */
+  async function makeRoom(tx: ShareTransaction, data: Fields, link: ShareRecord, now: Date): Promise<string[]> {
+    const rows = (await metadata(tx, data)).filter((row) => liveThread(link, row.data, now))
+    let oldest: ThreadDoc | undefined
+    let resolvedAt = ''
+    if (rows.length === THREAD_LIMIT) {
+      for (const row of rows) {
+        const at = row.data.resolvedAt
+        if (typeof at === 'string' && (!oldest || at < resolvedAt)) {
+          oldest = row
+          resolvedAt = at
+        }
+      }
+      if (oldest) await tx.delete(oldest.doc)
+    }
+    return rows.filter((row) => row !== oldest).map(({ id }) => id)
   }
 
   async function diagramOf(tx: ShareTransaction, link: ShareRecord, version: number): Promise<string | undefined> {
@@ -68,13 +106,14 @@ export function feedbackRecords(db: ShareDb, id: string) {
 
     const actor = { uid: person.uid, by: person.email, at: now.toISOString() }
     if (asked.action === 'start') {
-      if (ids.length >= THREAD_LIMIT) return { error: 'threads-full' }
       const diagram = await diagramOf(tx, link, asked.version)
-      const words = diagram && await targetWords(diagram, asked.anchor)
+      const words = diagram && targetWords(diagram, asked.anchor)
       if (!words) return { error: 'feedback-target' }
+      const kept = ids.length === THREAD_LIMIT ? await makeRoom(tx, data, link, now) : ids
+      if (kept.length === THREAD_LIMIT) return { error: 'threads-full' }
       const thread = { anchor: asked.anchor, words, version: asked.version, messages: [{ ...actor, text: asked.text }], resolved: false }
       const threadId = crypto.randomUUID()
-      await tx.set(db.collection('shares').doc(id), { ...data, threadIds: [...ids, threadId] })
+      await tx.set(db.collection('shares').doc(id), { ...data, threadIds: [...kept, threadId] })
       await tx.set(threads.doc(threadId), threadData(link, thread))
       return { id: threadId }
     }
@@ -97,5 +136,5 @@ export function feedbackRecords(db: ShareDb, id: string) {
     await tx.set(doc, threadData(link, thread))
     return { id: asked.id }
   }
-  return { readAll, renew, feedback }
+  return { metadata, renew, feedback }
 }
