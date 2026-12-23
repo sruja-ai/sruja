@@ -11,7 +11,7 @@ import { model, node, savedWith, stored } from '../testing/fixtures.ts'
 import { copyOf, pasted } from './clipboard.ts'
 import { extract } from './detail.ts'
 import { addBlock, removeElements } from './ops.ts'
-import { confirmResourceMatch, forgetResourceMatch, readResourceMatches, RESOURCE_MATCH_LIMIT } from './resourceMatches.ts'
+import { confirmResourceMatch, confirmResourceMatches, forgetResourceMatch, readResourceMatches, RESOURCE_MATCH_LIMIT } from './resourceMatches.ts'
 import type { ResourceMatch } from './types.ts'
 import { parseModel } from './validate.ts'
 
@@ -122,6 +122,24 @@ describe('saved resource confirmations', () => {
 })
 
 describe('confirming and forgetting resource matches', () => {
+  it('keeps a batch atomic when it would exceed the saved confirmation limit', () => {
+    const resourceMatches = Array.from({ length: RESOURCE_MATCH_LIMIT - 1 }, (_, at) => ({ ...confirmation, resourceId: String(at) }))
+    const nearlyFull = { ...drawing, resourceMatches }
+    const next = { ...confirmation, resourceId: 'second' }
+    expect(confirmResourceMatches(nearlyFull, [confirmation, next])).toBe(nearlyFull)
+    expect(confirmResourceMatches(nearlyFull, [confirmation]).resourceMatches).toHaveLength(RESOURCE_MATCH_LIMIT)
+    expect(confirmResourceMatches(drawing, [confirmation, { ...next, block: 'missing' }])).toBe(drawing)
+  })
+
+  it('replaces and adds in one batch, and keeps the order and the fields it does not know', () => {
+    const other = { ...confirmation, resourceId: 'other' }
+    const saved = { ...drawing, resourceMatches: [{ ...confirmation, extra: 'kept' }, other] }
+    const renamed = { ...confirmation, name: 'Renamed' }
+    const added = { ...confirmation, resourceId: 'added' }
+    expect(confirmResourceMatches(saved, [renamed, added]).resourceMatches).toEqual([{ ...renamed, extra: 'kept' }, other, added])
+    expect(confirmResourceMatches(saved, [confirmation, other])).toBe(saved)
+  })
+
   it('changes only the list, replaces within a scope, and keeps other resources on the same block', () => {
     const observedResource = { ...confirmation, attributes: { key: 'secret' }, sensitive: ['key'] }
     const confirmed = confirmResourceMatch(drawing, observedResource)

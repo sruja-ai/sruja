@@ -128,18 +128,29 @@ function withResourceMatches(model: Model, matches: ResourceMatch[]): Model {
 
 /** Confirms a resource as an existing block. An invalid or unchanged confirmation returns the same model. */
 export function confirmResourceMatch(model: Model, confirmation: ResourceMatch): Model {
-  const { source, environment, resourceId, block, name, observedAt, revision } = confirmation
-  const fields = { source, environment, resourceId, block, name, observedAt, ...(revision === undefined ? {} : { revision }) }
-  const entry = readEntry(fields, () => {})?.match
-  if (entry === undefined || !model.nodes.some((node) => node.id === block)) return model
+  return confirmResourceMatches(model, [confirmation])
+}
+
+/** Confirms a batch together. An invalid entry or a batch over the limit leaves the diagram as it was. */
+export function confirmResourceMatches(model: Model, confirmations: readonly ResourceMatch[]): Model {
+  if (confirmations.length === 0) return model
   const { matches } = readResourceMatches(model.resourceMatches)
-  const key = identityKey(entry)
-  const at = matches.findIndex((match) => identityKey(match) === key)
-  const previous = matches[at]
-  if (previous === undefined) return matches.length >= RESOURCE_MATCH_LIMIT ? model : withResourceMatches(model, [...matches, entry])
-  if (previous.block === block && previous.name === name && previous.observedAt === observedAt && previous.revision === revision) return model
-  const { revision: _revision, ...kept } = previous
-  return withResourceMatches(model, matches.with(at, { ...kept, ...entry }))
+  const byIdentity = new Map(matches.map((match) => [identityKey(match), match]))
+  const blocks = new Set(model.nodes.map(({ id }) => id))
+  let changed = false
+  for (const { source, environment, resourceId, block, name, observedAt, revision } of confirmations) {
+    const fields = { source, environment, resourceId, block, name, observedAt, ...(revision === undefined ? {} : { revision }) }
+    const entry = readEntry(fields, () => {})?.match
+    if (entry === undefined || !blocks.has(block)) return model
+    const key = identityKey(entry)
+    const previous = byIdentity.get(key)
+    if (previous?.block === block && previous.name === name && previous.observedAt === observedAt && previous.revision === revision) continue
+    if (previous === undefined && byIdentity.size >= RESOURCE_MATCH_LIMIT) return model
+    const { revision: _revision, ...kept } = previous ?? {}
+    byIdentity.set(key, { ...kept, ...entry })
+    changed = true
+  }
+  return changed ? withResourceMatches(model, [...byIdentity.values()]) : model
 }
 
 /** Forgets one confirmation by scoped resource ID. An absent identity returns the same model. */

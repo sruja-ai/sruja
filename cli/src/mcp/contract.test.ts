@@ -28,11 +28,15 @@ describe('the contract a client discovers over MCP', () => {
     await writeFile(join(dir, path), JSON.stringify(source))
     await writeFile(join(dir, 'map.json'), JSON.stringify({
       schemaVersion: 'sruja.resource-mapping/1', id: 'local', name: 'Local', version: '1',
-      resources: [{ resource: 'instance', block: 'service', fields: [{ from: 'replicas', to: 'instances' }] }],
+      resources: [{ resource: 'instance', block: 'service', fields: [
+        { from: 'replicas', to: 'instances' }, { from: 'scaling', to: 'autoscaling' }, { from: 'token', to: 'stateless' },
+      ] }],
     }))
     await writeFile(join(dir, 'inventory.json'), JSON.stringify({
       schemaVersion: 'sruja.resource-inventory/1', source: 'local', environment: 'prod', observedAt: '2026-12-24T08:00:00Z',
-      resources: [{ id: 'vm', type: 'instance', name: 'Orders', attributes: { replicas: 2 } }],
+      resources: [{
+        id: 'vm', type: 'instance', name: 'Orders', attributes: { replicas: 2, scaling: 'sometimes', token: 'hidden' }, sensitive: ['token', 'unmapped'],
+      }],
     }))
     context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
     const opened = await callTool('review_open', { path }, context)
@@ -70,6 +74,22 @@ describe('the contract a client discovers over MCP', () => {
       expect(refused.isError).toBe(true)
       expect(validOutput(refused.structuredContent)).toBe(true)
     }
+  })
+
+  it('describes every kind of mapping problem, including a sensitive attribute no field maps', async () => {
+    const tool = TOOLS.find(({ name }) => name === 'resource_compare')!
+    const validOutput = new Ajv2020().compile(tool.outputSchema)
+    const args = { mappingPath: 'map.json', inventoryPath: 'inventory.json', diagramPath: path }
+    const { structuredContent } = await callTool('resource_compare', args, context)
+    const problems = [
+      { kind: 'sensitiveAttribute', resourceId: 'vm', attribute: 'token', property: 'stateless' },
+      { kind: 'sensitiveAttribute', resourceId: 'vm', attribute: 'unmapped' },
+      { kind: 'invalidAttribute', resourceId: 'vm', attribute: 'scaling', property: 'autoscaling' },
+    ]
+    expect(structuredContent).toMatchObject({ mappingProblems: problems })
+    expect(validOutput(structuredContent), JSON.stringify(validOutput.errors)).toBe(true)
+    const invalidWithoutProperty = { kind: 'invalidAttribute', resourceId: 'vm', attribute: 'scaling' }
+    expect(validOutput({ ...structuredContent, mappingProblems: [invalidWithoutProperty] })).toBe(false)
   })
 
   it('rejects unsupported versions and incomplete operations in discovery and at runtime', async () => {
