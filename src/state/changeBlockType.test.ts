@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { planBlockTypeChange } from '../model/changeBlockType.ts'
+import { blockSummary } from '../model/summary.ts'
 import { parseModel } from '../model/validate.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -65,6 +66,27 @@ describe('Change type', () => {
     expect(now().model.nodes[1]?.props).toEqual({ vendorField: 'kept' })
     expect(now().model.nodes[1]?.evidence).toEqual({ '': { origin: 'human', tool: 'outline import' }, vendorField: { origin: 'human' } })
     expect(now().model.edges).toEqual(before.edges)
+  })
+
+  it('clears legacy evidence when a type change alters the implicit value it described', async () => {
+    const evidence = { instances: { origin: 'inferred', confirmed: true }, stateless: { origin: 'human', confirmedBy: 'Lee' } } as const
+    const legacy = { ...node('legacy', 'service'), evidence }
+    const explicit = { ...node('explicit', 'service', { instances: 1 }), evidence }
+    await now().replace(model([legacy, explicit]))
+    expect(blockSummary([core], legacy.type, legacy.props, legacy.evidence)).toContain('1 instance (confirmed)')
+
+    now().changeBlockType('legacy', 'apiGateway')
+    const changed = now().model.nodes[0]!
+    expect(changed.evidence?.instances).toBeUndefined()
+    expect(changed.evidence?.stateless).toEqual(evidence.stateless)
+    expect(blockSummary([core], changed.type, changed.props, changed.evidence)).toContain('2 instances (default)')
+    now().undo()
+    expect(now().model.nodes[0]).toEqual(legacy)
+    now().redo()
+    expect(now().model.nodes[0]).toEqual(changed)
+
+    now().changeBlockType('explicit', 'apiGateway')
+    expect(now().model.nodes[1]).toMatchObject({ props: { instances: 1 }, evidence })
   })
 
   it('keeps whole-block provenance and flags only explicit interaction conflicts', () => {

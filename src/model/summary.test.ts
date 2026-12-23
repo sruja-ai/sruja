@@ -8,7 +8,7 @@ const props = (type: string, overrides = {}) => ({ ...defaultProps([core], type)
 
 describe('blockSummary', () => {
   it('sums up a service', () => {
-    expect(blockSummary([core], 'service', props('service', { instances: 3 }))).toBe('3 instances · stateless')
+    expect(blockSummary([core], 'service', props('service', { instances: 3 }))).toBe('3 instances · stateless · autoscaling off')
     expect(blockSummary([core], 'service', props('service', { stateless: false, autoscaling: true }))).toBe('1 instance · stateful · autoscaling on')
   })
 
@@ -16,6 +16,7 @@ describe('blockSummary', () => {
     const outline = { type: { origin: 'human', tool: 'outline import' } } as const
     expect(blockSummary([core], 'service', {}, outline)).toBe('Instances unknown · Statefulness unknown')
     expect(blockSummary([core], 'service', { instances: 1 }, outline)).toBe('1 instance · Statefulness unknown')
+    expect(blockSummary([core], 'service', { autoscaling: false }, outline)).toBe('Instances unknown · Statefulness unknown · autoscaling off')
     expect(blockSummary([core], 'service', {})).toBe('1 instance (default) · stateless (default)')
     expect(blockSummary([core], 'service', { instances: 1, stateless: true }, {
       instances: { origin: 'inferred' }, stateless: { origin: 'imported', confirmed: true },

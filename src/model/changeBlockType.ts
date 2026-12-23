@@ -1,4 +1,4 @@
-import { fieldsOfNode } from '../packs/properties.ts'
+import { defaultsOfNode, fieldsOfNode } from '../packs/properties.ts'
 import { paletteEntry } from '../packs/resolve.ts'
 import type { PackManifest, PropField } from '../packs/types.ts'
 import { freshConnectionProps } from './connectionDefaults.ts'
@@ -38,6 +38,11 @@ export function planBlockTypeChange(model: Model, packs: readonly PackManifest[]
     const field = next.get(key)
     return (field ? !accepts(field, value) : previous.has(key)) ? [key] : []
   })
+  const oldDefaults = defaultsOfNode(packs, node.type)
+  const newDefaults = defaultsOfNode(packs, type)
+  // Evidence for an implicit value belongs to the old default.
+  const obsolete = Object.keys(node.evidence ?? {}).filter(key => previous.has(key) && node.props[key] === undefined
+    && JSON.stringify(oldDefaults[key]) !== JSON.stringify(newDefaults[key]))
   // Outline and Mermaid imports record the type guess under the empty key.
   // Other importers use that key for the block itself, so retain their provenance.
   const source = node.evidence?.['']
@@ -48,7 +53,7 @@ export function planBlockTypeChange(model: Model, packs: readonly PackManifest[]
     ...node,
     type,
     props: without(node.props, removed),
-    evidence: { ...evidenceAfterChange(node.evidence, [], removed), [typeKey]: { origin: 'human', ...(tool && { tool }) } },
+    evidence: { ...evidenceAfterChange(node.evidence, [], [...removed, ...obsolete]), [typeKey]: { origin: 'human', ...(tool && { tool }) } },
   }
   const nodes = model.nodes.map(candidate => candidate === node ? replacement : candidate)
   const byId = new Map(nodes.map(candidate => [candidate.id, candidate]))
