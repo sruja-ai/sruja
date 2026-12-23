@@ -138,10 +138,10 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
     return underWay.next
   }
   /** Makes the transaction conflict with every other one that adds or keeps a listing in this Workspace. */
-  const touchDirectory = async (tx: ShareTransaction, domain: string, now: Date): Promise<void> => {
+  const touchDirectory = async (tx: ShareTransaction, domain: string): Promise<void> => {
     const directory = dbr.collection(DIRECTORIES).doc(domain)
     await tx.get(directory)
-    await tx.set(directory, { listedAt: now })
+    await tx.set(directory, { listedAt: clock() })
   }
   /**
    * One read and one write inside a transaction, so whatever this was about to write lands only on a doc that is
@@ -195,10 +195,10 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         if (kept.exists && !isSameLink(before, record)) return 'stale'
         // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
         // One that had expired gave up its place in the directory, so it starts unlisted again.
-        // The time is taken here too, since the link can expire while the request runs.
-        const now = clock()
-        const isListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain && isLive(before, now)
-        if (isListed) await touchDirectory(tx, record.teamDomain!, now)
+        const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
+        if (wasListed) await touchDirectory(tx, record.teamDomain!)
+        // Only now is the time taken: a link that takes the place of an expired one after this conflicts with this publish.
+        const isListed = wasListed && isLive(before, clock())
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), toVersionData(baseline))
         await tx.set(doc, isListed ? withListing(toData(record)) : toData(record))
         await tx.set(versionsAt(id).doc(String(record.version)), toVersionData(versionDataOf(record)))
@@ -217,7 +217,7 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         if (!kept.exists || data.mode !== 'team' || data.ownerUid !== owner.uid || data.teamDomain !== owner.domain || !isLive(data, now)) return 'gone'
         if (data.listedDomain === owner.domain) return 'ok'
         // The count alone would not conflict with another listing, which writes a link of its own.
-        await touchDirectory(tx, owner.domain, now)
+        await touchDirectory(tx, owner.domain)
         const live = (await listedDocs(owner.domain, 'expiresAt')).filter((one) => isLive(one.data(), now))
         if (live.length >= limit) return 'full'
         await tx.set(doc, withListing(data))

@@ -198,6 +198,36 @@ describe('publishing a listed link', () => {
     expect(live).toHaveLength(DIRECTORY_LIMIT)
   })
 
+  it('does not go over the limit when it expires, and its place is taken, before the publish reads the directory', async () => {
+    const db = aFakeDb()
+    const { records, publish, list, wait } = world(db)
+    for (let n = 0; n < DIRECTORY_LIMIT; n += 1) {
+      await publish(ana, n, `System ${n}`)
+      await list(ana, n)
+      if (n === 0) wait(1)
+    }
+    await publish(ana, 500, 'Next')
+    const later = { ...ana, authTime: NOW / 1000 + 30 * 86_400 }
+    const run = db.runTransaction.bind(db)
+    vi.spyOn(db, 'runTransaction').mockImplementationOnce((fn) => {
+      let reads = 0
+      return run((tx) => fn({
+        ...tx,
+        get: async (doc) => {
+          reads += 1
+          if (reads === 2) {
+            wait(29)
+            expect((await list(later, 500)).status).toBe(200)
+          }
+          return tx.get(doc)
+        },
+      }))
+    })
+    expect((await publish(ana, 0, 'System 0', [], 1)).status).toBe(200)
+    expect((await records.get(idOf(0)))?.listedDomain).toBeUndefined()
+    expect((await records.listedIn('acme.example')).filter((one) => one.expiresAt.getTime() > NOW + 30 * DAY)).toHaveLength(DIRECTORY_LIMIT)
+  })
+
   it('gives up its place when it expires while the publish runs', async () => {
     const { records, publish, list, wait } = world()
     await publish(ana, 1, 'Checkout')
