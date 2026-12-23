@@ -6,6 +6,7 @@ import { LINE_STYLES } from './lines.ts'
 import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { propsSchema } from './propSchema.ts'
+import { evidenceSchema, externalLinksSchema } from './schemaElementMetadata.ts'
 import { namedViewsSchema } from './schemaViews.ts'
 
 /**
@@ -213,6 +214,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           },
         },
       },
+      externalLinks: { $ref: '#/$defs/externalLinks' },
       enabledRules: {
         type: 'array',
         items: { type: 'string', minLength: 1 },
@@ -342,6 +344,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
             },
           },
           evidence: { $ref: '#/$defs/evidence' },
+          externalLinks: { $ref: '#/$defs/externalLinks' },
         },
         allOf: palette.map((entry) => ({
           if: { required: ['type'], properties: { type: { const: entry.type } } },
@@ -360,26 +363,11 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           line: { type: 'string', enum: LINE_STYLES.map((style) => style.value), description: 'How the connection is drawn. One left out is "smooth".' },
           label: { type: 'string', description: 'A few words shown on the connection, such as what it carries. With none, what the connection does and how it is carried are shown instead.' },
           evidence: { $ref: '#/$defs/evidence' },
+          externalLinks: { $ref: '#/$defs/externalLinks' },
         },
       },
-      evidence: {
-        type: 'object',
-        description: 'Where each property value came from, by property key, and whether a person confirmed it. Left out when nothing is recorded.',
-        additionalProperties: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['origin'],
-          properties: {
-            origin: { type: 'string', enum: ['human', 'imported', 'inferred', 'generated'], description: 'Who or what supplied the value.' },
-            actor: { type: 'string', minLength: 1, description: 'The person or agent that supplied it.' },
-            tool: { type: 'string', minLength: 1, description: 'The tool that generated it, such as an importer.' },
-            at: { type: 'string', minLength: 1, description: 'ISO time when it was supplied.' },
-            confidence: { type: 'number', minimum: 0, maximum: 1, description: 'How sure an estimate is, from 0 to 1.' },
-            confirmedBy: { type: 'string', minLength: 1, description: 'Who confirmed the value. A changed value loses its confirmation.' },
-            confirmedAt: { type: 'string', minLength: 1, description: 'ISO time when it was confirmed.' },
-          },
-        },
-      },
+      evidence: evidenceSchema,
+      externalLinks: externalLinksSchema,
       position: {
         type: 'object',
         additionalProperties: false,

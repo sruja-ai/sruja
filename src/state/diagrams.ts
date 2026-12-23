@@ -246,6 +246,8 @@ export type DiagramsState = Start & {
   downloadShared: (includeEvidence?: boolean) => void
   /** Whether the copy that would be sent records where any value came from, in this diagram or one it carries. */
   shareHasEvidence: () => boolean
+  /** Whether the diagrams a copy is made from hold links to outside records, which every shared copy leaves out. */
+  shareHasExternalLinks: () => boolean
   /** Opens what a shared link holds, as new diagrams, and then calls `clear`: the link is taken out of the page's address. */
   openShared: (link: SharedLink | { id: string; key: null }, clear: () => void) => Promise<void>
   /**

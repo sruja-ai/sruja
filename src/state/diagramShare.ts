@@ -11,6 +11,7 @@ import { whileSharing } from './diagramLink.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { useDiagrams } from './diagrams.ts'
+import { hasExternalLinks, withoutExternalLinks } from '../model/externalLinks.ts'
 import { needsConfirmation, withNormalizedEvidenceKeys } from '../model/evidence.ts'
 import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
@@ -35,8 +36,14 @@ function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | 
   return Object.keys(kept).length === 0 ? undefined : kept
 }
 
-/** The model of a shared copy: evidence stripped, and the saved question keys that named it brought to their stable form. */
-function sharedModel(model: Model): Model {
+/**
+ * The model of a shared copy. Links to outside records never go, since an address can name a private
+ * system. Unless evidence is asked for, it is stripped, and the saved question keys that named it are
+ * brought to their stable form.
+ */
+function sharedModel(full: Model, includeEvidence: boolean): Model {
+  const model = withoutExternalLinks(full)
+  if (includeEvidence) return model
   return {
     ...withNormalizedEvidenceKeys(model),
     nodes: model.nodes.map(sharedNode),
@@ -64,17 +71,17 @@ function sharedBundle(ctx: DiagramsContext) {
   return rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)), saved.diagrams)
 }
 
-/** Whether any diagram of the bundle records where a value came from. A bundle that cannot be gathered says none:
+/** Whether any model of the bundle answers yes. A bundle that cannot be gathered answers no:
     the share itself reports why it cannot go, so the sheet still opens. */
-function bundleHasEvidence(ctx: DiagramsContext): boolean {
+function someSharedModel(ctx: DiagramsContext, holds: (model: Model) => boolean): boolean {
   try {
-    return sharedBundle(ctx).diagrams.some(
-      ({ model }) => model.nodes.some((node) => node.evidence !== undefined) || model.edges.some((edge) => edge.evidence !== undefined),
-    )
+    return sharedBundle(ctx).diagrams.some(({ model }) => holds(model))
   } catch {
     return false
   }
 }
+
+const hasEvidence = (model: Model): boolean => [...model.nodes, ...model.edges].some((one) => one.evidence !== undefined)
 
 /** The bundle a share or download carries, as text. Evidence goes only when it is asked for. */
 function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
@@ -87,12 +94,12 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
       name,
       systemId,
       parent,
-      model: includeEvidence ? model : sharedModel(model),
+      model: sharedModel(model, includeEvidence),
     })),
   })
 }
 
-export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
+export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
     toShare: (includeEvidence = false) => {
       const text = sharedText(ctx, includeEvidence)
@@ -102,13 +109,15 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
     downloadShared: (includeEvidence = false) => {
       const bundle = sharedBundle(ctx)
       downloadDiagrams(
-        bundle.diagrams.map((one) => ({ ...one, model: includeEvidence ? one.model : sharedModel(one.model) })),
+        bundle.diagrams.map((one) => ({ ...one, model: sharedModel(one.model, includeEvidence) })),
         ctx.current().name,
         bundle.systems,
       )
     },
 
-    shareHasEvidence: () => bundleHasEvidence(ctx),
+    shareHasEvidence: () => someSharedModel(ctx, hasEvidence),
+
+    shareHasExternalLinks: () => someSharedModel(ctx, hasExternalLinks),
 
     share: async (proof, page, includeEvidence = false) => {
       const { id } = ctx.current()

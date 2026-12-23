@@ -26,6 +26,7 @@ import { ChangeBlockType } from './ChangeBlockType.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
+import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
@@ -149,6 +150,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       <AppearsIn blockId={id} diagramId={openId} />
       <AboutSection id={id} about={node.about} />
       <DecisionsSection target={id} />
+      <ExternalLinksSection target={{ kind: 'block', id }} />
 
       <CommentsSection target={id} about={id} />
 

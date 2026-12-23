@@ -1,0 +1,120 @@
+import { isRecord, isText } from './guards.ts'
+import type { ExternalLink, Model } from './types.ts'
+
+/*
+ * Links from the drawing to records kept elsewhere, such as an issue in any tracker. Only the address
+ * and an optional label are stored. The address is never fetched, and nothing about the record is
+ * inferred from it. A link sits on the element it belongs to, so it moves, copies and goes with it.
+ */
+
+/** What a link is attached to: a block, a connection, or the diagram itself. */
+export type ExternalLinkTarget = { kind: 'block'; id: string } | { kind: 'connection'; id: string } | { kind: 'diagram' }
+
+/** Why an address is refused: blank, not HTTP or HTTPS, not a whole address, or carrying a user name or password. */
+export type ExternalUrlRefusal = 'empty' | 'scheme' | 'shape' | 'credentials'
+
+/** Whitespace and invisible characters: a browser drops some of them, so the address opened would differ from the one shown. */
+const HIDDEN_CHARACTER = /[\s\p{Cc}\p{Cf}]/u
+
+/**
+ * Checks an address a person pasted. Returns it exactly as given, apart from outer whitespace, with
+ * the host a browser would go to, or the reason it is refused.
+ */
+export function readExternalUrl(text: string): { ok: true; url: string; host: string } | { ok: false; reason: ExternalUrlRefusal } {
+  const url = text.trim()
+  if (url === '') return { ok: false, reason: 'empty' }
+  if (HIDDEN_CHARACTER.test(url)) return { ok: false, reason: 'shape' }
+  if (!/^https?:\/\//i.test(url)) return { ok: false, reason: 'scheme' }
+  // Read from the text, since the parser forgets an empty user name.
+  if (/^https?:[\\/]*[^\\/?#]*@/i.test(url)) return { ok: false, reason: 'credentials' }
+  try {
+    return { ok: true, url, host: new URL(url).host }
+  } catch {
+    return { ok: false, reason: 'shape' }
+  }
+}
+
+/**
+ * Reads links from a file or the clipboard: the ones safe to open, each address once. Returns
+ * undefined when none are left. Warnings name the place and never quote the address, which may hold a secret.
+ */
+export function cleanExternalLinks(raw: unknown, where = '', warnings: string[] = []): ExternalLink[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const links: ExternalLink[] = []
+  // A set, since a file or paste can hold any number of links.
+  const seen = new Set<string>()
+  raw.forEach((entry: unknown, index) => {
+    const read = readExternalUrl(isRecord(entry) && isText(entry.url) ? entry.url : '')
+    if (!read.ok) {
+      warnings.push(`${where}externalLinks[${index}]: is not an HTTP or HTTPS address without a user name or password, so it is left out`)
+      return
+    }
+    if (seen.has(read.url)) return
+    seen.add(read.url)
+    links.push(linkOf(read.url, isRecord(entry) && isText(entry.label) ? entry.label : undefined))
+  })
+  return links.length > 0 ? links : undefined
+}
+
+function linkOf(url: string, label: string | undefined): ExternalLink {
+  const words = label?.trim()
+  return words ? { url, label: words } : { url }
+}
+
+const NO_LINKS: readonly ExternalLink[] = []
+
+/** The links on a target, in the order they were added. Empty when it has none or is gone. */
+export function externalLinksOf(model: Model, target: ExternalLinkTarget): readonly ExternalLink[] {
+  const holder = target.kind === 'diagram' ? model : (target.kind === 'block' ? model.nodes : model.edges).find((one) => one.id === target.id)
+  return holder?.externalLinks ?? NO_LINKS
+}
+
+/** Attaches a link. Returns the same model when the address is refused, already there, or the target is gone. */
+export function addExternalLink(model: Model, target: ExternalLinkTarget, link: ExternalLink): Model {
+  const read = readExternalUrl(link.url)
+  const links = externalLinksOf(model, target)
+  if (!read.ok || links.some((one) => one.url === read.url)) return model
+  return withLinks(model, target, [...links, linkOf(read.url, link.label)])
+}
+
+/** Takes a link away by its address. Returns the same model when the target does not have it. */
+export function removeExternalLink(model: Model, target: ExternalLinkTarget, url: string): Model {
+  const links = externalLinksOf(model, target)
+  const kept = links.filter((link) => link.url !== url)
+  return kept.length === links.length ? model : withLinks(model, target, kept)
+}
+
+function withLinks(model: Model, target: ExternalLinkTarget, links: ExternalLink[]): Model {
+  if (target.kind === 'diagram') return holding(model, links)
+  const change = <T extends { id: string; externalLinks?: ExternalLink[] }>(items: T[]): T[] =>
+    items.some((item) => item.id === target.id) ? items.map((item) => (item.id === target.id ? holding(item, links) : item)) : items
+  const nodes = target.kind === 'block' ? change(model.nodes) : model.nodes
+  const edges = target.kind === 'connection' ? change(model.edges) : model.edges
+  return nodes === model.nodes && edges === model.edges ? model : { ...model, nodes, edges }
+}
+
+/** The holder with these links, and without the key when there are none. */
+function holding<T extends { externalLinks?: ExternalLink[] }>(holder: T, links: ExternalLink[]): T {
+  const next = { ...holder }
+  if (links.length > 0) next.externalLinks = links
+  else delete next.externalLinks
+  return next
+}
+
+/** Every place in a model that can hold links. A flow keeps the ones a file gives it. */
+const holdersOf = (model: Model): { externalLinks?: ExternalLink[] }[] => [model, ...model.nodes, ...model.edges, ...(model.flows ?? [])]
+
+/** Whether the model holds a link anywhere. */
+export const hasExternalLinks = (model: Model): boolean => holdersOf(model).some((holder) => holder.externalLinks !== undefined)
+
+/** The model without any links, for a copy that leaves this browser: an address can name a private system. */
+export function withoutExternalLinks(model: Model): Model {
+  if (!hasExternalLinks(model)) return model
+  const bare = holding(model, [])
+  return {
+    ...bare,
+    nodes: model.nodes.map((node) => holding(node, [])),
+    edges: model.edges.map((edge) => holding(edge, [])),
+    ...(model.flows ? { flows: model.flows.map((flow) => holding(flow, [])) } : {}),
+  }
+}

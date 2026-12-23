@@ -1,4 +1,5 @@
 import type { Clipboard } from '../model/clipboard.ts'
+import { cleanExternalLinks } from '../model/externalLinks.ts'
 import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
 import type { Layout, ModelEdge, ModelNode } from '../model/types.ts'
 
@@ -82,12 +83,15 @@ function asNode(value: unknown): ModelNode[] {
   if (typeof value.locked === 'boolean') node.locked = value.locked
   if (typeof value.standIn === 'boolean') node.standIn = value.standIn
   else if (isRecord(value.standIn) && isText(value.standIn.diagram) && isText(value.standIn.block)) node.standIn = { diagram: value.standIn.diagram, block: value.standIn.block }
+  const externalLinks = cleanExternalLinks(value.externalLinks)
+  if (externalLinks) node.externalLinks = externalLinks
   return [node]
 }
 
 function asEdge(value: unknown): ModelEdge[] {
   if (!isRecord(value) || !isText(value.id) || !isText(value.from) || !isText(value.to)) return []
-  return [{ id: value.id, from: value.from, to: value.to, props: asProps(value.props) }]
+  const externalLinks = cleanExternalLinks(value.externalLinks)
+  return [{ id: value.id, from: value.from, to: value.to, props: asProps(value.props), ...(externalLinks ? { externalLinks } : {}) }]
 }
 
 function asLayout(value: Record<string, unknown>): Record<string, Layout> {

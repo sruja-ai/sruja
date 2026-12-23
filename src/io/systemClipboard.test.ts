@@ -24,6 +24,20 @@ describe('the system clipboard', () => {
     expect(readClipboard(edited)?.nodes).toEqual([node('svc2', 'service')])
   })
 
+  it('carries the outside links of blocks and connections, and leaves out one that is not safe to open', () => {
+    const link = { url: 'https://tracker.internal/t/42', label: 'Plan' }
+    const text = JSON.stringify({
+      app: 'sruja:blocks',
+      version: 1,
+      nodes: [{ id: 'a', type: 'service', externalLinks: [link, { url: 'javascript:alert(1)' }] }, { id: 'b', type: 'service', externalLinks: 'no' }],
+      edges: [{ id: 'e', from: 'a', to: 'b', externalLinks: [link] }],
+      layout: {},
+    })
+    const read = readClipboard(text)
+    expect(read?.nodes.map((one) => one.externalLinks)).toEqual([[link], undefined])
+    expect(read?.edges[0]?.externalLinks).toEqual([link])
+  })
+
   it('holds nothing of ours when the text is something else', () => {
     expect(readClipboard('Orders API')).toBeNull()
     expect(readClipboard('{"nodes":[]}')).toBeNull()

@@ -1,7 +1,9 @@
 import { structuralSnapshot } from '../io/reviewDelta.ts'
 import * as decisions from '../model/decisions.ts'
+import * as externalLinks from '../model/externalLinks.ts'
+import type { ExternalLinkTarget } from '../model/externalLinks.ts'
 import * as overview from '../model/overview.ts'
-import type { BlockAbout, DecisionInput, OverviewMeta } from '../model/types.ts'
+import type { BlockAbout, DecisionInput, ExternalLink, OverviewMeta } from '../model/types.ts'
 import { withReadinessProfile } from '../packs/core/readiness.ts'
 import * as ops from '../model/ops.ts'
 import type { DiagramCore } from './store.ts'
@@ -32,6 +34,10 @@ export type ReviewSlice = {
   addDecision: (target: string, input: DecisionInput) => void
   /** Supersedes a decision with a new one; the old words stand. */
   supersedeDecision: (oldId: string, input: DecisionInput) => void
+  /** Attaches a link to a record kept elsewhere. Nothing changes when the address is refused or already there. */
+  addExternalLink: (target: ExternalLinkTarget, link: ExternalLink) => void
+  /** Takes a link away by its address. The record it led to is not touched. */
+  removeExternalLink: (target: ExternalLinkTarget, url: string) => void
 }
 
 export function createReviewSlice(core: DiagramCore): ReviewSlice {
@@ -69,5 +75,7 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
       }),
     addDecision: (target, input) => change((model) => decisions.addDecision(model, target, input)),
     supersedeDecision: (oldId, input) => change((model) => decisions.supersedeDecision(model, oldId, input)),
+    addExternalLink: (target, link) => change((model) => externalLinks.addExternalLink(model, target, link)),
+    removeExternalLink: (target, url) => change((model) => externalLinks.removeExternalLink(model, target, url)),
   }
 }

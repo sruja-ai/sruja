@@ -77,7 +77,12 @@ export type ModelNode = {
   about?: BlockAbout
   /** Where each value came from, by property key. Left out when nothing is recorded. */
   evidence?: EvidenceRecord
+  /** Links to records kept elsewhere, such as an issue in a tracker. Left out when there are none. */
+  externalLinks?: ExternalLink[]
 }
+
+/** A link to a record kept elsewhere: its HTTP or HTTPS address, and what a person calls it. */
+export type ExternalLink = { url: string; label?: string }
 
 /** Ownership and operational links on a block (spec 19, N.5). */
 export type BlockAbout = {
@@ -115,6 +120,8 @@ export type ModelEdge = {
   label?: string
   /** Where each value came from, by property key. Left out when nothing is recorded. */
   evidence?: EvidenceRecord
+  /** Links to records kept elsewhere, such as an issue in a tracker. Left out when there are none. */
+  externalLinks?: ExternalLink[]
 }
 
 /** A pack a diagram was drawn with. */
@@ -225,6 +232,8 @@ export type Model = {
   overview?: OverviewMeta
   /** Architecture decisions kept beside what they were about (roadmap #172). Left out when there are none. */
   decisions?: Decision[]
+  /** Links from the diagram itself to records kept elsewhere. Left out when there are none. */
+  externalLinks?: ExternalLink[]
   /** What the last import of a deployed snapshot confirmed (roadmap #171): the scope, the renames it
    * was told about, the differences put aside, and what the last import saw. Left out until an import
    * is confirmed. No raw infrastructure file or credential is ever kept here — only these identifiers. */
@@ -278,4 +287,6 @@ export type Flow = {
   steps: Step[]
   base?: string
   branchAfter?: string
+  /** Links to records kept elsewhere, when the file gives them. */
+  externalLinks?: ExternalLink[]
 }

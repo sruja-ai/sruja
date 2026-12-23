@@ -8,6 +8,7 @@ import type { ShareActions, ShareSheet as Sheet } from './share.ts'
 import { asksPerson } from './shareFlows.ts'
 import { SignInWithGoogle } from './MyLinks.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
+import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
 
 /**
  * The sheet that asks one thing: who is a new link for? Anyone with the link gets an encrypted copy
@@ -148,6 +149,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
           </>
         )}
         <EvidenceOption sheet={sheet} actions={actions} />
+        <ExternalLinksOmitted />
         {!nothingToMake && commentCount > 0 && (
           <p className="dialog__text">
             {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
