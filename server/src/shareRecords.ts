@@ -1,5 +1,6 @@
-import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { Hook, Landing, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import { mayPublish } from './accessRules.ts'
+import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -20,6 +21,18 @@ import type { Hook, Landing, ShareMode, ShareRecord, ShareSummary, ShareStore, T
  * A chat channel a link is told on is a doc at `shares/{id}/hooks/{n}`, with the webhook url — the one field no
  * answer gives back — and how many publishes in a row the channel has missed.
  *
+ * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
+ * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
+ * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
+ * Who else may publish, and the open offer of the ownership, are one JSON string in `access` on the link doc. A publish
+ * keeps it as it stands.
+ *
+ * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
+ * reads and writes it, so two at the same time conflict and the second counts again.
+ *
+ * Each version, watcher and channel has `linkMadeAt`, the time its link was made. An id can be used again once its link
+ * has stopped, by someone in another Workspace too, and nothing left from the earlier link counts for the new one.
+ *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers` and `hooks` collection
  * groups (see `setup.sh`): a version, a watcher doc and a channel doc each carry the expiry their link had at their
@@ -33,7 +46,10 @@ export type ShareDoc = {
   delete(): Promise<unknown>
 }
 
-/** What `shareRecords` uses of Firestore, so a test can stand in without the Google library. */
+/**
+ * What `shareRecords` uses of Firestore, so a test can stand in without the Google library. This file must not import that
+ * library, not even its types: `src/testing/teamService.ts` brings it into the page's build, which has no server packages.
+ */
 export type ShareDb = {
   collection(name: string): {
     doc(id: string): ShareDoc
@@ -59,41 +75,96 @@ export type ShareDb = {
    * while `fn` ran, so two callers could both find the check true and both write. The ops take the same doc objects
    * `collection().doc()` returns.
    */
-  runTransaction<T>(fn: (tx: { get(doc: ShareDoc): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>; set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>; delete(doc: ShareDoc): Promise<unknown> }) => Promise<T>): Promise<T>
+  runTransaction<T>(fn: (tx: ShareTransaction) => Promise<T>): Promise<T>
+}
+
+export type ShareTransaction = {
+  get(doc: ShareDoc): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
+  set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>
+  delete(doc: ShareDoc): Promise<unknown>
 }
 
 const COLLECTION = 'shares'
+/** One document per Workspace, written each time a link is listed in it or a listed link is published. */
+const DIRECTORIES = 'directories'
 /** The list fields only. The diagram body is never asked for. */
 const LIST_FIELDS = ['ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
-export function shareRecords(db: Firestore | ShareDb): ShareStore {
-  // The store works the same on Firestore and on the ShareDb stand-in, so it speaks only ShareDb; the cast is the one
-  // place where the two meet, and every call below is checked against ShareDb alone.
-  const dbr = db as ShareDb
-  const at = (id: string) => dbr.collection(COLLECTION).doc(id)
-  const versionsAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/versions`)
-  const watchersAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/watchers`)
-  const hooksAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/hooks`)
+/** What a directory search reads. The diagram body is never asked for. */
+const DIRECTORY_FIELDS = ['mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
+
+/** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
+const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
+
+/** Whether the link kept now is still the one the caller read, and not another made under the same id since. Its owner can have changed. */
+const isSameLink = (kept: Record<string, unknown>, read: LinkIdentity): boolean =>
+  kept.mode === read.mode && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
+
+const isSameOwner = (kept: Record<string, unknown>, read: LinkIdentity): boolean => isSameLink(kept, read) && kept.ownerUid === read.ownerUid
+
+export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()): ShareStore {
+  const at = (id: string) => db.collection(COLLECTION).doc(id)
+  const versionsAt = (id: string) => db.collection(`${COLLECTION}/${id}/versions`)
+  const watchersAt = (id: string) => db.collection(`${COLLECTION}/${id}/watchers`)
+  const hooksAt = (id: string) => db.collection(`${COLLECTION}/${id}/hooks`)
   /** One doc under a link, named by its collection and id — the face `adjustIfKept` is asked with. */
-  const under = (name: string, sub: string, doc: string) => dbr.collection(`${COLLECTION}/${name}/${sub}`).doc(doc)
-  const readVersions = async (id: string): Promise<TeamVersion[]> => {
-    const asked = await versionsAt(id).get()
-    return asked.docs.map((one) => fromVersionData(one.data())).sort((a, b) => a.n - b.n)
+  const under = (name: string, sub: string, doc: string) => db.collection(`${COLLECTION}/${name}/${sub}`).doc(doc)
+  /** Runs a change only the owner may make, on the link as it is in the transaction: it can have stopped, or moved to someone else, after the request was let in. */
+  const asOwner = (id: string, link: LinkIdentity, change: (tx: ShareTransaction, data: Record<string, unknown>) => Promise<unknown>): Promise<OwnerWrite> =>
+    db.runTransaction(async (tx) => {
+      const kept = await tx.get(at(id))
+      const data = kept.data?.() ?? {}
+      if (!kept.exists || !isSameLink(data, link)) return 'gone'
+      if (!isSameOwner(data, link)) return 'refused'
+      await change(tx, data)
+      return 'ok'
+    })
+  /** Deletes what a stopped link leaves under its id. A link made again meanwhile keeps its own. */
+  const clear = async (link: LinkIdentity, name: string, writtenAt: string): Promise<void> => {
+    const under = db.collection(name)
+    for (const { id } of (await under.get()).docs) {
+      await db.runTransaction(async (tx) => {
+        const data = (await tx.get(under.doc(id))).data?.()
+        if (data !== undefined && belongsTo(link, data.linkMadeAt, data[writtenAt])) await tx.delete(under.doc(id))
+      })
+    }
   }
-  const readWatchers = async (id: string): Promise<Watcher[]> => {
-    const asked = await watchersAt(id).get()
-    return asked.docs.map((one) => fromWatcherData(one.data()))
+  const listedDocs = async (domain: string, ...fields: string[]) => (await db.collection(COLLECTION).select(...fields).where('listedDomain', '==', domain).get()).docs
+  /** The directory read under way in each Workspace, and the one that starts after it. */
+  const reads = new Map<string, { current: Promise<ListedShare[]>; next?: Promise<ListedShare[]> }>()
+  const startRead = (domain: string): Promise<ListedShare[]> => {
+    const current = listedDocs(domain, ...DIRECTORY_FIELDS).then((docs) => docs.map((one) => listedShareOf(one.id, one.data())))
+    const own: { current: Promise<ListedShare[]>; next?: Promise<ListedShare[]> } = { current }
+    reads.set(domain, own)
+    const forget = () => {
+      if (own.next === undefined) reads.delete(domain)
+    }
+    void current.then(forget, forget)
+    return current
   }
-  const readHooks = async (id: string): Promise<Hook[]> => {
-    const asked = await hooksAt(id).get()
-    return asked.docs.map((one) => fromHookData(one.data())).sort((a, b) => a.n - b.n)
+  /**
+   * One read can be several megabytes, so searches at the same time share one. A search never joins a read that has
+   * already begun, which could still hold a link unlisted since: it shares the next one.
+   */
+  const listedIn = (domain: string): Promise<ListedShare[]> => {
+    const underWay = reads.get(domain)
+    if (underWay === undefined) return startRead(domain)
+    const startNext = () => startRead(domain)
+    underWay.next ??= underWay.current.then(startNext, startNext)
+    return underWay.next
+  }
+  /** Makes the transaction conflict with every other one that adds or keeps a listing in this Workspace. */
+  const touchDirectory = async (tx: ShareTransaction, domain: string): Promise<void> => {
+    const directory = db.collection(DIRECTORIES).doc(domain)
+    await tx.get(directory)
+    await tx.set(directory, { listedAt: clock() })
   }
   /**
    * One read and one write inside a transaction, so whatever this was about to write lands only on a doc that is
    * still there: one removed in between is left gone, never brought back.
    */
   const adjustIfKept = async (at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>): Promise<boolean> =>
-    dbr.runTransaction(async (tx) => {
+    db.runTransaction(async (tx) => {
       const doc = under(at.name, at.sub, at.doc)
       // The doc is read through the transaction, like the publish below reads its link: a read beside the
       // transaction is not checked against what else wrote, so a doc removed while this ran could be brought back.
@@ -115,22 +186,17 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
       await at(id).delete()
     },
     async listFor(ownerUid) {
-      const asked = await dbr.collection(COLLECTION).select(...LIST_FIELDS).where('ownerUid', '==', ownerUid).get()
+      const asked = await db.collection(COLLECTION).select(...LIST_FIELDS).where('ownerUid', '==', ownerUid).get()
       return asked.docs
         .map((one) => summaryOf(one.id, one.data()))
         .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
     },
-    async versions(id) {
-      return readVersions(id)
+    async versions(id, link) {
+      const asked = (await versionsAt(id).get()).docs.map((one) => one.data())
+      return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.publishedAt)).map(fromVersionData).sort((a, b) => a.n - b.n)
     },
-    // Write-only: a publish prunes through `publishVersion`, which knows the one version that can have fallen below
-    // the keep line. This method stays for the baseline of a link made before versions were kept — a first version
-    // has nothing older to prune.
-    async appendVersion(id, version) {
-      await versionsAt(id).doc(String(version.n)).set(toVersionData(version))
-    },
-    async publishVersion(id, record, previousN, keep) {
-      return dbr.runTransaction(async (tx) => {
+    async publishVersion(id, record, previousN, keep, baseline) {
+      return db.runTransaction(async (tx) => {
         // The link is read through the transaction: only a read tx.get makes is checked against what else wrote
         // while this one ran, so two publishes standing on the same version cannot both go through.
         const doc = at(id)
@@ -140,38 +206,88 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         // read the same version both name it, and only the first to run finds it standing. A first make needs the
         // link to be nowhere at all.
         if (previousN === null ? kept.exists : live !== previousN) return 'stale'
-        await tx.set(doc, toData(record))
-        await tx.set(versionsAt(id).doc(String(record.version)), toVersionData(versionDataOf(record)))
+        const before = kept.data?.() ?? {}
+        // The version alone does not tell: a link stopped and made again under this id starts at version 1 too, and may
+        // belong to someone else or to another Workspace.
+        if (kept.exists && !isSameOwner(before, record)) return 'stale'
+        // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
+        // One that had expired gave up its place in the directory, so it starts unlisted again.
+        const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
+        if (wasListed) await touchDirectory(tx, record.teamDomain!)
+        // Only now is the time taken, after the last read, which can wait: a link that takes the place of an expired one
+        // after this conflicts with this publish.
+        const now = clock()
+        // Asked here for the same reason: the owner may have taken the publisher away, or the link may have expired, since
+        // the request was let in.
+        if (kept.exists && !mayPublish(fromData(id, before), record.publisherUid, now)) return 'refused'
+        const isListed = wasListed && isLive(before, now)
+        if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
+        const data = { ...toData(record), ...(before.access === undefined ? {} : { access: before.access }) }
+        await tx.set(doc, isListed ? withListing(data) : data)
+        await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
         if (previousN !== null && previousN >= keep) await tx.delete(versionsAt(id).doc(String(previousN + 1 - keep)))
         return 'ok'
       })
     },
-    async deleteTeam(id) {
-      // The history goes first, so the link never outlives its versions. The watchers and the chat channels go with
-      // them, taken at once rather than by the TTL policy, which may lag a day: a watcher doc left behind would put
-      // its person back on a link that is made again under the same id.
-      for (const one of await readVersions(id)) {
-        await versionsAt(id).doc(String(one.n)).delete()
-      }
-      for (const one of await readWatchers(id)) {
-        await watchersAt(id).doc(one.uid).delete()
-      }
-      for (const one of await readHooks(id)) {
-        await hooksAt(id).doc(String(one.n)).delete()
-      }
-      await at(id).delete()
+    async list(id, link, limit, now) {
+      return db.runTransaction(async (tx) => {
+        const doc = at(id)
+        const kept = await tx.get(doc)
+        const data = kept.data?.() ?? {}
+        // Read again here: the link can stop, or be made again under its id, after the owner was let in.
+        const domain = link.teamDomain
+        if (!kept.exists || domain === undefined || !isSameOwner(data, link) || !isLive(data, now)) return 'gone'
+        if (data.listedDomain === domain) return 'ok'
+        // The count alone would not conflict with another listing, which writes a link of its own.
+        await touchDirectory(tx, domain)
+        const live = (await listedDocs(domain, 'expiresAt')).filter((one) => isLive(one.data(), now))
+        if (live.length >= limit) return 'full'
+        await tx.set(doc, withListing(data))
+        return 'ok'
+      })
+    },
+    async unlist(id, link) {
+      return asOwner(id, link, async (tx, { listedDomain, directoryEntry: _entry, ...unlisted }) => {
+        if (listedDomain !== undefined) await tx.set(at(id), unlisted)
+      })
+    },
+    async changeAccess(id, link, change) {
+      return db.runTransaction(async (tx) => {
+        const doc = at(id)
+        const kept = await tx.get(doc)
+        const data = kept.data?.() ?? {}
+        if (!kept.exists || !isSameLink(data, link) || !isLive(data, clock())) return 'gone'
+        const outcome = change(fromData(id, data))
+        if (outcome.ok) await tx.set(doc, { ...data, ownerUid: outcome.ownerUid, access: JSON.stringify(outcome.access) })
+        return outcome
+      })
+    },
+    listedIn,
+    async deleteTeam(id, link) {
+      // The link goes first: a publish, a watch or a channel that lands later finds none and writes nothing. What was
+      // written before is deleted here and not left to the TTL policy, which may lag a day.
+      const outcome = await asOwner(id, link, (tx) => tx.delete(at(id)))
+      if (outcome !== 'ok') return outcome
+      await clear(link, `${COLLECTION}/${id}/versions`, 'publishedAt')
+      await clear(link, `${COLLECTION}/${id}/watchers`, 'since')
+      await clear(link, `${COLLECTION}/${id}/hooks`, 'createdAt')
+      return 'ok'
     },
     async watchers(id) {
-      return readWatchers(id)
+      return (await watchersAt(id).get()).docs.map((one) => fromWatcherData(one.data()))
     },
-    async watch(id, watcher) {
-      const doc = watchersAt(id).doc(watcher.uid)
-      const kept = await doc.get()
-      // Watching again does not restart the clock: the day they first watched stands.
-      const since = kept.exists ? when((kept.data?.() ?? {}).since) : watcher.since
-      await doc.set(toWatcherData({ ...watcher, since }))
+    async watch(id, link, watcher) {
+      await db.runTransaction(async (tx) => {
+        const now = await tx.get(at(id))
+        if (!now.exists || !isSameLink(now.data?.() ?? {}, link)) return
+        const doc = watchersAt(id).doc(watcher.uid)
+        const kept = (await tx.get(doc)).data?.()
+        // Watching again does not restart the clock: the day they first watched stands.
+        const since = kept !== undefined && belongsTo(link, kept.linkMadeAt, kept.since) ? when(kept.since) : watcher.since
+        await tx.set(doc, madeFor(link, toWatcherData({ ...watcher, since })))
+      })
     },
     async unwatch(id, uid) {
       await watchersAt(id).doc(uid).delete()
@@ -186,191 +302,28 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         since: when(data.since),
         lastSeenVersion: version,
         ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
+        ...(data.linkMadeAt !== undefined ? { linkMadeAt: data.linkMadeAt } : {}),
       }))
     },
     async watchingFor(uid) {
-      const asked = await dbr.collectionGroup('watchers').where('uid', '==', uid).get()
-      return asked.docs.map((one) => ({ id: one.ref.parent.parent.id, watcher: fromWatcherData(one.data()) }))
+      const asked = await db.collectionGroup('watchers').where('uid', '==', uid).get()
+      return asked.docs.map((one) => {
+        const data = one.data()
+        return { id: one.ref.parent.parent.id, watcher: fromWatcherData(data), ...(data.linkMadeAt === undefined ? {} : { linkMadeAt: when(data.linkMadeAt) }) }
+      })
     },
-    async hooks(id) {
-      return readHooks(id)
+    async hooks(id, link) {
+      const asked = (await hooksAt(id).get()).docs.map((one) => one.data())
+      return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.createdAt)).map(fromHookData).sort((a, b) => a.n - b.n)
     },
-    async putHook(id, hook) {
-      await hooksAt(id).doc(String(hook.n)).set(toHookData(hook))
+    async putHook(id, link, hook) {
+      return asOwner(id, link, (tx) => tx.set(hooksAt(id).doc(String(hook.n)), madeFor(link, toHookData(hook))))
     },
-    async deleteHook(id, n) {
-      await hooksAt(id).doc(String(n)).delete()
+    async deleteHook(id, link, n) {
+      return asOwner(id, link, (tx) => tx.delete(hooksAt(id).doc(String(n))))
     },
     adjustIfKept,
   }
 }
 
-function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown> {
-  return {
-    ownerUid: record.ownerUid,
-    mode: record.mode,
-    title: record.title,
-    ...(record.teamDomain ? { teamDomain: record.teamDomain } : {}),
-    ...(record.days ? { days: record.days } : {}),
-    ...(record.wordDigest ? { wordDigest: record.wordDigest } : {}),
-    ...(record.blobName ? { blobName: record.blobName } : {}),
-    ...(record.diagramJson !== undefined ? { diagramJson: record.diagramJson } : {}),
-    ...(record.version !== undefined ? { version: record.version } : {}),
-    ...(record.note !== undefined ? { note: record.note } : {}),
-    ...(record.summary !== undefined ? { summary: record.summary } : {}),
-    ...(record.landing !== undefined ? { landing: record.landing } : {}),
-    ...(record.publishedAt !== undefined ? { publishedAt: record.publishedAt } : {}),
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-    // A Date is stored as a Timestamp, which is what the TTL policy counts from.
-    expiresAt: record.expiresAt,
-  }
-}
-
-function fromData(id: string, data: Record<string, unknown>): ShareRecord {
-  const landing = readLanding(data.landing)
-  return {
-    id,
-    ownerUid: String(data.ownerUid ?? ''),
-    mode: data.mode === 'team' ? 'team' : 'link',
-    title: String(data.title ?? ''),
-    ...(typeof data.teamDomain === 'string' ? { teamDomain: data.teamDomain } : {}),
-    ...(typeof data.days === 'number' ? { days: data.days } : {}),
-    ...(typeof data.wordDigest === 'string' ? { wordDigest: data.wordDigest } : {}),
-    ...(typeof data.blobName === 'string' ? { blobName: data.blobName } : {}),
-    ...(typeof data.diagramJson === 'string' ? { diagramJson: data.diagramJson } : {}),
-    ...(typeof data.version === 'number' ? { version: data.version } : {}),
-    ...(typeof data.note === 'string' ? { note: data.note } : {}),
-    ...(typeof data.summary === 'string' ? { summary: data.summary } : {}),
-    ...(landing !== undefined ? { landing } : {}),
-    ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
-    createdAt: when(data.createdAt),
-    updatedAt: when(data.updatedAt),
-    expiresAt: when(data.expiresAt),
-  }
-}
-
-function toVersionData(version: TeamVersion): Record<string, unknown> {
-  return {
-    n: version.n,
-    diagramJson: version.diagramJson,
-    note: version.note,
-    summary: version.summary,
-    ...(version.landing !== undefined ? { landing: version.landing } : {}),
-    publishedAt: version.publishedAt,
-    publishedBy: version.publishedBy,
-    // A version stops with its link: this is copied from the link at publish time, so the service can refuse an
-    // expired version, and the TTL policy on this collection group takes the history when the link is gone.
-    expiresAt: version.expiresAt,
-  }
-}
-
-function fromVersionData(data: Record<string, unknown>): TeamVersion {
-  const landing = readLanding(data.landing)
-  return {
-    n: Number(data.n ?? 0),
-    diagramJson: String(data.diagramJson ?? ''),
-    note: String(data.note ?? ''),
-    summary: String(data.summary ?? ''),
-    ...(landing !== undefined ? { landing } : {}),
-    publishedAt: when(data.publishedAt),
-    publishedBy: String(data.publishedBy ?? ''),
-    expiresAt: when(data.expiresAt),
-  }
-}
-
-/** The version doc a publish keeps beside the link, read out of the record that lands under it. */
-function versionDataOf(record: TeamPublish): TeamVersion {
-  return {
-    n: record.version ?? 1,
-    diagramJson: record.diagramJson ?? '',
-    note: record.note ?? '',
-    summary: record.summary ?? '',
-    ...(record.landing !== undefined ? { landing: record.landing } : {}),
-    publishedAt: record.publishedAt ?? record.updatedAt,
-    publishedBy: record.publishedBy,
-    expiresAt: record.expiresAt,
-  }
-}
-
-function readLanding(value: unknown): Landing | undefined {
-  if (!value || typeof value !== 'object') return undefined
-  const { diagram, block } = value as { diagram?: unknown; block?: unknown }
-  if (typeof diagram !== 'string' || diagram === '') return undefined
-  if (block === undefined) return { diagram }
-  if (typeof block !== 'string' || block === '') return undefined
-  return { diagram, block }
-}
-
-function toWatcherData(watcher: Watcher): Record<string, unknown> {
-  return {
-    uid: watcher.uid,
-    email: watcher.email,
-    since: watcher.since,
-    lastSeenVersion: watcher.lastSeenVersion,
-    // The expiry the watcher's link had at the moment they watched: the TTL policy on this collection group takes
-    // the doc when that moment's life runs out, and the endpoints refuse on the link's own expiry before then.
-    expiresAt: watcher.expiresAt,
-  }
-}
-
-function fromWatcherData(data: Record<string, unknown>): Watcher {
-  return {
-    uid: String(data.uid ?? ''),
-    email: String(data.email ?? ''),
-    since: when(data.since),
-    lastSeenVersion: Number(data.lastSeenVersion ?? 0),
-    expiresAt: when(data.expiresAt),
-  }
-}
-
-function toHookData(hook: Hook): Record<string, unknown> {
-  return {
-    n: hook.n,
-    // The one field of a hook no answer ever gives back: it stays here for the posts alone.
-    url: hook.url,
-    failures: hook.failures,
-    disabled: hook.disabled,
-    createdAt: hook.createdAt,
-    // The expiry the hook's link had at the moment it was added, for the same reason as the watcher's.
-    expiresAt: hook.expiresAt,
-  }
-}
-
-function fromHookData(data: Record<string, unknown>): Hook {
-  return {
-    n: Number(data.n ?? 0),
-    url: String(data.url ?? ''),
-    failures: Number(data.failures ?? 0),
-    disabled: data.disabled === true,
-    createdAt: when(data.createdAt),
-    expiresAt: when(data.expiresAt),
-  }
-}
-
-function summaryOf(id: string, data: Record<string, unknown>): ShareSummary {
-  const full = fromData(id, data)
-  return {
-    id,
-    ownerUid: full.ownerUid,
-    mode: full.mode,
-    title: full.title,
-    ...(full.teamDomain ? { teamDomain: full.teamDomain } : {}),
-    ...(full.days ? { days: full.days } : {}),
-    createdAt: full.createdAt,
-    updatedAt: full.updatedAt,
-    expiresAt: full.expiresAt,
-  }
-}
-
-function when(value: unknown): Date {
-  if (value instanceof Date) return value
-  if (value && typeof value === 'object' && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
-    return (value as { toDate: () => Date }).toDate()
-  }
-  const at = new Date(value as string | number)
-  // A record with no valid expiry is treated as expired: Task 4 answers 404 `none` for it.
-  return Number.isNaN(at.getTime()) ? new Date(0) : at
-}
-
-export type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher, Timestamp }
+export type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher }

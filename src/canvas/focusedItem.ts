@@ -59,3 +59,8 @@ export function finishEditing(input: HTMLInputElement | HTMLTextAreaElement): vo
   input.blur()
   block?.focus({ preventScroll: true })
 }
+
+/** Gives a drawn block the keyboard focus, without the page scrolling to it. */
+export function focusBlock(id: string): void {
+  document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+}

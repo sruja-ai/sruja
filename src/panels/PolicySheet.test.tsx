@@ -231,7 +231,7 @@ describe('the sheet that checks a drawing against a policy', () => {
   })
 
   it.each([
-    ['unreadable schema version', () => new File(['{"schemaVersion":{"toString":null}}'], 'team.json'), 'could not be checked. Review the policy structure and try again.'],
+    ['unreadable schema version', () => new File(['{"schemaVersion":{"toString":null}}'], 'team.json'), '— schemaVersion: is not a number, and this app reads 1'],
     ['file read rejection', () => {
       const unreadable = file(policy)
       vi.spyOn(unreadable, 'text').mockRejectedValueOnce(new Error('File unavailable'))
@@ -243,7 +243,7 @@ describe('the sheet that checks a drawing against a policy', () => {
     const before = useUi.getState()
     const retryPolicy = { ...policy, id: 'retry-storage' }
 
-    expect(await importPolicy(firstFile(), openDialog)).toEqual({ ok: false, said: `File: team.json ${message}` })
+    expect(await importPolicy(firstFile(), openDialog)).toEqual({ ok: false, said: expect.stringContaining(`File: team.json ${message}`) })
     expect(useUi.getState()).toBe(before)
 
     expect(await importPolicy(file(retryPolicy), openDialog)).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
@@ -262,18 +262,22 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(useUi.getState()).toBe(before)
   })
 
-  it('refuses changed content at the same version and a different version at the same ID', async () => {
+  it('replaces a session policy, keeping reasons only for unchanged checks', async () => {
     vi.stubGlobal('fetch', async () => Response.json(policy))
     await importPolicy(url, openDialog)
     const key = policyAsideKey(policy.id, 'owner')
     useUi.getState().setPolicyAside(key, 'Existing exception')
-    const before = useUi.getState()
+    useUi.getState().choosePolicy(policy.id, false)
+    const changed = { ...policy, version: '2.0.0' }
+    expect(await importPolicy(file(changed), openDialog)).toMatchObject({ ok: true })
+    expect(useUi.getState().policyAside[key]).toBe('Existing exception')
+    expect(useUi.getState().checkedPolicies).toEqual([policy.id])
 
-    for (const incoming of [{ ...policy, version: '2.0.0' }, { ...policy, rules: [{ ...policy.rules[0], question: 'Who maintains it?' }] }]) {
-      expect(await importPolicy(file(incoming), openDialog)).toMatchObject({ ok: false, said: expect.stringContaining('Use a new ID') })
-      expect(useUi.getState()).toBe(before)
-    }
-    expect(renderToStaticMarkup(<PolicySheet />)).toContain(`v1.2.0 · URL: ${url}`)
+    const revised = { ...changed, rules: [{ ...policy.rules[0], question: 'Who maintains it?' }] }
+    expect(await importPolicy(file(revised), openDialog)).toMatchObject({ ok: true })
+    expect(useUi.getState().policyAside[key]).toBeUndefined()
+    expect(useUi.getState().importedPolicies.map((entry) => entry.policy)).toEqual([revised])
+    expect(renderToStaticMarkup(<PolicySheet />)).toContain('v2.0.0 · File: team.json')
   })
 
   it('reserves built-in policy IDs even for identical content fetched by URL', async () => {
@@ -312,8 +316,9 @@ describe('the sheet that checks a drawing against a policy', () => {
     const before = useUi.getState()
     respond(Response.json({ ...policy, version }))
 
-    expect(await loading).toMatchObject({ ok: version === policy.version })
-    expect(useUi.getState()).toBe(before)
+    expect(await loading).toMatchObject({ ok: true })
+    if (version === policy.version) expect(useUi.getState()).toBe(before)
+    expect(useUi.getState().importedPolicies.map((entry) => entry.policy.version)).toEqual([version])
   })
 
   // A dialog dismissed while a read is pending takes the read with it (#387): one that settles afterwards, however it

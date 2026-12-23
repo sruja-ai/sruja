@@ -1,4 +1,4 @@
-import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js'
+import type { ValidateFunction } from 'ajv/dist/2020.js'
 import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { blockLimitProblem, malformedBlockTypes, wellFormedBlockTypes } from './blockLimit.ts'
@@ -7,8 +7,10 @@ import { readFlows } from './flows.ts'
 import type { ReadFlowsOptions } from './flows.ts'
 import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
-import { buildModelSchema } from './schema.ts'
+import { describeSchemaError } from './schemaErrors.ts'
+import { cleanBlockSources } from './blockSources.ts'
 import { cleanAbout } from './about.ts'
+import { cleanAppliedPolicies } from './appliedPolicies.ts'
 import { cleanOverview } from './overview.ts'
 import { withNormalizedEvidenceKeys } from './evidence.ts'
 import { cleanDecisions } from './decisions.ts'
@@ -45,7 +47,7 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   // An "if" error only says that a "then" branch did not hold; the error inside that branch is already listed.
   if (!validate(input)) {
     const problems = (validate.errors ?? []).filter((error) => error.keyword !== 'if')
-    return { ok: false, errors: problems.map(describe) }
+    return { ok: false, errors: problems.map((error) => describeSchemaError(error, 'the diagram')) }
   }
 
   // The schema has checked every shape by now; these types describe what it guaranteed.
@@ -68,7 +70,7 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   if (cached) return cached
 
   // Loaded on demand: validation only runs when a diagram is loaded, so it is not in the first load of the app.
-  const { Ajv2020 } = await import('ajv/dist/2020.js')
+  const [{ Ajv2020 }, { buildModelSchema }] = await Promise.all([import('ajv/dist/2020.js'), import('./schema.ts')])
   const validate = new Ajv2020({ allErrors: true }).compile(buildModelSchema(packs))
   validators.set(key, validate)
   return validate
@@ -256,6 +258,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     warnings.push(...malformedBlockTypes(diagram.blocks).map((problem) => `${problem}, so it is left out`))
     model.blocks = wellFormedBlockTypes(diagram.blocks)
   }
+  const blockSources = cleanBlockSources(diagram.blockSources, model.blocks ?? [], warnings)
+  if (blockSources) model.blockSources = blockSources
   // The comments, as the file carries them. A comment whose target is gone stays: it is listed apart as belonging to nothing.
   if (diagram.comments !== undefined) model.comments = diagram.comments
   // The level the diagram is drawn at, when it names one this version knows.
@@ -285,6 +289,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     const cleanRules = diagram.enabledRules.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
     if (cleanRules.length > 0) model.enabledRules = cleanRules
   }
+  const policies = cleanAppliedPolicies(diagram.policies, warnings)
+  if (policies) model.policies = policies
   // The canvas needs every group to come before the blocks inside it.
   model.nodes = parentsFirst(nodes)
 
@@ -295,37 +301,12 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'reviewBaseline'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'reviewBaseline'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {
   const known = LAYER_ORIENTATIONS.find((choice) => choice === orientation)
   return { ...rest, order: order ?? index, orientation: known === undefined ? 'column' : known }
-}
-
-function describe(error: ErrorObject): string {
-  const where = location(error.instancePath)
-  const { keyword, message, params } = error
-
-  switch (keyword) {
-    case 'required':
-      return `${where}: is missing "${params.missingProperty}"`
-    case 'type': {
-      // A property that may be one of several kinds, such as a number or null, lists them with "or".
-      const kinds: string[] = Array.isArray(params.type) ? params.type : [String(params.type)]
-      return `${where}: must be ${kinds.join(' or ')}`
-    }
-    case 'enum':
-      return `${where}: must be one of ${(params.allowedValues as string[]).map((value) => JSON.stringify(value)).join(', ')}`
-    case 'const':
-      return `${where}: must be ${JSON.stringify(params.allowedValue)}`
-    case 'minimum':
-      return `${where}: must be at least ${params.limit}`
-    case 'maximum':
-      return `${where}: must be at most ${params.limit}`
-    default:
-      return `${where}: ${message}`
-  }
 }
 
 /** Normalizes the baseline of the last review (roadmap #173): who, when, and the snapshot as text. */
@@ -362,14 +343,4 @@ function cleanDeployedMemory(raw: unknown): DeployedMemory | undefined {
   }
   const memory: DeployedMemory = { scope, mappings, ignored, ...(last ? { last } : {}) }
   return memory
-}
-
-/** Turns Ajv's "/nodes/0/props" into "nodes[0].props". */
-function location(pointer: string): string {
-  if (pointer === '') return 'the diagram'
-  return pointer
-    .split('/')
-    .slice(1)
-    .map((part) => (/^\d+$/.test(part) ? `[${part}]` : part.replace(/~1/g, '/').replace(/~0/g, '~')))
-    .reduce((path, part) => (part.startsWith('[') || path === '' ? path + part : `${path}.${part}`), '')
 }

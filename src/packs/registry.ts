@@ -1,4 +1,5 @@
 import { isRecord, isText } from '../model/guards.ts'
+import { appliedPolicyPacks } from '../model/appliedPolicies.ts'
 import type { Model, PackRef } from '../model/types.ts'
 import { core } from './core/manifest.ts'
 import type { PackManifest } from './types.ts'
@@ -54,8 +55,8 @@ export function besidesCore(refs: readonly PackRef[]): PackRef[] {
 }
 
 /**
- * The packs a model runs with: core and every pack of its list that can be used, and one made up for the block types
- * the drawing defines. The registry is handed in, so a browser and a headless run read a drawing the same way while
+ * The packs a model runs with: core and every pack of its list that can be used, one made up for the block types
+ * the drawing defines, and one for each policy applied to it. The registry is handed in, so a browser and a headless run read a drawing the same way while
  * each finds its packs its own way.
  */
 export function packsFor(model: Model, registry: Registry): PackManifest[] {
@@ -63,7 +64,7 @@ export function packsFor(model: Model, registry: Registry): PackManifest[] {
   const made = model.blocks !== undefined && model.blocks.length > 0
     ? [{ id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks, rules: [] } as PackManifest]
     : []
-  return [...packs, ...made]
+  return [...packs, ...made, ...appliedPolicyPacks(model.policies)]
 }
 
 export function createRegistry(folders: readonly Bundled[]): Registry {

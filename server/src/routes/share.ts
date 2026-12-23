@@ -1,7 +1,7 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine, shapedAsSeal } from '../../../src/io/shareProtocol.ts'
 import { DAY, KEPT_FROM_SHOWING, corsOf, counted, daysIn, proves, readToLimit, reply, signedIn, type Allowed } from '../http.ts'
 import { digest, same } from '../words.ts'
-import { admitOwner } from './team.ts'
+import { admitOwner, ownerWriteRefusal } from './team.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
 
@@ -56,8 +56,8 @@ export async function answerSealed(request: Request, env: Env, name: string, rec
       const access = await admitOwner(request, env, record, gone, now(), allowed)
       if (access instanceof Response) return access
       // Stopping takes the version history with the link.
-      await env.RECORDS!.deleteTeam(name)
-      return reply(204, allowed)
+      const outcome = await env.RECORDS!.deleteTeam(name, access.record)
+      return outcome === 'ok' ? reply(204, allowed) : ownerWriteRefusal(outcome, allowed)
     }
     if (!kept) return reply(404, allowed, { error: 'none' })
     if (!mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })

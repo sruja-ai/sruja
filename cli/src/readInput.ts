@@ -5,7 +5,15 @@ import { readFile, stat } from 'node:fs/promises'
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 
 /** A command could not run: a usage error, or input that is unreadable, oversized or not a diagram. */
-export class InputError extends Error {}
+export class InputError extends Error {
+  readonly lines: readonly string[]
+
+  constructor(message: string | readonly string[]) {
+    const lines = typeof message === 'string' ? [message] : message
+    super(lines.join('\n'))
+    this.lines = lines
+  }
+}
 
 export type SourceFile = {
   path: string

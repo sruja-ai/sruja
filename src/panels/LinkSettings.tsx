@@ -7,6 +7,7 @@ import { forgetShareOfShare } from '../io/shareRecords.ts'
 import { forgetOrigin, originOf, restoredTeamState, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
+import { DirectoryListingControl } from './DirectoryListingControl.tsx'
 import { worksUntil } from './share.ts'
 import { addChannel, loadTeamHooks, removeChannel, testChannel } from './shareFlows.ts'
 import type { HooksSaid } from './shareFlows.ts'
@@ -226,6 +227,8 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
             )}
           </>
         )}
+
+        {isTeam && <DirectoryListingControl id={row.id} />}
 
         {trouble !== null && (
           <p className="share__note is-warning" role="status">

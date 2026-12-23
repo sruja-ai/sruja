@@ -2,7 +2,9 @@ import { aboutValueOf, resolveAbout, safeHref } from '../model/about.ts'
 import { diffDesigns } from './compare.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { deltaBetween } from './reviewDelta.ts'
+import { packsOfEachSide } from './policyBaseline.ts'
+import type { BaselineModel } from './policyBaseline.ts'
+import { deltaBetween, deltaCountOf } from './reviewDelta.ts'
 import { runRules } from '../rules/engine.ts'
 
 /*
@@ -33,10 +35,9 @@ const teamsOf = (modelLike: Model, id: string): string[] => {
  * The summary of a change between two versions of one drawing (roadmap #175). The same drawings
  * always read the same; the words name blocks by name; nothing private leaves with it.
  */
-export function changeSummaryOf(before: Model, after: Model, packs: readonly PackManifest[], options: ChangeSummaryOptions = {}): string {
+export function changeSummaryOf(before: BaselineModel, after: Model, packs: readonly PackManifest[], options: ChangeSummaryOptions = {}): string {
   const delta = deltaBetween(before, after, packs)
-  const total =
-    delta.additions.length + delta.removals.length + delta.renames.length + delta.connections.length + delta.propertyEdits.length + delta.ownership.length + delta.questions.new.length + delta.questions.resolved.length
+  const total = deltaCountOf(delta)
 
   const lines: string[] = ['## Architecture change summary', '']
   if (total === 0) {
@@ -100,6 +101,10 @@ export function changeSummaryOf(before: Model, after: Model, packs: readonly Pac
     lines.push('', '### Ownership')
     for (const line of delta.ownership) lines.push(`- ${escape(line)}`)
   }
+  if (delta.ruleChanges.length > 0) {
+    lines.push('', '### Rules and policies')
+    for (const line of delta.ruleChanges) lines.push(`- ${escape(line)}`)
+  }
 
   if (delta.questions.new.length > 0) {
     lines.push('', '### New questions')
@@ -139,7 +144,8 @@ function diffIdsOf(before: Model, after: Model): string[] {
 
 /** How many questions stood before the change and stand after it, unchanged. */
 function standingQuestionsOf(before: Model, after: Model, packs: readonly PackManifest[]): number {
-  const beforeQuestions = new Set(runRules(before, packs).map((finding) => `${finding.ruleId}:${finding.targetId}`))
-  const afterQuestions = runRules(after, packs).map((finding) => `${finding.ruleId}:${finding.targetId}`)
+  const sides = packsOfEachSide(before, after, packs)
+  const beforeQuestions = new Set(runRules(before, sides.before).map((finding) => `${finding.ruleId}:${finding.targetId}`))
+  const afterQuestions = runRules(after, sides.after).map((finding) => `${finding.ruleId}:${finding.targetId}`)
   return afterQuestions.filter((key) => beforeQuestions.has(key)).length
 }

@@ -10,6 +10,7 @@ import type { DiagramLevel } from './levels.ts'
 import { CUSTOM_BLOCK_LIMIT, coreRef, freshBlockProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
+import { cleanBlockSources } from './blockSources.ts'
 import { evidenceAfterChange } from './evidence.ts'
 import type { BlockAbout, Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
 
@@ -285,16 +286,28 @@ export function defineBlockType(model: Model, entry: PaletteEntry): { model: Mod
   return { model: { ...model, blocks: [...defined, entry] }, warnings: [] }
 }
 
+/** Changes a block type the drawing defines: the entry with the same id is replaced where it stood,
+    so the blocks drawn with it keep their type and take the new name, icon, colour and fields. The
+    same model when nothing changed or no type of that id is defined. */
+export function redefineBlockType(model: Model, entry: PaletteEntry): Model {
+  const defined = model.blocks ?? []
+  const current = defined.find((one) => one.type === entry.type)
+  if (current === undefined || JSON.stringify(current) === JSON.stringify(entry)) return model
+  return { ...model, blocks: defined.map((one) => (one.type === entry.type ? entry : one)) }
+}
+
 /** A block type taken away: its blocks become plain blocks of the kind they extended, keeping their
     names, connections and properties, or go with it. */
 export function removeBlockType(model: Model, type: string, withBlocks: 'plain' | 'blocks'): Model {
   const defined = (model.blocks ?? []).filter((one) => one.type !== type)
   const kind = model.blocks?.find((one) => one.type === type)?.extends
   if (kind === undefined) return model
-  const withoutType = defined.length > 0 ? { ...model, blocks: defined } : (() => {
-    const { blocks: _gone, ...rest } = model
-    return rest
-  })()
+  const withoutType: Model = { ...model, blocks: defined }
+  if (defined.length === 0) delete withoutType.blocks
+  // The source goes with the type, so one defined again under this id is not taken for the library's.
+  const sources = cleanBlockSources(model.blockSources, defined)
+  if (sources) withoutType.blockSources = sources
+  else delete withoutType.blockSources
   if (withBlocks === 'plain') {
     return { ...withoutType, nodes: withoutType.nodes.map((node) => (node.type === type ? { ...node, type: kind } : node)) }
   }

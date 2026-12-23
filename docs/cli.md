@@ -30,6 +30,26 @@ stand between that baseline and the drawing now. With `--gate` it exits 1 when a
 drawing changed after it was reviewed. A drawing never reviewed, and one whose checked date has
 no baseline to compare against, are said but do not fail the gate.
 
+`library` checks a [block library](block-library.md). With a diagram it also previews adding the library:
+the same lines the browser shows, with nothing written. It exits 0 when the library can be added, 1 when
+a type is in conflict or the diagram would have too many types, and 2 when a file cannot be used.
+
+```sh
+npm run cli -- library acme-platform.json
+npm run cli -- library --json acme-platform.json diagram.json
+```
+
+`resources` checks a local resource mapping or compares an exported inventory with a diagram. It shows proposed matches, competing candidates, and what the inventory says about the mapped blocks. See the [complete resource inventory example](resource-inventory.md).
+
+```sh
+npm run cli -- resources mapping.json
+npm run cli -- resources --json --max-age-days 14 mapping.json inventory.json diagram.json
+```
+
+A diagram can carry its team's review rules in [`policies`](diagram-file.md). The review commands ask them with the
+rest. They are advisory, so they never change the exit code of `check`. A review lists the questions a policy
+turned off. `review_preview` always uses the policies of the file, not those of the proposal.
+
 Review commands require a single diagram. To explore a multi-diagram save, use `context`.
 
 ## Explore a system
@@ -119,6 +139,8 @@ the reason given, with the part of the file it is about.
 For `diff` and `freshness`, 2 is the same: a usage error, a file that cannot be read, or (for
 `freshness --gate`) a saved review that cannot be read at all. Without `--gate` they exit 0 once
 they have read; with it they exit 1 only when the change they gate on is there.
+
+`resources` exits 0 for a checked mapping or a completed comparison, including differences and open questions. It exits 2 for invalid usage, an unreadable or invalid file, or a mapping reference the diagram cannot resolve.
 
 ## Invariants and advisories
 
