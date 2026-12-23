@@ -7,7 +7,6 @@ import { readFlows } from './flows.ts'
 import type { ReadFlowsOptions } from './flows.ts'
 import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
-import { buildModelSchema } from './schema.ts'
 import { describeSchemaError } from './schemaErrors.ts'
 import { cleanBlockSources } from './blockSources.ts'
 import { cleanAbout } from './about.ts'
@@ -71,7 +70,7 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   if (cached) return cached
 
   // Loaded on demand: validation only runs when a diagram is loaded, so it is not in the first load of the app.
-  const { Ajv2020 } = await import('ajv/dist/2020.js')
+  const [{ Ajv2020 }, { buildModelSchema }] = await Promise.all([import('ajv/dist/2020.js'), import('./schema.ts')])
   const validate = new Ajv2020({ allErrors: true }).compile(buildModelSchema(packs))
   validators.set(key, validate)
   return validate
