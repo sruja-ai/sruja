@@ -3,8 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { downloadDesignNotes } from '../io/designNotes.ts'
-import { mergeFindings, presentationKey, questionKey, runRules } from '../rules/engine.ts'
+import { groupFindings, mergeFindings, presentationKey, questionKey, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
+import { findingKey } from '../rules/types.ts'
+import type { Props } from '../model/types.ts'
+import type { ReviewReturn } from '../state/uiReview.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -12,6 +15,7 @@ import type { Control } from '../testing/panelTest.ts'
 import { label, panelReactHooks, panelTest } from '../testing/panelTest.ts'
 import { FindingCard } from './FindingCard.tsx'
 import { Findings } from './Findings.tsx'
+import { returnWordOf } from './reviewReturn.ts'
 
 // The notes go to the browser's downloads, which nothing here has. What is said when they go is what is followed.
 vi.mock('../io/designNotes.ts', async (original) => ({
@@ -38,8 +42,11 @@ let question: Question
 let putAside = false
 let cardOpen = false
 function Card() {
-  return <FindingCard open={cardOpen} onToggle={() => useUi.getState().setReviewOpen([presentationKey(question)])} question={question} about={about()} putAside={putAside} nameOf={(id) => names.get(id) ?? id} />
+  return <FindingCard open={cardOpen} onToggle={() => useUi.getState().setReviewOpen([presentationKey(question)])} question={question} about={about()} putAside={putAside} nameOf={(id) => names.get(id) ?? id} leave={() => useUi.getState().setReviewReturn(returnWordOf(question, about(), []))} />
 }
+
+/** What the panel draws: the card on its own, or the whole review. */
+let shown: 'card' | 'review' = 'card'
 
 const names = new Map([
   ['lb1', 'Load balancer'],
@@ -52,7 +59,7 @@ const names = new Map([
 ])
 const about = () => (question.findings.length === 1 ? names.get(question.findings[0]!.targetId) ?? question.findings[0]!.targetId : `${question.findings.length} services`)
 
-const panel = panelTest(() => renderToStaticMarkup(<Card />), { beforeEffects: attachFocusTargets })
+const panel = panelTest(() => renderToStaticMarkup(shown === 'review' ? <Findings /> : <Card />), { beforeEffects: attachFocusTargets })
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   ...panelReactHooks(() => panel.slots(), { ref: true }),
@@ -76,9 +83,10 @@ beforeEach(async () => {
   phone = false
   putAside = false
   cardOpen = false
+  shown = 'card'
   useDiagram.setState(createInitialState(), true)
   await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
-  useUi.setState({ panelOpen: true, tab: 'review', selected: { nodes: [], edges: [] }, toasts: [], reviewOpen: [], reviewFocus: null, reviewReturn: null, reviewDrafts: {} })
+  useUi.setState({ panelOpen: true, tab: 'review', selected: { nodes: [], edges: [] }, toasts: [], reviewOpen: [], reviewFocus: null, reviewReturn: null, reviewAccount: null, reviewDrafts: {} })
   question = mergeFindings(runRules(useDiagram.getState().model, [core]))[0]!
 })
 
@@ -431,14 +439,15 @@ describe('the way back to the card the review left from', () => {
     }
     panel.draw()
     control('finding__main')({ detail: 1 })
-    expect(useUi.getState().reviewReturn).toBe(presentationKey(question))
+    // With what the review needs to say what became of the question: the card's key, its words and what it said it was about.
+    expect(useUi.getState().reviewReturn).toMatchObject({ key: presentationKey(question), question: question.question, about: 'Service 1' })
 
     // The way to the properties leaves the same word behind, from the why or from a pick.
     useUi.setState({ panelOpen: true, reviewReturn: null })
     panel.draw()
     panel.click(/Why this question/)
     control('link-button finding__open')({ detail: 1 })
-    expect(useUi.getState().reviewReturn).toBe(presentationKey(question))
+    expect(useUi.getState().reviewReturn).toMatchObject({ key: presentationKey(question) })
   })
 
   it('is not left behind where the review never went away', () => {
@@ -451,6 +460,170 @@ describe('the way back to the card the review left from', () => {
     }
     control('finding__main')({ detail: 1 })
     expect(useUi.getState().reviewReturn).toBeNull()
+  })
+})
+
+describe('coming back to the review after a change', () => {
+  const HANGS = 'What happens when the downstream hangs?'
+  /** The open cards as the review draws them, in the order they are read. */
+  const cardsNow = () => groupFindings(useDiagram.getState().findings, [core]).flatMap(([, own]) => own)
+  /** What a card says it is about, as the review says it: its one thing by name, or how many connections. */
+  const aboutOf = (card: Question) => (card.findings.length === 1 ? names.get(card.findings[0]!.targetId) ?? card.findings[0]!.targetId : `${card.findings.length} connections`)
+  /** The word left from `card`, with the open cards as they stand. */
+  const leftFrom = (card: Question) => returnWordOf(card, aboutOf(card), cardsNow().map(presentationKey))
+  /** A page with the cards the review names, each a thing the focus can go to. Which took the focus is kept, and the panel is scrolled down. */
+  const pageOf = (keys: readonly string[]) => {
+    const focused: string[] = []
+    const cards = keys.map((key) => ({ dataset: { question: key }, scrollIntoView: () => undefined, querySelector: () => ({ focus: () => void focused.push(key) }) }))
+    const panel = { scrollTop: 120 }
+    vi.stubGlobal('document', { querySelectorAll: () => cards, querySelector: () => null, getElementById: (id: string) => (id === 'tab-review' ? { focus: () => void focused.push('tab-review') } : panel) })
+    return { focused, panel }
+  }
+  /** The review comes back to the word left behind: drawn, its effects run, and drawn again as they left it. */
+  const comeBack = (left: ReviewReturn) => {
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+    vi.stubGlobal('cancelAnimationFrame', () => undefined)
+    const page = pageOf(cardsNow().map(presentationKey))
+    useUi.setState({ reviewReturn: left })
+    shown = 'review'
+    panel.reset()
+    panel.draw()
+    return { ...page, html: panel.draw() }
+  }
+  /** The markup of one card: from its list item, by its key, to the next card's. */
+  const cardWith = (html: string, key: string) => {
+    const at = html.indexOf(`data-question="${key}"`)
+    const to = html.indexOf('data-question="', at + 1)
+    return html.slice(html.lastIndexOf('<li', at), to === -1 ? undefined : to)
+  }
+  /** What is written, without its markup, as the page shows it. */
+  const written = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
+  /** Two calls of a service, with no timeout chosen or with the same one on both. */
+  const calls = (timeoutMs?: number) => {
+    const props: Props = timeoutMs === undefined ? {} : { timeoutMs }
+    return model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1', props), edge('svc1', 'c1', props)])
+  }
+
+  it('says the question is no longer asked, in the card after it, and lands there', async () => {
+    await useDiagram.getState().open(calls())
+    const before = cardsNow()
+    const gone = before.find((card) => card.ruleId === 'core-no-timeout')!
+    const next = before[before.indexOf(gone) + 1]!
+    // The word is left before the change, with the cards as they stood.
+    const left = leftFrom(gone)
+    await useDiagram.getState().open(calls(500))
+
+    const { html, focused } = comeBack(left)
+
+    // The word is taken once the review has landed, and the focus is on the card that stood after the one that is gone.
+    expect(useUi.getState().reviewReturn).toBeNull()
+    expect(focused).toEqual([presentationKey(next)])
+    // Said once, at the head of that card, as a status; and that card is marked.
+    const landed = cardWith(html, presentationKey(next))
+    expect(html.split('review__account').length - 1).toBe(1)
+    expect(html.indexOf('class="review__account" role="status"')).toBeGreaterThan(html.indexOf(`data-question="${presentationKey(next)}"`))
+    expect(landed).toContain('is-marked')
+    expect(written(landed)).toContain(`The question before this one is no longer asked: '${HANGS}' · about 2 connections.`)
+  })
+
+  // A timeout of 0 on purpose: core-no-timeout asks the same words of the same call, firmly.
+  it('lands on the question asked again in another form, says so, and does not say it is gone', async () => {
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')]))
+    const gentle = cardsNow().find((card) => card.ruleId === 'core-no-timeout')!
+    const left = leftFrom(gentle)
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', { timeoutMs: 0 })]))
+    const firm = cardsNow().find((card) => card.ruleId === 'core-no-timeout')!
+
+    const { html, focused } = comeBack(left)
+
+    expect(focused).toEqual([presentationKey(firm)])
+    const landed = cardWith(html, presentationKey(firm))
+    expect(landed).toContain('is-marked')
+    expect(written(landed)).toContain('This question is asked in other words now.')
+    expect(written(html)).not.toContain('no longer asked')
+  })
+
+  it('lands on the card that is still asked, and says nothing', async () => {
+    await useDiagram.getState().open(calls())
+    const still = cardsNow()[0]!
+
+    const { html, focused } = comeBack(leftFrom(still))
+
+    expect(focused).toEqual([presentationKey(still)])
+    expect(html).not.toContain('review__account')
+    expect(html).not.toContain('is-marked')
+  })
+
+  it('takes the words away once their card is put aside, and once the question is asked again', async () => {
+    await useDiagram.getState().open(calls())
+    const before = cardsNow()
+    const gone = before.find((card) => card.ruleId === 'core-no-timeout')!
+    const next = before[before.indexOf(gone) + 1]!
+    const left = leftFrom(gone)
+    await useDiagram.getState().open(calls(500))
+    comeBack(left)
+    expect(written(panel.draw())).toContain('no longer asked')
+
+    useDiagram.getState().setDismissed(next.findings.map(findingKey), true)
+    expect(panel.draw()).not.toContain('review__account')
+
+    useDiagram.getState().setDismissed(next.findings.map(findingKey), false)
+    await useDiagram.getState().open(calls())
+    expect(panel.draw()).not.toContain('review__account')
+  })
+
+  it('takes the words away when the review is left', async () => {
+    await useDiagram.getState().open(calls())
+    const gone = cardsNow().find((card) => card.ruleId === 'core-no-timeout')!
+    const left = leftFrom(gone)
+    await useDiagram.getState().open(calls(500))
+    comeBack(left)
+    expect(useUi.getState().reviewAccount).toMatchObject({ kind: 'cleared' })
+
+    // The review goes away: what was said of the question goes with it, and a way back starts clean.
+    panel.dispose()
+    expect(useUi.getState().reviewAccount).toBeNull()
+  })
+
+  it('says it at the top of the review, and gives the focus to the Review tab, where nothing is left', async () => {
+    const service = (props: {}, dismissed: string[] = []) => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', props)], dismissed)
+    // Only the one question is open when the word is left: the rest were put aside before.
+    await useDiagram.getState().open(service({}))
+    const others = useDiagram.getState().findings.filter((finding) => finding.ruleId !== 'core-no-timeout').map(findingKey)
+    await useDiagram.getState().open(service({}, others))
+    const gone = cardsNow().find((card) => card.ruleId === 'core-no-timeout')!
+    const left = leftFrom(gone)
+    await useDiagram.getState().open(service({ timeoutMs: 500 }, others))
+
+    const { html, focused, panel: scrolled } = comeBack(left)
+
+    expect(focused).toEqual(['tab-review'])
+    expect(scrolled.scrollTop).toBe(0)
+    // At the top of the review: under its head, over the empty state, and before any card.
+    const at = html.indexOf('class="review__account" role="status"')
+    expect(at).toBeGreaterThan(html.indexOf('</header>'))
+    expect(at).toBeLessThan(html.indexOf('empty-state'))
+    expect(html.slice(0, at)).not.toContain('data-question=')
+    expect(written(html)).toContain(`No longer asked: '${HANGS}' · about Service 1 → DB 1.`)
+  })
+
+  it('is left from a card of the review with what it is about, and the open cards in the order they are read', async () => {
+    vi.stubGlobal('document', page)
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+    vi.stubGlobal('cancelAnimationFrame', () => undefined)
+    await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
+    shown = 'review'
+    panel.reset()
+    panel.draw()
+    const first = cardsNow()[0]!
+
+    panel.click(/Why this question/)
+    const way = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { className?: string }).className === 'link-button finding__open')
+    if (!way) throw new Error('Missing the way to the properties')
+    ;(way[1] as { onClick: (event: { detail: number }) => void }).onClick({ detail: 1 })
+
+    // Said as the review names the card: by the block's name in the diagram, which here is its id.
+    expect(useUi.getState().reviewReturn).toEqual(returnWordOf(first, first.findings[0]!.targetId, cardsNow().map(presentationKey)))
   })
 })
 

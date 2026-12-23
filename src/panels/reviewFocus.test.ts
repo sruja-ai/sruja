@@ -63,8 +63,25 @@ describe('coming back to the review where it was left', () => {
     expect(consume).toHaveBeenCalledOnce()
   })
 
+  // What is said of the question is drawn in the frame after it is asked for. The landing waits for that frame, so the
+  // words are on the page, and heard, before the focus goes on to the card.
+  it('waits a frame for what is said of the question, so it is heard before the focus goes on', () => {
+    const page = frames()
+    const land = vi.fn()
+    const consume = vi.fn()
+
+    beginReturn('next-card', { said: true, landsOnAside: false, openAside: vi.fn(), land, consume })
+    page.runs()
+    expect(land).not.toHaveBeenCalled()
+    expect(consume).not.toHaveBeenCalled()
+
+    page.runs()
+    expect(land).toHaveBeenCalledWith('next-card')
+    expect(consume).toHaveBeenCalledOnce()
+  })
+
   it('leaves the way back alone where a word of it stands, and lets the review land instead', () => {
-    useUi.setState({ reviewReturn: 'somewhere' })
+    useUi.setState({ reviewReturn: { key: 'somewhere', question: 'Why?', about: 'Service 1', askedOf: [], order: [] } })
     const page = frames()
     vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null })
 
@@ -72,7 +89,7 @@ describe('coming back to the review where it was left', () => {
 
     // Nothing is asked for, and the word stands for the review to land on: no pull to the first card races it.
     expect(page.kept).toHaveLength(0)
-    expect(useUi.getState().reviewReturn).toBe('somewhere')
+    expect(useUi.getState().reviewReturn).toMatchObject({ key: 'somewhere' })
     useUi.setState({ reviewReturn: null })
   })
 
@@ -114,6 +131,23 @@ describe('coming back to the review where it was left', () => {
     page.runs()
 
     expect(tab.focus).toHaveBeenCalledOnce()
+  })
+
+  // Where a change cleared every question, nothing is landed on: the review goes to its top, where what is no longer asked
+  // is said, and the focus goes into the Review tab. A card that is drawn for another reason is not landed on in its place.
+  it('puts the focus in the Review tab, with the review at its top, where nothing is landed on', () => {
+    const page = frames()
+    const tab = { focus: vi.fn() }
+    const panel = { scrollTop: 240 }
+    const drawn = { focus: vi.fn() }
+    vi.stubGlobal('document', { querySelectorAll: () => [drawn], querySelector: () => drawn, getElementById: (id: string) => (id === 'tab-review' ? tab : panel) })
+
+    restoreReview(null)
+    page.runs()
+
+    expect(tab.focus).toHaveBeenCalledOnce()
+    expect(panel.scrollTop).toBe(0)
+    expect(drawn.focus).not.toHaveBeenCalled()
   })
 })
 

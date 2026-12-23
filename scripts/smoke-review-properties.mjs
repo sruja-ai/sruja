@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkReviewNames } from './smoke-review-names.mjs'
+import { cardOf } from './smoke-review-return.mjs'
 
 /** Check arrival before any action that could scroll a hidden field into view. */
 export async function checkReviewProperties(browser, url) {
@@ -12,7 +13,7 @@ export async function checkReviewProperties(browser, url) {
     try {
       await page.goto(url)
       await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
-      const finding = page.locator('.finding').filter({ hasText: 'What happens when this instance dies?' })
+      const finding = cardOf(page, 'What happens when this instance dies?', 'Orders API')
       await activate(finding.locator('.finding__why-toggle'))
       await activate(finding.locator('.finding__main'))
       if (touch) {
