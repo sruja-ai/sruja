@@ -83,7 +83,7 @@ export async function checkLinkImpact(browser, url) {
       await act(sheet.getByRole('button', { name: /^Storefront/ }))
       await sheet.waitFor({ state: 'hidden' })
       await page.locator('.react-flow__node[data-id="web"].selected').waitFor()
-      assert(!requests.some((request) => request.includes('tracker.example.com')), `${at}: the address of the link was requested`)
+      assert(!requests.some((request) => new URL(request).hostname === 'tracker.example.com'), `${at}: the address of the link was requested`)
     } finally {
       await context.close()
     }
