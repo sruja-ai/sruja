@@ -3,7 +3,8 @@ import { DAY, counted, readToLimit, reply, signedIn, type Allowed, type Who } fr
 import { hookHostOk, hookMessage, hostOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
-import { mayPublish } from '../accessRules.ts'
+import { changeAccess, mayPublish, workspaceWide } from '../accessRules.ts'
+import { mayOpen, signInIsFresh, verifiedPerson } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
 
 /*
@@ -14,23 +15,11 @@ import { belongsTo } from '../shareDocs.ts'
 /** How many chat channels one team link may be told on. */
 const HOOK_LIMIT = 3
 
-/** A team link's record, when the store is wired and the id is a team share. */
-type TeamWho = { uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean }
-
-/**
- * Team actions need a sign-in newer than seven days. A refresh token keeps minting ID tokens with the old `hd` for as
- * long as the session lasts, and Google never tells us the Workspace account was suspended. Task 4 calls this on every
- * team create, open, update and stop; anonymous links do not need it.
- */
-export function signInIsFresh(who: Who, now: number): boolean {
-  return typeof who.authTime === 'number' && now - who.authTime * 1000 <= 7 * 24 * 60 * 60 * 1000
-}
-
 /**
  * Who may use a team link right now. Requires a Google Firebase sign-in, a Workspace `hd`, and a sign-in newer than
  * seven days — a refresh token keeps minting tokens with the old `hd` long after someone left the company.
  */
-export async function signInForTeam(request: Request, env: Env, at: number): Promise<TeamWho | 'refused' | null> {
+export async function signInForTeam(request: Request, env: Env, at: number): Promise<Who | 'refused' | null> {
   const auth = await signedIn(request, env)
   if (auth === 'refused') return 'refused'
   if (auth === null) return null
@@ -41,7 +30,7 @@ export async function signInForTeam(request: Request, env: Env, at: number): Pro
 }
 
 /** Who a team route admits, with the record it was admitted to, or the answer to give instead. */
-type TeamAccess = { record: ShareRecord; who: TeamWho } | Response
+type TeamAccess = { record: ShareRecord; who: Who } | Response
 
 /**
  * Checks what every team route requires before its own work: the link exists and has not expired (the
@@ -54,6 +43,7 @@ export async function admitTeammate(request: Request, env: Env, record: ShareRec
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+  if (!(await mayOpen(env.RECORDS!, record, who, at))) return reply(403, allowed, { error: 'restricted' })
   return { record, who }
 }
 
@@ -66,6 +56,7 @@ export async function admitWithoutTelling(request: Request, env: Env, record: Sh
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   if (!who.hd) return reply(403, allowed, { error: 'team' })
   if (!record || expired || record.mode !== 'team' || record.teamDomain !== who.hd) return reply(404, allowed, { error: 'none' })
+  if (!(await mayOpen(env.RECORDS!, record, who, at))) return reply(403, allowed, { error: 'restricted' })
   return { record, who }
 }
 
@@ -83,9 +74,7 @@ export async function admitOwner(request: Request, env: Env, record: ShareRecord
 export const ownerWriteRefusal = (outcome: Exclude<OwnerWrite, 'ok'>, allowed: Allowed): Response =>
   outcome === 'gone' ? reply(404, allowed, { error: 'none' }) : reply(403, allowed, { error: 'word' })
 
-// The head of a team link: the version, its time and its note, and not the diagram. Like every sub-path below it
-// answers only for a team link, and a bare get — no token — gets the answer a name nothing was kept under gets,
-// so the path gives nothing away to someone with no sign-in at all.
+// The current version without its diagram.
 export async function teamHead(request: Request, env: Env, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
@@ -101,7 +90,8 @@ export async function teamHead(request: Request, env: Env, record: ShareRecord |
 export async function teamVersions(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
-  const history = await env.RECORDS!.versions(name, access.record)
+  // A publish after this snapshot could have followed a revocation.
+  const history = (await env.RECORDS!.versions(name, access.record)).filter((one) => one.n <= (access.record.version ?? 1))
   return reply(200, allowed, {
     versions: history.map((version) => ({
       n: version.n,
@@ -118,6 +108,7 @@ export async function teamVersions(request: Request, env: Env, name: string, rec
 export async function teamOneVersion(request: Request, env: Env, name: string, old: number, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
+  if (old > (access.record.version ?? 1)) return reply(404, allowed, { error: 'none' })
   const published = (await env.RECORDS!.versions(name, access.record)).find((version) => version.n === old)
   // A version number the service never stored is answered as missing, like the link itself.
   if (!published) return reply(404, allowed, { error: 'none' })
@@ -138,9 +129,7 @@ export async function teamOneVersion(request: Request, env: Env, name: string, o
   })
 }
 
-// Watching and stopping a team link: any teammate of the link's Workspace may, not only the owner. The same three
-// answers the read routes above give: a link that is not there or has run its time, a sign-in that is not one,
-// and a Workspace that is not the link's.
+// Watch changes recheck access in the transaction, including when the caller stops watching.
 export async function teamWatch(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
@@ -148,25 +137,22 @@ export async function teamWatch(request: Request, env: Env, name: string, record
   if (request.method === 'PUT') {
     // A watcher starts out having seen the version there is now, and their doc carries the expiry the link has
     // at this moment, so it goes when the link goes; watching again picks up the link's newer life.
-    await env.RECORDS!.watch(name, access.record, { uid: who.uid, email: who.email ?? '', since: new Date(now()), lastSeenVersion: access.record.version ?? 1, expiresAt: access.record.expiresAt })
-    return reply(200, allowed, { watching: true })
+    const watched = await env.RECORDS!.watch(name, access.record, { uid: who.uid, email: who.email ?? '', since: new Date(now()), lastSeenVersion: access.record.version ?? 1, expiresAt: access.record.expiresAt })
+    return watched ? reply(200, allowed, { watching: true }) : reply(403, allowed, { error: 'restricted' })
   }
-  await env.RECORDS!.unwatch(name, who.uid)
-  return reply(204, allowed)
+  const stopped = await env.RECORDS!.unwatch(name, who.uid, access.record)
+  return stopped ? reply(204, allowed) : reply(403, allowed, { error: 'restricted' })
 }
 
-// The chat channels a link is told on: the owner's alone — a teammate may watch, but may not wire the link to a
-// webhook. The same three answers the team routes above give, and then ownership, with the word the owner paths
-// use. Every answer names a channel by its number, its host and its last four characters; the url never leaves.
-// Answers nothing where the method is none of the four below, so the caller can refuse the path instead.
+// Only the owner can manage channels. A restricted link may still have old channels to inspect or delete.
 export async function teamHooks(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number, sub: string | undefined, hookN: number | null): Promise<Response | null> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
   const { record: link, who } = access
-  // Only the owner may manage channels; teammates may only watch.
   if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
   const records = env.RECORDS!
 
+  if ((request.method === 'PUT' || request.method === 'POST') && !workspaceWide(link)) return reply(403, allowed, { error: 'private-channel' })
   if (sub === 'hooks' && request.method === 'PUT') {
     // A webhook url is a line or two; anything longer is not one.
     const body = await readToLimit(request, 2048)
@@ -185,6 +171,7 @@ export async function teamHooks(request: Request, env: Env, name: string, record
     // The channel doc carries the expiry the link has at this moment, so a stopped link leaves no channel behind
     // for the TTL policy to trip over later.
     const outcome = await records.putHook(name, link, { n, url, failures: 0, disabled: false, createdAt: new Date(now()), expiresAt: link.expiresAt })
+    if (outcome === 'restricted') return reply(403, allowed, { error: 'private-channel' })
     if (outcome !== 'ok') return ownerWriteRefusal(outcome, allowed)
     return reply(201, allowed, { n, host: hostOf(url), last4: url.slice(-4) })
   }
@@ -207,6 +194,9 @@ export async function teamHooks(request: Request, env: Env, name: string, record
   if (hookN !== null && request.method === 'POST') {
     const kept = (await records.hooks(name, link)).find((one) => one.n === hookN)
     if (!kept) return reply(404, allowed, { error: 'none' })
+    const current = await records.get(name)
+    if (!current || current.ownerUid !== who.uid || current.createdAt.getTime() !== link.createdAt.getTime()) return reply(403, allowed, { error: 'word' })
+    if (!workspaceWide(current)) return reply(403, allowed, { error: 'private-channel' })
     const told = env.NOTIFY
       ? await env.NOTIFY.post(kept.url, `Test from Sruja. Updates to ${link.title} will be told here.`).catch(() => false)
       : false
@@ -216,7 +206,7 @@ export async function teamHooks(request: Request, env: Env, name: string, record
   return null
 }
 
-// A team link is not sealed: the server can read it. Still only the maker's Workspace, with a fresh sign-in.
+// Return the diagram only after checking current access and updating the watch.
 export async function teamOpen(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response> {
   const access = await admitTeammate(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
@@ -227,7 +217,8 @@ export async function teamOpen(request: Request, env: Env, name: string, record:
     return reply(503, allowed, { error: 'unknown' })
   }
   // Opening the link counts the newest version as seen. The store says nothing for someone who does not watch it.
-  await env.RECORDS!.setLastSeen(name, access.who.uid, access.record.version ?? 1)
+  const seen = await env.RECORDS!.setLastSeen(name, access.who.uid, access.record.version ?? 1, access.record)
+  if (!seen) return reply(403, allowed, { error: 'restricted' })
   return reply(200, allowed, {
     diagram,
     expiresAt: access.record.expiresAt.toISOString(),
@@ -265,6 +256,9 @@ async function notifyHooks(env: Env, name: string, made: Pick<LinkIdentity, 'cre
     const link = noticeLink(env.APP_ORIGIN ?? 'https://sruja.ai', name, notice.landing)
     for (const hook of await records.hooks(name, made)) {
       if (hook.disabled) continue
+      // A link can be restricted while an earlier channel is answering.
+      const current = await records.get(name)
+      if (!current || current.createdAt.getTime() !== made.createdAt.getTime() || !workspaceWide(current)) return
       const ok = await env.NOTIFY.post(hook.url, hookMessage({ ...notice, link })).catch(() => false)
       const failures = ok ? 0 : hook.failures + 1
       // The counting is written back only where the channel is still there: one removed while the post was on its
@@ -319,12 +313,14 @@ export async function putTeam(
   const payload = await readToLimit(request)
   if (!payload.ok) return reply(payload.reason === 'size' ? 413 : 400, allowed, { error: payload.reason })
 
-  let body: { title?: string; days?: number; diagram?: unknown; note?: string; summary?: string; landing?: unknown } = {}
+  let body: { audience?: unknown; title?: string; days?: number; diagram?: unknown; note?: string; summary?: string; landing?: unknown } = {}
   try {
     body = JSON.parse(new TextDecoder().decode(payload.bytes)) as typeof body
   } catch {
     return reply(400, allowed, { error: 'word' })
   }
+  // A first publish can be private from the outset. Later changes go through the owner's access route.
+  if (!body || (body.audience !== undefined && (existing || (body.audience !== 'workspace' && body.audience !== 'named')))) return reply(400, allowed, { error: 'word' })
   const diagramJson = JSON.stringify(body.diagram ?? null)
   if (diagramJson.length > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
@@ -375,6 +371,13 @@ export async function putTeam(
     publishedBy: who.email ?? '',
     publisherUid: who.uid,
   }
+  if (body.audience === 'named') {
+    const person = verifiedPerson(who)
+    if (!person.email) return reply(400, allowed, { error: 'word' })
+    const initial = changeAccess(record, person, { action: 'set-audience', audience: 'named' }, at)
+    if (!initial.ok) return reply(400, allowed, { error: 'word' })
+    record.access = initial.access
+  }
   // The link doc, its version doc and the one prune land in one transaction, which re-reads the link inside itself:
   // two publishes standing on the same version cannot both go through, and the one that finds the version moved is
   // answered 409, the same as the cheap If-Match check above says.
@@ -387,10 +390,10 @@ export async function putTeam(
     // The owner's watcher doc carries the same expiry the publish just set, like every doc under the link.
     await env.RECORDS.watch(name, record, { uid: who.uid, email: who.email ?? '', since: publishedAt, lastSeenVersion: version, expiresAt })
   }
-  await env.RECORDS.setLastSeen(name, who.uid, version)
+  await env.RECORDS.setLastSeen(name, who.uid, version, record)
   const answer = reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
   // The channels are told of a real update only, after the reply is built and in a promise nothing waits for: a slow
   // or dead webhook never holds the save. A first make tells nobody — a channel is wired to a link that is there.
-  if (existing) void notifyHooks(env, name, existing, { title, version, by: who.email ?? '', note, summary, landing })
+  if (existing && published === 'ok') void notifyHooks(env, name, existing, { title, version, by: who.email ?? '', note, summary, landing })
   return answer
 }

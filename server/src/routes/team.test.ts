@@ -17,7 +17,7 @@ const legacy: ShareRecord = {
 
 function service(who: Who = owner, txGot?: string[]) {
   return {
-    RECORDS: shareRecords(aFakeDb(txGot)),
+    RECORDS: shareRecords(aFakeDb(txGot), () => new Date(now())),
     SHARES: { head: async () => null, get: vi.fn(), put: vi.fn(), delete: vi.fn() },
     verifyFirebase: async () => who,
     clientAddress: () => '192.0.2.1',

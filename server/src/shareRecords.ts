@@ -1,5 +1,5 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
-import { mayPublish } from './accessRules.ts'
+import { mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
@@ -24,7 +24,7 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, li
  * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
- * Who else may publish, and the open offer of the ownership, are one JSON string in `access` on the link doc. A publish
+ * The audience, readers, publishers, and the open offer of the ownership, are one JSON string in `access` on the link doc. A publish
  * keeps it as it stands.
  *
  * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
@@ -88,10 +88,10 @@ const COLLECTION = 'shares'
 /** One document per Workspace, written each time a link is listed in it or a listed link is published. */
 const DIRECTORIES = 'directories'
 /** The list fields only. The diagram body is never asked for. */
-const LIST_FIELDS = ['ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
+const LIST_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
 /** What a directory search reads. The diagram body is never asked for. */
-const DIRECTORY_FIELDS = ['mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
+const DIRECTORY_FIELDS = ['access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
 
 /** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
 const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
@@ -118,6 +118,14 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       if (!isSameOwner(data, link)) return 'refused'
       await change(tx, data)
       return 'ok'
+    })
+  /** The sign-in matched the original domain. Recheck the link identity and account grant before writing a watch. */
+  const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction) => Promise<unknown>): Promise<boolean> =>
+    db.runTransaction(async (tx) => {
+      const data = (await tx.get(at(id))).data?.()
+      if (!data || !isSameLink(data, link) || !isLive(data, clock()) || !mayRead(fromData(id, data), uid)) return false
+      await change(tx)
+      return true
     })
   /** Deletes what a stopped link leaves under its id. A link made again meanwhile keeps its own. */
   const clear = async (link: LinkIdentity, name: string, writtenAt: string): Promise<void> => {
@@ -201,12 +209,15 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // while this one ran, so two publishes standing on the same version cannot both go through.
         const doc = at(id)
         const kept = await tx.get(doc)
-        const live = kept.exists ? Number((kept.data?.() ?? {}).version ?? 1) : null
+        const before = kept.data?.() ?? {}
+        const current = kept.exists ? fromData(id, before) : null
+        // A revoked publisher must not learn that the version moved during the request.
+        if (current && previousN !== null && isSameLink(before, record) && !mayRead(current, record.publisherUid)) return 'refused'
+        const live = current ? current.version ?? 1 : null
         // What this publish stood on must still be the live version here, inside the transaction: two publishes that
         // read the same version both name it, and only the first to run finds it standing. A first make needs the
         // link to be nowhere at all.
         if (previousN === null ? kept.exists : live !== previousN) return 'stale'
-        const before = kept.data?.() ?? {}
         // The version alone does not tell: a link stopped and made again under this id starts at version 1 too, and may
         // belong to someone else or to another Workspace.
         if (kept.exists && !isSameOwner(before, record)) return 'stale'
@@ -219,16 +230,17 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const now = clock()
         // Asked here for the same reason: the owner may have taken the publisher away, or the link may have expired, since
         // the request was let in.
-        if (kept.exists && !mayPublish(fromData(id, before), record.publisherUid, now)) return 'refused'
+        if (current && !mayPublish(current, record.publisherUid, now)) return 'refused'
         const isListed = wasListed && isLive(before, now)
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
-        const data = { ...toData(record), ...(before.access === undefined ? {} : { access: before.access }) }
+        const access = current ? before.access : JSON.stringify(record.access)
+        const data = { ...toData(record), ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
         if (previousN !== null && previousN >= keep) await tx.delete(versionsAt(id).doc(String(previousN + 1 - keep)))
-        return 'ok'
+        return workspaceWide(current ?? record) ? 'ok' : 'quiet'
       })
     },
     async list(id, link, limit, now) {
@@ -239,6 +251,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // Read again here: the link can stop, or be made again under its id, after the owner was let in.
         const domain = link.teamDomain
         if (!kept.exists || domain === undefined || !isSameOwner(data, link) || !isLive(data, now)) return 'gone'
+        if (!mayRead(fromData(id, data), link.ownerUid)) return 'gone'
         if (data.listedDomain === domain) return 'ok'
         // The count alone would not conflict with another listing, which writes a link of its own.
         await touchDirectory(tx, domain)
@@ -279,9 +292,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return (await watchersAt(id).get()).docs.map((one) => fromWatcherData(one.data()))
     },
     async watch(id, link, watcher) {
-      await db.runTransaction(async (tx) => {
-        const now = await tx.get(at(id))
-        if (!now.exists || !isSameLink(now.data?.() ?? {}, link)) return
+      return asReader(id, link, watcher.uid, async (tx) => {
         const doc = watchersAt(id).doc(watcher.uid)
         const kept = (await tx.get(doc)).data?.()
         // Watching again does not restart the clock: the day they first watched stands.
@@ -289,21 +300,15 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         await tx.set(doc, madeFor(link, toWatcherData({ ...watcher, since })))
       })
     },
-    async unwatch(id, uid) {
-      await watchersAt(id).doc(uid).delete()
+    async unwatch(id, uid, link) {
+      return asReader(id, link, uid, (tx) => tx.delete(watchersAt(id).doc(uid)))
     },
-    async setLastSeen(id, uid, version) {
-      // One read and one write in a transaction: a watcher doc taken away while this ran is left gone, not brought
-      // back. The expiry is written back exactly as it was kept — opening the link moves the last seen, never the
-      // day the doc goes; a publish extends the link, not the watcher docs it already has.
-      await adjustIfKept({ name: id, sub: 'watchers', doc: uid }, (data) => ({
-        uid: String(data.uid ?? uid),
-        email: String(data.email ?? ''),
-        since: when(data.since),
-        lastSeenVersion: version,
-        ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
-        ...(data.linkMadeAt !== undefined ? { linkMadeAt: data.linkMadeAt } : {}),
-      }))
+    async setLastSeen(id, uid, version, link) {
+      return asReader(id, link, uid, async (tx) => {
+        const doc = watchersAt(id).doc(uid)
+        const data = (await tx.get(doc)).data?.()
+        if (data && belongsTo(link, data.linkMadeAt, data.since)) await tx.set(doc, { ...data, lastSeenVersion: version })
+      })
     },
     async watchingFor(uid) {
       const asked = await db.collectionGroup('watchers').where('uid', '==', uid).get()
@@ -317,7 +322,14 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.createdAt)).map(fromHookData).sort((a, b) => a.n - b.n)
     },
     async putHook(id, link, hook) {
-      return asOwner(id, link, (tx) => tx.set(hooksAt(id).doc(String(hook.n)), madeFor(link, toHookData(hook))))
+      return db.runTransaction(async (tx) => {
+        const data = (await tx.get(at(id))).data?.()
+        if (!data || !isSameLink(data, link) || !isLive(data, clock())) return 'gone'
+        if (!isSameOwner(data, link)) return 'refused'
+        if (!workspaceWide(fromData(id, data))) return 'restricted'
+        await tx.set(hooksAt(id).doc(String(hook.n)), madeFor(link, toHookData(hook)))
+        return 'ok'
+      })
     },
     async deleteHook(id, link, n) {
       return asOwner(id, link, (tx) => tx.delete(hooksAt(id).doc(String(n))))

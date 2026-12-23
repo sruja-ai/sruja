@@ -56,7 +56,7 @@ export type Env = {
 
 // Helpers the routes answer with, kept importable from here where they were first defined.
 export { hookHostOk, hookMessage, noticeLink } from './words.ts'
-export { signInIsFresh } from './routes/team.ts'
+export { signInIsFresh } from './routes/reader.ts'
 export { watchingList } from './routes/session.ts'
 
 const METHODS = 'GET, PUT, POST, DELETE, OPTIONS'
