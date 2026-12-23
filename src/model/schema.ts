@@ -6,6 +6,7 @@ import { LINE_STYLES } from './lines.ts'
 import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { propsSchema } from './propSchema.ts'
+import { evidenceSchema, externalLinksSchema } from './schemaElementMetadata.ts'
 import { namedViewsSchema } from './schemaViews.ts'
 
 /**
@@ -365,36 +366,8 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           externalLinks: { $ref: '#/$defs/externalLinks' },
         },
       },
-      evidence: {
-        type: 'object',
-        description: 'Where each property value came from, by property key, and whether a person confirmed it. Left out when nothing is recorded.',
-        additionalProperties: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['origin'],
-          properties: {
-            origin: { type: 'string', enum: ['human', 'imported', 'inferred', 'generated'], description: 'Who or what supplied the value.' },
-            actor: { type: 'string', minLength: 1, description: 'The person or agent that supplied it.' },
-            tool: { type: 'string', minLength: 1, description: 'The tool that generated it, such as an importer.' },
-            at: { type: 'string', minLength: 1, description: 'ISO time when it was supplied.' },
-            confidence: { type: 'number', minimum: 0, maximum: 1, description: 'How sure an estimate is, from 0 to 1.' },
-            confirmedBy: { type: 'string', minLength: 1, description: 'Who confirmed the value. A changed value loses its confirmation.' },
-            confirmedAt: { type: 'string', minLength: 1, description: 'ISO time when it was confirmed.' },
-          },
-        },
-      },
-      externalLinks: {
-        type: 'array',
-        description: 'Links to records kept elsewhere, such as an issue in any tracker. Never fetched, and left out of shared copies. Omitted when there are none.',
-        items: {
-          type: 'object',
-          required: ['url'],
-          properties: {
-            url: { type: 'string', description: 'An HTTP or HTTPS address without a user name or password. Any other is left out when the file is read, with a warning.' },
-            label: { type: 'string', description: 'What a person calls the link.' },
-          },
-        },
-      },
+      evidence: evidenceSchema,
+      externalLinks: externalLinksSchema,
       position: {
         type: 'object',
         additionalProperties: false,
