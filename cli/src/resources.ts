@@ -46,9 +46,23 @@ async function readResourceFile<T>(path: string, parse: (input: unknown) => Reso
   return result.value
 }
 
-function writeReport(io: Io, json: boolean, data: object, lines: string[]): void {
+/**
+ * How much text a report may repeat from the files. One translated value can stand in the report of every resource, and
+ * escaping can make a character six times as long, so files within their own limits could ask for more than a string holds.
+ */
+const MAX_REPORT_TEXT = 20_000_000
+
+/** Returns how many characters of text a value holds, with its keys. */
+function textLength(value: unknown): number {
+  if (typeof value === 'string') return value.length
+  if (typeof value !== 'object' || value === null) return 0
+  return Object.entries(value).reduce((sum, [key, item]) => sum + (Array.isArray(value) ? 0 : key.length) + textLength(item), 0)
+}
+
+function writeReport(io: Io, json: boolean, data: object, linesOf: () => string[]): void {
+  if (textLength(data) > MAX_REPORT_TEXT) throw new InputError('resources: the result is too large to print. Compare fewer resources or map fewer attributes.')
   if (json) io.out(resourceLineText(JSON.stringify(data, null, 2), true))
-  else for (const line of lines) io.out(resourceLineText(line))
+  else for (const line of linesOf()) io.out(resourceLineText(line))
 }
 
 /** Checks a local mapping and optionally compares an inventory with one diagram. */
@@ -59,7 +73,7 @@ export async function resourcesCommand(args: readonly string[], io: Io, registry
     const about = { mapping: { id: mapping.id, name: mapping.name, version: mapping.version } }
     if (inventoryPath === undefined || diagramPath === undefined) {
       const types = mapping.resources.map(({ resource, block }) => ({ resource, block }))
-      writeReport(io, json, { ...about, types }, [`${mapping.name} ${mapping.version} (${mapping.id}): ${plural(types.length, 'resource type')}`])
+      writeReport(io, json, { ...about, types }, () => [`${mapping.name} ${mapping.version} (${mapping.id}): ${plural(types.length, 'resource type')}`])
       return 0
     }
 
@@ -72,7 +86,7 @@ export async function resourcesCommand(args: readonly string[], io: Io, registry
     }
     const { source, environment, observedAt, revision, complete } = inventory
     const observation = { source, environment, observedAt, revision, complete: complete === true }
-    writeReport(io, json, { ...about, diagram: diagramPath, inventory: observation, ...matches }, resourceMatchLines(matches, observation))
+    writeReport(io, json, { ...about, diagram: diagramPath, inventory: observation, ...matches }, () => resourceMatchLines(matches, observation))
     return 0
   } catch (error) {
     const lines = error instanceof InputError ? error.lines : ['resources: could not read or compare the files']

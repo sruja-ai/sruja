@@ -53,6 +53,28 @@ describe('sruja resources', () => {
     expect(JSON.parse(stdout)).toEqual({ mapping: { id: 'acme', name: 'Acme', version: '1' }, types: [{ resource: 'acme/ledger', block: 'customLedger' }] })
   })
 
+  it('says when the result is too large to print, and prints a large one', async () => {
+    const keys = ['a', 'b', 'c', 'd', 'e']
+    const [block] = diagram.blocks
+    const saveMany = async (count: number) => {
+      const names = Array.from({ length: count }, (_, n) => `r${n}`)
+      await Promise.all([
+        save('mapping-many.json', { ...mapping, resources: [{ resource: 'acme/ledger', block: 'customLedger', fields: keys.map((to) => ({ from: 'tierName', to, values: { x: '\u0001'.repeat(4096) } })) }] }),
+        save('inventory-many.json', { ...inventory, resources: names.map((name) => ({ id: name, type: 'acme/ledger', name, attributes: { tierName: 'x' } })) }),
+        save('diagram-many.json', { ...diagram, blocks: [{ ...block, defaults: {}, props: keys.map((key) => ({ key, label: key, type: 'text' })) }], nodes: names.map((name) => ({ id: name, type: 'customLedger', name, props: {} })) }),
+      ])
+    }
+    const compareMany = (...options: string[]) => run(at('mapping-many.json'), at('inventory-many.json'), at('diagram-many.json'), ...options)
+    await saveMany(5000)
+    for (const options of [[], ['--json']]) {
+      expect(await compareMany(...options)).toEqual({ code: 2, stdout: '', stderr: 'resources: the result is too large to print. Compare fewer resources or map fewer attributes.' })
+    }
+    await saveMany(900)
+    const { code, stdout } = await compareMany('--json')
+    expect(code).toBe(0)
+    expect(JSON.parse(stdout).proposed).toHaveLength(900)
+  })
+
   it('compares local files in both formats, preserves IDs, and writes nothing', async () => {
     const paths = ['mapping.json', 'inventory.json', 'diagram.json']
     const before = await Promise.all(paths.map((file) => readFile(at(file), 'utf8')))
