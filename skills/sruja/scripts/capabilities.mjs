@@ -247,6 +247,14 @@ export async function probeCapabilities({
     protocolVersion = init.protocolVersion
     serverInfo = isPlainObject(init.serverInfo) ? init.serverInfo : null
 
+    if (protocolVersion !== EXPECTED_PROTOCOL_VERSION) {
+      return failureResult(
+        fullCommand,
+        `Unsupported MCP protocolVersion "${protocolVersion}"; expected "${EXPECTED_PROTOCOL_VERSION}".`,
+        { protocolVersion, serverInfo },
+      )
+    }
+
     if (!isPlainObject(init.capabilities) || !isPlainObject(init.capabilities.tools)) {
       return failureResult(fullCommand, 'Server does not advertise MCP tools capability.', {
         protocolVersion,

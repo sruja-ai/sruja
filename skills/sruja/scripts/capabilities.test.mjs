@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -80,13 +80,73 @@ describe('capabilities helper', () => {
   })
 
   it('exits non-zero when the executable is missing', async () => {
-    const missingBin = join(tmpdir(), 'sruja-does-not-exist-executable')
-    const run = await runCli(['--allow', examplesDir, '--bin', missingBin])
+    const dir = await mkdtemp(join(tmpdir(), 'sruja-missing-bin-'))
+    try {
+      const missingBin = join(dir, 'sruja')
+      const run = await runCli(['--allow', examplesDir, '--bin', missingBin])
 
-    assert.equal(run.code, 1)
-    const parsed = JSON.parse(run.stdout)
-    assert.equal(parsed.ok, false)
-    assert.match(parsed.error, /not found/i)
+      assert.equal(run.code, 1)
+      const parsed = JSON.parse(run.stdout)
+      assert.equal(parsed.ok, false)
+      assert.match(parsed.error, /not found/i)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a server returning an unsupported protocolVersion without sending further requests', async () => {
+    await withFakeServer(
+      `
+import { writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+const logPath = process.argv[2]
+const seen = []
+const rl = createInterface({ input: process.stdin })
+rl.on('line', (line) => {
+  const msg = JSON.parse(line)
+  seen.push(msg.method)
+  writeFileSync(logPath, JSON.stringify(seen), 'utf8')
+  if (msg.method === 'initialize') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'stub', version: '0.0.0' } },
+    }) + '\\n')
+    return
+  }
+  if (msg.method === 'tools/list') {
+    process.stdout.write(JSON.stringify({
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: { tools: [{ name: 'review_open' }, { name: 'review_preview' }] },
+    }) + '\\n')
+  }
+})
+`,
+      async (dir, file) => {
+        const logPath = join(dir, 'methods.json')
+        const run = await runCli([
+          '--allow',
+          dir,
+          '--require',
+          'review_open',
+          '--require',
+          'review_preview',
+          '--',
+          process.execPath,
+          file,
+          logPath,
+        ])
+        assert.equal(run.code, 1)
+        const parsed = JSON.parse(run.stdout)
+        assert.equal(parsed.ok, false)
+        assert.equal(parsed.protocolVersion, '2024-11-05')
+        assert.match(parsed.error, /2024-11-05/)
+        assert.match(parsed.error, /2025-06-18/)
+        const seen = JSON.parse(await readFile(logPath, 'utf8'))
+        assert.deepEqual(seen, ['initialize'])
+      },
+    )
   })
 
   it('exits non-zero and reports missingTools when a named tool is absent', async () => {

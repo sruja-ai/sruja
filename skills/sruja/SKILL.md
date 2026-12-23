@@ -126,6 +126,12 @@ const init = await request(1, 'initialize', {
   clientInfo: { name: 'sruja-skill-walkthrough', version: '1.0.0' },
 })
 if (init.error) throw new Error(init.error.message)
+if (init.result?.protocolVersion !== '2025-06-18') {
+  throw new Error(`Unsupported MCP protocolVersion: ${String(init.result?.protocolVersion)}`)
+}
+if (!init.result?.capabilities?.tools) {
+  throw new Error('Server does not advertise MCP tools capability')
+}
 send({ jsonrpc: '2.0', method: 'notifications/initialized' })
 
 const listed = await request(2, 'tools/list', {})
@@ -169,6 +175,12 @@ if (preview.error || preview.result.isError) {
   throw new Error(JSON.stringify(preview.error ?? preview.result.structuredContent))
 }
 const result = preview.result.structuredContent
+if (result.applied !== false) {
+  throw new Error(`Expected applied === false, got ${String(result.applied)}`)
+}
+if (result.revision !== base.revision) {
+  throw new Error(`Revision mismatch: ${String(result.revision)} !== ${base.revision}`)
+}
 console.log('applied:', result.applied)
 console.log('verified revision:', result.revision)
 console.log('changed:', JSON.stringify(result.changed))
