@@ -37,9 +37,9 @@ export function sharingOn(at: string = service): boolean {
 export const shareServiceAddress = (): string => service
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
-export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'readers-full' | 'version' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'readers-full' | 'threads-full' | 'replies-full' | 'feedback-message' | 'version' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'version', 'hook', 'hooks', 'full', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'threads-full', 'replies-full', 'feedback-message', 'version', 'hook', 'hooks', 'full', 'unknown']
 
 /** `status` is the HTTP status of a refusal, given where the caller tells refusals apart by it. */
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal; status?: number }
@@ -52,6 +52,9 @@ export function shareRefusalReason(reason: Refusal, about: 'link' | 'open' | 'st
   if (reason === 'restricted') return 'Ask the owner to add you as a reader of this team link.'
   if (reason === 'private-channel') return 'Chat channels are paused while this link is for named readers.'
   if (reason === 'readers-full') return 'This link already has 20 named readers. Remove one to make room.'
+  if (reason === 'threads-full') return 'This link has 100 open threads. Resolve one to start another.'
+  if (reason === 'replies-full') return 'This thread has 20 replies. Start a new thread.'
+  if (reason === 'feedback-message') return 'Write a message of 1 to 1,000 characters.'
   if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
   // A beaten publish and channel trouble say their one thing wherever they are met.
   if (reason === 'version') return 'Someone published a newer version just now. Reload the latest, then publish again.'

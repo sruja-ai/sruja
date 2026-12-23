@@ -5,7 +5,8 @@
 
 import type { DirectoryEntry } from '../../src/io/directoryEntry.ts'
 import type { AccessChange, Audience } from '../../src/io/linkAccess.ts'
-import type { AccessOutcome } from './accessRules.ts'
+import type { FeedbackReceipt, FeedbackRequest, LinkFeedback } from '../../src/io/linkFeedback.ts'
+import type { AccessOutcome, Person } from './accessRules.ts'
 
 export type ShareMode = 'link' | 'team'
 
@@ -82,7 +83,10 @@ export type Watching = { id: string; watcher: Watcher; linkMadeAt?: Date }
 /** Result of a change only the owner may make: `'gone'` when the link has stopped, `'refused'` when it has another owner now. */
 export type OwnerWrite = 'ok' | 'gone' | 'refused'
 
+export type FeedbackResult = LinkFeedback | FeedbackReceipt | { error: 'feedback-target' | 'feedback-missing' | 'feedback-role' | 'threads-full' | 'replies-full' }
+
 export type ShareStore = {
+  feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest): Promise<FeedbackResult | false>
   get(id: string): Promise<ShareRecord | null>
   put(id: string, record: Omit<ShareRecord, 'id'>): Promise<void>
   delete(id: string): Promise<void>

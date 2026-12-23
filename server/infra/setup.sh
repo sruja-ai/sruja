@@ -79,7 +79,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt and hooks.expiresAt, and an index on watchers.uid"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt and threads.expiresAt, and an index on watchers.uid"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -115,6 +115,12 @@ gcloud firestore fields ttls update expiresAt \
   --async || true
 gcloud firestore fields ttls update expiresAt \
   --collection-group=hooks \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
+# A live renewal moves each thread to the new expiry.
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=threads \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
