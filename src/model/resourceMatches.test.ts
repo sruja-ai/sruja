@@ -8,8 +8,10 @@ import { createRegistry } from '../packs/registry.ts'
 import { emptyHistory, record, undo } from '../state/history.ts'
 import { keptUndo, keepUndo, useUndoStorage } from '../state/undoKeeper.ts'
 import { model, node, savedWith, stored } from '../testing/fixtures.ts'
+import { copyOf, pasted } from './clipboard.ts'
+import { extract } from './detail.ts'
 import { addBlock, removeElements } from './ops.ts'
-import { confirmResourceMatch, forgetResourceMatch, RESOURCE_MATCH_LIMIT } from './resourceMatches.ts'
+import { confirmResourceMatch, forgetResourceMatch, readResourceMatches, RESOURCE_MATCH_LIMIT } from './resourceMatches.ts'
 import type { ResourceMatch } from './types.ts'
 import { parseModel } from './validate.ts'
 
@@ -58,6 +60,23 @@ describe('saved resource confirmations', () => {
     const opened = await parseModel({ ...drawing, resourceMatches: [{ ...confirmation, [field]: value }] }, [core])
     expect(opened).toMatchObject({ ok: true, warnings: [expect.stringContaining(`resourceMatches[0].${field}`)] })
     if (opened.ok) expect(opened.model).not.toHaveProperty('resourceMatches')
+  })
+
+  it('keeps an entry without the unknown fields that are too large or too deep to write', () => {
+    let deep: unknown = 1
+    for (let level = 0; level < 100_000; level += 1) deep = [deep]
+    const { matches, warnings } = readResourceMatches([{ ...confirmation, future: 'x'.repeat(1001) }, { ...confirmation, resourceId: 'deep', future: deep }])
+    expect(matches).toEqual([confirmation, { ...confirmation, resourceId: 'deep' }])
+    expect(warnings).toEqual([expect.stringContaining('resourceMatches[0]: fields'), expect.stringContaining('resourceMatches[1]: fields')])
+  })
+
+  it('checks the matches of a diagram that is written to a file without having been opened', () => {
+    const unsafe = { ...confirmation, attributes: { password: 'secret-value' }, sensitive: ['password'] }
+    const child = (id: string) => stored(id, id, [], { model: { ...drawing, resourceMatches: [unsafe] } })
+    for (const text of [bundleText([child('one')]), bundleText([child('one'), child('two')])]) {
+      expect(text).toContain(confirmation.resourceId)
+      expect(text).not.toMatch(/secret-value|sensitive/)
+    }
   })
 
   it.each([null, {}, 'list'])('leaves out a non-list with a warning (%j)', async (resourceMatches) => {
@@ -153,5 +172,22 @@ describe('confirming and forgetting resource matches', () => {
     const again = addBlock(removed, 'database', { x: 0, y: 0 }, [core])
     expect(again.nodes.at(-1)!.id).not.toBe(id)
     expect(again.resourceMatches?.map(({ block }) => block)).toEqual([id])
+  })
+
+  it('stays with a block that is cut and pasted back, and not with a copy', () => {
+    const confirmed = confirmResourceMatch(drawing, confirmation)
+    const cut = copyOf(confirmed, ['orders'])
+    const emptied = removeElements(confirmed, ['orders'], [])
+    expect(pasted(cut, emptied, [core], undefined, true).nodeIds).toEqual(['orders'])
+    expect(pasted(cut, emptied, [core]).nodeIds).not.toContain('orders')
+  })
+
+  it('moves with its block into a new detail diagram', () => {
+    const both = confirmResourceMatch(confirmResourceMatch(drawing, confirmation), { ...confirmation, resourceId: 'two', block: 'billing' })
+    const moved = extract(both, ['orders'], { id: 'inside', name: 'Inside' }, { id: 'main' }, [core])!
+    expect(moved.detail.resourceMatches?.map(({ block }) => block)).toEqual(['orders'])
+    expect(moved.parent.resourceMatches?.map(({ block }) => block)).toEqual(['billing'])
+    const all = extract(confirmResourceMatch(drawing, confirmation), ['orders'], { id: 'inside', name: 'Inside' }, { id: 'main' }, [core])!
+    expect(JSON.stringify(all.parent)).not.toContain('resourceMatches')
   })
 })

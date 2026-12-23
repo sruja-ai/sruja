@@ -7,6 +7,9 @@ export const RESOURCE_SCOPE_TEXT_LIMIT = 256
 export const RESOURCE_ID_LIMIT = 1024
 export const RESOURCE_NAME_LIMIT = 512
 export const RESOURCE_OBSERVED_AT_LIMIT = 64
+/** The most the fields this version does not know may take in one entry, written as JSON. */
+export const RESOURCE_EXTRA_LIMIT = 1000
+const KNOWN_FIELDS: ReadonlySet<string> = new Set<keyof ResourceMatch>(['source', 'environment', 'resourceId', 'block', 'name', 'observedAt', 'revision'])
 const TIMESTAMP_ZONE = /T.*(?:Z|[+-]\d\d:?\d\d)$/
 
 type ResourceMatchIdentity = Pick<ResourceMatch, 'source' | 'environment' | 'resourceId'>
@@ -26,6 +29,15 @@ function checkedText(value: unknown, limit: number, warn: (problem: string) => v
   if (typeof value !== 'string' || value.trim() === '') warn('must be non-blank text')
   else if (value.length > limit) warn(`must be at most ${limit} characters`)
   else return value
+}
+
+/** Whether these fields are small enough to keep. Values nested too deep to be written are not. */
+function areFieldsSmall(fields: [string, unknown][]): boolean {
+  try {
+    return fields.length === 0 || JSON.stringify(fields).length <= RESOURCE_EXTRA_LIMIT
+  } catch {
+    return false
+  }
 }
 
 type ReadEntry = { identity: ResourceMatchIdentity; block?: string; match?: ResourceMatch }
@@ -54,7 +66,9 @@ function readEntry(raw: unknown, warn: (problem: string) => void): ReadEntry | u
   }
   if (block === undefined || name === undefined || (entry.revision !== undefined && revision === undefined)) return { identity, block }
   if (Object.hasOwn(raw, 'attributes') || Object.hasOwn(raw, 'sensitive')) warn(': inventory attributes and sensitive keys are left out')
-  const match: ResourceMatch = { ...entry, ...identity, block, name, observedAt, ...(revision === undefined ? {} : { revision }) }
+  const isExtraKept = areFieldsSmall(Object.entries(entry).filter(([key]) => !KNOWN_FIELDS.has(key)))
+  if (!isExtraKept) warn(`: fields this version does not know take more than ${RESOURCE_EXTRA_LIMIT} characters and are left out`)
+  const match: ResourceMatch = { ...(isExtraKept ? entry : {}), ...identity, block, name, observedAt, ...(revision === undefined ? {} : { revision }) }
   return { identity, block, match }
 }
 

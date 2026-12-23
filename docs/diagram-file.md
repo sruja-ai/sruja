@@ -202,7 +202,10 @@ again unchanged. This is its shape, key by key.
   The source, environment and resource ID together identify a confirmation. Several resources
   can point to the same block. A confirmation stays if its block is removed, so a later comparison
   can report the missing block. Inventory attributes are never saved with the confirmation.
-  The reader keeps unknown fields on valid entries and warns about entries it leaves out,
+  Until then no new block gets the removed block's ID. App versions from before this list keep it
+  but do not reserve the ID, so check the matches after editing a diagram in one of those.
+  The reader keeps unknown fields on valid entries, up to 1,000 characters of JSON for each entry,
+  and warns about anything it leaves out,
   including every entry with a duplicate identity. The limit is 5,000 entries. Source, environment
   and revision allow 256 characters each, resource and block IDs 1,024, name 512, and time 64.
 - `reviewBaseline` is optional: `{ "at": "2026-12-03", "by": "Asha", "snapshot": "…" }`, recorded when
