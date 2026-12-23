@@ -602,7 +602,6 @@
   }
 }
 
-
 /* On short landscape screens the camera needs the upper half of the window.
    Keep both control rows in view and let only the caption scroll. */
 @media (width < 980px) and (height < 500px) and (orientation: landscape) {
@@ -627,6 +626,12 @@
     flex: 1 1 0;
   }
 
+  .present__return {
+    min-width: 0;
+    max-width: 28%;
+  }
+
+  .present__return span,
   .present__name,
   .present__where {
     overflow: hidden;

@@ -310,10 +310,9 @@ export async function checkPresentClear(browser, url) {
     await page.close()
   }
 
-  if (browser.browserType?.().name() === 'chromium') {
-    await checkCaptionChange(browser, url)
-    await checkLandscape(browser, url)
-  }
+  const engine = browser.browserType?.().name()
+  if (engine === 'chromium' || engine === 'webkit') await checkCaptionChange(browser, url)
+  if (engine === 'chromium') await checkLandscape(browser, url)
 }
 
 // Every lit block whole above the bar, and its centre the block itself.
@@ -404,7 +403,15 @@ async function checkCaptionChange(browser, url) {
   page.setDefaultTimeout(5000)
   try {
     const saved = twoStepSaved()
-    const flow = saved.diagrams[0].model.flows[0]
+    const parent = saved.diagrams[0]
+    parent.name = 'Payments platform for international merchant settlements'
+    const child = structuredClone(parent)
+    child.id = 'inside'
+    child.name = 'Orders API, inside'
+    child.parent = { diagramId: parent.id, blockId: 'svc' }
+    saved.diagrams.push(child)
+    parent.model.nodes[0].opens = child.id
+    const flow = parent.model.flows[0]
     for (const step of flow.steps) step.caption = step.caption.repeat(30)
     await page.addInitScript((data) => {
       localStorage.setItem('sruja', data)
@@ -414,6 +421,33 @@ async function checkCaptionChange(browser, url) {
     await page.goto(url)
     await page.locator('.canvas-play').tap()
     const caption = page.locator('.present__caption')
+    await page.locator('.opens-marker').tap()
+    const home = page.getByRole('button', { name: `Back to “${parent.name}”`, exact: true })
+    await home.waitFor()
+    await cameraSettled(page)
+    const lineFits = await caption.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        >= parseFloat(getComputedStyle(el.querySelector('.present__text')).lineHeight)
+    })
+    assert(lineFits, 'the return button left no room for a caption line')
+    assert.equal(await caption.getAttribute('tabindex'), '0', 'overflowing caption needs explicit keyboard access')
+    const tab = browser.browserType().name() === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
+    await page.getByRole('button', { name: 'Stop presenting' }).focus()
+    await page.keyboard.press(tab)
+    await page.locator('.present__caption:focus-visible').waitFor()
+    await page.keyboard.press('ArrowDown')
+    await page.waitForFunction(() => document.querySelector('.present__caption').scrollTop > 0)
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await caption.evaluate((el) => el.scrollTop), 0)
+    await page.keyboard.press(tab)
+    assert(await home.evaluate((el) => el.matches(':focus-visible')))
+    await page.keyboard.press('Enter')
+    await page.locator('.opens-marker').waitFor()
+    assert.equal(await page.locator('.present__tick[aria-current="step"]').getAttribute('aria-label'), 'Step 1')
+    await page.locator('.opens-marker').tap()
+    await home.tap()
+    await page.locator('.opens-marker').waitFor()
     const region = await caption.elementHandle()
     await caption.evaluate((el) => { el.scrollTop = el.scrollHeight })
     assert(await caption.evaluate((el) => el.scrollTop > 0))
