@@ -5,7 +5,7 @@ import { createRegistry, packsFor } from '../packs/registry.ts'
 import { runRules } from '../rules/engine.ts'
 import type { Policy } from '../rules/policyFormat.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { APPLIED_POLICY_LIMIT, applyPolicy, planPolicy, removePolicy, withReadablePolicies } from './appliedPolicies.ts'
+import { APPLIED_POLICY_LIMIT, applyPolicy, planPolicy, removePolicy, turnedOffQuestions, withReadablePolicies } from './appliedPolicies.ts'
 import type { Model } from './types.ts'
 import { parseModel } from './validate.ts'
 
@@ -40,6 +40,20 @@ describe('a policy applied to a diagram', () => {
   it('says in the preview that an invariant it names is still raised', () => {
     const { lines } = planPolicy(drawing, policy({ turnsOff: ['core-timeout-budget', 'core-db-no-backup'] }), [core])
     expect(lines.filter((line) => line.startsWith('No longer asked: ')).map((line) => line.endsWith('It is still raised where it blocks.'))).toEqual([true, false])
+  })
+
+  it('lists the questions it turns off by name, leaves out ids no pack has, and marks those still raised', () => {
+    const applied = apply(drawing, policy({ turnsOff: ['core-timeout-budget', 'core-db-no-backup', 'gone'] }))
+    expect(turnedOffQuestions(packsFor(applied, registry)).map(({ ruleId, policies, blocks }) => [ruleId, policies, blocks]).toSorted()).toEqual([
+      ['core-db-no-backup', ['Acme rules 1.0.0'], false],
+      ['core-timeout-budget', ['Acme rules 1.0.0'], true],
+    ])
+  })
+
+  it('counts a question once when two policies turn it off', () => {
+    const off = { turnsOff: ['core-db-no-backup'] }
+    const both = apply(apply(drawing, policy(off)), policy({ id: 'other', name: 'Other rules', ...off }))
+    expect(turnedOffQuestions(packsFor(both, registry))).toMatchObject([{ ruleId: 'core-db-no-backup', policies: ['Acme rules 1.0.0', 'Other rules 1.0.0'] }])
   })
 
   it('says in the preview when another policy keeps a question off', () => {

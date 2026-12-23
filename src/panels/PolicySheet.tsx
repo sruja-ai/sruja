@@ -1,12 +1,17 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import { aboutOf, coverageOf } from '../io/policy.ts'
-import type { CheckResult } from '../io/policy.ts'
+import { policiesOf } from '../model/appliedPolicies.ts'
+import type { CheckResult, Policy } from '../io/policy.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { AppliedPolicies } from './AppliedPolicies.tsx'
+import { ApplyPolicy } from './ApplyPolicy.tsx'
 import { Dialog } from './Dialog.tsx'
 import { importPolicy, standard } from './policyImport.ts'
 import { groupPolicyChecks, policyAsideKey, policyResultLabels } from './policyStanding.ts'
+
+const PolicyEditor = lazy(() => import('./PolicyEditor.tsx').then(({ PolicyEditor }) => ({ default: PolicyEditor })))
 
 export function PolicySheet() {
   const open = useUi((state) => state.checking)
@@ -23,15 +28,18 @@ function PolicyForm() {
   const [importResults, setImportResults] = useState<ImportAttempt[]>([])
   const [address, setAddress] = useState('')
   const [fetching, setFetching] = useState(false)
+  const [editor, setEditor] = useState<{ source?: Policy }>()
+  const leave = useRef<(() => void) | null>(null)
+  const [copy, setCopy] = useState('')
   const resultsId = useId()
   const [confirmation, setConfirmation] = useState<{ controlId: string; fallbackId: string; message: string }>()
 
   // The reads this form still has pending. Dismissing the dialog — by Escape, the Close button or a press outside — ends
   // them: a read that settles after the form is gone may not add or choose a policy, with no form left to report it.
-  const pendingReads = useRef(new Set<AbortController>())
+  const pendingReads = useRef(new Map<AbortController, string>())
   // A layout effect, so they are ended in the very commit that takes the form away, before a read settling in a later task.
   useLayoutEffect(() => () => {
-    for (const read of pendingReads.current) read.abort()
+    for (const read of pendingReads.current.keys()) read.abort()
     pendingReads.current.clear()
   }, [])
 
@@ -43,13 +51,13 @@ function PolicyForm() {
   const available = new Map([...standard.offered, ...imported].map((entry) => [entry.policy.id, entry]))
   const read = async (input: File | string) => {
     const controller = new AbortController()
-    pendingReads.current.add(controller)
+    // Group by the displayed filename so editing a file does not leave its old error active.
+    const source = typeof input === 'string' ? `url:${input}` : `file:${input.name}`
+    pendingReads.current.set(controller, source)
     try {
       const result = await importPolicy(input, controller.signal)
       // A read ended by a dismissal says nothing: the form that would have shown it is gone.
       if (!result) return
-      // Group by the displayed filename so editing a file does not leave its old error active.
-      const source = typeof input === 'string' ? `url:${input}` : `file:${input.name}`
       setImportResults((seen) => [{ ...result, source }, ...seen])
     } finally {
       pendingReads.current.delete(controller)
@@ -74,17 +82,61 @@ function PolicyForm() {
     }
   }
 
+  /** Opens the editor. A read still pending could replace what is written in it, so it is stopped, and the list says so. */
+  const edit = (source?: Policy) => {
+    const stopped = [...pendingReads.current].map(([controller, source]): ImportAttempt => {
+      controller.abort()
+      return { source, ok: false, said: `${source.replace(/^url:/, 'URL: ').replace(/^file:/, 'File: ')} was not imported, because the policy editor was opened. Import it again.` }
+    })
+    pendingReads.current.clear()
+    if (stopped.length > 0) setImportResults((seen) => [...stopped, ...seen])
+    setEditor({ source })
+  }
+
+  const close = () => useUi.getState().setChecking(false)
+  const choices = [
+    ...policiesOf(model).map((policy) => ({ policy, group: 'Diagram' })),
+    ...imported.map(({ policy }) => ({ policy, group: 'Session' })),
+    ...standard.offered.map(({ policy }) => ({ policy, group: 'Built-in' })),
+  ]
+  const keyOf = (group: string, policy: Policy) => JSON.stringify([group, policy.id])
+  const source = choices.find((entry) => keyOf(entry.group, entry.policy) === copy)?.policy
+  const returnToList = (policy?: Policy) => {
+    setEditor(undefined)
+    const controlId = policy ? `${resultsId}-${encodeURIComponent(JSON.stringify(policy.id))}` : editor?.source ? 'policy-copy' : 'policy-new'
+    setConfirmation({ controlId, fallbackId: controlId, message: policy ? 'Policy selected for this session.' : '' })
+  }
+  if (editor) return (
+    <Dialog title="Check against a policy" onClose={() => leave.current ? leave.current() : close()} wide>
+      <Suspense fallback={<p role="status">Opening editor…</p>}>
+        <PolicyEditor source={editor.source} leave={leave} close={close} back={returnToList} />
+      </Suspense>
+    </Dialog>
+  )
   return (
-    <Dialog title="Check against a policy" onClose={() => useUi.getState().setChecking(false)} wide>
+    <Dialog title="Check against a policy" onClose={close} wide>
       <div className="policy">
         <p className="dialog__text">
-          Policies use design checks to offer advice about this drawing. Results and notes stay in this session.
-          Set-aside notes apply only to policy checks.
+          Policies use design checks to offer advice about this drawing. Results and set-aside notes here stay in this
+          session, also when you add the policy to the diagram’s review. Set-aside notes apply only to policy checks.
         </p>
         <button type="button" className="button policy__view-results" disabled={checked.length === 0}
           onClick={() => focusPolicyElement(document.getElementById(resultsId))}>
           View policy results
         </button>
+
+        <button type="button" className="button policy__view-results" id="policy-new" onClick={() => edit()}>New policy</button>
+        <div className="policy__fetch">
+          <select id="policy-source" className="text-input" aria-label="Policy to copy" value={copy} onChange={(event) => setCopy(event.target.value)}>
+            <option value="">Choose a policy to copy</option>
+            {choices.map(({ policy, group }) => (
+              <option key={keyOf(group, policy)} value={keyOf(group, policy)}>{group} · {policy.name} · v{policy.version}</option>
+            ))}
+          </select>
+          <button type="button" id="policy-copy" className="button" disabled={!source} onClick={() => edit(source)}>Change a copy</button>
+        </div>
+
+        <AppliedPolicies />
 
         <ul className="policy__list">
           {standard.offered.map(({ policy, source }) => (
@@ -107,7 +159,7 @@ function PolicyForm() {
             <span className="field__label">Import a policy file</span>
             <input id="policy-file" type="file" accept=".json,application/json" onChange={(event) => void fromFile(event)} />
             <span className="field__hint">
-              A private policy stays in this browser. Nothing in the file runs: it is read as text, as data. An imported one is not checked by anyone
+              A private policy stays in this browser unless you add it to a diagram. Nothing in the file runs: it is read as text, as data. An imported one is not checked by anyone
               here, so treat it as advice, not law.
             </span>
           </label>
@@ -166,6 +218,7 @@ function PolicyForm() {
               <h4 id={headingId} className="policy__heading" tabIndex={confirmation?.fallbackId === headingId ? 0 : undefined}>{policy.name}</h4>
               <p className="policy__source">v{policy.version} · {source}</p>
               <p className="policy__coverage">{summary}</p>
+              <ApplyPolicy policy={policy} />
 
               {groups.raised.map((check) => (
                 <div key={check.ruleId} className="policy__question">
