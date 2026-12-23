@@ -187,7 +187,8 @@ describe('svgOf', () => {
     const svg = svgOf(shop, packs, { look: 'light', scale: 1 }, colours)
 
     expect(count(svg, '<svg')).toBeGreaterThan(3)
-    expect(svg).toContain('>1 instance · stateless<')
+    expect(svg).toContain('1 instance (default)')
+    expect(svg).toContain('stateless (default)')
     expect(count(svg, 'stroke-dasharray="5 4"')).toBe(1)
   })
 
@@ -341,7 +342,7 @@ describe('svgOf', () => {
 
   it('breaks a name onto lines as the canvas does, as far as the block has room for, and escapes what would be read as markup', () => {
     const two = model([
-      { ...node('a', 'service'), name: 'A name that goes on and on and on and on and on' },
+      { ...node('a', 'service', { instances: 1, stateless: true }), name: 'A name that goes on and on and on and on and on' },
       { ...node('b', 'database'), name: 'Orders <primary>' },
     ])
     two.layout.a = { x: 0, y: 0, w: 140, h: 100 }
@@ -377,7 +378,7 @@ describe('svgOf', () => {
     // Only the two that open another diagram are marked.
     expect(count(svg, 'class="opens"')).toBe(2)
     // A disc of radius 10 with its centre just inside the corner: the block's is at the bottom right, half outside it.
-    expect(svg).toContain('<g class="opens" transform="translate(199 63)"><circle r="10" fill="#edf1fe" stroke="#f5f6f8" stroke-width="2"/>')
+    expect(svg).toContain('<g class="opens" transform="translate(199 79)"><circle r="10" fill="#edf1fe" stroke="#f5f6f8" stroke-width="2"/>')
     expect(svg).toContain('<g class="opens" transform="translate(459 -19)"><circle r="10" fill="#edf1fe" stroke="#f5f6f8" stroke-width="2"/>')
     // In the disc, the stacked squares the canvas draws.
     expect(count(svg, 'stroke="#4f6bed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"')).toBe(2)

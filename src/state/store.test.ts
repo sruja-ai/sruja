@@ -10,6 +10,8 @@ import { questionKey, mergeFindings } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { HISTORY_LIMIT } from './history.ts'
 import { core } from '../packs/core/manifest.ts'
+import { importDiagram, bundleText } from '../io/importExport.ts'
+import { systemFromOutline } from '../model/fromOutline.ts'
 import { parseModel } from '../model/validate.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -110,6 +112,32 @@ describe('the diagram store', () => {
     expect(guessed()?.confirmedBy).toBe('Ada')
   })
 
+  it('round-trips confirmed deployment settings and leaves other settings unknown', async () => {
+    const built = systemFromOutline('Client app\n  Orders API\n    Real-time stream\n    Billing API', [core], ['', 'service', 'unclassified'])
+    if (!built.ok) throw new Error(built.trouble)
+    await now().open(built.model)
+    now().updateBlock('svc1', { props: { instances: 1 } })
+    now().confirmEvidence('svc1', 'instances')
+    expect(now().model.nodes[1]?.props).toEqual({ instances: 1 })
+    expect(now().model.nodes[1]?.evidence?.instances?.confirmedBy).toBeDefined()
+    expect(now().model.nodes[1]?.evidence?.stateless).toBeUndefined()
+    now().confirmEvidence('svc1', 'stateless')
+    now().updateBlock('svc1', { props: { stateless: false } })
+    expect(now().model.nodes[1]?.evidence?.instances?.confirmedBy).toBeDefined()
+    expect(now().model.nodes[1]?.evidence?.stateless?.confirmedBy).toBeUndefined()
+    now().undo()
+    expect(now().model.nodes[1]?.props.stateless).toBe(true)
+    now().undo()
+    expect(now().model.nodes[1]?.props.stateless).toBeUndefined()
+
+    const document = { id: 'outline', name: 'Deployment', savedAt: 1, model: now().model, viewport: { x: 0, y: 0, zoom: 1 }, parent: null, systemId: 'outline' }
+    const restored = await importDiagram(bundleText([document]))
+    expect(restored.ok).toBe(true)
+    if (!restored.ok) return
+    expect(restored.model.nodes).toEqual(now().model.nodes)
+    expect(restored.model.edges).toEqual(now().model.edges)
+  })
+
   it('says a confirmation was made by someone when no name is remembered', async () => {
     useDiagram.setState(createInitialState(), true)
     await now().open(model([{ ...node('svc', 'service', { instances: 2 }), evidence: { instances: { origin: 'inferred' } } }], []))
@@ -137,7 +165,7 @@ describe('the diagram store', () => {
     now().undo()
     expect(now().model.nodes.map((n) => n.props.instances)).toEqual([5, 5, undefined])
     now().undo()
-    expect(now().model.nodes.map((n) => n.props.instances)).toEqual([1, 1, undefined])
+    expect(now().model.nodes.map((n) => n.props.instances)).toEqual([undefined, 1, undefined])
   })
 
   it('lines blocks up, stacks them and locks them, each as one undo step', () => {
@@ -266,7 +294,7 @@ describe('the diagram store', () => {
     expect(svc.x).not.toBe(40) // it moved
     expect(now().findings.length).toBeGreaterThan(0) // the rules still read it
     now().undo()
-    expect(now().model.layout['svc1']).toEqual({ x: 40, y: 40, w: 200, h: 64 })
+    expect(now().model.layout['svc1']).toEqual({ x: 40, y: 40, w: 300, h: 64 })
   })
 
   it('adds, changes and takes away a comment, one undo step each', () => {
@@ -377,7 +405,7 @@ describe('the diagram store', () => {
     expect(now().model.layout.svc1).toEqual({ x: 0, y: 0, w: 280, h: 100 })
 
     now().undo()
-    expect(now().model.layout.svc1).toEqual({ x: 0, y: 0, w: 200, h: 64 })
+    expect(now().model.layout.svc1).toEqual({ x: 0, y: 0, w: 300, h: 64 })
   })
 
   it('forgets the redo path when something new changes', () => {
@@ -605,14 +633,14 @@ describe('groups', () => {
     now().endGesture()
 
     expect(now().model.nodes.find((block) => block.id === 'svc1')?.parent).toBe('grp1')
-    expect(now().model.layout.svc1).toEqual({ x: 100, y: 80, w: 200, h: 64 })
+    expect(now().model.layout.svc1).toEqual({ x: 100, y: 80, w: 300, h: 64 })
     // Three blocks added, then the drag.
     expect(now().history.past).toHaveLength(4)
 
     now().undo()
 
     expect(now().model.nodes.find((block) => block.id === 'svc1')?.parent).toBeUndefined()
-    expect(now().model.layout.svc1).toEqual({ x: 0, y: 0, w: 200, h: 64 })
+    expect(now().model.layout.svc1).toEqual({ x: 0, y: 0, w: 300, h: 64 })
   })
 })
 

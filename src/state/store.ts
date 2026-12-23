@@ -15,6 +15,8 @@ import * as layers from '../model/layers.ts'
 import { ungroup } from '../model/ops.ts'
 import { separateOverlaps } from '../model/overlaps.ts'
 import { resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
+import { defaultsOfNode } from '../packs/properties.ts'
+import { isServiceSetting } from '../model/serviceSettings.ts'
 import { confirmEvidence as confirmValue } from '../model/evidence.ts'
 import type { BlockPatch, EdgePatch, Point } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
@@ -248,7 +250,11 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       // Said as the comments and the review say it: the app holds no account, and a name it wrote itself
       // ('You') would read as someone else's when the file is opened elsewhere.
       const by = useUi.getState().author.trim() || 'Someone'
-      change((model) => confirmValue(model, targetId, key, by, new Date().toISOString()))
+      change((model, packs) => {
+        const node = model.nodes.find((candidate) => candidate.id === targetId)
+        const fallback = node && isServiceSetting(packs, node.type, key) ? defaultsOfNode(packs, node.type)[key] : undefined
+        return confirmValue(model, targetId, key, by, new Date().toISOString(), fallback)
+      })
     },
     setLevel: (level) => change((model) => ops.setLevel(model, level)),
     addComment: (target, author, text, at) => change((model) => ops.addComment(model, target, author, text, at)),

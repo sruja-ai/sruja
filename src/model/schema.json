@@ -619,7 +619,7 @@
         },
         "type": {
           "type": "string",
-          "description": "What kind of block this is. Known types: service, database, searchIndex, fileStore, cache, cdn, queue, eventLog, loadBalancer, apiGateway, user, softwareSystem, client, externalSystem, identityProvider, job, group, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
+          "description": "What kind of block this is. Known types: service, database, searchIndex, fileStore, cache, cdn, queue, eventLog, loadBalancer, apiGateway, user, softwareSystem, client, externalSystem, identityProvider, job, group, unclassified, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
         },
         "name": {
           "type": "string"
@@ -1061,6 +1061,25 @@
             "properties": {
               "props": {
                 "$ref": "#/$defs/props-group"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "unclassified"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-unclassified"
               }
             }
           }
@@ -1771,6 +1790,12 @@
       }
     },
     "props-group": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {}
+    },
+    "props-unclassified": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
       "additionalProperties": true,

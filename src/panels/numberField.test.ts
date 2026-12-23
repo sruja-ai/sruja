@@ -17,6 +17,11 @@ describe('numberProblem', () => {
     expect(numberProblem('', field)).toBe('Enter a number.')
   })
 
+  it('rejects fractions for fields that store integers', () => {
+    expect(numberProblem('1.5', { ...field, step: 1 })).toBe('Enter a whole number.')
+    expect(numberProblem('1.5', { ...field, step: 0.5 })).toBeNull()
+  })
+
   it('says where the limit is', () => {
     expect(numberProblem('0', field)).toBe('Use 1 or more.')
     expect(numberProblem('500', { ...free, max: 300 })).toBe('Use 300 or less.')

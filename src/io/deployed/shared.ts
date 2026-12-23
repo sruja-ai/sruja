@@ -1,4 +1,4 @@
-import { coreRef, defaultConnectionProps, defaultProps, idPrefix } from '../../model/defaults.ts'
+import { coreRef, defaultConnectionProps, freshBlockProps, idPrefix } from '../../model/defaults.ts'
 import type { Interaction } from '../../model/connections.ts'
 import { withCall } from '../../model/connections.ts'
 import { sizeFor } from '../../model/blockText.ts'
@@ -106,7 +106,7 @@ export function buildDeployedModel(
   blocks.forEach((draft, index) => {
     const id = allocId(idPrefix(packs, draft.type))
     keyToId.set(draft.key, id)
-    const props = { ...defaultProps(packs, draft.type), ...(draft.props ?? {}) }
+    const props = { ...freshBlockProps(packs, draft.type), ...(draft.props ?? {}) }
     const node: ModelNode = { id, type: draft.type, name: draft.name, props }
     nodes.push(node)
     const size = sizeFor(draft.name, blockSummary(packs, draft.type, props))

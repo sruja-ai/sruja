@@ -113,7 +113,7 @@ describe('a system from an outline', () => {
     expect(chosen.ok).toBe(true)
     if (!chosen.ok) return
     expect(chosen.model.nodes[1]?.type).toBe('queue')
-    expect(chosen.model.nodes[1]?.evidence).toBeUndefined()
+    expect(chosen.model.nodes[1]?.evidence).toEqual({ type: { origin: 'human', tool: 'outline import' } })
   })
 
   it('starts a fresh flow at a line as deep as its line above, and reads bullets and tabs as depth too', () => {

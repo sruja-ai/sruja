@@ -4,6 +4,7 @@ import type { Model, PackRef } from './types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { defaultsOfEdge } from '../packs/properties.ts'
 import { lineage } from '../packs/resolve.ts'
+import { isServiceSetting } from './serviceSettings.ts'
 import { NOTE_SIZE, NOTE_TYPE } from './notes.ts'
 
 /** The size a block starts at, in flow units. */
@@ -96,6 +97,11 @@ export function uniqueName(model: Model, label: string): string {
 /** What a fresh block starts with: the defaults of its type, on top of those of the block it extends. */
 export function defaultProps(packs: readonly PackManifest[], type: string): Props {
   return Object.assign({}, ...lineage(packs, type).toReversed().map((entry) => entry.defaults))
+}
+
+/** Service defaults remain implicit until someone enters or confirms them. */
+export function freshBlockProps(packs: readonly PackManifest[], type: string): Props {
+  return Object.fromEntries(Object.entries(defaultProps(packs, type)).filter(([key]) => !isServiceSetting(packs, type, key)))
 }
 
 /** What a fresh connection starts with. */

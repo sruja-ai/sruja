@@ -59,7 +59,7 @@ describe('addBlock', () => {
   it('nudges a block off the one it was dropped exactly on top of', () => {
     const first = addBlock(emptyModel(), 'service', { x: 100, y: 50 }, packs)
 
-    expect(addBlock(first, 'service', { x: 100, y: 50 }, packs).layout.svc2).toEqual({ x: 128, y: 78, w: 200, h: 64 })
+    expect(addBlock(first, 'service', { x: 100, y: 50 }, packs).layout.svc2).toEqual({ x: 128, y: 78, w: 300, h: 64 })
   })
 
   it('gives a block from no known pack empty properties and an id from its type', () => {
@@ -422,7 +422,7 @@ describe('adding into a group', () => {
     const next = addBlock(zoned, 'service', { x: 300, y: 180 }, packs)
 
     expect(next.nodes.at(-1)).toMatchObject({ id: 'svc1', parent: 'grp1' })
-    expect(next.layout.svc1).toEqual({ x: 100, y: 80, w: 200, h: 64 })
+    expect(next.layout.svc1).toEqual({ x: 100, y: 80, w: 300, h: 64 })
   })
 
   it('adds an empty group in place of a block, at the larger size', () => {

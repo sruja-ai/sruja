@@ -1209,6 +1209,22 @@ select.text-input {
   color: var(--ink-900);
 }
 
+.evidence__confirm--setting {
+  align-self: flex-start;
+  min-height: 28px;
+}
+
+.evidence__confirm--setting[aria-disabled="true"] {
+  color: var(--ink-500);
+  text-decoration: none;
+}
+
+@media (pointer: coarse) {
+  .evidence__confirm--setting {
+    min-height: 44px;
+  }
+}
+
 /* A property and what is known about its value, kept together. */
 .field-with-evidence {
   display: flex;

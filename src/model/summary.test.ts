@@ -9,7 +9,30 @@ const props = (type: string, overrides = {}) => ({ ...defaultProps([core], type)
 describe('blockSummary', () => {
   it('sums up a service', () => {
     expect(blockSummary([core], 'service', props('service', { instances: 3 }))).toBe('3 instances · stateless')
-    expect(blockSummary([core], 'service', props('service', { stateless: false, autoscaling: true }))).toBe('1 instance · stateful · autoscaling')
+    expect(blockSummary([core], 'service', props('service', { stateless: false, autoscaling: true }))).toBe('1 instance · stateful · autoscaling on')
+  })
+
+  it('keeps legacy service summaries when autoscaling was stored as off by default', () => {
+    const legacy = { instances: 1, stateless: true, autoscaling: false }
+    expect(blockSummary([core], 'service', legacy)).toBe('1 instance · stateless')
+    expect(blockSummary([core], 'service', legacy, { autoscaling: { origin: 'human', confirmed: true } }))
+      .toBe('1 instance · stateless · autoscaling off (confirmed)')
+  })
+
+  it('distinguishes missing, explicit, inferred and confirmed settings independently', () => {
+    const outline = { type: { origin: 'human', tool: 'outline import' } } as const
+    expect(blockSummary([core], 'service', {}, outline)).toBe('Instances unknown · Statefulness unknown')
+    expect(blockSummary([core], 'service', { instances: 1 }, outline)).toBe('1 instance · Statefulness unknown')
+    expect(blockSummary([core], 'service', { autoscaling: false }, outline)).toBe('Instances unknown · Statefulness unknown · autoscaling off')
+    expect(blockSummary([core], 'service', {})).toBe('1 instance (default) · stateless (default)')
+    expect(blockSummary([core], 'service', { instances: 1, stateless: true }, {
+      instances: { origin: 'inferred' }, stateless: { origin: 'imported', confirmed: true },
+    })).toBe('1 instance (inferred) · stateless (confirmed)')
+  })
+
+  it('honors legacy evidence on implicit service settings', () => {
+    const evidence = { instances: { origin: 'human', confirmedBy: 'Ada' }, stateless: { origin: 'inferred' } } as const
+    expect(blockSummary([core], 'service', {}, evidence)).toBe('1 instance (confirmed) · stateless (inferred)')
   })
 
   it('sums up a database', () => {

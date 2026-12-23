@@ -67,8 +67,8 @@ describe('startWidth', () => {
 describe('startSizeOf', () => {
   it('gives a new block room for its name and for the line under it', () => {
     const size = startSizeOf({ nodes: [], edges: [] } as never, [core], 'service')
-    const lines = blockLines('Service', '1 instance · stateless', size.w)
+    const lines = blockLines('Service', '1 instance (default) · stateless (default)', size.w)
 
-    expect(size).toEqual({ w: startWidth('Service', '1 instance · stateless'), h: blockHeight(lines) })
+    expect(size).toEqual({ w: startWidth('Service', '1 instance (default) · stateless (default)'), h: blockHeight(lines) })
   })
 })
