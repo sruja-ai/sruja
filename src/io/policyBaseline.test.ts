@@ -90,6 +90,27 @@ describe('the policies of a review baseline', () => {
     }
   })
 
+  it('does not call a question answered when the earlier checks of its policy were not kept', () => {
+    const inside = [{ ...policy().rules[0]!, question: long(30_000), appliesTo: ['service'] }]
+    const reviewed = using(policy({ rules: inside }))
+    const emptied = { ...using(policy()), nodes: [] }
+    expect(since(reviewed, emptied).questions.resolved).not.toContain(owner)
+  })
+
+  it('claims nothing about policies when the baseline had no room for them', () => {
+    const base = structuralSnapshot({ ...drawing, nodes: [{ ...drawing.nodes[0]!, notes: 'x' }] }).length - 1
+    const filledTo = (length: number, ...policies: Policy[]) => ({ ...using(...policies), nodes: [{ ...drawing.nodes[0]!, notes: long(length - base) }] })
+    for (const length of [99_960, 99_964, 99_965, 99_990, 100_000, 100_001, 120_000]) {
+      const full = filledTo(length, policy())
+      const snapshot = structuralSnapshot(full)
+      if (length <= 100_000) expect(snapshot.length).toBeLessThanOrEqual(100_000)
+      expect(deltaCountOf(deltaSince(snapshot, full, packsFor(full, registry)))).toBe(0)
+    }
+    const over = filledTo(100_001, policy())
+    const none = { ...over, policies: [] }
+    expect(deltaSince(structuralSnapshot(over), none, packsFor(none, registry)).ruleChanges).toHaveLength(1)
+  })
+
   it('compares a stored diagram whose policies were never checked', () => {
     const raw = { ...drawing, policies: [{}, policy()] } as unknown as typeof drawing
     expect(since(drawing, raw).questions.new).toEqual([owner])

@@ -13,7 +13,7 @@ const APPLICABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
 
 /** The id of the pack an applied policy runs as. A bundled pack id has no slash, so the two never clash. */
 const POLICY_PACK_PREFIX = 'policy/'
-const packIdOf = (policy: Policy): string => `${POLICY_PACK_PREFIX}${policy.id}`
+export const policyPackId = (policyId: string): string => `${POLICY_PACK_PREFIX}${policyId}`
 
 /** Whether a pack is a policy applied to the diagram. Its name ends with its version. */
 export const isPolicyPack = (pack: Pick<PackManifest, 'id'>): boolean => pack.id.startsWith(POLICY_PACK_PREFIX)
@@ -33,7 +33,7 @@ export function policiesOf({ policies }: Pick<Model, 'policies'>): readonly Poli
 /** Returns a pack for each policy applied to a diagram, so its questions are asked with those of every other pack. One that does not read is left out. */
 export function appliedPolicyPacks(policies: readonly Policy[] | undefined): PackManifest[] {
   return policiesOf({ policies: policies as Policy[] | undefined }).map((policy) => ({
-    id: packIdOf(policy),
+    id: policyPackId(policy.id),
     name: `${policy.name} ${policy.version}`,
     version: policy.version,
     author: policy.maintainer,

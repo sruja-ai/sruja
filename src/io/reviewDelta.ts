@@ -75,9 +75,6 @@ function evidenceOf(projected: EvidenceProjection | undefined): EvidenceRecord |
   )
 }
 
-/** How long a baseline may get with its policies: what the command line takes in one text, less the name of the field. */
-const BASELINE_ROOM = 100_000 - ',"policies":'.length
-
 /** The drawing reduced to what it means, ignoring layout and anything a reviewer would not act on. */
 export function structuralSnapshot(modelLike: Model): string {
   const projection: Projection = {
@@ -116,7 +113,7 @@ export function structuralSnapshot(modelLike: Model): string {
     ...(modelLike.enabledRules !== undefined ? { enabledRules: [...modelLike.enabledRules].sort() } : {}),
     packs: modelLike.packs,
   }
-  const policies = keepPolicies(modelLike, BASELINE_ROOM - JSON.stringify(projection).length)
+  const policies = keepPolicies(modelLike, JSON.stringify(projection).length)
   return JSON.stringify(policies === undefined ? projection : { ...projection, policies })
 }
 
@@ -244,7 +241,7 @@ export function readSnapshot(snapshot: string, live?: Model): BaselineModel | un
   try {
     const read = JSON.parse(snapshot) as Projection
     // A file is checked when it opens, and the text of its baseline is not.
-    const kept = readKeptPolicies(read.policies, live)
+    const kept = readKeptPolicies(read.policies, live, snapshot.length)
     if (kept === null) return undefined
     return {
       version: 1,
