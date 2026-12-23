@@ -20,6 +20,8 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
   // the card has handed the focus on, and the card itself does not have it yet, as it does when the effect is tried a
   // second time in development.
   const before = useRef<HTMLElement | null | undefined>(undefined)
+  // The Close button chooses nothing, so the focus goes back even when it was pressed with a pointer.
+  const closedWithItsButton = useRef(false)
   useEffect(() => {
     close.current = onClose
   })
@@ -63,7 +65,7 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
       const nowhere =
         focused === null || focused === document.body || focused === document.documentElement || (focused instanceof HTMLElement && !focused.isConnected)
       const back = before.current
-      if (closedWithTheKeys && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
+      if ((closedWithTheKeys || closedWithItsButton.current) && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
     }
   }, [])
 
@@ -88,7 +90,13 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
       <div className={wide ? 'dialog__card dialog__card--wide' : 'dialog__card'} role="dialog" aria-modal="true" aria-label={title} ref={card} tabIndex={-1} onKeyDown={onKeyDown}>
         <header className="dialog__header">
           <h2 className="dialog__title">{title}</h2>
-          <IconButton label="Close" onClick={onClose}>
+          <IconButton
+            label="Close"
+            onClick={() => {
+              closedWithItsButton.current = true
+              onClose()
+            }}
+          >
             <X size={16} />
           </IconButton>
         </header>

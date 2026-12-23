@@ -9,6 +9,15 @@ export function scrollEdgesOf(el: Pick<HTMLElement, 'scrollTop' | 'clientHeight'
 }
 
 /**
+ * Brings a control focused by keyboard wholly into view, clear of the faded edges. Firefox leaves one that is partly
+ * hidden where it is. A press of the pointer moves nothing, or the control would slide away under it.
+ */
+export function showFocusedControl(event: Pick<FocusEvent, 'target'>): void {
+  const control = event.target
+  if (control instanceof Element && control.matches(':focus-visible')) control.scrollIntoView({ block: 'nearest' })
+}
+
+/**
  * Returns a ref for a scrollable element and the class names for the element around it, which fades the edges
  * that have more content past them. `contentKey` changes when the children do, so that new ones are measured.
  */
@@ -25,12 +34,14 @@ export function useScrollCue<T extends HTMLElement>(contentKey = '') {
     }
     measure()
     el.addEventListener('scroll', measure, { passive: true })
+    el.addEventListener('focusin', showFocusedControl)
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
     observer?.observe(el)
     // The element keeps its height when a child grows inside it, so the children are observed too.
     for (const child of el.children) observer?.observe(child)
     return () => {
       el.removeEventListener('scroll', measure)
+      el.removeEventListener('focusin', showFocusedControl)
       observer?.disconnect()
     }
   }, [contentKey])
