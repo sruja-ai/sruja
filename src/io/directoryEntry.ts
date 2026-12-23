@@ -8,11 +8,16 @@ export type DirectoryBlock = { diagram?: string; diagramName?: string; block: st
 
 export type DirectoryEntry = { purpose: string; team: string; blocks: DirectoryBlock[] }
 
+/** The longest title a team link has. */
+export const TITLE_LIMIT = 200
+
 /** The most an entry holds, so that many can be read in one search. `size` is the length of all its blocks as JSON. */
 const LIMITS = { purpose: 300, team: 100, name: 80, blocks: 300, size: 32_000 }
 
-/** An email address, with the brackets it is often written in. */
-const ADDRESS = /[<(]?[^\s<>(),;]+@[^\s<>(),;]+[>)]?/g
+/** A word as an email address is written: no spaces, brackets or list separators. Each character is read once, so a long text takes no longer. */
+const WORD = /[^\s<>(),;]+/g
+/** The brackets an address was written in. */
+const EMPTY_BRACKETS = /[<(] ?[>)]/g
 
 /** The ids a link to a block can carry. Any other could not be opened from a result. */
 const ID = /^[A-Za-z0-9_-]{1,100}$/
@@ -21,34 +26,44 @@ type Fields = Record<string, unknown>
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
 const listOf = (value: unknown): Fields[] => (Array.isArray(value) ? value.filter(isFields) : [])
-const wordsOf = (value: unknown, limit: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit) : '')
 const idOf = (value: unknown): string | undefined => (typeof value === 'string' && ID.test(value) ? value : undefined)
+
+/** Whether a word has an @ with something on both sides of it. */
+const isAddress = (word: string): boolean => {
+  const at = word.indexOf('@', 1)
+  return at !== -1 && at < word.length - 1
+}
+
+/** Returns text for the directory on one line, without email addresses: the directory names no person. Anything but text gives ''. */
+export function directoryText(value: unknown, limit: number): string {
+  if (typeof value !== 'string') return ''
+  const named = value.replace(WORD, (word) => (isAddress(word) ? '' : word))
+  return named.replace(/\s+/g, ' ').replace(EMPTY_BRACKETS, '').replace(/\s+/g, ' ').trim().slice(0, limit)
+}
 
 /**
  * Returns the directory entry of a published diagram or bundle: the purpose and owner written on its first diagram, and
- * the name of every block. An email address in the purpose or owner is left out: the directory names no person. Groups, notes and stand-ins are left out, and so is everything else in the file.
+ * the name of every block. Groups, notes and stand-ins are left out, and so is everything else in the file.
  */
 export function directoryEntryOf(published: unknown): DirectoryEntry {
   const file = fieldsOf(published)
   const diagrams = Array.isArray(file.diagrams) ? listOf(file.diagrams) : [{ model: file }]
   const main = fieldsOf(diagrams[0]?.model)
   const blocks = diagrams.flatMap(({ id, name, model }: Fields) => {
-    const place = { diagram: idOf(id), diagramName: wordsOf(name, LIMITS.name) }
+    const place = { diagram: idOf(id), diagramName: directoryText(name, LIMITS.name) }
     return listOf(fieldsOf(model).nodes).flatMap((node): DirectoryBlock[] => {
       const block = idOf(node.id)
-      const blockName = wordsOf(node.name, LIMITS.name)
+      const blockName = directoryText(node.name, LIMITS.name)
       if (block === undefined || blockName === '' || node.type === 'group' || node.type === 'note' || node.standIn) return []
       return [{ ...(place.diagram ? { diagram: place.diagram } : {}), ...(place.diagramName ? { diagramName: place.diagramName } : {}), block, name: blockName }]
     })
   })
   return {
-    purpose: wordsOf(withoutAddresses(fieldsOf(main.overview).purpose), LIMITS.purpose),
-    team: wordsOf(withoutAddresses(fieldsOf(main.about).owner), LIMITS.team),
+    purpose: directoryText(fieldsOf(main.overview).purpose, LIMITS.purpose),
+    team: directoryText(fieldsOf(main.about).owner, LIMITS.team),
     blocks: blocksWithin(blocks),
   }
 }
-
-const withoutAddresses = (value: unknown): unknown => (typeof value === 'string' ? value.replace(ADDRESS, ' ') : value)
 
 /** Returns the blocks that fit in an entry, from the first on. */
 function blocksWithin(blocks: readonly DirectoryBlock[]): DirectoryBlock[] {

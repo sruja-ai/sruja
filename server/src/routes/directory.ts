@@ -1,4 +1,4 @@
-import { directoryEntryOf } from '../../../src/io/directoryEntry.ts'
+import { TITLE_LIMIT, directoryEntryOf, directoryText } from '../../../src/io/directoryEntry.ts'
 import type { DirectoryBlock, DirectoryEntry } from '../../../src/io/directoryEntry.ts'
 import { reply, type Allowed } from '../http.ts'
 import type { ListedShare, ShareRecord } from '../records.ts'
@@ -41,20 +41,19 @@ export async function teamListing(request: Request, env: Env, name: string, reco
   if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
   const link = record
   const records = env.RECORDS!
-  const owner = { uid: who.uid, domain: who.hd }
   const isListed = link.listedDomain === link.teamDomain
 
   if (request.method === 'GET') {
     const { purpose, team, blocks } = entryNow(link)
-    return reply(200, allowed, { listed: isListed, title: link.title, purpose, team, blocks: blocks.map((block) => block.name) })
+    return reply(200, allowed, { listed: isListed, title: directoryText(link.title, TITLE_LIMIT), purpose, team, blocks: blocks.map((block) => block.name) })
   }
   if (request.method === 'DELETE') {
-    await records.unlist(name, owner)
+    await records.unlist(name, link)
     return reply(204, allowed)
   }
   if (request.method === 'PUT') {
     if (!(await mayAsk(env, who.uid))) return reply(429, allowed, { error: 'often' })
-    const listed = await records.list(name, owner, DIRECTORY_LIMIT, new Date(now()))
+    const listed = await records.list(name, link, DIRECTORY_LIMIT, new Date(now()))
     if (listed === 'full') return reply(400, allowed, { error: 'full' })
     return listed === 'ok' ? reply(200, allowed, { listed: true }) : reply(404, allowed, { error: 'none' })
   }

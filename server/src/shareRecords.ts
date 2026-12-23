@@ -1,5 +1,5 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { Hook, ListedShare, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import type { Hook, LinkIdentity, ListedShare, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
@@ -87,9 +87,9 @@ const DIRECTORY_FIELDS = ['mode', 'title', 'teamDomain', 'version', 'publishedAt
 /** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
 const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
 
-/** Whether the link being published is still the one the caller read, and not another made under the same id since. */
-const isSameLink = (kept: Record<string, unknown>, record: TeamPublish): boolean =>
-  kept.mode === record.mode && kept.ownerUid === record.ownerUid && kept.teamDomain === record.teamDomain && when(kept.createdAt).getTime() === record.createdAt.getTime()
+/** Whether the link kept now is still the one the caller read, and not another made under the same id since. */
+const isSameLink = (kept: Record<string, unknown>, read: LinkIdentity): boolean =>
+  kept.mode === read.mode && kept.ownerUid === read.ownerUid && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
 
 export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => new Date()): ShareStore {
   // The store works the same on Firestore and on the ShareDb stand-in, so it speaks only ShareDb; the cast is the one
@@ -208,28 +208,29 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         return 'ok'
       })
     },
-    async list(id, owner, limit, now) {
+    async list(id, link, limit, now) {
       return dbr.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
         const data = kept.data?.() ?? {}
-        // Read again here: the link can stop, or be published to another Workspace, after the owner was let in.
-        if (!kept.exists || data.mode !== 'team' || data.ownerUid !== owner.uid || data.teamDomain !== owner.domain || !isLive(data, now)) return 'gone'
-        if (data.listedDomain === owner.domain) return 'ok'
+        // Read again here: the link can stop, or be made again under its id, after the owner was let in.
+        const domain = link.teamDomain
+        if (!kept.exists || domain === undefined || !isSameLink(data, link) || !isLive(data, now)) return 'gone'
+        if (data.listedDomain === domain) return 'ok'
         // The count alone would not conflict with another listing, which writes a link of its own.
-        await touchDirectory(tx, owner.domain)
-        const live = (await listedDocs(owner.domain, 'expiresAt')).filter((one) => isLive(one.data(), now))
+        await touchDirectory(tx, domain)
+        const live = (await listedDocs(domain, 'expiresAt')).filter((one) => isLive(one.data(), now))
         if (live.length >= limit) return 'full'
         await tx.set(doc, withListing(data))
         return 'ok'
       })
     },
-    async unlist(id, owner) {
+    async unlist(id, link) {
       await dbr.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
         const { listedDomain, directoryEntry: _entry, ...unlisted } = kept.data?.() ?? {}
-        if (!kept.exists || unlisted.ownerUid !== owner.uid || listedDomain !== owner.domain) return
+        if (listedDomain === undefined || !isSameLink(unlisted, link)) return
         await tx.set(doc, unlisted)
       })
     },
