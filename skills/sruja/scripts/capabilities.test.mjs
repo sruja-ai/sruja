@@ -3,10 +3,11 @@ import { execFile } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { EXPECTED_PROTOCOL_VERSION, probeCapabilities } from './capabilities.mjs'
+
+const { describe, it } = process.env.VITEST ? await import('vitest') : await import('node:test')
 
 const execFileAsync = promisify(execFile)
 const scriptPath = fileURLToPath(new URL('./capabilities.mjs', import.meta.url))
