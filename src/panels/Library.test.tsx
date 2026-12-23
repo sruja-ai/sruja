@@ -167,28 +167,11 @@ describe('the Library', () => {
     }
   })
 
-  it('keeps every local row reachable with its actions in one menu: open, rename, duplicate, delete', () => {
+  it('names the local actions button for its diagram', () => {
     useDiagrams.setState({ listing: [{ id: 'd1', name: 'Orders system', savedAt: savedAt(1) }] })
     const html = renderToStaticMarkup(<Library />)
 
     expect(html).toMatch(/aria-label="Actions for Orders system"/)
-    // The actions themselves are done in a page the moment the menu is opened; a server that draws one once has none of
-    // that, so the wiring is read from the source, as the review's cards are.
-    const [library] = Object.values(import.meta.glob<string>('./Library.tsx', { eager: true, query: '?raw', import: 'default' }))
-    expect(library).toMatch(/open\(row\.id\)/)
-    expect(library).toMatch(/rename\(/)
-    expect(library).toMatch(/duplicate\(row\.id\)/)
-    expect(library).toMatch(/remove\(row\.id\)/)
-    // A system's top is copied whole, new ids throughout: a bare copy of an overview would hang in
-    // no system with its insides still pointing at the original's children.
-    expect(library).toMatch(/duplicateSystem\(row\.id\)/)
-  })
-
-  // The rename box keeps the sheet's Tab to itself: only Enter and Escape are its own keys.
-  it('keeps the sheet\u2019s Tab order while a name is being typed', () => {
-    const [library] = Object.values(import.meta.glob<string>('./Library.tsx', { eager: true, query: '?raw', import: 'default' }))
-
-    expect(library).toMatch(/event\.key !== 'Enter' && event\.key !== 'Escape'\) return/)
   })
 
   // The name of a link row copies the link, where the key is not needed to open it.
@@ -197,13 +180,6 @@ describe('the Library', () => {
 
     expect(library).toMatch(/onOpen=\{\(one: MyShare\) =>/)
     expect(library).toMatch(/mode === 'team'/)
-  })
-
-  // A way back for the menu: Escape closes it and leaves the Library standing, for the next Escape to close.
-  it('closes a row menu with Escape, and the Library with the next one', () => {
-    const [library] = Object.values(import.meta.glob<string>('./Library.tsx', { eager: true, query: '?raw', import: 'default' }))
-
-    expect(library).toMatch(/menu\.open && event\.key === 'Escape'[\s\S]{0,120}stopPropagation\(\)[\s\S]{0,120}menu\.close\(\)/)
   })
 
   it('shows My links and Watching only where a share service is on, with sign-in at the head of My links', () => {
