@@ -6,6 +6,7 @@ import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { createRegistry } from '../packs/registry.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Rule } from '../rules/types.ts'
 import { blockingLabel } from '../rules/severity.ts'
@@ -622,7 +623,7 @@ describe('the reason a question was put aside', () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
     useDiagram.getState().setDismissed(question.findings.map(findingKey), true)
-    useUi.setState({ reviewReturn: returnWordOf(question, 'Service 1', []) })
+    useUi.setState({ reviewReturn: returnWordOf(question, question.findings[0]!, (id) => id, []) })
 
     const html = renderToStaticMarkup(<Findings />)
     // The section stands open, with the card it lands on among those shown, and the words that say it can be shut.
@@ -631,66 +632,108 @@ describe('the reason a question was put aside', () => {
   })
 })
 
-// What is said of the question the review left from (#509): drawn at the head of the card the way back landed on, which is
-// marked with it, for as long as it holds; and at the top of the review where no card is landed on.
+// What is said of the question the review left from (#509): drawn at the head of the card the way back landed on, in
+// whichever section it stands, which is marked with it, for as long as it holds; and at the top of the review where no card
+// is landed on.
 describe('what is said of the question the review left from', () => {
   const HANGS = 'What happens when the downstream hangs?'
+  const ABOUT = 'Service 1 → Cache 1'
   /** What is written, as the page shows it. */
   const written = (html: string) => words(html).replace(/&#x27;/g, "'")
-  const said = { kind: 'cleared', gone: 'gone', stood: 'before', question: HANGS, about: '2 connections' } as const
   /** The open cards of the drawing, in the order they are read. */
   const cards = () => groupFindings(useDiagram.getState().findings, [core]).flatMap(([, own]) => own)
+  /** The markup of one card, wherever it stands: from its list item to the next card's. */
+  const itemOf = (html: string, key: string) => {
+    const at = html.indexOf(`data-question="${key}"`)
+    const to = html.indexOf('data-question="', at + 1)
+    return html.slice(html.lastIndexOf('<li', at), to === -1 ? undefined : to)
+  }
+  const said = { kind: 'cleared', followed: 'core-no-timeout:gone', question: HANGS, about: ABOUT } as const
 
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
-    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewAccount: null })
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewAccount: null, reviewReturn: null })
   })
 
-  it('stands at the head of the card it landed on, as a status, and marks that card', () => {
+  it('stands at the head of the open card it landed on, as a status, and marks that card', () => {
     const landed = cards().find((card) => card.findings.length > 1)!
-    useUi.setState({ reviewAccount: { ...said, landed: presentationKey(landed) } })
+    useUi.setState({ reviewAccount: { ...said, landed: presentationKey(landed), section: 'open', stood: 'before' } })
 
     const html = renderToStaticMarkup(<Findings />)
-    const at = html.indexOf(`data-question="${presentationKey(landed)}"`)
-    const item = html.lastIndexOf('<li', at)
-    const card = html.slice(item, html.indexOf('data-question="', at + 1))
-
-    expect(html.slice(item, at)).toContain('is-marked')
-    expect(card).toMatch(/<li[^>]*>\s*<p class="review__account" role="status">/)
+    const item = itemOf(html, presentationKey(landed))
+    expect(html.slice(html.lastIndexOf('<li', html.indexOf(`data-question="${presentationKey(landed)}"`)), html.indexOf(`data-question="${presentationKey(landed)}"`))).toContain('is-marked')
+    expect(item).toMatch(/<li[^>]*>\s*<p class="review__account" role="status">/)
     expect(html.split('review__account').length - 1).toBe(1)
-    expect(written(card)).toContain(`The question before this one is no longer asked: '${HANGS}' · about 2 connections.`)
+    expect(written(item)).toContain(`The question before this one is no longer asked: '${HANGS}' · about ${ABOUT}.`)
   })
 
   it('says a question asked in another form is asked in other words, and not that it is gone', () => {
-    useUi.setState({ reviewAccount: { kind: 'changed', gone: 'gone', landed: presentationKey(cards()[0]!) } })
+    const landed = cards()[0]!
+    useUi.setState({ reviewAccount: { kind: 'changed', followed: findingKey(landed.findings[0]!), landed: presentationKey(landed), section: 'open' } })
 
     const saidOnce = written(renderToStaticMarkup(<Findings />))
     expect(saidOnce).toContain('This question is asked in other words now.')
     expect(saidOnce).not.toContain('no longer asked')
   })
 
-  it('goes once its card is put aside, and once the question is asked again', () => {
-    const landed = cards()[0]!
-    useUi.setState({ reviewAccount: { ...said, landed: presentationKey(landed) } })
+  // The review was stopped here (round 1): a changed question that joined Answered, or the put aside, was focused and
+  // nothing was said or marked, since only the open cards were given the words.
+  it('stands in the card it landed on among the answered, and among the put aside, and marks it there', async () => {
+    const [, second, third] = cards() as [Question, Question, Question]
+    await useDiagram.getState().addComment(questionKey(second), 'Dilip', 'Left as it is for now.')
+    useDiagram.getState().setDismissed(third.findings.map(findingKey), true)
+
+    useUi.setState({ reviewAccount: { kind: 'changed', followed: findingKey(second.findings[0]!), landed: presentationKey(second), section: 'answered' } })
+    const answered = renderToStaticMarkup(<Findings />)
+    expect(itemOf(answered, presentationKey(second))).toContain('is-marked')
+    expect(itemOf(answered, presentationKey(second))).toMatch(/<li[^>]*>\s*<p class="review__account" role="status">This question is asked in other words now\.<\/p>/)
+    expect(answered.indexOf('aria-label="Answered"')).toBeLessThan(answered.indexOf(`data-question="${presentationKey(second)}"`))
+
+    // Among the put aside, in a section that stands open for the landing from the first draw.
+    useUi.setState({
+      reviewReturn: returnWordOf(third, third.findings[0]!, (id) => id, []),
+      reviewAccount: { kind: 'changed', followed: findingKey(third.findings[0]!), landed: presentationKey(third), section: 'aside' },
+    })
+    const aside = renderToStaticMarkup(<Findings />)
+    expect(words(aside)).toContain('Hide 1 put aside')
+    expect(itemOf(aside, presentationKey(third))).toContain('is-marked')
+    expect(written(itemOf(aside, presentationKey(third))).replace('Bring this question back', '')).toContain('This question is asked in other words now.')
+    expect(aside.split('review__account').length - 1).toBe(1)
+    useUi.setState({ reviewReturn: null })
+  })
+
+  it('goes once its card is put aside, brought back, or its answer is taken away', async () => {
+    const [first, second] = cards() as [Question, Question]
+    useUi.setState({ reviewAccount: { ...said, landed: presentationKey(first), section: 'open', stood: 'before' } })
     expect(renderToStaticMarkup(<Findings />)).toContain('review__account')
 
-    useDiagram.getState().setDismissed(landed.findings.map(findingKey), true)
+    // Put aside: the card leaves the open questions, and the words go with it.
+    useDiagram.getState().setDismissed(first.findings.map(findingKey), true)
     expect(renderToStaticMarkup(<Findings />)).not.toContain('review__account')
 
-    useDiagram.getState().setDismissed(landed.findings.map(findingKey), false)
-    useUi.setState({ reviewAccount: { ...said, gone: presentationKey(landed), landed: presentationKey(landed) } })
+    // Among the answered, then its answer taken away: the card comes back to the open questions, and the words do not follow.
+    await useDiagram.getState().addComment(questionKey(second), 'Dilip', 'Left as it is for now.')
+    useUi.setState({ reviewAccount: { ...said, landed: presentationKey(second), section: 'answered', stood: 'none' } })
+    expect(renderToStaticMarkup(<Findings />)).toContain('review__account')
+    for (const comment of useDiagram.getState().model.comments ?? []) useDiagram.getState().removeComment(comment.id)
+    expect(renderToStaticMarkup(<Findings />)).not.toContain('review__account')
+  })
+
+  it('goes once the question is asked again, as after an undo', () => {
+    const gone = cards()[0]!
+    useUi.setState({ reviewAccount: { ...said, followed: findingKey(gone.findings[0]!), landed: null, section: null, stood: 'none' } })
     expect(renderToStaticMarkup(<Findings />)).not.toContain('review__account')
   })
 
   it('stands at the top of the review, under its head and before the cards, where no card is landed on', () => {
-    useUi.setState({ reviewAccount: { ...said, landed: null, stood: 'none' } })
+    useUi.setState({ reviewAccount: { ...said, landed: null, section: null, stood: 'none' } })
 
     const html = renderToStaticMarkup(<Findings />)
     const at = html.indexOf('class="review__account" role="status"')
     expect(at).toBeGreaterThan(html.indexOf('</header>'))
     expect(html.slice(0, at)).not.toContain('data-question=')
-    expect(written(html)).toContain(`No longer asked: '${HANGS}' · about 2 connections.`)
+    expect(written(html)).toContain(`No longer asked: '${HANGS}' · about ${ABOUT}.`)
   })
 })
 

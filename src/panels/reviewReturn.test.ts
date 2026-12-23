@@ -2,206 +2,303 @@ import { describe, expect, it } from 'vitest'
 import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
-import type { ReviewReturn } from '../state/uiReview.ts'
+import type { ReturnAccount } from '../state/uiReview.ts'
 import { accountStands, accountWords, landingOfReturn, returnWordOf } from './reviewReturn.ts'
 
-const WORDS = 'What happens when the downstream hangs?'
+const HANGS = 'What happens when the downstream hangs?'
 const GENTLE = 'No timeout has been chosen for this call yet.'
 const FIRM = 'A synchronous call with no timeout waits as long as the downstream takes to answer.'
+const EMAIL = 'Notification service → Email provider'
+const DATABASE = 'Orders API → Orders DB'
 
 /**
  * A card of one question about one thing. The review knows a card by its words and strength and not by what it is about,
  * so two that share both are one card: a card of another question has other words.
  */
 function card(form: Pick<Finding, 'targetId'> & Partial<Pick<Finding, 'ruleId' | 'severity' | 'why' | 'question'>>): Question {
-  const finding: Finding = { ruleId: 'core-no-timeout', packId: 'core', severity: 'warn', question: WORDS, why: GENTLE, ...form }
+  const finding: Finding = { ruleId: 'core-no-timeout', packId: 'core', severity: 'warn', question: HANGS, why: GENTLE, ...form }
   return { ...finding, findings: [finding] }
+}
+
+/** One card asking the same gentle question of several calls, as the review groups them. Its key stays while any of them is still asked. */
+function asking(...targets: string[]): Question {
+  const first = card({ targetId: targets[0]! })
+  return { ...first, findings: targets.map((targetId) => ({ ...first.findings[0]!, targetId })) }
 }
 
 /** A question of its own about one thing, so that several stand as a card each beside the others. */
 const own = (targetId: string) => card({ ruleId: 'core-single-instance-service', targetId, question: 'What happens if this instance dies?', why: `Only one instance, and no second, answers for ${targetId}.` })
 
-/** The word the review left from `question`, having read `order` as the open cards. */
-function leftFrom(question: Question, about: string, order: readonly Question[] = [question]): ReviewReturn {
-  return {
-    key: presentationKey(question),
-    question: question.question,
-    about,
-    askedOf: question.findings.map((finding) => `${finding.ruleId}:${finding.targetId}`),
-    order: order.map(presentationKey),
-  }
-}
+/** The finding of `question` about `targetId`. */
+const followedIn = (question: Question, targetId: string) => question.findings.find((finding) => finding.targetId === targetId)!
+const names: Record<string, string> = { email: EMAIL, database: DATABASE }
+const nameOf = (id: string) => names[id] ?? id
+/** The word the review leaves behind from `question`, having followed `targetId` to the properties, with `order` as the open cards. */
+const leftFrom = (question: Question, targetId: string, order: readonly Question[] = [question]) =>
+  returnWordOf(question, followedIn(question, targetId), nameOf, order.map(presentationKey))
+/** The cards on screen by section. */
+const where = (open: readonly Question[] = [], aside: readonly Question[] = [], answered: readonly Question[] = []) => ({ open, aside, answered })
+const key = presentationKey
+const askingKey = (targetId: string) => `core-no-timeout:${targetId}`
 
-const asked = 'Notification service → Email provider'
+describe('the word the review leaves behind from a card', () => {
+  it('keeps the card, its words, the one finding the way was followed for and what it is about, and the order of the open cards', () => {
+    const both = asking('email', 'database')
 
-describe('where the review lands when it comes back to the card it left from', () => {
-  it('lands on that card, and says nothing, where it is still asked as it was', () => {
-    const question = card({ targetId: 'e1' })
-    const second = own('n1')
+    expect(leftFrom(both, 'email', [both, own('n1')])).toEqual({
+      key: key(both),
+      question: HANGS,
+      followed: { key: askingKey('email'), about: EMAIL },
+      order: [key(both), key(own('n1'))],
+    })
+  })
+})
 
-    expect(landingOfReturn(leftFrom(question, asked, [question, second]), [question, second])).toEqual({ landed: presentationKey(question), account: null })
+describe('where the review lands when it comes back to the question it left from', () => {
+  it('lands on the card it left from, and says nothing, where that card still asks the question followed', () => {
+    const question = card({ targetId: 'email' })
+
+    expect(landingOfReturn(leftFrom(question, 'email'), where([question, own('n1')]))).toEqual({ landed: key(question), account: null })
+    // A card asking it of several things too, while the one followed is still among them.
+    const both = asking('email', 'database')
+    expect(landingOfReturn(leftFrom(both, 'email'), where([both]))).toEqual({ landed: key(both), account: null })
   })
 
-  // core-no-timeout asks at two strengths: a timeout of 0 on purpose replaces the gentle question by the firm one.
   it('lands on the card that asks it again in another form, and says the question is asked in other words', () => {
-    const gentle = card({ targetId: 'e1' })
-    const firm = card({ targetId: 'e1', severity: 'high', why: FIRM })
+    const gentle = card({ targetId: 'email' })
+    const firm = card({ targetId: 'email', severity: 'high', why: FIRM })
 
-    expect(landingOfReturn(leftFrom(gentle, asked), [firm])).toEqual({
-      landed: presentationKey(firm),
-      account: { kind: 'changed', gone: presentationKey(gentle), landed: presentationKey(firm) },
+    expect(landingOfReturn(leftFrom(gentle, 'email'), where([firm]))).toEqual({
+      landed: key(firm),
+      account: { kind: 'changed', followed: askingKey('email'), landed: key(firm), section: 'open' },
     })
   })
 
-  it('does not take the same rule asking of another thing for the same question asked again', () => {
-    const question = card({ targetId: 'e1' })
-    const elsewhere = card({ targetId: 'e2', why: 'Asked of another call, for another reason.' })
+  // The review was stopped here (round 1): the card keeps its key while it goes on asking the question of another call,
+  // so the question followed, asked firmly now, was passed over.
+  it('lands on the card asking the question followed in another form, though the card it left keeps its key for another call', () => {
+    const both = asking('email', 'database')
+    const stillAsking = asking('database')
+    const firm = card({ targetId: 'email', severity: 'high', why: FIRM })
 
-    const landing = landingOfReturn(leftFrom(question, asked, [question]), [elsewhere])
-
-    expect(landing.landed).toBeNull()
-    expect(landing.account).toMatchObject({ kind: 'cleared' })
+    expect(landingOfReturn(leftFrom(both, 'email'), where([stillAsking, firm]))).toEqual({
+      landed: key(firm),
+      account: { kind: 'changed', followed: askingKey('email'), landed: key(firm), section: 'open' },
+    })
   })
 
-  it('where the question is no longer asked, lands on the card that stood after it, and says what became of the one before', () => {
+  it('does not take the same rule asking of another thing for the question followed asked again', () => {
+    const question = card({ targetId: 'email' })
+    const elsewhere = card({ targetId: 'database', why: 'Asked of another call, for another reason.' })
+
+    const landing = landingOfReturn(leftFrom(question, 'email'), where([elsewhere]))
+
+    expect(landing.landed).toBeNull()
+    expect(landing.account).toMatchObject({ kind: 'cleared', stood: 'none' })
+  })
+
+  it('where the question followed is no longer asked and its card goes on asking it of another call, lands on that card and says so there', () => {
+    const both = asking('email', 'database')
+    const stillAsking = asking('database')
+
+    expect(landingOfReturn(leftFrom(both, 'email'), where([stillAsking]))).toEqual({
+      landed: key(stillAsking),
+      account: { kind: 'cleared', followed: askingKey('email'), landed: key(stillAsking), section: 'open', stood: 'here', question: HANGS, about: EMAIL },
+    })
+  })
+
+  it('where the question followed and its card are gone, lands on the open card that stood after it, and says what became of the one before', () => {
     const first = own('n1')
-    const gone = card({ targetId: 'e1' })
+    const gone = card({ targetId: 'email' })
     const next = own('n2')
     const last = own('n3')
 
-    expect(landingOfReturn(leftFrom(gone, asked, [first, gone, next, last]), [first, next, last])).toEqual({
-      landed: presentationKey(next),
-      account: { kind: 'cleared', gone: presentationKey(gone), landed: presentationKey(next), stood: 'before', question: WORDS, about: asked },
+    expect(landingOfReturn(leftFrom(gone, 'email', [first, gone, next, last]), where([first, next, last]))).toEqual({
+      landed: key(next),
+      account: { kind: 'cleared', followed: askingKey('email'), landed: key(next), section: 'open', stood: 'before', question: HANGS, about: EMAIL },
     })
   })
 
-  it('where it was the last, lands on the card that stood before it, and says so', () => {
+  it('where it was the last open card, lands on the card that stood before it, and says so', () => {
     const first = own('n1')
-    const gone = card({ targetId: 'e1' })
+    const gone = card({ targetId: 'email' })
 
-    expect(landingOfReturn(leftFrom(gone, asked, [first, gone]), [first])).toEqual({
-      landed: presentationKey(first),
-      account: { kind: 'cleared', gone: presentationKey(gone), landed: presentationKey(first), stood: 'after', question: WORDS, about: asked },
+    expect(landingOfReturn(leftFrom(gone, 'email', [first, gone]), where([first]))).toEqual({
+      landed: key(first),
+      account: { kind: 'cleared', followed: askingKey('email'), landed: key(first), section: 'open', stood: 'after', question: HANGS, about: EMAIL },
     })
   })
 
-  it('goes on to the next card still asked where the one after it is gone since', () => {
-    const gone = card({ targetId: 'e1' })
+  it('goes on to the next card still open where the one after it is gone since', () => {
+    const gone = card({ targetId: 'email' })
     const alsoGone = own('n1')
     const last = own('n2')
 
-    expect(landingOfReturn(leftFrom(gone, asked, [gone, alsoGone, last]), [last]).landed).toBe(presentationKey(last))
+    expect(landingOfReturn(leftFrom(gone, 'email', [gone, alsoGone, last]), where([last])).landed).toBe(key(last))
   })
 
   it('lands nowhere, and says what is no longer asked, where nothing is left', () => {
-    const gone = card({ targetId: 'e1' })
+    const gone = card({ targetId: 'email' })
 
-    expect(landingOfReturn(leftFrom(gone, asked), [])).toEqual({
+    expect(landingOfReturn(leftFrom(gone, 'email'), where())).toEqual({
       landed: null,
-      account: { kind: 'cleared', gone: presentationKey(gone), landed: null, stood: 'none', question: WORDS, about: asked },
+      account: { kind: 'cleared', followed: askingKey('email'), landed: null, section: null, stood: 'none', question: HANGS, about: EMAIL },
     })
+  })
+
+  // A card that was answered or put aside was never among the open cards: where its question is gone, its place among them is not known.
+  it('lands on the first open card where the card it left from was not among the open cards', () => {
+    const answered = card({ targetId: 'email' })
+    const first = own('n1')
+    const second = own('n2')
+
+    const landing = landingOfReturn(leftFrom(answered, 'email', []), where([first, second]))
+
+    expect(landing.landed).toBe(key(first))
+    expect(landing.account).toMatchObject({ kind: 'cleared', stood: 'none' })
   })
 
   // The cards after it were put aside in the meantime: they are still on screen, but not questions to consider.
   it('lands on the card that stood before it where the ones after it were put aside, and not among them', () => {
     const first = own('n1')
-    const gone = card({ targetId: 'e1' })
+    const gone = card({ targetId: 'email' })
     const putAside = own('n2')
-    const left = leftFrom(gone, asked, [first, gone, putAside])
+    const left = leftFrom(gone, 'email', [first, gone, putAside])
 
-    expect(landingOfReturn(left, [first], [putAside])).toEqual({
-      landed: presentationKey(first),
-      account: { kind: 'cleared', gone: presentationKey(gone), landed: presentationKey(first), stood: 'after', question: WORDS, about: asked },
+    expect(landingOfReturn(left, where([first], [putAside]))).toEqual({
+      landed: key(first),
+      account: { kind: 'cleared', followed: askingKey('email'), landed: key(first), section: 'open', stood: 'after', question: HANGS, about: EMAIL },
     })
   })
 
-  it('still finds the card it left from, and a card asking again, where either was put aside', () => {
-    const question = card({ targetId: 'e1' })
-    const firm = card({ targetId: 'e1', severity: 'high', why: FIRM })
+  // Its card is gone from the open questions, since the other call it asked of was put aside: it is not gone back to among them.
+  it('does not land among the put aside where the card goes on asking the question of a call that was put aside', () => {
+    const both = asking('email', 'database')
+    const next = own('n2')
+    const left = leftFrom(both, 'email', [both, next])
 
-    expect(landingOfReturn(leftFrom(question, asked), [], [question]).landed).toBe(presentationKey(question))
-    expect(landingOfReturn(leftFrom(question, asked), [], [firm])).toMatchObject({ landed: presentationKey(firm), account: { kind: 'changed' } })
+    expect(landingOfReturn(left, where([next], [asking('database')]))).toEqual({
+      landed: key(next),
+      account: { kind: 'cleared', followed: askingKey('email'), landed: key(next), section: 'open', stood: 'before', question: HANGS, about: EMAIL },
+    })
   })
 
-  // A card that was answered or put aside was never among the open cards: where it is gone, its place among them is not known.
-  it('lands on the first card where the one it left from was not among the open cards', () => {
-    const answered = card({ targetId: 'e1' })
-    const first = own('n1')
-    const second = own('n2')
+  it('lands on a card that was put aside or answered, where it still asks the question followed', () => {
+    const question = card({ targetId: 'email' })
 
-    const landing = landingOfReturn(leftFrom(answered, asked, []), [first, second])
+    expect(landingOfReturn(leftFrom(question, 'email'), where([], [question]))).toEqual({ landed: key(question), account: null })
+    expect(landingOfReturn(leftFrom(question, 'email'), where([], [], [question]))).toEqual({ landed: key(question), account: null })
+  })
 
-    expect(landing.landed).toBe(presentationKey(first))
-    expect(landing.account).toMatchObject({ kind: 'cleared', stood: 'none' })
+  it('lands on a question asked again in another form among the answered, and among the put aside, and says so there', () => {
+    const firm = card({ targetId: 'email', severity: 'high', why: FIRM })
+    const gentle = card({ targetId: 'email' })
+
+    expect(landingOfReturn(leftFrom(firm, 'email'), where([], [], [gentle]))).toEqual({
+      landed: key(gentle),
+      account: { kind: 'changed', followed: askingKey('email'), landed: key(gentle), section: 'answered' },
+    })
+    expect(landingOfReturn(leftFrom(firm, 'email'), where([], [gentle]))).toEqual({
+      landed: key(gentle),
+      account: { kind: 'changed', followed: askingKey('email'), landed: key(gentle), section: 'aside' },
+    })
+  })
+
+  // One row of a card about several things is put aside, and the card of the same words stays open about the other: two
+  // cards of one key, in two sections. The landing goes to the one asking the question followed, in the section it is in.
+  it('lands on the one card of two that share their words, in the section that asks the question followed', () => {
+    const firm = card({ targetId: 'email', severity: 'high', why: FIRM })
+    const openTwin = card({ targetId: 'database' })
+    const putAsideTwin = card({ targetId: 'email' })
+    expect(presentationKey(openTwin)).toBe(presentationKey(putAsideTwin))
+
+    // Asked firmly of the call, and followed from a card that was put aside; asked gently now, and still put aside.
+    const landing = landingOfReturn(leftFrom(firm, 'email'), where([openTwin], [putAsideTwin]))
+    expect(landing).toEqual({
+      landed: presentationKey(putAsideTwin),
+      account: { kind: 'changed', followed: askingKey('email'), landed: presentationKey(putAsideTwin), section: 'aside' },
+    })
+    // Followed from the put-aside card itself, and still asked there: landed on there, with nothing said.
+    expect(landingOfReturn(leftFrom(putAsideTwin, 'email'), where([openTwin], [putAsideTwin]))).toEqual({ landed: presentationKey(putAsideTwin), account: null })
   })
 
   it('tells apart two cards that share a wording, by the one it lands on and by what the one that left was about', () => {
     // One rule asks the same words of two connections, at two strengths: two cards with the one question on each.
-    const gentle = card({ targetId: 'e1' })
-    const firm = card({ targetId: 'e2', severity: 'high', why: FIRM })
+    const gentle = card({ targetId: 'email' })
+    const firm = card({ targetId: 'database', severity: 'high', why: FIRM })
     const other = own('n1')
-    const left = leftFrom(gentle, asked, [gentle, firm, other])
+    const left = leftFrom(gentle, 'email', [gentle, firm, other])
 
-    const landing = landingOfReturn(left, [firm, other])
+    const landing = landingOfReturn(left, where([firm, other]))
 
-    expect(landing.landed).toBe(presentationKey(firm))
-    expect(landing.account).toEqual({ kind: 'cleared', gone: left.key, landed: presentationKey(firm), stood: 'before', question: WORDS, about: asked })
-  })
-})
-
-describe('the word the review leaves behind from a card', () => {
-  it('keeps its key, its words, what it said it was about, what it is asked of, and the order of the open cards', () => {
-    // A question about two connections, as the review draws one card of it.
-    const question = card({ targetId: 'e1' })
-    const second = own('n1')
-    const both = { ...question, findings: [...question.findings, { ...question.findings[0]!, targetId: 'e2' }] }
-
-    expect(returnWordOf(both, '2 connections', [presentationKey(both), presentationKey(second)])).toEqual({
-      key: presentationKey(both),
-      question: WORDS,
-      about: '2 connections',
-      askedOf: ['core-no-timeout:e1', 'core-no-timeout:e2'],
-      order: [presentationKey(both), presentationKey(second)],
-    })
+    expect(landing.landed).toBe(key(firm))
+    expect(landing.account).toEqual({ kind: 'cleared', followed: askingKey('email'), landed: key(firm), section: 'open', stood: 'before', question: HANGS, about: EMAIL })
   })
 })
 
 describe('whether what is said of the question still holds', () => {
-  const gone = card({ targetId: 'e1' })
-  const next = own('n1')
-  const cleared = landingOfReturn(leftFrom(gone, asked, [gone, next]), [next]).account
-  const firm = card({ targetId: 'e1', severity: 'high', why: FIRM })
-  const changed = landingOfReturn(leftFrom(gone, asked), [firm]).account
-  if (cleared?.kind !== 'cleared' || changed?.kind !== 'changed') throw new Error('The landing said nothing of the question.')
+  const firm = card({ targetId: 'email', severity: 'high', why: FIRM })
+  const gentle = card({ targetId: 'email' })
+  const changed = landingOfReturn(leftFrom(firm, 'email'), where([gentle])).account!
+  const both = asking('email', 'database')
+  const here = landingOfReturn(leftFrom(both, 'email'), where([asking('database')])).account!
+  const next = own('n2')
+  const aroundLanding = landingOfReturn(leftFrom(card({ targetId: 'email' }), 'email', [own('n1'), card({ targetId: 'email' }), next]), where([own('n1'), next]))
+  if (aroundLanding.account?.kind !== 'cleared') throw new Error('The way back said nothing of the question.')
+  const around: ReturnAccount = aroundLanding.account
 
-  it('holds while the question is still gone and the card it is said in is still asked', () => {
-    expect(accountStands(cleared, [presentationKey(next)])).toBe(true)
-    expect(accountStands(changed, [presentationKey(firm)])).toBe(true)
+  it('holds while the question is asked where the review landed, or not at all, and the card it is said in stays where it was', () => {
+    expect(accountStands(changed, where([gentle]))).toBe(true)
+    expect(accountStands(here, where([asking('database')]))).toBe(true)
+    expect(accountStands(around, where([own('n1'), next]))).toBe(true)
     // Said at the top of the review, it holds as long as nothing asks the question.
-    expect(accountStands({ ...cleared, landed: null }, [presentationKey(next)])).toBe(true)
+    expect(accountStands({ ...around, landed: null, section: null }, where([next]))).toBe(true)
   })
 
-  it('does not hold once the question is asked again, as after an undo', () => {
-    expect(accountStands(cleared, [presentationKey(gone), presentationKey(next)])).toBe(false)
-    expect(accountStands(changed, [presentationKey(gone), presentationKey(firm)])).toBe(false)
+  it('does not hold once the question is asked again as it was, as after an undo', () => {
+    expect(accountStands(changed, where([firm]))).toBe(false)
+    expect(accountStands(around, where([own('n1'), card({ targetId: 'email' }), next]))).toBe(false)
+    expect(accountStands(here, where([both]))).toBe(false)
   })
 
-  it('does not hold once the card it is said in is put aside or gone', () => {
-    expect(accountStands(cleared, [])).toBe(false)
-    expect(accountStands(changed, [])).toBe(false)
+  // A question that joined Answered or the put aside on its return is said there once: a later dismissal moves it on, and the words go with it.
+  it('does not hold once the card it is said in is put aside, answered, brought back or gone', () => {
+    expect(accountStands(changed, where([], [], [gentle]))).toBe(false)
+    expect(accountStands(changed, where())).toBe(false)
+    expect(accountStands(here, where([], [asking('database')]))).toBe(false)
+    expect(accountStands(around, where([own('n1')]))).toBe(false)
+  })
+
+  it('holds for one of two cards that share their words while it stays in its section, and goes once it is brought back', () => {
+    const openTwin = card({ targetId: 'database' })
+    const putAsideTwin = card({ targetId: 'email' })
+    const twins: ReturnAccount = { kind: 'changed', followed: askingKey('email'), landed: presentationKey(putAsideTwin), section: 'aside' }
+
+    expect(accountStands(twins, where([openTwin], [putAsideTwin]))).toBe(true)
+    // Brought back: its finding joins the open card, and the two are one again.
+    expect(accountStands(twins, where([asking('email', 'database')]))).toBe(false)
+  })
+
+  it('holds, and goes, the same way for a question said among the answered', () => {
+    const amongAnswered = { ...changed, section: 'answered' as const }
+    expect(accountStands(amongAnswered, where([], [], [gentle]))).toBe(true)
+    expect(accountStands(amongAnswered, where([], [gentle]))).toBe(false)
+    expect(accountStands(amongAnswered, where([gentle]))).toBe(false)
   })
 })
 
 describe('what is said of the question the review left from', () => {
   it('says a question asked in another form is asked in other words now', () => {
-    expect(accountWords({ kind: 'changed', gone: 'a', landed: 'b' })).toBe('This question is asked in other words now.')
+    expect(accountWords({ kind: 'changed', followed: askingKey('email'), landed: 'b', section: 'open' })).toBe('This question is asked in other words now.')
   })
 
   it('names the question no longer asked and what it was about, and where it stood', () => {
-    const cleared = { kind: 'cleared', gone: 'a', question: WORDS, about: asked } as const
+    const cleared = { kind: 'cleared', followed: askingKey('email'), question: HANGS, about: EMAIL } as const
 
-    expect(accountWords({ ...cleared, landed: 'b', stood: 'before' })).toBe(`The question before this one is no longer asked: '${WORDS}' · about ${asked}.`)
-    expect(accountWords({ ...cleared, landed: 'a', stood: 'after' })).toBe(`The question after this one is no longer asked: '${WORDS}' · about ${asked}.`)
-    expect(accountWords({ ...cleared, landed: null, stood: 'none' })).toBe(`No longer asked: '${WORDS}' · about ${asked}.`)
+    expect(accountWords({ ...cleared, landed: 'b', section: 'open', stood: 'before' })).toBe(`The question before this one is no longer asked: '${HANGS}' · about ${EMAIL}.`)
+    expect(accountWords({ ...cleared, landed: 'a', section: 'open', stood: 'after' })).toBe(`The question after this one is no longer asked: '${HANGS}' · about ${EMAIL}.`)
+    expect(accountWords({ ...cleared, landed: null, section: null, stood: 'none' })).toBe(`No longer asked: '${HANGS}' · about ${EMAIL}.`)
+    // In the card that goes on asking it of another call.
+    expect(accountWords({ ...cleared, landed: 'same', section: 'open', stood: 'here' })).toBe(`No longer asked: '${HANGS}' · about ${EMAIL}.`)
   })
 })

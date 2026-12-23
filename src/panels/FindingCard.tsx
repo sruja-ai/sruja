@@ -71,11 +71,11 @@ export function FindingCard({
   /** The comment that answers this question, when there is one. */
   answer?: Comment
   /**
-   * Leaves the word of this card behind, so that coming back to the review lands on it and says what became of its
-   * question. For showing what it is about on the canvas, which puts the review away where it covers the canvas, and for
-   * the way to the properties, which goes over to another tab.
+   * Leaves the word of this card behind for `finding`, the one the way was followed for, so that coming back to the
+   * review lands on what became of its question and says so. For showing what it is about on the canvas, which puts the
+   * review away where it covers the canvas, and for the way to the properties, which goes over to another tab.
    */
-  leave: () => void
+  leave: (finding: Finding) => void
   /** What is said at the head of the card of what became of the question the review left from, where the review lands on this card. */
   account?: ReturnAccount
 }) {
@@ -147,7 +147,7 @@ export function FindingCard({
       <button
         type="button"
         className="finding__main"
-        onClick={(event) => (several ? onToggle() : showOnCanvas(question.findings[0]!.targetId, event.detail > 0, flow, model, leave))}
+        onClick={(event) => (several ? onToggle() : showOnCanvas(question.findings[0]!.targetId, event.detail > 0, flow, model, () => leave(question.findings[0]!)))}
         title={several ? 'Show the blocks it is about' : 'Select it on the canvas'}
         aria-expanded={several ? shown : undefined}
       >
@@ -256,7 +256,7 @@ export function FindingCard({
               name, the one already picked out excepted, since its way stands on the card above and is not said twice. */}
           {whyOffers.map((finding) => (
             <div className="finding__opens" key={finding.targetId}>
-              <button type="button" className="link-button finding__open" onClick={(event) => { leave(); openProperties(finding, event.detail > 0, model) }}>
+              <button type="button" className="link-button finding__open" onClick={(event) => { leave(finding); openProperties(finding, event.detail > 0, model) }}>
                 Open the properties of {nameOf(finding.targetId)}
               </button>
             </div>
@@ -278,7 +278,7 @@ export function FindingCard({
           className="link-button finding__open"
           onClick={(event) => {
             // The way goes over to the properties, where the review's scroll and focus are not: the card it left from is said.
-            leave()
+            leave(propertiesOf)
             openProperties(propertiesOf, event.detail > 0, model)
           }}
         >
@@ -319,7 +319,7 @@ export function AccountStatus({ account }: { account: ReturnAccount }) {
  * The things a question is about when there are several: each by name, to be chosen on the canvas,
  * and each with its own way to be put aside, or brought back.
  */
-export function QuestionTargets({ question, nameOf, putAside, marked, leave }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string; leave: () => void }) {
+export function QuestionTargets({ question, nameOf, putAside, marked, leave }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string; leave: (finding: Finding) => void }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   const { setDismissed } = useDiagram.getState()
@@ -336,7 +336,7 @@ export function QuestionTargets({ question, nameOf, putAside, marked, leave }: {
               type="button"
               className="finding__target-name"
               aria-label={`Show ${name} on the canvas`}
-              onClick={(event) => showOnCanvas(finding.targetId, event.detail > 0, flow, model, leave)}
+              onClick={(event) => showOnCanvas(finding.targetId, event.detail > 0, flow, model, () => leave(finding))}
             >
               {name}
             </button>

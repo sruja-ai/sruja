@@ -1,5 +1,5 @@
 import { Download, Info, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
@@ -15,11 +15,12 @@ import { useUi } from '../state/ui.ts'
 import { Segmented } from './fields.tsx'
 import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope } from '../state/ui.ts'
+import type { ReviewSection } from '../state/uiReview.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
-import { beginReturn, restoreReview } from './reviewFocus.ts'
+import { useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
-import { accountStands, landingOfReturn, returnWordOf } from './reviewReturn.ts'
+import { returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
@@ -48,8 +49,6 @@ export function Findings() {
   const packs = useDiagram((state) => state.packs)
   const open = useDiagram((state) => state.findings)
   const overlaps = useOverlaps()
-  const [showAside, setShowAside] = useState(false)
-  const account = useUi((state) => state.reviewAccount)
   // What a badge on the canvas was pressed for, while its cards are marked.
   const focus = useUi((state) => state.reviewFocus)
   const reviewReturn = useUi((state) => state.reviewReturn)
@@ -80,19 +79,12 @@ export function Findings() {
   // A card put aside or answered is still on screen: one the review left from is landed on where it is, and not said to be gone.
   const asideCards = useMemo(() => mergeFindings(putAside), [putAside])
   const answeredCards = useMemo(() => mergeFindings(answered), [answered])
-  // The put-aside section stands open on the first draw of a way back that lands in it, until the effect below takes the word.
-  const backAside = reviewReturn !== null && asideCards.some((question) => presentationKey(question) === reviewReturn.key)
-  const asideShown = showAside || backAside
   // The answer of a question, when there is one. An answer belongs to the question, however each of
   // its cards came out, so both read it and either can carry it on.
   const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
   const groups = useMemo(() => groupFindings(open, packs), [open, packs])
   const openCards = useMemo(() => groups.flatMap(([, own]) => own), [groups])
-  const cards = useMemo(() => [...openCards, ...asideCards, ...answeredCards], [openCards, asideCards, answeredCards])
-  // What a card leaves behind: what the review needs to say what became of its question, with the open cards in the order they are read.
-  const leaveFrom = (question: Question, about: string) => () => useUi.getState().setReviewReturn(returnWordOf(question, about, openCards.map(presentationKey)))
-  // What is said stands while it holds: the question is still gone, and the card it is said in is still on screen.
-  const said = account && accountStands(account, cards.map(presentationKey)) ? account : null
+  const where = useMemo(() => ({ open: openCards, aside: asideCards, answered: answeredCards }), [openCards, asideCards, answeredCards])
   // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
   const fixable = useMemo(() => separateOverlaps(model) !== model, [model])
@@ -110,6 +102,13 @@ export function Findings() {
   // while the card is open.
   // With one pack active its name is already on the group; with more, each question says which one raised it.
   const severalPacks = packs.length > 1
+
+  // The way back: what a card leaves behind is the one finding its way was followed for, with the open cards in the order
+  // they are read. What is said of it stands in the card the review lands on, in whatever section, and marks that card.
+  const leaveFrom = (question: Question) => (finding: Finding) =>
+    useUi.getState().setReviewReturn(returnWordOf(question, finding, nameOf, openCards.map(presentationKey)))
+  const { said, asideShown, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
+  const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
 
   const counts = countBySeverity(open)
 
@@ -135,25 +134,6 @@ export function Findings() {
     const goes = setTimeout(() => useUi.getState().setReviewFocus(null), MARK_HOLDS)
     return () => clearTimeout(goes)
   }, [focus])
-
-  // The way back brings the card the review left from into view, the focus and a put-aside card's section following; and where
-  // a change cleared the question, or asked it in another form, it lands on the card after it, or the one asking now, and says what became of it. The word is taken only once the review has landed.
-  useEffect(() => {
-    if (!reviewReturn) return
-    // The rows of the whole system are another's: there the card is looked for by its own key, and nothing is said.
-    const landing = scope === 'diagram' ? landingOfReturn(reviewReturn, openCards, [...asideCards, ...answeredCards]) : { landed: reviewReturn.key, account: null }
-    useUi.getState().setReviewAccount(landing.account)
-    return beginReturn(landing.landed, {
-      said: landing.account !== null,
-      landsOnAside: asideCards.some((question) => presentationKey(question) === landing.landed),
-      openAside: () => setShowAside(true),
-      land: restoreReview,
-      consume: () => useUi.getState().setReviewReturn(null),
-    })
-  }, [reviewReturn, openCards, asideCards, answeredCards, scope])
-
-  // What is said goes when the review is left: a way back to it starts clean.
-  useEffect(() => () => useUi.getState().setReviewAccount(null), [])
 
   // The kept words belong to the questions on screen: where a question is gone (its block taken away, or the diagram's
   // contents replaced), its words have nobody to go back to, and are given up. The words are known by the key a question
@@ -245,7 +225,7 @@ export function Findings() {
           <ul className="review__list">
             {own.map((question) => {
               const key = presentationKey(question)
-              const saidHere = said?.landed === key ? said : undefined
+              const words = wordsFor(key, 'open')
               return (
                 <FindingCard
                   key={key}
@@ -255,10 +235,10 @@ export function Findings() {
                   about={aboutOf(question)}
                   pack={severalPacks ? pack.name : undefined}
                   nameOf={nameOf}
-                  marked={focus?.keys.includes(key) === true || saidHere !== undefined}
+                  marked={focus?.keys.includes(key) === true || words !== undefined}
                   markedRow={focus?.target}
-                  account={saidHere}
-                  leave={leaveFrom(question, aboutOf(question))}
+                  account={words}
+                  leave={leaveFrom(question)}
                 />
               )
             })}
@@ -295,7 +275,7 @@ export function Findings() {
       )}
 
       {scope === 'diagram' && answered.length > 0 && (
-        <section className="review__aside review__answered" aria-label="Answered">
+        <section className="review__aside review__answered" aria-label="Answered" data-section="answered">
           <h3 className="review__aside-heading">Answered</h3>
           <ul className="review__list">
             {answeredCards.map((question) => (
@@ -308,7 +288,9 @@ export function Findings() {
                 pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                 nameOf={nameOf}
                 answer={answerOf(question)}
-                leave={leaveFrom(question, aboutOf(question))}
+                marked={wordsFor(presentationKey(question), 'answered') !== undefined}
+                account={wordsFor(presentationKey(question), 'answered')}
+                leave={leaveFrom(question)}
               />
             ))}
           </ul>
@@ -316,8 +298,8 @@ export function Findings() {
       )}
 
       {scope === 'diagram' && putAside.length > 0 && (
-        <section className="review__aside">
-          <button type="button" className="link-button" aria-expanded={asideShown} onClick={() => setShowAside(!showAside)}>
+        <section className="review__aside" data-section="aside">
+          <button type="button" className="link-button" aria-expanded={asideShown} onClick={toggleAside}>
             {asideShown ? 'Hide' : 'Show'} {putAside.length} put aside
           </button>
           {asideShown && (
@@ -332,7 +314,9 @@ export function Findings() {
                   pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                   putAside
                   nameOf={nameOf}
-                  leave={leaveFrom(question, aboutOf(question))}
+                  marked={wordsFor(presentationKey(question), 'aside') !== undefined}
+                  account={wordsFor(presentationKey(question), 'aside')}
+                  leave={leaveFrom(question)}
                 />
               ))}
             </ul>

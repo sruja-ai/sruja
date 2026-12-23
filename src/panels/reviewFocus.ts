@@ -1,5 +1,19 @@
+import { useEffect, useMemo, useState } from 'react'
 import type { Finding } from '../rules/types.ts'
+import type { ReviewCards, ReviewReturn, ReviewSection } from '../state/uiReview.ts'
 import { useUi } from '../state/ui.ts'
+import { accountStands, landingOfReturn, sectionOfCard } from './reviewReturn.ts'
+
+/** Where the review lands: a card, in the section it stands in, or nothing at all. A card is known by its key, which a card of the same words in another section shares: the section tells them apart. */
+export type Landed = { key: string; section: ReviewSection } | null
+
+/** The card known on screen by `key` in `section`, where it is drawn. The open cards stand in no section of their own. */
+function cardIn(key: string, section: ReviewSection): HTMLElement | undefined {
+  for (const card of document.querySelectorAll<HTMLElement>('[data-question]')) {
+    if (card.dataset.question === key && (card.closest<HTMLElement>('[data-section]')?.dataset.section ?? 'open') === section) return card
+  }
+  return undefined
+}
 
 /** The newly opened panel or diagram may replace the element that started the action. */
 export function focusReview() {
@@ -15,40 +29,35 @@ export function focusReview() {
 }
 
 /**
- * Asks for the review's coming back to be scheduled. Where the card it left from was put aside, its section is opened
- * first and the card is landed on in the frame after, once the section is drawn; and where something is said of the
- * question (`said`), the landing waits for that frame likewise, so the words are on the page, and heard, before the focus
- * goes on. The word of where it left is taken only once the card is landed on, so no redraw in between can call the
- * landing off. The returned call takes the frames back.
+ * Asks for the review's coming back to be scheduled: in the next frame, or one frame later where something is said of the
+ * question (`said`) or the card stands in a section that is shut (`prepare` opens it), so the words and the card are on
+ * the page before the focus goes on. Landing and taking the word are one step inside that frame, and the landing asks the
+ * page for nothing after it, so the returned call takes back all that is still queued: a review left in the meantime
+ * lands nowhere.
  */
 export function beginReturn(
-  returnKey: string | null,
+  landed: Landed,
   {
     said = false,
-    landsOnAside,
-    openAside,
+    prepare,
     land,
     consume,
   }: {
     said?: boolean
-    landsOnAside: boolean
-    openAside: () => void
-    land: (key: string | null) => void
+    prepare?: () => void
+    land: (at: Landed) => void
     consume: () => void
   },
 ): () => void {
   let after = 0
+  const settle = () => {
+    land(landed)
+    consume()
+  }
   const first = requestAnimationFrame(() => {
-    if (!landsOnAside && !said) {
-      land(returnKey)
-      consume()
-      return
-    }
-    if (landsOnAside) openAside()
-    after = requestAnimationFrame(() => {
-      land(returnKey)
-      consume()
-    })
+    if (said === false && prepare === undefined) return settle()
+    prepare?.()
+    after = requestAnimationFrame(settle)
   })
   return () => {
     cancelAnimationFrame(first)
@@ -57,34 +66,76 @@ export function beginReturn(
 }
 
 /**
- * Lands the review where it left from: the card known on screen by `landed` is brought into view and the focus goes
- * into it, once the frame the review is drawn in has run. Where nothing is landed on, as a change cleared every
- * question, the review goes to its top, where what is no longer asked is said, and the focus goes into the Review tab. A
- * card that is not drawn (the diagram changed under the way back) leaves the way to the first card, brought into view as
- * well; where no card is there at all, the focus goes into the review itself, so it is never left nowhere.
+ * Lands the review at once, to be called in the frame the review is drawn in: the card known on screen by `landed` is
+ * brought into view and the focus goes into it. Where nothing is landed on, as a change cleared every question, the review
+ * goes to its top, where what is no longer asked is said, and the focus goes into the Review tab. A card that is not drawn
+ * (the diagram changed under the way back) leaves the way to the first card, brought into view as well; where no card is
+ * there at all, the focus goes into the review itself, so it is never left nowhere.
  */
-export function restoreReview(landed: string | null) {
-  requestAnimationFrame(() => {
-    for (const card of landed === null ? [] : document.querySelectorAll<HTMLElement>('[data-question]')) {
-      if (card.dataset.question !== landed) continue
-      card.scrollIntoView({ block: 'nearest' })
-      card.querySelector<HTMLElement>('.finding__main')?.focus({ preventScroll: true })
-      return
-    }
-    if (landed === null) {
-      const panel = document.getElementById('inspector-panel')
-      if (panel) panel.scrollTop = 0
-      document.getElementById('tab-review')?.focus()
-      return
-    }
-    const first = document.querySelector<HTMLElement>('.finding__main')
-    if (first) {
-      first.scrollIntoView({ block: 'nearest' })
-      first.focus({ preventScroll: true })
-      return
-    }
+export function restoreReview(landed: Landed) {
+  const card = landed === null ? undefined : cardIn(landed.key, landed.section)
+  if (card) {
+    card.scrollIntoView({ block: 'nearest' })
+    card.querySelector<HTMLElement>('.finding__main')?.focus({ preventScroll: true })
+    return
+  }
+  if (landed === null) {
+    const panel = document.getElementById('inspector-panel')
+    if (panel) panel.scrollTop = 0
     document.getElementById('tab-review')?.focus()
-  })
+    return
+  }
+  const first = document.querySelector<HTMLElement>('.finding__main')
+  if (first) {
+    first.scrollIntoView({ block: 'nearest' })
+    first.focus({ preventScroll: true })
+    return
+  }
+  document.getElementById('tab-review')?.focus()
+}
+
+/**
+ * The way back to the review, for the review as it is drawn. Where a word of where the review left stands, the question it
+ * left is followed: the review lands on what became of it, and says so there in `reviewAccount`. The section of what was
+ * put aside stands open from the first draw where the landing is in it, so the card is there to be found. What is said
+ * stands while it holds and the review stays on screen, and goes when the review is left.
+ *
+ * `wholeSystem` says the review lists the rows of the whole system, which are another's: there the card is looked for by
+ * its own key, and nothing is said.
+ */
+export function useReviewReturn(reviewReturn: ReviewReturn | null, wholeSystem: boolean, where: ReviewCards) {
+  const [showAside, setShowAside] = useState(false)
+  const landing = useMemo(
+    () => (reviewReturn === null ? null : wholeSystem ? { landed: reviewReturn.key, account: null } : landingOfReturn(reviewReturn, where)),
+    [reviewReturn, wholeSystem, where],
+  )
+  // The section the card is landed in: said where something is said of it, and read off the screen where it is the card as it was.
+  const landedSection = landing === null || landing.landed === null ? null : (landing.account?.section ?? sectionOfCard(landing.landed, where))
+  const inAside = landedSection === 'aside'
+  // What is said is set as the landing is scheduled, so that it is drawn in the frame the landing waits for. A put-aside
+  // card is landed on in its section, which stands open for the first draw and stays open once the word is taken.
+  useEffect(() => {
+    // Once the word is taken the landing is over: what it said stands on until it no longer holds, or the review is left.
+    if (landing === null) return
+    useUi.getState().setReviewAccount(landing.account)
+    if (landing.landed === null) return beginReturn(null, { land: restoreReview, consume: () => useUi.getState().setReviewReturn(null) })
+    return beginReturn({ key: landing.landed, section: landedSection ?? 'open' }, {
+      said: landing.account !== null,
+      prepare: inAside ? () => setShowAside(true) : undefined,
+      land: restoreReview,
+      consume: () => useUi.getState().setReviewReturn(null),
+    })
+  }, [landing, landedSection, inAside])
+  // What is said goes when the review is left: a way back to it starts clean.
+  useEffect(() => () => useUi.getState().setReviewAccount(null), [])
+  const account = useUi((state) => state.reviewAccount)
+  const said = useMemo(() => (account !== null && accountStands(account, where) ? account : null), [account, where])
+  return {
+    said,
+    // A put-aside card is landed on in its section, which stands open for it from the first draw.
+    asideShown: showAside || inAside,
+    toggleAside: () => setShowAside((shown) => !shown),
+  }
 }
 
 /** Navigation hints belong to the editor. Changing a finding's propertyKey changes review comparisons. */
