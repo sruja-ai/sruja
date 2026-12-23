@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { createReadStream } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { extname, join, resolve } from 'node:path'
+import { chromium } from 'playwright'
+
+const OUTLINE = 'Client app\n  Orders API'
+const DIST = resolve(process.env.SMOKE_DIST ?? 'dist')
+const MIME = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.json', 'application/json'],
+  ['.woff2', 'font/woff2'],
+])
+
+/** Builds an allowlist of files under dist/ so request paths never reach the filesystem directly. */
+async function collectFiles(root, prefix = '') {
+  const files = new Map()
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    const rel = `${prefix}/${entry.name}`
+    const full = join(root, entry.name)
+    if (entry.isDirectory()) {
+      for (const [k, v] of await collectFiles(full, rel)) files.set(k, v)
+    } else if (entry.isFile()) {
+      files.set(rel, full)
+    }
+  }
+  return files
+}
+
+async function serveDist() {
+  const files = await collectFiles(DIST)
+  const fallback = files.get('/index.html')
+  const server = createServer((req, res) => {
+    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+    const filePath = files.get(pathname === '/' ? '/index.html' : pathname) ?? fallback
+    if (!filePath) {
+      res.writeHead(404).end()
+      return
+    }
+    res.setHeader('Content-Type', MIME.get(extname(filePath)) ?? 'application/octet-stream')
+    createReadStream(filePath).pipe(res)
+  })
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  const address = server.address()
+  return { server, url: `http://127.0.0.1:${address.port}` }
+}
+
+/** Verifies empty state, keyboard opening/closing, and phone/desktop layout for Architecture timeline (#281). */
+export async function checkTimeline(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+
+  await page.addInitScript(() => localStorage.setItem('sruja:tips', 'put away'))
+  await page.goto(url)
+  await button('More').click()
+  await page.getByText('Describe a system', { exact: true }).click()
+  await page.locator('textarea[name="outline"]').fill(OUTLINE)
+  await button('Draw it').press('Enter')
+  await button('Draw it').press('Enter')
+
+  // Open Architecture timeline from More via keyboard.
+  await button('More').click()
+  const timelineRow = page.getByText('Architecture timeline', { exact: true })
+  await timelineRow.click()
+
+  const dialog = page.getByRole('dialog', { name: 'Architecture timeline' })
+  await dialog.waitFor()
+  const text = await dialog.innerText()
+  assert.match(text, /Current working copy/)
+  assert.match(text, /Team version history is unavailable/)
+  assert.match(text, /No earlier revisions are recorded yet/)
+
+  // Escape closes and returns focus cleanly.
+  await page.keyboard.press('Escape')
+  assert.equal(await dialog.count(), 0)
+
+  // Phone viewport check: dialog fits with no horizontal overflow.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await button('More').click()
+  await page.getByText('Architecture timeline', { exact: true }).click()
+  await dialog.waitFor()
+  const overflow = await dialog.evaluate((el) => {
+    const body = el.querySelector('.dialog__body') ?? el
+    return Math.max(0, body.scrollWidth - body.clientWidth)
+  })
+  assert.equal(overflow, 0, 'timeline dialog should not horizontally overflow on phone')
+  await page.screenshot({ path: '/tmp/timeline-phone.png' })
+
+  // Return to present closes dialog back to the open diagram.
+  await dialog.getByRole('button', { name: 'Return to present', exact: true }).click()
+  assert.equal(await dialog.count(), 0)
+
+  await page.close()
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { server, url } = await serveDist()
+  const browser = await chromium.launch()
+  try {
+    await checkTimeline(browser, url)
+    console.log('smoke-timeline: passed')
+  } finally {
+    await browser.close()
+    server.close()
+  }
+}

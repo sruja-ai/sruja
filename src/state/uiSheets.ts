@@ -32,6 +32,8 @@ export type SheetsSlice = {
   exporting: boolean
   /** Whether the sheet for comparing the open design with another (or deployed file) is open. */
   comparing: boolean
+  /** Whether the architecture evolution timeline dialog is open. */
+  timeline: boolean
   /** Which tab CompareDialog opens on. */
   compareMode: 'diagrams' | 'deployed'
   /** Whether the sheet for tidying the drawing is open. */
@@ -91,6 +93,7 @@ export type SheetsSlice = {
   setMorePage: (page: MorePage | null) => void
   setExporting: (open: boolean) => void
   setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
+  setTimeline: (open: boolean) => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
   /** Opens and shuts the choosing of a new place for a diagram. */
@@ -127,6 +130,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   morePage: null,
   exporting: false,
   comparing: false,
+  timeline: false,
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
@@ -159,6 +163,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setMorePage: (morePage) => set({ morePage }),
   setExporting: (exporting) => set({ exporting }),
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
+  setTimeline: (timeline) => set({ timeline }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
   // A new choosing begins with no system picked: the one the choosing before it had picked says

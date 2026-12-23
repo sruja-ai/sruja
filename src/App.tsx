@@ -12,6 +12,7 @@ import { MoveDialog } from './panels/MoveDialog.tsx'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
+import { TimelineDialog } from './panels/TimelineDialog.tsx'
 import { DossierSheet } from './panels/DossierSheet.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
@@ -227,6 +228,7 @@ export function App() {
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
+        {!presenting && <TimelineDialog />}
         {!presenting && <DossierSheet />}
         {!presenting && <ImpactSheet />}
         {!presenting && <BackstageSheet />}
