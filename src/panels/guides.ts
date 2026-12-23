@@ -1,0 +1,34 @@
+/** Where the guides are read: the Markdown files of the repository, at the version that is live. */
+const DOCS = 'https://github.com/sruja-ai/sruja/blob/main/'
+
+/** A guide to one thing a person wants to do. */
+type Guide = {
+  title: string
+  /** Its file in the repository, with the heading it starts at. */
+  path: string
+  /** Other words someone may look for it by. */
+  words: string
+}
+
+/** The guides for people who use the app. What is kept for those who build it is not listed. */
+export const GUIDES: readonly Guide[] = [
+  { title: 'Draw a system and read its review', path: 'README.md#getting-started', words: 'start begin first question block connection mermaid outline undo' },
+  { title: 'Look up what the app can do', path: 'README.md#everything-you-can-do', words: 'group layer flow scenario present export note library timeline' },
+  { title: 'Share a copy or publish a version', path: 'README.md#share-links', words: 'link send team workspace update stop expire' },
+  { title: 'Decide who can publish a team link', path: 'docs/team-links.md', words: 'share invite owner ownership handover access workspace' },
+  { title: 'Define your company’s own blocks', path: 'docs/block-library.md', words: 'custom type service resource library reuse icon' },
+  { title: 'Compare a resource inventory', path: 'docs/resource-inventory.md', words: 'deployed cloud company mapping match drift' },
+  { title: 'Write your team’s review questions', path: 'docs/policies.md', words: 'policy policies rule check standard compliance' },
+  { title: 'Review in a pull request or CI', path: 'docs/cli.md', words: 'command line terminal git gate diff exit code' },
+  { title: 'Let a coding agent read diagrams', path: 'docs/cli.md#mcp-server', words: 'mcp ai assistant claude codex' },
+  { title: 'Read or write the diagram file', path: 'docs/diagram-file.md', words: 'json format schema git save' },
+]
+
+/** The address a guide opens at. */
+export const guideAddress = (guide: Guide): string => DOCS + guide.path
+
+/** The guides whose title or other words hold every word of the query. All of them for an empty query. */
+export function findGuides(query: string): readonly Guide[] {
+  const asked = query.toLowerCase().split(/\s+/).filter((word) => word !== '')
+  return GUIDES.filter(({ title, words }) => asked.every((word) => `${title} ${words}`.toLowerCase().includes(word)))
+}

@@ -17,7 +17,7 @@ import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
-const PAGE_NAMES = { main: 'More', challenges: 'Challenges', shortcuts: 'Keyboard shortcuts' } satisfies Record<MorePage, string>
+const PAGE_NAMES = { main: 'More', challenges: 'Challenges', shortcuts: 'Help and shortcuts' } satisfies Record<MorePage, string>
 
 /**
  * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.

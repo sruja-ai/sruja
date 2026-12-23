@@ -397,6 +397,15 @@
   color: var(--ink-700);
 }
 
+.help__guide {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: var(--space-32);
+  gap: var(--space-6);
+  color: var(--ink-700);
+}
+
 .help__keys {
   display: inline-flex;
   align-items: center;

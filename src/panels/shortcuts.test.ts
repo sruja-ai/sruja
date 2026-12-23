@@ -36,7 +36,7 @@ describe('the list of shortcuts', () => {
 
     expect(withKeys.map((item) => [item.label, item.shortcut])).toEqual([
       ['Download', 'Ctrl/Cmd+S'],
-      ['Keyboard shortcuts', '?'],
+      ['Help and shortcuts', '?'],
     ])
     expect(withKeys.filter((item) => !keys.has(item.shortcut ?? ''))).toEqual([])
   })

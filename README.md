@@ -89,7 +89,7 @@ Draw a small system and see what the review asks about it. Everything else the a
 | Start from an example | Choose **Try a review** to explore the order example, or **Add a block** to draw your own. On a first visit, a bar offers a walkthrough of a first review — one question of the sample, resolved step by step — which opens nothing until you choose it. **More ways to start** offers other examples and **Describe your system**. Examples are also in the **Library** (the diagram's name at the top) or on an empty canvas: the order example, and the sample diagram of each pack that has one. Each opens as a new diagram, or takes the place of an empty, unnamed one. |
 | Undo, redo | Ctrl/Cmd+Z; Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y. |
 | Delete | Select, then press Delete or Backspace. |
-| Find a key | Press `?`, or choose Keyboard shortcuts under **More** (top right), under Learn. A letter on its own always searches for a block; a tool is chosen with Shift and a letter. The tools have no buttons: the status line says their keys while nothing else is being done. |
+| Find a key or a guide | Press `?`, or choose Help and shortcuts under **More** (top right), under Learn. The search box finds both. A letter on its own always searches for a block; a tool is chosen with Shift and a letter. The tools have no buttons: the status line says their keys while nothing else is being done. |
 
 ## Everything you can do
 
