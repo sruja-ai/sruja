@@ -713,16 +713,14 @@ describe('a team link', () => {
     async versions(id: string) {
       return [...(versionDocs.get(id) ?? [])].sort((a, b) => a.n - b.n)
     },
-    async appendVersion(id: string, version: TeamVersion) {
-      versionDocs.set(id, [...(versionDocs.get(id) ?? []), version].sort((a, b) => a.n - b.n))
-    },
     // The same check the real store makes inside its transaction: the publish lands only where the link still
     // stands on `previousN`, and takes the one version below the keep line with it.
-    async publishVersion(id: string, record: Omit<ShareRecord, 'id'> & { publishedBy?: string }, previousN: number | null, keep: number) {
+    async publishVersion(id: string, record: Omit<ShareRecord, 'id'> & { publishedBy?: string }, previousN: number | null, keep: number, baseline?: TeamVersion) {
       const kept = records.get(id)
       if (previousN === null ? kept !== undefined : (kept?.version ?? 1) !== previousN) return 'stale' as const
       records.set(id, { id, ...record })
       const keptVersions = [
+        ...(baseline === undefined ? [] : [baseline]),
         ...(versionDocs.get(id) ?? []).filter((one) => one.n !== record.version),
         {
           n: record.version ?? 1,
@@ -1596,7 +1594,6 @@ describe('a team id and a sealed id cannot replace each other', () => {
     async versions() {
       return []
     },
-    async appendVersion() {},
     async publishVersion(id: string, record: Omit<ShareRecord, 'id'>) {
       records.set(id, { id, ...record })
       return 'ok' as const

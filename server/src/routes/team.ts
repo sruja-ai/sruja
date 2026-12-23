@@ -331,9 +331,9 @@ export async function putTeam(
   // A link made before this change has its drawing on the record and no history under it: the history is given that
   // drawing as a version-1 baseline first, so the first numbered update is a change from something the watchers can
   // open and a watcher who saw the link as version 1 sees the update as new.
-  if (existing && existing.version === undefined) {
-    await env.RECORDS.appendVersion(name, { n: 1, diagramJson: existing.diagramJson ?? 'null', note: '', summary: '', publishedAt: existing.updatedAt, publishedBy: '', expiresAt })
-  }
+  const baseline = existing && existing.version === undefined
+    ? { n: 1, diagramJson: existing.diagramJson ?? 'null', note: '', summary: '', publishedAt: existing.updatedAt, publishedBy: '', expiresAt }
+    : undefined
   // The link doc, its version doc and the one prune land in one transaction, which re-reads the link inside itself:
   // two publishes standing on the same version cannot both go through, and the one that finds the version moved is
   // answered 409, the same as the cheap If-Match check above says.
@@ -358,6 +358,7 @@ export async function putTeam(
     },
     previousN,
     20,
+    baseline,
   )
   if (published === 'stale') return reply(409, allowed, { error: 'version' })
   // The maker watches their own link from the first publish, and every publish of their own counts as seen at once.

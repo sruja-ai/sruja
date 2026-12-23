@@ -69,14 +69,14 @@ export type ShareStore = {
   listFor(ownerUid: string): Promise<ShareSummary[]>
   /** Every published version of a team link, oldest first. */
   versions(id: string): Promise<TeamVersion[]>
-  /** Writes one version document and nothing else. A publish goes through `publishVersion`, which trims as it goes; this stays for the baseline of a link made before versions were kept. */
-  appendVersion(id: string, version: TeamVersion): Promise<void>
   /**
    * One publish, all at once: the link doc, the version doc beside it, and the one version that has fallen below the
    * `keep` line — or none. `'stale'` where the link was no longer standing on `previousN` when the transaction ran:
-   * another publish got there first, and this one must come back as 409 rather than overwrite it.
+   * another publish got there first, and this one must come back as 409 rather than overwrite it. The same goes for a
+   * link that was stopped and made again under this id. `baseline` is the first version of a link made before
+   * versions were kept.
    */
-  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number): Promise<'ok' | 'stale'>
+  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number, baseline?: TeamVersion): Promise<'ok' | 'stale'>
   /**
    * Lists a team link in the directory of the owner's Workspace, which holds `limit` live links at most. Returns
    * `'gone'` when the link has stopped, is not this owner's or belongs to another Workspace by now. A publish keeps

@@ -24,7 +24,8 @@ import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf
  * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
- * `directories/{workspace}` holds only when a link was last listed there. It makes two listings at the same time conflict.
+ * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
+ * reads and writes it, so two at the same time conflict and the second counts again.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers` and `hooks` collection
@@ -65,11 +66,17 @@ export type ShareDb = {
    * while `fn` ran, so two callers could both find the check true and both write. The ops take the same doc objects
    * `collection().doc()` returns.
    */
-  runTransaction<T>(fn: (tx: { get(doc: ShareDoc): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>; set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>; delete(doc: ShareDoc): Promise<unknown> }) => Promise<T>): Promise<T>
+  runTransaction<T>(fn: (tx: ShareTransaction) => Promise<T>): Promise<T>
+}
+
+export type ShareTransaction = {
+  get(doc: ShareDoc): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
+  set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>
+  delete(doc: ShareDoc): Promise<unknown>
 }
 
 const COLLECTION = 'shares'
-/** One document per Workspace, written each time a link is listed in it. */
+/** One document per Workspace, written each time a link is listed in it or a listed link is published. */
 const DIRECTORIES = 'directories'
 /** The list fields only. The diagram body is never asked for. */
 const LIST_FIELDS = ['ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
@@ -80,7 +87,11 @@ const DIRECTORY_FIELDS = ['mode', 'title', 'teamDomain', 'version', 'publishedAt
 /** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
 const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
 
-export function shareRecords(db: Firestore | ShareDb): ShareStore {
+/** Whether the link being published is still the one the caller read, and not another made under the same id since. */
+const isSameLink = (kept: Record<string, unknown>, record: TeamPublish): boolean =>
+  kept.mode === record.mode && kept.ownerUid === record.ownerUid && kept.teamDomain === record.teamDomain && when(kept.createdAt).getTime() === record.createdAt.getTime()
+
+export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => new Date()): ShareStore {
   // The store works the same on Firestore and on the ShareDb stand-in, so it speaks only ShareDb; the cast is the one
   // place where the two meet, and every call below is checked against ShareDb alone.
   const dbr = db as ShareDb
@@ -103,16 +114,34 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     return asked.docs.map((one) => fromHookData(one.data())).sort((a, b) => a.n - b.n)
   }
   const listedDocs = async (domain: string, ...fields: string[]) => (await dbr.collection(COLLECTION).select(...fields).where('listedDomain', '==', domain).get()).docs
-  /** The directory reads under way, by Workspace. One can be several megabytes, so searches at the same time share it. */
-  const reading = new Map<string, Promise<ListedShare[]>>()
+  /** The directory read under way in each Workspace, and the one that starts after it. */
+  const reads = new Map<string, { current: Promise<ListedShare[]>; next?: Promise<ListedShare[]> }>()
+  const startRead = (domain: string): Promise<ListedShare[]> => {
+    const current = listedDocs(domain, ...DIRECTORY_FIELDS).then((docs) => docs.map((one) => listedShareOf(one.id, one.data())))
+    const own: { current: Promise<ListedShare[]>; next?: Promise<ListedShare[]> } = { current }
+    reads.set(domain, own)
+    const forget = () => {
+      if (own.next === undefined) reads.delete(domain)
+    }
+    void current.then(forget, forget)
+    return current
+  }
+  /**
+   * One read can be several megabytes, so searches at the same time share one. A search never joins a read that has
+   * already begun, which could still hold a link unlisted since: it shares the next one.
+   */
   const listedIn = (domain: string): Promise<ListedShare[]> => {
-    const underWay = reading.get(domain)
-    if (underWay) return underWay
-    const read = listedDocs(domain, ...DIRECTORY_FIELDS)
-      .then((docs) => docs.map((one) => listedShareOf(one.id, one.data())))
-      .finally(() => reading.delete(domain))
-    reading.set(domain, read)
-    return read
+    const underWay = reads.get(domain)
+    if (underWay === undefined) return startRead(domain)
+    const startNext = () => startRead(domain)
+    underWay.next ??= underWay.current.then(startNext, startNext)
+    return underWay.next
+  }
+  /** Makes the transaction conflict with every other one that adds or keeps a listing in this Workspace. */
+  const touchDirectory = async (tx: ShareTransaction, domain: string, now: Date): Promise<void> => {
+    const directory = dbr.collection(DIRECTORIES).doc(domain)
+    await tx.get(directory)
+    await tx.set(directory, { listedAt: now })
   }
   /**
    * One read and one write inside a transaction, so whatever this was about to write lands only on a doc that is
@@ -149,13 +178,7 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     async versions(id) {
       return readVersions(id)
     },
-    // Write-only: a publish prunes through `publishVersion`, which knows the one version that can have fallen below
-    // the keep line. This method stays for the baseline of a link made before versions were kept — a first version
-    // has nothing older to prune.
-    async appendVersion(id, version) {
-      await versionsAt(id).doc(String(version.n)).set(toVersionData(version))
-    },
-    async publishVersion(id, record, previousN, keep) {
+    async publishVersion(id, record, previousN, keep, baseline) {
       return dbr.runTransaction(async (tx) => {
         // The link is read through the transaction: only a read tx.get makes is checked against what else wrote
         // while this one ran, so two publishes standing on the same version cannot both go through.
@@ -166,10 +189,17 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         // read the same version both name it, and only the first to run finds it standing. A first make needs the
         // link to be nowhere at all.
         if (previousN === null ? kept.exists : live !== previousN) return 'stale'
+        const before = kept.data?.() ?? {}
+        // The version alone does not tell: a link stopped and made again under this id starts at version 1 too, and may
+        // belong to someone else or to another Workspace.
+        if (kept.exists && !isSameLink(before, record)) return 'stale'
         // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
         // One that had expired gave up its place in the directory, so it starts unlisted again.
-        const before = kept.data?.() ?? {}
-        const isListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain && isLive(before, record.updatedAt)
+        // The time is taken here too, since the link can expire while the request runs.
+        const now = clock()
+        const isListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain && isLive(before, now)
+        if (isListed) await touchDirectory(tx, record.teamDomain!, now)
+        if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), toVersionData(baseline))
         await tx.set(doc, isListed ? withListing(toData(record)) : toData(record))
         await tx.set(versionsAt(id).doc(String(record.version)), toVersionData(versionDataOf(record)))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
@@ -186,13 +216,10 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         // Read again here: the link can stop, or be published to another Workspace, after the owner was let in.
         if (!kept.exists || data.mode !== 'team' || data.ownerUid !== owner.uid || data.teamDomain !== owner.domain || !isLive(data, now)) return 'gone'
         if (data.listedDomain === owner.domain) return 'ok'
-        // Every listing in a Workspace reads and writes this one document, so two at the same time conflict, and the
-        // second counts again after the first. The count alone would not conflict: each writes a link of its own.
-        const directory = dbr.collection(DIRECTORIES).doc(owner.domain)
-        await tx.get(directory)
+        // The count alone would not conflict with another listing, which writes a link of its own.
+        await touchDirectory(tx, owner.domain, now)
         const live = (await listedDocs(owner.domain, 'expiresAt')).filter((one) => isLive(one.data(), now))
         if (live.length >= limit) return 'full'
-        await tx.set(directory, { listedAt: now })
         await tx.set(doc, withListing(data))
         return 'ok'
       })

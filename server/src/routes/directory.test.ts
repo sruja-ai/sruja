@@ -22,9 +22,9 @@ const diagram = (...names: string[]) => ({
 })
 
 /** The service over one fake database, called as the person given. */
-function world() {
-  const records = shareRecords(aFakeDb())
+function world(db = aFakeDb()) {
   let at = NOW
+  const records = shareRecords(db, () => new Date(at))
   const call = async (who: Who | null, method: string, path: string, body?: unknown, headers: Record<string, string> = {}, more: Partial<Env> = {}) => {
     const env: Env = { SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} }, RECORDS: records, verifyFirebase: async () => who, clientAddress: () => '192.0.2.1', ...more }
     const request = new Request(`https://share.example${path}`, {
@@ -166,6 +166,51 @@ describe('publishing a listed link', () => {
     expect(await titles(ben)).toEqual([])
   })
 
+  it('does not land on a link made again under its id while the publish runs', async () => {
+    for (const next of [{ ...ana, hd: 'other.example' }, eve, ana]) {
+      const { records, call, publish, wait } = world()
+      await publish(ana, 1, 'Checkout')
+      const land = records.publishVersion.bind(records)
+      vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
+        await call(ana, 'DELETE', `/s/${idOf(1)}`)
+        wait(1 / DAY)
+        expect((await publish(next, 1, 'Made again')).status).toBe(201)
+        return land(...args)
+      })
+      expect(await publish(ana, 1, 'Private to Acme', [], 1)).toEqual({ status: 409, body: { error: 'version' } })
+      expect(await records.get(idOf(1))).toMatchObject({ title: 'Made again', teamDomain: next.hd, version: 1 })
+      expect(await records.versions(idOf(1))).toHaveLength(1)
+    }
+  })
+
+  it('does not go over the limit when a place is taken as the link expires', async () => {
+    const { records, publish, list, wait } = world()
+    for (let n = 0; n < DIRECTORY_LIMIT; n += 1) {
+      await publish(ana, n, `System ${n}`)
+      await list(ana, n)
+      if (n === 0) wait(1)
+    }
+    await publish(ana, 500, 'Next')
+    wait(29)
+    const later = { ...ana, authTime: NOW / 1000 + 30 * 86_400 }
+    await Promise.all([publish(later, 0, 'System 0', [], 1), list(later, 500)])
+    const live = (await records.listedIn('acme.example')).filter((one) => one.expiresAt.getTime() > NOW + 30 * DAY)
+    expect(live).toHaveLength(DIRECTORY_LIMIT)
+  })
+
+  it('gives up its place when it expires while the publish runs', async () => {
+    const { records, publish, list, wait } = world()
+    await publish(ana, 1, 'Checkout')
+    await list(ana, 1)
+    const land = records.publishVersion.bind(records)
+    vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
+      wait(31)
+      return land(...args)
+    })
+    await publish(ana, 1, 'Checkout', [], 1)
+    expect((await records.get(idOf(1)))?.listedDomain).toBeUndefined()
+  })
+
   it('stays in its Workspace, with its history, when its owner publishes from another', async () => {
     const { call, publish, list, titles } = world()
     await publish(ana, 1, 'Checkout')
@@ -284,5 +329,51 @@ describe('searching the directory', () => {
     const limit = vi.fn().mockResolvedValue({ success: false })
     expect((await call(ben, 'GET', '/directory', undefined, {}, { UPLOADS: { limit } })).status).toBe(429)
     expect(limit).toHaveBeenCalledWith({ key: 'directory:ben' })
+  })
+
+  it('shares one read between searches, and never one that began before a link was unlisted', async () => {
+    const db = aFakeDb()
+    const { records, publish, list } = world(db)
+    await publish(ana, 1, 'Checkout')
+    await list(ana, 1)
+
+    let release = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const collection = db.collection.bind(db)
+    let reads = 0
+    db.collection = (name) => ({
+      ...collection(name),
+      select: (...fields) => ({
+        where: (...asked) => ({
+          async get() {
+            const found = await collection(name).select(...fields).where(...asked).get()
+            reads += 1
+            if (reads === 1) await held
+            return found
+          },
+        }),
+      }),
+    })
+
+    const before = records.listedIn('acme.example')
+    await records.unlist(idOf(1), { uid: 'ana', domain: 'acme.example' })
+    const after = [records.listedIn('acme.example'), records.listedIn('acme.example')]
+    release()
+    expect(await before).toHaveLength(1)
+    expect(await Promise.all(after)).toEqual([[], []])
+    expect(reads).toBe(2)
+    expect(await records.listedIn('acme.example')).toEqual([])
+    expect(reads).toBe(3)
+  })
+
+  it('reads again after a read that did not work', async () => {
+    const db = aFakeDb()
+    const { records } = world(db)
+    const collection = db.collection.bind(db)
+    db.collection = () => { throw new Error('unavailable') }
+    const broken = records.listedIn('acme.example').catch(() => 'unavailable')
+    db.collection = collection
+    expect(await broken).toBe('unavailable')
+    expect(await records.listedIn('acme.example')).toEqual([])
   })
 })
