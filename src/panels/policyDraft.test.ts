@@ -26,6 +26,11 @@ describe('policy drafts', () => {
     }
   })
 
+  it('says at the field when a diagram would not take an id', () => {
+    const draft = draftOf('team rules', { ...original, rules: [{ ...rule, id: 'who owns it' }] })
+    expect(readDraft(draft, []).problems).toEqual({ id: expect.stringContaining('may hold only'), 'rules[0].id': expect.stringContaining('may hold only') })
+  })
+
   it('reports form and reader problems at their controls', () => {
     const draft = draftOf('team')
     const first = draft.rules[0]!

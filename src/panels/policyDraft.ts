@@ -1,3 +1,4 @@
+import { idProblem } from '../model/appliedPolicies.ts'
 import type { Condition } from '../rules/conditions.ts'
 import { parsePolicy, type Policy } from '../rules/policyFormat.ts'
 import type { ConditionRule } from '../rules/types.ts'
@@ -69,13 +70,17 @@ export function readDraft(draft: PolicyDraft, reserved: readonly Policy[]) {
   const problems: Problems = {}
   if (!draft.name.trim()) problems.name = 'Name this policy.'
   if (!draft.version.trim()) problems.version = 'Give this policy a version.'
-  if (!draft.id.trim()) problems.id = 'Give this policy an ID.'
+  // The file reader accepts more ids than a diagram does. Said here, at the field, and not when the policy is added.
+  const wrongId = draft.id.trim() === '' ? 'Give this policy an ID.' : idProblem(draft.id)
+  if (wrongId) problems.id = wrongId
   const bundled = reserved.find((policy) => policy.id === draft.id)
   if (bundled) problems.id = `This ID belongs to the built-in policy “${bundled.name}”. Choose another ID.`
   const rules = draft.rules.map((check, index) => {
     const base = `rules[${index}]`
     if (!check.rule.question.trim()) problems[`${base}.question`] = 'Write a question.'
     if (!check.rule.why.trim()) problems[`${base}.why`] = 'Explain why you ask this question.'
+    const wrongCheckId = check.rule.id.trim() === '' ? 'Give this check an ID.' : idProblem(check.rule.id)
+    if (wrongCheckId) problems[`${base}.id`] = wrongCheckId
     return ruleOf(check, base, problems)
   })
   const result = parsePolicy({ ...draft, rules })
