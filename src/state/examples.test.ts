@@ -59,7 +59,7 @@ it('keep the chosen journeys of a described system pointing at their new ids', a
     it('start with the core one, drawn with the packs that are on', () => {
     const [orders] = examplesFor([core])
 
-    expect(orders?.packName).toBe('Core building blocks')
+    expect(orders?.packName).toBe('Core cloud backend')
     expect(orders?.model.nodes.length).toBe(7)
   })
 
@@ -67,7 +67,7 @@ it('keep the chosen journeys of a described system pointing at their new ids', a
     const samples = examplesFor([core, componentDesign, gcpDataLake])
 
     expect(samples.map((sample) => [sample.id, sample.packName, sample.model.nodes.length])).toEqual([
-      ['orders', 'Core building blocks', 7],
+      ['orders', 'Core cloud backend', 7],
       ['component-booking', 'Component design', 10],
       ['gcp-data-lake', 'GCP data lake', 27],
     ])

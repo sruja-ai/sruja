@@ -286,7 +286,7 @@ export async function checkReviewReturn(browser, url) {
         await activate(database.getByRole('button', { name: 'Answer with a comment', exact: true }))
         const answer = database.getByRole('textbox', { name: 'The answer', exact: true })
         await answer.fill('Left as it is for now.')
-        await activate(database.getByRole('button', { name: 'Answer with these words', exact: true }))
+        await activate(database.getByRole('button', { name: 'Save answer', exact: true }))
         // Saved straight from the field: a tap in Firefox does not blur it first (#517).
         await page.locator('[data-section="answered"]').getByText('Left as it is for now.', { exact: true }).waitFor()
         const email = cardOf(page, HANGS, EMAIL)

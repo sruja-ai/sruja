@@ -410,7 +410,7 @@ describe('the words of an answer while the review goes away', () => {
     expect(back).toContain('value="Dilip"')
 
     // Saved once: the comment is kept with the diagram, and the kept words are given up.
-    panel.click('Answer with these words')
+    panel.click('Save answer')
     const drafts = useUi.getState().reviewDrafts
     const comments = useDiagram.getState().model.comments ?? []
     expect(drafts[questionKey(question)]).toBeUndefined()
@@ -424,7 +424,7 @@ describe('the words of an answer while the review goes away', () => {
     panel.click('Answer with a comment')
     field('textarea').onChange({ target: { value: ' Wait for the retries. ' } })
     panel.draw()
-    panel.click('Answer with these words')
+    panel.click('Save answer')
 
     expect(useDiagram.getState().model.comments).toMatchObject([{ text: 'Wait for the retries.', author: 'Someone' }])
     expect(useUi.getState().reviewDrafts[questionKey(question)]).toBeUndefined()
@@ -439,7 +439,7 @@ describe('the words of an answer while the review goes away', () => {
     panel.draw()
     field('input').onChange({ target: { value: ' Asha ' } })
     panel.draw()
-    panel.click('Answer with these words')
+    panel.click('Save answer')
 
     expect(useDiagram.getState().model.comments).toMatchObject([{ text: 'Wait for the retries.', author: 'Asha' }])
     expect(useUi.getState().author).toBe('Asha')
