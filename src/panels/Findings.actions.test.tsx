@@ -310,6 +310,7 @@ describe('the way into why a question is asked', () => {
 
 /** Something that can hold the focus, as the page counts it. */
 class FocusTarget extends EventTarget {
+  value = ''
   focus() {
     page.activeElement = this
   }
@@ -320,12 +321,15 @@ const body = new FocusTarget()
 const page = Object.assign(new EventTarget(), { body, activeElement: body, querySelector: () => null, getElementById: () => null })
 let textarea = new FocusTarget()
 
-/** Before the effects of a draw run: the form's textarea is a target, and the form finds it when it is asked for one. */
+/** Before the effects of a draw run: the form finds its two fields, each holding the text it was last drawn with. */
 function attachFocusTargets() {
   textarea = new FocusTarget()
+  const input = new FocusTarget()
   for (const [tag, props] of vi.mocked(jsxDEV).mock.calls) {
-    const drawn = props as { ref?: { current: unknown } }
-    if (tag === 'div' && drawn.ref) drawn.ref.current = { querySelector: (selector: string) => (selector === 'textarea' ? textarea : null) }
+    const drawn = props as { ref?: { current: unknown }; value?: string }
+    if (tag === 'textarea') textarea.value = drawn.value ?? ''
+    if (tag === 'input') input.value = drawn.value ?? ''
+    if (tag === 'div' && drawn.ref) drawn.ref.current = { querySelector: (selector: string) => ({ textarea, input })[selector] ?? null }
   }
 }
 
@@ -366,7 +370,10 @@ describe('the words of an answer while the review goes away', () => {
     return drawn[1] as { value: string; onChange: (event: { target: { value: string } }) => void; onBlur: () => void }
   }
 
-  beforeEach(() => vi.stubGlobal('document', page))
+  beforeEach(() => {
+    vi.stubGlobal('document', page)
+    useUi.setState({ author: '' })
+  })
 
   it('keeps them while the review is away, and they are saved once it is back', async () => {
     phone = true
@@ -409,6 +416,33 @@ describe('the words of an answer while the review goes away', () => {
     expect(drafts[questionKey(question)]).toBeUndefined()
     expect(comments).toHaveLength(1)
     expect(comments[0]).toMatchObject({ text: 'Let the caller wait longer than the retries take.', author: 'Dilip' })
+  })
+
+  // A tap in Firefox on a touch screen does not blur the field before the button's click.
+  it('saves an answer whose field was never left', () => {
+    panel.draw()
+    panel.click('Answer with a comment')
+    field('textarea').onChange({ target: { value: ' Wait for the retries. ' } })
+    panel.draw()
+    panel.click('Answer with these words')
+
+    expect(useDiagram.getState().model.comments).toMatchObject([{ text: 'Wait for the retries.', author: 'Someone' }])
+    expect(useUi.getState().reviewDrafts[questionKey(question)]).toBeUndefined()
+  })
+
+  it('saves the name with the answer when the name field was never left', () => {
+    panel.draw()
+    panel.click('Answer with a comment')
+    field('textarea').onChange({ target: { value: 'Wait for the retries.' } })
+    panel.draw()
+    field('textarea').onBlur()
+    panel.draw()
+    field('input').onChange({ target: { value: ' Asha ' } })
+    panel.draw()
+    panel.click('Answer with these words')
+
+    expect(useDiagram.getState().model.comments).toMatchObject([{ text: 'Wait for the retries.', author: 'Asha' }])
+    expect(useUi.getState().author).toBe('Asha')
   })
 
   it('gives the words up when the answer is drawn back out of the form', () => {
