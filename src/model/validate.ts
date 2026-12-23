@@ -11,6 +11,7 @@ import { cleanAbout } from './about.ts'
 import { cleanOverview } from './overview.ts'
 import { withNormalizedEvidenceKeys } from './evidence.ts'
 import { cleanDecisions } from './decisions.ts'
+import { cleanExternalLinks } from './externalLinks.ts'
 import type { DeployedMemory } from './types.ts'
 import { cleanChecked } from './checked.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
@@ -62,8 +63,8 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   return validate
 }
 
-type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; views?: unknown; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown; evidence?: EvidenceRecord }
-type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string; evidence?: EvidenceRecord }
+type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; views?: unknown; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown; evidence?: EvidenceRecord; externalLinks?: unknown }
+type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string; evidence?: EvidenceRecord; externalLinks?: unknown }
 type LooseLayer = { id: string; name: string; order?: number; orientation?: unknown }
 type LooseDiagram = {
   version?: unknown
@@ -160,7 +161,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   const bottoms = new Map<string, number>()
   const layout: Record<string, Layout> = {}
 
-  const nodes = diagram.nodes.map((node) => {
+  const nodes = diagram.nodes.map((node, index) => {
     const inside = keptParent(node)
     let placed = saved[node.id]
     if (placed === undefined) {
@@ -199,6 +200,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     const cleanedAbout = cleanAbout(about)
     if (cleanedAbout) block.about = cleanedAbout
     if (evidence !== undefined) block.evidence = evidence
+    const externalLinks = cleanExternalLinks(node.externalLinks, `nodes[${index}].`, warnings)
+    if (externalLinks) block.externalLinks = externalLinks
     return block
   })
 
@@ -217,11 +220,13 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     // A connection to a block that is not there cannot be drawn, so it is not kept.
     edges: diagram.edges
       .filter((edge) => blockIds.has(edge.from) && blockIds.has(edge.to))
-      .map(({ id, from, to, props = {}, line, label, evidence }) => {
+      .map(({ id, from, to, props = {}, line, label, evidence, externalLinks }) => {
         const connection: ModelEdge = { id, from, to, props }
         if (line !== undefined) connection.line = line
         if (label !== undefined) connection.label = label
         if (evidence !== undefined) connection.evidence = evidence
+        const links = cleanExternalLinks(externalLinks, `edges "${id}": `, warnings)
+        if (links) connection.externalLinks = links
         return connection
       }),
     layout,
@@ -265,6 +270,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   // The decisions the drawing keeps (roadmap #172), the well-shaped ones only.
   const decisions = cleanDecisions(diagram.decisions)
   if (decisions) model.decisions = decisions
+  const externalLinks = cleanExternalLinks(diagram.externalLinks, '', warnings)
+  if (externalLinks) model.externalLinks = externalLinks
   // What repeated imports remember (roadmap #171), the well-shaped identifiers only.
   const deployedMemory = cleanDeployedMemory(diagram.deployed)
   if (deployedMemory) model.deployed = deployedMemory
@@ -285,7 +292,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'overview', 'decisions', 'deployed', 'reviewBaseline'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'reviewBaseline'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {

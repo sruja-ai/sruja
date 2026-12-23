@@ -8,6 +8,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { PacksPanel } from './PacksPanel.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
+import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { ReviewChanges } from './ReviewChanges.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import { FoldingSection, FormSection, TextField } from './fields.tsx'
@@ -19,6 +20,7 @@ import { FoldingSection, FormSection, TextField } from './fields.tsx'
  */
 export function DiagramPage() {
   const name = useDiagrams((state) => state.name)
+  const openId = useDiagrams((state) => state.id)
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
 
   return (
@@ -36,6 +38,7 @@ export function DiagramPage() {
       <LevelForm />
       <AboutDefaults />
       <DecisionsSection target="diagram" />
+      <ExternalLinksSection key={openId} target={{ kind: 'diagram' }} />
     </div>
   )
 }

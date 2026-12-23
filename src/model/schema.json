@@ -428,6 +428,9 @@
         }
       }
     },
+    "externalLinks": {
+      "$ref": "#/$defs/externalLinks"
+    },
     "enabledRules": {
       "type": "array",
       "items": {
@@ -739,6 +742,9 @@
         },
         "evidence": {
           "$ref": "#/$defs/evidence"
+        },
+        "externalLinks": {
+          "$ref": "#/$defs/externalLinks"
         }
       },
       "allOf": [
@@ -1145,6 +1151,9 @@
         },
         "evidence": {
           "$ref": "#/$defs/evidence"
+        },
+        "externalLinks": {
+          "$ref": "#/$defs/externalLinks"
         }
       }
     },
@@ -1198,6 +1207,26 @@
             "type": "string",
             "minLength": 1,
             "description": "ISO time when it was confirmed."
+          }
+        }
+      }
+    },
+    "externalLinks": {
+      "type": "array",
+      "description": "Links to records kept elsewhere, such as an issue in any tracker. Never fetched, and left out of shared copies. Omitted when there are none.",
+      "items": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "An HTTP or HTTPS address without a user name or password. Any other is left out when the file is read, with a warning."
+          },
+          "label": {
+            "type": "string",
+            "description": "What a person calls the link."
           }
         }
       }

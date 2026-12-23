@@ -16,6 +16,7 @@ import { useDiagram } from '../state/store.ts'
 import { FormSection, PropertyField } from './fields.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
+import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import type { FieldState } from './fields.tsx'
@@ -130,6 +131,7 @@ export function LinkForm({ id }: { id: string }) {
 
       <CommentsSection target={edge.id} about={edge.id} />
       <DecisionsSection target={edge.id} />
+      <ExternalLinksSection target={{ kind: 'connection', id }} />
 
       <FormSection title="Appearance">
         <PropertyField

@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { core } from '../packs/core/manifest.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { addExternalLink, externalLinksOf, hasExternalLinks, readExternalUrl, removeExternalLink, withoutExternalLinks } from './externalLinks.ts'
+import type { Model } from './types.ts'
+import { parseModel } from './validate.ts'
+
+const BLOCK = { kind: 'block', id: 'svc1' } as const
+const CONNECTION = { kind: 'connection', id: 'e1' } as const
+const DIAGRAM = { kind: 'diagram' } as const
+
+const drawing = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
+
+async function reopened(raw: unknown) {
+  const read = await parseModel(JSON.parse(JSON.stringify(raw)), [core])
+  if (!read.ok) throw new Error(read.errors.join('; '))
+  return read
+}
+
+describe('reading an address someone pasted', () => {
+  it.each([
+    ['https://acme.atlassian.net/browse/PAY-42?focusedId=7#comment-7', 'acme.atlassian.net'],
+    ['https://linear.app/acme/issue/PAY-42/retry-the-charge', 'linear.app'],
+    ['https://github.com/acme/pay/issues/42', 'github.com'],
+    ['http://tracker.internal:8080/t/42?view=a%20b&x=%C3%A9#top', 'tracker.internal:8080'],
+  ])('keeps %s exactly and names its host', (url, host) => {
+    expect(readExternalUrl(`  ${url}\n`)).toEqual({ ok: true, url, host })
+  })
+
+  it.each([
+    ['', 'empty'],
+    ['tracker.internal/t/42', 'scheme'],
+    ['javascript:alert(1)', 'scheme'],
+    ['data:text/html,hi', 'scheme'],
+    ['java\nscript:alert(1)', 'shape'],
+    ['https://', 'shape'],
+    ['https://a.example/one two', 'shape'],
+    ['https://a.example/\u202Egnp.exe', 'shape'],
+    ['https://ada:secret@tracker.internal/t/42', 'credentials'],
+    ['https://ada@tracker.internal/t/42', 'credentials'],
+    ['https://@tracker.internal/t/42', 'credentials'],
+  ])('refuses %j', (text, reason) => {
+    expect(readExternalUrl(text)).toEqual({ ok: false, reason })
+  })
+
+  it('names the real host of a lookalike address', () => {
+    const read = readExternalUrl('https://gіthub.com/acme')
+    expect(read.ok && read.host).toMatch(/^xn--/)
+  })
+})
+
+describe('the links on a block, a connection or the diagram', () => {
+  it('attaches several to each, with a label only where one was given', () => {
+    let next: Model = drawing()
+    for (const target of [BLOCK, CONNECTION, DIAGRAM]) {
+      next = addExternalLink(next, target, { url: 'https://a.example/1', label: '  First  ' })
+      next = addExternalLink(next, target, { url: 'https://a.example/2', label: ' ' })
+      expect(externalLinksOf(next, target)).toEqual([{ url: 'https://a.example/1', label: 'First' }, { url: 'https://a.example/2' }])
+    }
+  })
+
+  it('leaves the model alone for an address already there, one that is refused, and a target that is gone', () => {
+    const once = addExternalLink(drawing(), BLOCK, { url: 'https://a.example/1' })
+    expect(addExternalLink(once, BLOCK, { url: ' https://a.example/1 ', label: 'Again' })).toBe(once)
+    expect(addExternalLink(once, BLOCK, { url: 'javascript:alert(1)' })).toBe(once)
+    expect(addExternalLink(once, { kind: 'block', id: 'gone' }, { url: 'https://a.example/2' })).toBe(once)
+  })
+
+  it('takes one away, and leaves nothing in the file after the last', () => {
+    for (const target of [BLOCK, CONNECTION, DIAGRAM]) {
+      const once = addExternalLink(drawing(), target, { url: 'https://a.example/1' })
+      expect(removeExternalLink(once, target, 'https://a.example/1')).toEqual(drawing())
+      expect(removeExternalLink(once, target, 'https://a.example/9')).toBe(once)
+    }
+  })
+
+  it('strips them from every place a copy could carry them', () => {
+    let next: Model = { ...drawing(), flows: [{ id: 'f1', name: 'Pay', steps: [] }] }
+    expect(hasExternalLinks(next)).toBe(false)
+    const plain = next
+    for (const target of [BLOCK, CONNECTION, DIAGRAM]) {
+      const linked = addExternalLink(next, target, { url: 'https://a.example/1' })
+      expect(hasExternalLinks(linked)).toBe(true)
+      next = linked
+    }
+    const flow = { ...next.flows![0]!, externalLinks: [{ url: 'https://a.example/flow' }] }
+    expect(withoutExternalLinks({ ...next, flows: [flow] })).toEqual(plain)
+    expect(hasExternalLinks({ ...plain, flows: [flow] })).toBe(true)
+  })
+})
+
+describe('links in a file', () => {
+  it('come back the same when the file is opened again', async () => {
+    let next: Model = drawing()
+    for (const target of [BLOCK, CONNECTION, DIAGRAM]) next = addExternalLink(next, target, { url: 'https://a.example/é?q=“x”&y=%2F#z', label: 'Größe 决定' })
+
+    const read = await reopened(next)
+    for (const target of [BLOCK, CONNECTION, DIAGRAM]) expect(externalLinksOf(read.model, target)).toEqual(externalLinksOf(next, target))
+    expect(read.warnings).toEqual([])
+  })
+
+  it('leaves out one that cannot be opened safely or is repeated, without quoting it, and opens the rest', async () => {
+    const good = { url: 'https://a.example/1' }
+    const read = await reopened({
+      ...drawing(),
+      nodes: [{ ...node('svc1', 'service'), externalLinks: [{ url: 'https://ada:secret@a.example/' }, good, good, { url: 'javascript:alert(1)' }] }, node('db1', 'database')],
+      externalLinks: [{ url: 'ftp://a.example/' }],
+    })
+    expect(externalLinksOf(read.model, BLOCK)).toEqual([good])
+    expect(read.model).not.toHaveProperty('externalLinks')
+    expect(read.warnings).toHaveLength(3)
+    expect(read.warnings.join('\n')).not.toMatch(/secret|javascript|ftp/)
+  })
+})

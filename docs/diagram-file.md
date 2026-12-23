@@ -169,6 +169,12 @@ again unchanged. This is its shape, key by key.
   `"status": "superseded"` and `"supersedes"` names the one it replaces, whose words stay for their
   reasoning. A `link` to an existing ADR is the record there; the ADR stays authoritative. Omitted
   when there are none.
+- `externalLinks` lists links to records kept elsewhere, such as an issue in any tracker, on a block, a
+  connection or the diagram itself: `[{ "url": "https://tracker.example.com/item/42", "label": "Retry the charge" }]`.
+  `label` is optional. The address is kept exactly as it was pasted and is never fetched. One that is not
+  HTTP or HTTPS, or that holds a user name or password, is left out when the file is read, with a warning.
+  A file you download or save keeps the links. Share links, team links and the file offered while sharing
+  leave them out. Omitted when there are none.
 - `deployed` is optional: what repeated imports of one deployment remember (roadmap #171). It is
   `{ "scope": "kubernetes:production", "mappings": { "kubernetes:production:service:checkoutapiv2": "svc1" },
   "ignored": ["kubernetes:production:service:tempworker"], "last": { "at": "2026-12-17", "unresolved": 0, "partial": false } }`.

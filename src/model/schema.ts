@@ -213,6 +213,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           },
         },
       },
+      externalLinks: { $ref: '#/$defs/externalLinks' },
       enabledRules: {
         type: 'array',
         items: { type: 'string', minLength: 1 },
@@ -342,6 +343,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
             },
           },
           evidence: { $ref: '#/$defs/evidence' },
+          externalLinks: { $ref: '#/$defs/externalLinks' },
         },
         allOf: palette.map((entry) => ({
           if: { required: ['type'], properties: { type: { const: entry.type } } },
@@ -360,6 +362,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           line: { type: 'string', enum: LINE_STYLES.map((style) => style.value), description: 'How the connection is drawn. One left out is "smooth".' },
           label: { type: 'string', description: 'A few words shown on the connection, such as what it carries. With none, what the connection does and how it is carried are shown instead.' },
           evidence: { $ref: '#/$defs/evidence' },
+          externalLinks: { $ref: '#/$defs/externalLinks' },
         },
       },
       evidence: {
@@ -377,6 +380,18 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
             confidence: { type: 'number', minimum: 0, maximum: 1, description: 'How sure an estimate is, from 0 to 1.' },
             confirmedBy: { type: 'string', minLength: 1, description: 'Who confirmed the value. A changed value loses its confirmation.' },
             confirmedAt: { type: 'string', minLength: 1, description: 'ISO time when it was confirmed.' },
+          },
+        },
+      },
+      externalLinks: {
+        type: 'array',
+        description: 'Links to records kept elsewhere, such as an issue in any tracker. Never fetched, and left out of shared copies. Omitted when there are none.',
+        items: {
+          type: 'object',
+          required: ['url'],
+          properties: {
+            url: { type: 'string', description: 'An HTTP or HTTPS address without a user name or password. Any other is left out when the file is read, with a warning.' },
+            label: { type: 'string', description: 'What a person calls the link.' },
           },
         },
       },
