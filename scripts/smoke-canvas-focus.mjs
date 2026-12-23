@@ -4,6 +4,7 @@ import { cardOf } from './smoke-review-return.mjs'
 /** Navigate the restored Orders example using only keys, including nested review badges. */
 export async function checkCanvasFocus(browser, url) {
   await checkReviewHighlight(browser, url)
+  await checkLayerJump(browser, url)
   for (const width of [1440, 375]) {
     const page = await browser.newPage({ viewport: { width, height: 812 }, reducedMotion: 'reduce' })
     page.setDefaultTimeout(4000)
@@ -99,8 +100,9 @@ export async function checkCanvasFocus(browser, url) {
 }
 
 export async function checkReviewHighlight(browser, url) {
-  for (const [colorScheme, width] of [['dark', 1440], ['light', 1440], ['dark', 375]]) {
+  for (const [colorScheme, width] of [['light', 1440], ['dark', 1440], ['dark', 375]]) {
     const hasTouch = width === 375
+    const tab = browser.browserType().name() === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
     const page = await browser.newPage({ viewport: { width, height: 812 }, colorScheme, reducedMotion: 'reduce', hasTouch })
     page.setDefaultTimeout(5000)
     const activate = locator => hasTouch ? locator.tap() : locator.click()
@@ -116,11 +118,19 @@ export async function checkReviewHighlight(browser, url) {
       assert.equal(await dimmed.count(), 0)
 
       const email = cardOf(page, 'What happens when the downstream hangs?', 'Notification service → Email provider')
+      if (!hasTouch && colorScheme === 'dark') {
+        await page.getByRole('tab', { name: 'Flows' }).click()
+        await page.getByRole('button', { name: /^Place an order/ }).click()
+        await page.getByText('The load balancer hands the request to the Orders API.', { exact: true }).click()
+        await page.locator('.react-flow__edge[data-id="e6"].is-dimmed').waitFor()
+        await page.locator('#tab-review').click()
+      }
       await activate(email.locator('.finding__main'))
       if (hasTouch) await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
-      const focusedEdge = page.locator('.react-flow__edge.selected:not(.is-dimmed)')
-      await focusedEdge.waitFor()
-      assert.equal(await opacity(focusedEdge), 1)
+      await page.waitForFunction(() => {
+        const edge = document.querySelector('.react-flow__edge[data-id="e6"].selected')
+        return edge && getComputedStyle(edge).opacity === '1'
+      })
       for (const name of ['Notification service', 'Email provider']) {
         assert.equal(await opacity(nodes.filter({ has: page.getByText(name, { exact: true }) })), 1)
       }
@@ -150,6 +160,7 @@ export async function checkReviewHighlight(browser, url) {
       assert.equal(await opacity(focusedNode), 1)
       assert.equal(await dimmed.count(), await nodes.count() + await edges.count() - 1)
 
+      if (!hasTouch) await checkDimmedTabStops(page, tab, colorScheme)
       await page.keyboard.press('Escape')
       await focusedNode.waitFor({ state: 'detached' })
       await dimmed.first().waitFor({ state: 'detached' })
@@ -157,6 +168,69 @@ export async function checkReviewHighlight(browser, url) {
       await nodes.nth(6).waitFor()
       assert.equal(await dimmed.count(), 0)
       console.info(`Review canvas highlight at ${width}px in ${colorScheme} with reduced motion`)
+    } finally {
+      await page.close()
+    }
+  }
+}
+
+/** Walk past dimmed canvas controls in both directions without changing the selection. */
+async function checkDimmedTabStops(page, tab, theme) {
+  for (const key of ['Shift+' + tab, tab]) {
+    const seen = new Set()
+    for (let count = 0; count < 100 && seen.size < 4; count++) {
+      await page.keyboard.press(key)
+      const stop = await page.evaluate(async () => {
+        // React Flow can pan on focus. Read the focused item's style after the next paint.
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const focus = document.activeElement
+        const item = focus?.closest('.react-flow__node.is-dimmed, .react-flow__edge.is-dimmed')
+        if (!item) return null
+        const kind = item.matches('.react-flow__node') ? 'block' : 'edge'
+        if (focus === item) return { kind, opacity: getComputedStyle(item).opacity }
+        if (focus.matches('.block__badge, .link__badge')) return { kind: kind + ' badge', opacity: getComputedStyle(item).opacity }
+        return null
+      })
+      if (!stop) continue
+      assert.equal(stop.opacity, '1', `${theme} ${key}: focused ${stop.kind} is still dimmed`)
+      seen.add(stop.kind)
+    }
+    assert.equal(seen.size, 4, `${theme} ${key}: only reached ${[...seen].join(', ')}`)
+    if (key !== tab) await page.keyboard.press(key)
+  }
+}
+
+async function checkLayerJump(browser, url) {
+  const modes = browser.browserType().name() === 'chromium' ? ['projector', 'forced colors'] : ['projector']
+  for (const mode of modes) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 812 }, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(5000)
+    try {
+      if (mode === 'forced colors') await page.emulateMedia({ forcedColors: 'active' })
+      await page.goto(url)
+      await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+      if (mode === 'projector') {
+        await page.getByRole('button', { name: 'More', exact: true }).click()
+        await page.getByRole('button', { name: 'View', exact: true }).click()
+        await page.getByRole('radio', { name: /^Projector/ }).click()
+        await page.locator('html[data-theme="projector"]').waitFor()
+        await page.keyboard.press('Escape')
+      }
+      await page.getByRole('tab', { name: 'Properties', exact: true }).click()
+      await page.getByRole('button', { name: 'Layers', exact: true }).click()
+      await page.getByRole('button', { name: 'Add a layer', exact: true }).click()
+      await page.getByRole('button', { name: 'Highlight this layer: everything else is dimmed' }).click()
+      const target = page.locator('.react-flow__edge[data-id="e6"]')
+      await page.locator('.react-flow__edge[data-id="e6"].is-dimmed').waitFor()
+      await page.locator('#tab-review').click()
+      await cardOf(page, 'What happens when the downstream hangs?', 'Notification service → Email provider').locator('.finding__main').click()
+      await page.waitForFunction(() => {
+        const edge = document.querySelector('.react-flow__edge[data-id="e6"].selected')
+        return edge && getComputedStyle(edge).opacity === '1'
+      })
+      assert.equal(await target.evaluate(edge => edge.classList.contains('is-dimmed')), false)
+      await page.locator('.react-flow :is(.react-flow__node, .react-flow__edge).is-dimmed').first().waitFor({ state: 'detached' })
+      console.info(`Review canvas target stays at full opacity after highlighting a layer in ${mode}`)
     } finally {
       await page.close()
     }

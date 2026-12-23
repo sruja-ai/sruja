@@ -32,7 +32,18 @@ export const createSelectionSlice: StateCreator<UiState, [], [], SelectionSlice>
       // A block that is no longer selected is no longer being renamed.
       const renaming = picked.nodes.includes(state.renaming ?? '') ? state.renaming : null
       const toasts = empty ? state.toasts : toastsWhileInspecting(state.toasts)
-      return { toasts, reviewField: undefined, selected: picked, reviewSelection: options?.fromReview && !empty ? picked : null, tab: keepTab ? state.tab : 'properties', renaming }
+      const reviewSelection = options?.fromReview && !empty ? picked : null
+      // An idle preview can linger after leaving Flows or Properties and hide the Review target.
+      const clearPreviews = reviewSelection !== null && state.presenting === null && !state.recording
+      return {
+        toasts,
+        reviewField: undefined,
+        selected: picked,
+        reviewSelection,
+        tab: keepTab ? state.tab : 'properties',
+        renaming,
+        ...(clearPreviews ? { stepId: null, layerFocus: null } : {}),
+      }
     }),
   setSelected: (kind, id, selected) =>
     set((state) => {

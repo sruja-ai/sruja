@@ -809,11 +809,11 @@ button.block__badge {
   opacity: 0.4;
 }
 
-.react-flow__node.is-dimmed {
+.react-flow__node.is-dimmed:not(:focus-within) {
   opacity: 0.22;
 }
 
-.react-flow__edge.is-dimmed {
+.react-flow__edge.is-dimmed:not(:focus-within) {
   opacity: 0.15;
 }
 

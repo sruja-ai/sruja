@@ -15,13 +15,15 @@ afterEach(() => {
   useDiagram.setState(useDiagram.getInitialState(), true)
 })
 
-function marks() {
-  useDiagram.setState({
-    model: model([node('api', 'service'), node('db', 'database'), node('worker', 'service')], [
-      edge('api', 'db'),
-      edge('worker', 'db'),
-    ]),
-  })
+const diagram = {
+  ...model([node('api', 'service'), node('db', 'database'), { ...node('worker', 'service'), layer: 'background' }], [
+    edge('api', 'db'),
+    edge('worker', 'db'),
+  ]),
+}
+
+function marks(drawing = diagram) {
+  useDiagram.setState({ model: drawing })
   let dimmed: { nodes: string[]; edges: string[] } | undefined
   function Diagram() {
     const { nodes, edges } = useDrawnDiagram()
@@ -49,14 +51,39 @@ it('keeps the Review connection and both endpoints at full strength until select
   expect(marks()).toEqual({ nodes: [], edges: [] })
 })
 
-it('keeps full contrast in Projector and when the system requests high contrast', () => {
-  useUi.getState().select({ nodes: ['api'] }, { keepTab: true, fromReview: true })
-  useUi.getState().setTheme('projector')
-  expect(marks()).toEqual({ nodes: [], edges: [] })
+it.each(['projector', 'forced-colors', 'prefers-contrast'] as const)(
+  'restores full contrast after a Review jump from a highlighted layer in %s',
+  (setting) => {
+    if (setting === 'projector') useUi.getState().setTheme('projector')
+    else vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query.includes(setting) }) })
+    useUi.getState().setLayerFocus('background')
+    expect(marks()).toEqual({ nodes: ['api', 'db'], edges: ['api->db', 'worker->db'] })
 
-  useUi.getState().setTheme('dark')
-  vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query.includes('prefers-contrast') }) })
-  expect(marks()).toEqual({ nodes: [], edges: [] })
+    useUi.getState().select({ nodes: ['api'] }, { keepTab: true, fromReview: true })
+    expect(marks()).toEqual({ nodes: [], edges: [] })
+    expect(useUi.getState().layerFocus).toBeNull()
+  },
+)
+
+it('replaces a retained step preview on a Review jump and preserves active playback', () => {
+  const drawing = {
+    ...diagram,
+    flows: [{ id: 'flow', name: 'Run worker', steps: [{ id: 'step', type: 'message' as const, caption: 'Save work', edge: 'worker->db' }] }],
+  }
+  useUi.getState().setFlow('flow')
+  useUi.getState().setStep('step')
+  expect(marks(drawing)).toEqual({ nodes: ['api'], edges: ['api->db'] })
+
+  useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
+  expect(marks(drawing)).toEqual({ nodes: ['worker'], edges: ['worker->db'] })
+  expect(useUi.getState().stepId).toBeNull()
+
+  const presenting = { flowId: 'flow', index: 0, away: null }
+  useUi.getState().setPresenting(presenting)
+  useUi.getState().setStep('step')
+  useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
+  expect(marks(drawing)).toEqual({ nodes: ['api'], edges: ['api->db'] })
+  expect(useUi.getState()).toMatchObject({ presenting, stepId: 'step' })
 })
 
 it('reveals an offscreen Review target without animating the camera in reduced motion', () => {
