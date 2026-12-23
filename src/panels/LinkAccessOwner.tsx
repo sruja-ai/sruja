@@ -12,6 +12,10 @@ const CHANGE_WORDS: Record<AccessChangeKind, string> = {
   withdrawn: 'Withdrew an offer',
   'refused-offer': 'Declined ownership',
   'took-over': 'Accepted ownership',
+  'named-reader': 'Added a reader',
+  'removed-reader': 'Removed a reader',
+  restricted: 'Limited the link to named readers',
+  opened: 'Opened the link to the Workspace',
 }
 
 export function LinkAccessOwner({ owned, busy, change }: {

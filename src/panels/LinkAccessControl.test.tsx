@@ -235,6 +235,23 @@ it('can decline an invitation or leave publishing, and keeps the diagram and ori
   expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
 })
 
+it('shows the owner a history that includes changes of who may read the link', async () => {
+  const changes = [
+    { action: 'add-reader', email: 'ben@acme.example' },
+    { action: 'set-audience', audience: 'named' },
+    { action: 'set-audience', audience: 'workspace' },
+    { action: 'remove-reader', email: 'ben@acme.example' },
+  ] as const
+  for (const change of changes) expect(await changeLinkAccess(ID, change, 'ana')).toMatchObject({ ok: true })
+  draw()
+  await see('Recent access changes')
+  const html = draw()
+  expect(html).toContain('Added a reader · ben@acme.example · ana@acme.example')
+  expect(html).toContain('Limited the link to named readers · ana@acme.example')
+  expect(html).toContain('Opened the link to the Workspace · ana@acme.example')
+  expect(html).toContain('Removed a reader · ben@acme.example · ana@acme.example')
+})
+
 it('keeps the last confirmed state through a lost response and an unanswered retry', async () => {
   draw()
   await see('New owner’s email')

@@ -4,7 +4,7 @@ import { sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK } from './shareRequest.ts'
 import type { Reply } from './shareRequest.ts'
 
-const CHANGE_KINDS: readonly AccessChangeKind[] = ['invited', 'removed', 'accepted', 'declined', 'left', 'offered', 'withdrawn', 'refused-offer', 'took-over']
+const CHANGE_KINDS: readonly AccessChangeKind[] = ['invited', 'removed', 'accepted', 'declined', 'left', 'offered', 'withdrawn', 'refused-offer', 'took-over', 'named-reader', 'removed-reader', 'restricted', 'opened']
 
 function isChange(value: unknown): value is AccessChange {
   return isRecord(value) && isText(value.at) && Number.isFinite(Date.parse(value.at)) && isText(value.by) &&
@@ -15,14 +15,20 @@ function isPublisher(value: unknown): value is { email: string; accepted: boolea
   return isRecord(value) && isText(value.email) && typeof value.accepted === 'boolean'
 }
 
+function isReader(value: unknown): value is { email: string; bound: boolean } {
+  return isRecord(value) && isText(value.email) && typeof value.bound === 'boolean'
+}
+
 function readAccess(value: unknown): LinkAccess | null {
   if (!isRecord(value)) return null
   const { part, invitedBy, offeredBy, owned } = value
   if (part === 'owner') {
-    if (!isRecord(owned) || !Array.isArray(owned.publishers) || !owned.publishers.every(isPublisher) ||
+    if (!isRecord(owned) || (owned.audience !== 'workspace' && owned.audience !== 'named') ||
+      !Array.isArray(owned.readers) || !owned.readers.every(isReader) ||
+      !Array.isArray(owned.publishers) || !owned.publishers.every(isPublisher) ||
       !Array.isArray(owned.changes) || !owned.changes.every(isChange)) return null
     const { publishers, offeredTo, changes } = owned
-    return { part, owned: { publishers, changes, ...(isText(offeredTo) ? { offeredTo } : {}) } }
+    return { part, owned: { audience: owned.audience, readers: owned.readers, publishers, changes, ...(isText(offeredTo) ? { offeredTo } : {}) } }
   }
   if (part !== 'publisher' && part !== 'invited' && part !== 'reader') return null
   return {

@@ -39,7 +39,7 @@ const service = 'https://share.example'
 const teamUrl = 'https://sruja.test/?view=compact#s=' + row.id
 const diagram = 'diagram-one'
 const who = { uid: 'ana', email: 'ana@work.example', hd: 'work.example' }
-const owner: LinkAccess = { part: 'owner', owned: { publishers: [], changes: [] } }
+const owner: LinkAccess = { part: 'owner', owned: { audience: 'workspace', readers: [], publishers: [], changes: [] } }
 const originalAuth = firebaseAuth()
 const originalDiagram = useDiagrams.getState().id
 const disposals: (() => void)[] = []
