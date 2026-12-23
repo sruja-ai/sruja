@@ -1,0 +1,117 @@
+import { directoryEntryOf } from '../../../src/io/directoryEntry.ts'
+import type { DirectoryBlock, DirectoryEntry } from '../../../src/io/directoryEntry.ts'
+import { reply, type Allowed } from '../http.ts'
+import type { ListedShare, ShareRecord } from '../records.ts'
+import type { Env } from '../service.ts'
+import { admitTeammate, signInForTeam } from './team.ts'
+
+/*
+ * The Workspace directory: an owner lists a team link in it, and a teammate searches it. Being listed changes who can
+ * find a link and never who can open it.
+ */
+
+/** The most links one Workspace lists. A search reads every entry of the Workspace. */
+export const DIRECTORY_LIMIT = 200
+const PAGE = 20
+const QUERY_LIMIT = 100
+/** How many matching blocks a result names. The number of matches says how many there are. */
+const MATCHES_SHOWN = 5
+
+/** Reads the entry of a link from the diagram it has now. */
+function entryNow(record: ShareRecord): DirectoryEntry {
+  try {
+    return directoryEntryOf(JSON.parse(record.diagramJson ?? 'null'))
+  } catch {
+    return directoryEntryOf(null)
+  }
+}
+
+/** Shows, makes or ends the listing of a link, for its owner alone. Returns null for any other method. */
+export async function teamListing(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response | null> {
+  const access = await admitTeammate(request, env, record, gone, now(), allowed)
+  if (access instanceof Response) return access
+  const { record: link, who } = access
+  if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
+  const records = env.RECORDS!
+  const isListed = link.listedDomain === link.teamDomain
+
+  if (request.method === 'GET') {
+    const { purpose, team, blocks } = entryNow(link)
+    return reply(200, allowed, { listed: isListed, title: link.title, purpose, team, blocks: blocks.map((block) => block.name) })
+  }
+  if (request.method === 'DELETE') {
+    await records.setListed(name, who.uid, false)
+    return reply(204, allowed)
+  }
+  if (request.method === 'PUT') {
+    if (!isListed) {
+      const listed = (await records.listedIn(who.hd!)).filter((one) => one.expiresAt.getTime() > now())
+      if (listed.length >= DIRECTORY_LIMIT) return reply(400, allowed, { error: 'full' })
+    }
+    // The link can be stopped while this runs. It is not brought back.
+    return (await records.setListed(name, who.uid, true)) ? reply(200, allowed, { listed: true }) : reply(404, allowed, { error: 'none' })
+  }
+  return null
+}
+
+const folded = (text: string): string => text.normalize('NFKC').toLowerCase()
+
+/** The place of an entry in the list: by title, then by id, since titles repeat. */
+const placeOf = (share: ListedShare): [string, string] => [folded(share.title), share.id]
+const isAfter = ([title, id]: [string, string], [lastTitle, lastId]: [string, string]): boolean => title > lastTitle || (title === lastTitle && id > lastId)
+
+/** Reads the cursor of a page. Returns undefined when it is not one this service made. */
+function readCursor(text: string): [string, string] | undefined {
+  try {
+    const place: unknown = JSON.parse(text)
+    return Array.isArray(place) && place.length === 2 && typeof place[0] === 'string' && typeof place[1] === 'string' ? [place[0], place[1]] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Searches the directory of the caller's own Workspace. The Workspace comes from the verified sign-in, never from the request. */
+export async function searchDirectory(request: Request, env: Env, allowed: Allowed, now: () => number): Promise<Response> {
+  const at = now()
+  const who = await signInForTeam(request, env, at)
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (!who.hd) return reply(403, allowed, { error: 'team' })
+  if (!env.RECORDS) return reply(503, allowed, { error: 'setup' })
+  const asked = new URL(request.url).searchParams
+  const query = folded((asked.get('q') ?? '').trim())
+  const after = asked.has('cursor') ? readCursor(asked.get('cursor') ?? '') : null
+  if (query.length > QUERY_LIMIT || after === undefined) return reply(400, allowed, { error: 'word' })
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `directory:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
+
+  const has = (text: string) => folded(text).includes(query)
+  const found = (await env.RECORDS.listedIn(who.hd))
+    // Asked again of each record, so that an entry is never shown past what opening its link allows.
+    .filter((share) => share.mode === 'team' && share.teamDomain === who.hd && share.expiresAt.getTime() > at)
+    .flatMap((share) => {
+      const matches = query === '' ? [] : share.entry.blocks.filter((block) => has(block.name))
+      return query === '' || matches.length > 0 || has(share.title) || has(share.entry.team) ? [{ share, matches }] : []
+    })
+    .sort((one, other) => (isAfter(placeOf(one.share), placeOf(other.share)) ? 1 : -1))
+  const rest = after === null ? found : found.filter(({ share }) => isAfter(placeOf(share), after))
+  const page = rest.slice(0, PAGE)
+  const last = page.at(-1)
+  return reply(200, allowed, {
+    systems: page.map(({ share, matches }) => systemRow(share, matches)),
+    total: found.length,
+    ...(rest.length > PAGE && last ? { cursor: JSON.stringify(placeOf(last.share)) } : {}),
+  })
+}
+
+/** What a teammate sees of one entry. Named field by field, so nothing else of the record can go out with it. */
+function systemRow(share: ListedShare, matches: readonly DirectoryBlock[]) {
+  return {
+    id: share.id,
+    title: share.title,
+    purpose: share.entry.purpose,
+    team: share.entry.team,
+    version: share.version,
+    publishedAt: share.publishedAt?.toISOString() ?? '',
+    matches: matches.slice(0, MATCHES_SHOWN),
+    matchCount: matches.length,
+  }
+}

@@ -3,6 +3,8 @@
  * with the app, which never installs the Firestore library. `shareRecords.ts` is the implementation against Firestore.
  */
 
+import type { DirectoryEntry } from '../../src/io/directoryEntry.ts'
+
 export type ShareMode = 'link' | 'team'
 
 /** Where a team link's published version changed, so a notice can open right at the block. */
@@ -34,6 +36,8 @@ export type ShareRecord = {
   landing?: Landing
   /** When the newest version was published, for `team` shares. */
   publishedAt?: Date
+  /** The Workspace whose directory lists this link. Left out when it is unlisted. Read only: `setListed` changes it. */
+  listedDomain?: string
   createdAt: Date
   updatedAt: Date
   expiresAt: Date
@@ -54,6 +58,9 @@ export type Hook = { n: number; url: string; failures: number; disabled: boolean
 /** What My links needs: names, titles, times and modes — never the diagram body. */
 export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
 
+/** What the directory reads of a listed link: never the diagram, its note or its owner. */
+export type ListedShare = Pick<ShareRecord, 'id' | 'mode' | 'title' | 'teamDomain' | 'publishedAt' | 'expiresAt'> & { version: number; entry: DirectoryEntry }
+
 export type ShareStore = {
   get(id: string): Promise<ShareRecord | null>
   put(id: string, record: Omit<ShareRecord, 'id'>): Promise<void>
@@ -70,6 +77,13 @@ export type ShareStore = {
    * another publish got there first, and this one must come back as 409 rather than overwrite it.
    */
   publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number): Promise<'ok' | 'stale'>
+  /**
+   * Lists a team link in the directory of its Workspace, or unlists it. Returns false, and writes nothing, when the
+   * link is gone or is not this owner's. A publish keeps the listing as it stands when the publish lands.
+   */
+  setListed(id: string, ownerUid: string, listed: boolean): Promise<boolean>
+  /** Every link listed in a Workspace, expired ones included until they are deleted. */
+  listedIn(domain: string): Promise<ListedShare[]>
   /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
   deleteTeam(id: string): Promise<void>
   /**

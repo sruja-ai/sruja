@@ -1,5 +1,6 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { Hook, Landing, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import { fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -19,6 +20,10 @@ import type { Hook, Landing, ShareMode, ShareRecord, ShareSummary, ShareStore, T
  *
  * A chat channel a link is told on is a doc at `shares/{id}/hooks/{n}`, with the webhook url — the one field no
  * answer gives back — and how many publishes in a row the channel has missed.
+ *
+ * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
+ * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
+ * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers` and `hooks` collection
@@ -65,6 +70,9 @@ export type ShareDb = {
 const COLLECTION = 'shares'
 /** The list fields only. The diagram body is never asked for. */
 const LIST_FIELDS = ['ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
+
+/** What a directory search reads. The diagram body is never asked for. */
+const DIRECTORY_FIELDS = ['mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
 
 export function shareRecords(db: Firestore | ShareDb): ShareStore {
   // The store works the same on Firestore and on the ShareDb stand-in, so it speaks only ShareDb; the cast is the one
@@ -140,13 +148,30 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         // read the same version both name it, and only the first to run finds it standing. A first make needs the
         // link to be nowhere at all.
         if (previousN === null ? kept.exists : live !== previousN) return 'stale'
-        await tx.set(doc, toData(record))
+        // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
+        const isListed = record.teamDomain !== undefined && kept.data?.()?.listedDomain === record.teamDomain
+        await tx.set(doc, isListed ? withListing(toData(record)) : toData(record))
         await tx.set(versionsAt(id).doc(String(record.version)), toVersionData(versionDataOf(record)))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
         if (previousN !== null && previousN >= keep) await tx.delete(versionsAt(id).doc(String(previousN + 1 - keep)))
         return 'ok'
       })
+    },
+    async setListed(id, ownerUid, listed) {
+      return dbr.runTransaction(async (tx) => {
+        const doc = at(id)
+        const kept = await tx.get(doc)
+        const data = kept.data?.() ?? {}
+        if (!kept.exists || data.mode !== 'team' || typeof data.teamDomain !== 'string' || data.ownerUid !== ownerUid) return false
+        const { listedDomain: _domain, directoryEntry: _entry, ...unlisted } = data
+        await tx.set(doc, listed ? withListing(unlisted) : unlisted)
+        return true
+      })
+    },
+    async listedIn(domain) {
+      const asked = await dbr.collection(COLLECTION).select(...DIRECTORY_FIELDS).where('listedDomain', '==', domain).get()
+      return asked.docs.map((one) => listedShareOf(one.id, one.data()))
     },
     async deleteTeam(id) {
       // The history goes first, so the link never outlives its versions. The watchers and the chat channels go with
@@ -203,174 +228,6 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     },
     adjustIfKept,
   }
-}
-
-function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown> {
-  return {
-    ownerUid: record.ownerUid,
-    mode: record.mode,
-    title: record.title,
-    ...(record.teamDomain ? { teamDomain: record.teamDomain } : {}),
-    ...(record.days ? { days: record.days } : {}),
-    ...(record.wordDigest ? { wordDigest: record.wordDigest } : {}),
-    ...(record.blobName ? { blobName: record.blobName } : {}),
-    ...(record.diagramJson !== undefined ? { diagramJson: record.diagramJson } : {}),
-    ...(record.version !== undefined ? { version: record.version } : {}),
-    ...(record.note !== undefined ? { note: record.note } : {}),
-    ...(record.summary !== undefined ? { summary: record.summary } : {}),
-    ...(record.landing !== undefined ? { landing: record.landing } : {}),
-    ...(record.publishedAt !== undefined ? { publishedAt: record.publishedAt } : {}),
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-    // A Date is stored as a Timestamp, which is what the TTL policy counts from.
-    expiresAt: record.expiresAt,
-  }
-}
-
-function fromData(id: string, data: Record<string, unknown>): ShareRecord {
-  const landing = readLanding(data.landing)
-  return {
-    id,
-    ownerUid: String(data.ownerUid ?? ''),
-    mode: data.mode === 'team' ? 'team' : 'link',
-    title: String(data.title ?? ''),
-    ...(typeof data.teamDomain === 'string' ? { teamDomain: data.teamDomain } : {}),
-    ...(typeof data.days === 'number' ? { days: data.days } : {}),
-    ...(typeof data.wordDigest === 'string' ? { wordDigest: data.wordDigest } : {}),
-    ...(typeof data.blobName === 'string' ? { blobName: data.blobName } : {}),
-    ...(typeof data.diagramJson === 'string' ? { diagramJson: data.diagramJson } : {}),
-    ...(typeof data.version === 'number' ? { version: data.version } : {}),
-    ...(typeof data.note === 'string' ? { note: data.note } : {}),
-    ...(typeof data.summary === 'string' ? { summary: data.summary } : {}),
-    ...(landing !== undefined ? { landing } : {}),
-    ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
-    createdAt: when(data.createdAt),
-    updatedAt: when(data.updatedAt),
-    expiresAt: when(data.expiresAt),
-  }
-}
-
-function toVersionData(version: TeamVersion): Record<string, unknown> {
-  return {
-    n: version.n,
-    diagramJson: version.diagramJson,
-    note: version.note,
-    summary: version.summary,
-    ...(version.landing !== undefined ? { landing: version.landing } : {}),
-    publishedAt: version.publishedAt,
-    publishedBy: version.publishedBy,
-    // A version stops with its link: this is copied from the link at publish time, so the service can refuse an
-    // expired version, and the TTL policy on this collection group takes the history when the link is gone.
-    expiresAt: version.expiresAt,
-  }
-}
-
-function fromVersionData(data: Record<string, unknown>): TeamVersion {
-  const landing = readLanding(data.landing)
-  return {
-    n: Number(data.n ?? 0),
-    diagramJson: String(data.diagramJson ?? ''),
-    note: String(data.note ?? ''),
-    summary: String(data.summary ?? ''),
-    ...(landing !== undefined ? { landing } : {}),
-    publishedAt: when(data.publishedAt),
-    publishedBy: String(data.publishedBy ?? ''),
-    expiresAt: when(data.expiresAt),
-  }
-}
-
-/** The version doc a publish keeps beside the link, read out of the record that lands under it. */
-function versionDataOf(record: TeamPublish): TeamVersion {
-  return {
-    n: record.version ?? 1,
-    diagramJson: record.diagramJson ?? '',
-    note: record.note ?? '',
-    summary: record.summary ?? '',
-    ...(record.landing !== undefined ? { landing: record.landing } : {}),
-    publishedAt: record.publishedAt ?? record.updatedAt,
-    publishedBy: record.publishedBy,
-    expiresAt: record.expiresAt,
-  }
-}
-
-function readLanding(value: unknown): Landing | undefined {
-  if (!value || typeof value !== 'object') return undefined
-  const { diagram, block } = value as { diagram?: unknown; block?: unknown }
-  if (typeof diagram !== 'string' || diagram === '') return undefined
-  if (block === undefined) return { diagram }
-  if (typeof block !== 'string' || block === '') return undefined
-  return { diagram, block }
-}
-
-function toWatcherData(watcher: Watcher): Record<string, unknown> {
-  return {
-    uid: watcher.uid,
-    email: watcher.email,
-    since: watcher.since,
-    lastSeenVersion: watcher.lastSeenVersion,
-    // The expiry the watcher's link had at the moment they watched: the TTL policy on this collection group takes
-    // the doc when that moment's life runs out, and the endpoints refuse on the link's own expiry before then.
-    expiresAt: watcher.expiresAt,
-  }
-}
-
-function fromWatcherData(data: Record<string, unknown>): Watcher {
-  return {
-    uid: String(data.uid ?? ''),
-    email: String(data.email ?? ''),
-    since: when(data.since),
-    lastSeenVersion: Number(data.lastSeenVersion ?? 0),
-    expiresAt: when(data.expiresAt),
-  }
-}
-
-function toHookData(hook: Hook): Record<string, unknown> {
-  return {
-    n: hook.n,
-    // The one field of a hook no answer ever gives back: it stays here for the posts alone.
-    url: hook.url,
-    failures: hook.failures,
-    disabled: hook.disabled,
-    createdAt: hook.createdAt,
-    // The expiry the hook's link had at the moment it was added, for the same reason as the watcher's.
-    expiresAt: hook.expiresAt,
-  }
-}
-
-function fromHookData(data: Record<string, unknown>): Hook {
-  return {
-    n: Number(data.n ?? 0),
-    url: String(data.url ?? ''),
-    failures: Number(data.failures ?? 0),
-    disabled: data.disabled === true,
-    createdAt: when(data.createdAt),
-    expiresAt: when(data.expiresAt),
-  }
-}
-
-function summaryOf(id: string, data: Record<string, unknown>): ShareSummary {
-  const full = fromData(id, data)
-  return {
-    id,
-    ownerUid: full.ownerUid,
-    mode: full.mode,
-    title: full.title,
-    ...(full.teamDomain ? { teamDomain: full.teamDomain } : {}),
-    ...(full.days ? { days: full.days } : {}),
-    createdAt: full.createdAt,
-    updatedAt: full.updatedAt,
-    expiresAt: full.expiresAt,
-  }
-}
-
-function when(value: unknown): Date {
-  if (value instanceof Date) return value
-  if (value && typeof value === 'object' && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
-    return (value as { toDate: () => Date }).toDate()
-  }
-  const at = new Date(value as string | number)
-  // A record with no valid expiry is treated as expired: Task 4 answers 404 `none` for it.
-  return Number.isNaN(at.getTime()) ? new Date(0) : at
 }
 
 export type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher, Timestamp }

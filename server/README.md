@@ -40,7 +40,22 @@ different Workspace returns 403 `team`.
 | `GET /s/<name>/versions/<n>` | Read one version. |
 | `PUT` or `DELETE /s/<name>/watch` | Start or stop watching a link. |
 | `GET /me/watching` | List active team links the signed-in person watches. |
+| `GET /s/<name>/listing` | Show the link owner whether the link is listed, with the title, purpose, team and block names the directory would show. |
+| `PUT` or `DELETE /s/<name>/listing` | List the link in the directory of its Workspace, or unlist it. Owner only. Returns 400 `full` when the Workspace lists 200 links. |
+| `GET /directory?q=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
+
+### The Workspace directory
+
+Links start unlisted. Listing one changes who can find it, not who can open it: anyone in the Workspace with the link
+can open it either way. An entry has the title, the purpose and owner written on the main diagram, the version and
+time of the last publish, and the names of up to 300 blocks. A search returns up to five matching blocks for each
+link, with the ids of their diagrams. It never returns a diagram, a comment, a note, who owns the link or its settings.
+
+The listing is two fields on the link’s own Firestore document, `listedDomain` and `directoryEntry`. There is no
+separate index to repair. Listing, unlisting and publishing are transactions on that document, so a write that fails
+leaves the last entry and a retry is safe. Stopping the link removes the entry with it. An expired link is left out of
+every answer before Firestore deletes it. If the owner publishes from another Workspace, the link becomes unlisted.
 
 Firestore stores an expiry on each version, watcher and channel record. The setup script enables TTL
 on `versions.expiresAt`, `watchers.expiresAt` and `hooks.expiresAt`. It also creates the index on

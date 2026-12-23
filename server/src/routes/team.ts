@@ -28,7 +28,7 @@ export function signInIsFresh(who: Who, now: number): boolean {
  * Who may use a team link right now. Requires a Google Firebase sign-in, a Workspace `hd`, and a sign-in newer than
  * seven days — a refresh token keeps minting tokens with the old `hd` long after someone left the company.
  */
-async function signInForTeam(request: Request, env: Env, at: number): Promise<TeamWho | 'refused' | null> {
+export async function signInForTeam(request: Request, env: Env, at: number): Promise<TeamWho | 'refused' | null> {
   const auth = await signedIn(request, env)
   if (auth === 'refused') return 'refused'
   if (auth === null) return null
@@ -46,7 +46,7 @@ type TeamAccess = { record: ShareRecord; who: TeamWho } | Response
  * store TTL can lag by up to a day), the sign-in is valid and fresh, and the caller's Workspace matches
  * the link's. Returns the admitted record and caller, or the response to send.
  */
-async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
+export async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
   if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
   if (expired) return reply(404, allowed, { error: 'none' })
   const who = await signInForTeam(request, env, at)

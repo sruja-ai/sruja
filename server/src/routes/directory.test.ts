@@ -1,0 +1,198 @@
+import { describe, expect, it, vi } from 'vitest'
+import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
+import { aFakeDb } from '../../test/shareDb.ts'
+import type { Who } from '../http.ts'
+import { answer } from '../service.ts'
+import type { Env } from '../service.ts'
+import { shareRecords } from '../shareRecords.ts'
+import { DIRECTORY_LIMIT } from './directory.ts'
+
+const NOW = Date.UTC(2026, 11, 20)
+const DAY = 86_400_000
+const person = (uid: string, hd?: string): Who => ({ uid, hd, authTime: NOW / 1000, signInProvider: 'google.com', email: `${uid}@${hd ?? 'mail.example'}` })
+const ana = person('ana', 'acme.example')
+const ben = person('ben', 'acme.example')
+const eve = person('eve', 'other.example')
+const personal = person('pat')
+
+const idOf = (n: number) => `link${String(n).padStart(12, '0')}`
+const diagram = (...names: string[]) => ({
+  version: 2,
+  diagrams: [{ id: 'top', name: 'Top', model: { overview: { purpose: 'Takes payments' }, about: { owner: 'Payments team' }, nodes: names.map((name, at) => ({ id: `b${at}`, name, type: 'service', notes: 'private words' })), comments: [{ text: 'private words' }] } }],
+})
+
+/** The service over one fake database, called as the person given. */
+function world() {
+  const records = shareRecords(aFakeDb())
+  let at = NOW
+  const call = async (who: Who | null, method: string, path: string, body?: unknown, headers: Record<string, string> = {}, more: Partial<Env> = {}) => {
+    const env: Env = { SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} }, RECORDS: records, verifyFirebase: async () => who, clientAddress: () => '192.0.2.1', ...more }
+    const request = new Request(`https://share.example${path}`, {
+      method,
+      headers: { ...(who ? { Authorization: 'Bearer token' } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+    const response = await answer(request, env, () => at)
+    const text = await response.text()
+    return { status: response.status, body: text === '' ? null : JSON.parse(text) }
+  }
+  const publish = (who: Who, n: number, title: string, names: string[] = [], version?: number) =>
+    call(who, 'PUT', `/s/${idOf(n)}`, { title, days: 30, diagram: diagram(...names) }, version === undefined ? {} : { [VERSION_HEADER]: String(version) })
+  const list = (who: Who, n: number) => call(who, 'PUT', `/s/${idOf(n)}/listing`)
+  const search = (who: Who | null, q = '', cursor?: string) => call(who, 'GET', `/directory?${new URLSearchParams({ q, ...(cursor === undefined ? {} : { cursor }) })}`)
+  const titles = async (who: Who, q = '') => (await search(who, q)).body.systems.map((row: { title: string }) => row.title)
+  return { records, call, publish, list, search, titles, wait: (days: number) => (at += days * DAY) }
+}
+
+describe('listing a team link', () => {
+  it('starts unlisted, shows the owner what would be listed, and unlists without closing the link', async () => {
+    const { call, publish, list, titles } = world()
+    await publish(ana, 1, 'Checkout', ['Payments API'])
+    expect((await call(ana, 'GET', `/s/${idOf(1)}/listing`)).body).toEqual({ listed: false, title: 'Checkout', purpose: 'Takes payments', team: 'Payments team', blocks: ['Payments API'] })
+    expect(await titles(ben)).toEqual([])
+
+    expect(await list(ana, 1)).toEqual({ status: 200, body: { listed: true } })
+    expect((await call(ana, 'GET', `/s/${idOf(1)}/listing`)).body.listed).toBe(true)
+    expect(await titles(ben)).toEqual(['Checkout'])
+
+    expect((await call(ana, 'DELETE', `/s/${idOf(1)}/listing`)).status).toBe(204)
+    expect(await titles(ben)).toEqual([])
+    expect((await call(ben, 'GET', `/s/${idOf(1)}`)).status).toBe(200)
+  })
+
+  it.each([
+    ['a teammate', ben, 403],
+    ['another Workspace', eve, 403],
+    ['a personal account', personal, 403],
+    ['an old sign-in', { ...ana, authTime: NOW / 1000 - 8 * 86_400 }, 401],
+    ['no sign-in', null, 404],
+  ] as const)('is refused to %s', async (_who, who, status) => {
+    const { call, publish, titles } = world()
+    await publish(ana, 1, 'Checkout')
+    for (const method of ['GET', 'PUT', 'DELETE']) expect((await call(who, method, `/s/${idOf(1)}/listing`)).status).toBe(status)
+    expect(await titles(ben)).toEqual([])
+  })
+
+  it('stops at the limit of a Workspace, and not for a link already listed', async () => {
+    const { records, publish, list } = world()
+    await publish(ana, 1, 'Checkout')
+    const full = Array.from({ length: DIRECTORY_LIMIT }, () => ({ expiresAt: new Date(NOW + DAY) }))
+    const listedIn = vi.spyOn(records, 'listedIn').mockResolvedValue(full as never)
+    expect(await list(ana, 1)).toEqual({ status: 400, body: { error: 'full' } })
+    // Expired links do not count.
+    listedIn.mockResolvedValue(full.map(() => ({ expiresAt: new Date(NOW - 1) })) as never)
+    expect((await list(ana, 1)).status).toBe(200)
+    listedIn.mockResolvedValue(full as never)
+    expect((await list(ana, 1)).status).toBe(200)
+  })
+})
+
+describe('publishing a listed link', () => {
+  it('updates its one entry', async () => {
+    const { publish, list, search } = world()
+    await publish(ana, 1, 'Checkout', ['Old API'])
+    await list(ana, 1)
+    await publish(ana, 1, 'Checkout and tax', ['New API'], 1)
+    expect((await search(ben, 'api')).body).toMatchObject({ total: 1, systems: [{ id: idOf(1), title: 'Checkout and tax', version: 2, matches: [{ name: 'New API' }] }] })
+    expect((await search(ben, 'old api')).body.total).toBe(0)
+  })
+
+  it('does not list it again when the owner unlists while the publish runs', async () => {
+    const { records, publish, list, titles } = world()
+    await publish(ana, 1, 'Checkout')
+    await list(ana, 1)
+    const land = records.publishVersion.bind(records)
+    vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
+      await records.setListed(idOf(1), 'ana', false)
+      return land(...args)
+    })
+    expect((await publish(ana, 1, 'Checkout', [], 1)).status).toBe(200)
+    expect(await titles(ben)).toEqual([])
+  })
+
+  it('unlists it when its owner publishes from another Workspace', async () => {
+    const { publish, list, titles } = world()
+    await publish(ana, 1, 'Checkout')
+    await list(ana, 1)
+    await publish({ ...ana, hd: 'other.example' }, 1, 'Checkout', [], 1)
+    expect(await titles(ben)).toEqual([])
+    expect(await titles(eve)).toEqual([])
+  })
+})
+
+describe('searching the directory', () => {
+  it('shows a Workspace only its own links, whatever the request asks', async () => {
+    const { call, publish, list, titles } = world()
+    await publish(ana, 1, 'Checkout')
+    await publish(eve, 2, 'Checkout')
+    await list(ana, 1)
+    await list(eve, 2)
+    expect((await call(ben, 'GET', '/directory?q=checkout&domain=other.example&hd=other.example')).body).toMatchObject({ total: 1, systems: [{ id: idOf(1) }] })
+    expect(await titles(eve)).toEqual(['Checkout'])
+  })
+
+  it('refuses a personal account, an old sign-in and no sign-in', async () => {
+    const { search } = world()
+    expect(await search(personal)).toEqual({ status: 403, body: { error: 'team' } })
+    expect((await search({ ...ben, authTime: 0 })).status).toBe(401)
+    expect((await search(null)).status).toBe(401)
+  })
+
+  it('leaves out stopped and expired links at once, and from the count', async () => {
+    const { call, publish, list, search, wait } = world()
+    for (const n of [1, 2]) {
+      await publish(ana, n, `System ${n}`)
+      await list(ana, n)
+    }
+    await call(ana, 'DELETE', `/s/${idOf(1)}`)
+    expect((await search(ben)).body).toMatchObject({ total: 1, systems: [{ title: 'System 2' }] })
+    wait(31)
+    const later = { ...ben, authTime: NOW / 1000 + 31 * 86_400 }
+    expect((await search(later)).body).toEqual({ systems: [], total: 0 })
+  })
+
+  it('finds by title, team and block, says where a block is, and sends nothing private', async () => {
+    const { publish, list, search, titles } = world()
+    await publish(ana, 1, 'Checkout', ['Ledger', 'Card gateway'])
+    await list(ana, 1)
+    expect(await titles(ben, 'CHECK')).toEqual(['Checkout'])
+    expect(await titles(ben, 'payments team')).toEqual(['Checkout'])
+    const found = await search(ben, 'gateway')
+    expect(found.body.systems).toEqual([
+      { id: idOf(1), title: 'Checkout', purpose: 'Takes payments', team: 'Payments team', version: 1, publishedAt: new Date(NOW).toISOString(), matches: [{ diagram: 'top', diagramName: 'Top', block: 'b1', name: 'Card gateway' }], matchCount: 1 },
+    ])
+    expect(JSON.stringify(found.body)).not.toMatch(/private|ana@|ana"/)
+    expect(await titles(ben, 'private words')).toEqual([])
+  })
+
+  it('pages through links that share a title, each once', async () => {
+    const { publish, list, search } = world()
+    for (let n = 1; n <= 45; n += 1) {
+      await publish(ana, n, n % 2 ? 'Same' : 'same')
+      await list(ana, n)
+    }
+    const seen: string[] = []
+    let cursor: string | undefined
+    let pages = 0
+    do {
+      const { body } = await search(ben, 'same', cursor)
+      expect(body.total).toBe(45)
+      seen.push(...body.systems.map((row: { id: string }) => row.id))
+      cursor = body.cursor
+      pages += 1
+    } while (cursor !== undefined)
+    expect([pages, seen.length, new Set(seen).size]).toEqual([3, 45, 45])
+  })
+
+  it.each(['x', '[]', '[1,2]', '{"a":1}'])('refuses the cursor %s', async (cursor) => {
+    expect((await world().search(ben, '', cursor)).status).toBe(400)
+  })
+
+  it('refuses a very long query, and limits searches per person', async () => {
+    const { call, search } = world()
+    expect((await search(ben, 'q'.repeat(101))).status).toBe(400)
+    const limit = vi.fn().mockResolvedValue({ success: false })
+    expect((await call(ben, 'GET', '/directory', undefined, {}, { UPLOADS: { limit } })).status).toBe(429)
+    expect(limit).toHaveBeenCalledWith({ key: 'directory:ben' })
+  })
+})
