@@ -172,6 +172,21 @@ describe('keepItemFocus', () => {
     expect(canvas.focus).toHaveBeenCalledOnce()
   })
 
+  it('gives the focus to the Properties tab when a control in the properties of the selection goes with it', () => {
+    const tab = { focus: vi.fn() }
+    vi.stubGlobal('document', { getElementById: (id: string) => (id === 'tab-properties' ? tab : null) })
+    const panel = new FakeElement(['[role="tabpanel"][aria-labelledby="tab-properties"]'])
+    const link = new FakeElement(['a'], null, panel)
+
+    // With nothing selected the page of the diagram stays, and the control with it.
+    keepItemFocus(press('Escape', link).event, { nodes: [], edges: [] })
+    expect(tab.focus).not.toHaveBeenCalled()
+    keepItemFocus(press('Escape', link).event, { nodes: [], edges: ['e1'] })
+    expect(tab.focus).toHaveBeenCalledOnce()
+    keepItemFocus(press('Escape', new FakeElement(['button'])).event, { nodes: ['svc1'], edges: [] })
+    expect(tab.focus).toHaveBeenCalledOnce()
+  })
+
   it('touches nothing when the key landed on neither, or on no element at all', () => {
     const button = new FakeElement(['button'])
     const onButton = press('Escape', button)

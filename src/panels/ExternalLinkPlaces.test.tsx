@@ -1,4 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react'
+import type { ReactFlowInstance } from '@xyflow/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExternalLinkTarget } from '../model/externalLinks.ts'
@@ -47,16 +48,23 @@ describe('the other places of a link', () => {
 
 describe('showing every place on the diagram', () => {
   const focus = vi.fn()
-  beforeEach(() => vi.stubGlobal('document', { querySelector: () => ({ focus }) }))
+  beforeEach(() => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 390, clientHeight: 700 } : selector === 'main.app__canvas' ? { focus } : null), querySelectorAll: () => [] })
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+  })
   afterEach(() => {
     vi.unstubAllGlobals()
     useUi.setState(useUi.getInitialState(), true)
   })
 
-  it('selects them, asks for both ends of a connection in view, and moves the focus to the canvas', () => {
-    showLinkPlaces([BLOCK, CONNECTION], model([node('svc1', 'service'), node('svc2', 'service'), node('db1', 'database')], [edge('svc2', 'db1', {}, 'e1')]))
+  it('selects them, looks at them and both ends of a connection, and moves the focus to the canvas', () => {
+    const getNodesBounds = vi.fn(() => ({ x: 5000, y: 0, width: 200, height: 64 }))
+    const setViewport = vi.fn(async () => true)
+    const flow = { getNodesBounds, setViewport, getZoom: () => 1, getViewport: () => ({ x: 0, y: 0, zoom: 1 }) } as unknown as ReactFlowInstance
+    showLinkPlaces([BLOCK, CONNECTION], flow, model([node('svc1', 'service'), node('svc2', 'service'), node('db1', 'database'), node('far1', 'service')], [edge('svc2', 'db1', {}, 'e1')]))
     expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: ['e1'] })
-    expect(useUi.getState().showRequest).toEqual(['svc1', 'svc2', 'db1'])
+    expect(getNodesBounds).toHaveBeenLastCalledWith(['svc1', 'svc2', 'db1'])
+    expect(setViewport).toHaveBeenCalledTimes(1)
     expect(focus).toHaveBeenCalled()
   })
 })

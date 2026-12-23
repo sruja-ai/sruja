@@ -37,12 +37,16 @@ export function deferToFocusedItem(event: KeyboardEvent, ui: UiState): boolean {
   return false
 }
 
-/** Stop React Flow from reselecting a node or blurring an edge after Escape. */
-export function keepItemFocus(event: KeyboardEvent): void {
+/**
+ * Stop React Flow from reselecting a node or blurring an edge after Escape. Called before the selection is cleared: the
+ * properties of what is selected go with it, so a control in them hands the focus to the Properties tab.
+ */
+export function keepItemFocus(event: KeyboardEvent, selected: UiState['selected'] = { nodes: [], edges: [] }): void {
   if (!(event.target instanceof Element)) return
   const item = event.target.closest<HTMLElement | SVGElement>(ITEM)
   if (!item) {
     if (event.target.closest('.selection-bar')) event.target.closest<HTMLElement>('main.app__canvas')?.focus({ preventScroll: true })
+    else if (selected.nodes.length + selected.edges.length > 0 && event.target.closest('[role="tabpanel"][aria-labelledby="tab-properties"]')) document.getElementById('tab-properties')?.focus({ preventScroll: true })
     return
   }
   event.stopPropagation()

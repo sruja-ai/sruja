@@ -1,14 +1,14 @@
 import type { ReactFlowInstance } from '@xyflow/react'
-import { revealTarget } from '../canvas/focus.ts'
+import { lookAtBlocks } from '../canvas/focus.ts'
 import type { ExternalLinkTarget } from '../model/externalLinks.ts'
 import type { Model } from '../model/types.ts'
 import { phoneWindow } from '../state/layout.ts'
 import { useUi } from '../state/ui.ts'
 
-/** Selects a place that has a link and shows its properties, with the focus on the same link there. */
+/** Selects a place that has a link and shows its properties, with the focus on the same link there. The view it moves to is not saved. */
 export function goToLinkPlace(target: ExternalLinkTarget, url: string, flow: ReactFlowInstance, model: Model): void {
-  if (target.kind === 'diagram') useUi.getState().select({}, { keepTab: true })
-  else revealTarget(target.id, flow, model)
+  useUi.getState().select(target.kind === 'block' ? { nodes: [target.id] } : target.kind === 'connection' ? { edges: [target.id] } : {}, { keepTab: true })
+  lookAtBlocks(flow, blocksOf([target], model))
   // The button pressed goes away with the form it was in. The next frame has the form of the place.
   requestAnimationFrame(() => {
     const link = [...document.querySelectorAll<HTMLElement>('.external-links__open')].find((one) => one.dataset.link === url)
@@ -16,15 +16,21 @@ export function goToLinkPlace(target: ExternalLinkTarget, url: string, flow: Rea
   })
 }
 
-/** Selects every block and connection given and brings them into view, with the focus on the canvas so that Escape clears the selection. */
-export function showLinkPlaces(targets: readonly ExternalLinkTarget[], model: Model): void {
+/** Selects every block and connection given and shows them, with the focus on the canvas so that Escape clears the selection. The view it moves to is not saved. */
+export function showLinkPlaces(targets: readonly ExternalLinkTarget[], flow: ReactFlowInstance, model: Model): void {
   const ui = useUi.getState()
   const nodes = targets.flatMap((target) => (target.kind === 'block' ? [target.id] : []))
   const edges = targets.flatMap((target) => (target.kind === 'connection' ? [target.id] : []))
-  const ends = model.edges.filter((edge) => edges.includes(edge.id)).flatMap((edge) => [edge.from, edge.to])
   ui.select({ nodes, edges }, { keepTab: true })
   // On a phone the panel covers the canvas.
   if (phoneWindow() && ui.panelOpen) ui.togglePanel()
-  ui.setShowRequest([...new Set([...nodes, ...ends])])
+  // The next frame has the panel put away, and what else stands over the canvas in its place.
+  requestAnimationFrame(() => lookAtBlocks(flow, blocksOf(targets, model)))
   document.querySelector<HTMLElement>('main.app__canvas')?.focus({ preventScroll: true })
+}
+
+/** Returns the blocks among the places, and both ends of each connection among them. */
+function blocksOf(targets: readonly ExternalLinkTarget[], model: Model): string[] {
+  const ends = model.edges.filter((edge) => targets.some((target) => target.kind === 'connection' && target.id === edge.id)).flatMap((edge) => [edge.from, edge.to])
+  return [...new Set([...targets.flatMap((target) => (target.kind === 'block' ? [target.id] : [])), ...ends])]
 }

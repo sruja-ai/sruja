@@ -3,7 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn } from './focus.ts'
+import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn, lookAtBlocks } from './focus.ts'
 
 describe('moving the view to show a block', () => {
   // A canvas 900 by 822, and a block 200 by 64 at a given corner.
@@ -73,6 +73,38 @@ describe('showing on the canvas what a question is about', () => {
     revealTarget('svc->db', {} as ReactFlowInstance, useDiagram.getState().model)
     expect([useUi.getState().selected.edges, useUi.getState().tab]).toEqual([['svc->db'], 'review'])
     vi.unstubAllGlobals()
+  })
+})
+
+describe('looking at some blocks', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  /** A phone-sized canvas seen at `x`, with a cluster of blocks 1000 wide and an unrelated block far away. */
+  const phoneAt = (x: number) => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 390, clientHeight: 700 } : null), querySelectorAll: () => [] })
+    const getNodesBounds = (ids: string[]) => (ids.includes('distant1') ? { x: 0, y: 0, width: 9200, height: 5064 } : ids.length === 1 ? { x: 0, y: 0, width: 200, height: 64 } : { x: 0, y: 0, width: 1000, height: 300 })
+    const setViewport = vi.fn<(viewport: { x: number; y: number; zoom: number }) => Promise<boolean>>(async () => true)
+    return { setViewport, flow: { getNodesBounds, setViewport, getZoom: () => 1, getViewport: () => ({ x, y: 100, zoom: 1 }) } as unknown as ReactFlowInstance }
+  }
+
+  it('fits only those named, whatever else is drawn', () => {
+    const { flow, setViewport } = phoneAt(50)
+    lookAtBlocks(flow, ['svc1', 'db1'])
+    const [{ x, y, zoom }] = setViewport.mock.calls[0]!
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(x + 1000 * zoom).toBeLessThanOrEqual(390)
+    expect(y).toBeGreaterThanOrEqual(0)
+    expect(y + 300 * zoom).toBeLessThanOrEqual(700)
+    expect(zoom).toBeLessThan(1)
+  })
+
+  it('leaves the view alone while they are all in sight, and never zooms in', () => {
+    const seen = phoneAt(50)
+    lookAtBlocks(seen.flow, ['svc1'])
+    lookAtBlocks(seen.flow, [])
+    expect(seen.setViewport).not.toHaveBeenCalled()
+    const unseen = phoneAt(-900)
+    lookAtBlocks(unseen.flow, ['svc1'])
+    expect(unseen.setViewport.mock.calls[0]![0].zoom).toBeLessThanOrEqual(1)
   })
 })
 

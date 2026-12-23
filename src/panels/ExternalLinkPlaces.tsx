@@ -31,7 +31,7 @@ export function ExternalLinkPlaces({ url, name, target }: Props) {
         ))}
       </ul>
       {drawn.length > 1 && (
-        <button type="button" className="button" aria-label={`Show all ${drawn.length} on the diagram, for ${name}`} onClick={() => showLinkPlaces(drawn, model)}>
+        <button type="button" className="button" aria-label={`Show all ${drawn.length} on the diagram, for ${name}`} onClick={() => showLinkPlaces(drawn, flow, model)}>
           Show all {drawn.length} on the diagram
         </button>
       )}

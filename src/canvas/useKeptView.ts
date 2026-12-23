@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { Viewport } from '@xyflow/react'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import { isPassingMove } from './passingMove.ts'
 
 type MoveEvent = MouseEvent | TouchEvent | null
 
@@ -9,7 +10,7 @@ type MoveEvent = MouseEvent | TouchEvent | null
  * A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following
  * the whole diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings
  * none. While a talk is on the camera is the talk's: where it goes is neither, and the view is put back when the
- * talk ends.
+ * talk ends. A move made only to look at something (passingMove.ts) is not kept either.
  *
  * The canvas library reports a viewport only when a move ends, and it ends a turn of the wheel some 200 ms after
  * the last turn. A move still going when the canvas unmounts (the overview opened inside that time) is kept in the
@@ -55,6 +56,7 @@ export function useKeptView(leaveWhole: () => void, onViewportChange: (viewport:
   const moving = useCallback(
     (next: Viewport) => {
       if (!live.current) return
+      if (isPassingMove()) return
       move.current = next
     },
     [],
@@ -67,6 +69,8 @@ export function useKeptView(leaveWhole: () => void, onViewportChange: (viewport:
       move.current = null
       if (useUi.getState().presenting !== null) return
       if (event !== null) leaveWhole()
+      // A move made to look, stopped by hand, comes with an event: it is the person's own, and kept.
+      else if (isPassingMove()) return
       onViewportChange(next)
     },
     [leaveWhole, onViewportChange],
