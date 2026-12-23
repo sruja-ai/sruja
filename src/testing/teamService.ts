@@ -1,0 +1,21 @@
+import type { Who } from '../../server/src/http.ts'
+import { answer } from '../../server/src/service.ts'
+import { shareRecords } from '../../server/src/shareRecords.ts'
+import { aFakeDb } from '../../server/test/shareDb.ts'
+
+/** The real share service with team links, over a database in memory. A request signs in with the person's id as its token. */
+export function fakeTeamService() {
+  const records = shareRecords(aFakeDb())
+  const people = new Map<string, Who>()
+  const signUp = (uid: string, hd?: string) => {
+    people.set(uid, { uid, hd, email: `${uid}@${hd ?? 'mail.example'}`, authTime: Date.now() / 1000, signInProvider: 'google.com' })
+  }
+  const request = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
+    answer(new Request(input, init), {
+      SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+      RECORDS: records,
+      verifyFirebase: async (token) => people.get(token) ?? null,
+      clientAddress: () => '192.0.2.1',
+    })
+  return { signUp, request }
+}

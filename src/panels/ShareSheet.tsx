@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
+import { DirectoryListingControl } from './DirectoryListingControl.tsx'
+import { sharedLinkIn } from '../io/share.ts'
 import { worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
 import { asksPerson } from './shareFlows.ts'
@@ -32,6 +34,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   const upToDate = link !== null && !link.changed
   // The team link this sheet made here, or the one this diagram already has: shown with its Copy link.
   const teamLink = sheet.team ?? null
+  const teamLinkId = teamLink && sharedLinkIn(new URL(teamLink.url).hash)?.id
   // The team link this diagram already has: the choice is not asked again where it stands.
   const hasTeam = sheet.team !== undefined
   // The choice is offered while there is nothing of this sheet's own to manage: a link asked for
@@ -124,6 +127,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             </p>
           </div>
         )}
+        {!nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         {!nothingToMake && sheet.canTeam && sheet.copy !== undefined && (
           <>
             {/* A copy of someone else's link says where it came from, and the Watch stands under it. The owner
