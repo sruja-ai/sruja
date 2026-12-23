@@ -64,32 +64,7 @@
   font-size: var(--text-s);
 }
 .external-links__places-scroll {
-  position: relative;
   width: 100%;
-}
-.external-links__places-scroll::before,
-.external-links__places-scroll::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: var(--space-32);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
-}
-.external-links__places-scroll::before {
-  top: 0;
-  background: linear-gradient(to bottom, var(--panel), transparent);
-}
-.external-links__places-scroll::after {
-  bottom: 0;
-  background: linear-gradient(to top, var(--panel), transparent);
-}
-.external-links__places-scroll.is-more-above::before,
-.external-links__places-scroll.is-more-below::after {
-  opacity: 1;
-  box-shadow: inset 0 -1px 0 var(--line);
 }
 .external-links__places ul {
   width: 100%;

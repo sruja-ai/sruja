@@ -68,13 +68,14 @@ export function SystemOverview() {
     return { ...data, context }
   }, [openId, openName, model, kept, systems, review, packsReady])
 
-  // The page takes the focus when it arrives, so a keyboard reader starts at its head; Escape
-  // stands for the switch back, as long as no sheet of its own is open to answer first.
+  // The page takes the focus when it arrives, so a keyboard reader starts at its head, unless a sheet was opened while the
+  // page was still loading; Escape stands for the switch back, as long as no sheet of its own is open to answer first.
   useEffect(() => {
-    if (page.current && !page.current.contains(document.activeElement)) page.current.focus()
+    const isSheetOpen = () => document.querySelector('[role="dialog"], .popover') !== null
+    if (page.current && !page.current.contains(document.activeElement) && !isSheetOpen()) page.current.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (document.querySelector('[role="dialog"], .popover') !== null) return
+      if (isSheetOpen()) return
       backToDiagram()
     }
     document.addEventListener('keydown', onKey)

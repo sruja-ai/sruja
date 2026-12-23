@@ -25,11 +25,3 @@ export function showLinkPlaces(targets: readonly ExternalLinkTarget[], flow: Rea
   requestAnimationFrame(() => lookAtBlocks(flow, blocksOfTargets(targets, model)))
   document.querySelector<HTMLElement>('main.app__canvas')?.focus({ preventScroll: true })
 }
-
-/** Reports whether a scrollable list has hidden items above or below the visible frame. */
-export function scrollEdgesOf(el: Pick<HTMLElement, 'scrollTop' | 'clientHeight' | 'scrollHeight'>): { above: boolean; below: boolean } {
-  return {
-    above: el.scrollTop > 1,
-    below: el.scrollTop + el.clientHeight < el.scrollHeight - 1,
-  }
-}
