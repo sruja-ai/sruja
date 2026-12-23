@@ -1,7 +1,10 @@
+import { cleanAbout } from '../model/about.ts'
 import type { Clipboard } from '../model/clipboard.ts'
 import { cleanExternalLinks } from '../model/externalLinks.ts'
 import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
-import type { Layout, ModelEdge, ModelNode } from '../model/types.ts'
+import { LINE_STYLES } from '../model/lines.ts'
+import { evidenceSchema } from '../model/schemaElementMetadata.ts'
+import type { Evidence, EvidenceRecord, Layout, ModelEdge, ModelNode } from '../model/types.ts'
 
 /*
  * What goes on the system clipboard is text with a mark on it, so it survives a reload and travels
@@ -9,6 +12,7 @@ import type { Layout, ModelEdge, ModelNode } from '../model/types.ts'
  */
 
 const MARKER = 'sruja:blocks'
+const EVIDENCE_ORIGINS = evidenceSchema.additionalProperties.properties.origin.enum
 
 /** The text to put on the system clipboard for what was copied. */
 export function clipboardText(clipboard: Clipboard): string {
@@ -83,6 +87,10 @@ function asNode(value: unknown): ModelNode[] {
   if (typeof value.locked === 'boolean') node.locked = value.locked
   if (typeof value.standIn === 'boolean') node.standIn = value.standIn
   else if (isRecord(value.standIn) && isText(value.standIn.diagram) && isText(value.standIn.block)) node.standIn = { diagram: value.standIn.diagram, block: value.standIn.block }
+  const about = cleanAbout(value.about)
+  if (about) node.about = about
+  const evidence = asEvidence(value.evidence)
+  if (evidence) node.evidence = evidence
   const externalLinks = cleanExternalLinks(value.externalLinks)
   if (externalLinks) node.externalLinks = externalLinks
   return [node]
@@ -90,8 +98,33 @@ function asNode(value: unknown): ModelNode[] {
 
 function asEdge(value: unknown): ModelEdge[] {
   if (!isRecord(value) || !isText(value.id) || !isText(value.from) || !isText(value.to)) return []
+  const edge: ModelEdge = { id: value.id, from: value.from, to: value.to, props: asProps(value.props) }
+  if (isText(value.label)) edge.label = value.label
+  const line = LINE_STYLES.find((style) => style.value === value.line)
+  if (line) edge.line = line.value
+  const evidence = asEvidence(value.evidence)
+  if (evidence) edge.evidence = evidence
   const externalLinks = cleanExternalLinks(value.externalLinks)
-  return [{ id: value.id, from: value.from, to: value.to, props: asProps(value.props), ...(externalLinks ? { externalLinks } : {}) }]
+  if (externalLinks) edge.externalLinks = externalLinks
+  return [edge]
+}
+
+function asEvidence(value: unknown): EvidenceRecord | undefined {
+  if (!isRecord(value)) return undefined
+  const entries: [string, Evidence][] = []
+  for (const [key, raw] of Object.entries(value)) {
+    if (!isRecord(raw)) continue
+    const origin = EVIDENCE_ORIGINS.find((known) => known === raw.origin)
+    if (!origin) continue
+    const entry: Evidence = { origin }
+    for (const field of ['actor', 'tool', 'at', 'confirmedBy', 'confirmedAt'] as const) {
+      const text = raw[field]
+      if (isText(text) && text !== '') entry[field] = text
+    }
+    if (isNumber(raw.confidence) && raw.confidence >= 0 && raw.confidence <= 1) entry.confidence = raw.confidence
+    entries.push([key, entry])
+  }
+  return entries.length ? Object.fromEntries(entries) : undefined
 }
 
 function asLayout(value: Record<string, unknown>): Record<string, Layout> {

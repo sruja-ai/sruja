@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { edge, node } from '../testing/fixtures.ts'
+import { copyOf, pasted } from '../model/clipboard.ts'
+import type { ModelEdge, ModelNode } from '../model/types.ts'
+import { parseModel } from '../model/validate.ts'
+import { core } from '../packs/core/manifest.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 import { clipboardText, clipboardToPaste, copyText, readClipboard } from './systemClipboard.ts'
 
 const clip = {
@@ -8,9 +12,122 @@ const clip = {
   layout: { svc1: { x: 0, y: 0, w: 200, h: 64 } },
 }
 
+const externalLinks = [{ url: 'https://tracker.example.com/issues/42', label: 'Plan' }]
+const detailedBlock: ModelNode = {
+  ...node('svc1', 'service', { instances: 2 }),
+  about: {
+    owner: 'Payments',
+    repository: 'https://example.com/repository',
+    docs: 'https://example.com/docs',
+    api: 'https://example.com/api',
+    dashboard: 'https://example.com/dashboard',
+    runbook: 'https://example.com/runbook',
+  },
+  evidence: {
+    instances: { origin: 'inferred', actor: 'Planner', tool: 'Outline', at: '2026-12-23T00:00:00Z', confidence: 0.5 },
+    '': { origin: 'human', confirmedBy: 'Reviewer', confirmedAt: '2026-12-23T12:00:00Z' },
+  },
+  externalLinks,
+}
+const detailedConnection: ModelEdge = {
+  ...edge('svc1', 'db1', { call: 'async' }),
+  label: 'Writes payments',
+  line: 'angled',
+  evidence: { call: { origin: 'generated' } },
+  externalLinks,
+}
+const database = node('db1', 'database')
+const detailedDiagram = model([detailedBlock, database], [detailedConnection])
+
 describe('the system clipboard', () => {
   it('carries what was copied as text, and gives it back the same', () => {
     expect(readClipboard(clipboardText(clip))).toEqual(clip)
+  })
+
+  it('round trips About details, evidence, connection labels and line styles as text', () => {
+    const copied = copyOf(detailedDiagram, ['svc1', 'db1'])
+    expect(readClipboard(clipboardText(copied))).toEqual(copied)
+  })
+
+  it.each([{ keepIds: false }, { keepIds: true }])('pastes metadata with keepIds=$keepIds and drops diagram links', ({ keepIds }) => {
+    const linkedBlock = { ...detailedBlock, opens: 'inside', views: [{ label: 'Deployment', diagram: 'deploy' }] }
+    const copied = copyOf({ ...detailedDiagram, nodes: [linkedBlock, database] }, ['svc1', 'db1'])
+    const read = readClipboard(clipboardText(copied))!
+    const destination = keepIds ? model() : detailedDiagram
+    const result = pasted(read, destination, [core], undefined, keepIds)
+    const [from, to] = result.nodeIds
+    const [id] = result.edgeIds
+
+    expect(result.nodeIds).toHaveLength(2)
+    expect(result.edgeIds).toHaveLength(1)
+    if (keepIds) {
+      expect([from, to, id]).toEqual(['svc1', 'db1', detailedConnection.id])
+    } else {
+      expect(from).not.toBe('svc1')
+      expect(to).not.toBe('db1')
+      expect(id).not.toBe(detailedConnection.id)
+    }
+    expect(result.model.nodes.find((candidate) => candidate.id === from)).toEqual({ ...detailedBlock, id: from })
+    expect(result.model.edges.find((candidate) => candidate.id === id)).toEqual({ ...detailedConnection, from, to, id })
+  })
+
+  it('keeps valid metadata while dropping malformed fields and evidence entries', () => {
+    const text = JSON.stringify({
+      app: 'sruja:blocks',
+      version: 1,
+      nodes: [
+        {
+          ...node('svc1', 'service'),
+          about: { owner: ' Payments ', docs: 4, api: ' ', extra: 'unknown' },
+          evidence: {
+            instances: { origin: 'inferred', actor: 'Planner', tool: 7, at: '', confidence: 1.1, confirmedBy: '', confirmedAt: [], confirmed: 'yes', extra: true },
+            badOrigin: { origin: 'other' },
+            noOrigin: { confidence: 0.4 },
+            array: [],
+          },
+        },
+        { ...node('db1', 'database'), about: [], evidence: { '': null } },
+      ],
+      edges: [
+        { ...edge('svc1', 'db1'), line: 'wavy', label: 9, evidence: [] },
+        { ...edge('db1', 'svc1'), label: '', line: 'smooth', evidence: { '': { origin: 'imported', confidence: 0, confirmed: true } } },
+      ],
+    })
+
+    expect(readClipboard(text)).toEqual({
+      nodes: [
+        { ...node('svc1', 'service'), about: { owner: 'Payments' }, evidence: { instances: { origin: 'inferred', actor: 'Planner' } } },
+        node('db1', 'database'),
+      ],
+      edges: [
+        edge('svc1', 'db1'),
+        { ...edge('db1', 'svc1'), label: '', line: 'smooth', evidence: { '': { origin: 'imported', confidence: 0 } } },
+      ],
+      layout: {},
+    })
+  })
+
+  it('reopens a saved paste after dropping the review baseline confirmation flag', async () => {
+    const text = JSON.stringify({
+      app: 'sruja:blocks',
+      version: 1,
+      nodes: [
+        { ...node('svc1', 'service', { instances: 2 }), evidence: { instances: { origin: 'inferred', confidence: 0.5, confirmed: true } } },
+        database,
+      ],
+      edges: [{ ...edge('svc1', 'db1'), evidence: { '': { origin: 'generated', confirmed: true } } }],
+    })
+    const read = readClipboard(text)!
+    const result = pasted(read, model(), [core])
+    const reopened = await parseModel(JSON.parse(JSON.stringify(result.model)), [core])
+
+    expect(reopened).toMatchObject({
+      ok: true,
+      model: {
+        nodes: [{ evidence: { instances: { origin: 'inferred', confidence: 0.5 } } }, { type: 'database' }],
+        edges: [{ evidence: { '': { origin: 'generated' } } }],
+      },
+    })
   })
 
   it('carries which diagram a block opens, when it is a word', () => {
