@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react'
 import { fieldIdOf, NAME_MAX_LENGTH, newProp, PROPS_MAX } from './customBlockDraft.ts'
 import type { BlockDraft, KindChoice } from './customBlockDraft.ts'
-import type { HeldValues } from './customBlockValues.ts'
+import type { HeldValues } from '../model/customTypeValues.ts'
 import { CustomBlockProblem, CustomBlockSelectField, CustomBlockTextField } from './CustomBlockFields.tsx'
 import { CustomBlockColourPicker } from './CustomBlockColourPicker.tsx'
 import { CustomBlockIconPicker } from './CustomBlockIconPicker.tsx'

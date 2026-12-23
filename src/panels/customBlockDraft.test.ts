@@ -18,7 +18,7 @@ import {
   NAME_MAX_LENGTH,
 } from './customBlockDraft.ts'
 import type { BlockDraft, DraftContext, PropDraft } from './customBlockDraft.ts'
-import { heldValuesOf } from './customBlockValues.ts'
+import { heldValuesOf } from '../model/customTypeValues.ts'
 
 /** A pack of one type, so a new type can meet an id that is spoken for without meeting its name. */
 const finance = { id: 'finance', name: 'Finance', version: '1.0.0', description: '', palette: [{ type: 'ledger', label: 'Finance ledger', colour: '#0E9F8A', category: 'Money', extends: 'database' }] }

@@ -4,6 +4,7 @@ import { model as diagram } from '../testing/fixtures.ts'
 import published from './block-library.schema.json'
 import { blockLibraryOf, parseBlockLibrary } from './blockLibrary.ts'
 import { buildBlockLibrarySchema } from './blockLibrarySchema.ts'
+import { removeBlockType } from './ops.ts'
 import { parseModel } from './validate.ts'
 
 const payments = { type: 'paymentService', label: 'Payment service', colour: '#4F6BED', category: 'Payments', extends: 'service', defaults: { instances: 3, tier: 'gold' }, props: [{ key: 'tier', label: 'Tier', type: 'enum', options: [{ value: 'gold', label: 'Gold' }] }] }
@@ -114,5 +115,10 @@ describe('where a type came from', () => {
   it('is left out without a word when an older app removed its type', async () => {
     const result = await parseModel({ ...file, blockSources: { ...file.blockSources, gone: file.blockSources.paymentService } }, [core])
     expect(result).toMatchObject({ ok: true, model: { blockSources: file.blockSources }, warnings: [] })
+  })
+
+  it('goes with the type when the type is removed', async () => {
+    const result = await parseModel(file, [core])
+    expect(result.ok && removeBlockType(result.model, 'paymentService', 'plain')).not.toHaveProperty('blockSources')
   })
 })

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { redefineBlockType, removeBlockType } from '../model/ops.ts'
-import type { Model, Props } from '../model/types.ts'
-import { parseModel } from '../model/validate.ts'
+import { redefineBlockType, removeBlockType } from './ops.ts'
+import type { Model, Props } from './types.ts'
+import { parseModel } from './validate.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { draftOf, entryOf, newOption, newProp, withKind } from './customBlockDraft.ts'
-import type { BlockDraft, DraftContext } from './customBlockDraft.ts'
+import { draftOf, entryOf, newOption, newProp, withKind } from '../panels/customBlockDraft.ts'
+import type { BlockDraft, DraftContext } from '../panels/customBlockDraft.ts'
 
 const ledger: PaletteEntry = {
   type: 'ledger', label: 'Ledger', extends: 'service', colour: '#4F6BED', category: 'Compute',

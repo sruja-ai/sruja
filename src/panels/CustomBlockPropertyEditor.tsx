@@ -1,6 +1,6 @@
 import { fieldIdOf, newOption, OPTIONS_MAX, PROP_KINDS, withKind } from './customBlockDraft.ts'
 import type { PropDraft } from './customBlockDraft.ts'
-import type { HeldValues } from './customBlockValues.ts'
+import type { HeldValues } from '../model/customTypeValues.ts'
 import { CustomBlockProblem, CustomBlockSelectField, CustomBlockTextField } from './CustomBlockFields.tsx'
 
 /**

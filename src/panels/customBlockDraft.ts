@@ -5,7 +5,7 @@ import { isKindOf, paletteEntry } from '../packs/resolve.ts'
 import type { Option, PaletteEntry, PropField } from '../packs/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { EXTENDABLE_KINDS, freeId, typeIdOf } from './customBlocks.ts'
-import { drawnOf, findMisfit } from './customBlockValues.ts'
+import { drawnOf, findMisfit } from '../model/customTypeValues.ts'
 
 /*
  * What the sheet holds while a block type is written (spec 10): a draft, made from a type that is saved or left new,
