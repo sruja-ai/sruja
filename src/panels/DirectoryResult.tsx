@@ -15,7 +15,7 @@ type DirectoryResultProps = {
   onToggleWatch: () => void
 }
 
-/** One system of the directory: what it is, the blocks that matched, and the ways to open, watch and pass it on. */
+/** One system of the directory: what it is, the blocks that matched, and buttons to open it, watch it and copy its link. */
 export function DirectoryResult({ system, isWatched, takesFocus, onToggleWatch }: DirectoryResultProps) {
   const { id, title, purpose, team, version, publishedAt, matches, matchCount } = system
   const [copied, setCopied] = useState<'idle' | 'copied' | 'refused'>('idle')
