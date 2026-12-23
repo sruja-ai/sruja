@@ -180,18 +180,18 @@ async function checkDimmedTabStops(page, tab, theme) {
     const seen = new Set()
     for (let count = 0; count < 100 && seen.size < 4; count++) {
       await page.keyboard.press(key)
-      const stop = await page.evaluate(async () => {
-        // React Flow can pan on focus. Read the focused item's style after the next paint.
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const stop = await page.evaluate(() => {
         const focus = document.activeElement
         const item = focus?.closest('.react-flow__node.is-dimmed, .react-flow__edge.is-dimmed')
         if (!item) return null
         const kind = item.matches('.react-flow__node') ? 'block' : 'edge'
-        if (focus === item) return { kind, opacity: getComputedStyle(item).opacity }
-        if (focus.matches('.block__badge, .link__badge')) return { kind: kind + ' badge', opacity: getComputedStyle(item).opacity }
+        const { opacity, transitionProperty } = getComputedStyle(item)
+        if (focus === item) return { kind, opacity, transitionProperty }
+        if (focus.matches('.block__badge, .link__badge')) return { kind: kind + ' badge', opacity, transitionProperty }
         return null
       })
       if (!stop) continue
+      assert.equal(stop.transitionProperty, 'none', `${theme} ${key}: focused ${stop.kind} can transition opacity`)
       assert.equal(stop.opacity, '1', `${theme} ${key}: focused ${stop.kind} is still dimmed`)
       seen.add(stop.kind)
     }
