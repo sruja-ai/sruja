@@ -593,7 +593,7 @@ const KEY_HANDLERS: KeyHandler[] = [
         // A sheet or menu that is open closes first. Only when none is does Escape clear the selection.
         if (ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
         event.preventDefault()
-        keepItemFocus(event)
+        keepItemFocus(event, ui.selected)
         ui.select({})
         ui.setLinkFrom(null)
         ui.setLayerFocus(null)

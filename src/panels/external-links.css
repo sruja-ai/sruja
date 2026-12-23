@@ -6,6 +6,7 @@
 }
 .external-links__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4) 0;
@@ -36,6 +37,32 @@
 .external-links__row .icon-button {
   flex: none;
 }
+/* The other places with the same link, on a line of their own under it. */
+.external-links__places {
+  flex-basis: 100%;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+}
+.external-links__places p {
+  margin: 0;
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.external-links__places ul {
+  width: 100%;
+  max-height: 30vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.external-links__places .link-button {
+  padding: var(--space-4) 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
 .external-links__form {
   display: grid;
   gap: var(--space-8);
@@ -52,6 +79,7 @@
 @media (width < 600px), (pointer: coarse) {
   .external-links__row .icon-button,
   .external-links__open,
+  .external-links__places button,
   .external-links__actions .button {
     min-height: var(--space-44);
     min-width: var(--space-44);
