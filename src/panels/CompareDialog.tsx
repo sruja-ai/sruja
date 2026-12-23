@@ -72,7 +72,7 @@ function CompareForm() {
           </p>
         ) : (
           <>
-            <p className="dialog__text">Pick the design to compare against. The review runs on both, and says what the change settles, keeps and adds.</p>
+            <p className="dialog__text">Pick the design to compare against. See what is drawn differently, and which review questions the change settles, keeps and adds.</p>
             <ul className="compare__picker">
               {others.map((diagram) => (
                 <li key={diagram.id}>
@@ -83,7 +83,7 @@ function CompareForm() {
               ))}
             </ul>
             {/* A pick of its own is a result of its own: brought into view from the first, and again for the next pick. */}
-            {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} />}
+            {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} withDrawing />}
           </>
         )}
       </div>

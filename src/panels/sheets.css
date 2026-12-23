@@ -794,6 +794,33 @@
   color: var(--ink-500);
 }
 
+/* What is drawn differently, above the questions. Names people typed can be long and hold no space. */
+.compare__drawing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding-bottom: var(--space-12);
+  border-bottom: 1px solid var(--line);
+}
+
+.compare__drawing-title {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+}
+
+.compare__difference {
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+
+.compare__settings {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0 0 0 var(--space-12);
+  color: var(--ink-500);
+}
+
 /* ---------- The sheet before anything is tidied (spec 09) ---------- */
 
 .tidy__directions {

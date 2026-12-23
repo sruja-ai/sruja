@@ -6,6 +6,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
+import { DrawingDifferences } from './DrawingDifferences.tsx'
 
 /*
  * What a comparison reads out (story 7): the questions the change settles, the ones both designs are
@@ -39,7 +40,16 @@ function ComparisonGroup({ title, questions, names, empty }: { title: string; qu
   )
 }
 
-export function ComparisonResult({ mine, other, packs, otherName }: { mine: Model; other: Model; packs: readonly PackManifest[]; otherName: string }) {
+type ComparisonResultProps = {
+  mine: Model
+  other: Model
+  packs: readonly PackManifest[]
+  otherName: string
+  /** Lists the blocks and connections that differ above the questions. Left off for deployed files, which have a list of their own to accept from. */
+  withDrawing?: boolean
+}
+
+export function ComparisonResult({ mine, other, packs, otherName, withDrawing = false }: ComparisonResultProps) {
   // The other design is asked with the packs it reads — those of its list, and one made up for the block types it
   // defines. The packs of the build are read the first time something asks for one, so they are asked for here: the
   // drawing on screen may never have asked, and the other design is still read as it lists its packs.
@@ -68,6 +78,7 @@ export function ComparisonResult({ mine, other, packs, otherName }: { mine: Mode
   }, [])
   return (
     <div className="compare__result" ref={at}>
+      {withDrawing && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} />}
       <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
       <ComparisonGroup title="Asked by both designs" questions={said.kept} names={mine} empty="The change answers none of the questions that stay." />
       <ComparisonGroup title={`Added by ${otherName}`} questions={said.added} names={other} empty="The change asks nothing new." />
