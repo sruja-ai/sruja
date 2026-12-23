@@ -1,4 +1,5 @@
-import { useId, useRef } from 'react'
+import { useId } from 'react'
+import { keepDialogFocus } from './keepDialogFocus.ts'
 import { useDirectoryListing } from './useDirectoryListing.ts'
 import './workspace-directory.css'
 
@@ -11,12 +12,11 @@ const BLOCKS_SHOWN = 8
  */
 export function DirectoryListingControl({ id }: { id: string }) {
   const heading = useId()
-  const section = useRef<HTMLElement>(null)
   const { listing, isSaving, trouble, setListed, retry } = useDirectoryListing(id)
   if (listing === null && trouble === null) return null
 
   return (
-    <section ref={section} tabIndex={-1} className="directory-listing" aria-labelledby={heading}>
+    <section ref={keepDialogFocus} tabIndex={-1} className="directory-listing" aria-labelledby={heading}>
       <h3 id={heading} className="directory-listing__heading">
         Workspace directory
       </h3>
@@ -26,9 +26,9 @@ export function DirectoryListingControl({ id }: { id: string }) {
           <button
             type="button"
             className="text-button"
-            onClick={() => {
+            onClick={(event) => {
               // This button goes away with the answer. The section stays, and keeps the keyboard in the sheet.
-              section.current?.focus()
+              event.currentTarget.closest('section')?.focus()
               retry()
             }}
           >
