@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { jsxDEV } from 'react/jsx-dev-runtime'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
@@ -161,6 +162,29 @@ it('publishes nothing when the audience changed under the open sheet, and shows 
   click('Publish update')
   await vi.waitFor(async () => expect(await version()).toBe(2))
   await vi.waitFor(() => expect(draw()).not.toContain('nothing was published'))
+})
+
+it('tells a publisher to ask the owner when the press finds their last right gone, and shows no title after it', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')
+  signIn('ben')
+  keepBaseFor('ben')
+  useDiagrams.setState({ name: 'My copy' })
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Everyone in your Workspace can open this link.')
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  await changeLinkAccess(ID, { action: 'remove', email: 'ben@acme.example' }, 'ana')
+  click('Publish update')
+  await see('You can no longer publish to this team link')
+  await see('Ask the owner to add you as a reader')
+  expect(draw()).not.toContain('Orders')
+  click('Share a copy…')
+  await see('My team')
+  vi.mocked(jsxDEV).mock.calls.map(([, props]) => props as { id?: string; onChange?: () => void }).find(({ id }) => id === 'share-mode-team')?.onChange?.()
+  await see('How long the link works')
+  expect(draw()).toContain('value="My copy"')
+  expect(draw()).not.toContain('Orders')
 })
 
 it('stops offering Publish to the earlier owner once the open sheet has withdrawn it after a handover', async () => {

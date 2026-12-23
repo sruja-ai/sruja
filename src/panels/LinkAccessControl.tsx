@@ -33,7 +33,8 @@ export function LinkAccessControl({ state, sectionRef, onManage }: { state: Link
   const { access, busy, trouble, retryable, change, retry } = state
   useEffect(() => {
     const element = section.current
-    if (element && ((state.remaining && element.contains(document.activeElement)) || (state.denied && document.activeElement === document.body))) {
+    // The page body has the focus once the control that held it has gone, as the owner's do when their rights end.
+    if (element && ((state.remaining && element.contains(document.activeElement)) || ((state.denied || trouble) && document.activeElement === document.body))) {
       element.querySelector<HTMLElement>('[data-access-retry]')?.focus()
     } else if (!busy && element && document.activeElement === element) {
       element.querySelector<HTMLElement>(trouble ? '[data-access-retry]' : '[data-access-next]')?.focus()

@@ -27,11 +27,13 @@ export async function openWatched(one: Watching): Promise<void> {
  */
 export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<string | null> {
   const token = await firebaseAuth().idToken()
+  const uid = firebaseAuth().current()?.uid
   if (!token) {
     useUi.getState().toast('error', 'Sign in to open a version of this team link.')
     return null
   }
   const fetched = await fetchTeamVersion(share, n, token)
+  if (uid !== firebaseAuth().current()?.uid) return null
   if (!fetched.ok) {
     useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
     return null

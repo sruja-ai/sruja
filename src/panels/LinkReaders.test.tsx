@@ -10,7 +10,7 @@ import { emptyModel } from '../model/defaults.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { LinkAccessOwner } from './LinkAccessOwner.tsx'
 import { makeTeamLink } from './makeTeamLink.ts'
-import { needsReader } from './useLinkAccess.ts'
+import { needsReader } from './linkAccessRequest.ts'
 
 const original = firebaseAuth()
 const domain = 'work.example'
@@ -138,4 +138,66 @@ it('sends nothing when the account changes first, and remembers a link the servi
   if (!made.ok) throw new Error(made.trouble)
   expect(originOf(creation.diagramId)).toEqual({ share: made.id, version: 1 })
   expect(teamLinkRecordOf(made.id)).toMatchObject({ publisherUid: 'ana' })
+})
+
+it('finishes the same link when an answer is lost, for the people chosen on the next try', async () => {
+  const offline = async () => { throw new Error('offline') }
+  const links = new Set<string>()
+  const note = (input: RequestInfo | URL, init?: RequestInit) => { if (init?.method === 'PUT') links.add(new Request(input).url) }
+  shareFetchIs(async (input, init) => {
+    const reply = await service.request(input, init)
+    if (init?.method === 'PUT') {
+      note(input, init)
+      shareFetchIs(offline)
+      return offline()
+    }
+    return reply
+  })
+  const lost = await makeTeamLink({ ...creation, audience: 'workspace' })
+  expect(lost).toEqual({ ok: false, trouble: expect.stringContaining('couldn’t confirm whether the link was made') })
+  // Still unreachable: the earlier link cannot be checked, so nothing else is made.
+  expect((await makeTeamLink({ ...creation, audience: 'named' })).ok).toBe(false)
+
+  shareFetchIs(async (input, init) => {
+    note(input, init)
+    return service.request(input, init)
+  })
+  const made = await makeTeamLink({ ...creation, title: 'Named orders', audience: 'named' })
+  if (!made.ok) throw new Error(made.trouble)
+  expect(made.version).toBe(2)
+  expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
+  expect(await fetchTeamShare(made.id, 'ana')).toMatchObject({ value: { title: 'Named orders', version: 2 } })
+  expect([...links]).toEqual([`https://share.example/s/${made.id}`])
+  // A later link is a new one.
+  const next = await makeTeamLink({ ...creation, diagramId: 'two' })
+  expect(next.ok && next.id !== made.id).toBe(true)
+})
+
+it('keeps a link whose answer was lost when the service still says it is there', async () => {
+  shareFetchIs(async (input, init) => {
+    const reply = await service.request(input, init)
+    if (init?.method === 'PUT') throw new Error('offline')
+    return reply
+  })
+  const made = await makeTeamLink({ ...creation, audience: 'named' })
+  if (!made.ok) throw new Error(made.trouble)
+  expect(originOf(creation.diagramId)).toEqual({ share: made.id, version: 1 })
+  expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
+})
+
+it('saves and shows nothing when the account changes at any point while a version is being opened', async () => {
+  const before = useDiagrams.getState().listing.length
+  // Each round changes the account one check later, until a round opens the version before the change.
+  for (let round = 1; round < 20; round++) {
+    let checks = 0
+    firebaseAuthIs({ ...original, available: true, current: () => ({ ...owner, uid: ++checks > round ? 'ben' : 'ana' }) })
+    checks = 0
+    const opened = await useDiagrams.getState().openTeamVersion('abcdefghijklmnop', 1, JSON.stringify(diagram))
+    if (opened) {
+      expect(round).toBe(3)
+      return
+    }
+    expect(useDiagrams.getState().listing).toHaveLength(before)
+  }
+  throw new Error('The version never opened')
 })

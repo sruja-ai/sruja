@@ -304,7 +304,82 @@ it('takes Publish away once the account may no longer read the link', async () =
   expect(draw()).not.toContain('Leave publishing')
 })
 
-it('keeps the last confirmed state through a lost response and an unanswered retry', async () => {
+/** Passes requests on, but loses the answer to each change after the service has made it. `after` runs once a change is made. */
+const loseAnswers = (after: () => void = () => {}) => shareFetchIs(async (input, init) => {
+  const reply = await service.request(input, init)
+  if (init?.method !== 'POST') return reply
+  after()
+  throw new Error('offline')
+})
+
+it.each([
+  [{ action: 'set-audience', audience: 'workspace' }, 'Everyone in your Workspace can open this link'],
+  [{ action: 'add-reader', email: 'ben@acme.example' }, 'Remove reader ben@acme.example'],
+] as const)('shows what the service holds when the answer to %o is lost', async (asked, seen) => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  draw()
+  await see('Open to Workspace…')
+  loseAnswers()
+  state.change(asked)
+  await see(seen)
+  expect(draw()).not.toContain('Try again')
+})
+
+it('claims nothing about access while a change cannot be confirmed', async () => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  draw()
+  await see('Open to Workspace…')
+  loseAnswers(() => shareFetchIs(async () => { throw new Error('offline') }))
+  state.change({ action: 'set-audience', audience: 'workspace' })
+  await see('we can’t show who has access')
+  expect(draw()).not.toMatch(/named readers can open|No readers named/)
+  shareFetchIs(service.request)
+  state.retry()
+  await see('Everyone in your Workspace can open this link')
+})
+
+it('hides the owner’s lists from an earlier owner as soon as a change is refused', async () => {
+  await changeLinkAccess(ID, { action: 'add-reader', email: 'cam@acme.example' }, 'ana')
+  await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')
+  draw()
+  await see('Remove reader cam@acme.example')
+  await changeLinkAccess(ID, { action: 'accept-ownership' }, 'ben')
+  state.change({ action: 'remove-reader', email: 'cam@acme.example' })
+  await see('You can’t make that change')
+  expect(draw()).not.toMatch(/acme.example|Recent access changes|Limit to named people/)
+  expect(await fetchLinkAccess(ID, 'ben')).toMatchObject({ value: { owned: { readers: expect.arrayContaining([expect.objectContaining({ email: 'cam@acme.example' })]) } } })
+})
+
+it.each(['invite', 'offer'] as const)('sends no %s to someone who cannot open the link when it was restricted elsewhere', async (action) => {
+  draw()
+  await see('Everyone in your Workspace')
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  state.change({ action, email: 'ben@acme.example' })
+  await see('Nothing was sent. Check below, then try again.')
+  expect(await fetchLinkAccess(ID, 'ana')).toMatchObject({ value: { owned: { readers: [], publishers: [] } } })
+  expect(state.access?.owned).toMatchObject({ audience: 'named' })
+  expect(state.access?.owned?.offeredTo).toBeUndefined()
+  state.change({ action, email: 'ben@acme.example' })
+  await see(action === 'invite' ? '· Invited' : 'Offered to ben')
+  expect(await fetchLinkAccess(ID, 'ben')).toMatchObject({ ok: true })
+})
+
+it('adds the reader again when they were removed before the offer is retried', async () => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  draw()
+  await see('Open to Workspace…')
+  shareFetchIs(async (input, init) =>
+    String(init?.body).includes('"offer"') ? Response.json({ error: 'often' }, { status: 429 }) : service.request(input, init))
+  state.change({ action: 'offer', email: 'ben@acme.example' })
+  await see('Retry ownership offer')
+  await changeLinkAccess(ID, { action: 'remove-reader', email: 'ben@acme.example' }, 'ana')
+  shareFetchIs(service.request)
+  state.retry()
+  await see('Offered to ben')
+  expect(await fetchLinkAccess(ID, 'ben')).toMatchObject({ value: { offeredBy: 'ana@acme.example' } })
+})
+
+it('keeps the last confirmed state while the service cannot be reached to change anything', async () => {
   draw()
   await see('New owner’s email')
   shareFetchIs(async () => { throw new Error('offline') })

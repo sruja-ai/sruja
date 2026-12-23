@@ -2,7 +2,7 @@ import { useCallback, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AccessChangeKind, AccessRequest, LinkAccess } from '../io/linkAccess.ts'
 import { LinkReaders } from './LinkReaders.tsx'
-import { needsReader } from './useLinkAccess.ts'
+import { needsReader } from './linkAccessRequest.ts'
 
 const CHANGE_WORDS: Record<AccessChangeKind, string> = {
   invited: 'Invited',
