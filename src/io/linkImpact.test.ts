@@ -39,7 +39,23 @@ describe('what a link touches', () => {
   })
 
   it('follows a linked connection from the block that calls, and leaves the other callers out', () => {
-    expect(said([diagram('main', nodes([]), edges(['Orders-Payments']))])).toEqual({ linked: ['Orders → Payments in main diagram'], dependents: ['Storefront → Orders'] })
+    expect(said([diagram('main', nodes([]), edges(['Orders-Payments']))])).toEqual({
+      linked: ['Orders → Payments in main diagram'],
+      dependents: ['Orders → Orders → Payments', 'Storefront → Orders → Orders → Payments'],
+    })
+  })
+
+  it('lists the caller of a linked connection once when it depends on a linked block too, and not when it is linked itself', () => {
+    const drawn = (linked: string[]) => [diagram('main', nodes(linked), [...edges(), { ...edge('Orders', 'Reports', call), id: 'Orders-Reports', externalLinks }])]
+    expect(said(drawn(['Payments'])).dependents).toEqual(['Orders → Payments', 'Reports → Payments', 'Storefront → Orders → Payments'])
+    expect(said(drawn(['Payments', 'Orders'])).dependents).toEqual(['Storefront → Orders', 'Reports → Payments'])
+  })
+
+  it('finds the consumer of a linked queue, and of a linked connection to it', () => {
+    const drawn = (linked: string[], connection: object) => [diagram('main', nodes(linked), [{ ...edge('Orders', 'Reports', { interaction: 'takes' }), id: 'takes', ...connection }])]
+    expect(said(drawn(['Orders'], {})).dependents).toEqual(['Reports → Orders'])
+    expect(said(drawn(['Reports'], {})).dependents).toEqual([])
+    expect(said(drawn([], { externalLinks })).dependents).toEqual(['Reports → Orders → Reports'])
   })
 
   it('looks in every diagram of the system and in no other system', () => {

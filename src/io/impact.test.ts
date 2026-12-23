@@ -70,13 +70,27 @@ describe('impactOf (roadmap #170)', () => {
       ['Fulfilment worker'],
       ['Audit log'],
       ['Storefront', 'Orders API'],
-      ['Order events', 'Fulfilment worker'],
     ])
     // Each step carries the connection that joins it to the next one, the last to the store asked about.
     const kinds = result.dependents.map((path) => path.steps[0]?.edgeKind)
-    expect(kinds).toEqual(['read-write', 'write', 'read', 'sync', 'queued'])
+    expect(kinds).toEqual(['read-write', 'write', 'read', 'sync'])
     // The calls between Orders API, the queue and the worker go round; the circle is named once.
     expect(result.cycles).toEqual([['Orders API', 'Order events', 'Fulfilment worker']])
+  })
+
+  it('reads the consumer of a queue as the one that depends on it, though the arrow points at the consumer', () => {
+    const queue = impactOf(system(), 'main', 'queue')
+    expect(names(queue.dependents)).toEqual([['Orders API'], ['Fulfilment worker'], ['Storefront', 'Orders API']])
+    expect(queue.dependents.map((path) => path.steps[0]?.edgeKind)).toEqual(['event', 'queued', 'sync'])
+    expect(names(queue.dependencies)).toEqual([])
+    expect(names(impactOf(system(), 'main', 'worker').dependents)).toEqual([])
+    expect(names(impactOf(system(), 'main', 'worker').dependencies)).toContainEqual(['Order events'])
+  })
+
+  it('reads a connection saved before connections said what they do as the rest of the app does', () => {
+    const nodes = ['a', 'b', 'c', 'd'].map((id) => node(id, 'service'))
+    const old = [{ ...stored('main', 'Old', nodes), model: model(nodes, [edge('a', 'd', { call: 'sync' }), edge('b', 'd', { call: 'async' }), edge('c', 'd', { interaction: 'unspecified' })]) }]
+    expect(impactOf(old, 'main', 'd').dependents.map((path) => path.steps[0]?.edgeKind)).toEqual(['sync', 'event', 'unclear'])
   })
 
   it('names a block’s linked views once, and only when their diagram is not kept here', () => {
@@ -114,7 +128,6 @@ describe('impactOf (roadmap #170)', () => {
       ['Orders API'],
       ['Order events', 'Orders API'],
       ['Shared orders DB', 'Orders API'],
-      ['Fulfilment worker', 'Order events', 'Orders API'],
     ])
     expect(names(result.dependencies).flat()).not.toContain('Audit log')
   })

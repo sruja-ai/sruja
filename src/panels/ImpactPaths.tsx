@@ -2,8 +2,8 @@ import { useMemo } from 'react'
 import type { EdgeKind, ImpactPath, MissingLink } from '../io/impact.ts'
 import { aboutValueOf, resolveAbout } from '../model/about.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { openSearchHit } from '../state/search.ts'
 import { useDiagram } from '../state/store.ts'
+import { openImpactBlock } from './openLinkPlace.ts'
 
 /** The path of one row. `reaches` names the block it leads to, where the sheet asks about more than one. */
 type RowPath = ImpactPath & { reaches?: string }
@@ -13,7 +13,7 @@ const KIND_WORDS: Record<EdgeKind, string> = {
   sync: 'waits for an answer',
   async: 'asks without waiting',
   event: 'sends word of',
-  queued: 'hands work over by queue',
+  queued: 'takes messages from',
   read: 'reads from',
   write: 'writes to',
   'read-write': 'reads and writes',
@@ -63,7 +63,7 @@ function PathRow({ path, onOpen }: { path: RowPath; onOpen: () => void }) {
         className="impact__open link-button"
         onClick={() => {
           onOpen()
-          void openSearchHit(first)
+          void openImpactBlock(first)
         }}
       >
         {path.steps.map((step, index) => (

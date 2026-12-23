@@ -10,7 +10,7 @@ export type LinkedPlace = ExternalLinkPlace & { diagramId: string; diagramName: 
 export type LinkImpact = {
   /** Where the link is attached. */
   linked: LinkedPlace[]
-  /** What depends on the linked blocks, and on what calls through the linked connections. */
+  /** What depends on the linked blocks and connections. */
   dependents: SharedDependent[]
   missing: MissingLink[]
 }
@@ -25,11 +25,10 @@ export function linkImpactOf(diagrams: readonly StoredDiagram[], openId: string,
   const linked = system.flatMap((diagram) => placesOfLink(diagram.model, url).map((place) => ({ ...place, diagramId: diagram.id, diagramName: diagram.name })))
   const edges = new Map(system.map((diagram) => [diagram.id, new Map(diagram.model.edges.map((edge) => [edge.id, edge]))]))
 
-  const starts = linked.flatMap(({ diagramId, target }) => {
-    if (target.kind === 'block') return [{ diagramId, blockId: target.id }]
-    // A changed connection is felt by the block it leaves. The block it reaches does not depend on it.
-    const caller = target.kind === 'connection' ? edges.get(diagramId)?.get(target.id)?.from : undefined
-    return caller === undefined ? [] : [{ diagramId, blockId: caller }]
+  const blocks = linked.flatMap(({ diagramId, target }) => (target.kind === 'block' ? [{ diagramId, blockId: target.id }] : []))
+  const connections = linked.flatMap(({ diagramId, target, name }) => {
+    const edge = target.kind === 'connection' ? edges.get(diagramId)?.get(target.id) : undefined
+    return edge === undefined ? [] : [{ diagramId, edge, name }]
   })
-  return { linked, ...dependentsOf(system, starts) }
+  return { linked, ...dependentsOf(system, blocks, connections) }
 }
