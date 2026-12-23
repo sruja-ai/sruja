@@ -1,5 +1,6 @@
 import { namesOfTargets } from '../../src/io/targetName.ts'
 import type { Question } from '../../src/rules/engine.ts'
+import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
@@ -20,6 +21,8 @@ function questionLines(review: Review, question: Question): string[] {
     `    ${question.question}`,
     `    Why: ${question.why}`,
   ]
+  const policy = review.packs.find((pack) => pack.id === question.packId && isPolicyPack(pack))
+  if (policy !== undefined) lines.push(`    From: ${policy.name}`)
   if (question.suggestion !== undefined) lines.push(`    Try: ${question.suggestion}`)
   return lines
 }
@@ -31,6 +34,13 @@ export function reviewText(review: Review): string[] {
   const lines = [heading]
   if (review.questions.length === 0) lines.push('  nothing asked')
   for (const question of review.questions) lines.push(...questionLines(review, question))
+  // Said with every review, so a question that is not asked is never mistaken for one that was settled.
+  // An invariant blocks whatever a policy says, and when it was dismissed too, so it is not listed.
+  const raised = new Set([...review.questions, ...review.blocking].map((one) => one.ruleId))
+  for (const pack of review.packs) {
+    const silent = (pack.turnsOff ?? []).filter((id) => !raised.has(id))
+    if (silent.length > 0) lines.push(`  not asked, turned off by ${pack.name}: ${silent.join(', ')}`)
+  }
   return lines
 }
 

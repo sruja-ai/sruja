@@ -1,4 +1,5 @@
 import type { Question } from '../../src/rules/engine.ts'
+import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
@@ -36,13 +37,18 @@ export function blockingData(findings: readonly Finding[]): Record<string, unkno
   return [...byKey.values()]
 }
 
+/** The packs that ran, as data. A policy of the diagram has its name too, and any pack the questions it turns off. */
+export function packsData(packs: Review['packs']): Record<string, unknown>[] {
+  return packs.map((pack) => ({ id: pack.id, version: pack.version, ...(isPolicyPack(pack) ? { name: pack.name } : {}), ...(pack.turnsOff === undefined || pack.turnsOff.length === 0 ? {} : { turnsOff: pack.turnsOff }) }))
+}
+
 /** A review as data: the file and its revision, the packs that ran, and the questions with their classification. */
 export function reviewData(review: Review): Record<string, unknown> {
   return {
     file: review.file.path,
     ...(review.name === undefined ? {} : { name: review.name }),
     revision: review.file.revision,
-    packs: review.packs.map((pack) => ({ id: pack.id, version: pack.version })),
+    packs: packsData(review.packs),
     questions: review.questions.map(questionData),
     blocking: blockingData(review.blocking),
   }
