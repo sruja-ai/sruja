@@ -8,7 +8,7 @@ import { createRegistry } from '../packs/registry.ts'
 import { emptyHistory, record, undo } from '../state/history.ts'
 import { keptUndo, keepUndo, useUndoStorage } from '../state/undoKeeper.ts'
 import { model, node, savedWith, stored } from '../testing/fixtures.ts'
-import { removeElements } from './ops.ts'
+import { addBlock, removeElements } from './ops.ts'
 import { confirmResourceMatch, forgetResourceMatch, RESOURCE_MATCH_LIMIT } from './resourceMatches.ts'
 import type { ResourceMatch } from './types.ts'
 import { parseModel } from './validate.ts'
@@ -144,5 +144,14 @@ describe('confirming and forgetting resource matches', () => {
     expect(removed.nodes.map(({ id }) => id)).toEqual(['billing'])
     expect(removed.resourceMatches).toEqual([confirmation])
     expect(undo(record(emptyHistory(), confirmed), removed)?.model).toBe(confirmed)
+  })
+
+  it('never gives the id of a removed block that was confirmed to a new one', () => {
+    const added = addBlock(drawing, 'database', { x: 0, y: 0 }, [core])
+    const { id } = added.nodes.at(-1)!
+    const removed = removeElements(confirmResourceMatch(added, { ...confirmation, block: id }), [id], [])
+    const again = addBlock(removed, 'database', { x: 0, y: 0 }, [core])
+    expect(again.nodes.at(-1)!.id).not.toBe(id)
+    expect(again.resourceMatches?.map(({ block }) => block)).toEqual([id])
   })
 })

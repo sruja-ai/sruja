@@ -1,4 +1,5 @@
-import { DEFAULT_MAX_AGE_DAYS, matchResources } from '../../src/io/resources/matchResources.ts'
+import { DEFAULT_MAX_AGE_DAYS, TooManyCandidates, matchResources } from '../../src/io/resources/matchResources.ts'
+import type { ResourceMatches } from '../../src/io/resources/matchResources.ts'
 import { parseResourceInventory } from '../../src/io/resources/resourceInventory.ts'
 import type { ResourceMapping } from '../../src/io/resources/resourceMapping.ts'
 import type { ResourceFileResult } from '../../src/io/resources/resourceFile.ts'
@@ -62,10 +63,20 @@ function textLength(value: unknown): number {
   return Object.entries(value).reduce((sum, [key, item]) => sum + (Array.isArray(value) ? 0 : key.length) + textLength(item), 0)
 }
 
+const TOO_LARGE_MSG = 'resources: the result is too large to print. Compare fewer resources or map fewer attributes.'
+
 /** Returns the data as it is, or throws when it holds too much text to print. */
 function printable<T>(data: T): T {
-  if (textLength(data) > MAX_REPORT_TEXT) throw new InputError('resources: the result is too large to print. Compare fewer resources or map fewer attributes.')
+  if (textLength(data) > MAX_REPORT_TEXT) throw new InputError(TOO_LARGE_MSG)
   return data
+}
+
+function matchesThatFit(input: Parameters<typeof matchResources>[0]): ResourceMatches {
+  try {
+    return matchResources(input)
+  } catch (error) {
+    throw error instanceof TooManyCandidates ? new InputError(TOO_LARGE_MSG) : error
+  }
 }
 
 function writeReport(io: Io, json: boolean, data: object, linesOf: () => string[]): void {
@@ -85,7 +96,7 @@ export async function compareResourceFiles(
   const inventory = readResourceFile(await readFile(inventoryPath), parseResourceInventory)
   const file = await readFile(diagramPath)
   const { model, packs, resourceMatchIssues } = await readDiagramSource(file, registry)
-  const matches = matchResources({
+  const matches = matchesThatFit({
     model, packs, mapping, inventory, bindings: model.resourceMatches ?? [], conflicts: resourceMatchIssues?.conflicts,
     now: Date.now(), maxAgeDays,
   })

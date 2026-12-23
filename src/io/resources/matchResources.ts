@@ -69,7 +69,7 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): Map<string
   return groups
 }
 
-/** Compares one scoped inventory with a diagram. Only a recorded binding confirms a match. */
+/** Compares one scoped inventory with a diagram. Only a recorded binding confirms a match. Throws `TooManyCandidates` when no report could hold the result. */
 export function matchResources({ model, packs, mapping, inventory, bindings, conflicts = [], now, maxAgeDays }: MatchInput): ResourceMatches {
   const inScope = ({ source, environment }: Pick<ResourceMatch, 'source' | 'environment'>) =>
     source === inventory.source && environment === inventory.environment
@@ -160,52 +160,45 @@ const normalizedName = (name: string): string => /\P{ASCII}/u.test(name)
 const nameKey = (name: string): string => normalizedName(name) || name
 const typeAndName = (type: string, name: string): string => JSON.stringify([type, nameKey(name)])
 
-/** A missing binding can offer split candidates that add or remove a name suffix. */
-function similarName(a: string, b: string): boolean {
-  if (nameKey(a) === nameKey(b)) return true
-  const first = normalizedName(a)
-  const second = normalizedName(b)
-  return Math.min(first.length, second.length) >= 3 && (first.startsWith(second) || second.startsWith(first))
+type ComparableName = { key: string; text: string }
+const comparableName = (name: string): ComparableName => ({ key: nameKey(name), text: normalizedName(name) })
+
+/** Whether two names are the same, or one adds something to the end of the other. */
+function similarName(a: ComparableName, b: ComparableName): boolean {
+  return a.key === b.key || (Math.min(a.text.length, b.text.length) >= 3 && (a.text.startsWith(b.text) || b.text.startsWith(a.text)))
 }
+
+/** More candidates than any report can hold. Names shared by many blocks and resources multiply, so this stops before memory runs out. */
+const MAX_CANDIDATES = 1_000_000
+
+/** Thrown when a comparison has more candidate blocks to choose from than a report can hold. */
+export class TooManyCandidates extends Error {}
 
 function addSuggestions(
   pending: readonly Pending[], blocks: readonly ModelNode[], reserved: ReadonlySet<string>,
   missing: readonly MissingBinding[], result: ResourceMatches,
 ): Set<string> {
   const byName = groupBy(blocks, (block) => typeAndName(block.type, block.name))
-  const missingByType = groupBy(missing, ({ block }) => block.type)
+  const missingByType = groupBy(missing.map(({ binding, block }) => ({ block, names: [comparableName(binding.name), comparableName(block.name)] })), ({ block }) => block.type)
   const considered = new Set<string>()
+  let candidates = 0
+  // Resources in a group have the same comparable name, so they share one list of candidates.
   for (const [key, group] of groupBy(pending, ({ type, resource }) => typeAndName(type, resource.name))) {
+    const [{ resource, type, differences }] = group as [Pending]
+    const name = comparableName(resource.name)
+    // A resource can be a split of one that is confirmed but gone, whose name it extends or shortens.
+    const splits = (missingByType.get(type) ?? []).filter(({ names }) => names.some((other) => similarName(name, other)))
     const exact = byName.get(key) ?? []
-    const openBindings = missingByType.get(group[0]!.type) ?? []
-    // Group shared candidate lists so a common name does not repeat the whole list for each resource.
-    for (const { extra, sameCandidates } of splitSuggestions(group, openBindings).values()) {
-      const choices = extra.length === 0 ? exact : [...new Map([...exact, ...extra].map((block) => [block.id, block])).values()].sort(byId)
-      for (const block of choices) considered.add(block.id)
-      const [first] = choices
-      if (!first) result.notInDiagram.push(...sameCandidates.map(({ resource }) => resource))
-      else if (choices.length === 1 && group.length === 1 && !reserved.has(first.id)) {
-        const [{ resource, differences }] = sameCandidates as [Pending]
-        result.proposed.push({ resource, block: ref(first), properties: differences(first) })
-      } else result.ambiguous.push({ resources: sameCandidates.map(({ resource }) => resource), candidates: choices.map(ref) })
-    }
+    const choices = splits.length === 0 ? exact : [...new Map([...exact, ...splits.map(({ block }) => block)].map((block) => [block.id, block])).values()].sort(byId)
+    candidates += choices.length
+    if (candidates > MAX_CANDIDATES) throw new TooManyCandidates()
+    for (const block of choices) considered.add(block.id)
+    const [first] = choices
+    if (!first) result.notInDiagram.push(...group.map((item) => item.resource))
+    else if (choices.length === 1 && group.length === 1 && !reserved.has(first.id)) result.proposed.push({ resource, block: ref(first), properties: differences(first) })
+    else result.ambiguous.push({ resources: group.map((item) => item.resource), candidates: choices.map(ref) })
   }
   return considered
-}
-
-function splitSuggestions(group: Pending[], missing: readonly MissingBinding[]) {
-  const alternatives = new Map<string, { extra: ModelNode[]; sameCandidates: Pending[] }>()
-  for (const item of group) {
-    const extra = new Map<string, ModelNode>()
-    for (const { binding, block } of missing) {
-      if (similarName(item.resource.name, binding.name) || similarName(item.resource.name, block.name)) extra.set(block.id, block)
-    }
-    const ids = JSON.stringify([...extra.keys()].sort(compareText))
-    const existing = alternatives.get(ids)
-    if (existing) existing.sameCandidates.push(item)
-    else alternatives.set(ids, { extra: [...extra.values()], sameCandidates: [item] })
-  }
-  return alternatives
 }
 
 function freshnessOf(inventory: ResourceInventory, bindings: readonly ResourceMatch[], now: number, maxAgeDays: number): ResourceFreshness {

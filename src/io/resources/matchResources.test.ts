@@ -3,7 +3,7 @@ import { core } from '../../packs/core/manifest.ts'
 import { model, node } from '../../testing/fixtures.ts'
 import { confirmResourceMatch } from '../../model/resourceMatches.ts'
 import type { Model, ResourceMatch } from '../../model/types.ts'
-import { matchResources } from './matchResources.ts'
+import { TooManyCandidates, matchResources } from './matchResources.ts'
 import { RESOURCE_INVENTORY_FORMAT } from './resourceInventory.ts'
 import type { InventoryResource, ResourceInventory } from './resourceInventory.ts'
 import { RESOURCE_MAPPING_FORMAT } from './resourceMapping.ts'
@@ -34,6 +34,16 @@ const match = (inventory: ResourceInventory, bindings: ResourceMatch[] = [], opt
   matchResources({ model: diagrams(), packs: [core], mapping, inventory, bindings, now: Date.parse(OBSERVED), maxAgeDays: 30, ...options })
 
 describe('matchResources', () => {
+  it('stops when split names give more candidates than a report can hold', () => {
+    const many = Array.from({ length: 5000 }, (_, n) => n)
+    const nodes = many.map((n) => ({ ...ledger, id: `l${n}` }))
+    const gone = many.map((n) => binding(`gone-${n}`, { block: `l${n}`, name: 'Ledger' }))
+    const renamed = many.map((n) => resource(`new-${n}`, `Ledger-${n}`))
+    expect(() => match(snapshot(renamed), gone, { model: diagrams(nodes) })).toThrow(TooManyCandidates)
+    const { ambiguous } = match(snapshot(renamed.slice(0, 3)), gone, { model: diagrams(nodes) })
+    expect(ambiguous.map(({ candidates }) => candidates.length)).toEqual([5000, 5000, 5000])
+  })
+
   it('keeps identical names and IDs in different environments and sources apart', () => {
     const resources = [resource(ID)]
     const elsewhere = [binding(ID, { block: 'elsewhere', environment: 'stage', observedAt: '2027-01-01T00:00:00Z' }), binding(ID, { block: 'other-source', source: 'another' })]
