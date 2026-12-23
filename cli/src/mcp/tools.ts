@@ -9,7 +9,7 @@ import { contextArgs } from '../contextArgs.ts'
 import { diffData } from '../diffData.ts'
 import { InputError, readSourceFile } from '../readInput.ts'
 import type { SourceFile } from '../readInput.ts'
-import { reviewData, questionData, blockingData } from '../reviewData.ts'
+import { reviewData, questionData, blockingData, packsData } from '../reviewData.ts'
 import { reviewDiagram, reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
 import { markProposalEvidence } from '../proposalEvidence.ts'
@@ -138,9 +138,13 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   const proposedBlocks = Array.isArray(proposal.blocks) ? proposal.blocks.filter((entry): entry is PaletteEntry => isRecord(entry) && typeof entry.type === 'string') : []
   for (const entry of [...(base.model.blocks ?? []), ...proposedBlocks]) blocks.set(entry.type, entry)
 
+  // The policies of the file, whatever the proposal says of them: which questions the team asks is not the agent's to change.
+  const { policies: _proposed, ...withoutPolicies } = proposal
+  const asked = base.model.policies === undefined ? withoutPolicies : { ...withoutPolicies, policies: base.model.policies }
+
   // What the agent changed is marked as generated where it enters the review, so a proposal cannot
   // pass for a decision by claiming its own values were chosen by a person.
-  const marked = markProposalEvidence(base.model, proposal)
+  const marked = markProposalEvidence(base.model, asked)
   const preview = await reviewDiagram(
     { ...marked, packs: [...byId.values()], ...(blocks.size === 0 ? {} : { blocks: [...blocks.values()] }) },
     context.registry,
@@ -153,7 +157,7 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     // Echoed from the file as read now, not from the request: this is the revision the check was made against.
     revision: file.revision,
     applied: false,
-    packs: preview.packs.map((pack) => ({ id: pack.id, version: pack.version })),
+    packs: packsData(preview.packs),
     changed: changedBetween(base.model, preview.model),
     questions: preview.questions.map(questionData),
     blocking: blockingData(preview.blocking),

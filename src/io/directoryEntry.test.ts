@@ -42,6 +42,14 @@ describe('the directory entry of a published diagram', () => {
     const entry = (owner: string, purpose = '') => directoryEntryOf({ overview: { purpose }, about: { owner }, nodes: [] })
     expect(entry('ana@example.com').team).toBe('')
     expect(entry('Payments team <pay@example.com>', 'Ask ana@example.com, or bo@example.com first')).toMatchObject({ team: 'Payments team', purpose: 'Ask , or first' })
+    const named = directoryEntryOf({ diagrams: [{ id: 'top', name: 'Top (ana@example.com)', model: { nodes: [block('a', 'Ledger, ana@example.com'), block('b', 'bo@example.com'), block('c', 'Sales @ Acme')] } }] })
+    expect(named.blocks).toEqual([{ diagram: 'top', diagramName: 'Top', block: 'a', name: 'Ledger,' }, { diagram: 'top', diagramName: 'Top', block: 'c', name: 'Sales @ Acme' }])
+  })
+
+  it('reads a very long text without an address in one go', () => {
+    const started = performance.now()
+    for (const purpose of ['a'.repeat(500_000), '< '.repeat(250_000), '('.repeat(500_000)]) directoryEntryOf({ overview: { purpose }, nodes: [] })
+    expect(performance.now() - started).toBeLessThan(1_000)
   })
 
   it.each([null, 'x', [], { diagrams: 'x' }, { diagrams: [null, { model: 4 }] }, { nodes: [null, 4] }])('gives an empty entry for %j', (published) => {

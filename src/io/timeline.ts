@@ -125,7 +125,7 @@ export function buildLocalRevisions(
   ]
 
   const baseline = reviewBaselineOf(model)
-  const snapshotModel = baseline ? readSnapshot(baseline.snapshot) : undefined
+  const snapshotModel = baseline ? readSnapshot(baseline.snapshot, model) : undefined
   if (baseline && snapshotModel) {
     revisions.push({
       id: 'review-baseline',

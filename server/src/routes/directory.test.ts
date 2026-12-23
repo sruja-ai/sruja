@@ -115,6 +115,32 @@ describe('listing a team link', () => {
     expect(limit).toHaveBeenCalledWith({ key: 'directory:ana' })
   })
 
+  it('leaves alone a link made again under its id while the request runs', async () => {
+    const { records, call, publish, list, titles, wait } = world()
+    await publish(ana, 1, 'Checkout')
+    const makeAgain = async () => {
+      await call(ana, 'DELETE', `/s/${idOf(1)}`)
+      wait(1 / DAY)
+      await publish(ana, 1, 'Made again')
+    }
+    const { list: enter, unlist: leave } = records
+    vi.spyOn(records, 'list').mockImplementationOnce(async (...args) => {
+      await makeAgain()
+      return enter(...args)
+    })
+    expect((await list(ana, 1)).status).toBe(404)
+    expect(await titles(ben)).toEqual([])
+
+    await list(ana, 1)
+    vi.spyOn(records, 'unlist').mockImplementationOnce(async (...args) => {
+      await makeAgain()
+      await enter(idOf(1), (await records.get(idOf(1)))!, DIRECTORY_LIMIT, new Date(NOW))
+      return leave(...args)
+    })
+    await call(ana, 'DELETE', `/s/${idOf(1)}/listing`)
+    expect(await titles(ben)).toEqual(['Made again'])
+  })
+
   it('does not list a link that was published to another Workspace meanwhile', async () => {
     const { records, publish, list, titles } = world()
     const moved = person('ana', 'other.example')
@@ -159,7 +185,7 @@ describe('publishing a listed link', () => {
     await list(ana, 1)
     const land = records.publishVersion.bind(records)
     vi.spyOn(records, 'publishVersion').mockImplementationOnce(async (...args) => {
-      await records.unlist(idOf(1), { uid: 'ana', domain: 'acme.example' })
+      await records.unlist(idOf(1), (await records.get(idOf(1)))!)
       return land(...args)
     })
     expect((await publish(ana, 1, 'Checkout', [], 1)).status).toBe(200)
@@ -302,6 +328,21 @@ describe('searching the directory', () => {
     expect(await titles(ben, 'private words')).toEqual([])
   })
 
+  it('shows no email address, in the title, the cursor or a block', async () => {
+    const { call, publish, list, search } = world()
+    for (let n = 0; n < 21; n += 1) {
+      await publish(ana, n, `Checkout ${String(n).padStart(2, '0')} (ana${n === 19 ? '＠' : '@'}example.com)`, ['Ledger <bo@example.com>'])
+      await list(ana, n)
+    }
+    const found = await search(ben, 'ledger')
+    expect(found.body.systems[0]).toMatchObject({ title: 'Checkout 00', matches: [{ name: 'Ledger' }] })
+    expect(found.body.cursor).toBeTypeOf('string')
+    expect(JSON.stringify(found.body)).not.toMatch(/[@＠]/)
+    expect((await search(ben, 'ana@example')).body.total).toBe(0)
+    expect((await search(ben, 'ledger', found.body.cursor)).body.systems).toMatchObject([{ title: 'Checkout 20' }])
+    expect(JSON.stringify((await call(ana, 'GET', `/s/${idOf(1)}/listing`)).body)).not.toContain('@')
+  })
+
   it('keeps to one team, and names the teams of the listed links the caller can see', async () => {
     const { call, list } = world()
     const ownedBy = async (who: Who, n: number, title: string, owner?: string) => {
@@ -386,7 +427,7 @@ describe('searching the directory', () => {
     })
 
     const before = records.listedIn('acme.example')
-    await records.unlist(idOf(1), { uid: 'ana', domain: 'acme.example' })
+    await records.unlist(idOf(1), (await records.get(idOf(1)))!)
     const after = [records.listedIn('acme.example'), records.listedIn('acme.example')]
     release()
     expect(await before).toHaveLength(1)

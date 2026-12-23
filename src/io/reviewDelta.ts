@@ -3,6 +3,8 @@ import { diffDesigns, sameValue } from './compare.ts'
 import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
+import { keepPolicies, packsOfEachSide, policyChanges, readKeptPolicies } from './policyBaseline.ts'
+import type { BaselineModel, KeptPolicies } from './policyBaseline.ts'
 import type { Finding } from '../rules/types.ts'
 
 /*
@@ -49,6 +51,8 @@ type Projection = {
   dismissed: string[]
   dismissalNotes?: Record<string, string>
   enabledRules?: string[]
+  /** The policies applied, each with a checksum, so a check changed under the same version is seen. */
+  policies?: KeptPolicies
   packs: { id: string; version?: string }[]
 }
 
@@ -109,7 +113,8 @@ export function structuralSnapshot(modelLike: Model): string {
     ...(modelLike.enabledRules !== undefined ? { enabledRules: [...modelLike.enabledRules].sort() } : {}),
     packs: modelLike.packs,
   }
-  return JSON.stringify(projection)
+  const policies = keepPolicies(modelLike, JSON.stringify(projection).length)
+  return JSON.stringify(policies === undefined ? projection : { ...projection, policies })
 }
 
 /** The baseline marking-as-checked recorded, when this version kept one. */
@@ -151,7 +156,7 @@ const ruleDiff = (before: readonly string[] | undefined, after: readonly string[
 }
 
 /** What changed between the baseline and the live drawing (roadmap #173). Pure; the words name blocks by name. */
-export function deltaBetween(before: Model, after: Model, packs: readonly PackManifest[]): ReviewDelta {
+export function deltaBetween(before: BaselineModel, after: Model, packs: readonly PackManifest[]): ReviewDelta {
   const diff = diffDesigns(before, after)
   const additions = diff.blocksAdded.map((node) => node.name)
   const removals = diff.blocksRemoved.map((node) => node.name)
@@ -193,8 +198,9 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   // no longer asked.
   const identityOf = (finding: Finding): string =>
     [finding.packId, finding.ruleId, finding.targetId, finding.severity, finding.kind ?? '', finding.propertyKey ?? ''].join(':')
-  const beforeFindings = runRules(before, packs)
-  const afterFindings = runRules(after, packs)
+  const sides = packsOfEachSide(before, after, packs)
+  const beforeFindings = runRules(before, sides.before)
+  const afterFindings = runRules(after, sides.after)
   const had = new Set(beforeFindings.map(identityOf))
   const has = new Set(afterFindings.map(identityOf))
   // The words are still what a person reads, once per distinct sentence.
@@ -217,6 +223,7 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   const ruleChanges = [
     ...rules.on.map((rule) => `${rule} switched on`),
     ...rules.off.map((rule) => `${rule} switched off`),
+    ...policyChanges(before, after),
   ]
 
   return { additions, removals, renames, connections, propertyEdits, ownership, questions, ruleChanges }
@@ -224,15 +231,18 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
 
 /** Whether the drawing was reviewed as it now stands: nothing to do when it matches its baseline. */
 export function deltaSince(snapshot: string, live: Model, packs: readonly PackManifest[]): ReviewDelta {
-  const before = readSnapshot(snapshot)
+  const before = readSnapshot(snapshot, live)
   if (!before) return emptyDelta()
   return deltaBetween(before, live, packs)
 }
 
-/** Reads a baseline snapshot back into a model to compare against; undefined when the text is not one of ours. */
-export function readSnapshot(snapshot: string): Model | undefined {
+/** Reads a baseline snapshot back into a model to compare with the live drawing; undefined when the text is not one of ours. */
+export function readSnapshot(snapshot: string, live?: Model): BaselineModel | undefined {
   try {
     const read = JSON.parse(snapshot) as Projection
+    // A file is checked when it opens, and the text of its baseline is not.
+    const kept = readKeptPolicies(read.policies, live, snapshot.length)
+    if (kept === null) return undefined
     return {
       version: 1,
       nodes: read.nodes.map((one) => ({
@@ -260,6 +270,7 @@ export function readSnapshot(snapshot: string): Model | undefined {
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
+      ...kept,
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),
       packs: read.packs ?? [],

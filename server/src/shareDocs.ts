@@ -1,4 +1,4 @@
-import { directoryEntryOf } from '../../src/io/directoryEntry.ts'
+import { TITLE_LIMIT, directoryEntryOf, directoryText } from '../../src/io/directoryEntry.ts'
 import type { Hook, Landing, ListedShare, ShareRecord, ShareSummary, TeamPublish, TeamVersion, Watcher } from './records.ts'
 
 /* Converts records to and from the data of their Firestore docs. `shareRecords.ts` reads and writes the docs. */
@@ -19,7 +19,7 @@ function readJson(text: unknown): unknown {
 export function listedShareOf(id: string, data: Record<string, unknown>): ListedShare {
   const { mode, title, teamDomain, version, publishedAt, expiresAt } = fromData(id, data)
   const entry = readJson(data.directoryEntry) as ListedShare['entry'] | null
-  return { id, mode, title, teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
+  return { id, mode, title: directoryText(title, TITLE_LIMIT), teamDomain, version: version ?? 1, publishedAt, expiresAt, entry: entry ?? directoryEntryOf(null) }
 }
 
 /** The listing is not written from here: a record read earlier could list a link its owner has unlisted since. */

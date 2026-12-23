@@ -95,6 +95,8 @@ export type Example = { id: string; name: string; description?: string; model: M
  * pieces to drop in whole, and examples.
  */
 export type PackManifest = {
+  /** The ids of advisory questions of other packs that are not asked while this one is active. Set for a policy a diagram applies. */
+  turnsOff?: readonly string[]
   id: string
   name: string
   version: string

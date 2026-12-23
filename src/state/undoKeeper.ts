@@ -1,3 +1,4 @@
+import { withReadablePolicies } from '../model/appliedPolicies.ts'
 import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
 import { isRecord } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
@@ -61,11 +62,19 @@ export function keptUndo(diagramId: string, opening?: Model): History {
   try {
     const parsed: unknown = JSON.parse(where.getItem(UNDO_KEY) ?? 'null')
     if (!isRecord(parsed) || parsed.diagramId !== diagramId || !Array.isArray(parsed.past) || !parsed.past.every(isDiagram)) return emptyHistory()
-    const past = parsed.past as Model[]
+    const past = stepsWithReadablePolicies(parsed.past as Model[])
     return { past: opening ? stepsWithEveryBlockType(past, opening) : past, future: [] }
   } catch {
     return emptyHistory()
   }
+}
+
+/**
+ * Returns the steps after the last one with a policy that does not read. An older version kept such a step without
+ * checking it. Going back to it would drop the policy, and the next save would then write the diagram without it.
+ */
+function stepsWithReadablePolicies(past: Model[]): Model[] {
+  return past.slice(past.findLastIndex((step) => withReadablePolicies(step) !== step) + 1)
 }
 
 /**
