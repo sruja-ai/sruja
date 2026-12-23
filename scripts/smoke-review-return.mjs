@@ -24,6 +24,7 @@ export async function checkReviewReturn(browser, url) {
   const EMAIL = 'Notification service → Email provider'
   const INSTANCE = 'What happens when this instance dies?'
   const API = 'Orders API'
+  const DATABASE = 'Orders API → Orders DB'
   const itemOf = (key) => `[data-question=${JSON.stringify(key)}]`
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -39,17 +40,53 @@ export async function checkReviewReturn(browser, url) {
     /** The card landed on is marked, and the words stand at its head. */
     const markedWithWords = (page, key) =>
       page.locator(itemOf(key)).evaluate((item) => item.matches('.finding.is-marked') && item.firstElementChild?.matches('.review__account[role="status"]'))
-    /** Opens the example as a first visit does, says which cards are open in the order they are read, lets `before` act on the review, then follows `card` to the properties of what it is about. */
+    /** Brings the review back where a press on a phone put it away, to show what the card is about on the canvas. */
+    const reviewBack = async (page) => {
+      if (!(await page.locator('#inspector-panel').isVisible())) await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
+    }
+    /** Follows `card` to the properties of what it is about: a press on the card picks that out, and its way opens them there. */
+    const followCard = async (page, card) => {
+      await activate(card.locator('.finding__main'))
+      await reviewBack(page)
+      await activate(card.locator('.finding__open'))
+    }
+    /**
+     * Follows the Email provider call from the card asking of it, whether that card asks of several calls or of this one
+     * alone. A card of several lists them once opened, and offers its way for the one picked out; a card of one offers its
+     * way once pressed.
+     */
+    const followRow = async (page, card) => {
+      const row = card.getByRole('button', { name: `Show ${EMAIL} on the canvas`, exact: true })
+      const way = card.getByRole('button', { name: `Open the properties of ${EMAIL}`, exact: true })
+      if ((await row.count()) === 0 && (await way.count()) === 0) await activate(card.locator('.finding__main'))
+      if ((await way.count()) === 0) await activate(row)
+      await reviewBack(page)
+      await activate(way)
+    }
+    /** Opens the example as a first visit does, says which cards are open in the order they are read, lets `before` act on the review, then follows `card` to the properties. */
     const follow = async (page, card, before) => {
       await page.goto(url)
       await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
       await card.waitFor()
       const order = await keysOf(page)
       await before?.(order)
-      await activate(card.locator('.finding__main'))
-      if (touch) await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
-      await activate(card.locator('.finding__open'))
+      await followCard(page, card)
       return order
+    }
+    /** Clears the Email provider call's timeout from the High question about it, and comes back: asked gently now, of it and of the database's call, in one card. Says that card's key. */
+    const toCombined = async (page) => {
+      await page.goto(url)
+      await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
+      const email = cardOf(page, HANGS, EMAIL)
+      await email.waitFor()
+      const firm = await email.getAttribute('data-question')
+      await followCard(page, email)
+      await timeoutField(page).fill('')
+      await timeoutField(page).press('Enter')
+      await back(page)
+      const combined = await landedOn(page)
+      assert(combined?.startsWith('core:core-no-timeout:warn:'), `the gentle question was not landed on: ${combined}`)
+      return { firm, combined }
     }
     const back = async (page) => activate(page.locator('#inspector-panel .review-return').getByRole('button', { name: 'Back to review' }))
     const open = async () => {
@@ -153,6 +190,104 @@ export async function checkReviewReturn(browser, url) {
         await email.locator('.finding__main:focus').waitFor()
         assert.equal(await saidIn(page).count(), 0, 'the review says something of a question that is still asked as it was')
         assert.equal(await page.locator('.finding.is-marked').count(), 0, 'a card is marked though nothing was said')
+      } finally {
+        await page.close()
+      }
+    }
+    // The review was stopped here (round 1): a card asking of several calls keeps its key while one of them is asked in
+    // another form. From that card the call is followed again, and set to wait for good: the focus goes to the card asking
+    // the question followed, firmly now, and not to the card that kept its key for the other call.
+    {
+      const page = await open()
+      try {
+        const { firm, combined } = await toCombined(page)
+        await followRow(page, page.locator(itemOf(combined)))
+        await timeoutField(page).fill('0')
+        await timeoutField(page).press('Enter')
+        await back(page)
+        assert.equal(await landedOn(page), firm, 'the focus did not go to the question asked in another form')
+        assert.equal(await saidIn(page).count(), 1, 'the review does not say once what became of the question')
+        assert.equal(await saidIn(page).textContent(), 'This question is asked in other words now.')
+        assert(await markedWithWords(page, firm), 'the card asking the question followed is not marked, or does not carry the words')
+        // The card that kept its key goes on asking the other call gently, and carries nothing.
+        assert.equal(await page.locator(`${itemOf(combined)} .review__account`).count(), 0)
+      } finally {
+        await page.close()
+      }
+    }
+
+    // From that card the call is given a timeout, while the other call's warning survives: the words stand in the card it
+    // left, which goes on asking the question of the other call.
+    {
+      const page = await open()
+      try {
+        const { combined } = await toCombined(page)
+        await followRow(page, page.locator(itemOf(combined)))
+        await timeoutField(page).fill('1500')
+        await timeoutField(page).press('Enter')
+        await back(page)
+        assert.equal(await landedOn(page), combined, 'the focus did not stay on the card that goes on asking the question')
+        assert.equal(await page.locator(`${itemOf(combined)} .finding__target`).innerText(), DATABASE)
+        assert.equal(await saidIn(page).textContent(), `No longer asked: '${HANGS}' · about ${EMAIL}.`)
+        assert(await markedWithWords(page, combined), 'the card landed on is not marked, or does not carry the words')
+      } finally {
+        await page.close()
+      }
+    }
+
+    // …and where that other warning was put aside first, the card is no question to consider: the way back goes to the
+    // open card beside it, and the put aside stays shut.
+    {
+      const page = await open()
+      try {
+        const { combined } = await toCombined(page)
+        const card = page.locator(itemOf(combined))
+        if ((await card.getByRole('button', { name: `Show ${EMAIL} on the canvas`, exact: true }).count()) === 0) await activate(card.locator('.finding__main'))
+        await activate(card.getByRole('button', { name: `Put the question about ${DATABASE} aside`, exact: true }))
+        const order = await keysOf(page)
+        const next = order[order.indexOf(combined) + 1]
+        assert(next, 'no open card stands after the question')
+        await followRow(page, card)
+        await timeoutField(page).fill('1500')
+        await timeoutField(page).press('Enter')
+        await back(page)
+        assert.equal(await landedOn(page), next, 'the focus did not go to the open card beside the question')
+        assert.equal(await saidIn(page).textContent(), `The question before this one is no longer asked: '${HANGS}' · about ${EMAIL}.`)
+        assert(!(await page.locator('#inspector-panel').innerText()).includes('Hide 1 put aside'), 'the put aside was opened for the way back')
+      } finally {
+        await page.close()
+      }
+    }
+
+    // The review was stopped here (round 1): a changed question that joined Answered was focused, and nothing was said or
+    // marked there. The database's warning is answered first; the call's timeout is cleared; it joins the answered card.
+    {
+      const page = await open()
+      try {
+        await page.goto(url)
+        await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
+        const database = cardOf(page, HANGS, DATABASE)
+        await activate(database.getByRole('button', { name: 'Answer with a comment', exact: true }))
+        const answer = database.getByRole('textbox', { name: 'The answer', exact: true })
+        await answer.fill('Left as it is for now.')
+        // The form takes its words over once the field is left, which a tap in Firefox does not do by itself.
+        await answer.blur()
+        await activate(database.getByRole('button', { name: 'Answer with these words', exact: true }))
+        await page.locator('[data-section="answered"]').waitFor()
+        const email = cardOf(page, HANGS, EMAIL)
+        await followCard(page, email)
+        await timeoutField(page).fill('')
+        await timeoutField(page).press('Enter')
+        await back(page)
+        const landed = await landedOn(page)
+        assert(landed?.startsWith('core:core-no-timeout:warn:'), `the question asked again was not landed on: ${landed}`)
+        assert.equal(await page.locator(`[data-section="answered"] ${itemOf(landed)}`).count(), 1, 'the card landed on is not among the answered')
+        assert.equal(await saidIn(page).count(), 1)
+        assert.equal(await saidIn(page).textContent(), 'This question is asked in other words now.')
+        assert(await markedWithWords(page, landed), 'the card landed on is not marked, or does not carry the words')
+        // Its answer taken away: the card is an open question again, and the words go with it.
+        await activate(page.locator(`${itemOf(landed)}`).getByRole('button', { name: 'Take the answer away', exact: true }))
+        assert.equal(await saidIn(page).count(), 0, 'the words stayed once the card left the answered')
       } finally {
         await page.close()
       }

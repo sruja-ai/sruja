@@ -156,6 +156,12 @@ export async function checkKeyboardReview(browser, url) {
         await said.textContent(),
         "The question before this one is no longer asked: 'What happens when the downstream hangs?' · about Notification service → Email provider.",
       )
+      // The next Tab goes on from the card landed on, to its own first control.
+      await press(tab)
+      await page.waitForFunction((key) => {
+        const active = document.activeElement
+        return active?.classList.contains('finding__why-toggle') && active.closest('[data-question]')?.dataset.question === key
+      }, after)
       console.log(`Keyboard review at ${width}px: one Tab to skip navigation, direct focus on the first question and Timeout, ${back} Tabs back to Review, and ${stops} stops up across the panel's top, each shown. Back to review says the question is no longer asked and lands on the card after it.`)
     } finally {
       await page.close()
