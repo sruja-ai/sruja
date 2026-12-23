@@ -63,7 +63,7 @@ export async function checkHeader(browser, url) {
         if (width === 1440 && what === 'an inner diagram') {
           // The keyboard meets the controls in the order they are seen.
           const met = []
-          await page.getByRole('button', { name: 'Open the diagram above' }).focus()
+          await page.getByRole('button', { name: 'Sruja — Open Library' }).focus()
           for (const { left } of bar.controls) {
             met.push(await page.evaluate(() => document.activeElement.getBoundingClientRect().left))
             assert(Math.abs(met.at(-1) - left) < 1, `${at}: Tab does not follow the order on show`)

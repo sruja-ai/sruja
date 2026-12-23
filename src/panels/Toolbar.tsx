@@ -46,12 +46,15 @@ export function Toolbar() {
     // The bar is told that the diagram is only being looked at, for under 600 wide its name and its buttons share a row then.
     <header className={viewOnly ? 'topbar topbar--viewing' : 'topbar'}>
       <div className="topbar__brand">
+        {!phone && <BrandButton />}
         {overviewOpen ? (
           <>
-            <Logo />
+            {phone && <Logo />}
             <SystemSwitcher />
           </>
-        ) : <Place />}
+        ) : (
+          <Place phone={phone} />
+        )}
       </div>
 
       <div className="topbar__actions">
@@ -127,12 +130,12 @@ export function Toolbar() {
  * crumbs, folded where they do not fit — and with the name the quiet line that says where it stands
  * and shares the way here.
  */
-function Place() {
+function Place({ phone }: { phone: boolean }) {
   const nameButton = useRef<HTMLButtonElement>(null)
   return (
     <>
       <Crumbs nameButton={nameButton} />
-      <NameBlock nameButton={nameButton} />
+      <NameBlock nameButton={nameButton} showLogo={phone} />
     </>
   )
 }
@@ -273,7 +276,7 @@ function Crumbs({ nameButton }: { nameButton: RefObject<HTMLButtonElement | null
 }
 
 /** The name of the open diagram, the one button that opens the Library, and the quiet line beside it, or under it in a narrow window. */
-function NameBlock({ nameButton }: { nameButton: RefObject<HTMLButtonElement | null> }) {
+function NameBlock({ nameButton, showLogo }: { nameButton: RefObject<HTMLButtonElement | null>; showLogo: boolean }) {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
   const unseen = useUi((state) => state.unseenWatched)
@@ -292,7 +295,7 @@ function NameBlock({ nameButton }: { nameButton: RefObject<HTMLButtonElement | n
   return (
     <div className="topbar__named">
       <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
-        <Logo />
+        {showLogo && <Logo />}
         <span className="topbar__diagram-name">{name}</span>
         {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
         {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
@@ -333,6 +336,16 @@ function useUnseenWatched(): void {
       live = false
     }
   }, [openId, library, sharing])
+}
+
+/** The app mark and wordmark at the far left of the desktop bar, opening the Library. */
+function BrandButton() {
+  return (
+    <button type="button" className="topbar__home" aria-haspopup="dialog" aria-label="Sruja — Open Library" title="Open Library" onClick={() => useUi.getState().setLibrary(true)}>
+      <Logo />
+      <span className="topbar__name">Sruja</span>
+    </button>
+  )
 }
 
 /** The mark of the app: the same drawing as the icon of the browser's tab, `public/favicon.svg`. */
