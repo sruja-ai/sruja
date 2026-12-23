@@ -49,7 +49,7 @@ export function drawingDifferences(mine: Design, other: Design): DrawingDifferen
   const otherBlocks = other.model.nodes.filter((node) => !isNote(node))
   const blocks = pairBlocks(mineBlocks, otherBlocks)
   const otherIdOf = new Map(blocks.map((pair) => [pair.mine.id, pair.other.id]))
-  const connections = pairConnections(mine.model.edges, other.model.edges, otherIdOf)
+  const connections = pairConnections(mine, other, otherIdOf)
 
   const changedBlocks = blocks.map((pair) => ({ id: pair.other.id, what: pair.other.name, changes: blockChanges(pair, mine, other, otherIdOf) }))
   const nameInOther = namesIn(other.model)
@@ -92,24 +92,34 @@ function pairBlocks(mine: readonly ModelNode[], other: readonly ModelNode[]): Pa
   }
 
   // An id kept under another name is a rename only between versions of one design. Between designs drawn separately it
-  // is a coincidence, so at least as many shared ids must agree on the name as disagree.
-  const agreeing = pairs.filter((pair) => pair.mine.id === pair.other.id).length
+  // is a coincidence, so at least as many shared ids must agree on the name as disagree. Every shared id counts, those
+  // matched by name above included.
+  const shared = mine.flatMap((node) => {
+    const same = otherById.get(node.id)
+    return same === undefined ? [] : [same.name === node.name]
+  })
+  const agreeing = shared.filter(Boolean).length
   const renames = [...mineLeft].flatMap((node) => {
     const same = otherById.get(node.id)
     return same !== undefined && otherLeft.has(same) && same.type === node.type ? [{ mine: node, other: same }] : []
   })
-  if (agreeing >= renames.length) for (const pair of renames) take(pair.mine, pair.other)
+  if (agreeing >= shared.length - agreeing) for (const pair of renames) take(pair.mine, pair.other)
   return pairs
 }
 
-/** Matches connections that join the same two blocks in the same direction: first those that kept their id, then those that say the same, then in the order drawn. */
-function pairConnections(mine: readonly ModelEdge[], other: readonly ModelEdge[], otherIdOf: ReadonlyMap<string, string>): Pair<ModelEdge>[] {
+/**
+ * Matches connections that join the same two blocks in the same direction. Ids are numbered per diagram, so those that
+ * say the same are matched first, then those that kept their id, then the rest in the order drawn.
+ */
+function pairConnections(mine: Design, other: Design, otherIdOf: ReadonlyMap<string, string>): Pair<ModelEdge>[] {
   const pairs: Pair<ModelEdge>[] = []
-  const mineLeft = new Set(mine)
-  const otherLeft = groupedBy(other, (edge) => endsKey(edge.from, edge.to))
+  const mineLeft = new Set(mine.model.edges)
+  const otherLeft = groupedBy(other.model.edges, (edge) => endsKey(edge.from, edge.to))
+  const saysTheSame = (one: ModelEdge, two: ModelEdge) => connectionChanges({ mine: one, other: two }, mine.packs, other.packs).length === 0
   const tests: ((one: ModelEdge, two: ModelEdge) => boolean)[] = [
+    (one, two) => one.id === two.id && saysTheSame(one, two),
+    saysTheSame,
     (one, two) => one.id === two.id,
-    (one, two) => one.label === two.label && sameValue(one.props, two.props),
     () => true,
   ]
   for (const matches of tests) {
@@ -156,7 +166,7 @@ function blockChanges({ mine, other }: Pair<ModelNode>, mineDesign: Design, othe
   add('Name', mine.name, other.name)
   if (!sameType) add('Type', typeLabel(mineDesign.packs, mine.type), typeLabel(otherDesign.packs, other.type))
   // Groups are compared by which block they are, so renaming a group is not a change of everything inside it.
-  const sameGroup = mine.parent === undefined ? other.parent === undefined : otherIdOf.get(mine.parent) === other.parent
+  const sameGroup = mine.parent === undefined ? other.parent === undefined : other.parent !== undefined && otherIdOf.get(mine.parent) === other.parent
   if (!sameGroup) {
     changes.push({ label: 'Group', before: groupName(mineDesign.model, mine), after: groupName(otherDesign.model, other) })
   }

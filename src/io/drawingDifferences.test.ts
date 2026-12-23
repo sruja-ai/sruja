@@ -94,6 +94,16 @@ describe('what differs between two drawings', () => {
     expect(said.onlyInOther.blocks.map((one) => one.name)).toEqual(['Gateway', 'Search', 'Index'])
   })
 
+  it('counts every shared id that disagrees before calling a block renamed, those matched by name included', () => {
+    const services = (names: string[]) => model(names.map((name, at) => named(`svc${at + 1}`, 'service', name)))
+
+    const said = compare(services(['A', 'B', 'C', 'D']), services(['A', 'C', 'B', 'E']))
+
+    expect(said.changed).toEqual([])
+    expect(said.onlyInMine.blocks.map((one) => one.name)).toEqual(['D'])
+    expect(said.onlyInOther.blocks.map((one) => one.name)).toEqual(['E'])
+  })
+
   it('matches a block drawn again under another id by its type and name', () => {
     const again = model(
       [named('svc1', 'service', 'Edge proxy'), named('svc2', 'service', 'Orders API'), named('db4', 'database', 'Orders DB')],
@@ -134,6 +144,31 @@ describe('what differs between two drawings', () => {
 
     expect(said.changed).toEqual([])
     expect(said.onlyInMine.connections.map((one) => one.id)).toEqual(['e2'])
+  })
+
+  it('matches connections that say the same before those that share an id', () => {
+    const drawn = (labels: string[]) =>
+      model([node('svc1', 'service'), node('db1', 'database')], labels.map((label, at) => ({ ...edge('svc1', 'db1', at === 0 ? {} : { interaction: 'call' }, `e${at + 1}`), label })))
+
+    expect(differenceCount(compare(drawn(['orders', 'refunds']), drawn(['refunds', 'orders'])))).toBe(0)
+  })
+
+  it('reads a connection that kept its id as changed when another joins the same blocks', () => {
+    const drawn = (labels: string[]) =>
+      model([node('svc1', 'service'), node('db1', 'database')], labels.map((label, at) => ({ ...edge('svc1', 'db1', {}, `e${at + 1}`), label })))
+
+    expect(compare(drawn(['orders', 'refunds']), drawn(['orders', 'returns'])).changed).toEqual([
+      { id: 'e2', what: 'svc1 → db1', changes: [{ label: 'Label', before: 'refunds', after: 'returns' }] },
+    ])
+  })
+
+  it('says a block left its group when the group was taken away, whichever way they are compared', () => {
+    const grouped = orders()
+    grouped.nodes.push(named('grp1', 'group', 'Mumbai'))
+    grouped.nodes[1]!.parent = 'grp1'
+
+    expect(compare(grouped, orders()).changed).toEqual([{ id: 'svc1', what: 'Orders API', changes: [{ label: 'Group', before: 'Mumbai', after: 'not set' }] }])
+    expect(compare(orders(), grouped).changed).toEqual([{ id: 'svc1', what: 'Orders API', changes: [{ label: 'Group', before: 'not set', after: 'Mumbai' }] }])
   })
 
   it('says when a block has another type, group, layer, owner or notes', () => {
