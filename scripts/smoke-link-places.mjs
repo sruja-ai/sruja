@@ -99,6 +99,116 @@ async function checkOutOfSight(browser, url, { kept, one, other, far, connection
   }
 }
 
+const LONG_ADDRESS = 'https://tracker.example.com/a/long/path/without/a/label/item/42?view=all&filter=everything#comment-7'
+
+/** Verifies short hover/focus labels on long unlabeled addresses (#560) and scroll cues on long place lists (#561). */
+async function checkScrollCueAndTooltips(browser, url, kept) {
+  const crowded = structuredClone(kept)
+  const open = crowded.diagrams.find((diagram) => diagram.id === crowded.open)
+  const [first] = open.model.nodes
+  for (const holder of [...open.model.nodes, ...open.model.edges]) {
+    holder.externalLinks = [{ url: ADDRESS, label: LABEL }]
+  }
+  first.externalLinks = [{ url: ADDRESS, label: LABEL }, { url: LONG_ADDRESS }]
+
+  // #560 at 1440 x 900: short tooltips fit inside the panel on hover and focus; accessible names stay distinct.
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  await desktop.addInitScript((value) => {
+    if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', value)
+  }, JSON.stringify(crowded))
+  const desktopPage = await desktop.newPage()
+  desktopPage.setDefaultTimeout(10000)
+  try {
+    await desktopPage.goto(url)
+    await desktopPage.locator('.react-flow__node').first().waitFor()
+    await openProperties(desktopPage, false, first.id)
+    const copyBtn = desktopPage.getByRole('button', { name: `Copy address of ${LONG_ADDRESS}`, exact: true })
+    const removeBtn = desktopPage.getByRole('button', { name: `Remove link ${LONG_ADDRESS}`, exact: true })
+    await copyBtn.waitFor()
+    assert.equal(await copyBtn.getAttribute('data-tip'), 'Copy address')
+    assert.equal(await removeBtn.getAttribute('data-tip'), 'Remove link')
+
+    for (const [name, control] of [['copy', copyBtn], ['remove', removeBtn]]) {
+      await control.hover()
+      const hoverFit = await control.evaluate((el) => {
+        const panel = el.closest('.inspector').getBoundingClientRect()
+        const tip = getComputedStyle(el, '::after')
+        return { width: parseFloat(tip.width), content: tip.content, panelWidth: panel.width, opacity: tip.opacity }
+      })
+      assert(hoverFit.width > 0 && hoverFit.width < hoverFit.panelWidth, `${name} hover tooltip width ${hoverFit.width} should fit inside ${hoverFit.panelWidth}`)
+      await control.focus()
+      const focusTip = await control.evaluate((el) => getComputedStyle(el, '::after').content)
+      assert(focusTip.includes(name === 'copy' ? 'Copy address' : 'Remove link'), `${name} focus tooltip content was ${focusTip}`)
+    }
+  } finally {
+    await desktop.close()
+  }
+
+  // #561 at 390 x 844 with touch: 12 other places show that more follow without scrolling; scrolling clears bottom cue;
+  // renaming the selected block so the last listed connection wraps restores the bottom cue without scrolling or resizing.
+  const lastEdge = open.model.edges.at(-1)
+  const wrappedBlock = open.model.nodes.find((node) => node.id === lastEdge?.from) ?? first
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+  await phone.addInitScript((value) => {
+    if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', value)
+  }, JSON.stringify(crowded))
+  const phonePage = await phone.newPage()
+  phonePage.setDefaultTimeout(10000)
+  try {
+    await phonePage.goto(url)
+    await phonePage.locator('.react-flow__node').first().waitFor()
+    await openProperties(phonePage, true, wrappedBlock.id)
+    const places = phonePage.getByRole('list', { name: `Also linked from for ${LABEL}` })
+    await places.waitFor()
+    const classesAtTop = await places.evaluate((ul) => {
+      const wrap = ul.closest('.external-links__places-scroll')
+      return { above: wrap.classList.contains('is-more-above'), below: wrap.classList.contains('is-more-below'), overflows: ul.scrollHeight > ul.clientHeight }
+    })
+    assert(classesAtTop.overflows, '390px list with 12 other places should overflow')
+    assert.equal(classesAtTop.above, false, '390px list at top should not show top cue')
+    assert.equal(classesAtTop.below, true, '390px list at top should show bottom scroll cue')
+
+    await places.evaluate((ul) => {
+      ul.scrollTop = ul.scrollHeight
+      ul.dispatchEvent(new Event('scroll'))
+    })
+    await phonePage.waitForFunction(() => {
+      const ul = document.querySelector('.external-links__places-scroll ul')
+      const wrap = ul?.closest('.external-links__places-scroll')
+      return wrap?.classList.contains('is-more-above') && !wrap.classList.contains('is-more-below')
+    })
+
+    // Rename the selected block so the last listed connection wraps to multiple lines (same row count and box height).
+    const beforeHeight = await places.evaluate((ul) => ul.scrollHeight)
+    const nameField = phonePage.getByLabel('Name', { exact: true })
+    await nameField.fill('Primary Gateway Service Handling Worldwide Customer Orders And Billing Requests')
+    await nameField.press('Enter')
+    await phonePage.waitForFunction((prev) => {
+      const ul = document.querySelector('.external-links__places-scroll ul')
+      return ul && ul.scrollHeight > prev
+    }, beforeHeight)
+    // Wait two frames with no scroll or resize, then assert the bottom cue returned automatically.
+    await phonePage.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    const afterRename = await places.evaluate((ul) => {
+      const wrap = ul.closest('.external-links__places-scroll')
+      return {
+        above: wrap.classList.contains('is-more-above'),
+        below: wrap.classList.contains('is-more-below'),
+        hasMoreBelow: ul.scrollTop + ul.clientHeight < ul.scrollHeight - 1,
+      }
+    })
+    assert.equal(afterRename.hasMoreBelow, true, 'wrapping the last connection should create hidden content below')
+    assert.equal(afterRename.below, true, 'bottom scroll cue should return after rename without scrolling or resizing')
+    assert.equal(afterRename.above, true, 'top scroll cue should stay visible after rename')
+
+    const lastBtn = places.getByRole('button').last()
+    await lastBtn.scrollIntoViewIfNeeded()
+    assert(await lastBtn.isVisible(), 'last place in scrollable list should be reachable')
+  } finally {
+    await phone.close()
+  }
+}
+
 /** A link used in several places lists them, goes to each and shows them all, by keyboard on a desktop and by touch on a phone, and changes nothing. */
 export async function checkLinkPlaces(browser, url) {
   const first = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -136,6 +246,11 @@ export async function checkLinkPlaces(browser, url) {
       await openProperties(page, phone, one.id)
       await places.waitFor()
       assert.deepEqual(await listed(), ['The diagram itself', other.name, connection], `${at}: the places listed for ${one.name}`)
+      const shortCue = await places.evaluate((ul) => {
+        const wrap = ul.closest('.external-links__places-scroll')
+        return { above: wrap.classList.contains('is-more-above'), below: wrap.classList.contains('is-more-below') }
+      })
+      assert.deepEqual(shortCue, { above: false, below: false }, `${at}: short list that fits should show no scroll cue`)
 
       await act(page, phone, places.getByRole('button', { name: other.name, exact: true }))
       await onTheLink()
@@ -165,4 +280,5 @@ export async function checkLinkPlaces(browser, url) {
     }
     await checkOutOfSight(browser, url, { kept, one, other, far, connection, width, height })
   }
+  await checkScrollCueAndTooltips(browser, url, kept)
 }

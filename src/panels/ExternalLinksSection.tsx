@@ -82,10 +82,10 @@ function ExternalLinkRow({ link, target, onRemove }: { link: ExternalLink; targe
         </span>
         <span className="visually-hidden">(opens in a new tab)</span>
       </a>
-      <IconButton label={`Copy address of ${name}`} onClick={() => void copy()}>
+      <IconButton label={`Copy address of ${name}`} tip="Copy address" onClick={() => void copy()}>
         <Copy size={14} aria-hidden="true" />
       </IconButton>
-      <IconButton label={`Remove link ${name}`} onClick={onRemove}>
+      <IconButton label={`Remove link ${name}`} tip="Remove link" onClick={onRemove}>
         <Trash2 size={14} aria-hidden="true" />
       </IconButton>
       <ExternalLinkPlaces url={link.url} name={name} target={target} />

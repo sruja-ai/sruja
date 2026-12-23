@@ -7,7 +7,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { ExternalLinkPlaces } from './ExternalLinkPlaces.tsx'
-import { showLinkPlaces } from './linkPlaces.ts'
+import { scrollEdgesOf, showLinkPlaces } from './linkPlaces.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
@@ -43,6 +43,13 @@ describe('the other places of a link', () => {
     expect(draw(BLOCK)).toContain('The diagram itself')
     expect(draw(BLOCK)).not.toContain('Show all')
     expect(draw({ kind: 'diagram' })).not.toContain('Show all')
+  })
+
+  it('reports scroll cues only when places overflow above or below the visible frame', () => {
+    expect(scrollEdgesOf({ scrollTop: 0, clientHeight: 200, scrollHeight: 180 })).toEqual({ above: false, below: false })
+    expect(scrollEdgesOf({ scrollTop: 0, clientHeight: 253, scrollHeight: 528 })).toEqual({ above: false, below: true })
+    expect(scrollEdgesOf({ scrollTop: 100, clientHeight: 253, scrollHeight: 528 })).toEqual({ above: true, below: true })
+    expect(scrollEdgesOf({ scrollTop: 275, clientHeight: 253, scrollHeight: 528 })).toEqual({ above: true, below: false })
   })
 })
 
