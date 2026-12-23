@@ -109,6 +109,8 @@ Workspace with that address can accept it. Accepting ties it to their account, s
 
 Access is one JSON string, `access`, on the link’s Firestore document. Older links without an audience
 stay open to their Workspace. An unreadable audience blocks access. No migration or new query index is needed.
+A service version from before audiences does not know `named` and would open a restricted link to its Workspace, so once
+one exists do not roll the service back past the version that added them. Roll forward with a fix instead.
 Each change and each publish checks access inside its own transaction, so a publisher who is taken away cannot finish a publish. 409 `none` means that the invitation or
 offer is no longer open.
 
