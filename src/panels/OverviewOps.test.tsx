@@ -23,6 +23,19 @@ const asked = (severity: Question['severity'], targetId: string): Question => ({
 const reviewOf = (diagrams: SystemReview['diagrams'], total: number): SystemReview => ({ children: [], diagrams, total, own: new Map(), subtree: new Map() })
 
 describe('the operational section of the overview', () => {
+  it('says how fresh the reading is, plainly, and never "as of" a thing that is not a time', () => {
+    // One owned part, nothing reviewed: the note ends in the freshness it says, and the singular
+    // count names its verb.
+    const members = [{ ...diagramOf('d1', 'Orders, inside'), model: { ...model([{ ...named('api', 'service', 'Orders API'), about: { owner: 'Payments team' } }]) } }]
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />)
+    expect(shown).toContain('1 of 1 part names an owner.')
+    expect(shown).toContain('How fresh the reading is: no diagram of the system has been reviewed.')
+    // "Fresh as of" hung a status where a time is asked for, and the all-owned note promised a
+    // freshness below that it said right here; neither may come back.
+    expect(shown).not.toContain('fresh as of')
+    expect(shown).not.toContain('said below')
+  })
+
   it('shows the waiting questions worst first, with the places asked about and their diagram', () => {
     const members = [diagramOf('d1', 'Orders, inside'), diagramOf('d2', 'Billing, inside')]
     const review = reviewOf(
