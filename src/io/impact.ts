@@ -1,5 +1,6 @@
 import type { Props } from '../model/types.ts'
 import type { ModelEdge } from '../model/types.ts'
+import { dependentEndOf, interactionOf } from '../model/connections.ts'
 import { standInRef } from '../model/standIn.ts'
 import { childOfBlock, hangOfBlock } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'
@@ -42,13 +43,11 @@ export type ImpactResult = {
   views: ImpactView[]
 }
 
-/** How a connection reaches, read from what the line says; a line that says nothing is told as unclear. */
+/** How a connection reaches. One saved before connections said what they do is read as the rest of the app reads it. */
 export function edgeKindOf(props: Props): EdgeKind {
-  const interaction = typeof props.interaction === 'string' ? props.interaction : ''
-  const call = props.call
-  switch (interaction) {
+  switch (interactionOf({ props })) {
     case 'call':
-      return call === 'async' ? 'async' : 'sync'
+      return props.call === 'async' ? 'async' : 'sync'
     case 'sends':
       return 'event'
     case 'takes':
@@ -74,14 +73,22 @@ export function edgeKindOf(props: Props): EdgeKind {
 
 type Bridge = { diagramId: string; blockId: string }
 
+/** A path, with the key of what it leads to: one of the blocks or connections asked about. */
+type PathToStart = ImpactPath & { start: string }
+
 /** One runtime place a block is drawn, and where it really lives when it stands for another. */
 type Place = { diagramId: string; blockId: string; name: string }
 
 /** The graph the traversal walks: one runtime node per block, stand-ins merged into their originals. */
 type Graph = {
-  /** From each runtime node, the connections that leave it, with where each end is drawn. */
+  /** From where a block is drawn to its runtime node: itself, or the original a stand-in stands for. */
+  canonical: Map<string, string>
+  /** From each runtime node, the connections to what it depends on. */
   out: Map<string, TraversalEdge[]>
+  /** From each runtime node, the connections to what depends on it. */
   in: Map<string, TraversalEdge[]>
+  /** From each runtime node, the nodes its arrows point to as drawn, which is the way a cycle is read. */
+  arrows: Map<string, string[]>
   placeOf: Map<string, Place>
   order: Map<string, number>
   parentOf: Map<string, Bridge>
@@ -103,11 +110,10 @@ const keyOf = (diagramId: string, blockId: string) => `${diagramId}:${blockId}`
 
 function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
   const byDiagram = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
-  const graph: Graph = { out: new Map(), in: new Map(), placeOf: new Map(), order: new Map(), parentOf: new Map(), opensOf: new Map(), viewsOf: new Map() }
+  const canonical = new Map<string, string>()
+  const graph: Graph = { canonical, out: new Map(), in: new Map(), arrows: new Map(), placeOf: new Map(), order: new Map(), parentOf: new Map(), opensOf: new Map(), viewsOf: new Map() }
   let order = 0
 
-  // Where each block really lives: a stand-in stands for its original, when that one is kept here.
-  const canonical = new Map<string, string>()
   for (const diagram of diagrams) {
     // Only the inside is a level of the same runtime thing, so only it bridges a block up to the
     // diagram's parent. A named view is a place beside it: walking up from there would claim a
@@ -144,7 +150,7 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
     }
   }
 
-  const add = (from: string, to: string, edge: ModelEdge, drawnTo: Place, diagramId: string) => {
+  const add = (from: string, to: string, edge: ModelEdge, drawnTo: Place) => {
     const kind = edgeKindOf(edge.props)
     const fromDrawn = graph.placeOf.get(from)
     if (!fromDrawn) return
@@ -155,7 +161,6 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
     const inList = graph.in.get(to) ?? []
     inList.push({ to: from, edgeId: edge.id, kind, drawn: fromDrawn })
     graph.in.set(to, inList)
-    void diagramId
   }
 
   for (const diagram of diagrams) {
@@ -165,9 +170,12 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
       const fromCanon = canonical.get(fromOwn)
       const toCanon = canonical.get(toOwn)
       if (!fromCanon || !toCanon) continue
-      const toDrawn = graph.placeOf.get(toOwn)
-      if (!toDrawn) continue
-      add(fromCanon, toCanon, edge, toDrawn, diagram.id)
+      graph.arrows.set(fromCanon, [...(graph.arrows.get(fromCanon) ?? []), toCanon])
+      const isTailDependent = dependentEndOf(edge) === 'from'
+      const drawn = graph.placeOf.get(isTailDependent ? toOwn : fromOwn)
+      if (!drawn) continue
+      if (isTailDependent) add(fromCanon, toCanon, edge, drawn)
+      else add(toCanon, fromCanon, edge, drawn)
     }
   }
 
@@ -178,25 +186,29 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
       void at
     }
   }
+  for (const heads of graph.arrows.values()) heads.sort((one, other) => (graph.order.get(one) ?? 0) - (graph.order.get(other) ?? 0))
   return graph
 }
 
-/** Walks the graph from one block, breadth first, keeping the path behind every answer and never entering a node twice. */
-function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths: ImpactPath[]; missing: MissingLink[] } {
+/** A connection asked about: the node that depends on it is the first one reached. */
+type AskedConnection = { key: string; dependent: string; edge: TraversalEdge }
+
+/** Walks the graph from the blocks and connections given, breadth first, keeping the path behind every answer and never entering a node twice. */
+function traverse(graph: Graph, starts: readonly string[], direction: 'in' | 'out', connections: readonly AskedConnection[] = []): { paths: PathToStart[]; missing: MissingLink[] } {
   const edges = direction === 'in' ? graph.in : graph.out
-  const paths: ImpactPath[] = []
+  const paths: PathToStart[] = []
   const missing: MissingLink[] = []
   const cameFrom = new Map<string, { from: string; edge: TraversalEdge }>()
-  const seen = new Set<string>([start])
-  let frontier = [start]
+  const seen = new Set<string>(starts)
+  let frontier = [...seen]
 
-  const pathTo = (at: string): ImpactStep[] => {
-    const chain: { at: string; edge?: TraversalEdge }[] = []
-    let walk: string | undefined = at
-    while (walk !== undefined && walk !== start) {
-      const hop = cameFrom.get(walk)
-      chain.push({ at: walk, edge: hop?.edge })
-      walk = hop?.from
+  const pathTo = (at: string): PathToStart => {
+    const chain: { at: string; edge: TraversalEdge }[] = []
+    let walk = at
+    // Only a start was reached from nowhere.
+    for (let hop = cameFrom.get(walk); hop !== undefined; hop = cameFrom.get(walk)) {
+      chain.push({ at: walk, edge: hop.edge })
+      walk = hop.from
     }
     // The chain runs nearest-to-start first; the path reads the other way, the dependent first.
     const steps: ImpactStep[] = []
@@ -204,18 +216,19 @@ function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths
       const place = graph.placeOf.get(one.at)
       if (!place) continue
       // Each step carries the connection that joins it to the next one towards the start.
-      steps.push({ diagramId: place.diagramId, blockId: place.blockId, name: place.name, ...(one.edge ? { edgeId: one.edge.edgeId, edgeKind: one.edge.kind } : {}) })
+      steps.push({ diagramId: place.diagramId, blockId: place.blockId, name: place.name, edgeId: one.edge.edgeId, edgeKind: one.edge.kind })
     }
-    return steps
+    return { steps, start: walk }
   }
 
-  while (frontier.length > 0) {
+  let asked = connections
+  while (frontier.length > 0 || asked.length > 0) {
     const next: string[] = []
     for (const at of frontier) {
       const place = graph.placeOf.get(at)
       if (place) {
         const reached = pathTo(at)
-        if (reached.length > 0) paths.push({ steps: reached })
+        if (reached.steps.length > 0) paths.push(reached)
       }
       const links = edges.get(at) ?? []
       for (const edge of links) {
@@ -241,6 +254,14 @@ function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths
         if (!link.present) missing.push({ diagramId: link.diagramId, from: place?.name ?? link.from })
       }
     }
+    // After the blocks, so what depends on a block asked about as well is said to lead to the block.
+    for (const { key, dependent, edge } of asked) {
+      if (seen.has(dependent)) continue
+      seen.add(dependent)
+      cameFrom.set(dependent, { from: key, edge })
+      next.push(dependent)
+    }
+    asked = []
     frontier = next
   }
   return { paths, missing }
@@ -258,11 +279,11 @@ function cyclesOf(graph: Graph): { names: string[]; keys: string[] }[] {
   const walk = (at: string): void => {
     state.set(at, 1)
     stack.push(at)
-    for (const edge of graph.out.get(at) ?? []) {
-      const mark = state.get(edge.to) ?? 0
-      if (mark === 0) walk(edge.to)
+    for (const head of graph.arrows.get(at) ?? []) {
+      const mark = state.get(head) ?? 0
+      if (mark === 0) walk(head)
       else if (mark === 1) {
-        const from = stack.indexOf(edge.to)
+        const from = stack.indexOf(head)
         if (from >= 0) {
           const keys = stack.slice(from)
           const names = keys.map((key) => graph.placeOf.get(key)?.name ?? key)
@@ -282,6 +303,53 @@ function cyclesOf(graph: Graph): { names: string[]; keys: string[] }[] {
   return found
 }
 
+/** Keeps the first mention of each diagram. */
+const eachDiagramOnce = (missing: readonly MissingLink[]): MissingLink[] => [...new Map(missing.toReversed().map((one) => [one.diagramId, one])).values()].toReversed()
+
+/** A dependent of several places asked about together, with the name of the one its path leads to. */
+export type SharedDependent = ImpactPath & { reaches: string }
+
+/** A block to ask about, with the name an answer calls it by. */
+export type BlockPlace = { diagramId: string; blockId: string; name: string }
+
+/** A connection to ask about, with the name an answer calls it by. */
+export type ConnectionPlace = { diagramId: string; edge: ModelEdge; name: string }
+
+/**
+ * Returns what depends on any of the blocks and connections given, each dependent once by its shortest path. The blocks
+ * themselves are never among them. The block at the dependent end of a connection is, unless it was asked about too.
+ */
+export function dependentsOf(
+  diagrams: readonly StoredDiagram[],
+  blocks: readonly BlockPlace[],
+  connections: readonly ConnectionPlace[] = [],
+): { dependents: SharedDependent[]; missing: MissingLink[] } {
+  const graph = buildGraph(diagrams)
+  const names = new Map<string, string>()
+  const asked = connections.flatMap(({ diagramId, edge, name }): AskedConnection[] => {
+    const drawn = graph.placeOf.get(keyOf(diagramId, edge[dependentEndOf(edge)]))
+    const dependent = drawn && graph.canonical.get(keyOf(drawn.diagramId, drawn.blockId))
+    if (!drawn || dependent === undefined) return []
+    // Not the key of any block: an id of a diagram or a block is never empty.
+    const key = `:${diagramId}:${edge.id}`
+    names.set(key, name)
+    return [{ key, dependent, edge: { to: dependent, edgeId: edge.id, kind: edgeKindOf(edge.props), drawn } }]
+  })
+  const starts = blocks.flatMap(({ diagramId, blockId, name }) => {
+    const own = keyOf(diagramId, blockId)
+    const key = graph.canonical.get(own)
+    if (key === undefined) return []
+    // A stand-in and its original are one start, called by the name of the original when both are asked about.
+    if (key === own || !names.has(key)) names.set(key, name)
+    return [key]
+  })
+  const { paths, missing } = traverse(graph, starts, 'in', asked)
+  return {
+    dependents: paths.map(({ steps, start }) => ({ steps, reaches: names.get(start) ?? start })),
+    missing: eachDiagramOnce(missing),
+  }
+}
+
 /**
  * The impact of a change to one block: who depends on it and what it depends on, each with its path;
  * the diagrams it opens that this system does not hold; and where the connections go round. Nothing
@@ -289,12 +357,10 @@ function cyclesOf(graph: Graph): { names: string[]; keys: string[] }[] {
  */
 export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: string, blockId: string): ImpactResult {
   const graph = buildGraph(diagrams)
-  const startKey = keyOf(startDiagramId, blockId)
-  if (!graph.placeOf.has(startKey)) return { dependents: [], dependencies: [], missing: [], cycles: [], views: [] }
-  const down = traverse(graph, startKey, 'in')
-  const up = traverse(graph, startKey, 'out')
-  const missing = [...down.missing, ...up.missing]
-  const seenMissing = new Set<string>()
+  const startKey = graph.canonical.get(keyOf(startDiagramId, blockId))
+  if (startKey === undefined) return { dependents: [], dependencies: [], missing: [], cycles: [], views: [] }
+  const down = traverse(graph, [startKey], 'in')
+  const up = traverse(graph, [startKey], 'out')
   // Only circles the asked block's own web touches are said: a cycle elsewhere in the system is not
   // this change's story (the whole-PR review caught an unrelated block inheriting one).
   const affectedKeys = new Set<string>([startKey, ...down.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`)), ...up.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`))])
@@ -309,9 +375,9 @@ export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: str
     }
   }
   return {
-    dependents: down.paths,
-    dependencies: up.paths,
-    missing: missing.filter((one) => (seenMissing.has(one.diagramId) ? false : (seenMissing.add(one.diagramId), true))),
+    dependents: down.paths.map(({ steps }) => ({ steps })),
+    dependencies: up.paths.map(({ steps }) => ({ steps })),
+    missing: eachDiagramOnce([...down.missing, ...up.missing]),
     cycles: cyclesOf(graph).filter((ring) => ring.keys.some((key) => affectedKeys.has(key))).map((ring) => ring.names),
     views,
   }
