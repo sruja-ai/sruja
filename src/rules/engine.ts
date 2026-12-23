@@ -6,6 +6,7 @@ import { defaultsOfEdge, defaultsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { test } from './conditions.ts'
 import type { Condition } from './conditions.ts'
+import { readableControl, type CheckControl } from './policyControl.ts'
 import type { ConditionRule } from './types.ts'
 import { findingKey, originalReason } from './types.ts'
 import type { Finding, Rule, RuleContext, Severity, Target } from './types.ts'
@@ -36,15 +37,18 @@ export function questionKey(question: Question): string {
   return `${question.packId}:${question.ruleId}:${question.severity}:${question[originalReason] ?? question.why}:${question.suggestion ?? ''}`
 }
 
+/** The control of a question as part of the name of its card: nothing where it has none, so a question of a policy without one keeps the name it had. */
+const controlKey = (control: CheckControl | undefined): string => (control === undefined ? '' : `:${JSON.stringify(control)}`)
+
 /**
  * The key a card is known by while it is on screen: the saved key, its kind, how the question came out, and
- * the words it says beyond the plain ones. Everything the grouping distinguishes is here, so two cards
- * never share a name: each keeps its own place in the review, its own focus and its own state while
- * the list around it changes. Nothing saved carries it; comments and notes find their question by
+ * the words it says beyond the plain ones, and where it comes from. Everything the grouping distinguishes is
+ * here, so two cards never share a name: each keeps its own place in the review, its own focus and its own
+ * state while the list around it changes. Nothing saved carries it; comments and notes find their question by
  * `questionKey`.
  */
 export function presentationKey(question: Question): string {
-  return `${questionKey(question)}:${question.kind ?? 'advisory'}:${question.outcome ?? ''}:${question.why}`
+  return `${questionKey(question)}:${question.kind ?? 'advisory'}:${question.outcome ?? ''}:${question.why}${controlKey(question.control)}`
 }
 
 /**
@@ -67,7 +71,10 @@ export function mergeFindings(findings: readonly Finding[]): Question[] {
         question.outcome === finding.outcome &&
         question.why === finding.why &&
         (question[originalReason] ?? question.why) === (finding[originalReason] ?? finding.why) &&
-        question.suggestion === finding.suggestion,
+        question.suggestion === finding.suggestion &&
+        // Where a question comes from is its rule's own, so the findings of one rule carry the same control. One that
+        // carries another is not read as the same question: a card never says a control that is not its own.
+        (question.control === finding.control || JSON.stringify(question.control) === JSON.stringify(finding.control)),
     )
     if (same) {
       same.findings.push(finding)
@@ -122,9 +129,13 @@ export function runRules(
   for (const pack of packs) {
     for (const rule of pack.rules ?? []) {
       if (!scope.isEnabled(rule)) continue
+      // Read once per rule, and shared by each finding it raises, so they are known to carry the same control.
+      const control = readableControl(rule.control)
       const raise: RuleContext['raise'] = (targets, as = {}) =>
         targets.map((target) => {
           const finding = toFinding(rule, pack.id, target)
+          // Where a policy check comes from is the rule's own: a rule cannot ask with another.
+          if (control) finding.control = control
           // What a rule asks with is its own, unless it says otherwise for these: gentle, while a decision is still open.
           if (as.severity !== undefined) finding.severity = as.severity
           if (as.why !== undefined) finding.why = as.why

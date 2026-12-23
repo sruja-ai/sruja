@@ -5,6 +5,7 @@ import type { ConditionRule } from '../rules/types.ts'
 import type { Policy } from '../rules/policyFormat.ts'
 import type { Finding, Target } from '../rules/types.ts'
 import { ruleScope, runRules } from '../rules/engine.ts'
+import { readableControl, type CheckControl } from '../rules/policyControl.ts'
 import { namesOfTargets } from './targetName.ts'
 import type { Model } from '../model/types.ts'
 
@@ -34,7 +35,7 @@ export function asPack(policy: Policy, runId = policy.id): PackManifest {
   }
 }
 
-type CheckDescription = Pick<ConditionRule, 'question' | 'why' | 'suggestion'> & { ruleId: string }
+type CheckDescription = Pick<ConditionRule, 'question' | 'why' | 'suggestion'> & { ruleId: string; control?: CheckControl }
 type CheckEvidence = { missingInformation: boolean; missingDetails?: string }
 
 export type RaisedCheck = CheckDescription & CheckEvidence & {
@@ -67,7 +68,8 @@ export function coverageOf(model: Model, packs: readonly PackManifest[], policy:
   }
 
   const checks = policy.rules.map((rule): CheckResult => {
-    const description: CheckDescription = { ruleId: rule.id, question: rule.question, why: rule.why, suggestion: rule.suggestion }
+    const control = readableControl(rule.control)
+    const description: CheckDescription = { ruleId: rule.id, question: rule.question, why: rule.why, suggestion: rule.suggestion, ...(control ? { control } : {}) }
     if (!scope.isEnabled(rule)) return { ...description, status: 'disabled' }
     const targets = scope.targetsFor(rule)
     if (targets.length === 0) return { ...description, status: 'noTargets', appliesTo: rule.appliesTo }

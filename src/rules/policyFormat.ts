@@ -23,7 +23,11 @@ const POLICY_DEPTH_LIMIT = 32
 
 const SEVERITIES: readonly Severity[] = ['high', 'warn', 'info']
 
-/** Reads a policy from data, saying each thing that is not right about it in plain words. Fields this version does not know are kept. */
+/**
+ * Reads a policy from data, saying each thing that is not right about it in plain words. Fields this version does not know are kept.
+ * The `control` of a check is not read here: a diagram never loses a policy because of it, and `controlProblems` checks it
+ * where a file is imported.
+ */
 export function parsePolicy(input: unknown): PolicyCheck {
   if (!isRecord(input)) return { ok: false, errors: ['the policy: must be an object'] }
   if (isNestedDeeperThan(input, POLICY_DEPTH_LIMIT)) return { ok: false, errors: [`the policy: is nested deeper than ${POLICY_DEPTH_LIMIT} levels`] }

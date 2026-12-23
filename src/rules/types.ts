@@ -1,6 +1,7 @@
 import type { Condition } from './conditions.ts'
 import type { Model, ModelEdge, ModelNode, Props } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
+import type { CheckControl } from './policyControl.ts'
 
 export type Severity = 'info' | 'warn' | 'high'
 
@@ -37,6 +38,8 @@ export type Finding = {
   suggestion?: string
   /** Where the rule comes from, for orientation only. */
   ref?: string
+  /** Where a policy check comes from, whom it belongs to and what would answer it, as it can be read. For orientation only: no question stands or falls by it. */
+  control?: CheckControl
   /** Whether what it asks is decidable or advisory. Every core rule declares it; a rule of another pack left without one asks advisory questions. */
   kind?: FindingKind
   /** For an invariant: whether it is proven or waits on unconfirmed evidence. Left out for an advisory. */
@@ -85,6 +88,8 @@ type RuleBase = {
   suggestion?: string
   /** Where the rule comes from, for orientation only. A rule is complete without one. */
   ref?: string
+  /** Where a policy check comes from, whom it belongs to and what would answer it. Only a policy writes one, and its findings carry it as it can be read. */
+  control?: CheckControl
   /**
    * Whether what it asks is a decidable invariant or an advisory question, when it may raise both.
    * A rule left without one asks advisory questions; a rule that can prove something raises those
