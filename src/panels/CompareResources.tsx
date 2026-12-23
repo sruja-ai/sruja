@@ -6,6 +6,7 @@ import { resourceLineText } from '../io/resources/resourceMatchLines.ts'
 import { parseIsoDate } from '../model/isoDate.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { useResourceMatchConflicts } from '../state/resourceMatchConflicts.ts'
 import { useUi } from '../state/ui.ts'
 import { keepDialogFocus } from './keepDialogFocus.ts'
 import { compareBrowserResources, parseBrowserInventory, useResourceFile } from './compareResourcesFiles.ts'
@@ -18,14 +19,15 @@ export function CompareResources({ mine, packs, diagramId }: {
   mine: Model; packs: readonly PackManifest[]; diagramId: string | null
 }) {
   const viewOnly = useUi((state) => state.viewOnly)
+  const fileConflicts = useResourceMatchConflicts((state) => diagramId === null ? undefined : state.byDiagram[diagramId])
   const mapping = useResourceFile(parseResourceMapping)
   const inventory = useResourceFile(parseBrowserInventory)
   const [message, setMessage] = useState('')
   const mappingData = mapping.file?.result
   const inventoryData = inventory.file?.result
   const current = useMemo(() => mappingData?.ok && inventoryData?.ok
-    ? compareBrowserResources(mine, packs, mappingData.value, inventoryData.value)
-    : null, [mappingData, inventoryData, mine, packs])
+    ? compareBrowserResources(mine, packs, mappingData.value, inventoryData.value, fileConflicts)
+    : null, [mappingData, inventoryData, mine, packs, fileConflicts])
   const report = current?.report
   const edits = report && !viewOnly
     ? resourceEdits(diagramId, mine, packs, report, () => mapping.isCurrent() && inventory.isCurrent(), setMessage)

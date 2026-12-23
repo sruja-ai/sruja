@@ -1,15 +1,16 @@
 import { removeDiagram, reidentified, storedDiagram, uniqueDiagramName, upsertDiagram } from '../io/diagrams.ts'
 import { importDiagram, tellLeftOut, tellOverBlockLimit } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
+import type { ImportedDiagram } from '../io/parseDrawing.ts'
 import { resolveOpens } from '../io/migrate.ts'
 import { describeLeftOut } from '../packs/registry.ts'
 import { DEFAULT_VIEWPORT, newDiagramId } from '../io/storage.ts'
 import { uniqueNameInSystem } from '../io/systems.ts'
 import type { Saved, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import { plural } from '../model/summary.ts'
-import type { Model } from '../model/types.ts'
 import { hasDiagramLink } from './diagramLink.ts'
 import { tellOverlapping } from './overlaps.ts'
+import { useResourceMatchConflicts } from './resourceMatchConflicts.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { read, write } from './diagrams.ts'
@@ -132,10 +133,12 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
 export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled' | 'show' | 'followedDiagrams'>) {
   const { current, settled, show, followedDiagrams } = deps
   // A file of one diagram: it is named after the file, without the file's ending.
-  async function importOne(model: Model, source: string, fileId?: string): Promise<string | null> {
+  async function importOne(result: Extract<ImportResult, { ok: true }>, source: string): Promise<string | null> {
+    const { model, id: fileId, resourceMatchConflicts } = result
     if (!(await current().importModel(model, source.replace(/\.[^.]+$/, '')))) return null
+    const localId = current().id
+    useResourceMatchConflicts.getState().rememberConflicts(localId, resourceMatchConflicts)
     if (fileId) {
-      const localId = current().id
       rememberFileIds(new Map([...fileIds, [fileId, localId]]), new Map([...sourceIds, [localId, fileId]]))
     }
     return `Opened "${source}": ${plural(model.nodes.length, 'block')}, ${plural(model.edges.length, 'connection')}.`
@@ -146,7 +149,7 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
   // `replaceId` names a kept diagram to take away in the same save. What opens still gets an id of
   // its own, so the canvas mounts afresh for it and fits it at once.
   async function importBundle(
-    entries: readonly { id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null }[],
+    entries: readonly ImportedDiagram[],
     options?: { replaceId?: string; systems?: readonly SystemRecord[] },
   ): Promise<{ main: StoredDiagram; made: StoredDiagram[] } | null> {
     if (entries.length === 0) return null
@@ -229,6 +232,7 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     fileIds = nextFileIds
     sourceIds = nextSourceIds
     systemIds = nextSystemIds
+    for (const { id, resourceMatchConflicts } of entries) useResourceMatchConflicts.getState().rememberConflicts(ids.get(id)!, resourceMatchConflicts)
     return { main, made }
   }
 
@@ -238,7 +242,7 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
   // A share is put on the service in this shape, so it is opened the same way, from wherever it came.
   async function importMany(result: Extract<ImportResult, { ok: true }>, filename: string, from = ''): Promise<string | null> {
     const mainSystemId = result.systemId ?? result.systems?.find((system) => system.rootDiagramId === result.id)?.id ?? result.systems?.[0]?.id
-    const entries = [{ id: result.id, name: result.name, model: result.model, systemId: mainSystemId, parent: null }, ...result.others]
+    const entries = [{ id: result.id, name: result.name, model: result.model, systemId: mainSystemId, parent: null, resourceMatchConflicts: result.resourceMatchConflicts }, ...result.others]
     const imported = await importBundle(entries, result.systems ? { systems: result.systems } : undefined)
     if (imported === null) return null
     const { made } = imported
@@ -267,7 +271,7 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     }
     // A file that carries a system goes the bundle's way, so the system it named is remembered here
     // under the name a link to it will use, however few diagrams it holds.
-    const opened = result.others.length === 0 && !result.systems?.length ? await importOne(result.model, source, result.id) : await importMany(result, source)
+    const opened = result.others.length === 0 && !result.systems?.length ? await importOne(result, source) : await importMany(result, source)
     if (opened === null) return null
     tellOpened(source, opened, result)
     return current().id

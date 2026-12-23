@@ -6,6 +6,7 @@ import type { ResourceFileResult } from '../io/resources/resourceFile.ts'
 import { parseResourceInventory } from '../io/resources/resourceInventory.ts'
 import type { ResourceInventory } from '../io/resources/resourceInventory.ts'
 import type { ResourceMapping } from '../io/resources/resourceMapping.ts'
+import type { ResourceMatchConflict } from '../model/resourceMatches.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 
@@ -63,13 +64,14 @@ function redactResourceInventory(inventory: ResourceInventory): ResourceInventor
 
 const oversized = { errors: [`The result is too large to display. ${RESOURCE_REPORT_SIZE_GUIDANCE}`] }
 
-/** Compares the selected files with the actual diagram and its available packs. */
+/** Compares the selected files with the actual diagram, its available packs and the conflicting confirmations its file held. */
 export function compareBrowserResources(
   model: Model, packs: readonly PackManifest[], mapping: ResourceMapping, inventory: ResourceInventory,
+  fileConflicts: readonly ResourceMatchConflict[] = [],
 ): { errors: string[]; report?: never } | { report: ResourceComparisonReport; errors?: never } {
   const missing = model.packs.filter(({ id }) => !packs.some((pack) => pack.id === id))
   if (missing.length > 0) return { errors: missing.map(({ id }) => `The diagram uses an unavailable pack “${id}”.`) }
-  const result = compareResourceInventory({ model, packs, mapping, inventory })
+  const result = compareResourceInventory({ model, packs, mapping, inventory, fileConflicts })
   if (result.kind === 'mapping') return { errors: result.errors }
   if (result.kind === 'oversized' || !resourceReportFits(result.report)) return oversized
   return { report: result.report }

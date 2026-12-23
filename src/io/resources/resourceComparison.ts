@@ -1,5 +1,5 @@
 import { readResourceMatches } from '../../model/resourceMatches.ts'
-import type { ResourceMatchIssues } from '../../model/resourceMatches.ts'
+import type { ResourceMatchConflict, ResourceMatchIssues } from '../../model/resourceMatches.ts'
 import type { Model } from '../../model/types.ts'
 import type { PackManifest } from '../../packs/types.ts'
 import { DEFAULT_MAX_AGE_DAYS, matchResources, TooManyCandidates } from './matchResources.ts'
@@ -35,7 +35,7 @@ export function resourceReportFits(data: unknown): boolean {
 /** Returns the shared browser and CLI report, or the mapping diagnostics that prevent comparison. */
 export function compareResourceInventory({
   model, packs, mapping, inventory, now = Date.now(), maxAgeDays = DEFAULT_MAX_AGE_DAYS,
-  savedIssues,
+  savedIssues, fileConflicts = [],
 }: {
   model: Model
   packs: readonly PackManifest[]
@@ -44,11 +44,13 @@ export function compareResourceInventory({
   now?: number
   maxAgeDays?: number
   savedIssues?: ResourceMatchIssues
+  /** Conflicting confirmations already reported when the file was opened. They repeat no warning here. */
+  fileConflicts?: readonly ResourceMatchConflict[]
 }) {
   const { matches: bindings, conflicts, warnings } = readResourceMatches(model.resourceMatches)
   let matches: ResourceMatches
   try {
-    matches = matchResources({ model, packs, mapping, inventory, bindings, conflicts: savedIssues?.conflicts ?? conflicts, now, maxAgeDays })
+    matches = matchResources({ model, packs, mapping, inventory, bindings, conflicts: [...(savedIssues?.conflicts ?? conflicts), ...fileConflicts], now, maxAgeDays })
   } catch (error) {
     if (error instanceof TooManyCandidates) return { kind: 'oversized' } as const
     throw error

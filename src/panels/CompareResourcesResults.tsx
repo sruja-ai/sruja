@@ -19,11 +19,11 @@ type Category = keyof typeof RESULT_LABELS
 const CATEGORIES = Object.keys(RESULT_LABELS) as Category[]
 const ROWS_PER_PAGE = 8
 
-function forgetButton(edits: ResourceEdits | null, resourceId: string | undefined) {
+function forgetButton(edits: ResourceEdits | null, resourceId: string | undefined, isConflict = false) {
   if (!edits || resourceId === undefined) return null
   return <button type="button" className="button" ref={keepResourceFocus} onClick={(event) => {
-    if (edits.forget(resourceId)) focusResourceResults(event.currentTarget)
-  }}>Forget match</button>
+    if (isConflict ? edits.forgetConflict(resourceId) : edits.forget(resourceId)) focusResourceResults(event.currentTarget)
+  }}>{isConflict ? 'Forget conflicting matches' : 'Forget match'}</button>
 }
 
 export function CompareResourcesResults({ report, edits, newer }: {
@@ -119,7 +119,7 @@ function ResourceNote({ report, at, edits }: { report: ResourceComparisonReport;
   return (
     <li className="compare__diff-row compare-resources__row" ref={keepResourceFocus}>
       <span>{resourceLineText(line)}</span>
-      {binding && binding.kind !== 'conflictingBindings' && forgetButton(edits, binding.resourceId)}
+      {binding && forgetButton(edits, binding.resourceId, binding.kind === 'conflictingBindings')}
     </li>
   )
 }

@@ -7,8 +7,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RESOURCE_INVENTORY_FORMAT } from '../io/resources/resourceInventory.ts'
 import { RESOURCE_MAPPING_FORMAT } from '../io/resources/resourceMapping.ts'
 import type { Model } from '../model/types.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
+import { useResourceMatchConflicts } from '../state/resourceMatchConflicts.ts'
 import { useUi } from '../state/ui.ts'
 import { hookSlots } from '../testing/hookSlots.ts'
 import { model, node } from '../testing/fixtures.ts'
@@ -113,6 +114,7 @@ afterEach(() => {
   useDiagram.setState(useDiagram.getInitialState(), true)
   useDiagrams.setState(useDiagrams.getInitialState(), true)
   useUi.setState(useUi.getInitialState(), true)
+  useResourceMatchConflicts.setState(useResourceMatchConflicts.getInitialState(), true)
 })
 
 describe('the browser inventory comparison', () => {
@@ -145,6 +147,31 @@ describe('the browser inventory comparison', () => {
     expect(useDiagram.getState().model).toEqual(mine)
     useDiagram.getState().undo()
     expect(useDiagram.getState().model.resourceMatches).toHaveLength(1)
+  })
+
+  it('keeps conflicting confirmations from an opened file out of bulk confirmation until they are forgotten', async () => {
+    const kept = new Map<string, string>()
+    useDiagramStorage({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value), removeItem: (key) => void kept.delete(key) })
+    const orders = model([block('orders', 'Orders'), block('billing', 'Billing')])
+    const duplicate = { ...confirmation, resourceId: 'o' }
+    const file = { ...orders, resourceMatches: [duplicate, duplicate] }
+    const wasOpened = await useDiagrams.getState().importFile(new File([JSON.stringify(file)], 'duplicates.json'))
+    expect(wasOpened, JSON.stringify(useUi.getState().toasts)).toBe(true)
+    const id = useDiagrams.getState().id
+    const panel = openPanel(useDiagram.getState().model)
+    useDiagrams.setState({ id })
+    const markup = await panel.importFiles(inventory([resource('o', 'Orders'), resource('b', 'Billing')]))
+    expect(markup).toContain('Confirm all proposed (1)')
+    panel.click('Confirm all proposed (1)')
+    expect(useDiagram.getState().model.resourceMatches?.map(({ resourceId }) => resourceId)).toEqual(['b'])
+
+    expect(panel.draw()).toContain('Comparison notes (1)')
+    panel.select('Comparison notes (1)', 'notes')
+    expect(panel.click('Forget conflicting matches')).toContain('Conflicting matches forgotten.')
+    expect(panel.draw()).toContain('Proposed (1)')
+    panel.select('Proposed (1)', 'proposed')
+    panel.click('Confirm match')
+    expect(useDiagram.getState().model.resourceMatches?.map(({ resourceId }) => resourceId)).toEqual(['b', 'o'])
   })
 
   it('requires a candidate choice even when the resource name matches both blocks', async () => {

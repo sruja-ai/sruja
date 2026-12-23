@@ -4,6 +4,7 @@ import { fieldsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { useResourceMatchConflicts } from '../state/resourceMatchConflicts.ts'
 import { useUi } from '../state/ui.ts'
 import type { ResourceComparisonReport } from '../io/resources/resourceComparison.ts'
 
@@ -14,6 +15,8 @@ type PropertyDifference = Extract<ResourcePair['properties'][number], { status: 
 export type ResourceEdits = {
   confirm: (choices: readonly MatchChoice[]) => boolean
   forget: (resourceId: string) => boolean
+  /** Drops the conflicting confirmations the file held for a resource, so it is compared by name again. */
+  forgetConflict: (resourceId: string) => boolean
   takeProperty: (pair: ResourcePair, difference: PropertyDifference) => boolean
 }
 
@@ -25,7 +28,7 @@ export function resourceEdits(
   const { source, environment, observedAt, revision } = report.inventory
   const scoped = { source, environment }
   const observation = { ...scoped, observedAt, ...(revision === undefined ? {} : { revision }) }
-  const edit = (write: (state: ReturnType<typeof useDiagram.getState>) => void, message: string): boolean => {
+  const isCurrent = (): boolean => {
     const state = useDiagram.getState()
     const ui = useUi.getState()
     if (!ui.comparing || ui.compareMode !== 'resources' || ui.viewOnly || ui.presenting !== null) return false
@@ -33,7 +36,11 @@ export function resourceEdits(
       say('The comparison changed. Review the current result before editing.')
       return false
     }
-    write(state)
+    return true
+  }
+  const edit = (write: (state: ReturnType<typeof useDiagram.getState>) => void, message: string): boolean => {
+    if (!isCurrent()) return false
+    write(useDiagram.getState())
     if (useDiagram.getState().model === model) {
       say('Nothing changed. Check the current result and the diagram’s confirmation limit.')
       return false
@@ -50,6 +57,12 @@ export function resourceEdits(
       state.confirmResourceMatches(matches)
     }, choices.length === 1 ? 'Match confirmed.' : `${choices.length} matches confirmed.`),
     forget: (resourceId) => edit((state) => state.forgetResourceMatch({ ...scoped, resourceId }), 'Match forgotten.'),
+    forgetConflict: (resourceId) => {
+      if (diagramId === null || !isCurrent()) return false
+      useResourceMatchConflicts.getState().forgetConflict(diagramId, { ...scoped, resourceId })
+      say('Conflicting matches forgotten.')
+      return true
+    },
     takeProperty: (pair, difference) => edit((state) => {
       const block = state.model.nodes.find(({ id }) => id === pair.block.id)
       const { property, inventory } = difference
