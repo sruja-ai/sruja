@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { shareFetchIs } from '../io/share.ts'
 import { loadSaved } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import type { DirectorySystem } from '../io/workspaceDirectory.ts'
@@ -72,4 +73,26 @@ it('says why a link that was stopped after the search does not open, and reads t
   expect(useUi.getState().library).toBe(true)
   expect(toasts().at(-1)?.tone).toBe('error')
   expect(directory().found?.systems).toEqual([])
+})
+
+it('leaves a diagram alone that was opened while a stopped link was asked for', async () => {
+  const system = await find('checkout')
+  await team.stop(ID)
+  const noAnswerYet = () => {}
+  let answer: () => void = noAnswerYet
+  shareFetchIs(async (input, init) => {
+    if (String(input).endsWith(`/s/${ID}`)) await new Promise<void>((resolve) => (answer = resolve))
+    return team.service.request(input, init)
+  })
+  const opening = openDirectorySystem(system, { diagram: 'top', block: 'b0', name: 'Orders API' })
+  await vi.waitFor(() => expect(answer).not.toBe(noAnswerYet))
+  await useDiagrams.getState().create('Another draft')
+  const draft = useDiagrams.getState().id
+  useUi.setState({ library: false, overview: false })
+  answer()
+  await opening
+
+  expect(useDiagrams.getState().id).toBe(draft)
+  expect(useUi.getState()).toMatchObject({ overview: false, selected: { nodes: [] } })
+  expect(toasts().map((toast) => toast.message).join()).not.toContain('This is a copy')
 })

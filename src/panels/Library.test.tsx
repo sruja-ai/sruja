@@ -62,6 +62,10 @@ afterEach(() => {
   useProviders(null)
 })
 
+it('says why there is no Workspace directory where team links are not set up', () => {
+  expect(renderToStaticMarkup(<Library />)).toContain('Team links are not set up on this site')
+})
+
 describe('the Library', () => {
   it('is closed until it is asked for', () => {
     useUi.setState({ library: false })

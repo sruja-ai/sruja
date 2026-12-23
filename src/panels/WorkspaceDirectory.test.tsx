@@ -22,7 +22,9 @@ const settled = async () => {
   await settle()
   return draw()
 }
+/** Draws until the search belongs to the sign-in, then waits for its answer. */
 const open = () => {
+  draw()
   draw()
   return settled()
 }
@@ -92,6 +94,16 @@ it('takes the results away on sign-out', async () => {
   const html = await settled()
   expect(html).toContain('Sign in under My links')
   expect(html).not.toContain('Checkout')
+})
+
+it('shows nothing of the last search when the account changed while the Library was closed', async () => {
+  await team.list({ id: 'link000000000001', title: 'Checkout' })
+  useDirectorySearch.getState().keepFor(BEN)
+  await useDirectorySearch.getState().search({ words: 'checkout', team: '' })
+  team.signIn({ ...BEN, uid: 'eve', hd: 'other.example' })
+  expect(draw()).not.toMatch(/checkout/i)
+  expect(draw()).not.toMatch(/checkout/i)
+  expect(useDirectorySearch.getState().query.words).toBe('')
 })
 
 it.each<[string, SignedIn, string]>([

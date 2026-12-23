@@ -42,6 +42,38 @@ it('adds the next page, without a system it already has', async () => {
   expect(now().found?.cursor).toBeUndefined()
 })
 
+it('adds no page to results of another query, while it is asked or after it was refused', async () => {
+  for (let at = 0; at < 22; at += 1) await team.list({ id: idOf(at), title: `System ${String(at).padStart(2, '0')}` })
+  await now().search(EVERYTHING)
+  const shown = titles()
+  const filtered = now().search({ words: 'system 21', team: '' })
+  await now().searchNextPage()
+  await filtered
+  expect(titles()).toEqual(['System 21'])
+
+  await now().search(EVERYTHING)
+  shareFetchIs(async () => Promise.reject(new Error('offline')))
+  await now().search({ words: 'system 21', team: '' })
+  shareFetchIs(team.service.request)
+  await now().searchNextPage()
+  expect(titles()).toEqual(shown)
+})
+
+it('reads every page on show again, without what has gone since', async () => {
+  for (let at = 0; at < 45; at += 1) await team.list({ id: idOf(at), title: `System ${String(at).padStart(2, '0')}` })
+  await now().search(EVERYTHING)
+  await now().searchNextPage()
+  const shown = titles()!
+  expect(shown.length).toBeGreaterThan(20)
+  await now().refresh()
+  expect(titles()).toEqual(shown)
+  expect(now().found?.cursor).toBeDefined()
+
+  await team.unlist(idOf(0))
+  await now().refresh()
+  expect(titles()).not.toContain('System 00')
+})
+
 it('keeps the results when the service does not answer, and says why', async () => {
   await team.list({ id: idOf(1), title: 'Checkout' })
   await now().search(EVERYTHING)

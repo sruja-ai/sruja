@@ -15,11 +15,11 @@ export const resultIdOf = (id: string): string => `directory-${id}`
  * Overview. When it cannot be opened, the reason is said, and the results are read again since the link may be gone.
  */
 export async function openDirectorySystem(system: DirectorySystem, block?: DirectoryBlock): Promise<void> {
-  const before = useDiagrams.getState().id
-  await useDiagrams.getState().openShared({ id: system.id, key: null }, () => {})
-  const directory = useDirectorySearch.getState()
-  if (useDiagrams.getState().id === before) {
-    await directory.search(directory.query)
+  // Another diagram can be opened while this one is on its way, so the diagram on screen does not say whether it came.
+  let isOpen = false
+  await useDiagrams.getState().openShared({ id: system.id, key: null }, () => (isOpen = true))
+  if (!isOpen) {
+    await useDirectorySearch.getState().refresh()
     return
   }
   useUi.getState().setLibrary(false)

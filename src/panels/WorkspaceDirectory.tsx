@@ -5,7 +5,7 @@ import type { SignedIn } from '../io/firebaseAuth.ts'
 import { shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import { plural } from '../model/summary.ts'
-import { useDirectorySearch } from '../state/directorySearch.ts'
+import { ownerOf, useDirectorySearch } from '../state/directorySearch.ts'
 import { DirectoryResult } from './DirectoryResult.tsx'
 import { keepDialogFocus } from './keepDialogFocus.ts'
 import { SignInWithGoogle } from './MyLinks.tsx'
@@ -20,15 +20,10 @@ import './workspace-directory.css'
 export function WorkspaceDirectory({ watchingChanges, onWatchingChanged }: { watchingChanges: number; onWatchingChanged: () => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const keepFor = useDirectorySearch((state) => state.keepFor)
+  const owner = useDirectorySearch((state) => state.owner)
 
-  useEffect(
-    () =>
-      firebaseAuth().whenChanged((next) => {
-        keepFor(next)
-        setWho(next)
-      }),
-    [keepFor],
-  )
+  useEffect(() => firebaseAuth().whenChanged(setWho), [])
+  useEffect(() => keepFor(who), [keepFor, who])
 
   if (who === null) return <p className="share__note">Sign in under My links to find the systems your team has listed.</p>
   if (who.hd === null) {
@@ -38,23 +33,24 @@ export function WorkspaceDirectory({ watchingChanges, onWatchingChanged }: { wat
       </p>
     )
   }
+  // The account can have changed while the Library was closed. Nothing of the last search is shown before it is cleared.
+  if (owner !== ownerOf(who)) return null
   // Another account starts anew, so it never sees which systems the last one watches.
-  return <DirectorySearch key={`${who.uid} ${who.hd}`} who={who} watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
+  return <DirectorySearch key={owner} watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
 }
 
-function DirectorySearch({ who, watchingChanges, onWatchingChanged }: { who: SignedIn; watchingChanges: number; onWatchingChanged: () => void }) {
-  const { query, found, isSearching, refusal, search, searchNextPage, keepFor, returnTo } = useDirectorySearch()
+function DirectorySearch({ watchingChanges, onWatchingChanged }: { watchingChanges: number; onWatchingChanged: () => void }) {
+  const { query, found, foundFor, isSearching, refusal, search, refresh, searchNextPage, returnTo } = useDirectorySearch()
   const [words, setWords] = useState(query.words)
   // Read once, as the sheet opens: the row that takes the focus when the person comes back to the results.
   const [returnToId] = useState(() => useDirectorySearch.getState().returnToId)
   const { watchedIds, toggleWatch, trouble } = useWatchedLinks(watchingChanges, onWatchingChanged)
 
   useEffect(() => {
-    keepFor(who)
     returnTo(null)
     // The results on show are read again as well: a link can be stopped or published while the Library is closed.
-    void search(useDirectorySearch.getState().query)
-  }, [who, keepFor, returnTo, search])
+    void refresh()
+  }, [refresh, returnTo])
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -101,7 +97,7 @@ function DirectorySearch({ who, watchingChanges, onWatchingChanged }: { who: Sig
       <p className="share__note" role="status">
         {isSearching ? 'Searching…' : refusal === null && found !== null && countLine(found.total, isFiltered)}
       </p>
-      {!isSearching && refusal !== null && <SearchTrouble refusal={refusal} onRetry={() => void search(query)} />}
+      {!isSearching && refusal !== null && <SearchTrouble refusal={refusal} onRetry={() => void refresh()} />}
       {trouble !== null && (
         <p className="share__note is-warning" role="status">
           {trouble}
@@ -116,7 +112,7 @@ function DirectorySearch({ who, watchingChanges, onWatchingChanged }: { who: Sig
         </ul>
       )}
       {found?.cursor !== undefined && (
-        <button type="button" className="button directory__more" onClick={() => void showMore()}>
+        <button type="button" className="button directory__more" aria-disabled={foundFor !== query} onClick={() => void showMore()}>
           Show more
         </button>
       )}

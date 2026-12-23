@@ -81,12 +81,14 @@ function LibrarySheet() {
 
         <OnThisDevice onDone={close} />
 
-        {sharingOn() && firebaseAuth().available && (
-          <section className="library__section">
-            <h3 className="help__heading">Workspace</h3>
+        <section className="library__section">
+          <h3 className="help__heading">Workspace</h3>
+          {sharingOn() && firebaseAuth().available ? (
             <WorkspaceDirectory watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
-          </section>
-        )}
+          ) : (
+            <p className="share__note">Team links are not set up on this site, so there is no Workspace directory.</p>
+          )}
+        </section>
 
         {sharingOn() && firebaseAuth().available && (
           <section className="library__section">
