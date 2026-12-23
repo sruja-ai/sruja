@@ -11,8 +11,10 @@ let sourceFromSelection: string | null = null
 export function chooseTool(tool: Tool): void {
   const ui = useUi.getState()
   ui.setTool(tool)
+  // Choosing Connect again leaves a link already started as it is, along with where it came from.
+  if (tool === 'connect' && ui.linkFrom !== null) return
   sourceFromSelection = null
-  if (tool !== 'connect' || ui.linkFrom !== null) return
+  if (tool !== 'connect') return
   const { nodes, edges } = ui.selected
   const [only] = nodes
   const block = nodes.length === 1 && edges.length === 0 ? useDiagram.getState().model.nodes.find((node) => node.id === only) : undefined

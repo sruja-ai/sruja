@@ -127,6 +127,17 @@ describe('choosing the connect tool with something selected', () => {
     expect(useUi.getState().linkFrom).toBe('svc1')
   })
 
+  it('still keeps the link on the first press when the tool is chosen twice', () => {
+    select(['db1'])
+    chooseTool('connect')
+    chooseTool('connect')
+
+    connectClick('db1')
+    expect(useUi.getState().linkFrom).toBe('db1')
+    connectClick('svc1')
+    expect(joins()).toEqual(['svc1->db1', 'db1->svc1'])
+  })
+
   it('starts no link for another tool', () => {
     select(['db1'])
     chooseTool('hand')
