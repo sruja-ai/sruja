@@ -765,7 +765,7 @@ describe('a team link', () => {
     async list() {
       return 'gone' as const
     },
-    async unlist() {},
+    unlist: async () => 'ok' as const,
     async listedIn() {
       return []
     },

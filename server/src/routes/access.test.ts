@@ -99,6 +99,26 @@ describe('publishers of a team link', () => {
     expect((await publish(ana, 'Renewed', 1)).status).toBe(200)
   })
 
+  it('cannot renew or unlist a listed link that expires while a publish waits for the directory', async () => {
+    const { db, records, call, publish, appoint, wait } = await world()
+    await appoint(ben)
+    expect((await call(ana, 'PUT', '/listing')).status).toBe(200)
+    const run = db.runTransaction.bind(db)
+    vi.spyOn(db, 'runTransaction').mockImplementationOnce((change) => {
+      let reads = 0
+      return run((tx) => change({
+        ...tx,
+        get: async (doc) => {
+          reads += 1
+          if (reads === 2) wait(31)
+          return tx.get(doc)
+        },
+      }))
+    })
+    expect((await publish(ben, 'Late', 1)).status).toBe(403)
+    expect(await records.get(LINK)).toMatchObject({ title: 'Checkout', version: 1, listedDomain: 'acme.example' })
+  })
+
   it('stay when the owner publishes, and when one was named while that publish ran', async () => {
     const { records, publish, ask, appoint, access } = await world()
     await appoint(ben)
@@ -216,6 +236,22 @@ describe('handing a team link over', () => {
       expect(link.ownerUid).toBe('ben')
       expect((await records.hooks(LINK, link)).map((one) => one.n)).toEqual([1])
     }
+  })
+
+  it('does not tell the earlier owner that a link was unlisted when it was not', async () => {
+    const { records, call, ask } = await world()
+    await call(ana, 'PUT', '/listing')
+    await ask(ana, { action: 'offer', email: 'ben@acme.example' })
+    const leave = records.unlist.bind(records)
+    vi.spyOn(records, 'unlist').mockImplementationOnce(async (...args) => {
+      await ask(ben, { action: 'accept-ownership' })
+      return leave(...args)
+    })
+    expect((await call(ana, 'DELETE', '/listing')).status).toBe(403)
+    expect((await records.get(LINK))?.listedDomain).toBe('acme.example')
+    expect((await call(ben, 'DELETE', '/listing')).status).toBe(204)
+    expect((await call(ben, 'DELETE', '/listing')).status).toBe(204)
+    expect((await records.get(LINK))?.listedDomain).toBeUndefined()
   })
 
   it('can be done by an operator for an owner who has left', async () => {

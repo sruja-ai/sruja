@@ -43,8 +43,8 @@ export async function teamListing(request: Request, env: Env, name: string, reco
     return reply(200, allowed, { listed: isListed, title: directoryText(link.title, TITLE_LIMIT), purpose, team, blocks: blocks.map((block) => block.name) })
   }
   if (request.method === 'DELETE') {
-    await records.unlist(name, link)
-    return reply(204, allowed)
+    // Someone else can have taken the link over since. A link that is gone is listed nowhere.
+    return (await records.unlist(name, link)) === 'refused' ? reply(403, allowed, { error: 'word' }) : reply(204, allowed)
   }
   if (request.method === 'PUT') {
     if (!(await mayAsk(env, who.uid))) return reply(429, allowed, { error: 'often' })

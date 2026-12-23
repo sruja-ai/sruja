@@ -111,13 +111,13 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
   /** One doc under a link, named by its collection and id — the face `adjustIfKept` is asked with. */
   const under = (name: string, sub: string, doc: string) => dbr.collection(`${COLLECTION}/${name}/${sub}`).doc(doc)
   /** Runs a change only the owner may make, on the link as it is in the transaction: it can have stopped, or moved to someone else, after the request was let in. */
-  const asOwner = (id: string, link: LinkIdentity, change: (tx: ShareTransaction) => Promise<unknown>): Promise<OwnerWrite> =>
+  const asOwner = (id: string, link: LinkIdentity, change: (tx: ShareTransaction, data: Record<string, unknown>) => Promise<unknown>): Promise<OwnerWrite> =>
     dbr.runTransaction(async (tx) => {
       const kept = await tx.get(at(id))
       const data = kept.data?.() ?? {}
       if (!kept.exists || !isSameLink(data, link)) return 'gone'
       if (!isSameOwner(data, link)) return 'refused'
-      await change(tx)
+      await change(tx, data)
       return 'ok'
     })
   /** Deletes what a stopped link leaves under its id. A link made again meanwhile keeps its own. */
@@ -211,15 +211,17 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
         // The version alone does not tell: a link stopped and made again under this id starts at version 1 too, and may
         // belong to someone else or to another Workspace.
         if (kept.exists && !isSameOwner(before, record)) return 'stale'
-        // Read here for the same reason: the owner may have taken the publisher away, or the link may have expired, since
-        // the request was let in.
-        if (kept.exists && !mayPublish(fromData(id, before), record.publisherUid, clock())) return 'refused'
         // The listing is read here and not taken from the caller: the owner may have unlisted the link since it asked.
         // One that had expired gave up its place in the directory, so it starts unlisted again.
         const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
         if (wasListed) await touchDirectory(tx, record.teamDomain!)
-        // Only now is the time taken: a link that takes the place of an expired one after this conflicts with this publish.
-        const isListed = wasListed && isLive(before, clock())
+        // Only now is the time taken, after the last read, which can wait: a link that takes the place of an expired one
+        // after this conflicts with this publish.
+        const now = clock()
+        // Asked here for the same reason: the owner may have taken the publisher away, or the link may have expired, since
+        // the request was let in.
+        if (kept.exists && !mayPublish(fromData(id, before), record.publisherUid, now)) return 'refused'
+        const isListed = wasListed && isLive(before, now)
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const data = { ...toData(record), ...(before.access === undefined ? {} : { access: before.access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
@@ -248,12 +250,8 @@ export function shareRecords(db: Firestore | ShareDb, clock: () => Date = () => 
       })
     },
     async unlist(id, link) {
-      await dbr.runTransaction(async (tx) => {
-        const doc = at(id)
-        const kept = await tx.get(doc)
-        const { listedDomain, directoryEntry: _entry, ...unlisted } = kept.data?.() ?? {}
-        if (listedDomain === undefined || !isSameOwner(unlisted, link)) return
-        await tx.set(doc, unlisted)
+      return asOwner(id, link, async (tx, { listedDomain, directoryEntry: _entry, ...unlisted }) => {
+        if (listedDomain !== undefined) await tx.set(at(id), unlisted)
       })
     },
     async changeAccess(id, link, change) {
