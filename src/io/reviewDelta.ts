@@ -40,8 +40,6 @@ type BlockProjection = {
   evidence?: EvidenceProjection
 }
 
-type PolicyLabel = Pick<Policy, 'id' | 'name' | 'version'>
-
 /** What the snapshot keeps of a drawing. Sorted everywhere, so equal meanings give equal text. */
 type Projection = {
   version: 1
@@ -52,8 +50,8 @@ type Projection = {
   dismissed: string[]
   dismissalNotes?: Record<string, string>
   enabledRules?: string[]
-  /** The policies applied, by name and version. */
-  policies?: PolicyLabel[]
+  /** The policies applied, whole, so a check changed under the same version is seen. */
+  policies?: Policy[]
   packs: { id: string; version?: string }[]
 }
 
@@ -76,9 +74,24 @@ function evidenceOf(projected: EvidenceProjection | undefined): EvidenceRecord |
   )
 }
 
-/** The policies applied to a drawing, by name and version and without their checks, in the order of their ids. */
-const policyLabels = (model: Model): PolicyLabel[] =>
-  (model.policies ?? []).map(({ id, name, version }) => ({ id, name, version })).sort((one, other) => (one.id < other.id ? -1 : 1))
+/** The policies applied to a drawing, in the order of their ids. */
+const sortedPolicies = (model: Model): Policy[] => (model.policies ?? []).toSorted((one, other) => (one.id < other.id ? -1 : 1))
+
+/** Returns a line for each policy applied, removed or changed between two drawings. */
+function policyChanges(before: Model, after: Model): string[] {
+  const label = (policy: Policy) => `policy ${policy.name} ${policy.version}`
+  const old = new Map(sortedPolicies(before).map((policy) => [policy.id, policy]))
+  const kept = new Set(sortedPolicies(after).map((policy) => policy.id))
+  return [
+    ...sortedPolicies(after).flatMap((policy) => {
+      const was = old.get(policy.id)
+      if (was === undefined) return [`${label(policy)} applied`]
+      if (sameValue(was, policy)) return []
+      return [was.version === policy.version ? `${label(policy)} changed under the same version` : `${label(policy)} applied in place of version ${was.version}`]
+    }),
+    ...[...old.values()].filter((policy) => !kept.has(policy.id)).map((policy) => `${label(policy)} removed`),
+  ]
+}
 
 /** The drawing reduced to what it means, ignoring layout and anything a reviewer would not act on. */
 export function structuralSnapshot(modelLike: Model): string {
@@ -116,7 +129,7 @@ export function structuralSnapshot(modelLike: Model): string {
     dismissed: [...modelLike.dismissed].sort(),
     ...(modelLike.dismissalNotes !== undefined ? { dismissalNotes: modelLike.dismissalNotes } : {}),
     ...(modelLike.enabledRules !== undefined ? { enabledRules: [...modelLike.enabledRules].sort() } : {}),
-    ...(modelLike.policies !== undefined ? { policies: policyLabels(modelLike) } : {}),
+    ...(modelLike.policies !== undefined ? { policies: sortedPolicies(modelLike) } : {}),
     packs: modelLike.packs,
   }
   return JSON.stringify(projection)
@@ -224,13 +237,10 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   }
 
   const rules = ruleDiff(before.enabledRules, after.enabledRules)
-  const named = (model: Model) => policyLabels(model).map((policy) => `${policy.name} ${policy.version}`)
-  const policies = ruleDiff(named(before), named(after))
   const ruleChanges = [
     ...rules.on.map((rule) => `${rule} switched on`),
     ...rules.off.map((rule) => `${rule} switched off`),
-    ...policies.on.map((policy) => `policy ${policy} applied`),
-    ...policies.off.map((policy) => `policy ${policy} removed`),
+    ...policyChanges(before, after),
   ]
 
   return { additions, removals, renames, connections, propertyEdits, ownership, questions, ruleChanges }
@@ -274,8 +284,7 @@ export function readSnapshot(snapshot: string): Model | undefined {
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
-      // The labels are all a comparison reads, so the checks are left empty.
-      ...(read.policies !== undefined ? { policies: read.policies.map((label) => ({ schemaVersion: 1 as const, maintainer: '', description: '', rules: [], ...label })) } : {}),
+      ...(read.policies !== undefined ? { policies: read.policies } : {}),
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),
       packs: read.packs ?? [],

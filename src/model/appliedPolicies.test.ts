@@ -108,5 +108,10 @@ describe('a policy applied to a diagram', () => {
     expect(deltaSince(snapshot, applied, packsFor(applied, registry)).ruleChanges).toEqual(['policy Acme rules 1.0.0 applied'])
     expect(deltaSince(structuralSnapshot(applied), applied, packsFor(applied, registry)).ruleChanges).toEqual([])
     expect(deltaSince(structuralSnapshot(applied), drawing, [core]).ruleChanges).toEqual(['policy Acme rules 1.0.0 removed'])
+    // A check edited without a new version is a change too.
+    const edited = { ...applied, policies: [policy({ rules: [{ ...policy().rules[0]!, severity: 'high' }] })] }
+    expect(deltaSince(structuralSnapshot(applied), edited, packsFor(edited, registry)).ruleChanges).toEqual(['policy Acme rules 1.0.0 changed under the same version'])
+    const next = { ...applied, policies: [policy({ version: '1.1.0' })] }
+    expect(deltaSince(structuralSnapshot(applied), next, packsFor(next, registry)).ruleChanges).toEqual(['policy Acme rules 1.1.0 applied in place of version 1.0.0'])
   })
 })

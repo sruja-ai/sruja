@@ -169,6 +169,18 @@ describe('sruja on the command line', () => {
     expect(out.join('\n')).toContain('invariant')
   })
 
+  it('blocks on an invariant a policy names in turnsOff, and says only what was not asked', async () => {
+    const rule = { id: 'who', severity: 'warn', appliesTo: ['database'], question: 'Who runs this?', why: 'Someone has to.' }
+    const policy = { schemaVersion: 1, id: 'acme', name: 'Acme rules', version: '1.0.0', maintainer: 'Platform', description: '', rules: [rule], turnsOff: ['core-timeout-budget', 'core-no-cache'] }
+    const path = join(dir, 'policy.json')
+    await writeFile(path, JSON.stringify({ ...BLOCKING, policies: [policy] }))
+    const { io, out } = recorder()
+    expect(await runCli(['check', path], io)).toBe(1)
+    expect(out.join('\n')).toContain('core-timeout-budget')
+    expect(out.join('\n')).toContain('acme/who')
+    expect(out.filter((line) => line.includes('not asked'))).toEqual(['  not asked, turned off by Acme rules 1.0.0: core-no-cache'])
+  })
+
   it('exits 0 when every question is advisory, however serious', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'high-advisory.json')], io)).toBe(0)

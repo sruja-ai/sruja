@@ -32,8 +32,11 @@ export function reviewText(review: Review): string[] {
   if (review.questions.length === 0) lines.push('  nothing asked')
   for (const question of review.questions) lines.push(...questionLines(review, question))
   // Said with every review, so a question that is not asked is never mistaken for one that was settled.
+  // An invariant is raised whatever a policy says, so it is not listed.
+  const raised = new Set(review.questions.map((question) => question.ruleId))
   for (const pack of review.packs) {
-    if (pack.turnsOff !== undefined && pack.turnsOff.length > 0) lines.push(`  not asked, turned off by ${pack.name}: ${pack.turnsOff.join(', ')}`)
+    const silent = (pack.turnsOff ?? []).filter((id) => !raised.has(id))
+    if (silent.length > 0) lines.push(`  not asked, turned off by ${pack.name}: ${silent.join(', ')}`)
   }
   return lines
 }
