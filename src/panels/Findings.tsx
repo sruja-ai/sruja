@@ -1,5 +1,5 @@
 import { Download, Info, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
@@ -12,13 +12,15 @@ import { moveApart, useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
-import { LIMITS } from './reviewLimits.ts'
 import { Segmented } from './fields.tsx'
 import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope } from '../state/ui.ts'
+import type { ReviewSection } from '../state/uiReview.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
-import { FindingCard } from './FindingCard.tsx'
-import { beginReturn, restoreReview } from './reviewFocus.ts'
+import { FindingCard, AccountStatus } from './FindingCard.tsx'
+import { useReviewReturn } from './reviewFocus.ts'
+import { ReviewLimits } from './ReviewLimits.tsx'
+import { returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
@@ -47,11 +49,8 @@ export function Findings() {
   const packs = useDiagram((state) => state.packs)
   const open = useDiagram((state) => state.findings)
   const overlaps = useOverlaps()
-  const [showAside, setShowAside] = useState(false)
   // What a badge on the canvas was pressed for, while its cards are marked.
   const focus = useUi((state) => state.reviewFocus)
-  // The card the review left from, by its key on screen: a press on a card that showed what it is about, or a way followed
-  // to the properties. Coming back lands there.
   const reviewReturn = useUi((state) => state.reviewReturn)
   // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
   // The walk behind both is one and the same, cached; only what is drawn differs by the scope.
@@ -77,14 +76,15 @@ export function Findings() {
       blocking: included.filter((finding) => finding.kind === 'invariant').length,
     }
   }, [model, packs])
-  // The section of what was put aside stands open while the way back lands on one of them, so the card it lands on is
-  // there to be found. It is said here for the first draw, and kept by the state once the effect below has taken the word.
-  const backAside = reviewReturn !== null && mergeFindings(putAside).some((question) => presentationKey(question) === reviewReturn)
-  const asideShown = showAside || backAside
+  // A card put aside or answered is still on screen: one the review left from is landed on where it is, and not said to be gone.
+  const asideCards = useMemo(() => mergeFindings(putAside), [putAside])
+  const answeredCards = useMemo(() => mergeFindings(answered), [answered])
   // The answer of a question, when there is one. An answer belongs to the question, however each of
   // its cards came out, so both read it and either can carry it on.
   const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
   const groups = useMemo(() => groupFindings(open, packs), [open, packs])
+  const openCards = useMemo(() => groups.flatMap(([, own]) => own), [groups])
+  const where = useMemo(() => ({ open: openCards, aside: asideCards, answered: answeredCards }), [openCards, asideCards, answeredCards])
   // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
   const fixable = useMemo(() => separateOverlaps(model) !== model, [model])
@@ -102,6 +102,13 @@ export function Findings() {
   // while the card is open.
   // With one pack active its name is already on the group; with more, each question says which one raised it.
   const severalPacks = packs.length > 1
+
+  // The way back: what a card leaves behind is the one finding its way was followed for, with the open cards in the order
+  // they are read. What is said of it stands in the card the review lands on, in whatever section, and marks that card.
+  const leaveFrom = (question: Question) => (finding: Finding) =>
+    useUi.getState().setReviewReturn(returnWordOf(question, finding, nameOf, openCards.map(presentationKey)))
+  const { said, asideShown, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
+  const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
 
   const counts = countBySeverity(open)
 
@@ -127,20 +134,6 @@ export function Findings() {
     const goes = setTimeout(() => useUi.getState().setReviewFocus(null), MARK_HOLDS)
     return () => clearTimeout(goes)
   }, [focus])
-
-  // The way back: the card the review left from is brought into view and the focus goes into it, and a put-aside card's
-  // section is kept open for it. The word is taken only once the card is landed on, so no redraw in between can call the
-  // landing off.
-  useEffect(() => {
-    if (!reviewReturn) return
-    const landsOnAside = mergeFindings(putAside).some((question) => presentationKey(question) === reviewReturn)
-    return beginReturn(reviewReturn, {
-      landsOnAside,
-      openAside: () => setShowAside(true),
-      land: restoreReview,
-      consume: () => useUi.getState().setReviewReturn(null),
-    })
-  }, [reviewReturn, putAside])
 
   // The kept words belong to the questions on screen: where a question is gone (its block taken away, or the diagram's
   // contents replaced), its words have nobody to go back to, and are given up. The words are known by the key a question
@@ -206,6 +199,8 @@ export function Findings() {
         </div>
       </header>
 
+      {scope === 'diagram' && said?.landed === null && <AccountStatus account={said} />}
+
       {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
 
       {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
@@ -228,20 +223,25 @@ export function Findings() {
             </p>
           )}
           <ul className="review__list">
-            {own.map((question) => (
-              <FindingCard
-                key={presentationKey(question)}
-                open={reviewOpen.includes(presentationKey(question))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, presentationKey(question)))}
-                question={question}
-                about={aboutOf(question)}
-                pack={severalPacks ? pack.name : undefined}
-                nameOf={nameOf}
-                marked={focus?.keys.includes(presentationKey(question)) === true}
-                // In a card about several things, the row of what a badge on the canvas was pressed on.
-                markedRow={focus?.target}
-              />
-            ))}
+            {own.map((question) => {
+              const key = presentationKey(question)
+              const words = wordsFor(key, 'open')
+              return (
+                <FindingCard
+                  key={key}
+                  open={reviewOpen.includes(key)}
+                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, key))}
+                  question={question}
+                  about={aboutOf(question)}
+                  pack={severalPacks ? pack.name : undefined}
+                  nameOf={nameOf}
+                  marked={focus?.keys.includes(key) === true || words !== undefined}
+                  markedRow={focus?.target}
+                  account={words}
+                  leave={leaveFrom(question)}
+                />
+              )
+            })}
           </ul>
         </section>
       ))}
@@ -275,10 +275,10 @@ export function Findings() {
       )}
 
       {scope === 'diagram' && answered.length > 0 && (
-        <section className="review__aside review__answered" aria-label="Answered">
+        <section className="review__aside review__answered" aria-label="Answered" data-section="answered">
           <h3 className="review__aside-heading">Answered</h3>
           <ul className="review__list">
-            {mergeFindings(answered).map((question) => (
+            {answeredCards.map((question) => (
               <FindingCard
                 key={presentationKey(question)}
                 open={reviewOpen.includes(presentationKey(question))}
@@ -288,6 +288,9 @@ export function Findings() {
                 pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                 nameOf={nameOf}
                 answer={answerOf(question)}
+                marked={wordsFor(presentationKey(question), 'answered') !== undefined}
+                account={wordsFor(presentationKey(question), 'answered')}
+                leave={leaveFrom(question)}
               />
             ))}
           </ul>
@@ -295,13 +298,13 @@ export function Findings() {
       )}
 
       {scope === 'diagram' && putAside.length > 0 && (
-        <section className="review__aside">
-          <button type="button" className="link-button" aria-expanded={asideShown} onClick={() => setShowAside(!showAside)}>
+        <section className="review__aside" data-section="aside">
+          <button type="button" className="link-button" aria-expanded={asideShown} onClick={toggleAside}>
             {asideShown ? 'Hide' : 'Show'} {putAside.length} put aside
           </button>
           {asideShown && (
             <ul className="review__list">
-              {mergeFindings(putAside).map((question) => (
+              {asideCards.map((question) => (
                 <FindingCard
                   key={presentationKey(question)}
                   open={reviewOpen.includes(presentationKey(question))}
@@ -311,6 +314,9 @@ export function Findings() {
                   pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                   putAside
                   nameOf={nameOf}
+                  marked={wordsFor(presentationKey(question), 'aside') !== undefined}
+                  account={wordsFor(presentationKey(question), 'aside')}
+                  leave={leaveFrom(question)}
                 />
               ))}
             </ul>
@@ -321,27 +327,6 @@ export function Findings() {
       <ReviewLimits />
       <ReviewStats />
     </div>
-  )
-}
-
-/**
- * What the review does not check, said under its questions whether there are any or not (reviewLimits.ts). It is not
- * folded away: a review that asks nothing is when it matters most.
- */
-function ReviewLimits() {
-  return (
-    <section className="review__limits">
-      <h3 className="review__pack-name">What the review does not check</h3>
-      <p>The rules cover only the cases they are written for. Beyond those, these are yours to raise:</p>
-      <dl>
-        {LIMITS.map(({ area, said }) => (
-          <div key={area}>
-            <dt>{area}</dt>
-            <dd>{said}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
   )
 }
 

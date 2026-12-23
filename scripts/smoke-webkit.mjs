@@ -32,6 +32,7 @@ import { checkMapNames } from './smoke-map-names.mjs'
 import { checkLibraryActions } from './smoke-library-actions.mjs'
 import { checkPreview } from './smoke-preview.mjs'
 import { checkFieldActionFocus, checkKeyboardReview } from './smoke-keyboard-review.mjs'
+import { checkReviewReturn } from './smoke-review-return.mjs'
 import { checkReviewProperties } from './smoke-review-properties.mjs'
 import { checkFit } from './smoke-fit.mjs'
 import { checkLegend } from './smoke-legend.mjs'
@@ -433,6 +434,7 @@ if (PERF) {
     await checkLibraryActions(browser, url)
     await checkPreview(browser, url)
     await checkKeyboardReview(browser, url)
+    await checkReviewReturn(browser, url)
     await checkFieldActionFocus(browser, url)
     await checkReviewProperties(browser, url)
     await checkCanvasFocus(browser, url)

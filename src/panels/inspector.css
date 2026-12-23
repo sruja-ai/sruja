@@ -895,7 +895,8 @@ select.text-input {
   box-shadow: var(--shadow-s);
 }
 
-/* A card a badge on the canvas was pressed for: marked, so that it is found among the rest, until the mark goes. */
+/* A card the review is to find among the rest: one a badge on the canvas was pressed for, or one the way back lands on
+   after a change, until the mark goes or the review is left. */
 .finding.is-marked {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-ring);
@@ -903,6 +904,24 @@ select.text-input {
 
 .finding.is-aside {
   opacity: 0.72;
+}
+
+/* What became of the question the review left from (#509): a status, said in the card the way back lands on after a change,
+   or at the top of the review where nothing is left to land on. */
+.review__account {
+  margin: 0 0 var(--space-8);
+  padding: var(--space-6) var(--space-10);
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+  overflow-wrap: anywhere;
+}
+
+/* In a card it stands at the head, inside the card's own edge, over what the card says of itself. */
+.finding .review__account {
+  margin: var(--space-8) var(--space-10) 0;
 }
 
 .finding__main {

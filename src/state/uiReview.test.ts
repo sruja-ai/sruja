@@ -10,17 +10,29 @@ const draft = (words = 'Half a thought.') => ({ words, who: 'Dilip', answering: 
 describe('the words of answers kept by the review', () => {
   beforeEach(() => {
     useDiagram.setState(createInitialState(), true)
-    useUi.setState({ reviewDrafts: {}, reviewReturn: null })
+    useUi.setState({ reviewDrafts: {}, reviewReturn: null, reviewAccount: null })
   })
 
-  it('gives all of them up at once, with the word of where the review left from', () => {
+  it('gives all of them up at once, with the word of where the review left from and what it said of it', () => {
     useUi.setState({ reviewDrafts: { 'core:k1': draft(), 'core:k2': draft('Other words.'), 'core:k3': draft('') } })
-    useUi.setState({ reviewReturn: 'a card' })
+    useUi.setState({
+      reviewReturn: { key: 'a card', question: 'Why?', followed: { key: 'core-x:svc1', about: 'Service 1' }, order: [] },
+      reviewAccount: { kind: 'changed', followed: 'core-x:svc1', landed: 'another', section: 'open' },
+    })
 
     useUi.getState().clearReviewDrafts()
     useUi.getState().setReviewReturn(null)
 
     expect(useUi.getState().reviewDrafts).toEqual({})
+    expect(useUi.getState().reviewAccount).toBeNull()
+  })
+
+  it('takes what was said of the question away when the review is left', () => {
+    useUi.setState({ reviewAccount: { kind: 'changed', followed: 'core-x:svc1', landed: 'another', section: 'open' } })
+
+    useUi.getState().setReviewAccount(null)
+
+    expect(useUi.getState().reviewAccount).toBeNull()
   })
 
   it('prunes the words of questions that are no longer on the review, and keeps the rest', () => {

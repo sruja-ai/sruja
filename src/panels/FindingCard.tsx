@@ -15,6 +15,8 @@ import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
 import { TextAreaField, TextField } from './fields.tsx'
 import { openFindingProperties } from './reviewFocus.ts'
+import { accountWords } from './reviewReturn.ts'
+import type { ReturnAccount } from '../state/uiReview.ts'
 import './finding-details.css'
 
 /**
@@ -50,6 +52,8 @@ export function FindingCard({
   marked = false,
   markedRow,
   answer,
+  leave,
+  account,
 }: {
   /** Whether the list of what it is about is open. */
   open: boolean
@@ -66,6 +70,14 @@ export function FindingCard({
   markedRow?: string
   /** The comment that answers this question, when there is one. */
   answer?: Comment
+  /**
+   * Leaves the word of this card behind for `finding`, the one the way was followed for, so that coming back to the
+   * review lands on what became of its question and says so. For showing what it is about on the canvas, which puts the
+   * review away where it covers the canvas, and for the way to the properties, which goes over to another tab.
+   */
+  leave: (finding: Finding) => void
+  /** What is said at the head of the card of what became of the question the review left from, where the review lands on this card. */
+  account?: ReturnAccount
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
@@ -105,9 +117,6 @@ export function FindingCard({
   // over the canvas.
   const propertiesOf = picked ?? (!several && whyOpen ? question.findings[0] : undefined)
   const whyOffers = several && whyOpen ? question.findings.filter((finding) => finding !== picked) : []
-  // Showing what it is about on the canvas asks the review to go away where it covers the canvas, and following the way to
-  // the properties asks it to go over to another tab. Both leave a word of the card they left, so coming back lands there.
-  const leaveAWord = () => useUi.getState().setReviewReturn(presentationKey(question))
   // The words go into the kept draft as they are written; drawing the form back out of the row gives them up.
   const writeDraft = (words: string, who: string, open: boolean) =>
     useUi.getState().setReviewDraft(questionKey(question), open || words !== '' || who !== '' ? { words, who, answering: open } : undefined)
@@ -134,10 +143,11 @@ export function FindingCard({
   return (
     // What the card is asked is what it is found by, when a badge on the canvas names it.
     <li className={`finding is-${question.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={presentationKey(question)}>
+      {account && <AccountStatus account={account} />}
       <button
         type="button"
         className="finding__main"
-        onClick={(event) => (several ? onToggle() : showOnCanvas(question.findings[0]!.targetId, event.detail > 0, flow, model, () => useUi.getState().setReviewReturn(presentationKey(question))))}
+        onClick={(event) => (several ? onToggle() : showOnCanvas(question.findings[0]!.targetId, event.detail > 0, flow, model, () => leave(question.findings[0]!)))}
         title={several ? 'Show the blocks it is about' : 'Select it on the canvas'}
         aria-expanded={several ? shown : undefined}
       >
@@ -246,14 +256,14 @@ export function FindingCard({
               name, the one already picked out excepted, since its way stands on the card above and is not said twice. */}
           {whyOffers.map((finding) => (
             <div className="finding__opens" key={finding.targetId}>
-              <button type="button" className="link-button finding__open" onClick={(event) => { leaveAWord(); openProperties(finding, event.detail > 0, model) }}>
+              <button type="button" className="link-button finding__open" onClick={(event) => { leave(finding); openProperties(finding, event.detail > 0, model) }}>
                 Open the properties of {nameOf(finding.targetId)}
               </button>
             </div>
           ))}
         </div>
       )}
-      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
+      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} leave={leave} />}
       {putAside && (
         <TextField
           label="Why was this put aside?"
@@ -268,7 +278,7 @@ export function FindingCard({
           className="link-button finding__open"
           onClick={(event) => {
             // The way goes over to the properties, where the review's scroll and focus are not: the card it left from is said.
-            leaveAWord()
+            leave(propertiesOf)
             openProperties(propertiesOf, event.detail > 0, model)
           }}
         >
@@ -300,11 +310,16 @@ export function FindingCard({
   )
 }
 
+/** What became of the question the review left from, at the head of the card it is said in, or at the top of the review where no card is landed on. A status, so that it is heard as it appears. */
+export function AccountStatus({ account }: { account: ReturnAccount }) {
+  return <p className="review__account" role="status">{accountWords(account)}</p>
+}
+
 /**
  * The things a question is about when there are several: each by name, to be chosen on the canvas,
  * and each with its own way to be put aside, or brought back.
  */
-export function QuestionTargets({ question, nameOf, putAside, marked }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string }) {
+export function QuestionTargets({ question, nameOf, putAside, marked, leave }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string; leave: (finding: Finding) => void }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   const { setDismissed } = useDiagram.getState()
@@ -321,7 +336,7 @@ export function QuestionTargets({ question, nameOf, putAside, marked }: { questi
               type="button"
               className="finding__target-name"
               aria-label={`Show ${name} on the canvas`}
-              onClick={(event) => showOnCanvas(finding.targetId, event.detail > 0, flow, model, () => useUi.getState().setReviewReturn(presentationKey(question)))}
+              onClick={(event) => showOnCanvas(finding.targetId, event.detail > 0, flow, model, () => leave(finding))}
             >
               {name}
             </button>

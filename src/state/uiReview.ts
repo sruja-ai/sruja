@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import type { Question } from '../rules/engine.ts'
 import type { UiState } from './ui.ts'
 import { toastsWhileInspecting } from './uiToasts.ts'
 
@@ -22,8 +23,48 @@ export type BadgeHover = { target: string; anchor: Element }
  */
 export type ReviewFocus = { target: string; keys: readonly string[]; byKeys: boolean; at: number }
 
+/**
+ * The card the review left from, when something asked of the review put it away or went over to another tab: a press on a
+ * card that showed what it is about, or a way followed to the properties. Coming back to the review lands on the question
+ * it left where that is still asked as it was; where a change made in between cleared it, on the card after it, saying
+ * what became of the question. Nothing saved carries it: a reload starts clean.
+ */
+export type ReviewReturn = {
+  /** The card's key on screen, as its element carries it. */
+  key: string
+  /** The card's words, said again where the question is no longer asked. */
+  question: string
+  /**
+   * The one finding the way was followed for: the card's own, or one row of it. Known by the key a finding is known by,
+   * with what it is about. The card may go on asking its question of other things, so it is this that is followed.
+   */
+  followed: { key: string; about: string }
+  /** The open cards as they stood, in the order they were read: where the question is gone and its card with it, the review lands on the one after it. */
+  order: readonly string[]
+}
+
+/** Where a card of the review stands: among the open questions, the put aside, or the answered. */
+export type ReviewSection = 'open' | 'aside' | 'answered'
+
+/**
+ * What became of the question the review left from, where the review does not land on that card as it was. Said in the
+ * review once the way back has landed, for as long as it holds and the review stays on screen.
+ */
+export type ReturnAccount =
+  /** The question is asked again in another form: at another strength, kind or reason. Said in the card that asks it now. */
+  | { kind: 'changed'; followed: string; landed: string; section: ReviewSection }
+  /**
+   * The question is no longer asked. `stood` says where it stood beside the card landed on: before or after it; `here`
+   * where its own card goes on asking it of another thing, and says so in itself; `none` where its place among the open
+   * cards is not known, or nothing is left to land on.
+   */
+  | { kind: 'cleared'; followed: string; landed: string | null; section: ReviewSection | null; stood: 'before' | 'after' | 'here' | 'none'; question: string; about: string }
+
 /** What the review looks at: the diagram on screen, or the whole system it belongs to. */
 export type ReviewScope = 'diagram' | 'system'
+
+/** The cards of the review on screen now, by the section each stands in. */
+export type ReviewCards = Record<ReviewSection, readonly Question[]>
 
 export type ReviewSlice = {
   /** The questions in the review whose list of blocks is open, by their key. Choosing a block opens its properties, so the list is kept for when the review is come back to. */
@@ -33,11 +74,13 @@ export type ReviewSlice = {
   /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
   reviewFocus: ReviewFocus | null
   /**
-   * The card the review left from, by its key on screen, when something asked of the review put it away or went over to
-   * another tab: a press on a card that showed what it is about, or a way followed to the properties. Coming back to the
-   * review lands where it left, and the word is taken once it was used.
+   * The card the review left from, when something asked of the review put it away or went over to another tab: a press on
+   * a card that showed what it is about, or a way followed to the properties. Coming back lands on it, and the word is
+   * taken once the review has landed.
    */
-  reviewReturn: string | null
+  reviewReturn: ReviewReturn | null
+  /** What is said of the question the review left from once the way back has landed elsewhere, for as long as the review stays on screen. */
+  reviewAccount: ReturnAccount | null
   /**
    * The answers being written, by the key a comment is kept under. They belong to the diagram the review looks at: where
    * another diagram takes the screen they are given up with the way back, and where their question is gone they are
@@ -55,10 +98,12 @@ export type ReviewSlice = {
   /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
   setReviewScope: (scope: ReviewScope) => void
   setReviewFocus: (focus: ReviewFocus | null) => void
-  setReviewReturn: (key: string | null) => void
+  setReviewReturn: (left: ReviewReturn | null) => void
+  /** Says what became of the question the review left from, or takes the words away: when the review is left. */
+  setReviewAccount: (account: ReturnAccount | null) => void
   /** Keeps or gives up the words of one answer being written. */
   setReviewDraft: (key: string, draft: { words: string; who: string; answering: boolean } | undefined) => void
-  /** Gives every kept answer up at once, with the way back: both belong to the diagram the review looks at. */
+  /** Gives every kept answer up at once, with the way back and what it said: all three belong to the diagram the review looks at. */
   clearReviewDrafts: () => void
   /** Gives up the words of questions that are no longer on the review, so nothing is kept with nobody to go back to. */
   pruneReviewDrafts: (live: ReadonlySet<string>) => void
@@ -82,6 +127,7 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
   reviewScope: 'diagram',
   reviewFocus: null,
   reviewReturn: null,
+  reviewAccount: null,
   reviewDrafts: {},
   questionTip: null,
   peekBlock: null,
@@ -90,6 +136,7 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
   setReviewScope: (reviewScope) => set({ reviewScope }),
   setReviewFocus: (reviewFocus) => set({ reviewFocus }),
   setReviewReturn: (reviewReturn) => set({ reviewReturn }),
+  setReviewAccount: (reviewAccount) => set({ reviewAccount }),
   setReviewDraft: (key, draft) =>
     set((state) => {
       const reviewDrafts = { ...state.reviewDrafts }
@@ -97,7 +144,7 @@ export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (se
       else reviewDrafts[key] = draft
       return { reviewDrafts }
     }),
-  clearReviewDrafts: () => set({ reviewDrafts: {}, reviewReturn: null }),
+  clearReviewDrafts: () => set({ reviewDrafts: {}, reviewReturn: null, reviewAccount: null }),
   pruneReviewDrafts: (live) =>
     set((state) => {
       const gone = Object.keys(state.reviewDrafts).filter((key) => !live.has(key))

@@ -2,118 +2,216 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useUi } from '../state/ui.ts'
 import { beginReturn, focusReview, openFindingProperties, restoreReview } from './reviewFocus.ts'
 
-describe('coming back to the review where it was left', () => {
+/** A card in the open questions, as the review lands on one. */
+const openCard = (key: string) => ({ key, section: 'open' as const })
+
+describe('the way back to the review, where it was left', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  /** A page whose frames are kept until the test runs them, so what a frame asks is seen before the frame answers. */
+  /** A page whose frames are kept until the test runs them, and dropped when taken back, as a browser drops them. */
   function frames() {
-    const kept: Array<() => void> = []
-    vi.stubGlobal('requestAnimationFrame', (run: () => void) => (kept.push(run), kept.length))
-    const cancel = vi.fn()
-    vi.stubGlobal('cancelAnimationFrame', cancel)
-    return {
-      kept,
-      runs: (howMany = 1) => { for (let at = 0; at < howMany; at += 1) kept.shift()?.() },
-      cancel,
+    let next = 1
+    const kept = new Map<number, () => void>()
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => (kept.set(next, run), next++))
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => kept.delete(id))
+    const run = () => {
+      const entry = kept.entries().next()
+      if (entry.done) return
+      kept.delete(entry.value[0])
+      entry.value[1]()
     }
+    return { kept, run, runAll: () => { while (kept.size > 0) run() } }
   }
 
-  it('asks for the way back to be scheduled, and takes the word only once the card is landed on', () => {
+  /** A card on the page, by its key, that can take the focus; which took it is kept. */
+  function pageOf(keys: readonly string[]) {
+    const focused: string[] = []
+    const cards = keys.map((key) => ({ dataset: { question: key }, closest: () => null, scrollIntoView: vi.fn(), querySelector: () => ({ focus: () => void focused.push(key) }) }))
+    const tab = { focus: () => void focused.push('tab-review') }
+    const panel = { scrollTop: 120 }
+    vi.stubGlobal('document', { querySelectorAll: () => cards, querySelector: () => null, getElementById: (id: string) => (id === 'tab-review' ? tab : panel) })
+    return { focused, panel }
+  }
+
+  it('lands in the first frame, and takes the word in the same step, with no frame left queued', () => {
     const page = frames()
     const land = vi.fn()
     const consume = vi.fn()
 
-    const stop = beginReturn('the-card', { landsOnAside: false, openAside: vi.fn(), land, consume })
-    expect(consume).not.toHaveBeenCalled()
+    beginReturn(openCard('the-card'), { land, consume })
     expect(land).not.toHaveBeenCalled()
+    expect(consume).not.toHaveBeenCalled()
 
-    // The frame fires: the card is landed on, and only then is the word taken, so no redraw can call the way off.
-    page.runs()
-    expect(land).toHaveBeenCalledWith('the-card')
+    page.run()
+    expect(land).toHaveBeenCalledOnce()
     expect(consume).toHaveBeenCalledOnce()
-    expect(page.kept).toHaveLength(0)
-
-    // Taking the frames back after they ran is safe, and asks for nothing further.
-    stop()
-    expect(page.kept).toHaveLength(0)
-
-    // What the frames left behind is taken back when the card goes away before they ran.
-    const other = frames()
-    const stopped = beginReturn('gone', { landsOnAside: false, openAside: vi.fn(), land: vi.fn(), consume: vi.fn() })
-    stopped()
-    other.runs()
-    expect(land).toHaveBeenCalledTimes(1)
-    expect(other.cancel).toHaveBeenCalled()
+    expect(page.kept.size).toBe(0)
   })
 
-  it('opens the section of what was put aside first, and lands once it is drawn in the frame after', () => {
+  // What is said of the question is drawn in the frame after it is asked for. The landing waits for that frame, so the
+  // words are on the page, and heard, before the focus goes on to the card.
+  it('waits a frame for what is said of the question, then lands and takes the word in one step', () => {
     const page = frames()
-    const openAside = vi.fn()
     const land = vi.fn()
     const consume = vi.fn()
 
-    beginReturn('aside-card', { landsOnAside: true, openAside, land, consume })
-    page.runs()
-    expect(openAside).toHaveBeenCalledOnce()
+    beginReturn(openCard('next-card'), { said: true, land, consume })
+    expect(page.kept.size).toBe(1)
+    page.run()
+    expect(land).not.toHaveBeenCalled()
+    expect(page.kept.size).toBe(1)
+
+    page.run()
+    expect(land).toHaveBeenCalledWith(openCard('next-card'))
+    expect(consume).toHaveBeenCalledOnce()
+    expect(page.kept.size).toBe(0)
+  })
+
+  // The review was stopped here (round 1): the landing queued a frame of its own, which the word being taken could not
+  // take back, so a review left in the meantime was still focused, on a tab that was no longer shown.
+  it('lands nowhere where the review is left before the frame it would land in', () => {
+    const page = frames()
+    const land = vi.fn()
+    const consume = vi.fn()
+
+    const stop = beginReturn(openCard('next-card'), { said: true, land, consume })
+    page.run()
+    expect(page.kept.size).toBe(1)
+    stop()
+    expect(page.kept.size).toBe(0)
+
+    page.runAll()
+    expect(land).not.toHaveBeenCalled()
+    expect(consume).not.toHaveBeenCalled()
+  })
+
+  // A card among the put aside stands in a section that is shut: the first frame opens it, and the landing follows in
+  // the next, once it is drawn.
+  it('opens what the landing needs in the first frame, and lands in the next', () => {
+    const page = frames()
+    const prepare = vi.fn()
+    const land = vi.fn()
+    const consume = vi.fn()
+
+    beginReturn(openCard('aside-card'), { prepare, land, consume })
+    page.run()
+    expect(prepare).toHaveBeenCalledOnce()
     expect(land).not.toHaveBeenCalled()
 
-    // The card of the section is drawn in this frame's render; it is landed on now, and the word is taken.
-    page.runs()
-    expect(land).toHaveBeenCalledWith('aside-card')
+    page.run()
+    expect(land).toHaveBeenCalledWith(openCard('aside-card'))
     expect(consume).toHaveBeenCalledOnce()
+    expect(page.kept.size).toBe(0)
+  })
+
+  it('lands nowhere where the review is left before the first frame', () => {
+    const page = frames()
+    const land = vi.fn()
+    const consume = vi.fn()
+
+    beginReturn(openCard('the-card'), { land, consume })()
+    page.runAll()
+
+    expect(land).not.toHaveBeenCalled()
+    expect(consume).not.toHaveBeenCalled()
+  })
+
+  // With the landing itself, as the review uses it: two frames in, the word is taken and the focus has gone into the card.
+  // A review left after that, with no card drawn, as one switched away is, is not focused on its tab by a frame left over.
+  it('with the landing itself, asks the page for nothing after the frame it lands in', () => {
+    const page = frames()
+    const { focused } = pageOf(['next-card'])
+    const consume = vi.fn()
+
+    const stop = beginReturn(openCard('next-card'), { said: true, land: restoreReview, consume })
+    page.run()
+    page.run()
+    expect(focused).toEqual(['next-card'])
+    expect(consume).toHaveBeenCalledOnce()
+    expect(page.kept.size).toBe(0)
+
+    // The review is switched away before another frame: nothing is left to land.
+    vi.stubGlobal('document', { querySelectorAll: () => [], querySelector: () => null, getElementById: () => ({ focus: () => void focused.push('tab-review') }) })
+    stop()
+    page.runAll()
+    expect(focused).toEqual(['next-card'])
   })
 
   it('leaves the way back alone where a word of it stands, and lets the review land instead', () => {
-    useUi.setState({ reviewReturn: 'somewhere' })
+    useUi.setState({ reviewReturn: { key: 'somewhere', question: 'Why?', followed: { key: 'core-x:e1', about: 'Service 1' }, order: [] } })
     const page = frames()
     vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null })
 
     focusReview()
 
     // Nothing is asked for, and the word stands for the review to land on: no pull to the first card races it.
-    expect(page.kept).toHaveLength(0)
-    expect(useUi.getState().reviewReturn).toBe('somewhere')
+    expect(page.kept.size).toBe(0)
+    expect(useUi.getState().reviewReturn).toMatchObject({ key: 'somewhere' })
     useUi.setState({ reviewReturn: null })
   })
 
-  it('brings the card it left from into view and puts the focus in it', () => {
+  // The landing itself asks the page for nothing later: it is one step, so that a frame which runs it can be taken back.
+  it('brings the card it left from into view and puts the focus in it, at once', () => {
     const page = frames()
     const firstMain = { focus: vi.fn() }
     const leftMain = { focus: vi.fn() }
-    const first = { dataset: { question: 'kept-first' }, scrollIntoView: vi.fn(), querySelector: () => firstMain }
-    const left = { dataset: { question: 'kept-second' }, scrollIntoView: vi.fn(), querySelector: () => leftMain }
+    const first = { dataset: { question: 'kept-first' }, closest: () => null, scrollIntoView: vi.fn(), querySelector: () => firstMain }
+    const left = { dataset: { question: 'kept-second' }, closest: () => null, scrollIntoView: vi.fn(), querySelector: () => leftMain }
     vi.stubGlobal('document', { querySelectorAll: () => [first, left], querySelector: () => null, getElementById: () => null })
 
-    restoreReview('kept-second')
-    page.runs()
+    restoreReview(openCard('kept-second'))
 
+    expect(page.kept.size).toBe(0)
     expect(left.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
     expect(leftMain.focus).toHaveBeenCalledOnce()
     expect(first.scrollIntoView).not.toHaveBeenCalled()
     expect(firstMain.focus).not.toHaveBeenCalled()
   })
 
+  // One row of a card about several things put aside, and the card of the same words still open: the landing is told
+  // apart by its section, and goes to the one that asks the question.
+  it('lands on the card of that key in that section, where one of the same words stands in another', () => {
+    frames()
+    const focused: string[] = []
+    const inSection = (section: string) => ({ dataset: { question: 'shared' }, closest: () => ({ dataset: { section } }), scrollIntoView: vi.fn(), querySelector: () => ({ focus: () => void focused.push(section) }) })
+    vi.stubGlobal('document', { querySelectorAll: () => [inSection('open'), inSection('answered')], querySelector: () => null, getElementById: () => null })
+
+    restoreReview({ key: 'shared', section: 'answered' })
+
+    expect(focused).toEqual(['answered'])
+  })
+
   it('falls to the first card, into view as well, where the one it left from is gone', () => {
-    const page = frames()
-    const only = { dataset: { question: 'another' }, scrollIntoView: vi.fn(), focus: vi.fn() }
+    frames()
+    const only = { dataset: { question: 'another' }, closest: () => null, scrollIntoView: vi.fn(), focus: vi.fn() }
     vi.stubGlobal('document', { querySelectorAll: () => [only], querySelector: () => only, getElementById: () => null })
 
-    restoreReview('taken-away')
-    page.runs()
+    restoreReview({ key: 'taken-away', section: 'open' })
 
     expect(only.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
     expect(only.focus).toHaveBeenCalledOnce()
   })
 
   it('puts the focus in the review itself where no card is there to take it', () => {
-    const page = frames()
+    frames()
     const tab = { focus: vi.fn() }
     vi.stubGlobal('document', { querySelectorAll: () => [], querySelector: () => null, getElementById: () => tab })
 
-    restoreReview('taken-away')
-    page.runs()
+    restoreReview({ key: 'taken-away', section: 'open' })
 
     expect(tab.focus).toHaveBeenCalledOnce()
+  })
+
+  // Where a change cleared every question, nothing is landed on: the review goes to its top, where what is no longer asked
+  // is said, and the focus goes into the Review tab. A card that is drawn for another reason is not landed on in its place.
+  it('puts the focus in the Review tab, with the review at its top, where nothing is landed on', () => {
+    frames()
+    const { focused, panel } = pageOf(['drawn'])
+
+    restoreReview(null)
+
+    expect(focused).toEqual(['tab-review'])
+    expect(panel.scrollTop).toBe(0)
   })
 })
 
