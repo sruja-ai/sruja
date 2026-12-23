@@ -53,7 +53,7 @@ describe('sruja resources', () => {
     expect(JSON.parse(stdout)).toEqual({ mapping: { id: 'acme', name: 'Acme', version: '1' }, types: [{ resource: 'acme/ledger', block: 'customLedger' }] })
   })
 
-  it('says when the result is too large to print, and prints a large one', async () => {
+  it('says when the result is too large to print, and prints one just under the limit', async () => {
     const keys = ['a', 'b', 'c', 'd', 'e']
     const [block] = diagram.blocks
     const saveMany = async (count: number) => {
@@ -65,7 +65,7 @@ describe('sruja resources', () => {
       ])
     }
     const compareMany = (...options: string[]) => run(at('mapping-many.json'), at('inventory-many.json'), at('diagram-many.json'), ...options)
-    await saveMany(5000)
+    await saveMany(1000)
     for (const options of [[], ['--json']]) {
       expect(await compareMany(...options)).toEqual({ code: 2, stdout: '', stderr: 'resources: the result is too large to print. Compare fewer resources or map fewer attributes.' })
     }
@@ -73,7 +73,7 @@ describe('sruja resources', () => {
     // Every resource names each of the attributes it hides, under an id that escaping makes longer.
     const hidden = inventory.resources[0]!
     await save('mapping-many.json', { ...mapping, resources: [{ resource: 'acme/ledger', block: 'customLedger', fields: Array.from({ length: 64 }, (_, n) => ({ from: 'key', to: `unknown${n}` })) }] })
-    await save('inventory-many.json', { ...inventory, resources: Array.from({ length: 5000 }, (_, n) => ({ ...hidden, id: `${'\u009b'.repeat(300)}${n}` })) })
+    await save('inventory-many.json', { ...inventory, resources: Array.from({ length: 1100 }, (_, n) => ({ ...hidden, id: `${'\u009b'.repeat(300)}${n}` })) })
     expect(await compareMany()).toEqual({ code: 2, stdout: '', stderr: 'resources: the result is too large to print. Compare fewer resources or map fewer attributes.' })
 
     await saveMany(900)
