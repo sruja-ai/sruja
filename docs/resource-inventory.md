@@ -4,6 +4,14 @@
 
 A mapping describes how your company's resource types and attributes correspond to diagram blocks and properties. An inventory records what one source observed in one environment. Keep the same resource ID when a name changes.
 
+## Compare in the browser
+
+Open **More → Compare with what is deployed… → Resource inventory**. Choose a mapping JSON file and an inventory JSON file. The comparison shows the source, environment, observation time and coverage. It flags observations over 30 days old and observations older than a confirmed one. The files stay in the browser.
+
+Use **Results** to see matched, proposed, ambiguous, absent and unknown results, resources outside the diagram, and comparison notes. In **Proposed**, confirm one match or use **Confirm all proposed** to save them in one undo step. In **Ambiguous**, choose a candidate block explicitly and confirm that choice. **Forget match** removes a saved binding. Confirmations follow the resource ID within its source and environment, so they still apply after a rename or a repeated import.
+
+In **Matched**, open **Properties** and choose **Use inventory value** for the property you want to update. Each property update is one undo step. A partial inventory leaves unobserved blocks unknown. A complete inventory can show an absence. Neither result removes blocks. **Comparison notes** names sensitive attributes and omits their values.
+
 ## Example
 
 Save this as `mapping.json`. Acme's registry calls its ledger tier `serviceClass` and uses `premium` for the diagram's `gold` tier.
@@ -99,6 +107,7 @@ Matched "Orders Ledger" ("ledger/007") → "Ledger Store" ("orders")
   "replicas": attribute "copies" not stated
   "tier" differs: diagram "silver", inventory "gold"
 Unknown from partial inventory "Billing Ledger" ("billing")
+Resource "ledger/007" marks attribute "apiToken" as sensitive. Its value was skipped.
 ```
 
 ## Read the result
@@ -112,6 +121,6 @@ A proposed match pairs one resource and one block of the mapped type by name, ig
 
 Use `"complete": true` only when the file contains the whole inventory for that scope. Without it the file is partial. A partial inventory cannot show that something is gone. An absence in a complete file describes that observation. Use `--max-age-days N` to change when the command calls an observation old. The default is 30 days.
 
-Only mapped attributes are compared. `values` can translate strings, numbers, booleans or `null` using their text as keys. An unlisted translation uses the original value. Comparison uses the property as set on the block or its default. A missing attribute is reported as not stated. Mapping a sensitive attribute reports its name and skips its value.
+Only mapped attributes are compared. `values` can translate strings, numbers, booleans or `null` using their text as keys. An unlisted translation uses the original value. Comparison uses the property as set on the block or its default. A missing attribute is reported as not stated. Sensitive attributes are named and their values are omitted.
 
 A file can be up to 5 MiB. A mapping can hold up to 250 resource types with up to 64 fields each. An inventory can hold up to 5,000 resources with up to 128 attributes each. A result that repeats more than 20 million characters is refused with a message. Use `--json` for structured output. A completed comparison exits 0, including differences and open questions. Invalid input exits 2 with diagnostics on standard error. [CLI commands and exit codes](cli.md)

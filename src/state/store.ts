@@ -43,6 +43,8 @@ import { createPoliciesSlice } from './storePolicies.ts'
 import type { PoliciesSlice } from './storePolicies.ts'
 import { createReviewSlice } from './storeReview.ts'
 import type { ReviewSlice } from './storeReview.ts'
+import { createResourceMatchesSlice } from './storeResourceMatches.ts'
+import type { ResourceMatchesSlice } from './storeResourceMatches.ts'
 import type { LayersSlice } from './storeLayers.ts'
 
 /** Why a pack could not be switched on, in a sentence. */
@@ -61,7 +63,8 @@ export type DiagramState = BlocksSlice &
   HistorySlice &
   LayersSlice &
   PoliciesSlice &
-  ReviewSlice & {
+  ReviewSlice &
+  ResourceMatchesSlice & {
     /** The diagram, as plain JSON. */
     model: Model
     /** The packs whose blocks, properties and rules are active: core, then those the model lists and that can be used. */
@@ -218,6 +221,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     ...createLayersSlice(core),
     ...createPoliciesSlice(core),
     ...createReviewSlice(core),
+    ...createResourceMatchesSlice(core),
 
     addBlock: (type, at, connectFrom) => {
       const state = useDiagram.getState()

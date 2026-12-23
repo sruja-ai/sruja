@@ -4,6 +4,7 @@ import { model, node } from '../../testing/fixtures.ts'
 import { confirmResourceMatch } from '../../model/resourceMatches.ts'
 import type { Model, ResourceMatch } from '../../model/types.ts'
 import { TooManyCandidates, matchResources } from './matchResources.ts'
+import { compareResourceInventory } from './resourceComparison.ts'
 import { RESOURCE_INVENTORY_FORMAT } from './resourceInventory.ts'
 import type { InventoryResource, ResourceInventory } from './resourceInventory.ts'
 import { RESOURCE_MAPPING_FORMAT } from './resourceMapping.ts'
@@ -39,7 +40,10 @@ describe('matchResources', () => {
     const nodes = many.map((n) => ({ ...ledger, id: `l${n}` }))
     const gone = many.map((n) => binding(`gone-${n}`, { block: `l${n}`, name: 'Ledger' }))
     const renamed = many.map((n) => resource(`new-${n}`, `Ledger-${n}`))
-    expect(() => match(snapshot(renamed), gone, { model: diagrams(nodes) })).toThrow(TooManyCandidates)
+    const inventory = snapshot(renamed)
+    const model = { ...diagrams(nodes), resourceMatches: gone }
+    expect(() => match(inventory, gone, { model })).toThrow(TooManyCandidates)
+    expect(compareResourceInventory({ model, packs: [core], mapping, inventory })).toEqual({ kind: 'oversized' })
     const { ambiguous } = match(snapshot(renamed.slice(0, 3)), gone, { model: diagrams(nodes) })
     expect(ambiguous.map(({ candidates }) => candidates.length)).toEqual([5000, 5000, 5000])
   })

@@ -1,0 +1,108 @@
+.compare-resources {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.compare-resources :is(button, select) {
+  scroll-margin-block: var(--space-8);
+}
+
+.compare-resources__files,
+.compare-resources__observation dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8) var(--space-12);
+}
+
+.compare-resources__file,
+.compare-resources__results,
+.compare-resources__observation,
+.compare-resources__choice {
+  display: grid;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.compare-resources__file {
+  align-content: start;
+  justify-items: start;
+  font-size: var(--text-s);
+}
+
+.compare-resources__file .button {
+  height: auto;
+  min-height: var(--space-32);
+  max-width: 100%;
+  padding-block: var(--space-4);
+  white-space: normal;
+}
+
+.compare-resources__observation {
+  padding: var(--space-10);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  font-size: var(--text-s);
+}
+
+.compare-resources__observation dl,
+.compare-resources__observation dd,
+.compare-resources__observation p {
+  margin: 0;
+}
+
+.compare-resources__observation dt {
+  color: var(--ink-700);
+  font-weight: var(--weight-semibold);
+}
+
+.compare-resources__results select {
+  width: 100%;
+  min-width: 0;
+}
+
+.compare-resources__row {
+  display: grid;
+  justify-content: stretch;
+  min-width: 0;
+}
+
+.compare-resources__row > .button {
+  justify-self: start;
+}
+
+.compare-resources__row small {
+  font-size: inherit;
+  color: var(--ink-700);
+}
+
+.compare-resources__properties {
+  display: grid;
+  gap: var(--space-8);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.compare-resources__properties > li {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-6);
+}
+
+.compare-resources__properties .button {
+  margin-top: var(--space-4);
+}
+
+.compare-resources__pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--text-s);
+}
+
+.compare-resources__pages .button[aria-disabled="true"] {
+  opacity: 0.55;
+}

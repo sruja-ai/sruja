@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { RESOURCE_INVENTORY_FORMAT } from '../../src/io/resources/resourceInventory.ts'
-import { RESOURCE_MAPPING_FORMAT } from '../../src/io/resources/resourceMapping.ts'
+import { parseResourceMapping, RESOURCE_MAPPING_FORMAT } from '../../src/io/resources/resourceMapping.ts'
+import { parseModel } from '../../src/model/validate.ts'
+import { core } from '../../src/packs/core/manifest.ts'
+import { createRegistry, packsFor } from '../../src/packs/registry.ts'
+import { compareBrowserResources, parseBrowserInventory, readBrowserResourceFile } from '../../src/panels/compareResourcesFiles.ts'
 import { runCli } from './run.ts'
 
 const SECRET = 'sensitive-test-value-3476'
@@ -101,6 +105,22 @@ describe('sruja resources', () => {
     })
     expect(text.stdout + json.stdout).not.toMatch(new RegExp(`${SECRET}|${UNLISTED}|[\u009b\u202e\u2028]|\\bdeleted\\b`))
     expect(await Promise.all(paths.map((file) => readFile(at(file), 'utf8')))).toEqual(before)
+  })
+
+  it('returns the same comparison data from browser files and CLI JSON', async () => {
+    const mappingFile = new File([await readFile(at('mapping.json'), 'utf8')], 'mapping.json')
+    const inventoryFile = new File([await readFile(at('inventory.json'), 'utf8')], 'inventory.json')
+    const [browserMapping, browserInventory, drawing, cli] = await Promise.all([
+      readBrowserResourceFile(mappingFile, parseResourceMapping),
+      readBrowserResourceFile(inventoryFile, parseBrowserInventory),
+      parseModel(JSON.parse(await readFile(at('diagram.json'), 'utf8')), [core]),
+      compare('--json'),
+    ])
+    expect(cli.code, cli.stderr).toBe(0)
+    if (!browserMapping.ok || !browserInventory.ok || !drawing.ok) throw new Error('Browser input could not be read')
+    expect(browserInventory.value.resources[0]?.attributes).not.toHaveProperty('key')
+    const { diagram: _path, revision: _revision, ...expected } = JSON.parse(cli.stdout)
+    expect(compareBrowserResources(drawing.model, packsFor(drawing.model, createRegistry([])), browserMapping.value, browserInventory.value)).toEqual({ report: expected })
   })
 
   it('reads confirmations from the diagram, keeps renames matched, and only uses the matching scope', async () => {
