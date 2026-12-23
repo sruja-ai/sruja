@@ -9,6 +9,18 @@
   scroll-margin-block: var(--space-8);
 }
 
+.compare-resources .compare-resources__errors {
+  display: grid;
+}
+
+.compare-resources__errors :is(p, ul) {
+  margin: var(--space-4) 0 0;
+}
+
+.compare-resources__errors ul {
+  padding-inline-start: var(--space-20);
+}
+
 .compare-resources__files,
 .compare-resources__observation dl {
   display: grid;

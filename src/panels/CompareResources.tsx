@@ -100,14 +100,19 @@ function ResourceErrors({ errors }: { errors: readonly string[] }) {
   const size = 8
   const pages = Math.ceil(errors.length / size)
   const current = Math.min(page, pages - 1)
+  const message = (error: string) => resourceLineText(error.length <= 2048 ? error : `${error.slice(0, 2048)}…`)
   return (
-    <div className="form__notice is-warning" ref={keepDialogFocus}>
-      <strong role="status">Could not compare these files.</strong>
-      <ul>
-        {errors.slice(current * size, (current + 1) * size).map((error, index) => (
-          <li key={current * size + index}>{resourceLineText(error.length <= 2048 ? error : `${error.slice(0, 2048)}…`)}</li>
-        ))}
-      </ul>
+    <div className="form__notice is-warning compare-resources__errors" ref={keepDialogFocus}>
+      <div role="status">
+        <strong>Could not compare these files.</strong>
+        {errors.length === 1 ? <p>{message(errors[0]!)}</p> : (
+          <ul>
+            {errors.slice(current * size, (current + 1) * size).map((error, index) => (
+              <li key={current * size + index}>{message(error)}</li>
+            ))}
+          </ul>
+        )}
+      </div>
       <CompareResourcesPages label="File message pages" page={current} pages={pages} onPage={setPage} />
     </div>
   )

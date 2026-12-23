@@ -15,6 +15,7 @@ export function resourceInventorySummary({ source, environment, observedAt, revi
 }
 
 const MAX_REPORT_TEXT = 20_000_000
+export const RESOURCE_REPORT_SIZE_GUIDANCE = 'Compare fewer resources or map fewer attributes.'
 
 /** Bounds repeated values in a report before it is rendered or expanded by JSON escaping. */
 export function resourceReportFits(data: unknown): boolean {

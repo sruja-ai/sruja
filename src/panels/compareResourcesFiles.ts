@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { compareResourceInventory, resourceReportFits } from '../io/resources/resourceComparison.ts'
+import { compareResourceInventory, resourceReportFits, RESOURCE_REPORT_SIZE_GUIDANCE } from '../io/resources/resourceComparison.ts'
 import type { ResourceComparisonReport } from '../io/resources/resourceComparison.ts'
 import { MAX_RESOURCE_FILE_BYTES, parseResourceText } from '../io/resources/resourceFile.ts'
 import type { ResourceFileResult } from '../io/resources/resourceFile.ts'
@@ -61,7 +61,7 @@ function redactResourceInventory(inventory: ResourceInventory): ResourceInventor
   }) }
 }
 
-const oversized = { errors: ['The result is too large to display. Compare fewer resources or map fewer attributes.'] }
+const oversized = { errors: [`The result is too large to display. ${RESOURCE_REPORT_SIZE_GUIDANCE}`] }
 
 /** Compares the selected files with the actual diagram and its available packs. */
 export function compareBrowserResources(

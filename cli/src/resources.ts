@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_AGE_DAYS } from '../../src/io/resources/matchResources.ts'
-import { compareResourceInventory, resourceMappingSummary, resourceReportFits } from '../../src/io/resources/resourceComparison.ts'
+import { compareResourceInventory, resourceMappingSummary, resourceReportFits, RESOURCE_REPORT_SIZE_GUIDANCE } from '../../src/io/resources/resourceComparison.ts'
 import { parseResourceText } from '../../src/io/resources/resourceFile.ts'
 import { parseResourceInventory } from '../../src/io/resources/resourceInventory.ts'
 import type { ResourceFileResult } from '../../src/io/resources/resourceFile.ts'
@@ -42,7 +42,7 @@ function readResourceFile<T>(file: SourceFile, parse: (input: unknown) => Resour
   return result.value
 }
 
-const oversizedReport = 'resources: the result is too large to print. Compare fewer resources or map fewer attributes.'
+const oversizedReport = `resources: the result is too large to print. ${RESOURCE_REPORT_SIZE_GUIDANCE}`
 
 /** Returns the data as it is, or throws when it holds too much text to print. */
 function printable<T>(data: T): T {
