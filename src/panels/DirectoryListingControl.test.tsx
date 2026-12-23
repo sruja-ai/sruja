@@ -133,3 +133,37 @@ it('drops an answer that comes after the person signed out', async () => {
   await settle()
   expect(draw()).toBe('')
 })
+
+it('offers another try when the sign-in could not be renewed', async () => {
+  const renew = vi.fn(async (): Promise<string | null> => Promise.reject(new Error('offline')))
+  firebaseAuthIs({ ...firebaseAuth(), idToken: renew })
+  expect(await open()).toContain('Could not check whether this link is in the Workspace directory.')
+  renew.mockResolvedValueOnce('ana')
+  click('Try again')
+  await settle()
+  expect(draw()).toContain('Not listed.')
+
+  click('List in directory')
+  await settle()
+  const after = draw()
+  expect(after).not.toContain('Saving…')
+  expect(after).toContain('Not listed.')
+  expect(after).toContain('this may not have changed')
+  expect(await listedTitles()).toEqual([])
+})
+
+it('takes the controls away as soon as another account signs in', async () => {
+  await open()
+  let answerNow = () => {}
+  shareFetchIs(async (input, init) => {
+    await new Promise<void>((resolve) => (answerNow = resolve))
+    return service.request(input, init)
+  })
+  signedIn = 'ben'
+  notify({ uid: 'ben', email: 'ben@acme.example', hd: 'acme.example' })
+  expect(draw()).toBe('')
+  await settle()
+  answerNow()
+  await settle()
+  expect(draw()).toBe('')
+})

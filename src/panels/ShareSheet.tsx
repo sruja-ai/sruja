@@ -34,7 +34,8 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   const upToDate = link !== null && !link.changed
   // The team link this sheet made here, or the one this diagram already has: shown with its Copy link.
   const teamLink = sheet.team ?? null
-  const teamLinkId = teamLink && sharedLinkIn(new URL(teamLink.url).hash)?.id
+  // An owner who opened their own link in another browser has it as a copy. The service says whose it is.
+  const teamLinkId = teamLink ? sharedLinkIn(new URL(teamLink.url).hash)?.id : sheet.copy?.share
   // The team link this diagram already has: the choice is not asked again where it stands.
   const hasTeam = sheet.team !== undefined
   // The choice is offered while there is nothing of this sheet's own to manage: a link asked for
@@ -127,7 +128,6 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             </p>
           </div>
         )}
-        {!nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         {!nothingToMake && sheet.canTeam && sheet.copy !== undefined && (
           <>
             {/* A copy of someone else's link says where it came from, and the Watch stands under it. The owner
@@ -153,6 +153,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             )}
           </>
         )}
+        {!nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />
         {!nothingToMake && commentCount > 0 && (

@@ -11,6 +11,8 @@ import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+// The control draws nothing until the service has answered, so what is drawn here is the link it asks about.
+vi.mock('./DirectoryListingControl.tsx', () => ({ DirectoryListingControl: ({ id }: { id: string }) => <div data-listing-of={id} /> }))
 
 import { ShareSheet } from './ShareSheet.tsx'
 import { PublishSheet } from './PublishSheet.tsx'
@@ -468,6 +470,11 @@ describe('the watch under the link of a copy', () => {
     expect(html).toContain(`value="${COPY_URL}"`)
     expect(html).toMatch(/aria-pressed="false"/)
     expect(words(html)).toContain('Watch')
+  })
+
+  it('asks about the directory for a copy too, since its owner may have opened it in another browser', () => {
+    expect(draw({ copy: COPY_LINK })).toContain(`data-listing-of="${COPY_ID}"`)
+    expect(draw()).not.toContain('data-listing-of')
   })
 
   it('reads Watching while the watch is on', () => {
