@@ -82,6 +82,7 @@
 .external-links__places-scroll.is-more-above::before,
 .external-links__places-scroll.is-more-below::after {
   opacity: 1;
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 .external-links__places ul {
   width: 100%;
@@ -91,9 +92,6 @@
   overflow-y: auto;
   scroll-padding-block: var(--space-32);
   list-style: none;
-}
-.external-links__places-scroll.is-more-below ul {
-  border-bottom: 1px solid var(--line);
 }
 .external-links__places .link-button {
   padding: var(--space-4) 0;

@@ -15,6 +15,9 @@ export function ExternalLinkPlaces({ url, name, target }: Props) {
   const listRef = useRef<HTMLUListElement>(null)
   const [edges, setEdges] = useState({ above: false, below: false })
   const places = useMemo(() => otherPlacesOfLink(model, url, target), [model, url, target])
+  const placesSignature = places
+    .map((place) => `${place.target.kind}:${place.target.kind === 'diagram' ? 'diagram' : place.target.id}:${place.name}`)
+    .join('\n')
 
   useLayoutEffect(() => {
     const el = listRef.current
@@ -27,11 +30,12 @@ export function ExternalLinkPlaces({ url, name, target }: Props) {
     el.addEventListener('scroll', measure, { passive: true })
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
     observer?.observe(el)
+    for (const child of el.children) observer?.observe(child)
     return () => {
       el.removeEventListener('scroll', measure)
       observer?.disconnect()
     }
-  }, [places.length])
+  }, [placesSignature])
 
   if (places.length === 0) return null
 

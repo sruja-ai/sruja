@@ -144,7 +144,10 @@ async function checkScrollCueAndTooltips(browser, url, kept) {
     await desktop.close()
   }
 
-  // #561 at 390 x 844 with touch: 12 other places show that more follow without scrolling; scrolling clears bottom cue.
+  // #561 at 390 x 844 with touch: 12 other places show that more follow without scrolling; scrolling clears bottom cue;
+  // renaming the selected block so the last listed connection wraps restores the bottom cue without scrolling or resizing.
+  const lastEdge = open.model.edges.at(-1)
+  const wrappedBlock = open.model.nodes.find((node) => node.id === lastEdge?.from) ?? first
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
   await phone.addInitScript((value) => {
     if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', value)
@@ -154,7 +157,7 @@ async function checkScrollCueAndTooltips(browser, url, kept) {
   try {
     await phonePage.goto(url)
     await phonePage.locator('.react-flow__node').first().waitFor()
-    await openProperties(phonePage, true, first.id)
+    await openProperties(phonePage, true, wrappedBlock.id)
     const places = phonePage.getByRole('list', { name: `Also linked from for ${LABEL}` })
     await places.waitFor()
     const classesAtTop = await places.evaluate((ul) => {
@@ -174,6 +177,29 @@ async function checkScrollCueAndTooltips(browser, url, kept) {
       const wrap = ul?.closest('.external-links__places-scroll')
       return wrap?.classList.contains('is-more-above') && !wrap.classList.contains('is-more-below')
     })
+
+    // Rename the selected block so the last listed connection wraps to multiple lines (same row count and box height).
+    const beforeHeight = await places.evaluate((ul) => ul.scrollHeight)
+    const nameField = phonePage.getByLabel('Name', { exact: true })
+    await nameField.fill('Primary Gateway Service Handling Worldwide Customer Orders And Billing Requests')
+    await nameField.press('Enter')
+    await phonePage.waitForFunction((prev) => {
+      const ul = document.querySelector('.external-links__places-scroll ul')
+      return ul && ul.scrollHeight > prev
+    }, beforeHeight)
+    // Wait two frames with no scroll or resize, then assert the bottom cue returned automatically.
+    await phonePage.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    const afterRename = await places.evaluate((ul) => {
+      const wrap = ul.closest('.external-links__places-scroll')
+      return {
+        above: wrap.classList.contains('is-more-above'),
+        below: wrap.classList.contains('is-more-below'),
+        hasMoreBelow: ul.scrollTop + ul.clientHeight < ul.scrollHeight - 1,
+      }
+    })
+    assert.equal(afterRename.hasMoreBelow, true, 'wrapping the last connection should create hidden content below')
+    assert.equal(afterRename.below, true, 'bottom scroll cue should return after rename without scrolling or resizing')
+    assert.equal(afterRename.above, true, 'top scroll cue should stay visible after rename')
 
     const lastBtn = places.getByRole('button').last()
     await lastBtn.scrollIntoViewIfNeeded()
