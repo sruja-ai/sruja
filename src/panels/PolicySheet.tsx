@@ -4,6 +4,8 @@ import { aboutOf, coverageOf } from '../io/policy.ts'
 import type { CheckResult } from '../io/policy.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { AppliedPolicies } from './AppliedPolicies.tsx'
+import { ApplyPolicy } from './ApplyPolicy.tsx'
 import { Dialog } from './Dialog.tsx'
 import { importPolicy, standard } from './policyImport.ts'
 import { groupPolicyChecks, policyAsideKey, policyResultLabels } from './policyStanding.ts'
@@ -78,13 +80,15 @@ function PolicyForm() {
     <Dialog title="Check against a policy" onClose={() => useUi.getState().setChecking(false)} wide>
       <div className="policy">
         <p className="dialog__text">
-          Policies use design checks to offer advice about this drawing. Results and notes stay in this session.
-          Set-aside notes apply only to policy checks.
+          Policies use design checks to offer advice about this drawing. Results and notes here stay in this session,
+          unless you add the policy to the diagram’s review. Set-aside notes apply only to policy checks.
         </p>
         <button type="button" className="button policy__view-results" disabled={checked.length === 0}
           onClick={() => focusPolicyElement(document.getElementById(resultsId))}>
           View policy results
         </button>
+
+        <AppliedPolicies />
 
         <ul className="policy__list">
           {standard.offered.map(({ policy, source }) => (
@@ -107,7 +111,7 @@ function PolicyForm() {
             <span className="field__label">Import a policy file</span>
             <input id="policy-file" type="file" accept=".json,application/json" onChange={(event) => void fromFile(event)} />
             <span className="field__hint">
-              A private policy stays in this browser. Nothing in the file runs: it is read as text, as data. An imported one is not checked by anyone
+              A private policy stays in this browser unless you add it to a diagram. Nothing in the file runs: it is read as text, as data. An imported one is not checked by anyone
               here, so treat it as advice, not law.
             </span>
           </label>
@@ -166,6 +170,7 @@ function PolicyForm() {
               <h4 id={headingId} className="policy__heading" tabIndex={confirmation?.fallbackId === headingId ? 0 : undefined}>{policy.name}</h4>
               <p className="policy__source">v{policy.version} · {source}</p>
               <p className="policy__coverage">{summary}</p>
+              <ApplyPolicy policy={policy} />
 
               {groups.raised.map((check) => (
                 <div key={check.ruleId} className="policy__question">

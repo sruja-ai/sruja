@@ -37,6 +37,8 @@ import type { GesturesSlice } from './storeGestures.ts'
 import { createHistorySlice } from './storeHistory.ts'
 import type { HistorySlice } from './storeHistory.ts'
 import { createLayersSlice } from './storeLayers.ts'
+import { createPoliciesSlice } from './storePolicies.ts'
+import type { PoliciesSlice } from './storePolicies.ts'
 import { createReviewSlice } from './storeReview.ts'
 import type { ReviewSlice } from './storeReview.ts'
 import type { LayersSlice } from './storeLayers.ts'
@@ -55,6 +57,7 @@ export type DiagramState = ClipboardSlice &
   GesturesSlice &
   HistorySlice &
   LayersSlice &
+  PoliciesSlice &
   ReviewSlice & {
     /** The diagram, as plain JSON. */
     model: Model
@@ -207,6 +210,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     ...createGesturesSlice(core),
     ...createHistorySlice(core),
     ...createLayersSlice(core),
+    ...createPoliciesSlice(core),
     ...createReviewSlice(core),
 
     addBlock: (type, at, connectFrom) => {

@@ -541,6 +541,29 @@ select.text-input {
   overflow-wrap: anywhere;
 }
 
+.policy__applied,
+.policy__apply {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+}
+
+.policy__applied .policy__list {
+  justify-self: stretch;
+}
+
+.policy__applied .policy__row {
+  flex-wrap: wrap;
+}
+
+.policy__changes {
+  margin: 0;
+  padding-left: var(--space-16);
+  font-size: var(--text-m);
+  color: var(--ink-700);
+  overflow-wrap: anywhere;
+}
+
 .policy__import {
   display: grid;
   gap: var(--space-8);
