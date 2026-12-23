@@ -65,7 +65,7 @@ const recordedSource = (model: Model, type: string): BlockSource | undefined =>
  * Returns the library a type came from, or undefined when the type is the diagram's own. One changed since it was added
  * is its own too: a version of the app from before sources keeps the record when a type is removed and defined again.
  */
-function sourceOf(model: Model, entry: PaletteEntry): BlockSource | undefined {
+export function sourceOf(model: Model, entry: PaletteEntry): BlockSource | undefined {
   const source = recordedSource(model, entry.type)
   return source?.checksum === contentChecksum(entry) ? source : undefined
 }

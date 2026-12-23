@@ -1,6 +1,7 @@
 import { downloadBlob, fileStem } from '../io/importExport.ts'
 import { blockLibraryOf, parseBlockLibrary } from '../model/blockLibrary.ts'
 import type { BlockLibraryDetails, BlockLibraryResult } from '../model/blockLibrary.ts'
+import { versionTakenProblem } from '../model/savedLibrary.ts'
 import type { Model } from '../model/types.ts'
 
 /** The largest library file that is read. Twenty block types take a few kilobytes. */
@@ -28,6 +29,8 @@ export async function readBlockLibraryFile(file: File): Promise<BlockLibraryResu
 
 /** Downloads the block types of a diagram as a library. Returns the problems when they do not make one, or null once it is offered. */
 export async function saveBlockLibrary(model: Model, details: BlockLibraryDetails): Promise<string[] | null> {
+  const versionTaken = versionTakenProblem(model, details)
+  if (versionTaken) return [versionTaken]
   const result = await checkedOnceLoaded(() => blockLibraryOf(model, details))
   if (!result.ok) return result.errors
   downloadBlob(new Blob([`${JSON.stringify(result.library, null, 2)}\n`], { type: 'application/json' }), `${fileStem(`${details.id}-${details.version.replaceAll('.', '-')}`)}.json`)

@@ -1,15 +1,9 @@
 import { useState } from 'react'
-import type { BlockSource, Model } from '../model/types.ts'
+import { suggestedLibraryDetails } from '../model/savedLibrary.ts'
 import { useDiagram } from '../state/store.ts'
 import { saveBlockLibrary } from './blockLibraryFile.ts'
 import { BlockLibraryProblems } from './BlockLibraryProblems.tsx'
 import { TextField } from './fields.tsx'
-
-/** The library the types of a diagram came from, when they all came from one. */
-function onlySource(model: Model): BlockSource | undefined {
-  const sources = Object.values(model.blockSources ?? {})
-  return sources.length > 0 && sources.every((source) => source.library === sources[0]!.library) ? sources[0] : undefined
-}
 
 /** The form that saves the block types of the diagram as a library file. */
 export function BlockLibrarySave() {
@@ -18,8 +12,8 @@ export function BlockLibrarySave() {
   const [problems, setProblems] = useState<string[]>([])
 
   const start = () => {
-    const source = onlySource(useDiagram.getState().model)
-    if (source) setDetails((now) => ({ ...now, id: source.library, name: source.name, version: source.version }))
+    const suggested = suggestedLibraryDetails(useDiagram.getState().model)
+    if (suggested) setDetails((now) => ({ ...now, ...suggested }))
     setProblems([])
     setOpen(true)
   }

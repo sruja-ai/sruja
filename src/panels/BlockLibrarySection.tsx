@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react'
 import type { BlockLibrary } from '../model/blockLibrary.ts'
 import { blockLibraryPlanLines, planBlockLibrary } from '../model/blockLibraryPlan.ts'
 import { useDiagram } from '../state/store.ts'
-import { useUi } from '../state/ui.ts'
+import { toastWithUndo } from '../state/undoToast.ts'
 import { readBlockLibraryFile } from './blockLibraryFile.ts'
 import { BlockLibraryProblems } from './BlockLibraryProblems.tsx'
 import { BlockLibrarySave } from './BlockLibrarySave.tsx'
@@ -61,9 +61,7 @@ function Preview({ library, onClose }: { library: BlockLibrary; onClose: () => v
 
   const add = () => {
     if (useDiagram.getState().addBlockLibrary(library) !== null) return
-    useUi.getState().toast('info', `${library.name} ${library.version} was added to this diagram.`, {
-      action: { label: 'Undo', run: () => useDiagram.getState().undo() },
-    })
+    toastWithUndo(`${library.name} ${library.version} was added to this diagram.`)
     onClose()
   }
 
