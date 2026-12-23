@@ -35,9 +35,10 @@ again unchanged. This is its shape, key by key.
   within the limit. A diagram already saved in the browser, or opened from a link, keeps them all. A file opened
   where the types are not defined draws them as plain blocks, with the warning there already is.
 - `blockSources` says which [block library](../src/model/block-library.schema.json) a type in `blocks` came from, by the id of the
-  type: `{ "library": id, "name": name, "version": version }`. The types themselves are always in `blocks`,
-  so the diagram opens without the library file. A malformed entry is left out with a warning, and removing a type
-  removes its entry.
+  type: `{ "library": id, "name": name, "version": version, "checksum": checksum }`. The types themselves are always in `blocks`,
+  so the diagram opens without the library file. The checksum is of the type as it was added: a type
+  changed since then counts as the diagram's own, and adding the library again does not replace it. A malformed
+  entry is left out with a warning, and removing a type removes its entry.
 - `comments` carries the words left beside the drawing, each pinned to a block, a connection or a
   question by its `target`, with who wrote it and when. A comment whose target is gone stays, and is
   listed apart as belonging to nothing. A comment carries its author's name — worth knowing before a

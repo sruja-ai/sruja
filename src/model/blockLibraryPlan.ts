@@ -1,6 +1,7 @@
 import type { PackManifest, PaletteEntry, PropField } from '../packs/types.ts'
 import type { BlockLibrary } from './blockLibrary.ts'
 import { CUSTOM_BLOCK_LIMIT } from './defaults.ts'
+import { contentChecksum, stableText } from './stableText.ts'
 import { plural } from './summary.ts'
 import type { BlockSource, JsonValue, Model } from './types.ts'
 
@@ -30,18 +31,21 @@ export type BlockLibraryPlan = {
 
 /** Returns what adding a library to a diagram would do. `packs` are the packs the diagram uses. The diagram is not changed. */
 export function planBlockLibrary(model: Model, library: BlockLibrary, packs: readonly PackManifest[]): BlockLibraryPlan {
-  const defined = new Map((model.blocks ?? []).map((entry) => [entry.type, entry]))
+  const defined = model.blocks ?? []
   const offered = new Set(library.blocks.map((entry) => entry.type))
-  const changes = library.blocks.map((entry) => changeOf(model, library, entry, defined.get(entry.type), packs))
-  const fromHere = Object.entries(model.blockSources ?? {}).filter(([, source]) => source.library === library.id)
+  const changes = library.blocks.map((entry) => changeOf(model, library, entry, defined.filter((own) => own.type === entry.type), packs))
+  const fromHere = defined.flatMap((entry) => {
+    const source = sourceOf(model, entry)
+    return source?.library === library.id ? [{ entry, source }] : []
+  })
 
   return {
     library,
     changes,
-    notInLibrary: fromHere.filter(([type]) => !offered.has(type)).map(([type]) => defined.get(type)?.label ?? type),
-    versionsHere: [...new Set(fromHere.map(([, source]) => source.version))],
-    problem: problemOf(changes, defined.size),
-    upToDate: changes.every((change) => change.status === 'unchanged') && library.blocks.every((entry) => !takesSource(sourceOf(model, entry.type), library)),
+    notInLibrary: fromHere.filter(({ entry }) => !offered.has(entry.type)).map(({ entry }) => entry.label),
+    versionsHere: [...new Set(fromHere.map(({ source }) => source.version))],
+    problem: problemOf(changes, defined.length),
+    upToDate: changes.every((change) => change.status === 'unchanged') && library.blocks.every((entry) => !takesSource(sourceOf(model, entry), library)),
   }
 }
 
@@ -53,32 +57,38 @@ function problemOf(changes: readonly BlockTypeChange[], definedCount: number): s
   return null
 }
 
-const sourceOf = (model: Model, type: string): BlockSource | undefined =>
+const recordedSource = (model: Model, type: string): BlockSource | undefined =>
   model.blockSources !== undefined && Object.hasOwn(model.blockSources, type) ? model.blockSources[type] : undefined
+
+/**
+ * Returns the library a type came from, or undefined when the type is the diagram's own. One changed since it was added
+ * is its own too: a version of the app from before sources keeps the record when a type is removed and defined again.
+ */
+function sourceOf(model: Model, entry: PaletteEntry): BlockSource | undefined {
+  const source = recordedSource(model, entry.type)
+  return source?.checksum === contentChecksum(entry) ? source : undefined
+}
 
 /** Whether a type now gets this library as its source. One with the same content from another library keeps its own. */
 const takesSource = (source: BlockSource | undefined, library: BlockLibrary): boolean =>
   source === undefined || (source.library === library.id && (source.version !== library.version || source.name !== library.name))
 
-function changeOf(model: Model, library: BlockLibrary, entry: PaletteEntry, existing: PaletteEntry | undefined, packs: readonly PackManifest[]): BlockTypeChange {
+function changeOf(model: Model, library: BlockLibrary, entry: PaletteEntry, definitions: readonly PaletteEntry[], packs: readonly PackManifest[]): BlockTypeChange {
   const change = { type: entry.type, label: entry.label, usedBy: model.nodes.filter((node) => node.type === entry.type).length }
+  const [existing] = definitions
   if (existing === undefined) {
     const pack = packs.find((candidate) => candidate.id !== 'custom' && candidate.palette?.some((other) => other.type === entry.type))
     return pack ? { ...change, status: 'conflict', details: [`"${entry.type}" is already a type of the pack "${pack.name}"`] } : { ...change, status: 'new', details: [] }
   }
+  // Which of them the diagram means is not known, so neither is replaced.
+  if (definitions.length > 1) return { ...change, status: 'conflict', details: [`"${entry.type}" is defined ${definitions.length} times in this diagram`] }
   const details = differences(existing, entry)
   if (details.length === 0) return { ...change, status: 'unchanged', details }
-  const source = sourceOf(model, entry.type)
+  const source = sourceOf(model, existing)
   if (source?.library === library.id) return { ...change, status: 'changed', details }
-  const origin = source ? `came from the library "${source.name}"` : 'was defined in this diagram'
+  const recorded = recordedSource(model, entry.type)
+  const origin = source ? `came from the library "${source.name}"` : recorded ? `was changed in this diagram after it came from the library "${recorded.name}"` : 'was defined in this diagram'
   return { ...change, status: 'conflict', details: [`"${entry.type}" ${origin} and is different here`, ...details] }
-}
-
-/** JSON text of a value that does not depend on the order of its keys. */
-function stableText(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    typeof item === 'object' && item !== null && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).toSorted(([one], [other]) => (one < other ? -1 : 1))) : item,
-  ) ?? 'none'
 }
 
 const FIELDS = [['label', 'name'], ['extends', 'kind'], ['category', 'category'], ['colour', 'colour'], ['icon', 'icon']] as const
@@ -140,13 +150,17 @@ export function applyBlockLibrary(model: Model, plan: BlockLibraryPlan): Model {
   const { library } = plan
   const incoming = new Map(library.blocks.map((entry) => [entry.type, entry]))
   const defined = model.blocks ?? []
-  const known = new Set(defined.map((entry) => entry.type))
-  const source: BlockSource = { library: library.id, name: library.name, version: library.version }
-  const taken = library.blocks.filter((entry) => (sourceOf(model, entry.type)?.library ?? library.id) === library.id)
+  const known = new Map(defined.map((entry) => [entry.type, entry]))
+  const taken = library.blocks.filter((entry) => {
+    const existing = known.get(entry.type)
+    const source = existing && sourceOf(model, existing)
+    return source === undefined || source.library === library.id
+  })
+  const sourceFor = (entry: PaletteEntry): BlockSource => ({ library: library.id, name: library.name, version: library.version, checksum: contentChecksum(entry) })
 
   return {
     ...model,
     blocks: [...defined.map((entry) => incoming.get(entry.type) ?? entry), ...library.blocks.filter((entry) => !known.has(entry.type))],
-    blockSources: { ...model.blockSources, ...Object.fromEntries(taken.map((entry) => [entry.type, source])) },
+    blockSources: { ...model.blockSources, ...Object.fromEntries(taken.map((entry) => [entry.type, sourceFor(entry)])) },
   }
 }

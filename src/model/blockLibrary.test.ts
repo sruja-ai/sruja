@@ -94,7 +94,7 @@ describe('saving the types of a diagram as a library', () => {
 })
 
 describe('where a type came from', () => {
-  const file = { ...diagram([]), blocks: [payments], blockSources: { paymentService: { library: 'acme.platform', name: 'Acme platform', version: '1.0.0' } } }
+  const file = { ...diagram([]), blocks: [payments], blockSources: { paymentService: { library: 'acme.platform', name: 'Acme platform', version: '1.0.0', checksum: '0-1' } } }
 
   it('is kept in the diagram file', async () => {
     const result = await parseModel(JSON.parse(JSON.stringify(file)), [core])
@@ -103,8 +103,8 @@ describe('where a type came from', () => {
 
   it.each([
     ['x', 'blockSources: is not an object, so it is left out'],
-    [{ paymentService: 'x' }, 'blockSources.paymentService: has no text for "library", "name", "version", so it is left out'],
-    [{ paymentService: { library: 'acme', name: 'Acme' } }, 'blockSources.paymentService: has no text for "version", so it is left out'],
+    [{ paymentService: 'x' }, 'blockSources.paymentService: has no text for "library", "name", "version", "checksum", so it is left out'],
+    [{ paymentService: { library: 'acme', name: 'Acme', checksum: '0-1' } }, 'blockSources.paymentService: has no text for "version", so it is left out'],
   ])('is left out with a warning when it cannot be used, and the file opens', async (blockSources, warning) => {
     const result = await parseModel({ ...file, blockSources }, [core])
     expect(result).toMatchObject({ ok: true, warnings: [warning] })

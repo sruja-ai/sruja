@@ -2,7 +2,7 @@ import type { PaletteEntry } from '../packs/types.ts'
 import { isRecord } from './guards.ts'
 import type { BlockSource } from './types.ts'
 
-const FIELDS = ['library', 'name', 'version'] as const
+const FIELDS = ['library', 'name', 'version', 'checksum'] as const
 
 const isFilled = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
@@ -17,7 +17,7 @@ export function cleanBlockSources(raw: unknown, blocks: readonly PaletteEntry[],
   const kept = Object.entries(raw).flatMap(([type, source]): [string, BlockSource][] => {
     // An app from before this field leaves the source behind when it removes a type. Nothing is lost with it.
     if (!defined.has(type)) return []
-    if (isBlockSource(source)) return [[type, { library: source.library, name: source.name, version: source.version }]]
+    if (isBlockSource(source)) return [[type, { library: source.library, name: source.name, version: source.version, checksum: source.checksum }]]
     const missing = FIELDS.filter((field) => !isRecord(source) || !isFilled(source[field]))
     warnings.push(`blockSources.${type}: has no text for ${missing.map((field) => `"${field}"`).join(', ')}, so it is left out`)
     return []

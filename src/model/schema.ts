@@ -59,7 +59,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
         items: blockTypeSchema,
       },
       blockSources: {
-        description: 'The block library each of the types in "blocks" came from, by the id of the type: { "library": id, "name": name, "version": version }. An entry of another shape, or for a type that is not defined, is left out when the file is read.',
+        description: 'The block library each of the types in "blocks" came from, by the id of the type: { "library": id, "name": name, "version": version, "checksum": checksum of the type as it was added }. Written by the app when a library is added. An entry of another shape, or for a type that is not defined, is left out when the file is read.',
       },
       comments: {
         type: 'array',

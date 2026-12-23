@@ -23,7 +23,8 @@ describe('sruja library', () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'sruja-library-'))
-    const files = { library, diagram, conflicting, newer: { ...library, schemaVersion: 2 }, unsourced: { ...diagram, blocks: library.blocks, blockSources: { payments: { library: 'acme', name: 'Acme' } } } }
+    const twice = { ...diagram, blocks: [...conflicting.blocks, ...library.blocks] }
+    const files = { library, twice, diagram, conflicting, newer: { ...library, schemaVersion: 2 }, unsourced: { ...diagram, blocks: library.blocks, blockSources: { payments: { library: 'acme', name: 'Acme', checksum: '0-1' } } } }
     for (const [name, value] of Object.entries(files)) await writeFile(at(`${name}.json`), JSON.stringify(value))
   })
   afterAll(() => rm(dir, { recursive: true }))
@@ -45,6 +46,7 @@ describe('sruja library', () => {
   it('exits 1 when the library cannot be added, and says so in JSON too', async () => {
     const { code, out } = await run('--json', at('library.json'), at('conflicting.json'))
     expect(code).toBe(1)
+    expect(await run(at('library.json'), at('twice.json'))).toMatchObject({ code: 1 })
     expect(JSON.parse(out.join('\n'))).toMatchObject({ library: { version: '1.0.0' }, changes: [{ status: 'conflict' }], problem: expect.stringContaining('in conflict') })
   })
 

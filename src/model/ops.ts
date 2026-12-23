@@ -292,10 +292,12 @@ export function removeBlockType(model: Model, type: string, withBlocks: 'plain' 
   const defined = (model.blocks ?? []).filter((one) => one.type !== type)
   const kind = model.blocks?.find((one) => one.type === type)?.extends
   if (kind === undefined) return model
-  const { blocks: _blocks, blockSources, ...rest } = model
+  const withoutType: Model = { ...model, blocks: defined }
+  if (defined.length === 0) delete withoutType.blocks
   // The source goes with the type, so one defined again under this id is not taken for the library's.
-  const sources = cleanBlockSources(blockSources, defined)
-  const withoutType: Model = { ...rest, ...(defined.length > 0 ? { blocks: defined } : {}), ...(sources ? { blockSources: sources } : {}) }
+  const sources = cleanBlockSources(model.blockSources, defined)
+  if (sources) withoutType.blockSources = sources
+  else delete withoutType.blockSources
   if (withBlocks === 'plain') {
     return { ...withoutType, nodes: withoutType.nodes.map((node) => (node.type === type ? { ...node, type: kind } : node)) }
   }

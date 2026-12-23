@@ -193,8 +193,8 @@ export type Decision = {
 /** What making a decision needs; the rest is the model's to give. */
 export type DecisionInput = Pick<Decision, 'statement'> & Partial<Pick<Decision, 'context' | 'tradeoffs' | 'link' | 'date'>>
 
-/** The block library a type was added from, and the version it has. */
-export type BlockSource = { library: string; name: string; version: string }
+/** The block library a type was added from and its version there. The checksum is of the type as it was added, to tell when it was changed since. */
+export type BlockSource = { library: string; name: string; version: string; checksum: string }
 
 export type Model = {
   version: 1
