@@ -4,7 +4,8 @@ import { saveSaved } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import type { ResourceMatch } from '../model/types.ts'
 import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
-import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, localIdOf, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { useResourceMatchConflicts } from './resourceMatchConflicts.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUndoStorage } from './undoKeeper.ts'
 
@@ -42,4 +43,17 @@ it('checks the matches of a detail diagram that was never opened before sharing 
     expect(sent).toContain('db-1')
     expect(sent).not.toMatch(/secret-value|attributes/)
   }
+})
+
+it('keeps the conflicting matches of every diagram in an opened file, by the id it has here', async () => {
+  const conflicted = { ...model([node('orders', 'database')]), resourceMatches: [MATCH, { ...MATCH, name: 'Another name' }] }
+  const file = { diagrams: [
+    { id: 'main', name: 'Main', model: model([node('svc1', 'service')]) },
+    { id: 'inside', name: 'Inside', model: conflicted },
+  ] }
+  expect(await useDiagrams.getState().importFile(new File([JSON.stringify(file)], 'system.json'))).toBe(true)
+  const { source, environment, resourceId } = MATCH
+  const { byDiagram } = useResourceMatchConflicts.getState()
+  expect(byDiagram[localIdOf('inside')]).toEqual([{ source, environment, resourceId, blocks: ['orders'] }])
+  expect(byDiagram[localIdOf('main')]).toBeUndefined()
 })

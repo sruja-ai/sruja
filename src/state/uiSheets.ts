@@ -30,6 +30,8 @@ export type MorePage = 'main' | 'challenges' | 'shortcuts'
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
 export type DetailRequest = { kind: 'move'; blocks: string[] }
 
+export type CompareMode = 'diagrams' | 'deployed' | 'resources'
+
 /** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
 export type DeleteRequest =
   | { kind: 'blocks'; blocks: { id: string; name: string }[]; edges: string[]; withContents?: boolean; diagrams: number }
@@ -43,14 +45,14 @@ export type SheetsSlice = {
   morePage: MorePage | null
   /** Whether the sheet for exporting the diagram is open. */
   exporting: boolean
-  /** Whether the sheet for comparing the open design with another (or deployed file) is open. */
+  /** Whether the comparison sheet is open. */
   comparing: boolean
   /** Whether the architecture evolution timeline dialog is open. */
   timeline: boolean
   /** Saved present visit keyed by opened revision copy ID, so independent chains never bleed into each other. */
   timelineVisits: Record<string, TimelinePresent>
   /** Which tab CompareDialog opens on. */
-  compareMode: 'diagrams' | 'deployed'
+  compareMode: CompareMode
   /** Whether the sheet for tidying the drawing is open. */
   tidying: boolean
   /** Whether the sheet for describing a system in words is open. */
@@ -109,7 +111,7 @@ export type SheetsSlice = {
   setSearchOpen: (open: boolean) => void
   setMorePage: (page: MorePage | null) => void
   setExporting: (open: boolean) => void
-  setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
+  setComparing: (open: boolean, mode?: CompareMode) => void
   setTimeline: (open: boolean) => void
   setTimelineVisit: (copyId: string, present: TimelinePresent | null) => void
   setTidying: (open: boolean) => void

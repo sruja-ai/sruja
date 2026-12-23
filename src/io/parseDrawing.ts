@@ -1,18 +1,30 @@
 import { isRecord, isText } from '../model/guards.ts'
 import { resolveFlowDiagrams } from '../model/flows.ts'
+import type { ResourceMatchConflict } from '../model/resourceMatches.ts'
 import type { Model } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
-import type { ParseOptions } from '../model/validate.ts'
+import type { ParseOptions, ParseResult } from '../model/validate.ts'
 import { besidesCore, packRefsOf } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { SystemRecord } from './storage.ts'
 
+/** One diagram read from a file or link, with the ids it has there. */
+export type ImportedDiagram = {
+  id: string
+  name: string
+  model: Model
+  systemId?: string
+  parent?: { diagramId: string; blockId: string } | null
+  resourceMatchConflicts?: readonly ResourceMatchConflict[]
+}
+
 /**
  * `id` and `name` are what the main diagram had in its file, and `others` are the diagrams saved
  * beside it, which blocks in it open, each as it had them. A file of one diagram says neither: the
  * diagram is named after the file. `warnings` say what was left out of a diagram for it to hold
- * together; `leftOut` names packs that cannot be used here.
+ * together; `leftOut` names packs that cannot be used here. `resourceMatchConflicts` holds the resource
+ * confirmations of one diagram that contradicted each other and were left out of its model.
  */
 export type ImportResult =
   | {
@@ -22,7 +34,8 @@ export type ImportResult =
       model: Model
       systemId?: string
       parent?: { diagramId: string; blockId: string } | null
-      others: { id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null }[]
+      resourceMatchConflicts?: readonly ResourceMatchConflict[]
+      others: ImportedDiagram[]
       /** The systems the file was written with. A file from before systems has none, and its tree is read from the opens links between its diagrams. */
       systems?: SystemRecord[]
       leftOut: LeftOut[]
@@ -67,7 +80,12 @@ export async function parseDrawingValue(parsed: unknown, registry: Registry, opt
   const active = registry.activeFor(listed)
   const result = await parseModel(parsed, active.packs, options)
 
-  return result.ok ? { ok: true, id: '', name: '', model: result.model, others: [], leftOut: active.leftOut, warnings: result.warnings } : result
+  if (!result.ok) return result
+  return { ok: true, id: '', name: '', model: result.model, ...conflictsOf(result), others: [], leftOut: active.leftOut, warnings: result.warnings }
+}
+
+function conflictsOf({ resourceMatchIssues }: Extract<ParseResult, { ok: true }>): Pick<ImportedDiagram, 'resourceMatchConflicts'> {
+  return resourceMatchIssues?.conflicts.length ? { resourceMatchConflicts: resourceMatchIssues.conflicts } : {}
 }
 
 /** Reads the diagrams of a file that holds several. The first is the one the file is about; the rest are saved beside it. A file written with systems carries them and each diagram's place in its system; one from before systems carries neither, and the tree is read from the opens links later. */
@@ -78,7 +96,7 @@ async function importBundle(entries: unknown[], registry: Registry, whole?: Reco
   const listed = entries.flatMap((entry) => (isRecord(entry) ? packRefsOf(entry.model) : []))
   if (besidesCore(listed).length > 0) await registry.whenLoaded()
 
-  const diagrams: { id: string; name: string; model: Model }[] = []
+  const diagrams: ImportedDiagram[] = []
   const warnings: string[] = []
   const leftOut: LeftOut[] = []
   for (const [at, entry] of entries.entries()) {
@@ -99,6 +117,7 @@ async function importBundle(entries: unknown[], registry: Registry, whole?: Reco
       id: entry.id,
       name: entry.name,
       model: result.model,
+      ...conflictsOf(result),
       ...(typeof entry.systemId === 'string' && entry.systemId !== '' ? { systemId: entry.systemId } : {}),
       ...(isRecord(entry.parent) && typeof entry.parent.diagramId === 'string' && typeof entry.parent.blockId === 'string'
         ? { parent: { diagramId: entry.parent.diagramId, blockId: entry.parent.blockId } }
@@ -115,7 +134,7 @@ async function importBundle(entries: unknown[], registry: Registry, whole?: Reco
     return { ...diagram, model }
   })
 
-  const [main, ...others] = resolved as ({ id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null })[]
+  const [main, ...others] = resolved
   return {
     ok: true,
     id: resolved[0]?.id ?? '',
@@ -123,6 +142,7 @@ async function importBundle(entries: unknown[], registry: Registry, whole?: Reco
     model: main?.model ?? emptyModel(),
     ...(main?.systemId !== undefined ? { systemId: main.systemId } : {}),
     ...(main?.parent ? { parent: main.parent } : {}),
+    ...(main?.resourceMatchConflicts ? { resourceMatchConflicts: main.resourceMatchConflicts } : {}),
     others,
     ...(systems.length > 0 ? { systems } : {}),
     leftOut,

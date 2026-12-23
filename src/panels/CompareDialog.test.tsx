@@ -29,7 +29,7 @@ describe('the comparison of two designs', () => {
   beforeEach(() => {
     useDiagram.setState(createInitialState(), true)
     useDiagram.setState({ model: mine() })
-    useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [] })
+    useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [], comparing: false, compareMode: 'diagrams' })
   })
 
   it('says what the proposed design settles, keeps and adds, each question with its strength and what it is about', () => {
@@ -107,6 +107,16 @@ describe('the comparison of two designs', () => {
     useUi.setState({ comparing: false })
 
     expect(renderToStaticMarkup(<CompareDialog />)).toBe('')
+  })
+
+  it('offers resource inventory in the same sheet that compares deployed files', () => {
+    useUi.getState().setComparing(true, 'deployed')
+    const said = renderToStaticMarkup(<CompareDialog />)
+    expect(said).toContain('id="compare-tab-deployed" type="button" role="tab" aria-controls="compare-tab-panel" aria-selected="true"')
+    expect(said).toContain('id="compare-tab-resources" type="button" role="tab" aria-controls="compare-tab-panel"')
+    expect(said).toContain('Resource inventory')
+    expect(said).toContain('compare-deployed-file')
+    expect(said).not.toContain('compare-resources-mapping')
   })
 
   it('offers the other diagrams by name, and not the one that is open', () => {

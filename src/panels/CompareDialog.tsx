@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
 import { comparisonMarks, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'
@@ -7,9 +7,18 @@ import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import type { CompareMode } from '../state/uiSheets.ts'
 import { Dialog } from './Dialog.tsx'
 import { ComparisonResult } from './ComparisonResult.tsx'
 import { CompareDeployed } from './CompareDeployed.tsx'
+
+const CompareResources = lazy(() => import('./CompareResources.tsx').then((part) => ({ default: part.CompareResources })))
+
+const COMPARE_TABS: readonly { mode: CompareMode; label: string }[] = [
+  { mode: 'diagrams', label: 'Another diagram' },
+  { mode: 'deployed', label: 'What is deployed' },
+  { mode: 'resources', label: 'Resource inventory' },
+]
 
 /**
  * The case for a change, said by the review itself (story 7): the open design against another one in
@@ -60,51 +69,63 @@ function CompareForm() {
   return (
     <Dialog title="Compare designs" onClose={() => useUi.getState().setComparing(false)}>
       <div className="compare">
-        <div className="describe__tabs" role="tablist" aria-label="What to compare against">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'diagrams'}
-            className={`describe__tab${mode === 'diagrams' ? ' is-chosen' : ''}`}
-            onClick={() => useUi.getState().setComparing(true, 'diagrams')}
-          >
-            Another diagram
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'deployed'}
-            className={`describe__tab${mode === 'deployed' ? ' is-chosen' : ''}`}
-            onClick={() => useUi.getState().setComparing(true, 'deployed')}
-          >
-            What is deployed
-          </button>
+        <CompareTabs mode={mode} />
+        <div id="compare-tab-panel" role="tabpanel" aria-labelledby={`compare-tab-${mode}`}>
+          {mode === 'resources' ? (
+            <Suspense fallback={<p className="dialog__text" role="status">Loading inventory comparison…</p>}>
+              <CompareResources key={openId} mine={mine} packs={packs} diagramId={openId} />
+            </Suspense>
+          ) : mode === 'deployed' ? (
+            <CompareDeployed mine={mine} packs={packs} />
+          ) : others.length === 0 ? (
+            <p className="dialog__text">
+              There is no other diagram here yet. Draw the proposed design as its own diagram, and compare against it from here.
+            </p>
+          ) : (
+            <>
+              <p className="dialog__text">Pick the design to compare against. See what is drawn differently, and which review questions the change settles, keeps and adds.</p>
+              <ul className="compare__picker">
+                {others.map((diagram) => (
+                  <li key={diagram.id}>
+                    <button type="button" className={picked?.id === diagram.id ? 'compare__choice is-picked' : 'compare__choice'} onClick={() => pick(diagram)}>
+                      {diagram.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {/* A pick of its own is a result of its own: brought into view from the first, and again for the next pick. */}
+              {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} withDrawing onShow={showOnDiagram} />}
+            </>
+          )}
         </div>
-
-        {mode === 'deployed' ? (
-          <CompareDeployed mine={mine} packs={packs} />
-        ) : others.length === 0 ? (
-          <p className="dialog__text">
-            There is no other diagram here yet. Draw the proposed design as its own diagram, and compare against it from here.
-          </p>
-        ) : (
-          <>
-            <p className="dialog__text">Pick the design to compare against. See what is drawn differently, and which review questions the change settles, keeps and adds.</p>
-            <ul className="compare__picker">
-              {others.map((diagram) => (
-                <li key={diagram.id}>
-                  <button type="button" className={picked?.id === diagram.id ? 'compare__choice is-picked' : 'compare__choice'} onClick={() => pick(diagram)}>
-                    {diagram.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {/* A pick of its own is a result of its own: brought into view from the first, and again for the next pick. */}
-            {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} withDrawing onShow={showOnDiagram} />}
-          </>
-        )}
       </div>
     </Dialog>
+  )
+}
+
+function CompareTabs({ mode }: { mode: CompareMode }) {
+  const choose = (tab: CompareMode) => useUi.getState().setComparing(true, tab)
+  return (
+    <div className="describe__tabs" role="tablist" aria-label="What to compare against">
+      {COMPARE_TABS.map((tab, index) => (
+        <button key={tab.mode} id={`compare-tab-${tab.mode}`} type="button" role="tab" aria-controls="compare-tab-panel"
+          aria-selected={mode === tab.mode} tabIndex={mode === tab.mode ? 0 : -1}
+          className={`describe__tab${mode === tab.mode ? ' is-chosen' : ''}`}
+          onClick={() => choose(tab.mode)} onKeyDown={(event) => {
+            const last = COMPARE_TABS.length - 1
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
+              : event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
+              : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1) : undefined
+            if (next === undefined) return
+            event.preventDefault()
+            const target = COMPARE_TABS[next]!.mode
+            choose(target)
+            document.getElementById(`compare-tab-${target}`)?.focus()
+          }}>
+          {tab.label}
+        </button>
+      ))}
+    </div>
   )
 }
 
