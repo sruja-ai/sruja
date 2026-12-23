@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Block library",
+  "description": "Block types a team defines once and adds to many diagrams. Data only: nothing in it is run or fetched.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "version",
+    "blocks"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "The format version. Only 1 exists."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "maxLength": 80,
+      "description": "What the library is known by. It stays the same in every version."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 80
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.+_-]*$",
+      "maxLength": 40,
+      "description": "The version of this content, such as \"1.2.0\". Change it when the block types change."
+    },
+    "maintainer": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "The team that looks after it."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "label",
+          "colour",
+          "category",
+          "extends"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The id of the block type, made from its name. Two kinds of block cannot share one.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "What the block is called in the panel and on the canvas.",
+            "pattern": "\\S"
+          },
+          "icon": {
+            "type": "string",
+            "description": "The key of an icon the canvas knows how to draw. Left out when the block uses the icon of the kind it extends."
+          },
+          "colour": {
+            "type": "string",
+            "description": "One of the twelve colours the blocks use.",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "category": {
+            "type": "string",
+            "description": "Where it sits in the blocks panel. A new name makes a category, after the core's.",
+            "pattern": "\\S"
+          },
+          "extends": {
+            "type": "string",
+            "description": "The core kind of block this is: the rules read it as they read that kind."
+          },
+          "defaults": {
+            "type": "object",
+            "description": "The properties it starts with, by key."
+          },
+          "props": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "The properties of its own, up to eight. The key is made from the label.",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "label",
+                "type"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "number",
+                    "boolean",
+                    "enum",
+                    "text"
+                  ]
+                },
+                "nullable": {
+                  "type": "boolean"
+                },
+                "options": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}

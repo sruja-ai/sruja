@@ -34,6 +34,9 @@ again unchanged. This is its shape, key by key.
   Twenty at most: a file with more is refused whole, with which types are over and how to bring a copy
   within the limit. A diagram already saved in the browser, or opened from a link, keeps them all. A file opened
   where the types are not defined draws them as plain blocks, with the warning there already is.
+- `blockSources` says which [block library](../src/model/block-library.schema.json) a type in `blocks` came from, by the id of the
+  type: `{ "library": id, "name": name, "version": version }`. The types themselves are always in `blocks`,
+  so the diagram opens without the library file. An entry of another shape is left out.
 - `comments` carries the words left beside the drawing, each pinned to a block, a connection or a
   question by its `target`, with who wrote it and when. A comment whose target is gone stays, and is
   listed apart as belonging to nothing. A comment carries its author's name — worth knowing before a
