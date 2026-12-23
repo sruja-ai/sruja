@@ -9,6 +9,7 @@ import type { Question } from '../../src/rules/engine.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { diagramOf } from './diagramFile.ts'
+import type { DiagramInput } from './diagramFile.ts'
 import { shapeProblems } from './limits.ts'
 import { InputError, textOf } from './readInput.ts'
 import type { SourceFile } from './readInput.ts'
@@ -31,6 +32,11 @@ export type Review = {
  * not a diagram, lists a pack that is not available, or does not hold together.
  */
 export async function reviewSource(file: SourceFile, registry: Registry): Promise<Review> {
+  const { diagram, name } = diagramInputOf(file)
+  return await reviewDiagram(diagram, registry, file, name)
+}
+
+function diagramInputOf(file: SourceFile): DiagramInput {
   let parsed: unknown
   try {
     parsed = JSON.parse(textOf(file))
@@ -38,10 +44,16 @@ export async function reviewSource(file: SourceFile, registry: Registry): Promis
     if (error instanceof InputError) throw error
     throw new InputError(`${file.path}: is not JSON`)
   }
-  const { diagram, name } = diagramOf(parsed, file.path)
-  const shape = shapeProblems(diagram)
-  if (shape.length > 0) throw new InputError(shape.map((problem) => `${file.path}: ${problem}`).join('\n'))
-  return await reviewDiagram(diagram, registry, file, name)
+  const input = diagramOf(parsed, file.path)
+  const shape = shapeProblems(input.diagram)
+  if (shape.length > 0) throw new InputError(shape.map((problem) => `${file.path}: ${problem}`))
+  return input
+}
+
+/** Reads a single diagram and its active packs without running review rules. */
+export async function readDiagramSource(file: SourceFile, registry: Registry): Promise<Pick<Review, 'model' | 'packs'>> {
+  const { diagram } = diagramInputOf(file)
+  return await readDiagramModel(diagram, registry, file.path)
 }
 
 /**
@@ -51,36 +63,40 @@ export async function reviewSource(file: SourceFile, registry: Registry): Promis
  * its bytes are not read again.
  */
 export async function reviewDiagram(diagram: Record<string, unknown>, registry: Registry, file: SourceFile, name?: string): Promise<Review> {
-  // The registry finds its packs the first time it is asked: a headless run must wait for that like the browser does.
-  await registry.whenLoaded()
-  const active = registry.activeFor(packRefsOf(diagram))
-  if (active.leftOut.length > 0) throw new InputError(active.leftOut.map((leftOut) => `${file.path}: ${describeLeftOut(leftOut)}`).join('\n'))
-
-  const result = await parseModel(diagram, active.packs)
-  if (!result.ok) throw new InputError(result.errors.map((problem) => `${file.path}: ${problem}`).join('\n'))
-  // The shared parser loads what holds together and says what it left out, as the browser must: a
-  // person can still see and fix the rest. A headless review must not: a connection it dropped, a
-  // group it moved, a rule it never read would make the gate pass on something the file does not say.
-  if (result.warnings.length > 0) throw new InputError(result.warnings.map((warning) => `${file.path}: ${warning}`).join('\n'))
-
-  // The same packs the browser runs: the installed ones, plus one made from the block types the
-  // drawing defines, so a block that extends a core kind is read as that kind by the rules.
-  const packs = packsFor(result.model, registry)
+  const { model, packs } = await readDiagramModel(diagram, registry, file.path)
   // The gate reads every finding, since putting a question aside in the app cannot suppress a
   // decidable violation; the review a person reads leaves the dismissed ones out.
-  const everyFinding = runRules(result.model, packs, { includeDismissed: true })
-  const dismissed = new Set(result.model.dismissed)
+  const everyFinding = runRules(model, packs, { includeDismissed: true })
+  const dismissed = new Set(model.dismissed)
   // A question answered with a comment is hidden too, as the app hides it; neither answer nor dismissal
   // keeps a violation out of the gate, which reads every finding.
-  const findings = unansweredFindings(result.model, everyFinding.filter((finding) => !dismissed.has(findingKey(finding))))
+  const findings = unansweredFindings(model, everyFinding.filter((finding) => !dismissed.has(findingKey(finding))))
 
   return {
     file,
     ...(name === undefined ? {} : { name }),
-    model: result.model,
+    model,
     packs,
     findings,
     questions: mergeFindings(findings),
     blocking: everyFinding.filter((finding) => finding.kind === 'invariant'),
   }
+}
+
+async function readDiagramModel(diagram: Record<string, unknown>, registry: Registry, path: string): Promise<Pick<Review, 'model' | 'packs'>> {
+  // The registry finds its packs the first time it is asked: a headless run must wait for that like the browser does.
+  await registry.whenLoaded()
+  const active = registry.activeFor(packRefsOf(diagram))
+  if (active.leftOut.length > 0) throw new InputError(active.leftOut.map((leftOut) => `${path}: ${describeLeftOut(leftOut)}`))
+
+  const result = await parseModel(diagram, active.packs)
+  if (!result.ok) throw new InputError(result.errors.map((problem) => `${path}: ${problem}`))
+  // The shared parser loads what holds together and says what it left out, as the browser must: a
+  // person can still see and fix the rest. A headless review must not: a connection it dropped, a
+  // group it moved, a rule it never read would make the gate pass on something the file does not say.
+  if (result.warnings.length > 0) throw new InputError(result.warnings.map((warning) => `${path}: ${warning}`))
+
+  // The same packs the browser runs: the installed ones, plus one made from the block types the
+  // drawing defines, so a block that extends a core kind is read as that kind by the rules.
+  return { model: result.model, packs: packsFor(result.model, registry) }
 }

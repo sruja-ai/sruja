@@ -10,6 +10,7 @@ import { nodeRegistry } from './packs.ts'
 import { InputError, readSourceFile } from './readInput.ts'
 import { blockingText, reviewText } from './report.ts'
 import { reviewData } from './reviewData.ts'
+import { resourcesCommand } from './resources.ts'
 import { reviewSource } from './review.ts'
 import type { Review } from './review.ts'
 import type { Finding } from '../../src/rules/types.ts'
@@ -35,6 +36,8 @@ Usage:
                 [--links all|URL] [--offset N --revision SHA]  Read system context as JSON
   sruja library [--json] <library> [<diagram>]  Check a block library, or preview adding it to a
                                     diagram; exits 1 when it cannot be added, and writes nothing
+  sruja resources [--json] [--max-age-days N] <mapping> [<inventory> <diagram>]
+                                    Check a resource mapping or compare a local inventory with a diagram
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
   sruja --help                      This text
 
@@ -75,6 +78,7 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo): Promi
     if (command === 'diff') return await diff(rest, io)
     if (command === 'freshness') return await freshness(rest, io)
     if (command === 'library') return await library(rest, io)
+    if (command === 'resources') return await resourcesCommand(rest, io, nodeRegistry())
     if (command === 'mcp') return await mcp(rest, io)
     throw new InputError(`unknown command "${command}"`)
   } catch (error) {

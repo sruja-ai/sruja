@@ -50,6 +50,7 @@ describe('sruja as Node runs it', () => {
     const { code, stdout } = await runMain(['--help'])
     expect(code).toBe(0)
     expect(stdout).toContain('sruja check')
+    expect(stdout).toContain('sruja resources')
   })
 
   it('exits 1 for a blocking drawing and 0 for questions', async () => {
@@ -61,5 +62,12 @@ describe('sruja as Node runs it', () => {
     const { code, stderr } = await runMain(['check', join(dir, 'missing.json')])
     expect(code).toBe(2)
     expect(stderr).toContain('cannot be read')
+  })
+
+  it('dispatches resources from the executable and sets its exit code', async () => {
+    const mapping = join(dir, 'resource-mapping.json')
+    await writeFile(mapping, JSON.stringify({ schemaVersion: 'sruja.resource-mapping/1', id: 'acme', name: 'Acme', version: '1', resources: [] }))
+    expect(await runMain(['resources', mapping])).toEqual({ code: 0, stdout: 'Acme 1 (acme): 0 resource types\n', stderr: '' })
+    expect((await runMain(['resources', mapping, 'missing-inventory.json', join(dir, 'blocking.json')])).code).toBe(2)
   })
 })
