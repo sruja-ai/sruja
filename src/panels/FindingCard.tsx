@@ -30,7 +30,7 @@ function showOnCanvas(targetId: string, pressedByPointer: boolean, flow: ReactFl
     ui.togglePanel()
     leaving?.()
   }
-  revealTarget(targetId, flow, model)
+  revealTarget(targetId, flow, model, { fromReview: true })
 }
 
 /** Opens the way to the properties of what the way is for. Where nothing is picked out on the canvas, the properties would

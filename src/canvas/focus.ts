@@ -6,6 +6,7 @@ import type { Point } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
 import { presentationKey, questionsAbout } from '../rules/engine.ts'
 import { narrowWindow, phoneWindow } from '../state/layout.ts'
+import { reducedMotion } from '../state/navMove.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi, type BadgeTarget } from '../state/ui.ts'
 
@@ -130,16 +131,16 @@ export function centreOfView(flow: ReactFlowInstance): { x: number; y: number } 
  * the tab that is open: a question shows what it is about without taking away the review it was read in, which then
  * offers the properties. If the target is not fully on screen, the view moves so that it is, without zooming in.
  */
-export function revealTarget(targetId: string, flow: ReactFlowInstance, model: Model): void {
+export function revealTarget(targetId: string, flow: ReactFlowInstance, model: Model, { fromReview = false } = {}): void {
   const node = model.nodes.find((candidate) => candidate.id === targetId)
   const edge = node ? undefined : model.edges.find((candidate) => candidate.id === targetId)
   const blocks = node ? [node.id] : edge ? [edge.from, edge.to] : undefined
   if (!blocks) return
 
-  useUi.getState().select(node ? { nodes: [node.id] } : { edges: [targetId] }, { keepTab: true })
+  useUi.getState().select(node ? { nodes: [node.id] } : { edges: [targetId] }, { keepTab: true, fromReview })
 
   if (!fullyOnScreen(flow, blocks, 48)) {
-    fitWithoutZoomingIn(flow, 350, FIT_ROOM, blocks)
+    fitWithoutZoomingIn(flow, fromReview && reducedMotion() ? 0 : 350, FIT_ROOM, blocks)
   }
 }
 

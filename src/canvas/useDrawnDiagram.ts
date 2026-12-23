@@ -3,6 +3,7 @@ import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
 import { spotOf } from '../model/playback.ts'
 import { paletteEntry } from '../packs/resolve.ts'
 import type { Finding } from '../rules/types.ts'
+import { useHighContrast } from '../state/layout.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
@@ -28,6 +29,9 @@ export function useDrawnDiagram() {
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
   const layerFocus = useUi((state) => state.layerFocus)
+  const reviewSelection = useUi((state) => state.selected === state.reviewSelection ? state.reviewSelection : null)
+  const projector = useUi((state) => state.theme === 'projector')
+  const highContrast = useHighContrast()
   // The step of a flow on show: the one being presented, or the one chosen in the Flows tab.
   const stage = useStage()
   const nodeSelection = useMemo(() => new Set(selectedNodes), [selectedNodes])
@@ -36,9 +40,20 @@ export function useDrawnDiagram() {
   const shown = presenting || recording
   const pickedNodes = useMemo(() => (shown ? NOTHING : nodeSelection), [shown, nodeSelection])
   const pickedEdges = useMemo(() => (shown ? NOTHING : edgeSelection), [shown, edgeSelection])
-  // While a layer is highlighted, or a step of a flow is on show, everything else is dimmed: blocks, groups and the
-  // connections that touch them. What the step lights up, or marks as down, is marked for the canvas to draw.
+  const reviewFocus = shown || stage || projector || highContrast ? null : reviewSelection
+  // Review uses the same dimming as layer and flow highlights. Playback takes precedence while a step is on show.
   const marks = useMemo(() => {
+    if (reviewFocus) {
+      const edge = model.edges.find((edge) => reviewFocus.edges.includes(edge.id))
+      const target = model.nodes.find((node) => reviewFocus.nodes.includes(node.id))
+      if (edge || target) {
+        const keptNodes = edge ? [edge.from, edge.to] : reviewFocus.nodes
+        return {
+          nodes: new Set(model.nodes.filter((node) => !keptNodes.includes(node.id)).map((node) => node.id)),
+          edges: new Set(model.edges.filter((item) => item !== edge).map((item) => item.id)),
+        }
+      }
+    }
     const inLayer = new Set(model.nodes.filter((node) => node.layer === layerFocus).map((node) => node.id))
     const spot = stage ? spotOf(model, stage.frame) : undefined
     return {
@@ -50,7 +65,7 @@ export function useDrawnDiagram() {
       // Which step is on show, so a connection's motion is begun again each time the step changes.
       playing: spot ? (stage?.frame.step?.id ?? null) : null,
     }
-  }, [model, layerFocus, stage])
+  }, [model, layerFocus, stage, reviewFocus])
   // What sits on top of something else is outlined, so it can be found and moved.
   const overlapping = useOverlappingIds()
   // While an audience is watching, no question is counted on a block or a connection: the counts are for the people

@@ -92,3 +92,8 @@ export function useNoRoomForPanels(): boolean {
 export function useTightWindow(): boolean {
   return useWindowQuery(TIGHT_WINDOW)
 }
+
+/** True when the system forces its own colours or asks for more contrast. */
+export function useHighContrast(): boolean {
+  return useWindowQuery('(forced-colors: active), (prefers-contrast: more)')
+}

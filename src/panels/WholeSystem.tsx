@@ -67,7 +67,7 @@ function SystemQuestionRow({ group, question, marked = false }: { group: Diagram
   const follow = (finding: Finding) => {
     // The diagram on screen needs only the view moved; nothing is written to the browser's history.
     if (useDiagrams.getState().id === group.diagramId) {
-      revealTarget(finding.targetId, flow, useDiagram.getState().model)
+      revealTarget(finding.targetId, flow, useDiagram.getState().model, { fromReview: true })
       return
     }
     void followTo(group.diagramId, finding.targetId, flow)
