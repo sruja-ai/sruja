@@ -15,6 +15,22 @@ const nothingWritten = (model: Model): boolean =>
 /** A second blank system is numbered: "Untitled system (2)". */
 const isUntitledSystemName = (name: string): boolean => name.replace(/ \(\d+\)$/, '') === UNTITLED_SYSTEM
 
+const isUntitled = (name: string): boolean => {
+  const base = name.replace(/ \(\d+\)$/, '').toLowerCase()
+  return base === '' || base === UNTITLED_SYSTEM.toLowerCase() || base === UNTITLED_DIAGRAM.toLowerCase()
+}
+
+/**
+ * The untitled system that takes a name from its root diagram being called `diagramName`, and that name. Undefined when
+ * the diagram is no system's root, its system already has a name, or the diagram's own name is still an untitled one.
+ */
+export function nameForUntitledSystem(saved: Pick<Saved, 'systems'>, diagramId: string, diagramName: string): { systemId: string; name: string } | undefined {
+  const system = Object.values(saved.systems).find((one) => one.rootDiagramId === diagramId)
+  if (system === undefined || !isUntitledSystemName(system.name)) return undefined
+  const name = diagramName.trim().replace(/ overview$/i, '')
+  return isUntitled(name) ? undefined : { systemId: system.id, name }
+}
+
 /**
  * Whether the open diagram is the only one of a system nobody has named, drawn in, written on or
  * chosen a pack for, so that an example can take its place without losing anything. `open` is the

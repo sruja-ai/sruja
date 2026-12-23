@@ -3,7 +3,7 @@ import type { Model } from '../model/types.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { newSystem, storedDiagram } from './diagrams.ts'
 import type { Saved } from './storage.ts'
-import { isUntouchedSystem } from './untouchedSystem.ts'
+import { isUntouchedSystem, nameForUntitledSystem } from './untouchedSystem.ts'
 
 const NOTHING: Saved = { version: 3, open: null, prefs: {}, diagrams: [], systems: {} }
 const fresh = (saved = NOTHING, name?: string) => newSystem(saved, model([]).packs, name)
@@ -54,5 +54,32 @@ describe('an untouched system', () => {
   it('is still one after what was written on it was all taken away', () => {
     const { saved, diagram } = fresh()
     expect(isUntouchedSystem({ ...diagram, model: { ...diagram.model, flows: [], comments: [], overview: {} } }, saved)).toBe(true)
+  })
+})
+
+describe('the name an untitled system takes from its root diagram', () => {
+  it('is what the diagram is called, without the word overview at its end', () => {
+    const { saved, system, diagram } = fresh()
+    expect(nameForUntitledSystem(saved, diagram.id, ' Payments ')).toEqual({ systemId: system.id, name: 'Payments' })
+    expect(nameForUntitledSystem(saved, diagram.id, 'Payments overview')?.name).toBe('Payments')
+    expect(nameForUntitledSystem(saved, diagram.id, 'Overview')?.name).toBe('Overview')
+  })
+
+  it('is taken by a numbered untitled system too', () => {
+    const { saved, system, diagram } = fresh(fresh().saved)
+    expect(nameForUntitledSystem(saved, diagram.id, 'Payments')).toEqual({ systemId: system.id, name: 'Payments' })
+  })
+
+  it.each(['', '  ', 'Untitled diagram', 'untitled diagram (2)', 'Untitled system', 'Untitled system (3) overview'])('is not taken from "%s"', (name) => {
+    const { saved, diagram } = fresh()
+    expect(nameForUntitledSystem(saved, diagram.id, name)).toBeUndefined()
+  })
+
+  it('is not taken by a system that has a name, or from a diagram that is not its root', () => {
+    const named = fresh(NOTHING, 'Payments')
+    expect(nameForUntitledSystem(named.saved, named.diagram.id, 'Checkout')).toBeUndefined()
+    const { saved, system } = fresh()
+    const inside = storedDiagram(model([]), null, { id: 'inside', name: 'Inside', systemId: system.id })
+    expect(nameForUntitledSystem(saved, inside.id, 'Checkout')).toBeUndefined()
   })
 })
