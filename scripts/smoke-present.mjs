@@ -272,22 +272,7 @@ export async function checkPresentClear(browser, url) {
     else await page.getByRole('button', { name: 'Present a scenario' }).click()
     await page.locator('.present').waitFor()
 
-    // Every lit block whole above the bar, and its centre the block itself.
-    const clear = async (at) => {
-      const lit = await page.evaluate(() => {
-        const bar = document.querySelector('.present').getBoundingClientRect()
-        return [...document.querySelectorAll('.react-flow__node.is-lit')].map((node) => {
-          const box = node.getBoundingClientRect()
-          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-          return { id: node.getAttribute('data-id'), centre: hit !== null && node.contains(hit), foot: box.bottom, bar: bar.top }
-        })
-      })
-      assert(lit.length > 0, `${at}: no block is lit`)
-      for (const { id, centre, foot, bar } of lit) {
-        assert(centre, `${at}: the centre of ${id} is not the block: it is under the bar`)
-        assert(foot <= bar, `${at}: ${id} reaches ${Math.round(foot - bar)}px under the bar`)
-      }
-    }
+    const clear = (at) => checkLitBlocks(page, at)
     const count = () => page.locator('.present__count').innerText()
     const view = () => page.evaluate(() => getComputedStyle(document.querySelector('.react-flow__viewport')).transform)
 
@@ -321,6 +306,167 @@ export async function checkPresentClear(browser, url) {
 
     assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
     console.log('1024 by 664 under a talk: every lit block stands above the bar and its centre is the block, after the window was made shorter, after Next, after Back, and after the following is turned back on.')
+  } finally {
+    await page.close()
+  }
+
+  const engine = browser.browserType?.().name()
+  if (engine === 'chromium' || engine === 'webkit') await checkCaptionChange(browser, url)
+  if (engine === 'chromium') await checkLandscape(browser, url)
+}
+
+// Every lit block whole above the bar, and its centre the block itself.
+async function checkLitBlocks(page, at) {
+  const lit = await page.evaluate(() => {
+    const bar = document.querySelector('.present').getBoundingClientRect()
+    return [...document.querySelectorAll('.react-flow__node.is-lit')].map((node) => {
+      const box = node.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return { id: node.getAttribute('data-id'), centre: hit !== null && node.contains(hit), foot: box.bottom, bar: bar.top }
+    })
+  })
+  assert(lit.length > 0, `${at}: no block is lit`)
+  for (const { id, centre, foot, bar } of lit) {
+    assert(centre, `${at}: the centre of ${id} is not the block: it is under the bar`)
+    assert(foot <= bar, `${at}: ${id} reaches ${Math.round(foot - bar)}px under the bar`)
+  }
+}
+
+// A short phone can lose the active blocks behind the playback controls even when the bar fits the window.
+async function checkLandscape(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  try {
+    // Chromium cannot resize a fullscreen window to simulate rotation.
+    await page.addInitScript(() => { Element.prototype.requestFullscreen = undefined })
+    await page.goto(`${url}?example=orders`)
+    await page.locator('.react-flow__node').nth(6).waitFor()
+    const review = button('Review panel')
+    if (await review.isVisible() && await review.getAttribute('aria-pressed') === 'true') await review.tap()
+    await page.locator('.canvas-play').tap()
+    await page.locator('.present').waitFor()
+    for (const [width, height] of [[568, 260], [568, 320], [667, 375], [844, 390]]) {
+      await page.setViewportSize({ width, height })
+      const check = async (step) => {
+        await button(`Step ${step}`).and(page.locator('[aria-current="step"]')).waitFor()
+        await cameraSettled(page)
+        await checkLitBlocks(page, `${width}×${height} step ${step}`)
+      }
+      await check(1)
+      await button('Next').tap()
+      await check(2)
+      const missed = await page.locator('.present button, .present select').evaluateAll((controls) =>
+        controls.filter((control) => {
+          const box = control.getBoundingClientRect()
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          return box.width < 24 || box.height < 24 || !control.contains(hit)
+        }).map((control) => control.getAttribute('aria-label') || control.textContent),
+      )
+      assert.deepEqual(missed, [], `${width}: playback targets too small or obscured`)
+
+      // Exercise a caption longer than the sample's without changing the saved diagram.
+      const caption = page.locator('.present__caption')
+      await caption.locator('.present__line').first().evaluate((line) => { line.textContent = line.textContent.repeat(12) })
+      const room = await caption.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+          - parseFloat(getComputedStyle(el.querySelector('.present__text')).lineHeight)
+      })
+      assert(room >= -0.5, `${width}×${height}: less than one line of caption is visible`)
+      await button('Stop presenting').focus()
+      await page.keyboard.press('Tab')
+      await page.locator('.present__caption:focus-visible').waitFor()
+      await page.keyboard.press('ArrowDown')
+      await page.waitForFunction(() => document.querySelector('.present__caption').scrollTop > 0)
+      await page.keyboard.press('Tab')
+      assert(await button('Back').evaluate((el) => el.matches(':focus-visible')))
+      await button('Step 5').tap()
+      await check(5)
+      await button('Back').tap()
+      await check(4)
+      await page.keyboard.press('ArrowLeft')
+      await check(3)
+      await button('The end').tap()
+      assert(await button('Next').isDisabled())
+      await button('Step 1').tap()
+    }
+    await button('Stop presenting').tap()
+    await page.locator('.app__canvas:focus').waitFor()
+  } finally {
+    await page.close()
+  }
+}
+
+async function checkCaptionChange(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  try {
+    const saved = twoStepSaved()
+    const parent = saved.diagrams[0]
+    parent.name = 'Payments platform for international merchant settlements'
+    const child = structuredClone(parent)
+    child.id = 'inside'
+    child.name = 'Orders API, inside'
+    child.parent = { diagramId: parent.id, blockId: 'svc' }
+    saved.diagrams.push(child)
+    parent.model.nodes[0].opens = child.id
+    const docs = `https://docs.example.com/${'a'.repeat(160)}`
+    parent.model.nodes[0].about = { docs }
+    const flow = parent.model.flows[0]
+    for (const step of flow.steps) step.caption = step.caption.repeat(30)
+    await page.addInitScript((data) => {
+      localStorage.setItem('sruja', data)
+      localStorage.setItem('sruja:tips', 'put away')
+      Element.prototype.requestFullscreen = undefined
+    }, JSON.stringify(saved))
+    await page.goto(url)
+    await page.locator('.canvas-play').tap()
+    const caption = page.locator('.present__caption')
+    await page.locator('.opens-marker').tap()
+    const home = page.getByRole('button', { name: `Back to “${parent.name}”`, exact: true })
+    await home.waitFor()
+    await cameraSettled(page)
+    const lineFits = await caption.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        >= parseFloat(getComputedStyle(el.querySelector('.present__text')).lineHeight)
+    })
+    assert(lineFits, 'the return button left no room for a caption line')
+    assert.equal(await caption.getAttribute('tabindex'), '0', 'overflowing caption needs explicit keyboard access')
+    const tab = browser.browserType().name() === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
+    await page.getByRole('button', { name: 'Stop presenting' }).focus()
+    await page.keyboard.press(tab)
+    await page.locator('.present__caption:focus-visible').waitFor()
+    await page.keyboard.press('ArrowDown')
+    await page.waitForFunction(() => document.querySelector('.present__caption').scrollTop > 0)
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await caption.evaluate((el) => el.scrollTop), 0)
+    await page.keyboard.press(tab)
+    assert(await home.evaluate((el) => el.matches(':focus-visible')))
+    await page.keyboard.press('Enter')
+    await page.locator('.opens-marker').waitFor()
+    assert.equal(await page.locator('.present__tick[aria-current="step"]').getAttribute('aria-label'), 'Step 1')
+    await page.locator('.opens-marker').tap()
+    await home.tap()
+    await page.locator('.opens-marker').waitFor()
+    const region = await caption.elementHandle()
+    const context = caption.locator('.present__context')
+    assert((await context.innerText()).includes(docs))
+    const firstOverflow = await caption.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+      el.scrollLeft = el.scrollWidth
+      return el.scrollWidth - el.clientWidth
+    })
+    assert(await caption.evaluate((el) => el.scrollTop > 0))
+    await page.getByRole('button', { name: 'Next', exact: true }).tap()
+    await caption.getByText(/The API saves/).waitFor()
+    await cameraSettled(page)
+    assert(await region.evaluate((el) => el.isConnected && el.scrollTop === 0), 'the next caption must start at the top of the same live region')
+    assert((await context.innerText()).includes(docs))
+    assert.equal(await caption.evaluate((el) => el.scrollLeft), 0, 'Next retained a sideways offset from the long URL')
+    assert.equal(firstOverflow, 0, 'the first step must wrap the full URL')
+    assert.equal(await caption.evaluate((el) => el.scrollWidth - el.clientWidth), 0, 'the next step must wrap the full URL')
   } finally {
     await page.close()
   }

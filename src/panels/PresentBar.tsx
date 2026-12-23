@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { stepContextOf } from '../io/stepContext.ts'
@@ -37,6 +37,12 @@ export function PresentBar() {
   const count = stage ? stepsOf(model, stage.flow).length : 0
   const index = stage?.index ?? 0
   const frame = stage?.frame
+  const captionRef = useRef<HTMLDivElement>(null)
+  const textRef = useRef<HTMLParagraphElement>(null)
+  // Keep the live region mounted, but start each new caption at its first line.
+  useLayoutEffect(() => {
+    if (captionRef.current) captionRef.current.scrollTop = 0
+  }, [stage?.flow.id, index])
   // After the last step the whole diagram is shown, and the scenario is over.
   const ended = frame?.step === undefined && index >= count
 
@@ -55,6 +61,19 @@ export function PresentBar() {
   // What the step lights, read from the drawing (roadmap #176): owners, docs, decisions, what is out of action.
   const step = stage ? stepsOf(model, stage.flow)[index] : undefined
   const context = useMemo(() => (step === undefined ? [] : stepContextOf(model, step)), [step, model])
+
+  // WebKit needs an explicit tab stop to scroll a clipped caption with the keyboard.
+  const [overflow, setOverflow] = useState(false)
+  useLayoutEffect(() => {
+    const el = captionRef.current
+    if (!el) return
+    const measure = () => setOverflow(el.scrollHeight > el.clientHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    for (const child of el.children) observer.observe(child)
+    return () => observer.disconnect()
+  }, [caption, context, frame?.actor])
 
   return (
     <section className="present" aria-label="Presenting">
@@ -111,9 +130,22 @@ export function PresentBar() {
       </div>
 
       {/* Read out by screen readers as each step comes up. */}
-      <div className="present__caption" aria-live="polite">
+      <div
+        className="present__caption"
+        aria-live="polite"
+        ref={captionRef}
+        tabIndex={overflow ? 0 : undefined}
+        onKeyDown={(event) => {
+          if (!overflow || !textRef.current || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+          // Touch WebKit can focus a scroller without scrolling it on arrow keys.
+          event.preventDefault()
+          const line = parseFloat(getComputedStyle(textRef.current).lineHeight)
+          event.currentTarget.scrollTop += event.key === 'ArrowDown' ? line : -line
+        }}
+      >
         {frame?.actor && <span className="present__actor">{frame.actor}</span>}
-        <p className="present__text">
+        <p className="present__text" ref={textRef}>
           {caption.split('\n').map((line, at) => (
             <span key={at} className="present__line">
               {line}
@@ -131,9 +163,9 @@ export function PresentBar() {
 
       <div className="present__row">
         {wandered && (
-          <button type="button" className="button" onClick={() => void leaveDiagram()}>
+          <button type="button" className="button present__return" onClick={() => void leaveDiagram()}>
             <CornerUpLeft size={16} aria-hidden="true" />
-            Back to “{home}”
+            <span>Back to “{home}”</span>
           </button>
         )}
         <button type="button" className="button" disabled={index <= 0} onClick={() => void stepPresentation('back')}>
