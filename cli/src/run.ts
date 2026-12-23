@@ -5,6 +5,7 @@ import { parseContextCommand } from './contextArgs.ts'
 import { diffData } from './diffData.ts'
 import { allowedRoots } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
+import { libraryReport } from './library.ts'
 import { nodeRegistry } from './packs.ts'
 import { InputError, readSourceFile } from './readInput.ts'
 import { blockingText, reviewText } from './report.ts'
@@ -32,6 +33,8 @@ Usage:
                                     --gate exits 1 when one has changed since it was reviewed
   sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID]
                 [--links all|URL] [--offset N --revision SHA]  Read system context as JSON
+  sruja library [--json] <library> [<diagram>]  Check a block library, or preview adding it to a
+                                    diagram; exits 1 when it cannot be added, and writes nothing
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
   sruja --help                      This text
 
@@ -71,6 +74,7 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo): Promi
     if (command === 'questions') return await questions(rest, io)
     if (command === 'diff') return await diff(rest, io)
     if (command === 'freshness') return await freshness(rest, io)
+    if (command === 'library') return await library(rest, io)
     if (command === 'mcp') return await mcp(rest, io)
     throw new InputError(`unknown command "${command}"`)
   } catch (error) {
@@ -186,6 +190,17 @@ async function freshness(args: readonly string[], io: Io): Promise<number> {
   // A baseline that cannot be read is an input fault, not a clean drawing: it is never a pass.
   if (all.some(({ fresh }) => fresh.baselineUnreadable)) return 2
   return all.some(({ fresh }) => fresh.changedSince > 0) ? 1 : 0
+}
+
+/** Checks a block library, and with a diagram previews what adding it would do. Exits 1 when it cannot be added. */
+async function library(args: readonly string[], io: Io): Promise<number> {
+  const { json, files } = parseArgs(args, 'library')
+  const [libraryPath, diagramPath] = files
+  if (libraryPath === undefined || files.length > 2) throw new InputError('library: name a block library file, and at most one diagram file')
+  const report = await libraryReport(libraryPath, diagramPath, nodeRegistry())
+  if (json) io.out(JSON.stringify(report.data, null, 2))
+  else for (const line of report.lines) io.out(line)
+  return report.canBeAdded ? 0 : 1
 }
 
 /**

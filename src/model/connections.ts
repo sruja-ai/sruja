@@ -76,6 +76,11 @@ export function interactionOf(edge: Pick<ModelEdge, 'props'>): Interaction {
   return saidInteraction(edge.props.interaction) ?? (edge.props.call === 'async' ? 'sends' : DEFAULT_INTERACTION)
 }
 
+/** Which end of a connection depends on the other: the tail of the arrow, except that a consumer is drawn at the head. */
+export function dependentEndOf(edge: Pick<ModelEdge, 'props'>): 'from' | 'to' {
+  return interactionOf(edge) === 'takes' ? 'to' : 'from'
+}
+
 /** The waiting that goes with what a connection does. */
 export function callFor(interaction: Interaction): 'sync' | 'async' | 'unspecified' {
   if (interaction === 'unspecified') return 'unspecified'

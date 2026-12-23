@@ -8,7 +8,8 @@ import './present.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { followFromOpening, keepWhole, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS } from './focus.ts'
+import { followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS } from './focus.ts'
+import { focusBlock } from './focusedItem.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
@@ -111,7 +112,9 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (!current || current.diagramId !== useDiagrams.getState().id) return
       if (!flow.getNode(current.blockId)) return
       useUi.getState().setFocusRequest(null)
-      showBlock(flow, current.blockId, cameraTime(250))
+      if (current.look) lookAtBlocks(flow, current.look)
+      else showBlock(flow, current.blockId, cameraTime(250))
+      if (current.takesFocus) focusBlock(current.blockId)
     })
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, nodesInitialized, flow])

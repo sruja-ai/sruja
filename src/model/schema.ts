@@ -5,6 +5,7 @@ import { LAYER_ORIENTATIONS } from './layers.ts'
 import { LINE_STYLES } from './lines.ts'
 import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { blockTypeSchema } from './blockTypeSchema.ts'
 import { propsSchema } from './propSchema.ts'
 import { evidenceSchema, externalLinksSchema } from './schemaElementMetadata.ts'
 import { namedViewsSchema } from './schemaViews.ts'
@@ -55,43 +56,10 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
       blocks: {
         type: 'array',
         description: 'Block types this drawing defines, each a kind of a core type, so the rules read it as they read that type. Twenty at most.',
-        items: {
-          type: 'object',
-          // Only the id is asked of the file itself: a block that is not well formed is left out when
-          // it is opened, with a word about which, and the drawing goes on loading.
-          required: ['type'],
-          properties: {
-            type: { type: 'string', minLength: 1, description: 'The id of the block type, made from its name. Two kinds of block cannot share one.' },
-            label: { type: 'string', minLength: 1, maxLength: 40, description: 'What the block is called in the panel and on the canvas.' },
-            icon: { type: 'string', description: 'The key of an icon the canvas knows how to draw. Left out when the block uses the icon of the kind it extends.' },
-            colour: { type: 'string', description: 'One of the twelve colours the blocks use.' },
-            category: { type: 'string', description: 'Where it sits in the blocks panel. A new name makes a category, after the core\'s.' },
-            extends: { type: 'string', description: 'The core kind of block this is: the rules read it as they read that kind.' },
-            defaults: { type: 'object', description: 'The properties it starts with, by key.' },
-            props: {
-              type: 'array',
-              maxItems: 8,
-              description: 'The properties of its own, up to eight. The key is made from the label.',
-              items: {
-                type: 'object',
-                required: ['key', 'label', 'type'],
-                properties: {
-                  key: { type: 'string', minLength: 1 },
-                  label: { type: 'string', minLength: 1 },
-                  type: { type: 'string', enum: ['number', 'boolean', 'enum', 'text'] },
-                  nullable: { type: 'boolean' },
-                  options: {
-                    type: 'array',
-                    maxItems: 8,
-                    items: { type: 'object', required: ['value', 'label'], properties: { value: { type: 'string' }, label: { type: 'string' } }, additionalProperties: false },
-                  },
-                },
-                additionalProperties: false,
-              },
-            },
-          },
-          additionalProperties: false,
-        },
+        items: blockTypeSchema,
+      },
+      blockSources: {
+        description: 'The block library each of the types in "blocks" came from, by the id of the type: { "library": id, "name": name, "version": version, "checksum": checksum of the type as it was added }. Written by the app when a library is added. An entry of another shape, or for a type that is not defined, is left out when the file is read.',
       },
       comments: {
         type: 'array',
