@@ -114,6 +114,10 @@ export async function checkKeyboardReview(browser, url) {
       const question = cardOf(page, 'What happens when the downstream hangs?', 'Notification service → Email provider')
       await page.locator('.finding__main:focus').waitFor()
       await reach(question.locator('.finding__main'), 'first question', 0)
+      // The card that stands after the question, for the way back to land on once the change has cleared it.
+      const order = await page.locator('.review [data-question]').evaluateAll((cards) => cards.map((item) => item.dataset.question))
+      const after = order[order.indexOf(await question.getAttribute('data-question')) + 1]
+      assert(after, 'no card stands after the question in the review')
       await press('Enter')
       // From the card's button: the way into the why, Answer and Put aside, then the link. The two actions are stops now that they are on show at rest.
       await reach(question.locator('.finding__open'), 'properties link', 4)
@@ -143,9 +147,16 @@ export async function checkKeyboardReview(browser, url) {
       }
       assert(stops < 40, `${width}px: the way up across the panel's top never reached the bar's button`)
       await press('Enter')
-      await page.locator('.finding__main:focus').waitFor()
+      // The change cleared the question: the review says so, in the card that stood after it, and lands there with the focus.
+      await page.waitForFunction((key) => document.activeElement?.closest('[data-question]')?.dataset.question === key, after)
       assert.equal(await question.count(), 0, 'the edited connection still has its timeout question')
-      console.log(`Keyboard review at ${width}px: one Tab to skip navigation, direct focus on the first question and Timeout, ${back} Tabs back to Review, and ${stops} stops up across the panel's top, each shown.`)
+      const said = page.locator('.review__account[role="status"]')
+      assert.equal(await said.count(), 1, 'the review does not say what became of the question')
+      assert.equal(
+        await said.textContent(),
+        "The question before this one is no longer asked: 'What happens when the downstream hangs?' · about Notification service → Email provider.",
+      )
+      console.log(`Keyboard review at ${width}px: one Tab to skip navigation, direct focus on the first question and Timeout, ${back} Tabs back to Review, and ${stops} stops up across the panel's top, each shown. Back to review says the question is no longer asked and lands on the card after it.`)
     } finally {
       await page.close()
     }
