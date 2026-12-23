@@ -32,6 +32,18 @@ describe('the directory entry of a published diagram', () => {
     expect([entry.team.length, entry.blocks.length, entry.blocks[0]?.name.length]).toEqual([100, 300, 80])
   })
 
+  it('stops at a size, however long the names are when written as JSON', () => {
+    const entry = directoryEntryOf({ nodes: Array.from({ length: 300 }, (_, at) => block(`b${at}`, '\u0001'.repeat(80))) })
+    expect(entry.blocks.length).toBeGreaterThan(50)
+    expect(JSON.stringify(entry).length).toBeLessThan(33_000)
+  })
+
+  it('names no address of a person', () => {
+    const entry = (owner: string, purpose = '') => directoryEntryOf({ overview: { purpose }, about: { owner }, nodes: [] })
+    expect(entry('ana@example.com').team).toBe('')
+    expect(entry('Payments team <pay@example.com>', 'Ask ana@example.com, or bo@example.com first')).toMatchObject({ team: 'Payments team', purpose: 'Ask , or first' })
+  })
+
   it.each([null, 'x', [], { diagrams: 'x' }, { diagrams: [null, { model: 4 }] }, { nodes: [null, 4] }])('gives an empty entry for %j', (published) => {
     expect(directoryEntryOf(published)).toEqual({ purpose: '', team: '', blocks: [] })
   })
