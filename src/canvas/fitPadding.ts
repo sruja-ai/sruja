@@ -7,13 +7,14 @@ function sides(value: Exclude<Padding, object | undefined>) {
 }
 
 /** Leave room for an overlay without reducing the existing padding. */
-function reserve(padding: Padding, side: 'bottom' | 'right', pixels: number): Padding {
+function reserve(padding: Padding, side: 'top' | 'bottom' | 'right', pixels: number): Padding {
   if (padding === undefined || !pixels) return padding
   const box = typeof padding === 'object' ? padding : sides(padding)
   return pixels > (Number(box[side]) || 0) ? { ...box, [side]: pixels } : padding
 }
 
 export const roomAtTheFoot = (padding: Padding, pixels: number) => reserve(padding, 'bottom', pixels)
+export const roomAtTheHead = (padding: Padding, pixels: number) => reserve(padding, 'top', pixels)
 export const roomAtTheSide = (padding: Padding, pixels: number) => reserve(padding, 'right', pixels)
 
 /**

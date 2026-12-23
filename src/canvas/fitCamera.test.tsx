@@ -5,7 +5,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { centreOfView, fullyOnScreen, showAdded, whollyInView } from './focus.ts'
+import { centreOfView, fullyOnScreen, showAdded, whollyInView, withFootRoom } from './focus.ts'
 import { useFitOptions } from './useFitOptions.ts'
 import { useKeptView } from './useKeptView.ts'
 
@@ -125,5 +125,23 @@ describe('floating controls over a fitted camera', () => {
     useDiagram.setState({ model: drawing })
     showAdded(flow, 'added')
     expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: 80, y: -20, zoom: 0.125 }, { duration: 250 })
+  })
+})
+
+describe('the banner of a comparison over the canvas', () => {
+  it('covers what is under it, and a fit leaves room for it on a phone', () => {
+    // A canvas 390 by 700 with a banner from 16 to 150 down it.
+    const box = (top: number, width: number, height: number) => ({ getBoundingClientRect: () => ({ left: 0, top, width, height }) })
+    const canvas = { ...box(0, 390, 700), clientWidth: 390, clientHeight: 700, querySelector: (selector: string) => (selector.includes('comparison-banner') ? box(16, 390, 134) : null) }
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.app__body > .inspector' ? null : canvas) })
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
+    const flow = {
+      getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+      getNodesBounds: ([id]: string[]) => ({ x: 100, y: id === 'under' ? 40 : 200, width: 150, height: 64 }),
+    } as unknown as ReactFlowInstance
+
+    expect(fullyOnScreen(flow, ['under'], 24)).toBe(false)
+    expect(fullyOnScreen(flow, ['clear'], 24)).toBe(true)
+    expect(withFootRoom(80)).toMatchObject({ top: 162 })
   })
 })

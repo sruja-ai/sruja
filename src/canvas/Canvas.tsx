@@ -8,7 +8,7 @@ import './present.css'
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { followFromOpening, keepWhole, putViewBack, showBlock, showMoved, START_VIEW, ZOOM_LIMITS } from './focus.ts'
+import { followFromOpening, keepWhole, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS } from './focus.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
@@ -40,6 +40,7 @@ import { useDrawnDiagram } from './useDrawnDiagram.ts'
 import { useFitOptions } from './useFitOptions.ts'
 import { useKeptView } from './useKeptView.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
+import { useShowRequest } from './useShowRequest.ts'
 import { useSelectionPrune } from './useSelectionPrune.ts'
 import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
@@ -79,7 +80,6 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const packs = useDiagram((state) => state.packs)
   const draggingType = useUi((state) => state.dragging)
   const tool = useUi((state) => state.tool)
-  const showRequest = useUi((state) => state.showRequest)
   const focusRequest = useUi((state) => state.focusRequest)
   const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
@@ -100,10 +100,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
 
-  // A change that moved blocks, such as taking them off one another, asks for them to be shown.
-  useEffect(() => {
-    if (showRequest) showMoved(flow, showRequest)
-  }, [showRequest, flow])
+  useShowRequest(flow)
 
   // A block chosen from search or "Appears in" waits until the diagram's blocks are drawn and
   // measured before moving the view to it.

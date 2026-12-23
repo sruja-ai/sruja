@@ -1,4 +1,4 @@
-import { roomAtTheFoot, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
+import { roomAtTheFoot, roomAtTheHead, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 import { getViewportForBounds } from '@xyflow/react'
 import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
 import { rectOf, type Rect } from '../model/groups.ts'
@@ -108,9 +108,21 @@ function sideStand(): number {
   return canvas ? standAtTheSide(canvas.clientWidth, floatingPanelBox()) : 0
 }
 
+/** The banner of a comparison, where it stands at the top of the canvas. Nothing while no comparison is shown. */
+function bannerBox(): Rect | null {
+  const canvas = canvasElement()
+  return canvas ? boxOnCanvas(canvas, canvas.querySelector(':scope > .comparison-banner')) : null
+}
+
+/** How far the banner reaches down from the top of the canvas, with a gap under it. Nothing while there is none. */
+function headStand(): number {
+  const banner = bannerBox()
+  return banner && banner.h > 0 ? banner.y + banner.h + FOOT_GAP : 0
+}
+
 /** Reserve space for floating controls without exhausting the canvas. */
 export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions['padding'] {
-  const roomed = roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand())
+  const roomed = roomAtTheHead(roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand()), headStand())
   const canvas = canvasElement()
   return canvas ? roomTrimmedTo(roomed, { w: canvas.clientWidth, h: canvas.clientHeight }) : roomed
 }
@@ -213,12 +225,12 @@ export function keepWhole(flow: ReactFlowInstance, before: { w: number; h: numbe
 
 /**
  * True when every block named is fully on screen, give or take a margin in pixels. What stands over the canvas
- * — the legend, the small map and the zoom buttons at its foot, and the review panel while it floats over the
+ * — the legend, the small map and the zoom buttons at its foot, the banner of a comparison, and the review panel while it floats over the
  * right of it — is not on show, though it is in view.
  */
 export function fullyOnScreen(flow: ReactFlowInstance, nodeIds: readonly string[], margin: number): boolean {
   if (!whollyInView(flow, nodeIds, margin)) return false
-  const standing = [...feet(), floatingPanelBox()].filter((box): box is Rect => box !== null)
+  const standing = [...feet(), floatingPanelBox(), bannerBox()].filter((box): box is Rect => box !== null)
   if (standing.length === 0) return true
   const bounds = flow.getNodesBounds([...nodeIds])
   const { x, y, zoom } = flow.getViewport()
@@ -271,7 +283,10 @@ function panBoxIntoView(flow: ReactFlowInstance, box: { x: number; y: number; w:
   const { x, y, zoom } = flow.getViewport()
   // The width a pan keeps to is the canvas less the review panel, while that floats over it.
   const across = Math.max(0, element.clientWidth - sideStand())
-  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y, w: box.w * zoom, h: box.h * zoom }, { w: across, h: element.clientHeight }, FIT_ROOM, feet())
+  // The canvas is taken to start under the banner of a comparison.
+  const head = headStand()
+  const under = feet().map((thing) => ({ ...thing, y: thing.y - head }))
+  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y - head, w: box.w * zoom, h: box.h * zoom }, { w: across, h: element.clientHeight - head }, FIT_ROOM, under)
   if (shift.x === 0 && shift.y === 0) return
   void flow.setViewport({ x: x + shift.x, y: y + shift.y, zoom }, { duration })
 }

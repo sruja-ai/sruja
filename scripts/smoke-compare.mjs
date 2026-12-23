@@ -22,7 +22,11 @@ function withProposal(saved) {
   model.layout[renamed.id].x += 40
   kept.systems.proposal = { ...kept.systems[root.systemId], id: 'proposal', name: PROPOSAL, rootDiagramId: 'proposal-root', lastOpenedDiagramId: 'proposal-root' }
   kept.diagrams.push({ ...root, id: 'proposal-root', name: PROPOSAL, model, systemId: 'proposal', parent: null })
-  return { saved: JSON.stringify(kept), names }
+  // The same work seen on a phone with the marked blocks at the top of the canvas, where the banner comes to stand.
+  const at = root.model.layout[removed]
+  const onPhone = structuredClone(kept)
+  onPhone.diagrams.find((diagram) => diagram.id === kept.open).viewport = { x: 30 - at.x * 0.34, y: 60 - at.y * 0.34, zoom: 0.34 }
+  return { saved: JSON.stringify(kept), savedOnPhone: JSON.stringify(onPhone), names }
 }
 
 /** Compare designs says what is drawn differently in another diagram, by keyboard on a desktop and by touch on a phone, and changes nothing. */
@@ -38,7 +42,7 @@ export async function checkCompare(browser, url) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width === 390, reducedMotion: 'reduce' })
     await context.addInitScript((value) => {
       if (!localStorage.getItem('sruja')) localStorage.setItem('sruja', value)
-    }, prepared.saved)
+    }, width === 390 ? prepared.savedOnPhone : prepared.saved)
     const page = await context.newPage()
     page.setDefaultTimeout(10000)
     try {
@@ -75,10 +79,10 @@ export async function checkCompare(browser, url) {
       assert.match(await marked('changed').getAttribute('aria-label'), new RegExp(`^${prepared.names.before}, .*set differently in the other design`), `${at}: the changed block`)
       assert.equal(await page.locator('.link__difference').count(), 1, `${at}: the marked connection`)
       assert((await page.locator('.react-flow__node.is-dimmed').count()) > 0, `${at}: nothing is dimmed`)
-      // Every marked block is brought into the window.
+      // Every marked block is brought into the window, clear of the banner.
       await page.waitForFunction(() => [...document.querySelectorAll('.react-flow__node.is-only-here, .react-flow__node.is-changed')].every((node) => {
-        const { left, right } = node.getBoundingClientRect()
-        return left >= 0 && right <= window.innerWidth
+        const { left, right, top } = node.getBoundingClientRect()
+        return left >= 0 && right <= window.innerWidth && top >= document.querySelector('.comparison-banner').getBoundingClientRect().bottom
       }))
       const box = await banner.boundingBox()
       assert(box.x >= 0 && box.x + box.width <= width, `${at}: the banner leaves the window`)
