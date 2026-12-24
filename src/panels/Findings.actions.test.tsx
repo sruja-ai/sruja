@@ -942,7 +942,11 @@ describe('coming back to the review after a change', () => {
 })
 
 describe('the head of the review', () => {
-  it('says when the design notes are downloaded', () => {
+  it.each([
+    [true, 'success', 'Design notes downloaded.'],
+    [false, 'error', 'The design notes could not be made. Reload the page and try again.'],
+  ])('says whether the design notes are downloaded (%s)', async (offered, tone, message) => {
+    vi.mocked(downloadDesignNotes).mockResolvedValueOnce(offered)
     vi.mocked(jsxDEV).mockClear()
     renderToStaticMarkup(<Findings />)
     const notes = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && label((props as Control).children).trim() === 'Design notes')
@@ -952,7 +956,7 @@ describe('the head of the review', () => {
     ;(notes[1] as Control).onClick()
 
     expect(downloadDesignNotes).toHaveBeenCalled()
-    expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone: 'success', message: 'Design notes downloaded.' })
+    await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone, message }))
   })
 
   it('sets the packs line and the design notes on one row, under the counts it leaves as they are', () => {

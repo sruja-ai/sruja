@@ -23,7 +23,7 @@ export default defineConfig({
             // What the first load shares with the parts fetched later. It loads at startup too, so it has a budget of its own
             // in scripts/bundle-budget.json, under a name that stays the same.
             // Only parts fetched later read YAML or policy records or draw a field of a policy form, so those are left out.
-            { name: 'shared', test: /src[\\/](?!io[\\/]deployed[\\/]yaml\.ts|model[\\/]policyRecords\.ts|panels[\\/]PolicyEditorField\.tsx)/, minShareCount: 2, priority: -1 },
+            { name: 'shared', test: /src[\\/](?!io[\\/]deployed[\\/]yaml\.ts|model[\\/]policyRecords\.ts|rules[\\/]policyRecord\w+\.ts|panels[\\/]PolicyEditorField\.tsx)/, minShareCount: 2, priority: -1 },
           ],
         },
       },
