@@ -1,8 +1,9 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { IconButton } from './IconButton.tsx'
 import { keepFocusInCard, tabbablesIn, whereTabGoes } from './focusTrap.ts'
+import { focusBefore, SheetOpenerContext } from './sheetOpener.ts'
 
 export type DialogOpener = (focused: HTMLElement | null) => HTMLElement | null
 
@@ -20,6 +21,7 @@ type DialogProps = {
  */
 export function Dialog({ title, onClose, children, wide = false, opener }: DialogProps) {
   const card = useRef<HTMLDivElement>(null)
+  const sheetOpener = useContext(SheetOpenerContext)
   // Where the focus was before the card took it. Read in the effect, the first time it runs: by then a sheet that opened
   // the card has handed the focus on, and the card itself does not have it yet, as it does when the effect is tried a
   // second time in development.
@@ -29,7 +31,7 @@ export function Dialog({ title, onClose, children, wide = false, opener }: Dialo
 
   useEffect(() => {
     if (before.current === undefined) {
-      const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const focused = focusBefore(card.current, sheetOpener)
       before.current = opener ? opener(focused) : focused
     }
     // Read here: by the time the card is gone, the ref of it has been cleared.
@@ -62,7 +64,7 @@ export function Dialog({ title, onClose, children, wide = false, opener }: Dialo
       const back = before.current
       if ((closedWithTheKeys || closedWithItsButton.current) && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
     }
-  }, [opener])
+  }, [opener, sheetOpener])
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation()

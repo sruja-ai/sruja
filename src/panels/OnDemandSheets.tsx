@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { ON_DEMAND_SHEETS, whenIdle } from './onDemandSheets.ts'
 import type { OnDemandSheet } from './onDemandSheets.ts'
+import { SheetOpenerContext } from './sheetOpener.ts'
 
 /** The sheets that are fetched after the first load, each drawn while it is open. */
 export function OnDemandSheets() {
@@ -14,6 +15,11 @@ export function OnDemandSheets() {
 function LoadedWhenOpened({ sheet }: { sheet: OnDemandSheet }) {
   const open = useUi(sheet.isOpen)
   const [Sheet, setSheet] = useState<ComponentType | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (!open) opener.current = null
+  }, [open])
 
   useEffect(() => {
     if (Sheet) return
@@ -41,11 +47,16 @@ function LoadedWhenOpened({ sheet }: { sheet: OnDemandSheet }) {
   }, [Sheet, open, sheet])
 
   if (!open) return null
-  if (Sheet) return <Sheet />
-  // A dialog like the sheet it stands for, so the wait takes the focus, can be dismissed and gives the focus back.
   return (
-    <Dialog title={sheet.name} onClose={() => sheet.close(useUi.getState())}>
-      <p className="dialog__text" role="status">Loading…</p>
-    </Dialog>
+    <SheetOpenerContext value={opener}>
+      {Sheet ? (
+        <Sheet />
+      ) : (
+        // A dialog like the sheet it stands for, so the wait takes the focus, can be dismissed and gives the focus back.
+        <Dialog title={sheet.name} onClose={() => sheet.close(useUi.getState())}>
+          <p className="dialog__text" role="status">Loading…</p>
+        </Dialog>
+      )}
+    </SheetOpenerContext>
   )
 }
