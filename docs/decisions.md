@@ -482,8 +482,22 @@ The brief asked for the simplest option, recorded here.
   both when their edges overlap, so that the line between them is straight. Where several
   connections share an edge of a block, their points are 24 apart, each as near where it was as the
   others leave it. A line that has to turn does so once, running 28 straight out of each block, with
-  corners rounded by 14; where two would run along the same stretch, each is given a lane. The
-  router does not look for blocks in the way: a diagram is laid out so that no line meets one.
+  corners rounded by 14; where two would run along the same stretch, each is given a lane.
+- **A line goes round a block it does not join, where there is a simple way to (24 December, #644).**
+  The router used not to look for blocks in the way, on the grounds that a diagram is laid out so
+  that no line meets one. That did not hold: in the thirty diagrams that ship with the app, 346 of
+  the 993 lines ran through a block they do not join, and 246 after a Tidy left to right. The side a
+  line leaves by is chosen from the two blocks it joins alone, so in the outline of the issue the
+  line to Redis ran down through Payments DB and read as a line from the one to the other. Now, only
+  where the usual line crosses such a block, a small fixed set of others is tried
+  (`src/canvas/routeAround.ts`): one corner, one stretch between two corners, or a detour to either
+  side of what is crossed, from each side of the two blocks. The shortest that keeps 10 from every
+  block and 12 from every line beside it is drawn. 847 of the 979 such lines, over the diagrams as
+  drawn and tidied both ways, have one; the rest are drawn as before. A clear line keeps the
+  line it had, a line drawn straight or curved by choice is left alone, and nothing is stored. Notes
+  and groups are not in the way. A general path search was not wanted: it costs more on each step of
+  a drag, and its lines have more corners than a person would draw. While a connection is being
+  drawn by hand it does not go round anything; it does once it is let go.
 - **The words on a connection sit on its line, with the line cut away under them.** One mask, shared
   by every connection, does the cutting, so the words read over anything behind them, the tint of a
   group included, and no line is ever drawn over words. They keep 6 from the start of the line and 20
@@ -515,7 +529,7 @@ The brief asked for the simplest option, recorded here.
   is left out of the legend, of the layer bands, of the overlap warnings, of the counts of blocks
   (the status line counts it apart), of what a group holds, of flow recording, of "start a diagram
   for this block" and of Mermaid; it is still in the way of a new block and of the words on a
-  connection, since a line is not routed around anything. It can sit inside a group and moves with
+  connection, though not of the line, which may cross a note. It can sit inside a group and moves with
   it. A note laid over a block is usually a note about that block, so nothing warns of it.
 - **A note is never joined.** One guard, `canJoin`, is the last word for every way of joining: the
   drag from a dot, the connect tool, the inspector's pickers, quick add from a dot, and the store.
