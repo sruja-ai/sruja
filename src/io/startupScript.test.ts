@@ -12,7 +12,7 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&quot;/g,
 
 describe('the page before the app has started', () => {
   /** The one script of the page's head that is the page's own: inline, so it is fetched with the page. */
-  const watch = () => /<script>([\s\S]*?)<\/script>/.exec(page)?.[1] ?? ''
+  const watch = () => /<script>([\s\S]*?)<\/script>/i.exec(page)?.[1] ?? ''
   /** How the message opens in the page: the element the watch shows. */
   const opening = /<div\b[^>]*\bid="startup-failed"[^>]*>/.exec(page)?.[0]
 
