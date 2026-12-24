@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { moveBlocks, resizeBlock, updateBlock, updateConnection, updateEdge } from '../model/ops.ts'
+import { readPolicyRecords } from '../model/policyRecords.ts'
 import type { CheckRecord } from '../model/policyRecords.ts'
 import type { Model } from '../model/types.ts'
 import { ACCESS, ANY_FINGERPRINT, RECOVERY, decision, evidence, ledgerModel, proposed, restrictedEvidence } from '../testing/policyRecords.ts'
 import { policyRecordStandings, recordFingerprint } from './policyRecordStanding.ts'
 import type { CheckSubject } from './policyRecordStanding.ts'
 import type { Policy } from './policyFormat.ts'
+import type { ConditionRule } from './types.ts'
 
 const TODAY = '2026-12-24'
 const POLICIES = [ACCESS, RECOVERY]
@@ -19,7 +21,7 @@ const changed = { about: ANY_FINGERPRINT }
 const now = { about }
 
 const standingsOf = (records: CheckRecord[], { model = drawing, policies = POLICIES, today = TODAY, subjects = [LEDGER] }: { model?: Model; policies?: Policy[]; today?: string; subjects?: CheckSubject[] } = {}) =>
-  policyRecordStandings({ model, records, policies, today, subjects })
+  policyRecordStandings({ model, ...readPolicyRecords(records), policies, today, subjects })
 const standingOf = (records: CheckRecord[], options = {}) => standingsOf(records, options).standings[0]!
 
 const exception = (patch: object = {}) => decision({ ...now, decision: 'exception', until: '2027-01-31', ...patch })
@@ -63,6 +65,7 @@ describe('how a check stands for a target', () => {
       evidenceStanding: 'out of date',
       decision: { record: records[0], changed: ['type', 'connections'], expired: '2026-12-01' },
       evidence: [{ record: records[1], changed: [], expired: '2026-12-02' }, { record: records[2], changed: [] }],
+      unread: 0,
     })
   })
 
@@ -76,6 +79,55 @@ describe('how a check stands for a target', () => {
     const early = decision({ ...now, at: '2026-11-01' })
     expect(standingOf([early, decision({ ...changed, id: 'd2' })]).standing).toBe('reopened')
     expect(standingOf([early, exception({ id: 'd2', until: '2026-12-02' })]).standing).toBe('exception expired')
+  })
+
+  describe('when a decision does not read', () => {
+    const accepted = decision({ ...now, at: '2026-12-01' })
+    const withdrawn = decision({ ...now, id: 'd2', at: '2026-12-10', decision: 'change needed' })
+
+    it.each<[string, unknown[]]>([
+      ['shares its id with evidence about another block', [withdrawn, evidence({ id: 'd2', target: 'archive' })]],
+      ['shares its id with what an agent proposes', [withdrawn, proposed({ ...now, id: 'd2' })]],
+      ['has a reason over the limit', [{ ...withdrawn, reason: 'x'.repeat(501) }]],
+      ['says what this version does not know', [{ ...withdrawn, decision: 'withdrawn' }]],
+      ['is of a kind this version does not know', [{ ...withdrawn, kind: 'revocation' }]],
+      ['has no time that reads', [{ ...withdrawn, at: 'last week' }]],
+      ['was made at the same time', [{ ...withdrawn, at: accepted.at, reason: '' }]],
+    ])('does not go back to an earlier one: it %s', (_what, records) => {
+      const standing = standingOf([accepted, ...records] as CheckRecord[])
+      expect(standing).toMatchObject({ standing: 'decision unclear', unread: records.length === 1 || (records[1] as CheckRecord).target !== 'ledger' ? 1 : 2 })
+      expect(standing.decision).toBeUndefined()
+      expect(standingOf(records as CheckRecord[]).standing).toBe('decision unclear')
+    })
+
+    it('still goes by a later one that reads', () => {
+      expect(standingOf([{ ...accepted, reason: '' }, withdrawn])).toMatchObject({ standing: 'decided', decision: { record: { id: 'd2' } }, unread: 1 })
+    })
+
+    it('is not moved by a decision that an agent wrote, or by evidence that does not read, and counts them', () => {
+      const byAgent = { ...withdrawn, by: { agent: 'review-agent', revision: 'sha256:0a1b' } } as unknown as CheckRecord
+      expect(standingOf([accepted, byAgent, evidence({ ...now, words: '' })])).toMatchObject({ standing: 'decided', decision: { record: { id: 'd1' } }, unread: 2 })
+    })
+
+    it('leaves the checks of other targets and policies alone', () => {
+      const other = { ...LEDGER, target: 'archive' }
+      const { standings } = standingsOf([{ ...withdrawn, reason: '' }], { subjects: [other, { ...LEDGER, policy: 'recovery' }] })
+      expect(standings.map(({ policy, target, standing }) => [policy, target, standing])).toEqual([['access', 'archive', 'no evidence'], ['recovery', 'ledger', 'no evidence'], ['access', 'ledger', 'decision unclear']])
+    })
+  })
+
+  it('does not go by a decision dated after tomorrow, nor back to an earlier one', () => {
+    const early = decision(now)
+    expect(standingOf([early, decision({ ...now, id: 'd2', at: '2062-12-10' })]).standing).toBe('decision unclear')
+    // Today is a date where the reader is, which can be a day behind the one where it was written.
+    expect(standingOf([early, decision({ ...now, id: 'd2', at: '2026-12-25T09:00:00+13:00' })]).decision?.record.id).toBe('d2')
+  })
+
+  it('goes by the later in the list of two on one day when either has no time', () => {
+    const timed = decision({ ...now, at: '2026-12-02T09:00:00Z' })
+    const dated = decision({ ...now, id: 'd2', at: '2026-12-02' })
+    expect(standingOf([timed, dated]).decision?.record.id).toBe('d2')
+    expect(standingOf([dated, timed]).decision?.record.id).toBe('d1')
   })
 
   it('never counts a question put aside or a missing value as a decision', () => {
@@ -147,6 +199,16 @@ describe('what reopens a decision', () => {
     ['a connection turned around', updateEdge(drawing, 'e1', { from: 'ledger', to: 'api' }), ['connections']],
   ])('is %s', (_what, model, parts) => {
     expect(partsChanged(model)).toEqual(parts)
+  })
+
+  it('is what the other block is too, for a check that asks about it', () => {
+    const asksOfReader: ConditionRule = { ...ACCESS.rules[0]!, when: { any: [{ prop: 'backups', eq: false }, { hasIncoming: { from: { prop: 'public', eq: true } } }] } }
+    const opened = updateBlock(drawing, 'api', { props: { public: true } })
+    const connectionsOf = (model: Model, check: ConditionRule) => recordFingerprint(model, check, 'ledger')!.connections
+    expect(connectionsOf(opened, asksOfReader)).not.toBe(connectionsOf(drawing, asksOfReader))
+    expect(connectionsOf(opened, ACCESS.rules[0]!)).toBe(connectionsOf(drawing, ACCESS.rules[0]!))
+    // A new name for that block alone is no change here either.
+    expect(connectionsOf(updateBlock(drawing, 'api', { name: 'Orders API' }), asksOfReader)).toBe(connectionsOf(drawing, asksOfReader))
   })
 
   it('is not the order the connections are written in', () => {

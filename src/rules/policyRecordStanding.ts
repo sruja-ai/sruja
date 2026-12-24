@@ -1,10 +1,11 @@
 import { parseIsoDate } from '../model/isoDate.ts'
 import { isText } from '../model/guards.ts'
-import type { CheckDecision, CheckEvidence, CheckRecord, RecordFingerprint } from '../model/policyRecords.ts'
+import type { CheckDecision, CheckEvidence, CheckRecord, RecordFingerprint, UnreadRecord } from '../model/policyRecords.ts'
 import { contentChecksum, stableText } from '../model/stableText.ts'
 import type { Model, Props } from '../model/types.ts'
 import { isCalendarDate } from './policyControl.ts'
 import type { Policy } from './policyFormat.ts'
+import type { Condition } from './conditions.ts'
 import type { ConditionRule } from './types.ts'
 
 /*
@@ -17,7 +18,7 @@ import type { ConditionRule } from './types.ts'
 export type CheckSubject = { policy: string; check: string; target: string }
 
 export type EvidenceStanding = 'no evidence' | 'proposed only' | 'evidence given' | 'out of date' | 'conflicting' | 'restricted' | 'does not apply'
-export type Standing = EvidenceStanding | 'decided' | 'exception' | 'exception expired' | 'reopened'
+export type Standing = EvidenceStanding | 'decision unclear' | 'decided' | 'exception' | 'exception expired' | 'reopened'
 
 type FingerprintPart = keyof RecordFingerprint
 /** A record with what changed since it was written, and its date when that has gone by. */
@@ -27,16 +28,18 @@ export type CheckStanding = CheckSubject & {
   standing: Standing
   /** How the evidence stands on its own, whatever was decided. The same as `standing` when there is no decision. */
   evidenceStanding: EvidenceStanding
-  /** The latest decision, which is the one in force. */
+  /** The latest decision, which is the one in force. None when it is unclear which that is: an earlier one may have been replaced. */
   decision?: DatedRecord<CheckDecision>
   /** All evidence, proposals too, in the order of the file. */
   evidence: DatedRecord<CheckEvidence>[]
+  /** How many more records about it are in the file and do not read. */
+  unread: number
 }
 
 /** A record whose policy, check or target is not in the diagram. */
 export type DetachedRecord = { record: CheckRecord; gone: ('policy' | 'check' | 'target')[] }
 
-type Facts = Pick<CheckStanding, 'decision'> & { given: number; proposals: number; current: CheckEvidence[] }
+type Facts = Pick<CheckStanding, 'decision'> & { isUnclear: boolean; given: number; proposals: number; current: CheckEvidence[] }
 
 const says = ({ current }: Facts) => new Set(current.map((one) => one.says))
 
@@ -54,8 +57,9 @@ const EVIDENCE_PRECEDENCE: readonly [EvidenceStanding, (facts: Facts) => boolean
   ['proposed only', ({ proposals }) => proposals > 0],
   ['no evidence', () => true],
 ]
-/** A decision comes before any evidence, and `evidenceStanding` still tells how that stands. A change comes before an expired date, since an exception for something else cannot just be extended. */
+/** An unclear decision comes first, since anything after it could be what was withdrawn. A decision comes before any evidence, and `evidenceStanding` still tells how that stands. A change comes before an expired date, since an exception for something else cannot just be extended. */
 const PRECEDENCE: readonly [Standing, (facts: Facts) => boolean][] = [
+  ['decision unclear', ({ isUnclear }) => isUnclear],
   ['reopened', ({ decision }) => decision !== undefined && decision.changed.length > 0],
   ['exception expired', ({ decision }) => decision?.expired !== undefined],
   ['exception', ({ decision }) => decision?.record.decision === 'exception'],
@@ -73,26 +77,44 @@ const firstThatHolds = <S>(rows: readonly [S, (facts: Facts) => boolean][], fact
  * - `properties`: the values it has, over the defaults of a type the diagram defines. Defaults of the app's packs are left out, so
  *   a new version of the app reopens nothing.
  * - `connections`: for a block, the other end, direction and properties of each connection, whatever its id. For a connection, its two ends.
+ *   For a check that asks about the block at the end of a connection, the type and properties of those blocks too.
  *
  * Position, size, colour, notes, owner, layer and the words and shape of a line are not in it. Neither is the name: a new name
- * alone changes nothing that was decided, and records find their target by id. The blocks at the other end count by id only.
+ * alone changes nothing that was decided, and records find their target by id. The blocks further away than one connection do not count.
  */
 export function recordFingerprint(model: Pick<Model, 'nodes' | 'edges' | 'blocks'>, check: ConditionRule, targetId: string): RecordFingerprint | null {
   const rule = contentChecksum(check)
+  const asksOfEnds = check.when !== undefined && asksAboutEnds(check.when)
+  /** What the block at the end of a connection is, for a check that asks about it. */
+  const endOf = (id: string): unknown[] => {
+    const end = asksOfEnds ? model.nodes.find((node) => node.id === id) : undefined
+    if (end === undefined) return []
+    const { types, defaults } = definedType(model, end.type)
+    return [types, { ...defaults, ...end.props }]
+  }
   const block = model.nodes.find((node) => node.id === targetId)
   if (block === undefined) {
     const edge = model.edges.find((one) => one.id === targetId)
     if (edge === undefined) return null
-    return { check: rule, type: contentChecksum('connection'), properties: contentChecksum(edge.props), connections: contentChecksum([edge.from, edge.to]) }
+    return { check: rule, type: contentChecksum('connection'), properties: contentChecksum(edge.props), connections: contentChecksum([edge.from, edge.to, ...endOf(edge.from), ...endOf(edge.to)]) }
   }
   const { types, defaults } = definedType(model, block.type)
-  const connections = model.edges.flatMap(({ from, to, props }) => [...(from === targetId ? [['to', to, props]] : []), ...(to === targetId ? [['from', from, props]] : [])])
+  const connections = model.edges.flatMap(({ from, to, props }) => [...(from === targetId ? [['to', to, props, ...endOf(to)]] : []), ...(to === targetId ? [['from', from, props, ...endOf(from)]] : [])])
   return {
     check: rule,
     type: contentChecksum(types),
     properties: contentChecksum({ ...defaults, ...block.props }),
     connections: contentChecksum(connections.map(stableText).toSorted()),
   }
+}
+
+/** Whether a condition tests the block at the end of a connection, in any part of it. */
+function asksAboutEnds(condition: Condition): boolean {
+  if ('all' in condition) return condition.all.some(asksAboutEnds)
+  if ('any' in condition) return condition.any.some(asksAboutEnds)
+  if ('not' in condition) return asksAboutEnds(condition.not)
+  const { from, to, hasIncoming, hasOutgoing } = condition
+  return from !== undefined || to !== undefined || [hasIncoming, hasOutgoing].some((link) => typeof link === 'object' && asksAboutEnds(link))
 }
 
 /** A type with those it extends, nearest first, and the defaults the diagram's own types give. */
@@ -117,6 +139,8 @@ export type StandingInput = {
   model: Pick<Model, 'nodes' | 'edges' | 'blocks'>
   /** The records that read. See `readPolicyRecords`. */
   records: readonly CheckRecord[]
+  /** What the other records are about, from the same reading. */
+  unread: readonly UnreadRecord[]
   policies: readonly Policy[]
   /** The calendar date to go by, such as 2026-12-24. A record is good through its own date. */
   today: string
@@ -128,7 +152,7 @@ export type StandingInput = {
  * Returns one standing for each check and target, those in `subjects` first and then the others that have records, and apart from
  * them the records whose policy, check or target is gone. Throws a RangeError when `today` is not a calendar date.
  */
-export function policyRecordStandings({ model, records, policies, today, subjects = [] }: StandingInput): { standings: CheckStanding[]; detached: DetachedRecord[] } {
+export function policyRecordStandings({ model, records, unread, policies, today, subjects = [] }: StandingInput): { standings: CheckStanding[]; detached: DetachedRecord[] } {
   // Compared as text below, where a blank or malformed date would let every exception hold.
   if (!isCalendarDate(today)) throw new RangeError('today must be a calendar date written YYYY-MM-DD')
   const targets = new Set([...model.nodes, ...model.edges].map((one) => one.id))
@@ -153,29 +177,59 @@ export function policyRecordStandings({ model, records, policies, today, subject
     else known.records.push(record)
   }
 
+  for (const { policy, check, target } of unread) {
+    const subject = { policy, check, target }
+    if (!found.has(keyOf(subject)) && goneFrom(subject).length === 0) found.set(keyOf(subject), { subject, records: [] })
+  }
+
   const standings = [...found.values()].map(({ subject, records: own }) => {
     const rule = policies.find((one) => one.id === subject.policy)!.rules.find((one) => one.id === subject.check)!
-    return standingOf(subject, own, recordFingerprint(model, rule, subject.target)!, today)
+    const unreadHere = unread.filter((one) => keyOf(one) === keyOf(subject))
+    return standingOf(subject, own, unreadHere, recordFingerprint(model, rule, subject.target)!, today)
   })
   return { standings, detached }
 }
 
-function standingOf(subject: CheckSubject, records: readonly CheckRecord[], now: RecordFingerprint, today: string): CheckStanding {
+/** The UTC date of a time, and how it is ordered on that date. A date alone has no order on its day. */
+const dayOf = (at: string): string => new Date(parseIsoDate(at)!).toISOString().slice(0, 10)
+const DAY = 24 * 60 * 60 * 1000
+
+/** Returns the latest decision. Of two at one time, or on one day when either has no time, it is the later in the list. */
+function latestDecision(records: readonly CheckRecord[]): CheckDecision | undefined {
+  const decisions = records.filter((one) => one.kind === 'decision')
+  const lastDay = decisions.map((one) => dayOf(one.at)).toSorted().at(-1)
+  const onLastDay = decisions.filter((one) => dayOf(one.at) === lastDay)
+  if (!onLastDay.every((one) => one.at.includes('T'))) return onLastDay.at(-1)
+  return onLastDay.toSorted((one, other) => parseIsoDate(one.at)! - parseIsoDate(other.at)!).at(-1)
+}
+
+/** Whether a record that does not read was surely written before a decision. */
+function isBefore({ at }: UnreadRecord, decision: CheckDecision): boolean {
+  if (at === undefined) return false
+  if (dayOf(at) !== dayOf(decision.at)) return dayOf(at) < dayOf(decision.at)
+  return at.includes('T') && decision.at.includes('T') && parseIsoDate(at)! < parseIsoDate(decision.at)!
+}
+
+function standingOf(subject: CheckSubject, records: readonly CheckRecord[], unread: readonly UnreadRecord[], now: RecordFingerprint, today: string): CheckStanding {
   const dated = <R extends CheckRecord>(record: R, date: string | undefined): DatedRecord<R> => ({
     record,
     changed: (['check', 'type', 'properties', 'connections'] as const).filter((part) => record.about[part] !== now[part]),
     ...(date !== undefined && date < today ? { expired: date } : {}),
   })
-  // The latest is in force even when it is reopened or has expired: an earlier one was replaced by it. Of two at one time, the later in the list.
-  const latest = records.filter((one) => one.kind === 'decision').reduce<CheckDecision | undefined>((last, one) => (last !== undefined && parseIsoDate(last.at)! > parseIsoDate(one.at)! ? last : one), undefined)
-  const decision = latest && dated(latest, latest.decision === 'exception' ? latest.until : undefined)
+  // The latest is in force even when it is reopened or has expired: an earlier one was replaced by it. So it is also not gone back
+  // to when a later one may not have been read, or when the latest is dated after tomorrow, which is today somewhere at most.
+  const latest = latestDecision(records)
+  const tomorrow = dayOf(new Date(parseIsoDate(today)! + DAY).toISOString())
+  const isUnclear = unread.some((one) => one.mayDecide && !(latest && isBefore(one, latest))) || (latest !== undefined && dayOf(latest.at) > tomorrow)
+  const decision = latest && !isUnclear ? dated(latest, latest.decision === 'exception' ? latest.until : undefined) : undefined
   const evidence = records.filter((one) => one.kind === 'evidence').map((one) => dated(one, one.goodUntil))
   const given = evidence.filter(({ record }) => isText(record.by))
   const facts: Facts = {
+    isUnclear,
     ...(decision && { decision }),
     given: given.length,
     proposals: evidence.length - given.length,
     current: given.filter((one) => one.changed.length === 0 && one.expired === undefined).map((one) => one.record),
   }
-  return { ...subject, standing: firstThatHolds(PRECEDENCE, facts), evidenceStanding: firstThatHolds(EVIDENCE_PRECEDENCE, facts), ...(decision && { decision }), evidence }
+  return { ...subject, standing: firstThatHolds(PRECEDENCE, facts), evidenceStanding: firstThatHolds(EVIDENCE_PRECEDENCE, facts), ...(decision && { decision }), evidence, unread: unread.length }
 }

@@ -138,7 +138,7 @@ review guidance: no record changes a question, the exit code of `check` or an in
 
 - **Every record** has an `id` of its own, the `policy`, the `check` and one `target`, who wrote it (`by`) and when (`at`, a date, or
   a time with its zone). Records that share an `id` are not used. Each text has at most 500 characters.
-- **Evidence** says `supports`, `contradicts` or `does not apply`, in `words`, with an optional `link` (HTTP or HTTPS) and an
+- **Evidence** says `supports`, `contradicts` or `does not apply`, in `words`, with an optional `link` (HTTP or HTTPS, no password in it) and an
   optional date it is `goodUntil`.
 - **Restricted evidence** has `"restricted": true` and `ask`, whom or where to ask. It has no `words`, `link` or other field: one that
   carries more does not read.
@@ -147,12 +147,13 @@ review guidance: no record changes a question, the exit code of `check` or an in
 - **A decision** is `accepted`, `exception` or `change needed`, by a person, with a `reason`. An exception needs the date it holds
   `until`, and covers only the check and target it names. A decision by an agent does not read.
 - **`about`** is a fingerprint in four parts: the whole check, the type of the target, its properties, and its connections with their
-  properties. Moving, resizing, recolouring or renaming a block changes none of them, and neither does a new name or version of the policy.
+  properties. For a check that asks about the block at the other end, that block's type and properties count too. Moving, resizing, recolouring or renaming a block changes none of them, and neither does a new name or version of the policy.
 
 How a check stands for a target is worked out from the records and never saved. The first that applies counts:
 
 | Standing | When |
 | --- | --- |
+| `decision unclear` | A record that does not read may be a later decision, or the latest is dated after tomorrow. An earlier decision is not used instead. |
 | `reopened` | The latest decision is about something that has changed. |
 | `exception expired` | The latest decision is an exception whose date has gone by. |
 | `exception` | The latest decision is an exception that still holds. It holds through its own date. |

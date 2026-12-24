@@ -45,11 +45,18 @@ export type CheckDecision = RecordBase & { kind: 'decision'; by: string; reason:
 
 export type CheckRecord = CheckEvidence | CheckDecision
 
-/** The records that read, in the order of the file, and a warning for each one that does not. A warning never repeats what a record says. */
-export type PolicyRecordReading = { records: readonly CheckRecord[]; warnings: readonly string[] }
+/**
+ * What a record that does not read is about, where that can be told. It is told so that a check never goes back to an
+ * earlier decision when a later one may be among them. `at` is there when it is a time that reads.
+ */
+export type UnreadRecord = Pick<RecordBase, 'policy' | 'check' | 'target'> & { at?: string; /** Whether it may be a decision. */ mayDecide: boolean }
+
+/** The records that read, in the order of the file, and those that do not, with a warning for each. A warning never repeats what a record says. */
+export type PolicyRecordReading = { records: readonly CheckRecord[]; unread: readonly UnreadRecord[]; warnings: readonly string[] }
 
 /** The most characters of one text, the same as a comment may have. */
 const TEXT_LIMIT = 500
+const LINK_LIMIT = 2000
 const SAYS: readonly unknown[] = ['supports', 'contradicts', 'does not apply'] satisfies EvidenceSays[]
 const DECISIONS: readonly unknown[] = ['accepted', 'change needed', 'exception'] satisfies CheckDecision['decision'][]
 const FINGERPRINT_PARTS = ['check', 'type', 'properties', 'connections'] as const satisfies (keyof RecordFingerprint)[]
@@ -66,6 +73,13 @@ const isWords = (value: unknown): value is string => isText(value) && value.trim
 const isMoment = (value: unknown): boolean => isText(value) && DATE_OR_ZONED_TIME.test(value) && parseIsoDate(value) !== null
 const isAgent = (value: unknown): boolean => isRecord(value) && isWords(value.agent) && isWords(value.revision)
 const isFingerprint = (value: unknown): boolean => isRecord(value) && FINGERPRINT_PARTS.every((part) => isText(value[part]) && CHECKSUM.test(value[part]))
+
+/** Whether a value is an HTTP or HTTPS address without a name or password in it, which would be content that opens something. */
+function isLink(value: unknown): boolean {
+  if (!isText(value) || value.length > LINK_LIMIT || safeHref(value) === null || !URL.canParse(value)) return false
+  const { username, password } = new URL(value)
+  return username === '' && password === ''
+}
 
 /** Returns where a record is not right and why, or null when it reads. */
 function recordProblem(record: unknown): string | null {
@@ -89,7 +103,7 @@ function evidenceProblem(record: Record<string, unknown>): string | null {
     return isWords(record.ask) ? null : `.ask: ${TEXT}`
   }
   if (!isWords(record.words)) return `.words: ${TEXT}`
-  return record.link === undefined || (isText(record.link) && safeHref(record.link) !== null) ? null : '.link: must be an HTTP or HTTPS address'
+  return record.link === undefined || isLink(record.link) ? null : `.link: must be an HTTP or HTTPS address of up to ${LINK_LIMIT} characters, without a password`
 }
 
 function decisionProblem(record: Record<string, unknown>): string | null {
@@ -99,12 +113,22 @@ function decisionProblem(record: Record<string, unknown>): string | null {
   return record.decision !== 'exception' || isCalendarDate(record.until) ? null : `.until: ${DATE}`
 }
 
+/** What a decision cannot be: evidence, or anything an agent wrote. A kind this version does not know may be one. */
+const mayDecide = (record: Record<string, unknown>): boolean => record.kind !== 'evidence' && !isAgent(record.by)
+
+function unreadRecord(record: unknown): UnreadRecord[] {
+  if (!isRecord(record)) return []
+  const { policy, check, target, at } = record
+  if (!isWords(policy) || !isWords(check) || !isWords(target)) return []
+  return [{ policy, check, target, ...(isMoment(at) ? { at: at as string } : {}), mayDecide: mayDecide(record) }]
+}
+
 const readingOf = new WeakMap<readonly unknown[], PolicyRecordReading>()
 
 /** Reads the `policyRecords` of a diagram, which stay as they are. The same list gives the same reading. */
 export function readPolicyRecords(raw: unknown): PolicyRecordReading {
-  if (raw === undefined) return { records: [], warnings: [] }
-  if (!Array.isArray(raw)) return { records: [], warnings: [`policyRecords: must be a list, ${NOT_USED}`] }
+  if (raw === undefined) return { records: [], unread: [], warnings: [] }
+  if (!Array.isArray(raw)) return { records: [], unread: [], warnings: [`policyRecords: must be a list, ${NOT_USED}`] }
   const known = readingOf.get(raw)
   if (known !== undefined) return known
 
@@ -117,6 +141,7 @@ export function readPolicyRecords(raw: unknown): PolicyRecordReading {
   })
   const reading = {
     records: raw.filter((_record, at) => problems[at] === null) as CheckRecord[],
+    unread: raw.flatMap((record: unknown, at) => (problems[at] === null ? [] : unreadRecord(record))),
     warnings: problems.flatMap((problem, at) => (problem === null ? [] : [`policyRecords[${at}]${problem}, ${NOT_USED}`])),
   }
   readingOf.set(raw, reading)

@@ -19,11 +19,11 @@ describe('reading the policy records of a diagram', () => {
       decision({ id: 'd2', decision: 'change needed', at: '2026-12-02' }),
       decision({ id: 'd3', decision: 'exception', until: '2027-01-31' }),
     ]
-    expect(readPolicyRecords(records)).toEqual({ records, warnings: [] })
+    expect(readPolicyRecords(records)).toEqual({ records, unread: [], warnings: [] })
   })
 
   it('has nothing to say about a diagram without records', () => {
-    expect(readPolicyRecords(undefined)).toEqual({ records: [], warnings: [] })
+    expect(readPolicyRecords(undefined)).toEqual({ records: [], unread: [], warnings: [] })
   })
 
   it('returns the same reading for the same list', () => {
@@ -49,6 +49,8 @@ describe('reading the policy records of a diagram', () => {
     ['evidence without words', evidence({ words: undefined }), '.words'],
     ['words over the limit', evidence({ words: 'x'.repeat(501) }), '.words'],
     ['a link that is not HTTP or HTTPS', evidence({ link: 'javascript:alert(1)' }), '.link'],
+    ['a link that is too long', evidence({ link: `https://wiki.example.com/${'x'.repeat(2000)}` }), '.link'],
+    ['a link with a password in it', evidence({ link: 'https://asha:hunter2@wiki.example.com/' }), '.link'],
     ['a date that is not in the calendar', evidence({ goodUntil: '2027-02-30' }), '.goodUntil'],
     ['a mark of restriction that is not yes or no', evidence({ restricted: 'yes' }), '.restricted'],
     ['restricted evidence without where to ask', restrictedEvidence({ ask: undefined }), '.ask'],
@@ -89,6 +91,12 @@ describe('reading the policy records of a diagram', () => {
     const { records, warnings } = readPolicyRecords([decision(), decision({ decision: 'change needed' }), evidence()])
     expect(records.map((one) => one.id)).toEqual(['r1'])
     expect(warnings).toEqual([0, 1].map((at) => `policyRecords[${at}].id: is used by another record, ${KEPT}`))
+  })
+
+  it('names the check and target of what does not read, and never what it says', () => {
+    const { unread } = readPolicyRecords([decision({ reason: '' }), evidence({ id: 'r2', words: '' }), { id: 'x' }, 'words'])
+    const subject = { policy: 'access', check: 'readers', target: 'ledger', at: '2026-12-01T09:00:00Z' }
+    expect(unread).toEqual([{ ...subject, mayDecide: true }, { ...subject, mayDecide: false }])
   })
 
   it('reads fields it does not know past them, in a record that is not restricted', () => {
