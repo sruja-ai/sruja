@@ -42,7 +42,9 @@ again unchanged. This is its shape, key by key.
 - `policies` lists the policies applied to the diagram, each a whole policy file: `schemaVersion`, `id`, `name`,
   `version`, `maintainer`, `description` and `rules`. Their questions join the review under the name and version
   of the policy. `turnsOff` lists the ids of advisory questions of other packs that are then not asked. A policy
-  cannot raise an invariant or turn one off. The diagram holds its own copy, so it does not change when the
+  cannot raise an invariant or turn one off. A check may carry a `control` that says where it comes from and who
+  owns it ([where a check comes from](policies.md#where-a-check-comes-from)); one written wrong does not keep the
+  policy out of the diagram. The diagram holds its own copy, so it does not change when the
   file it came from does. Ten at most. One that does not read is left out with a warning.
 - `comments` carries the words left beside the drawing, each pinned to a block, a connection or a
   question by its `target`, with who wrote it and when. A comment whose target is gone stays, and is

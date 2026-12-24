@@ -1,5 +1,6 @@
 import { parsePolicy } from '../io/policy.ts'
 import { stableText } from '../model/stableText.ts'
+import { controlProblems } from '../rules/policyControl.ts'
 import { policyAsideKey } from './policyStanding.ts'
 import { standardPolicies } from '../packs/policies/index.ts'
 import { useUi } from '../state/ui.ts'
@@ -64,7 +65,10 @@ export async function importPolicy(input: File | string, signal: AbortSignal): P
 
 export function admitPolicy(data: unknown, source: string): ImportResult {
   const result = parsePolicy(data)
-  if (!result.ok) return { ok: false, said: `${source} — ${result.errors.slice(0, 4).join(' ')}` }
+  // Where each check comes from is held to the file's rules here, and not when a diagram is read.
+  const wrongControl = controlProblems(data)
+  if (!result.ok) return { ok: false, said: `${source} — ${[result.errors.slice(0, 4).join(' '), ...wrongControl].join('\n')}` }
+  if (wrongControl.length > 0) return { ok: false, said: `${source} — ${wrongControl.join('\n')}` }
 
   const { policy } = result
   const bundled = standard.offered.find((entry) => entry.policy.id === policy.id)

@@ -1,6 +1,8 @@
+import { resourceLineText } from '../../src/io/resources/resourceMatchLines.ts'
 import { namesOfTargets } from '../../src/io/targetName.ts'
 import type { Question } from '../../src/rules/engine.ts'
 import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
+import { controlFields } from '../../src/rules/policyControl.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
@@ -11,7 +13,7 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`
 }
 
-/** One question as lines: its targets and classification, then what it asks, why, and what to try. */
+/** One question as lines: its targets and classification, then what it asks, why, where it comes from and what to try. */
 function questionLines(review: Review, question: Question): string[] {
   const names = namesOfTargets(review.model, question.findings)
   const kind = question.kind ?? 'advisory'
@@ -23,6 +25,11 @@ function questionLines(review: Review, question: Question): string[] {
   ]
   const policy = review.packs.find((pack) => pack.id === question.packId && isPolicyPack(pack))
   if (policy !== undefined) lines.push(`    From: ${policy.name}`)
+  // Where a policy check comes from, whom it belongs to and what would answer it. Control characters are escaped, so the text of one cannot make up another line.
+  for (const [field, label] of controlFields) {
+    const written = question.control?.[field]
+    if (written !== undefined) lines.push(`    ${label}: ${resourceLineText(written)}`)
+  }
   if (question.suggestion !== undefined) lines.push(`    Try: ${question.suggestion}`)
   return lines
 }

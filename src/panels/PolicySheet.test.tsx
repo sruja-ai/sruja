@@ -414,4 +414,52 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(said).toContain('First policy only')
     expect(said).toContain('Who restores this store?')
   })
+
+  it('refuses a file and an address whose control is written wrong, with one line for each problem, and lets the session stand', async () => {
+    await importPolicy(file(policy), openDialog)
+    const before = useUi.getState()
+    const control = { source: 'Internal access standard', reviewBy: '2027-02-30', owner: 'x'.repeat(501) }
+    const lines = 'rules[0].control.owner: must be at most 500 characters\nrules[0].control.reviewBy: must be a calendar date written YYYY-MM-DD'
+    vi.stubGlobal('fetch', async () => Response.json({ ...policy, rules: [{ ...policy.rules[0], control }] }))
+
+    expect(await importPolicy(file({ ...policy, id: 'written-wrong', rules: [{ ...policy.rules[0], control }] }), openDialog)).toEqual({ ok: false, said: `File: team.json — ${lines}` })
+    expect(await importPolicy(url, openDialog)).toEqual({ ok: false, said: `URL: ${url} — ${lines}` })
+    expect(useUi.getState()).toBe(before)
+    expect(useUi.getState().importedPolicies.map(({ policy: { id } }) => id)).toEqual([policy.id])
+  })
+
+  it('shows where each check comes from, whom it belongs to and what to ask to see, as text, where the policy says', async () => {
+    const control = { source: 'https://example.test/access-standard <b>4</b>', owner: 'Security team', evidence: 'The access list', reviewBy: '2999-01-01', internalId: 'c-1' }
+    vi.stubGlobal('fetch', async () => Response.json({
+      ...policy,
+      rules: [
+        { ...policy.rules[0], control },
+        { ...policy.rules[0], id: 'reviewed', question: 'Who read the access list last?', control: { reviewBy: '2000-01-01' } },
+        { ...policy.rules[0], id: 'link-check', question: 'Is every connection encrypted?', appliesTo: ['edge'], control: { owner: 'Network team' } },
+      ],
+    }))
+    await importPolicy(url, openDialog)
+    await useDiagram.getState().open(model([node('db1', 'database')]))
+
+    // A field this version does not know is kept with the policy as it was imported, and is not said.
+    expect(useUi.getState().importedPolicies[0]?.policy.rules[0]).toMatchObject({ control })
+    const said = renderToStaticMarkup(<PolicySheet />)
+    const parts = [...said.matchAll(/<details class="policy-control">[\s\S]*?<\/details>/g)].map(([part]) => part)
+    expect(parts).toHaveLength(3)
+    expect(parts[0]).toContain('<summary>Where this comes from</summary>')
+    expect(parts[0]).toContain('<dt>Source</dt><dd>https://example.test/access-standard &lt;b&gt;4&lt;/b&gt;</dd>')
+    expect(parts[0]).toContain('<dt>Owner</dt><dd>Security team</dd>')
+    expect(parts[0]).toContain('<dt>Evidence</dt><dd>The access list</dd>')
+    expect(parts[0]).toContain('<dt>Review by</dt><dd>2999-01-01</dd>')
+    expect(parts[0]).not.toContain('internalId')
+    expect(parts[1]).toContain('<dt>Review by</dt><dd>Was due for review on 2000-01-01</dd>')
+    // A check the drawing has nothing to ask of still says where it comes from.
+    expect(parts[2]).toContain('<dt>Owner</dt><dd>Network team</dd>')
+    expect(parts.join(' ')).not.toContain('<a')
+    expect(said).toContain('Is every connection encrypted?')
+  })
+
+  it('says nothing of where a check comes from where the policy does not', async () => {
+    expect(await drawn([node('db1', 'database')])).not.toContain('Where this comes from')
+  })
 })

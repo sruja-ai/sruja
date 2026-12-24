@@ -127,8 +127,17 @@ describe('a policy applied to a diagram', () => {
   })
 
   it('keeps the fields this version does not know when a diagram is read', async () => {
-    const noted = { ...policy(), teamMetadata: { owner: 'platform' }, rules: [{ ...policy().rules[0]!, reviewedBy: 'Asha' }] }
+    const noted = { ...policy(), teamMetadata: { owner: 'platform' }, rules: [{ ...policy().rules[0]!, reviewedBy: 'Asha', control: { internalId: 'c-1', owner: 'Security team', reviewedAt: '2026-12-01' } }] }
     expect(await parseModel({ ...drawing, policies: [noted] }, [core])).toMatchObject({ ok: true, warnings: [], model: { policies: [noted] } })
+  })
+
+  it('keeps a policy whose control is written wrong, goes on asking its questions, and shows only what can be read', async () => {
+    const control = { owner: 42, reviewBy: '2027-02-30', source: 'Internal access standard', evidence: 'x'.repeat(501) }
+    const kept = { ...policy(), rules: [{ ...policy().rules[0]!, control }] }
+    const read = await parseModel(JSON.parse(JSON.stringify({ ...drawing, policies: [kept] })), [core])
+
+    expect(read).toMatchObject({ ok: true, warnings: [], model: { policies: [kept] } })
+    expect(read.ok && ask(read.model).find((finding) => finding.packId === 'policy/acme')).toMatchObject({ targetId: 'db', question: 'Who runs this store?', control: { source: 'Internal access standard' } })
   })
 
   it('leaves out a hostile entry with a warning, and keeps the policies around it', async () => {

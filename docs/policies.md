@@ -61,8 +61,54 @@ refused with a word about it, so a newer policy never half-loads.
   without `when` asks about every block or connection it applies to.
 - `question` and `why` are required; `suggestion` is optional. All three are read as words, and
   shown in the sheet beside what they are about, in the names of the drawing.
+- A check may carry a `control`, an object that says where the control comes from, whom it belongs
+  to and what would answer it. See [Where a check comes from](#where-a-check-comes-from).
 - A rule that carries code — an `evaluate` key, as a pack's rule may — is refused, with a word
   about it. A policy is only data.
+
+## Where a check comes from
+
+Two teams can apply two internal policies to one system. A check that carries a `control` can be
+traced to the standard it comes from and to the person who owns it:
+
+```json
+{
+  "id": "ledger-access-named",
+  "severity": "warn",
+  "appliesTo": ["ledger"],
+  "question": "Who can read this ledger?",
+  "why": "Access that nobody named is access nobody checks.",
+  "control": {
+    "source": "Internal access standard, section 4",
+    "sourceVersion": "4.2",
+    "scope": "Every store that holds customer data",
+    "owner": "Security team",
+    "evidence": "The access list, and the date it was last read",
+    "reviewBy": "2027-02-28"
+  }
+}
+```
+
+- Every field is optional text of at most 500 characters: `source`, `sourceVersion`, `scope`,
+  `owner`, `evidence` (what a reviewer should ask to see) and `reviewBy`, a calendar date
+  (`YYYY-MM-DD`) by which the control itself should be looked at again. The reason a check asks
+  stays in `why`. Fields this app does not know are kept, and the schema version stays 1.
+- **In the editor**, each check has a closed **Where this comes from** part with the six fields. A
+  field left empty is left out of the file. Other details a control holds are kept as the
+  policy wrote them. What is written wrong is shown as it is, with its problem,
+  and stays unchanged until it is put right.
+- **A file or an address** whose `control` is written wrong is refused, with one line for each
+  problem: a field that is not text or is over 500 characters, a `reviewBy` that is not a calendar
+  date (`2027-02-30` is not one), or a `control` that is not an object.
+- **A diagram that already holds such a policy** keeps it as it is, with its questions. Only the
+  fields that can be read are shown.
+- **Shown the same way everywhere**: in the review under **Why this question** and in the policy
+  sheet, as **Where this comes from**, and in `sruja questions` as text and as JSON and in the MCP
+  review, a line or a field for each one the policy wrote. A `reviewBy` that has gone by is said in
+  the browser as "Was due for review on …"; the command line gives the date alone.
+- `source` is shown as text. It is never made a link, and nothing is fetched from it.
+- Nothing blocks, no question is raised or answered, and nothing says a control is met because of
+  these details.
 
 ## Where policies come from
 
@@ -87,7 +133,8 @@ Choose the built-in policy in the sheet or give your copy a new ID before import
 The sheet counts checks by result.
 
 - **Questions raised** shows the question, affected blocks or connections, why it matters, and
-  any suggested action. A question flags missing information if a property it checks is missing
+  any suggested action, and, where the check has one, [where it comes from](#where-a-check-comes-from).
+  A question flags missing information if a property it checks is missing
   on any listed block or connection.
 - **No question raised** means the check raised no question and the properties it checks were provided.
 - **Missing information** means the check raised no question and a checked property is missing.

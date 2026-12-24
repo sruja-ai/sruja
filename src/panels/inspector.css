@@ -580,6 +580,8 @@ select.text-input {
 
 .policy__said {
   overflow-wrap: anywhere;
+  /* Each problem of a policy that was refused is said on a line of its own. */
+  white-space: pre-line;
   margin: 0;
   font-size: var(--text-s);
   color: var(--ink-500);

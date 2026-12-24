@@ -29,6 +29,10 @@
   background: var(--raised);
 }
 
+.policy-editor .text-area {
+  min-height: 0;
+}
+
 .policy-editor__actions {
   display: flex;
   flex-wrap: wrap;

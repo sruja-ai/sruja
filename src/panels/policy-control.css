@@ -1,0 +1,57 @@
+/* Where a policy question comes from, whom it belongs to and what would answer it: closed until asked for, the same
+   on a card of the review and in the policy sheet. The colours are tokens, so each theme has its own. */
+.policy-control {
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-500);
+  overflow-wrap: anywhere;
+}
+
+.policy-control summary {
+  min-height: var(--control-l);
+  align-content: center;
+  cursor: pointer;
+  color: var(--ink-700);
+}
+
+.policy-control__fields {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--panel-quiet);
+}
+
+.policy-control__row {
+  display: grid;
+  grid-template-columns: minmax(7.5em, auto) minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+.policy-control dt {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.policy-control dd {
+  /* The line breaks a policy wrote are kept. */
+  white-space: pre-line;
+  margin: 0;
+  color: var(--ink-700);
+}
+
+@media (width < 600px) {
+  .policy-control__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* A finger has no hover, and the closed part opens from its heading: a target a finger can find. */
+@media (pointer: coarse) {
+  .policy-control summary {
+    min-height: var(--space-44);
+  }
+}

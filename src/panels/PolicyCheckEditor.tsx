@@ -1,6 +1,7 @@
 import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import type { PackManifest, PropField } from '../packs/types.ts'
 import type { ConditionRule, Severity } from '../rules/types.ts'
+import { PolicyControlEditor } from './PolicyControlEditor.tsx'
 import { PolicyEditorField } from './PolicyEditorField.tsx'
 import { comparisons, newPart, type CheckDraft, type Part, type Problems, type Operator } from './policyDraft.ts'
 
@@ -87,6 +88,7 @@ export function PolicyCheckEditor({ check, index, packs, problems, change, remov
           </>}
         </details>
       )}
+      <PolicyControlEditor check={check} index={index} problems={problems} change={change} />
       <details><summary>Check ID</summary>{text('id', 'Check ID')}</details>
       <button type="button" className="link-button" onClick={remove}>Remove check {index + 1}</button>
     </fieldset>

@@ -145,6 +145,18 @@ describe('what a policy covers', () => {
 
     expect(coverageOf(model([node('db1', 'database')], []), [core, applied], read.policy).checks).toMatchObject([{ status: 'raised' }])
   })
+
+  it('carries the control of a check, as it can be read, to the result of the check however it comes out', () => {
+    const rule = dpdp().rules[0]
+    const control = { source: 'Internal access standard', owner: 'Security team', internalId: 'c-1', reviewBy: '2027-02-30' }
+    const withControl = parsePolicy({ ...dpdp(), rules: [{ ...rule, control }] })
+    if (!withControl.ok) throw new Error(withControl.errors.join(' '))
+    const result = (drawing: Model) => coverageOf(drawing, [core], withControl.policy).checks[0]
+
+    expect(result(model([node('db1', 'database')], []))).toMatchObject({ status: 'raised', control: { source: 'Internal access standard', owner: 'Security team' } })
+    expect(result(model([{ ...node('db1', 'database'), props: { retentionDays: 365 } }], []))).toMatchObject({ status: 'notRaised', control: { source: 'Internal access standard', owner: 'Security team' } })
+    expect('control' in coverageOf(model([node('db1', 'database')], []), [core], read.policy).checks[0]!).toBe(false)
+  })
 })
 
 describe('a policy named as a pack', () => {

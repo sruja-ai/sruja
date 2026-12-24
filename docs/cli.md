@@ -50,6 +50,11 @@ A diagram can carry its team's review rules in [`policies`](diagram-file.md). Th
 rest. They are advisory, so they never change the exit code of `check`. A review lists the questions a policy
 turned off. `review_preview` always uses the policies of the file, not those of the proposal.
 
+Where a check of a policy has a [`control`](policies.md#where-a-check-comes-from), its question says where the
+control comes from, who owns it, what to ask to see and when to look at it again: a line each in the text, and a
+`control` object in the JSON and in the MCP review. A date is given as the date alone. A policy without a
+`control` reads as it always did.
+
 Review commands require a single diagram. To explore a multi-diagram save, use `context`.
 
 ## Explore a system
