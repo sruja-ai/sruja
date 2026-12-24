@@ -17,7 +17,8 @@ import type { ContextMenu as MenuAt } from '../state/ui.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { contextMenuItems } from './contextMenuItems.ts'
 import type { MenuAction } from './contextMenuItems.ts'
-import { copySelection, cutSelection, pasteBlocks, showPasted } from './keyboard.ts'
+import { copySelection, cutSelection } from './keyboard.ts'
+import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { requestRemoval } from './remove.ts'
 
 /**
@@ -208,7 +209,7 @@ async function pasteHere(at: { x: number; y: number }, flow: ReactFlowInstance):
     useUi.getState().toast('info', 'Nothing to paste. Copy a block first.')
     return
   }
-  pasteBlocks(flow, clipboard, flow.screenToFlowPosition({ x: at.x, y: at.y }))
+  void pasteBlocks(flow, clipboard, flow.screenToFlowPosition({ x: at.x, y: at.y }))
 }
 
 function titleOf(target: MenuAt['target']): string {
