@@ -68,11 +68,11 @@ export type DesignDiff = {
   connectionsAdded: ModelEdge[]
   /** Connections the earlier version had that the later one does not. */
   connectionsRemoved: ModelEdge[]
-  /** Connections that kept their id and changed their meaning: a property of theirs, or the few words on them. */
+  /** Connections that kept their id and changed their meaning: the blocks they join, a property of theirs, or the few words on them. */
   connectionsChanged: { before: ModelEdge; after: ModelEdge }[]
   /** Blocks whose `opens` names a drawing the earlier version opened from nowhere: what is beneath is new. */
   diagramsBeneathAdded: ModelNode[]
-  /** Blocks that kept their id and changed their technology, words, place or notes: nothing added or taken away, and still not what went out. */
+  /** Blocks that kept their id and changed their type, settings, layer, about or notes. One that was also renamed is in `blocksRenamed` too. */
   blocksChanged: { before: ModelNode; after: ModelNode }[]
   /** Comments the later version has that the earlier one did not. */
   commentsAdded: Comment[]
@@ -103,7 +103,7 @@ export function sameValue(one: unknown, other: unknown): boolean {
   return false
 }
 
-/** The keys a kept connection changed: the properties whose values moved, and `label` when the few words on it moved. How the line is drawn alone is not a change. */
+/** The keys a kept connection changed: its properties, and `label` when the words on it changed. The blocks it joins are compared by `endsMoved`. How the line is drawn alone is not a change. */
 function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
   const keys = new Set([...Object.keys(before.props), ...Object.keys(after.props)])
   const changed = [...keys].filter((key) => !sameValue(before.props[key], after.props[key]))
@@ -111,24 +111,19 @@ function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
   return changed
 }
 
-/** The keys a kept block changed: the properties whose values moved, and its words, layer and about when they did. */
-function changedKeysOfBlock(before: ModelNode, after: ModelNode): string[] {
+/** Whether a kept connection was reversed or now joins other blocks. */
+export function endsMoved({ before, after }: { before: ModelEdge; after: ModelEdge }): boolean {
+  return before.from !== after.from || before.to !== after.to
+}
+
+/** The keys a kept block changed: its properties, notes, layer and about. Its type and name are compared on their own. */
+export function changedKeysOfBlock(before: ModelNode, after: ModelNode): string[] {
   const keys = new Set([...Object.keys(before.props ?? {}), ...Object.keys(after.props ?? {})])
   const changed = [...keys].filter((key) => !sameValue((before.props ?? {})[key], (after.props ?? {})[key]))
   if ((before.notes ?? '') !== (after.notes ?? '')) changed.push('notes')
   if ((before.layer ?? '') !== (after.layer ?? '')) changed.push('layer')
-  if (JSON.stringify(before.about ?? null) !== JSON.stringify(after.about ?? null)) changed.push('about')
+  if (!sameValue(before.about ?? {}, after.about ?? {})) changed.push('about')
   return changed
-}
-
-/** Whether a block's own words or settings stand as they did, its id and name aside: what it runs, what it says of itself, where it sits, what is noted on it. */
-function sameBlockKind(before: ModelNode, after: ModelNode): boolean {
-  return (
-    sameValue(before.props ?? {}, after.props ?? {}) &&
-    (before.notes ?? '') === (after.notes ?? '') &&
-    (before.layer ?? '') === (after.layer ?? '') &&
-    JSON.stringify(before.about ?? null) === JSON.stringify(after.about ?? null)
-  )
 }
 
 /** Whether a comment stands as it did, its id aside: whose words they are, when they were written, what they say, and what they are pinned to. */
@@ -163,12 +158,12 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
     connectionsRemoved: before.edges.filter((edge) => !afterConnections.has(edge.id)),
     connectionsChanged: after.edges.flatMap((edge) => {
       const was = beforeConnections.get(edge.id)
-      return was !== undefined && changedKeysOf(was, edge).length > 0 ? [{ before: was, after: edge }] : []
+      return was !== undefined && (endsMoved({ before: was, after: edge }) || changedKeysOf(was, edge).length > 0) ? [{ before: was, after: edge }] : []
     }),
     diagramsBeneathAdded: after.nodes.filter((node) => node.opens !== undefined && !openedBefore.has(node.opens)),
     blocksChanged: after.nodes.flatMap((node) => {
       const was = beforeBlocks.get(node.id)
-      return was !== undefined && was.name === node.name && sameBlockKind(was, node) === false ? [{ before: was, after: node }] : []
+      return was !== undefined && (was.type !== node.type || changedKeysOfBlock(was, node).length > 0) ? [{ before: was, after: node }] : []
     }),
     commentsAdded: (after.comments ?? []).filter((one) => !beforeComments.has(one.id)),
     commentsRemoved: (before.comments ?? []).filter((one) => !afterComments.has(one.id)),
@@ -199,8 +194,14 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
   for (const rename of diff.blocksRenamed) lines.push(`${rename.before.name} → ${rename.after.name}`)
   for (const connection of diff.connectionsAdded) lines.push(`+ ${nameOf(connection.from)} → ${nameOf(connection.to)}${connection.label ? ` (${connection.label})` : ''}`)
   for (const connection of diff.connectionsRemoved) lines.push(`− ${nameOf(connection.from)} → ${nameOf(connection.to)}`)
-  for (const change of diff.connectionsChanged) lines.push(`${nameOf(change.after.from)} → ${nameOf(change.after.to)}: ${changedKeysOf(change.before, change.after).join(', ')}`)
-  for (const change of diff.blocksChanged) lines.push(`${change.after.name}: ${changedKeysOfBlock(change.before, change.after).join(', ')}`)
+  for (const change of diff.connectionsChanged) {
+    const was = endsMoved(change) ? [`was ${nameOf(change.before.from)} → ${nameOf(change.before.to)}`] : []
+    lines.push(`${nameOf(change.after.from)} → ${nameOf(change.after.to)}: ${[...was, ...changedKeysOf(change.before, change.after)].join(', ')}`)
+  }
+  for (const { before, after } of diff.blocksChanged) {
+    const type = before.type === after.type ? [] : [`type ${before.type} → ${after.type}`]
+    lines.push(`${after.name}: ${[...type, ...changedKeysOfBlock(before, after)].join(', ')}`)
+  }
   if (questions.settled.length > 0 || questions.added.length > 0) {
     lines.push(`${questions.settled.length} settled · ${questions.added.length} new${questions.added[0] ? `: "${questions.added[0].question}"` : ''}`)
   }

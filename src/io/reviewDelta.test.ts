@@ -141,6 +141,25 @@ describe('deltaBetween (roadmap #173)', () => {
     expect(delta.removals).toEqual([])
   })
 
+  it('names a new type, a moved connection and a setting changed along with the name', () => {
+    const before = model(
+      [{ ...node('a', 'service'), name: 'API' }, { ...node('b', 'database'), name: 'Orders' }, { ...node('c', 'database'), name: 'Ledger' }],
+      [edge('a', 'b', {}, 'e1')],
+    )
+    const after = {
+      ...before,
+      nodes: [{ ...before.nodes[0]!, name: 'Gateway', props: { instances: 3 } }, { ...before.nodes[1]!, type: 'cache', about: { owner: 'Data team' } }, before.nodes[2]!],
+      edges: [edge('a', 'c', {}, 'e1')],
+    }
+
+    const delta = deltaBetween(before, after, [core])
+
+    expect(delta.renames).toEqual([{ from: 'API', to: 'Gateway' }])
+    expect(delta.connections).toEqual(['Gateway → Ledger changed, it was API → Orders'])
+    expect(delta.propertyEdits).toEqual(['Gateway: instances changed', 'Orders: type (Database → Cache) changed'])
+    expect(delta.ownership).toHaveLength(1)
+  })
+
   it('summarizes an inherited owner change once, not once per block', () => {
     const inherited: Model = {
       ...model([
