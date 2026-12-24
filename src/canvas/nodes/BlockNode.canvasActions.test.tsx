@@ -19,7 +19,7 @@ vi.mock('@xyflow/react', () => ({
     <button title={title} aria-label={type === 'target' ? 'Connection target' : 'Add a connected block'} className={className} onClick={onClick} onDoubleClick={onDoubleClick} />,
   Position: { Left: 'left', Right: 'right' },
   NodeResizer: () => null,
-  useConnection: () => drag,
+  useConnection: (select: (connection: Drag) => unknown = (connection) => connection) => select(drag),
 }))
 
 beforeEach(async () => {

@@ -1,5 +1,5 @@
 import type { Connection, OnConnect, OnConnectEnd, ReactFlowInstance } from '@xyflow/react'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { Point } from '../model/ops.ts'
 import { canJoin } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
@@ -11,11 +11,41 @@ function pointerOf(event: MouseEvent | TouchEvent): Point | null {
   return spot ? { x: spot.clientX, y: spot.clientY } : null
 }
 
+/**
+ * Drops the link being drawn when its touch is cancelled or a second finger lands, as for a pinch. Returns a ref that is
+ * true while it does so. The canvas library ends a link only on touchend: without this it would keep the unfinished link
+ * and join it to whatever the next touch lands on.
+ */
+function useDroppedTouchLink() {
+  const dropping = useRef(false)
+  useEffect(() => {
+    const drop = () => {
+      dropping.current = true
+      document.dispatchEvent(new Event('touchend'))
+      dropping.current = false
+    }
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length < 2) return
+      drop()
+      // The second finger may land on a dot too, which would start a link of its own.
+      if (event.target instanceof Element && event.target.closest('.block__connect')) event.stopPropagation()
+    }
+    document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
+    document.addEventListener('touchcancel', drop, true)
+    return () => {
+      document.removeEventListener('touchstart', onTouchStart, true)
+      document.removeEventListener('touchcancel', drop, true)
+    }
+  }, [])
+  return dropping
+}
+
 /** What the link being dragged from a dot makes: the connection it lands on, and the block added when it lands on nothing. */
 export function useLinkDragHandlers(flow: ReactFlowInstance) {
+  const dropping = useDroppedTouchLink()
   const onConnect = useCallback<OnConnect>((connection: Connection) => {
-    useDiagram.getState().addConnection(connection.source, connection.target)
-  }, [])
+    if (!dropping.current) useDiagram.getState().addConnection(connection.source, connection.target)
+  }, [dropping])
   // A link dragged from a dot ends on something that can be joined. A note cannot be, and has no dot of its own to end on.
   const isValidConnection = useCallback((connection: { source: string; target: string }) => canJoin(useDiagram.getState().model, connection.source, connection.target), [])
 
@@ -24,6 +54,7 @@ export function useLinkDragHandlers(flow: ReactFlowInstance) {
   // handles its own click.)
   const onConnectEnd = useCallback<OnConnectEnd>(
     (event, connection) => {
+      if (dropping.current) return
       // Let go over a block, the link either went to it or was given up. Only empty canvas opens the box.
       // The block it came from has no link target of its own while the link is being drawn, so the
       // canvas library does not report it: what is under the pointer is looked for by hand.
@@ -39,7 +70,7 @@ export function useLinkDragHandlers(flow: ReactFlowInstance) {
         connectFrom: connection.fromNode.id,
       })
     },
-    [flow],
+    [flow, dropping],
   )
 
   return { onConnect, isValidConnection, onConnectEnd }
