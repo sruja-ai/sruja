@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
@@ -58,17 +59,17 @@ function Discussion({ share }: { share: string }) {
       <p className={trouble === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the discussion…' : trouble}
       </p>
-      {feedback && <Threads share={share} threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && <Threads key={firebaseAuth().current()?.uid} share={share} onAnswer={refresh} threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }
 
-function Threads({ share, threads, nothing }: { share: string; threads: readonly FeedbackThread[]; nothing: string }) {
+function Threads({ share, onAnswer, threads, nothing }: { share: string; onAnswer: () => void; threads: readonly FeedbackThread[]; nothing: string }) {
   if (threads.length === 0) return <p className="dialog__text">{nothing}</p>
   return (
     <ul className="discussion__threads">
       {threads.map((thread) => (
-        <DiscussionThread key={thread.id} share={share} thread={thread} />
+        <DiscussionThread key={thread.id} share={share} thread={thread} onAnswer={onAnswer} />
       ))}
     </ul>
   )

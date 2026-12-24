@@ -1,10 +1,11 @@
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { CommentTime } from './CommentTime.tsx'
+import { DiscussionReply } from './DiscussionReply.tsx'
 import { openThreadPlace } from './discussionOpen.ts'
 import { openWords, placeOf } from './discussionWords.ts'
 
 /** One thread of the discussion of a team link: what it is about, what was said, and who last resolved or reopened it. */
-export function DiscussionThread({ share, thread }: { share: string; thread: FeedbackThread }) {
+export function DiscussionThread({ share, thread, onAnswer }: { share: string; thread: FeedbackThread; onAnswer: () => void }) {
   return (
     <li className="discussion__thread">
       <h3 className="discussion__about">{thread.words}</h3>
@@ -30,6 +31,7 @@ export function DiscussionThread({ share, thread }: { share: string; thread: Fee
           {thread.resolved ? 'Resolved' : 'Reopened'} by {thread.changed.by}, <CommentTime at={thread.changed.at} />
         </p>
       )}
+      {!thread.resolved && <DiscussionReply share={share} thread={thread} onAnswer={onAnswer} />}
     </li>
   )
 }

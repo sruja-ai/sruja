@@ -5,7 +5,7 @@ import { withReadableResourceMatches } from '../model/resourceMatches.ts'
 import { isRecord } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
 import { emptyHistory } from './history.ts'
-import { readStorage } from '../io/storage.ts'
+import { tabStorage } from '../io/storage.ts'
 import type { History } from './history.ts'
 
 /*
@@ -34,7 +34,7 @@ let given: UndoStorage | null | undefined
 export function useUndoStorage(where: UndoStorage | null): void {
   given = where
 }
-const storage = (): UndoStorage | null => (given === undefined ? readStorage(() => sessionStorage) : given)
+const storage = (): UndoStorage | null => (given === undefined ? tabStorage() : given)
 
 /** Keeps the steps back for a diagram. When it has none, what was kept for another diagram goes. */
 export function keepUndo(diagramId: string, history: History): void {

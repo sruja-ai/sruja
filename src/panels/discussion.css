@@ -50,3 +50,11 @@
 .discussion .comments__meta {
   flex-wrap: wrap;
 }
+.discussion__write {
+  display: grid;
+  gap: var(--space-8);
+}
+.discussion__buttons {
+  display: flex;
+  gap: var(--space-8);
+}

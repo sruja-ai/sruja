@@ -67,7 +67,7 @@ describe('the discussion of a team link', () => {
     panel.draw()
     expect(panel.button('Show in version 2: About orders')).toBeDefined()
     expect(panel.button('Open version 1: About whole')).toBeDefined()
-    expect(() => panel.button(/About old/)).toThrow()
+    expect(() => panel.button(/version.*About old/)).toThrow()
   })
 
   it('shows what people wrote as text, never as markup', () => {

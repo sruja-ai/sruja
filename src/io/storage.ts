@@ -436,6 +436,9 @@ export function readStorage(storage: () => StorageLike): StorageLike | null {
   }
 }
 
+/** The storage of this tab, which a reload keeps and closing the tab clears. Null where the browser gives none. */
+export const tabStorage = (): StorageLike | null => readStorage(() => sessionStorage)
+
 /**
  * The storage the browser keeps for this page, wherever none is handed in. Where there is none, one that reads as
  * empty and takes nothing: the app starts fresh, and says that it cannot save.
