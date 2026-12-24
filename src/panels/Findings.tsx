@@ -27,6 +27,7 @@ import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
 import { TurnedOffQuestions } from './TurnedOffQuestions.tsx'
+import { OtherRecords } from './QuestionRecords.tsx'
 
 /** How long the cards a badge on the canvas stands for stay marked. */
 const MARK_HOLDS = 5000
@@ -293,7 +294,7 @@ export function Findings() {
         </section>
       ))}
 
-      {scope === 'diagram' && <TurnedOffQuestions />}
+      {scope === 'diagram' && <><TurnedOffQuestions /><OtherRecords /></>}
       {scope === 'diagram' && view === 'conceptual' && deploymentOpen.length > 0 && (
         <DeploymentAssumptions
           count={deploymentOpen.length}

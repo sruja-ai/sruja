@@ -113,9 +113,27 @@ traced to the standard it comes from and to the person who owns it:
 ## Evidence and decisions
 
 A diagram can keep what a reviewer was shown about a check, and what the reviewer decided. Both are in the
-optional `policyRecords` list of [the diagram file](diagram-file.md). [`sruja questions` and the MCP review](cli.md#evidence-and-decisions-of-policy-checks)
-show them. No screen does yet, and neither a comparison nor the changes since a review name them. They are design
+optional `policyRecords` list of [the diagram file](diagram-file.md). The review, the policy sheet, [`sruja questions` and the MCP
+review](cli.md#evidence-and-decisions-of-policy-checks) show them. Neither a comparison nor the changes since a review name them. They are design
 review guidance: no record changes a question, the exit code of `check` or an invariant.
+
+### Add evidence and record a decision
+
+Each policy question in the review says how its check stands under **Evidence and decisions**. So does the policy sheet, for a check
+that is the same in the diagram. Open it for the records, why it stands as it does and what has changed since.
+
+- **Add evidence** asks what the evidence says, for the words, an optional link and date, and your name. For a restricted
+  source it asks only whom or where to ask.
+- **Record a decision** is a separate form with a reason. An exception also needs the last date it holds.
+- **Accept as my evidence** on a proposal of an agent opens a form filled in from it. What you save is evidence under your name. The
+  proposal stays, marked as one, until you remove it.
+- **Remove** takes one record away, with **Undo** beside the message. To correct a record, add a new one and remove the old one.
+
+Each action is one undo step. Escape closes a form and keeps its words until the page is reloaded. **Cancel** gives them up. The name is the one your last comment
+was written under, and nothing checks it. **Other evidence and decisions**, at the end of the review, has the records of checks that
+ask nothing now, those whose policy, check or target is gone, and how many do not read. A view-only diagram shows records and offers no action.
+
+### How it is saved
 
 ```json
 "policyRecords": [
