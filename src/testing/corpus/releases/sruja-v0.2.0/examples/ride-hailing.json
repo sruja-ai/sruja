@@ -1,0 +1,1223 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "rider",
+      "type": "user",
+      "name": "Rider",
+      "props": {}
+    },
+    {
+      "id": "driver",
+      "type": "user",
+      "name": "Driver",
+      "props": {}
+    },
+    {
+      "id": "riderApp",
+      "type": "client",
+      "name": "Rider app",
+      "props": {}
+    },
+    {
+      "id": "driverApp",
+      "type": "client",
+      "name": "Driver app",
+      "props": {}
+    },
+    {
+      "id": "edge",
+      "type": "group",
+      "name": "Edge and intake",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "posQueue",
+      "type": "queue",
+      "name": "Position stream",
+      "props": {
+        "consumers": 6,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "posArchive",
+      "type": "service",
+      "name": "Position archiver",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "tripPositions",
+      "type": "database",
+      "name": "Position history",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Time series of every trip’s positions, kept for disputes and analysis."
+    },
+    {
+      "id": "posIndex",
+      "type": "cache",
+      "name": "Live position index",
+      "props": {
+        "instances": 12,
+        "ttlSeconds": 30
+      },
+      "notes": "The latest position of every working driver, kept so nearest-driver queries are one lookup."
+    },
+    {
+      "id": "matching",
+      "type": "service",
+      "name": "Matching service",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "trip",
+      "type": "service",
+      "name": "Trip service",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Owns the trip state machine: requested, matched, arriving, in progress, finished, paid."
+    },
+    {
+      "id": "eta",
+      "type": "service",
+      "name": "Arrival time service",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "pricing",
+      "type": "service",
+      "name": "Pricing service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "tripEvents",
+      "type": "queue",
+      "name": "Trip events",
+      "props": {
+        "consumers": 5,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "tripDb",
+      "type": "database",
+      "name": "Trip records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "notify",
+      "type": "service",
+      "name": "Notifications service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "demandCache",
+      "type": "cache",
+      "name": "Demand counters",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 60
+      }
+    },
+    {
+      "id": "cityCache",
+      "type": "cache",
+      "name": "City rules cache",
+      "props": {
+        "instances": 4,
+        "ttlSeconds": 120
+      }
+    },
+    {
+      "id": "cityRulesDb",
+      "type": "database",
+      "name": "City rules",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Licensing, price caps, which features may run: different in every city, changed by hand."
+    },
+    {
+      "id": "payments",
+      "type": "service",
+      "name": "Payments service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "payoutRun",
+      "type": "job",
+      "name": "Weekly payout run",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Starts from the payroll clock, works through what the ledger owes, ends. Finance notices when it does not finish."
+    },
+    {
+      "id": "ledgerDb",
+      "type": "database",
+      "name": "Payments ledger",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "payExt",
+      "type": "externalSystem",
+      "name": "Card payment provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "payoutExt",
+      "type": "externalSystem",
+      "name": "Bank payout system",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "acct",
+      "type": "service",
+      "name": "Accounts service",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "acctDb",
+      "type": "database",
+      "name": "Account records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "driverMgmt",
+      "type": "service",
+      "name": "Driver and vehicle records",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "driverDb",
+      "type": "database",
+      "name": "Driver records",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "driverDocs",
+      "type": "fileStore",
+      "name": "Driver documents",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Licence, insurance and vehicle papers as uploaded. Object storage; the originals cannot be made again."
+    },
+    {
+      "id": "docCheck",
+      "type": "job",
+      "name": "Document check",
+      "props": {
+        "restartable": true,
+        "watched": false
+      },
+      "notes": "Starts when a driver uploads a paper, calls the checks, writes the result, ends. A stalled check leaves the driver pending until they complain."
+    },
+    {
+      "id": "mapsExt",
+      "type": "externalSystem",
+      "name": "Maps and routing provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "pushExt",
+      "type": "externalSystem",
+      "name": "Push notification service",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "q1",
+      "type": "note",
+      "name": "A driver’s phone loses signal mid-trip: the app buffers positions and sends them when the signal returns. The trip carries on on the last known position. How stale may the driver position on the rider’s map get, and who is told?",
+      "props": {}
+    },
+    {
+      "id": "q2",
+      "type": "note",
+      "name": "Rules differ city by city: price caps, licensing, which features may run. A change to a city’s rules must reach pricing and matching, and the caches between them, before it takes effect.",
+      "props": {}
+    },
+    {
+      "id": "apiLb",
+      "type": "loadBalancer",
+      "name": "API load balancer",
+      "props": {
+        "instances": 6
+      },
+      "parent": "edge"
+    },
+    {
+      "id": "gateway",
+      "type": "service",
+      "name": "API gateway",
+      "props": {
+        "instances": 24,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "edge"
+    },
+    {
+      "id": "wsGw",
+      "type": "service",
+      "name": "Realtime gateway",
+      "props": {
+        "instances": 40,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "Holds each connected app’s socket. An app reconnects when it dies.",
+      "parent": "edge"
+    },
+    {
+      "id": "posIngest",
+      "type": "service",
+      "name": "Position intake",
+      "props": {
+        "instances": 60,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "edge"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_rider_uses",
+      "from": "rider",
+      "to": "riderApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e_driver_uses",
+      "from": "driver",
+      "to": "driverApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e_rider_lb",
+      "from": "riderApp",
+      "to": "apiLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Request a trip; see its status"
+    },
+    {
+      "id": "e_driver_lb",
+      "from": "driverApp",
+      "to": "apiLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Accept; go online and offline"
+    },
+    {
+      "id": "e_lb_gw",
+      "from": "apiLb",
+      "to": "gateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e_gw_acct",
+      "from": "gateway",
+      "to": "acct",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Who the user is"
+    },
+    {
+      "id": "e_gw_match",
+      "from": "gateway",
+      "to": "matching",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Find a driver"
+    },
+    {
+      "id": "e_gw_trip",
+      "from": "gateway",
+      "to": "trip",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Cancel; where is my trip"
+    },
+    {
+      "id": "e_gw_drv",
+      "from": "gateway",
+      "to": "driverMgmt",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Upload a document; driver profile"
+    },
+    {
+      "id": "e_rider_ws",
+      "from": "riderApp",
+      "to": "wsGw",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "websocket"
+      },
+      "label": "One socket held open, subscribed to the trip"
+    },
+    {
+      "id": "e_driver_ws",
+      "from": "driverApp",
+      "to": "wsGw",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "websocket"
+      },
+      "label": "One socket held open while the driver works"
+    },
+    {
+      "id": "e_driver_pos",
+      "from": "driverApp",
+      "to": "posIngest",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "grpc"
+      },
+      "label": "Position every 4 s; buffered offline, sent when the signal returns"
+    },
+    {
+      "id": "e_rider_pos",
+      "from": "riderApp",
+      "to": "posIngest",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "grpc"
+      },
+      "label": "Position every 20 s"
+    },
+    {
+      "id": "e_ev_ws",
+      "from": "tripEvents",
+      "to": "wsGw",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Updates for the trips this socket watches"
+    },
+    {
+      "id": "e_ws_rider",
+      "from": "wsGw",
+      "to": "riderApp",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "websocket"
+      },
+      "label": "Driver on the way; minutes away"
+    },
+    {
+      "id": "e_ws_driver",
+      "from": "wsGw",
+      "to": "driverApp",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "websocket"
+      },
+      "label": "A trip is offered; the rider cancelled"
+    },
+    {
+      "id": "e_ing_index",
+      "from": "posIngest",
+      "to": "posIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Latest position per driver"
+    },
+    {
+      "id": "e_ing_queue",
+      "from": "posIngest",
+      "to": "posQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e_queue_arch",
+      "from": "posQueue",
+      "to": "posArchive",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e_arch_ts",
+      "from": "posArchive",
+      "to": "tripPositions",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "History of every trip, in time order"
+    },
+    {
+      "id": "e_match_index",
+      "from": "matching",
+      "to": "posIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "The twenty drivers nearest the rider"
+    },
+    {
+      "id": "e_match_eta",
+      "from": "matching",
+      "to": "eta",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1500,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "grpc"
+      },
+      "label": "Minutes away, for each driver found"
+    },
+    {
+      "id": "e_match_price",
+      "from": "matching",
+      "to": "pricing",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 800,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "The price to quote the rider"
+    },
+    {
+      "id": "e_match_trip",
+      "from": "matching",
+      "to": "trip",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "This driver is matched to this trip"
+    },
+    {
+      "id": "e_match_city",
+      "from": "matching",
+      "to": "cityCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "May matching run here; how many seats must a car have"
+    },
+    {
+      "id": "e_trip_db",
+      "from": "trip",
+      "to": "tripDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_trip_ev",
+      "from": "trip",
+      "to": "tripEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Matched, arriving, in progress, finished"
+    },
+    {
+      "id": "e_trip_price",
+      "from": "trip",
+      "to": "pricing",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 800,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "The final price at drop-off"
+    },
+    {
+      "id": "e_trip_eta",
+      "from": "trip",
+      "to": "eta",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1500,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "reads",
+        "protocol": "grpc"
+      },
+      "label": "Arrival time, refreshed while the driver drives"
+    },
+    {
+      "id": "e_trip_index",
+      "from": "trip",
+      "to": "posIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Where the car is now"
+    },
+    {
+      "id": "e_trip_notify",
+      "from": "trip",
+      "to": "notify",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "The driver is on the way"
+    },
+    {
+      "id": "e_price_demand",
+      "from": "pricing",
+      "to": "demandCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Riders looking and drivers free, per area"
+    },
+    {
+      "id": "e_price_city",
+      "from": "pricing",
+      "to": "cityCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e_price_rules",
+      "from": "pricing",
+      "to": "cityRulesDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "On a cache miss"
+    },
+    {
+      "id": "e_pay_ext",
+      "from": "payments",
+      "to": "payExt",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 1,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Charge the rider; the provider recognises a repeated charge by its idempotency key"
+    },
+    {
+      "id": "e_pay_ledger",
+      "from": "payments",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_pay_ev",
+      "from": "payments",
+      "to": "tripEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "This trip is paid"
+    },
+    {
+      "id": "e_po_ledger",
+      "from": "payoutRun",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_po_ext",
+      "from": "payoutRun",
+      "to": "payoutExt",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Weekly driver pay"
+    },
+    {
+      "id": "e_acct_db",
+      "from": "acct",
+      "to": "acctDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_drv_db",
+      "from": "driverMgmt",
+      "to": "driverDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_drv_docs",
+      "from": "driverMgmt",
+      "to": "driverDocs",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "The uploaded paper, as it was sent"
+    },
+    {
+      "id": "e_drv_check",
+      "from": "driverMgmt",
+      "to": "docCheck",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "A document to check"
+    },
+    {
+      "id": "e_check_docs",
+      "from": "docCheck",
+      "to": "driverDocs",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e_check_db",
+      "from": "docCheck",
+      "to": "driverDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Verified, rejected, needs a better copy"
+    },
+    {
+      "id": "e_eta_maps",
+      "from": "eta",
+      "to": "mapsExt",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Route, traffic, distance"
+    },
+    {
+      "id": "e_notify_push",
+      "from": "notify",
+      "to": "pushExt",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Push to an app whose socket is closed"
+    }
+  ],
+  "layout": {
+    "rider": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "driver": {
+      "x": 40,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "riderApp": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "driverApp": {
+      "x": 380,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "edge": {
+      "x": 680,
+      "y": 130,
+      "w": 370,
+      "h": 534
+    },
+    "apiLb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "gateway": {
+      "x": 40,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "wsGw": {
+      "x": 40,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "posIngest": {
+      "x": 40,
+      "y": 430,
+      "w": 290,
+      "h": 64
+    },
+    "posQueue": {
+      "x": 720,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "posArchive": {
+      "x": 1060,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "tripPositions": {
+      "x": 1400,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "posIndex": {
+      "x": 1060,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "matching": {
+      "x": 1060,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "trip": {
+      "x": 1060,
+      "y": 430,
+      "w": 290,
+      "h": 64
+    },
+    "eta": {
+      "x": 1060,
+      "y": 560,
+      "w": 290,
+      "h": 64
+    },
+    "pricing": {
+      "x": 1400,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "tripEvents": {
+      "x": 1400,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "tripDb": {
+      "x": 1740,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "notify": {
+      "x": 1400,
+      "y": 560,
+      "w": 210,
+      "h": 64
+    },
+    "demandCache": {
+      "x": 1400,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "cityCache": {
+      "x": 1740,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "cityRulesDb": {
+      "x": 1740,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "payments": {
+      "x": 1400,
+      "y": 950,
+      "w": 210,
+      "h": 64
+    },
+    "payoutRun": {
+      "x": 1060,
+      "y": 950,
+      "w": 220,
+      "h": 64
+    },
+    "ledgerDb": {
+      "x": 1740,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "payExt": {
+      "x": 2080,
+      "y": 950,
+      "w": 220,
+      "h": 64
+    },
+    "payoutExt": {
+      "x": 2080,
+      "y": 1080,
+      "w": 210,
+      "h": 64
+    },
+    "acct": {
+      "x": 1400,
+      "y": 1080,
+      "w": 280,
+      "h": 64
+    },
+    "acctDb": {
+      "x": 1740,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "driverMgmt": {
+      "x": 1400,
+      "y": 1210,
+      "w": 240,
+      "h": 64
+    },
+    "driverDb": {
+      "x": 1740,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "driverDocs": {
+      "x": 2080,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "docCheck": {
+      "x": 1060,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "mapsExt": {
+      "x": 2080,
+      "y": 430,
+      "w": 240,
+      "h": 64
+    },
+    "pushExt": {
+      "x": 2080,
+      "y": 560,
+      "w": 230,
+      "h": 64
+    },
+    "q1": {
+      "x": 40,
+      "y": 1340,
+      "w": 300,
+      "h": 126
+    },
+    "q2": {
+      "x": 1060,
+      "y": 1340,
+      "w": 300,
+      "h": 109
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

@@ -1,0 +1,1015 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "person",
+      "type": "user",
+      "name": "Person",
+      "props": {}
+    },
+    {
+      "id": "browser",
+      "type": "client",
+      "name": "Browser client",
+      "props": {}
+    },
+    {
+      "id": "mobile",
+      "type": "client",
+      "name": "Phone client",
+      "props": {},
+      "notes": "May be offline for a day and replay its changes later, from the version it branched from."
+    },
+    {
+      "id": "plane",
+      "type": "group",
+      "name": "Realtime session plane",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "oplog",
+      "type": "database",
+      "name": "Operations log",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Append-only log of every change to every document; the document's history."
+    },
+    {
+      "id": "snapshotStore",
+      "type": "fileStore",
+      "name": "Snapshots",
+      "props": {
+        "copies": 3,
+        "rebuildable": true
+      },
+      "notes": "Compacted copies of a document at a version, kept as files. What opens when you click a document."
+    },
+    {
+      "id": "docmeta",
+      "type": "database",
+      "name": "Document metadata, sharing and comments",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "commentsvc",
+      "type": "service",
+      "name": "Comments and mentions",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "docEvents",
+      "type": "queue",
+      "name": "Document change events",
+      "props": {
+        "consumers": 4,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "searchsvc",
+      "type": "service",
+      "name": "Search across documents",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "exportsvc",
+      "type": "service",
+      "name": "Export (PDF, DOCX, HTML)",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "notifsvc",
+      "type": "service",
+      "name": "Notifications",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "indexer",
+      "type": "service",
+      "name": "Search indexer",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "searchIndex",
+      "type": "database",
+      "name": "Search index",
+      "props": {
+        "replicas": 2,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Rebuilt from the change events if it is lost."
+    },
+    {
+      "id": "email",
+      "type": "externalSystem",
+      "name": "Email provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "push",
+      "type": "externalSystem",
+      "name": "Mobile push (APNs, FCM)",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "perm",
+      "type": "service",
+      "name": "Permissions and sharing",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "permCache",
+      "type": "cache",
+      "name": "Roles cache",
+      "props": {
+        "instances": 4,
+        "ttlSeconds": 30
+      }
+    },
+    {
+      "id": "authsvc",
+      "type": "service",
+      "name": "Sign-in and accounts",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "acctDb",
+      "type": "database",
+      "name": "Account records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "compactor",
+      "type": "service",
+      "name": "Log compactor",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Folds each document's old operations into a snapshot every few minutes."
+    },
+    {
+      "id": "blobSvc",
+      "type": "service",
+      "name": "Asset service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "blobStore",
+      "type": "fileStore",
+      "name": "Images and attachments",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "People's own uploads; nothing else holds them."
+    },
+    {
+      "id": "n1",
+      "type": "note",
+      "name": "One active session server holds each open document and gives every change its place in the order; if it dies, a follower takes over from the last acknowledged change. Instances above count the fleet, not leadership.",
+      "props": {}
+    },
+    {
+      "id": "n2",
+      "type": "note",
+      "name": "A client offline keeps its own changes and replays them on reconnect, from the version it branched from; the server's order decides the final text.",
+      "props": {}
+    },
+    {
+      "id": "n3",
+      "type": "note",
+      "name": "Templates are documents with a flag in the metadata; a new document copies one. Nothing else in the drawing stands for them.",
+      "props": {}
+    },
+    {
+      "id": "edgeLb",
+      "type": "loadBalancer",
+      "name": "Edge load balancer",
+      "props": {
+        "instances": 2
+      },
+      "parent": "plane"
+    },
+    {
+      "id": "gateway",
+      "type": "service",
+      "name": "Realtime gateway",
+      "props": {
+        "instances": 40,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "Holds one socket per open tab.",
+      "parent": "plane"
+    },
+    {
+      "id": "locksvc",
+      "type": "service",
+      "name": "Session placement",
+      "props": {
+        "instances": 3,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Hands each open document to exactly one session server; lease renewed every second.",
+      "parent": "plane"
+    },
+    {
+      "id": "docsession",
+      "type": "service",
+      "name": "Document session server",
+      "props": {
+        "instances": 30,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "One active server holds a document's session and orders its ops; a follower in another site stands by.",
+      "parent": "plane"
+    },
+    {
+      "id": "presenceCache",
+      "type": "cache",
+      "name": "Presence store",
+      "props": {
+        "instances": 4,
+        "ttlSeconds": 60
+      },
+      "notes": "Who is in the room now, and their cursors; refreshed every few seconds.",
+      "parent": "plane"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "person",
+      "to": "browser",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      },
+      "label": "Types"
+    },
+    {
+      "id": "e2",
+      "from": "person",
+      "to": "mobile",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "browser",
+      "to": "edgeLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 15000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      },
+      "label": "One socket held while the document is open"
+    },
+    {
+      "id": "e4",
+      "from": "edgeLb",
+      "to": "browser",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Other people's changes, cursors, presence"
+    },
+    {
+      "id": "e5",
+      "from": "mobile",
+      "to": "edgeLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 15000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      },
+      "label": "Reconnects and catches up from its version"
+    },
+    {
+      "id": "e6",
+      "from": "edgeLb",
+      "to": "mobile",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e7",
+      "from": "edgeLb",
+      "to": "gateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "The socket is passed through"
+    },
+    {
+      "id": "e8",
+      "from": "gateway",
+      "to": "docsession",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Join this document's session"
+    },
+    {
+      "id": "e9",
+      "from": "gateway",
+      "to": "docsession",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Each keystroke batch, in place"
+    },
+    {
+      "id": "e10",
+      "from": "docsession",
+      "to": "gateway",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Broadcast the change to everyone in the room"
+    },
+    {
+      "id": "e11",
+      "from": "docsession",
+      "to": "presenceCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Cursors and who is here"
+    },
+    {
+      "id": "e12",
+      "from": "docsession",
+      "to": "perm",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "May this user edit?"
+    },
+    {
+      "id": "e13",
+      "from": "docsession",
+      "to": "docmeta",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Load the document's title and sharing on join"
+    },
+    {
+      "id": "e14",
+      "from": "docsession",
+      "to": "oplog",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "idempotent": true
+      },
+      "label": "Append each change with a server sequence number; read the tail on catch-up"
+    },
+    {
+      "id": "e15",
+      "from": "docsession",
+      "to": "snapshotStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Start a session from the latest snapshot"
+    },
+    {
+      "id": "e16",
+      "from": "docsession",
+      "to": "docEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "The document changed"
+    },
+    {
+      "id": "e17",
+      "from": "docsession",
+      "to": "locksvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Hold and renew the session lease"
+    },
+    {
+      "id": "e18",
+      "from": "gateway",
+      "to": "locksvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "grpc"
+      },
+      "label": "Which server holds this document?"
+    },
+    {
+      "id": "e19",
+      "from": "browser",
+      "to": "perm",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Share, change roles"
+    },
+    {
+      "id": "e20",
+      "from": "perm",
+      "to": "permCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Roles, for a few seconds"
+    },
+    {
+      "id": "e21",
+      "from": "perm",
+      "to": "docmeta",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e22",
+      "from": "perm",
+      "to": "notifsvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Shared with you"
+    },
+    {
+      "id": "e23",
+      "from": "browser",
+      "to": "authsvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Sign in"
+    },
+    {
+      "id": "e24",
+      "from": "authsvc",
+      "to": "acctDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e25",
+      "from": "commentsvc",
+      "to": "docmeta",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Threads, replies, mentions"
+    },
+    {
+      "id": "e26",
+      "from": "commentsvc",
+      "to": "notifsvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "You were mentioned"
+    },
+    {
+      "id": "e27",
+      "from": "notifsvc",
+      "to": "email",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e28",
+      "from": "notifsvc",
+      "to": "push",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e29",
+      "from": "docEvents",
+      "to": "indexer",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e30",
+      "from": "docEvents",
+      "to": "notifsvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e31",
+      "from": "indexer",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "e32",
+      "from": "searchsvc",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e33",
+      "from": "browser",
+      "to": "searchsvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Search my documents"
+    },
+    {
+      "id": "e34",
+      "from": "browser",
+      "to": "exportsvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Export as PDF or DOCX"
+    },
+    {
+      "id": "e35",
+      "from": "exportsvc",
+      "to": "snapshotStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e36",
+      "from": "exportsvc",
+      "to": "docmeta",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e37",
+      "from": "compactor",
+      "to": "oplog",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e38",
+      "from": "compactor",
+      "to": "snapshotStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "e39",
+      "from": "browser",
+      "to": "blobSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Upload an image"
+    },
+    {
+      "id": "e40",
+      "from": "blobSvc",
+      "to": "blobStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "read-write",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "Uploads land under one key the service assigns"
+    }
+  ],
+  "layout": {
+    "person": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "browser": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "mobile": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "plane": {
+      "x": 680,
+      "y": 0,
+      "w": 1300,
+      "h": 274
+    },
+    "edgeLb": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "gateway": {
+      "x": 380,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "locksvc": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "docsession": {
+      "x": 720,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "presenceCache": {
+      "x": 1060,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "oplog": {
+      "x": 2080,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "snapshotStore": {
+      "x": 2080,
+      "y": 170,
+      "w": 240,
+      "h": 64
+    },
+    "docmeta": {
+      "x": 2080,
+      "y": 300,
+      "w": 320,
+      "h": 82
+    },
+    "commentsvc": {
+      "x": 2080,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "docEvents": {
+      "x": 2420,
+      "y": 40,
+      "w": 240,
+      "h": 64
+    },
+    "searchsvc": {
+      "x": 2420,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "exportsvc": {
+      "x": 2420,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "notifsvc": {
+      "x": 2420,
+      "y": 430,
+      "w": 210,
+      "h": 64
+    },
+    "indexer": {
+      "x": 2760,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "searchIndex": {
+      "x": 2760,
+      "y": 170,
+      "w": 320,
+      "h": 64
+    },
+    "email": {
+      "x": 2760,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "push": {
+      "x": 2760,
+      "y": 560,
+      "w": 240,
+      "h": 64
+    },
+    "perm": {
+      "x": 720,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "permCache": {
+      "x": 720,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "authsvc": {
+      "x": 40,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "acctDb": {
+      "x": 40,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "compactor": {
+      "x": 2080,
+      "y": 560,
+      "w": 280,
+      "h": 64
+    },
+    "blobSvc": {
+      "x": 1060,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "blobStore": {
+      "x": 1400,
+      "y": 690,
+      "w": 230,
+      "h": 64
+    },
+    "n1": {
+      "x": 40,
+      "y": 950,
+      "w": 300,
+      "h": 126
+    },
+    "n2": {
+      "x": 720,
+      "y": 950,
+      "w": 300,
+      "h": 92
+    },
+    "n3": {
+      "x": 1740,
+      "y": 950,
+      "w": 300,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

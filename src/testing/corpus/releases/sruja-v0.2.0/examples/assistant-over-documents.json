@@ -1,0 +1,1122 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "employee",
+      "type": "user",
+      "name": "Employee",
+      "props": {}
+    },
+    {
+      "id": "admin",
+      "type": "user",
+      "name": "Knowledge admin",
+      "props": {}
+    },
+    {
+      "id": "browser",
+      "type": "client",
+      "name": "Browser app",
+      "props": {},
+      "notes": "One page in each person's browser: asks questions, shows answers streaming in, collects thumbs."
+    },
+    {
+      "id": "publicLb",
+      "type": "loadBalancer",
+      "name": "Public load balancer",
+      "props": {
+        "instances": 2
+      }
+    },
+    {
+      "id": "api",
+      "type": "service",
+      "name": "Answer API",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "acl",
+      "type": "service",
+      "name": "Access control",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Who may see which documents: teams, explicit grants, source permissions."
+    },
+    {
+      "id": "retriever",
+      "type": "service",
+      "name": "Retriever",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Rewrites the question, searches, fetches chunks."
+    },
+    {
+      "id": "embedCache",
+      "type": "cache",
+      "name": "Question embedding cache",
+      "props": {
+        "instances": 2,
+        "ttlSeconds": 3600
+      },
+      "notes": "A question asked today is not embedded twice."
+    },
+    {
+      "id": "rerank",
+      "type": "service",
+      "name": "Reranker",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "A small cross-encoder scores the top 100 down to the best 20."
+    },
+    {
+      "id": "llmClient",
+      "type": "service",
+      "name": "Answer writer client",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Builds the prompt from the chunks, calls the model, streams the answer back."
+    },
+    {
+      "id": "verifier",
+      "type": "service",
+      "name": "Groundedness checker",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Does every sentence trace to a chunk the person may see? The verdict is kept with the answer."
+    },
+    {
+      "id": "feedback",
+      "type": "service",
+      "name": "Feedback collector",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "costGuard",
+      "type": "service",
+      "name": "Cost guard",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Per-team budgets: a question may be refused when the team is over."
+    },
+    {
+      "id": "evalJob",
+      "type": "job",
+      "name": "Nightly evaluation",
+      "props": {
+        "restartable": true,
+        "watched": false
+      },
+      "notes": "Runs on a schedule; nothing calls into it. Samples yesterday's answers and has a judge model score them. A re-run re-scores the night and overwrites; nothing alerts when a night is skipped."
+    },
+    {
+      "id": "historyDb",
+      "type": "database",
+      "name": "Conversation history",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "feedbackDb",
+      "type": "database",
+      "name": "Feedback",
+      "props": {
+        "replicas": 1,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "A small single-replica Postgres; thumbs are worth keeping but not paging for."
+    },
+    {
+      "id": "usageDb",
+      "type": "database",
+      "name": "Usage ledger",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "vectorStore",
+      "type": "database",
+      "name": "Vector index",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Chunk embeddings and their ACL tags; searched with the asker's filter applied inside."
+    },
+    {
+      "id": "docStore",
+      "type": "database",
+      "name": "Document store",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Chunk text, where it came from, and who may see it."
+    },
+    {
+      "id": "answerCache",
+      "type": "cache",
+      "name": "Answer cache",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 86400
+      },
+      "notes": "Keyed by the question and the exact chunk ids, so two people share an answer only when they may see the same chunks."
+    },
+    {
+      "id": "evalDb",
+      "type": "database",
+      "name": "Evaluation scores",
+      "props": {
+        "replicas": 1,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Nightly scores; rebuilt from yesterday's answers by running the job again."
+    },
+    {
+      "id": "ingest",
+      "type": "group",
+      "name": "Ingestion",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "idp",
+      "type": "externalSystem",
+      "name": "Single sign-on",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "sharepoint",
+      "type": "externalSystem",
+      "name": "SharePoint",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "confluence",
+      "type": "externalSystem",
+      "name": "Confluence",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "drive",
+      "type": "externalSystem",
+      "name": "Google Drive",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "embedApi",
+      "type": "externalSystem",
+      "name": "Embedding API",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "llmApi",
+      "type": "externalSystem",
+      "name": "Language model API",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "aclNote",
+      "type": "note",
+      "name": "The one rule the whole design serves: a person is never shown, and never told, what their permissions do not allow. The filter is applied inside the vector search, and the answer cache is keyed so that only people who may see the same chunks share an answer.",
+      "props": {}
+    },
+    {
+      "id": "freshNote",
+      "type": "note",
+      "name": "A document is deleted, or a person changes teams: how fast do the chunks, the cached answers and the history stop showing what they may no longer show?",
+      "props": {}
+    },
+    {
+      "id": "connectorSp",
+      "type": "service",
+      "name": "SharePoint connector",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "ingest"
+    },
+    {
+      "id": "connectorConf",
+      "type": "service",
+      "name": "Confluence connector",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "ingest"
+    },
+    {
+      "id": "connectorDrive",
+      "type": "service",
+      "name": "Drive connector",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Long-running sync workers, not run-and-end: continuous incremental crawl, webhooks where the source supports them.",
+      "parent": "ingest"
+    },
+    {
+      "id": "indexQueue",
+      "type": "queue",
+      "name": "Changed documents",
+      "props": {
+        "consumers": 8,
+        "deadLetter": true
+      },
+      "parent": "ingest"
+    },
+    {
+      "id": "parser",
+      "type": "service",
+      "name": "Parser and chunker",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Extracts text, cuts it into chunks, and keeps each chunk's ACLs with it.",
+      "parent": "ingest"
+    },
+    {
+      "id": "embedIngest",
+      "type": "service",
+      "name": "Batch embedder",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "ingest"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "employee",
+      "to": "browser",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "admin",
+      "to": "browser",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "browser",
+      "to": "publicLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "asks a question"
+    },
+    {
+      "id": "e4",
+      "from": "publicLb",
+      "to": "api",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e5",
+      "from": "api",
+      "to": "browser",
+      "props": {
+        "call": "async",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "http"
+      },
+      "label": "the answer streams to the browser as SSE; the load balancer cuts it after 60 seconds of nothing"
+    },
+    {
+      "id": "e6",
+      "from": "browser",
+      "to": "api",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "thumbs up or down"
+    },
+    {
+      "id": "e7",
+      "from": "api",
+      "to": "idp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "who is this, and which teams"
+    },
+    {
+      "id": "e8",
+      "from": "api",
+      "to": "acl",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "which documents may this person see"
+    },
+    {
+      "id": "e9",
+      "from": "api",
+      "to": "historyDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "load the conversation, append the turn"
+    },
+    {
+      "id": "e10",
+      "from": "api",
+      "to": "retriever",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "answer this question for this person"
+    },
+    {
+      "id": "e11",
+      "from": "api",
+      "to": "llmClient",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 600000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "write the answer; the reply streams"
+    },
+    {
+      "id": "e12",
+      "from": "api",
+      "to": "costGuard",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "may this team spend more today"
+    },
+    {
+      "id": "e13",
+      "from": "api",
+      "to": "feedback",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "a rating arrives"
+    },
+    {
+      "id": "e14",
+      "from": "retriever",
+      "to": "acl",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "the filter for this person"
+    },
+    {
+      "id": "e15",
+      "from": "retriever",
+      "to": "vectorStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "top-k chunks, the filter applied inside the search"
+    },
+    {
+      "id": "e16",
+      "from": "retriever",
+      "to": "docStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "the text of those chunks"
+    },
+    {
+      "id": "e17",
+      "from": "retriever",
+      "to": "embedCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "this question's vector, if asked today"
+    },
+    {
+      "id": "e18",
+      "from": "retriever",
+      "to": "embedApi",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "embed the question on a miss; a repeat only recomputes the same vector"
+    },
+    {
+      "id": "e19",
+      "from": "retriever",
+      "to": "rerank",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "the best 20 of the top 100"
+    },
+    {
+      "id": "e20",
+      "from": "llmClient",
+      "to": "answerCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "key: question plus the exact chunk ids"
+    },
+    {
+      "id": "llmCall",
+      "from": "llmClient",
+      "to": "llmApi",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "SSE; no total timeout, the provider cuts idle streams; retry only before the first token. A retry is paid for twice: the provider does not recognise a repeat."
+    },
+    {
+      "id": "e22",
+      "from": "llmClient",
+      "to": "verifier",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "draft answer and the chunk ids it cites"
+    },
+    {
+      "id": "e23",
+      "from": "verifier",
+      "to": "docStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e24",
+      "from": "verifier",
+      "to": "historyDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "the verdict, kept with the answer"
+    },
+    {
+      "id": "e25",
+      "from": "costGuard",
+      "to": "usageDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e26",
+      "from": "llmClient",
+      "to": "usageDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "tokens in and out, per answer"
+    },
+    {
+      "id": "e27",
+      "from": "feedback",
+      "to": "feedbackDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e28",
+      "from": "connectorSp",
+      "to": "sharepoint",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "crawl on a schedule; webhooks where the source supports them"
+    },
+    {
+      "id": "e29",
+      "from": "connectorConf",
+      "to": "confluence",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "reads",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e30",
+      "from": "connectorDrive",
+      "to": "drive",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "reads",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e31",
+      "from": "connectorSp",
+      "to": "indexQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "new or changed document, with its ACLs"
+    },
+    {
+      "id": "e32",
+      "from": "connectorConf",
+      "to": "indexQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e33",
+      "from": "connectorDrive",
+      "to": "indexQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e34",
+      "from": "indexQueue",
+      "to": "parser",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e35",
+      "from": "parser",
+      "to": "docStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "text, chunks, where it came from, who may see it"
+    },
+    {
+      "id": "e36",
+      "from": "parser",
+      "to": "embedIngest",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "the chunks"
+    },
+    {
+      "id": "e37",
+      "from": "embedIngest",
+      "to": "embedApi",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 5,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "batches of chunks; a repeat recomputes the same embeddings; the crawl slows rather than the questions"
+    },
+    {
+      "id": "e38",
+      "from": "embedIngest",
+      "to": "vectorStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "e39",
+      "from": "evalJob",
+      "to": "historyDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "yesterday's answers, sampled"
+    },
+    {
+      "id": "judgeCall",
+      "from": "evalJob",
+      "to": "llmApi",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 120000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "a judge model scores groundedness"
+    },
+    {
+      "id": "e41",
+      "from": "evalJob",
+      "to": "evalDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    }
+  ],
+  "layout": {
+    "employee": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "admin": {
+      "x": 40,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "browser": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "publicLb": {
+      "x": 720,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "api": {
+      "x": 1060,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "acl": {
+      "x": 1400,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "retriever": {
+      "x": 1740,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "embedCache": {
+      "x": 2080,
+      "y": 170,
+      "w": 250,
+      "h": 64
+    },
+    "rerank": {
+      "x": 1740,
+      "y": 300,
+      "w": 210,
+      "h": 64
+    },
+    "llmClient": {
+      "x": 1740,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "verifier": {
+      "x": 1740,
+      "y": 560,
+      "w": 220,
+      "h": 64
+    },
+    "feedback": {
+      "x": 720,
+      "y": 300,
+      "w": 210,
+      "h": 64
+    },
+    "costGuard": {
+      "x": 1400,
+      "y": 300,
+      "w": 210,
+      "h": 64
+    },
+    "evalJob": {
+      "x": 720,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "historyDb": {
+      "x": 1060,
+      "y": 300,
+      "w": 210,
+      "h": 64
+    },
+    "feedbackDb": {
+      "x": 720,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "usageDb": {
+      "x": 1400,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "vectorStore": {
+      "x": 2080,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "docStore": {
+      "x": 2080,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "answerCache": {
+      "x": 2080,
+      "y": 560,
+      "w": 220,
+      "h": 64
+    },
+    "evalDb": {
+      "x": 720,
+      "y": 820,
+      "w": 310,
+      "h": 64
+    },
+    "ingest": {
+      "x": 340,
+      "y": 910,
+      "w": 1040,
+      "h": 404
+    },
+    "connectorSp": {
+      "x": 40,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "connectorConf": {
+      "x": 40,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "connectorDrive": {
+      "x": 40,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "indexQueue": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "parser": {
+      "x": 720,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "embedIngest": {
+      "x": 720,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "idp": {
+      "x": 1400,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "sharepoint": {
+      "x": 40,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "confluence": {
+      "x": 40,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "drive": {
+      "x": 40,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "embedApi": {
+      "x": 2420,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "llmApi": {
+      "x": 2420,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "aclNote": {
+      "x": 1740,
+      "y": 690,
+      "w": 400,
+      "h": 109
+    },
+    "freshNote": {
+      "x": 40,
+      "y": 1470,
+      "w": 400,
+      "h": 75
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

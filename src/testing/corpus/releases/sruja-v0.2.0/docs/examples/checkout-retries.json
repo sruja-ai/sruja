@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "s1",
+      "type": "service",
+      "name": "Checkout",
+      "props": {
+        "instances": 2
+      }
+    },
+    {
+      "id": "s2",
+      "type": "service",
+      "name": "Orders",
+      "props": {
+        "instances": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "service",
+      "name": "Payments",
+      "props": {
+        "instances": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "s1",
+      "to": "s2",
+      "props": {
+        "call": "sync",
+        "retries": 2,
+        "timeoutMs": 4000,
+        "idempotent": true,
+        "circuitBreaker": true
+      }
+    },
+    {
+      "id": "e2",
+      "from": "s2",
+      "to": "s3",
+      "props": {
+        "call": "sync",
+        "retries": 2,
+        "timeoutMs": 1000,
+        "idempotent": true,
+        "circuitBreaker": true
+      }
+    }
+  ],
+  "layout": {
+    "s1": {
+      "x": 50,
+      "y": 100,
+      "w": 195,
+      "h": 78
+    },
+    "s2": {
+      "x": 390,
+      "y": 100,
+      "w": 195,
+      "h": 78
+    },
+    "s3": {
+      "x": 390,
+      "y": 360,
+      "w": 195,
+      "h": 78
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}
