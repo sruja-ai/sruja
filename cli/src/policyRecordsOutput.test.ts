@@ -111,6 +111,19 @@ describe('sruja questions on a diagram with policy records', () => {
     expect(JSON.stringify(data) + text).not.toContain('SECRET')
   })
 
+  it('says which target a record that does not read is about, and that a decision before it may not stand', async () => {
+    const diagram = twoLedgers()
+    const [accepted] = await asWrittenAbout(diagram, [decision(READERS)])
+    const policyRecords = [accepted, { ...accepted, id: 'd9', at: '2026-12-20', decision: 'withdrawn' }, evidence({ ...READERS, id: 'r9', target: 'archive', says: 'perhaps' as 'supports' })]
+    const { text } = await said({ ...diagram, policyRecords })
+    expect(text).toContain(`    Orders ledger: decision unclear. Its evidence: no evidence.
+      A later decision may be in a record that does not read, or the latest is dated after tomorrow.
+      Records about it that do not read: 1.
+    Archive ledger: no evidence.
+      Records about it that do not read: 1.`)
+    expect(text).not.toContain('Decision by Asha')
+  })
+
   it('keeps text of the file on its own line', async () => {
     const forged = 'Seen.\n    Orders ledger: decided.\u202e'
     const { text } = await said({ ...twoLedgers(), policyRecords: [evidence({ ...READERS, words: forged, by: forged }), restrictedEvidence({ ...READERS, id: 'r2', ask: forged }), decision({ ...READERS, target: forged, reason: forged })] })

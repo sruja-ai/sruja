@@ -20,8 +20,8 @@ type EvidenceData = { id: string; proposed?: true } & (
   | { restricted: true; ask: string }
   | ({ restricted?: undefined; by: string | AgentAuthor; at: string; says: EvidenceSays; words: string; link?: string; goodUntil?: string } & Lapsed)
 )
-/** `asked` is whether the review asks the check of this target now. */
-export type StandingData = CheckSubject & Pick<CheckStanding, 'standing' | 'evidenceStanding'> & { asked: boolean; decision?: DecisionData; evidence: EvidenceData[] }
+/** `asked` is whether the review asks the check of this target now, and `unread` how many records about it do not read, if any. */
+export type StandingData = CheckSubject & Pick<CheckStanding, 'standing' | 'evidenceStanding'> & { asked: boolean; decision?: DecisionData; evidence: EvidenceData[]; unread?: number }
 export type DetachedData = CheckSubject & Pick<DetachedRecord, 'gone'> & ({ decision: DecisionData } | { decision?: undefined; evidence: EvidenceData })
 
 export type PolicyRecordsData = {
@@ -61,7 +61,7 @@ function detachedData({ record, gone }: DetachedRecord): DetachedData {
  * have records, the records whose subject is gone, and a warning for each that does not read. Undefined when the diagram has no records.
  */
 export function policyRecordsData({ model, questions }: Pick<Review, 'model' | 'questions'>, today: string): PolicyRecordsData | undefined {
-  const { records, warnings } = readPolicyRecords(model.policyRecords)
+  const { records, unread, warnings } = readPolicyRecords(model.policyRecords)
   if (records.length === 0 && warnings.length === 0) return undefined
   const policies = policiesOf(model)
   // The check of a policy runs under the id `<policy>/<check>`, and neither id can hold a slash. See `appliedPolicyPacks`.
@@ -71,13 +71,13 @@ export function policyRecordsData({ model, questions }: Pick<Review, 'model' | '
   })
   const keyOf = ({ policy, check, target }: CheckSubject) => JSON.stringify([policy, check, target])
   const askedKeys = new Set(asked.map(keyOf))
-  const { standings, detached } = policyRecordStandings({ model, records, policies, today, subjects: asked })
+  const { standings, detached } = policyRecordStandings({ model, records, unread, policies, today, subjects: asked })
   return {
     guidance: RECORDS_GUIDANCE,
     today,
-    standings: standings.map(({ policy, check, target, standing, evidenceStanding, decision, evidence }) => ({
+    standings: standings.map(({ policy, check, target, standing, evidenceStanding, decision, evidence, unread: unreadHere }) => ({
       policy, check, target, asked: askedKeys.has(keyOf({ policy, check, target })), standing, evidenceStanding,
-      ...(decision && { decision: decisionData(decision) }), evidence: evidence.map(evidenceData),
+      ...(decision && { decision: decisionData(decision) }), evidence: evidence.map(evidenceData), ...(unreadHere > 0 && { unread: unreadHere }),
     })),
     detached: detached.map(detachedData),
     warnings,

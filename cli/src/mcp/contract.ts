@@ -1,7 +1,8 @@
 import type { SchemaObject } from 'ajv/dist/2020.js'
 import { buildModelSchema } from '../../../src/model/schema.ts'
+import { RECORD_LINK_LIMIT } from '../../../src/model/policyRecords.ts'
 import { core } from '../../../src/packs/core/manifest.ts'
-import { MAX_LINK_CHARS, MAX_PROPOSED_EVIDENCE } from '../evidenceProposal.ts'
+import { MAX_PROPOSED_EVIDENCE } from '../evidenceProposal.ts'
 import { MAX_OPERATIONS } from '../limits.ts'
 import { BLOCK_FIELDS, CONNECTION_FIELDS, PATCH_VERSION } from '../proposal.ts'
 
@@ -50,7 +51,7 @@ const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
 const evidenceSays = { enum: ['supports', 'contradicts', 'does not apply'] }
 const agentEvidence = {
   agent: filledText, policy: filledText, check: filledText, target: filledText, says: evidenceSays, goodUntil: calendarDate,
-  words: filledText, link: { ...string, maxLength: MAX_LINK_CHARS }, restricted: { type: 'boolean' }, ask: filledText,
+  words: filledText, link: { ...string, maxLength: RECORD_LINK_LIMIT }, restricted: { type: 'boolean' }, ask: filledText,
 }
 
 const offset = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
@@ -126,8 +127,8 @@ const checkSubject = { policy: string, check: string, target: string }
 const policyRecords = object({
   guidance: string, today: calendarDate, warnings: strings,
   standings: list(object({
-    ...checkSubject, asked: { type: 'boolean' }, standing: { enum: [...evidenceStandings, 'decided', 'exception', 'exception expired', 'reopened'] },
-    evidenceStanding: { enum: evidenceStandings }, decision: decisionSaid, evidence: list(evidenceSaid),
+    ...checkSubject, asked: { type: 'boolean' }, standing: { enum: [...evidenceStandings, 'decision unclear', 'decided', 'exception', 'exception expired', 'reopened'] },
+    evidenceStanding: { enum: evidenceStandings }, decision: decisionSaid, evidence: list(evidenceSaid), unread: { type: 'integer', minimum: 1 },
   }, ['policy', 'check', 'target', 'asked', 'standing', 'evidenceStanding', 'evidence'])),
   detached: list({
     ...object({ ...checkSubject, gone: list({ enum: ['policy', 'check', 'target'] }), decision: decisionSaid, evidence: evidenceSaid }, ['policy', 'check', 'target', 'gone']),

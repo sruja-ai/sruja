@@ -56,7 +56,8 @@ export type PolicyRecordReading = { records: readonly CheckRecord[]; unread: rea
 
 /** The most characters of one text, the same as a comment may have. */
 const TEXT_LIMIT = 500
-const LINK_LIMIT = 2000
+/** The most characters of a link. */
+export const RECORD_LINK_LIMIT = 2000
 const SAYS: readonly unknown[] = ['supports', 'contradicts', 'does not apply'] satisfies EvidenceSays[]
 const DECISIONS: readonly unknown[] = ['accepted', 'change needed', 'exception'] satisfies CheckDecision['decision'][]
 const FINGERPRINT_PARTS = ['check', 'type', 'properties', 'connections'] as const satisfies (keyof RecordFingerprint)[]
@@ -76,7 +77,7 @@ const isFingerprint = (value: unknown): boolean => isRecord(value) && FINGERPRIN
 
 /** Whether a value is an HTTP or HTTPS address without a name or password in it, which would be content that opens something. */
 function isLink(value: unknown): boolean {
-  if (!isText(value) || value.length > LINK_LIMIT || safeHref(value) === null || !URL.canParse(value)) return false
+  if (!isText(value) || value.length > RECORD_LINK_LIMIT || safeHref(value) === null || !URL.canParse(value)) return false
   const { username, password } = new URL(value)
   return username === '' && password === ''
 }
@@ -103,7 +104,7 @@ function evidenceProblem(record: Record<string, unknown>): string | null {
     return isWords(record.ask) ? null : `.ask: ${TEXT}`
   }
   if (!isWords(record.words)) return `.words: ${TEXT}`
-  return record.link === undefined || isLink(record.link) ? null : `.link: must be an HTTP or HTTPS address of up to ${LINK_LIMIT} characters, without a password`
+  return record.link === undefined || isLink(record.link) ? null : `.link: must be an HTTP or HTTPS address of up to ${RECORD_LINK_LIMIT} characters, without a password`
 }
 
 function decisionProblem(record: Record<string, unknown>): string | null {

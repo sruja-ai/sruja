@@ -63,6 +63,15 @@ describe('policy records over MCP', () => {
     expect(rest).toMatchObject({ trust: TRUST })
   })
 
+  it('says a decision is unclear when a later one does not read, and names neither', async () => {
+    const [accepted] = await asWrittenAbout(diagram, [decision(READERS)])
+    await written({ ...diagram, policyRecords: [accepted, { ...accepted, id: 'd9', at: '2026-12-20', decision: 'withdrawn', reason: 'WITHDRAWN' }] })
+    const { policyRecords: opened } = await call('review_open', {})
+    const standing = opened!.standings.find((one) => one.policy === READERS.policy && one.target === READERS.target)
+    expect(standing).toEqual({ ...READERS, asked: true, standing: 'decision unclear', evidenceStanding: 'no evidence', evidence: [], unread: 1 })
+    expect(JSON.stringify(opened)).not.toContain('WITHDRAWN')
+  })
+
   describe('a proposal', () => {
     const altered = () => policyRecords.map((one) => (one.id === 'd1' ? { ...one, by: 'Mallory', reason: 'FORGED' } : one))
     it.each<[string, () => unknown]>([
@@ -149,7 +158,7 @@ describe('policy records over MCP', () => {
       ['a date of its own', { ...proposal, at: '2020-01-01' }, '"at"'],
       ['no agent', { ...proposal, agent: ' ' }, 'agent'],
       ['words that are too long', { ...proposal, words: 'x'.repeat(501) }, '.words'],
-      ['a link that is too long', { ...proposal, link: `https://example.com/${'x'.repeat(500)}` }, 'link'],
+      ['a link that is too long', { ...proposal, link: `https://example.com/${'x'.repeat(2000)}` }, '.link'],
       ['a link that is not a web address', { ...proposal, link: 'javascript:alert(1)' }, '.link'],
       ['a control character', { ...proposal, words: 'a\u001b[31m' }, 'control character'],
       ['a policy the file does not have', { ...proposal, policy: 'mine' }, 'policy'],

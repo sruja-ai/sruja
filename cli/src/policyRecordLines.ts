@@ -33,8 +33,14 @@ function evidenceLines(evidence: StandingData['evidence'][number]): string[] {
 
 function standingLines(model: Model, one: StandingData): string[] {
   const [name] = namesOfTargets(model, [{ targetId: one.target }]) as [string]
-  const beside = one.decision === undefined ? '' : ` Its evidence: ${one.evidenceStanding}.`
-  return [line`    ${name}: ${one.standing}.${beside}`, ...(one.decision ? decisionLines(one.decision) : []), ...one.evidence.flatMap(evidenceLines)]
+  const beside = one.standing === one.evidenceStanding ? '' : ` Its evidence: ${one.evidenceStanding}.`
+  return [
+    line`    ${name}: ${one.standing}.${beside}`,
+    ...(one.standing === 'decision unclear' ? ['      A later decision may be in a record that does not read, or the latest is dated after tomorrow.'] : []),
+    ...(one.decision ? decisionLines(one.decision) : []),
+    ...one.evidence.flatMap(evidenceLines),
+    ...(one.unread === undefined ? [] : [`      Records about it that do not read: ${one.unread}.`]),
+  ]
 }
 
 const detachedLines = (one: DetachedData): string[] => [
@@ -47,9 +53,10 @@ export function questionRecordLines(model: Model, question: Question, { standing
   const targets = new Set(question.findings.map((finding) => finding.targetId))
   const own = standings.filter((one) => one.asked && question.packId === policyPackId(one.policy) && question.ruleId === `${one.policy}/${one.check}` && targets.has(one.target))
   // A question can be about thousands of blocks, so those without a record share one line.
-  const bare = own.filter((one) => one.standing === 'no evidence')
+  const isBare = (one: StandingData) => one.standing === 'no evidence' && one.unread === undefined
+  const bare = own.filter(isBare)
   const names = namesOfTargets(model, bare.map((one) => ({ targetId: one.target })))
-  return [...own.filter((one) => one.standing !== 'no evidence').flatMap((one) => standingLines(model, one)), ...(bare.length === 0 ? [] : [line`    ${names.join(', ')}: no evidence.`])]
+  return [...own.filter((one) => !isBare(one)).flatMap((one) => standingLines(model, one)), ...(bare.length === 0 ? [] : [line`    ${names.join(', ')}: no evidence.`])]
 }
 
 /** Returns the records no question shows, a warning for each that does not read, and that all of them are guidance. */

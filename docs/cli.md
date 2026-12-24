@@ -67,6 +67,8 @@ check or target is gone, and one warning for each record that does not read, wit
 - `standings` has an entry for each check and target: `policy`, `check`, `target`, whether it is `asked` now, its `standing` and
   `evidenceStanding`, the `decision` in force and the `evidence`. `changed` names the parts that differ from when a record was written:
   `check`, `type`, `properties` or `connections`. `expired` is a date that has gone by. Evidence from an agent has `proposed`.
+  `decision unclear` means that a later decision may be in a record that does not read, or that the latest is dated after tomorrow. No
+  `decision` is given then, since an earlier one may have been withdrawn. `unread` counts the records about the check and target that do not read.
 - `detached` has the records whose subject is `gone`, and `warnings` one text for each record that does not read.
 - Restricted evidence gives `ask`, whom or where to ask, and nothing else that it says.
 

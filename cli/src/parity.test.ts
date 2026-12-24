@@ -480,7 +480,7 @@ describe('the records of policy checks on every surface', () => {
       if (!opened.ok) throw new Error(opened.errors.join('; '))
       const { model } = opened
       const subjects = [RESTORE, READERS].flatMap((one) => ['ledger', 'archive'].map((target) => ({ ...one, target })))
-      const browser = policyRecordStandings({ model, records: readPolicyRecords(model.policyRecords).records, policies: model.policies ?? [], today: TODAY, subjects })
+      const browser = policyRecordStandings({ model, ...readPolicyRecords(model.policyRecords), policies: model.policies ?? [], today: TODAY, subjects })
 
       const lines: string[] = []
       await runCli(['questions', '--json', path], { out: (line) => lines.push(line), err: () => {} }, () => TODAY)

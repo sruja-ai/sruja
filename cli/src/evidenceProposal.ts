@@ -12,7 +12,6 @@ import type { Review } from './review.ts'
 
 /** The most pieces of evidence one preview takes. */
 export const MAX_PROPOSED_EVIDENCE = 100
-export const MAX_LINK_CHARS = 500
 
 /** What an agent may say. All else in the record is worked out here, so an agent can write no decision, author, date or fingerprint. */
 const AGENT_FIELDS = new Set(['agent', 'policy', 'check', 'target', 'says', 'words', 'link', 'goodUntil', 'restricted', 'ask'])
@@ -38,7 +37,6 @@ export function proposedEvidence({ model, file }: Pick<Review, 'model' | 'file'>
     if (rule === undefined) return refuse(': names a policy or check the file does not have')
     const about = recordFingerprint(model, rule, String(said.target))
     if (about === null) return refuse('.target: is not a block or connection of the file')
-    if (typeof said.link === 'string' && said.link.length > MAX_LINK_CHARS) return refuse(`.link: must be at most ${MAX_LINK_CHARS} characters`)
     // Records that share an id are not used, and two previews do not know of each other, so the id is random.
     const record = { ...said, id: randomUUID(), kind: 'evidence', by: { agent, revision: file.revision }, at: today, about }
     const problem = policyRecordProblem(record)
