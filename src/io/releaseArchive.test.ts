@@ -18,6 +18,8 @@ import type { StoredDiagram } from './storage.ts'
  *   for release in $(git tag -l 'sruja-v*' --sort=creatordate); do git ls-tree -r "$release" | grep 'examples/.*\.json$'; done
  *
  * A file added is listed in FROZEN_FILES with the blob id that listing gives, which is the file's content as git names it.
+ * A release can also ship example files that are not diagrams, such as block libraries, policies and resource
+ * inventories. Other readers open those, and they are not held here.
  */
 
 const ARCHIVE = '../testing/corpus/releases/'
@@ -25,6 +27,7 @@ const archiveTexts = import.meta.glob<string>('../testing/corpus/releases/**/*.j
 
 const FROZEN_FILES = [
   { release: 'sruja-v0.2.0', path: 'docs/examples/checkout-retries.json', blob: '46a03b84f486ec63941a95a14250f2322d33d13b' },
+  { release: 'sruja-v0.11.0', path: 'docs/examples/team-archive/diagram.json', blob: 'ebbc03e74d09ff6b53905b19c3c311dcebb14bf6' },
   { release: 'sruja-v0.2.0', path: 'examples/assistant-over-documents.json', blob: 'b6694fc1e2368e3615384830d0a92ab566765e30' },
   { release: 'sruja-v0.2.0', path: 'examples/bank-nightly-batch.json', blob: 'e46e9a5dda546578fbf2e00d8dc2fba3f02ec2bc' },
   { release: 'sruja-v0.2.0', path: 'examples/code-hosting-ci.json', blob: '0cb6d942c776a2f521d309b7ff02a16fb521db98' },
@@ -72,11 +75,10 @@ const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
 
 type Opened = Extract<ImportResult, { ok: true }>
 
-/** Every file the deliberate cases read first shipped in this release. */
-const FIRST_RELEASE = 'sruja-v0.2.0'
-
 const textOf = (release: string, path: string): string => archiveTexts[`${ARCHIVE}${release}/${path}`]!
 const knownOf = (file: string): readonly KnownDifference[] => KNOWN_DIFFERENCES.filter((one) => one.file === file)
+/** The release a frozen file is kept under. A path is in one release only, since a changed file is a new path here. */
+const releaseOf = (path: string): string => FROZEN_FILES.find((one) => one.path === path)!.release
 
 /** A known difference as the comparison reports it. Its full order is asserted apart, on the reading itself. */
 const asDifference = (one: KnownDifference): Difference => ({ path: `diagrams[${one.diagram}].model.nodes`, kind: 'order', detail: expect.any(String) })
@@ -159,7 +161,9 @@ describe('the files the releases shipped', () => {
 describe('a field lost on the first read', () => {
   const STORE = 'examples/online-store.json'
   const PLATFORM = 'examples/payments-platform.json'
-  const store = textOf(FIRST_RELEASE, STORE)
+  // The one file that holds custom block types, policies and confirmed resource matches.
+  const RECORDS = 'docs/examples/team-archive/diagram.json'
+  const store = textOf(releaseOf(STORE), STORE)
   const putAside = JSON.stringify({ ...JSON.parse(store), dismissed: ['core-no-timeout:e1'] })
   /** The one difference the reader is known to make in the file of several diagrams, as the comparison reports it. */
   const knownOrder: Difference = { path: 'diagrams[pay-containers].model.nodes', kind: 'order', detail: expect.any(String) }
@@ -247,10 +251,39 @@ describe('a field lost on the first read', () => {
       // A diagram's name comes before its model in the file, so the lost name is reported before the known order.
       lost: [{ path: 'diagrams[pay-containers].name', kind: 'changed', detail: '"Payments platform, the containers" became "Renamed"' }, knownOrder],
     },
+    {
+      name: 'a custom block type, with its outline and where it came from',
+      path: RECORDS,
+      lose: (read) => {
+        delete read.model.blocks
+        delete read.model.blockShapes
+        delete read.model.blockSources
+      },
+      // In the file the outline comes before the types it outlines.
+      lost: [
+        { path: 'blockShapes', kind: 'missing', detail: '{"teamArchive":"cylinder"}' },
+        { path: 'blocks', kind: 'missing', detail: expect.any(String) },
+        { path: 'blockSources', kind: 'missing', detail: expect.any(String) },
+      ],
+    },
+    {
+      name: 'the policies applied to the diagram',
+      path: RECORDS,
+      lose: (read) => void delete read.model.policies,
+      lost: [{ path: 'policies', kind: 'missing', detail: expect.any(String) }],
+    },
+    {
+      name: 'a confirmed resource match',
+      path: RECORDS,
+      lose: (read) => void read.model.resourceMatches!.pop(),
+      lost: [{ path: 'resourceMatches[0]', kind: 'missing', detail: expect.any(String) }],
+      // A list left empty is not written, so when the file is opened again the whole list is gone.
+      after: [{ path: 'resourceMatches', kind: 'missing', detail: expect.any(String) }],
+    },
   ]
 
   it.each(LOST)('$name is reported, though what is left saves and reopens without a warning', async ({ path, text, lose, lost, after }) => {
-    const file = text ?? textOf(FIRST_RELEASE, path)
+    const file = text ?? textOf(releaseOf(path), path)
     const original: unknown = JSON.parse(file)
     const first = await open(file)
     lose(first)
