@@ -39,6 +39,7 @@ describe('attention in this browser', () => {
       ['legacy', ['unavailable-review']],
     ])
     expect(JSON.stringify(systems)).not.toMatch(/private-key|private-word/)
+    expect(reasonWords(systems[0]!.reasons[0]!, new Date(now))).toBe('A link made in this browser ends on 7 Jan 2027.')
     expect(reasonWords(systems[2]!.reasons[2]!)).toContain('2 unresolved')
     expect(reasonWords(systems[3]!.reasons[0]!)).toContain('saved review could not be read')
   })
@@ -56,6 +57,7 @@ describe('attention in this browser', () => {
     expect(list[0]!.reasons.map(({ kind, diagramId }) => [kind, diagramId])).toEqual([
       ['overdue-review', first.id], ['overdue-review', second.id], ['changed-review', second.id],
     ])
+    expect(reasonWords(list[0]!.reasons[0]!, new Date(now))).toBe('Review is overdue. The last was by Asha on 25 Sep.')
     expect(dossier.diagrams[1]?.freshness).toContain('no changes since review')
     expect(dossier.diagrams[2]?.freshness).toContain(reasonWords(list[0]!.reasons[2]!))
     expect(dossier.diagrams[0]?.blocks[0]?.owner).toBe(list[0]?.owner)

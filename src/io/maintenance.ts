@@ -1,5 +1,5 @@
 import { aboutValueOf, resolveAbout } from '../model/about.ts'
-import { isCheckedStale } from '../model/checked.ts'
+import { formatCheckedDate, isCheckedStale } from '../model/checked.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { freshnessOf } from './freshness.ts'
@@ -27,8 +27,9 @@ type DiagramReference = { diagramId: string; diagramName: string }
 
 export type AttentionReason = DiagramReference & (
   | { kind: 'expiring-link'; linkId: string; expiresAt: string }
+  | { kind: 'overdue-review'; by: string; at: string }
   | { kind: 'changed-review' | 'deployment'; count: number }
-  | { kind: Exclude<AttentionKind, 'expiring-link' | 'changed-review' | 'deployment'> }
+  | { kind: Exclude<AttentionKind, 'expiring-link' | 'overdue-review' | 'changed-review' | 'deployment'> }
 )
 
 export type AttentionSystem = {
@@ -46,10 +47,11 @@ function urgency(kind: AttentionKind): number {
   return 2
 }
 
-export function reasonWords(reason: AttentionReason): string {
+/** Returns what a reason says. A date from another year than `now` has its year. */
+export function reasonWords(reason: AttentionReason, now = new Date()): string {
   switch (reason.kind) {
-    case 'expiring-link': return 'A link made in this browser ends within 14 days.'
-    case 'overdue-review': return 'Review is overdue.'
+    case 'expiring-link': return `A link made in this browser ends on ${formatCheckedDate(reason.expiresAt, now)}.`
+    case 'overdue-review': return `Review is overdue. The last was by ${reason.by} on ${formatCheckedDate(reason.at, now)}.`
     case 'changed-review': return `${reason.count} change${reason.count === 1 ? '' : 's'} since review`
     case 'missing-owner': return 'No owner is named for this system.'
     case 'never-reviewed': return 'Never reviewed'
@@ -71,7 +73,8 @@ function diagramReasons(
   const about = reference(diagram)
   const fresh = freshnessOf(diagram.model, packs)
   if (fresh.reviewed === 'never') reasons.push({ ...about, kind: 'never-reviewed' })
-  if (isCheckedStale(diagram.model.checked, now)) reasons.push({ ...about, kind: 'overdue-review' })
+  const { checked } = diagram.model
+  if (checked && isCheckedStale(checked, now)) reasons.push({ ...about, kind: 'overdue-review', by: checked.by, at: checked.at })
   if (fresh.changedSince > 0) reasons.push({ ...about, kind: 'changed-review', count: fresh.changedSince })
   if (fresh.baselineUnreadable) reasons.push({ ...about, kind: 'unreadable-review' })
   else if (fresh.comparisonUnavailable) reasons.push({ ...about, kind: 'unavailable-review' })

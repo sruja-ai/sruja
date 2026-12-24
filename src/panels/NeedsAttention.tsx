@@ -7,6 +7,7 @@ import { diagramsWithLive, useDiagrams, useDiagramsKept } from '../state/diagram
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { ABOUT_DEFAULTS_ID } from './sectionIds.ts'
 import './needs-attention.css'
 
 const ACTIONS = {
@@ -19,6 +20,9 @@ const ACTIONS = {
   'unreadable-review': 'Open review comparison',
   deployment: 'Compare deployed',
 }
+
+/** Reasons settled only by editing. A diagram that is only being looked at offers no button for them. */
+const SETTLED_BY_EDITING: ReadonlySet<AttentionReason['kind']> = new Set(['missing-owner', 'deployment'])
 
 function useAttention() {
   const kept = useDiagramsKept()
@@ -62,7 +66,7 @@ function AttentionList() {
   }
 
   const follow = async (reason: AttentionReason) => {
-    if (opening.current || useUi.getState().viewOnly) return
+    if (opening.current) return
     if (reason.kind === 'expiring-link') {
       useUi.getState().setLinkSettings({ id: reason.linkId, mode: 'link', title: reason.diagramName, expiresAt: reason.expiresAt })
       return
@@ -77,7 +81,7 @@ function AttentionList() {
     opening.current = false
     setBusy(false)
     const ui = useUi.getState()
-    if (!ui.needsAttention || ui.viewOnly || useDiagrams.getState().id !== reason.diagramId || ui.staleTab) return
+    if (!ui.needsAttention || useDiagrams.getState().id !== reason.diagramId || ui.staleTab) return
     if (reason.kind === 'deployment') {
       ui.setComparing(true, 'deployed')
       return
@@ -120,7 +124,7 @@ function AttentionList() {
                   {reason.diagramId !== system.id && <strong>{reason.diagramName}</strong>}
                   <p>{reasonWords(reason)}</p>
                 </div>
-                {!viewOnly && <button type="button" className="button" disabled={busy} onClick={() => void follow(reason)}>{ACTIONS[reason.kind]}</button>}
+                {!(viewOnly && SETTLED_BY_EDITING.has(reason.kind)) && <button type="button" className="button" disabled={busy} onClick={() => void follow(reason)}>{ACTIONS[reason.kind]}</button>}
               </li>
             ))}
           </ul>
@@ -136,8 +140,7 @@ function focusDestination(reason: AttentionReason, tab: 'properties' | 'review')
   const tabButton = document.getElementById(`tab-${tab}`)
   const panel = document.getElementById('inspector-panel')
   if (reason.kind === 'missing-owner') {
-    const about = [...panel?.querySelectorAll<HTMLButtonElement>('.form-section__fold') ?? []]
-      .find((button) => button.textContent?.trim() === 'About defaults')
+    const about = document.getElementById(ABOUT_DEFAULTS_ID)
     if (about?.getAttribute('aria-expanded') === 'false') about.click()
     if (about) {
       about.focus()

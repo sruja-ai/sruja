@@ -84,14 +84,19 @@ it('opens local link settings and resumes the filtered list after dismissal', ()
   expect(panel.draw()).not.toContain('Payments')
 })
 
-it('shows the reasons in view-only without editing actions', () => {
+it('opens what can be read in view-only, and offers nothing that edits', async () => {
   useUi.setState({ viewOnly: true })
   const html = panel.draw()
   expect(html).toContain('Never reviewed')
-  expect(html).toContain('1 change since review')
-  expect(html).not.toContain('Open review')
+  expect(html).toContain('Open review')
+  expect(html).toContain('Show review changes')
   expect(html).not.toContain('Open owner field')
-  expect(html).not.toContain('Show review changes')
+  expect(html).not.toContain('Compare deployed')
+
+  panel.click('Show review changes')
+  await Promise.resolve()
+  expect(openDiagram).toHaveBeenCalledWith('root', { tab: 'properties', panelOpen: true, pick: null })
+  expect(useUi.getState().needsAttention).toBe(false)
 })
 
 it('opens the diagram with Properties ready for its review changes', async () => {
