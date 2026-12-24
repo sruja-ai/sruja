@@ -106,13 +106,13 @@ describe('the sheet for sharing a diagram', () => {
       useDiagrams.setState(createDiagramsState(), true)
       useDiagram.setState(createInitialState(), true)
       await useDiagrams.getState().importModel(model([node('svc1', 'service')]), 'Plain')
-      expect(words(draw())).not.toContain('Include where values came from')
+      expect(words(draw())).not.toContain('Include evidence and where values came from')
 
       // Where a value came from is only worth asking about when the copy that would be sent records any.
       await useDiagrams.getState().importModel(model([{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred', confidence: 0.6 } } }]), 'Recorded')
       expect(useDiagrams.getState().shareHasEvidence()).toBe(true)
       const html = draw({ includeEvidence: true })
-      expect(words(html)).toContain('Include where values came from')
+      expect(words(html)).toContain('Include evidence and where values came from')
       expect(html).toMatch(/type="checkbox"[^>]*checked=""/)
     } finally {
       useDiagrams.setState(createDiagramsState(), true)

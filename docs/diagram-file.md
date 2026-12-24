@@ -57,7 +57,8 @@ again unchanged. This is its shape, key by key.
   written. A record that does not read stays in the file, is not used and is reported when the file opens in the app, with a
   warning that never repeats its content. A record stays when its policy, check or target is gone, and no new block or
   connection gets the id of a target that a record names. When blocks move to a diagram of their own, their records move
-  with them. A copied block takes no records along. Records go with the diagram in a downloaded file and a shared link.
+  with them. A copied block takes no records along. Records go with the diagram in a downloaded file. A shared copy
+  leaves them out unless **Include evidence and where values came from** is chosen, since they name people and private pages.
   App versions from before this list keep it but do not reserve the id, and leave the records behind when a block moves.
 - `comments` carries the words left beside the drawing, each pinned to a block, a connection or a
   question by its `target`, with who wrote it and when. A comment whose target is gone stays, and is

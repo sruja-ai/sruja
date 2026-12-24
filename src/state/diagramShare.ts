@@ -41,14 +41,15 @@ function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | 
 /**
  * The model of a shared copy. Links to outside records never go, since an address can name a private
  * system. Unless evidence is asked for, it is stripped, and the saved question keys that named it are
- * brought to their stable form.
+ * brought to their stable form. The records of policy checks name people and private pages, so they are evidence too.
  */
 function sharedModel(full: Model, includeEvidence: boolean): Model {
   // A diagram that was never opened here goes as it was kept, so its saved matches are checked on the way out.
   const model = withReadableResourceMatches(withoutExternalLinks(full))
   if (includeEvidence) return model
+  const { policyRecords: _dropped, ...rest } = withNormalizedEvidenceKeys(model)
   return {
-    ...withNormalizedEvidenceKeys(model),
+    ...rest,
     nodes: model.nodes.map(sharedNode),
     edges: model.edges.map(sharedEdge),
   }
@@ -84,7 +85,7 @@ function someSharedModel(ctx: DiagramsContext, holds: (model: Model) => boolean)
   }
 }
 
-const hasEvidence = (model: Model): boolean => [...model.nodes, ...model.edges].some((one) => one.evidence !== undefined)
+const hasEvidence = (model: Model): boolean => model.policyRecords !== undefined || [...model.nodes, ...model.edges].some((one) => one.evidence !== undefined)
 
 /** The bundle a share or download carries, as text. Evidence goes only when it is asked for. */
 function sharedText(ctx: DiagramsContext, includeEvidence = false): string {

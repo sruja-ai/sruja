@@ -138,13 +138,26 @@ describe('keeping and sending a diagram', () => {
     expect(await importDiagram(bundleText([one, two]))).toMatchObject({ ok: true, model: { policyRecords: RECORDS }, others: [{ model: { policyRecords: RECORDS } }] })
   })
 
-  it.each([true, false])('keeps them through a shared link, with the evidence of values asked for: %s', async (includeEvidence) => {
+  it.each([
+    ['leaves them out of a shared link, and says so by offering the choice', false, undefined],
+    ['keeps them through a shared link when evidence is asked for', true, RECORDS],
+  ])('%s', async (_name, includeEvidence, expected) => {
     await now().importModel(recorded(), 'Orders')
+    expect(now().shareHasEvidence()).toBe(true)
     const made = await now().share(null, 'https://sruja-ai.github.io/', includeEvidence)
     if (!made.ok) throw new Error(made.reason)
+    // The diagram that was shared keeps its own.
+    expect(drawn().policyRecords).toEqual(RECORDS)
     useEmptyBrowser()
     await now().openShared(sharedLinkIn(new URL(made.link).hash)!, vi.fn())
-    expect(drawn().policyRecords).toEqual(RECORDS)
+    expect(drawn().policyRecords).toEqual(expected)
+  })
+
+  it('leaves out a list that does not read as well, since what it holds is not known', async () => {
+    await now().importModel({ ...recorded(), policyRecords: 'Ask Asha about the ledger.' }, 'Orders')
+    expect(now().shareHasEvidence()).toBe(true)
+    expect(now().toTeamJson()).not.toContain('Asha')
+    expect(now().toTeamJson(true)).toContain('Asha')
   })
 
   it('tells two versions apart by their records', () => {

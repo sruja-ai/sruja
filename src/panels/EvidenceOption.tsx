@@ -2,7 +2,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
 
 /**
- * Whether a copy carries where each value came from. It stands in every sheet that sends a copy, and
+ * Whether a copy carries where each value came from, and the evidence and decisions about policy checks. It stands in every sheet that sends a copy, and
  * only when the bundle records any evidence: with none, the choice would change nothing. It stays
  * while the copy is too large to send, so a choice that made it too large can be taken back.
  */
@@ -19,8 +19,8 @@ export function EvidenceOption({ sheet, actions }: { sheet: Sheet; actions: Shar
         onChange={(event) => actions.setIncludeEvidence(event.target.checked)}
       />
       <span className="share__option-words">
-        <strong>Include where values came from</strong>
-        <span>The person or tool that set each value, when, and how sure it is. Left off, an unconfirmed guess keeps only its origin.</span>
+        <strong>Include evidence and where values came from</strong>
+        <span>The person or tool that set each value, when, and how sure it is, and the evidence and decisions about policy checks. Left off, an unconfirmed guess keeps only its origin.</span>
       </span>
     </label>
   )
