@@ -70,11 +70,22 @@ describe('a sheet that is not in the first load', () => {
 
 it('closes the sheet it opens, for every sheet', async () => {
   const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
-  useUi.setState({ customBlocks: true, checking: true, describing: true, backstage: true, dossier: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, comparing: true, sequencing: true })
+  useUi.setState({ customBlocks: true, checking: true, describing: true, backstage: true, dossier: true, needsAttention: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, comparing: true, sequencing: true })
   for (const sheet of ALL) {
     expect(sheet.isOpen(useUi.getState()), sheet.name).toBe(true)
     sheet.close(useUi.getState())
     expect(sheet.isOpen(useUi.getState()), sheet.name).toBe(false)
     expect(await sheet.load(), sheet.name).toBeTypeOf('function')
   }
+})
+
+it('registers Needs attention as a sheet that can be opened and dismissed', async () => {
+  const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
+  const sheet = ALL.find(({ name }) => name === 'Needs attention')
+  expect(sheet).toBeDefined()
+  useUi.getState().setNeedsAttention(true)
+  expect(sheet?.isOpen(useUi.getState())).toBe(true)
+  expect(await sheet?.load()).toBeTypeOf('function')
+  sheet?.close(useUi.getState())
+  expect(sheet?.isOpen(useUi.getState())).toBe(false)
 })

@@ -69,6 +69,8 @@ export type SheetsSlice = {
   sequencing: boolean
   /** Whether the sheet that reads the whole system's dossier is open. */
   dossier: boolean
+  needsAttention: boolean
+  attentionFilters: { owner: string; reason: string }
   /** Whether the whole page below the top bar is the system overview, in place of the drawing. */
   overview: boolean
   overviewTab: OverviewTab
@@ -122,6 +124,7 @@ export type SheetsSlice = {
   setCustomBlocks: (open: boolean) => void
   setSequencing: (open: boolean) => void
   setDossier: (open: boolean) => void
+  setNeedsAttention: (open: boolean) => void
   /** Opens or closes the system overview. */
   setOverview: (open: boolean, tab?: OverviewTab) => void
   setImpact: (at: { diagramId: string; blockId: string } | null) => void
@@ -162,6 +165,8 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   customBlocks: false,
   sequencing: false,
   dossier: false,
+  needsAttention: false,
+  attentionFilters: { owner: '', reason: '' },
   overview: false,
   overviewTab: 'home',
   impact: null,
@@ -203,6 +208,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),
   setDossier: (dossier) => set({ dossier }),
+  setNeedsAttention: (needsAttention) => set({ needsAttention }),
   setOverview: (overview, overviewTab = 'home') => set({ overview, overviewTab }),
   setImpact: (impact) => set({ impact }),
   setLinkImpact: (linkImpact) => set({ linkImpact }),

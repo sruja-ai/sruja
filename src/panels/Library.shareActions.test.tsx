@@ -15,6 +15,8 @@ import { useUi } from '../state/ui.ts'
 import { Library } from './Library.tsx'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
+// The count has its own hooks, which join the rendered tree asynchronously.
+vi.mock('./NeedsAttention.tsx', () => ({ NeedsAttentionCount: () => null }))
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 vi.mock('react', async (original) => ({
