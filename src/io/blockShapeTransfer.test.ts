@@ -67,3 +67,11 @@ it('updates a library shape in both directions and protects an edited outline', 
   expect(updated.blockShapes).toBeUndefined()
   expect(applyBlockLibrary(updated, planBlockLibrary(updated, first, [core])).blockShapes).toEqual({ ledger: 'pill' })
 })
+
+it('compares and refuses an unknown shape that is nested very deep', async () => {
+  const library = { schemaVersion: 1 as const, ...details, blocks: [ledger] }
+  const imported = applyBlockLibrary(blank, planBlockLibrary(blank, library, [core]))
+  const deep = { ...imported, blockShapes: { ledger: JSON.parse('['.repeat(5000) + ']'.repeat(5000)) } }
+  expect(planBlockLibrary(deep, library, [core]).changes[0]?.status).toBe('conflict')
+  expect(await blockLibraryOf(deep, details)).toMatchObject({ ok: false, errors: [expect.stringMatching(/^blocks\[0\]\.shape:/)] })
+})

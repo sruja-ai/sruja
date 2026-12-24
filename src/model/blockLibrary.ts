@@ -8,9 +8,9 @@ import { blockTypeSchema } from './blockTypeSchema.ts'
 import { isRecord, isText } from './guards.ts'
 import { propsSchema } from './propSchema.ts'
 import { describeSchemaError } from './schemaErrors.ts'
-import type { JsonValue, Model } from './types.ts'
+import type { Model } from './types.ts'
 
-export type LibraryBlock = PaletteEntry & { shape?: JsonValue }
+export type LibraryBlock = PaletteEntry & { shape?: string }
 
 /** Block types a team defines once and adds to many diagrams. */
 export type BlockLibrary = {

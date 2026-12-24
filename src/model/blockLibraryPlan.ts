@@ -102,18 +102,13 @@ const FIELDS = [['label', 'name'], ['extends', 'kind'], ['category', 'category']
 function differences(before: LibraryBlock, after: LibraryBlock): string[] {
   const fields = FIELDS.flatMap(([key, name]) => {
     const fallback = key === 'shape' ? 'card' : 'none'
-    const from = fieldText(before[key], fallback)
-    const to = fieldText(after[key], fallback)
-    return from === to ? [] : [`${name}: ${from} → ${to}`]
+    return before[key] === after[key] ? [] : [`${name}: ${before[key] ?? fallback} → ${after[key] ?? fallback}`]
   })
   const lines = [...fields, ...defaultDifferences(before, after), ...propertyDifferences(before.props ?? [], after.props ?? [])]
   // The order of the properties is the order of the form.
   if (lines.length === 0 && stableText(before.props ?? []) !== stableText(after.props ?? [])) lines.push('the order of the properties is different')
   return lines
 }
-
-const fieldText = (value: JsonValue | undefined, fallback: string) =>
-  value === undefined ? fallback : typeof value === 'string' ? value : stableText(value)
 
 function defaultDifferences(before: PaletteEntry, after: PaletteEntry): string[] {
   const had = new Map<string, JsonValue>(Object.entries(before.defaults ?? {}))
@@ -183,8 +178,12 @@ export function applyBlockLibrary(model: Model, plan: BlockLibraryPlan): Model {
   }
 }
 
-/** Returns a type as a library file has it: with the shape the diagram gives it, when it has one. */
+/**
+ * Returns a type as a library file has it: with the shape the diagram gives it, when it has one.
+ * A shape from a newer version can be any JSON. It is given as text, because a deeply nested one
+ * would overflow the stack in contentChecksum. A library refuses it either way.
+ */
 export function libraryBlockOf(model: Model, entry: PaletteEntry): LibraryBlock {
   const shape = blockShapeValue(model.blockShapes, entry.type)
-  return shape === undefined ? entry : { ...entry, shape }
+  return shape === undefined ? entry : { ...entry, shape: typeof shape === 'string' ? shape : JSON.stringify(shape) }
 }
