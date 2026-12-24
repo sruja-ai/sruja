@@ -41,10 +41,10 @@ function readAccess(value: unknown): LinkAccess | null {
   }
 }
 
-function askTeamAccess(id: string, token: string): Promise<Reply<LinkAccess>>
+function askTeamAccess(id: string, token: string, change?: undefined, forRenewal?: boolean): Promise<Reply<LinkAccess>>
 function askTeamAccess(id: string, token: string, change: AccessRequest | AccessRequestOn): Promise<Reply<LinkAccess | null>>
-async function askTeamAccess(id: string, token: string, change?: AccessRequest | AccessRequestOn): Promise<Reply<LinkAccess | null>> {
-  const response = await askShareServiceFor(`${sharePath(id)}/access`, {
+async function askTeamAccess(id: string, token: string, change?: AccessRequest | AccessRequestOn, forRenewal = false): Promise<Reply<LinkAccess | null>> {
+  const response = await askShareServiceFor(`${sharePath(id)}/access${forRenewal ? '?for=renewal' : ''}`, {
     method: change ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${token}`, ...(change ? { 'Content-Type': 'application/json' } : {}) },
     ...(change ? { body: JSON.stringify(change) } : {}),
@@ -53,13 +53,22 @@ async function askTeamAccess(id: string, token: string, change?: AccessRequest |
   if (!response.ok) return { ok: false, reason: await readRefusal(response), status: response.status }
   // Leaving can end the right to read. The service then confirms it with an empty 204 and says nothing about the link.
   if (response.status === 204) return { ok: true, value: null }
-  const value = readAccess(await response.json().catch(() => null))
+  const body: unknown = await response.json().catch(() => null)
+  if (forRenewal && isRecord(body) && body.part === 'owner' && (body.audience === 'workspace' || body.audience === 'named')) {
+    return { ok: true, value: { part: 'owner', audience: body.audience } }
+  }
+  const value = readAccess(body)
   return value ? { ok: true, value } : { ok: false, reason: 'bad-answer' }
 }
 
 /** Reads what the signed-in teammate may know about access to this link. */
 export function fetchLinkAccess(id: string, token: string): Promise<Reply<LinkAccess>> {
   return askTeamAccess(id, token)
+}
+
+/** Reads the audience an owner may confirm to renew a link that has expired. */
+export function fetchRenewalAccess(id: string, token: string): Promise<Reply<LinkAccess>> {
+  return askTeamAccess(id, token, undefined, true)
 }
 
 /**

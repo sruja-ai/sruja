@@ -235,10 +235,34 @@ it('leaves a link this page is still waiting for alone', async () => {
     return service.request(input, init)
   })
   const one = makeTeamLink(creation)
-  await vi.waitFor(() => expect(isFirst).toBe(false))
-  expect((await makeTeamLink({ ...creation, diagramId: 'two' })).ok).toBe(true)
-  answer()
-  expect((await one).ok).toBe(true)
+  try {
+    await vi.waitFor(() => expect(isFirst).toBe(false))
+    expect(await makeTeamLink({ ...creation, audience: 'named' })).toEqual({
+      ok: false, trouble: expect.stringContaining('already being made'),
+    })
+    expect((await makeTeamLink({ ...creation, diagramId: 'two' })).ok).toBe(true)
+  } finally {
+    answer()
+    const made = await one
+    expect(made.ok).toBe(true)
+    if (made.ok) expect(originOf(creation.diagramId)).toEqual({ share: made.id, version: 1 })
+  }
+})
+
+it('reserves a creation before waiting for refreshed sign-in, and releases it after refusal', async () => {
+  let finishSignIn = (_token: string | null) => {}
+  const pendingToken = new Promise<string | null>((resolve) => { finishSignIn = resolve })
+  const idToken = vi.fn(async () => 'ana' as string | null).mockReturnValueOnce(pendingToken)
+  firebaseAuthIs({ ...original, available: true, current: () => owner, idToken })
+  const first = makeTeamLink(creation)
+  try {
+    expect(await makeTeamLink(creation)).toEqual({ ok: false, trouble: expect.stringContaining('already being made') })
+    expect(idToken).toHaveBeenCalledOnce()
+  } finally {
+    finishSignIn(null)
+    await first
+  }
+  expect((await makeTeamLink(creation)).ok).toBe(true)
 })
 
 it('gives up a link still being made when the page was reloaded, so it is not made later', async () => {
@@ -310,6 +334,26 @@ it('keeps a link whose answer was lost when the service still says it is there',
   if (!made.ok) throw new Error(made.trouble)
   expect(originOf(creation.diagramId)).toEqual({ share: made.id, version: 1 })
   expect(await fetchTeamShare(made.id, 'ben')).toEqual({ ok: false, reason: 'restricted' })
+})
+
+it('recovers a first publish on version 1 even when the link has advanced', async () => {
+  let id = ''
+  shareFetchIs(async (input, init) => {
+    if (!isMake(init)) return service.request(input, init)
+    id = new URL(String(input)).pathname.split('/').at(-1)!
+    expect((await service.request(input, init)).status).toBe(201)
+    const update = new Request(input, init)
+    const body = { ...await update.json(), audience: 'workspace', note: 'Newer changes' }
+    update.headers.set('If-Match', '1')
+    expect((await service.request(input, { ...init, headers: update.headers, body: JSON.stringify(body) })).status).toBe(200)
+    return offline()
+  })
+  const made = await makeTeamLink(creation)
+  shareFetchIs(service.request)
+  expect(await fetchTeamShare(id, 'ana')).toMatchObject({ ok: true, value: { version: 2 } })
+  expect(made).toMatchObject({ ok: true, id, version: 1 })
+  expect(originOf(creation.diagramId)).toEqual({ share: id, version: 1 })
+  expect(ownedRecordOf(id)).toMatchObject({ version: 1, diagramJson: creation.diagramJson })
 })
 
 it('saves and shows nothing when the account changes at any point while a version is being opened', async () => {

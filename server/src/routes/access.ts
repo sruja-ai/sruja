@@ -2,9 +2,9 @@ import type { AccessRequest, AccessRequestOn } from '../../../src/io/linkAccess.
 import { readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
-import { accessFor, changeAccess, changeShownAccess, mayRead, type AccessOutcome } from '../accessRules.ts'
+import { accessFor, changeAccess, changeShownAccess, mayPublish, mayRead, workspaceWide, type AccessOutcome } from '../accessRules.ts'
 import { verifiedPerson } from './reader.ts'
-import { admitWithoutTelling } from './team.ts'
+import { admitWithoutTelling, signInForTeam } from './team.ts'
 
 /* Who may read, publish or take ownership of a team link: `GET` and `POST /s/{id}/access`. */
 
@@ -46,8 +46,20 @@ const REFUSALS: Record<Extract<AccessOutcome, { ok: false }>['reason'], [number,
   'readers-full': [400, 'readers-full'],
 }
 
+/** Returns only the audience that the current owner may confirm to renew an expired link. */
+async function renewalAccess(request: Request, env: Env, record: ShareRecord | null, allowed: Allowed, at: number): Promise<Response> {
+  const who = await signInForTeam(request, env, at)
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (!who.hd || !record || record.mode !== 'team' || record.teamDomain !== who.hd ||
+    record.ownerUid !== who.uid || !mayPublish(record, who.uid, new Date(at))) return reply(404, allowed, { error: 'none' })
+  return reply(200, allowed, { part: 'owner', audience: workspaceWide(record) ? 'workspace' : 'named' })
+}
+
 /** Tells a teammate their part in a link, or makes one change to who may do what. Returns null for any other method. */
 export async function teamAccess(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response | null> {
+  if (gone && request.method === 'GET' && new URL(request.url).searchParams.get('for') === 'renewal') {
+    return renewalAccess(request, env, record, allowed, now())
+  }
   const access = await admitWithoutTelling(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
   // An invitation or an offer is for whoever holds the address, so one that is not verified counts as none.

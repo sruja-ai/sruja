@@ -60,7 +60,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
         if (isCurrent()) setState({ ...EMPTY, id, uid: current, busy: true, checking: true })
       }
       void (async () => {
-        const heard = await askLinkAccess(id, current, asked, shown ?? null, isCurrent, withdraw)
+        const heard = await askLinkAccess(id, current, asked, shown ?? null, isCurrent, withdraw, !prepareOnRead)
         if (!heard || !isCurrent()) return
         const { answer, token } = heard
         const { isDone, trouble, retryable } = answer

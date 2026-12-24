@@ -1,7 +1,7 @@
 import type { LinkAccess, LinkAccessChange } from '../io/linkAccess.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import type { Reply } from '../io/shareRequest.ts'
-import { changeLinkAccess, fetchLinkAccess } from '../io/teamAccess.ts'
+import { changeLinkAccess, fetchLinkAccess, fetchRenewalAccess } from '../io/teamAccess.ts'
 import { withToken } from '../io/withToken.ts'
 
 type Refused = Extract<Reply<unknown>, { ok: false }>
@@ -141,6 +141,7 @@ async function makeChange(id: string, key: string, asked: LinkAccessChange, show
  */
 export async function askLinkAccess(
   id: string, uid: string, asked: LinkAccessChange | undefined, shown: LinkAccess | null, isCurrent: () => boolean, withdraw: () => void,
+  allowRenewal = false,
 ): Promise<{ answer: AccessAnswer; token: string } | null> {
   const key = JSON.stringify([uid, id])
   let token = ''
@@ -148,7 +149,8 @@ export async function askLinkAccess(
     token = word
     if (!isCurrent()) return { ok: true, value: null }
     if (asked) return { ok: true, value: await makeChange(id, key, asked, shown, word, withdraw) }
-    const read = await readAccess(id, key, word)
+    let read = await readAccess(id, key, word)
+    if (allowRenewal && !read.ok && read.status === 404 && isCurrent()) read = await fetchRenewalAccess(id, word)
     if (read.ok) return { ok: true, value: done(read.value) }
     return { ok: true, value: unsettledLinks.has(key) ? { access: null, isDone: false, trouble: CHANGE_UNKNOWN, retryable: true } : refusedAnswer(read) }
   }) ?? { ok: false, reason: 'word', status: 401 } as const

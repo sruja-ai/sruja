@@ -129,6 +129,28 @@ describe('publishers of a team link', () => {
     expect((await publish(ana, 'Renewed', 1)).status).toBe(200)
   })
 
+  it('tells only the owner of an expired link which audience to confirm when renewing it', async () => {
+    const { call, ask, appoint, wait, records } = await world()
+    await appoint(ben)
+    await ask(ana, { action: 'set-audience', audience: 'named' })
+    await ask(ana, { action: 'set-audience', audience: 'workspace' })
+    wait(31)
+    const none = { status: 404, body: { error: 'none' } }
+    const renewalPath = '/access?for=renewal'
+    expect(await call(ana, 'GET', '/access')).toEqual(none)
+    expect(await call(ana, 'GET')).toEqual(none)
+    expect(await call(ana, 'POST', renewalPath, { action: 'set-audience', audience: 'named' })).toEqual(none)
+    for (const who of [ben, cat, eve, person('ana', 'other.example')]) expect(await call(who, 'GET', renewalPath)).toEqual(none)
+    expect((await call({ ...ana, authTime: 0 }, 'GET', renewalPath)).status).toBe(401)
+    expect(await call(ana, 'GET', renewalPath)).toEqual({ status: 200, body: { part: 'owner', audience: 'workspace' } })
+    const renew = (audience?: 'named' | 'workspace') => call(ana, 'PUT', '', { title: 'Renewed', days: 30, diagram: {}, audience }, { [VERSION_HEADER]: '1' })
+    expect(await renew()).toEqual({ status: 409, body: { error: 'audience' } })
+    expect(await renew('named')).toEqual({ status: 409, body: { error: 'audience' } })
+    expect(await records.get(LINK)).toMatchObject({ version: 1 })
+    expect((await renew('workspace')).status).toBe(200)
+    expect(await records.get(LINK)).toMatchObject({ version: 2, access: { audience: 'workspace' } })
+  })
+
   it('cannot renew or unlist a listed link that expires while a publish waits for the directory', async () => {
     const { db, records, call, publish, appoint, wait } = await world()
     await appoint(ben)

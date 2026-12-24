@@ -164,6 +164,30 @@ it('publishes nothing when the audience changed under the open sheet, and shows 
   await vi.waitFor(() => expect(draw()).not.toContain('nothing was published'))
 })
 
+it('shows the current audience to the owner before renewing an expired link', async () => {
+  let now = Date.now()
+  service = fakeTeamService(() => now)
+  service.signUp('ana', DOMAIN)
+  const sent = vi.fn(service.request)
+  shareFetchIs(sent)
+  expect((await sendTeamShare(ID, { ...SHARE, audience: 'named' }, 'ana')).ok).toBe(true)
+  expect((await changeLinkAccess(ID, { action: 'set-audience', audience: 'workspace' }, 'ana')).ok).toBe(true)
+  keepBaseFor('ana')
+  now += 91 * 86_400_000
+  service.signUp('ana', DOMAIN)
+  sent.mockClear()
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Everyone in your Workspace can open this link.')
+  expect(sent.mock.calls.map(([input]) => String(input))).toContain(`https://share.example/s/${ID}/access?for=renewal`)
+  expect(sent.mock.calls.filter(([, init]) => init?.method === 'PUT')).toEqual([])
+  click('Publish update')
+  await see('This copy is based on version 2.')
+  const renewal = sent.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]
+  expect(renewal?.headers).toMatchObject({ 'If-Match': '1' })
+  expect(JSON.parse(String(renewal?.body))).toMatchObject({ audience: 'workspace' })
+})
+
 it('tells a publisher to ask the owner when the press finds their last right gone, and shows no title after it', async () => {
   await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
   await changeLinkAccess(ID, { action: 'accept-invitation' }, 'ben')

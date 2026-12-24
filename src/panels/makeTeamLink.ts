@@ -15,6 +15,7 @@ const ACCOUNT_CHANGED = { ok: false, trouble: 'Your account changed, so no link 
 const UNCONFIRMED = { ok: false, trouble: 'We couldn’t confirm whether the link was made. Check the connection, then try again.' } as const
 
 const SIGN_IN_AGAIN = 'Your sign-in is too old for a team link. Sign in again, then try once more.'
+const activeCreations = new Set<string>()
 
 /** Whether a refusal leaves open that the service made the link. `version` says a link has this new id, so an earlier delivery of the request made it. */
 const isUnconfirmed = (reason: string): boolean => reason === 'no-answer' || reason === 'bad-answer' || reason === 'unknown' || reason === 'version'
@@ -39,8 +40,19 @@ async function settleLostLinks(uid: string, token: string, storage: StorageLike)
  * Nothing is sent when the account changes before the request, or while an earlier link is still in doubt.
  */
 export async function makeTeamLink(what: NewLink, storage: StorageLike = pageStorage()): Promise<MadeLink> {
+  const uid = firebaseAuth().current()?.uid
+  const key = JSON.stringify([uid, what.diagramId])
+  if (activeCreations.has(key)) return { ok: false, trouble: 'A team link is already being made for this diagram. Wait for it to finish.' }
+  activeCreations.add(key)
+  try {
+    return await createTeamLink(what, uid, storage)
+  } finally {
+    activeCreations.delete(key)
+  }
+}
+
+function createTeamLink(what: NewLink, uid: string | undefined, storage: StorageLike): Promise<MadeLink> {
   return whileSharing(what.diagramId, async () => {
-    const uid = firebaseAuth().current()?.uid
     const isCurrent = () => firebaseAuth().current()?.uid === uid
     let token: string | null
     try {
@@ -57,7 +69,9 @@ export async function makeTeamLink(what: NewLink, storage: StorageLike = pageSto
     if (inDoubt !== null) return { ok: false, trouble: inDoubt }
 
     const id = newShareId()
-    const remember = (version: number, expiresAt: string, publishedAt = new Date().toISOString()): MadeLink => {
+    const remember = (expiresAt: string, publishedAt = new Date().toISOString()): MadeLink => {
+      // This diagram was sent as version 1, even if recovery found a newer version on the link.
+      const version = 1
       forgetPendingLink(id, storage)
       // Remembered with what went out, so the next change publishes as an update on it.
       setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: what.diagramJson, publishedAt, title: what.title, days: what.days, publisherUid: uid }, storage)
@@ -66,21 +80,24 @@ export async function makeTeamLink(what: NewLink, storage: StorageLike = pageSto
     }
     awaitPendingLink({ id, uid: uid ?? '', title: what.title }, storage)
     // A first make has seen no version, so it names none, and carries no note yet.
-    const made = await sendTeamShare(id, { audience: what.audience ?? 'workspace', title: what.title, days: what.days, diagram: JSON.parse(what.diagramJson), note: '', summary: '', lastSeen: null }, token)
-    if (made.ok) return remember(made.value.version ?? 1, made.value.expiresAt, made.value.publishedAt)
-    if (isUnconfirmed(made.reason)) {
-      endPendingWait(id)
-      const settled = await cancelTeamShare(id, token)
-      if (!settled.ok) return UNCONFIRMED
-      if (settled.value.made) {
-        const kept = await fetchTeamShare(id, token)
-        return kept.ok ? remember(kept.value.version ?? 1, kept.value.expiresAt) : UNCONFIRMED
+    try {
+      const made = await sendTeamShare(id, { audience: what.audience ?? 'workspace', title: what.title, days: what.days, diagram: JSON.parse(what.diagramJson), note: '', summary: '', lastSeen: null }, token)
+      if (made.ok) return remember(made.value.expiresAt, made.value.publishedAt)
+      if (isUnconfirmed(made.reason)) {
+        const settled = await cancelTeamShare(id, token)
+        if (!settled.ok) return UNCONFIRMED
+        if (settled.value.made) {
+          const kept = await fetchTeamShare(id, token)
+          return kept.ok ? remember(kept.value.expiresAt) : UNCONFIRMED
+        }
+        forgetPendingLink(id, storage)
+        return { ok: false, trouble: 'The share service did not answer in time, so no link was made. Try again.' }
       }
       forgetPendingLink(id, storage)
-      return { ok: false, trouble: 'The share service did not answer in time, so no link was made. Try again.' }
+      if (made.reason === 'publish-access') return { ok: false, trouble: 'This try was given up from another tab, so no link was made. Try again.' }
+      return { ok: false, trouble: made.reason === 'word' ? SIGN_IN_AGAIN : shareRefusalReason(made.reason, 'link') }
+    } finally {
+      endPendingWait(id)
     }
-    forgetPendingLink(id, storage)
-    if (made.reason === 'publish-access') return { ok: false, trouble: 'This try was given up from another tab, so no link was made. Try again.' }
-    return { ok: false, trouble: made.reason === 'word' ? SIGN_IN_AGAIN : shareRefusalReason(made.reason, 'link') }
   })
 }
