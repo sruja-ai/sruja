@@ -6,7 +6,7 @@ import { outlineKinds, systemFromOutline, type OutlineInteractions } from '../mo
 import { core } from '../packs/core/manifest.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
-import { submitDescribed, withKindAt } from './describeKinds.ts'
+import { holdsSentence, submitDescribed, withKindAt } from './describeKinds.ts'
 import type { DescribeSource } from './describeKinds.ts'
 
 /**
@@ -35,6 +35,15 @@ const KINDS = core.palette.filter((entry) => !entry.baseOnly && entry.type !== '
 
 /** The mark that shows how deep a line sits, said once for each step. */
 const KIND_MARK = '· '
+
+/** The example put in the box by one press when a line reads as a sentence: the first three lines of the starter. */
+const EXAMPLE_LINES = STARTER.split('\n').slice(0, 3)
+
+/** Said while a line reads as a sentence. It stays the same while more is typed, so it is not said again on each key. */
+const SENTENCE_SAID = 'A line of this reads as a sentence. An outline names one thing a line.'
+
+/** Said while the example stands in place of the words that were typed, which are kept until they are put back. */
+const EXAMPLE_SAID = 'The example is in the box. Your text is kept until you put it back.'
 
 export function DescribeSheet() {
   const open = useUi((state) => state.describing)
@@ -137,6 +146,8 @@ function DescribeForm() {
   const [checking, setChecking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
+  // The words that were in the box before the example was put in it, while they can be put back.
+  const [kept, setKept] = useState<string | null>(null)
 
   const text = source === 'outline' ? outline : source === 'mermaid' ? mermaid : deployedText
   const lines = source === 'outline' ? outlineKinds(outline) : source === 'mermaid' ? mermaidKinds(mermaid) : []
@@ -158,6 +169,15 @@ function DescribeForm() {
     setInteractions({})
     setTrouble(null)
   }
+
+  // A sentence is not taken apart, which would guess wrong: it is said so, and the form is shown to be put in its place.
+  const sentence = source === 'outline' && holdsSentence(outline)
+  const said = sentence ? SENTENCE_SAID : source === 'outline' && kept !== null ? EXAMPLE_SAID : ''
+  const put =
+    source !== 'outline' ? null
+    : sentence ? { label: 'Use the example', go: () => { setKept(outline); write(EXAMPLE_LINES.join('\n')) } }
+    : kept !== null ? { label: 'Put back your text', go: () => { write(kept); setKept(null) } }
+    : null
 
   // The first press shows the types where there are any to show, and the button says so.
   const showsFirst = !checking && lines.length > 0
@@ -272,6 +292,29 @@ function DescribeForm() {
               {deployedFile ? `Chosen: ${deployedFile} (change…)` : 'Choose deployed file…'}
             </button>
           </div>
+        )}
+        {source === 'outline' && (
+          <>
+            {/*
+              The line is always here and empty when it has nothing to say: a status that arrives with its words
+              already in it is not said by every screen reader.
+            */}
+            <p className={said ? 'form__notice' : 'visually-hidden'} role="status">{said}</p>
+            {put && (
+              <div className="describe__example">
+                {sentence && (
+                  <ul className="describe__kinds" aria-label="Example outline">
+                    {EXAMPLE_LINES.map((name, at) => (
+                      <li key={name} className="describe__kind">
+                        <span className="describe__kind-name">{KIND_MARK.repeat(at)}{name.trimStart()}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button type="button" className="button" onClick={put.go}>{put.label}</button>
+              </div>
+            )}
+          </>
         )}
         {checking && (
           <DescribePreview
