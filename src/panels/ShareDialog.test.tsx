@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { noteShare } from '../io/shareRecords.ts'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
@@ -212,4 +213,26 @@ it('offers a link that was made after Share closed and could not be kept', async
   message!.action!.run()
   useUi.getState().dismissToast(message!.id)
   await vi.waitFor(() => expect(useUi.getState().toasts).toMatchObject([{ stays: true, detail: 'https://sruja.test/#s=made', message: expect.stringContaining('copy it yourself') }]))
+})
+
+it('shows no link in Share a copy after a reload, since the one it had is for the other diagram', async () => {
+  noteShare(DIAGRAM, { id: 'ponmlkjihgfedcba', key: 'the-other-key', word: 'word', expiresAt: '2027-03-01T00:00:00.000Z', of: 'earlier' })
+  keepBaseFor('ana')
+  // Someone else's publish gets there first.
+  expect((await sendTeamShare(ID, { ...SHARE, lastSeen: 1 }, 'ana')).ok).toBe(true)
+  vi.spyOn(useDiagrams.getState(), 'toTeamJson').mockReturnValue(JSON.stringify({ diagrams: [{ id: DIAGRAM, name: 'Orders', model: MODEL }] }))
+  vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockImplementation(async () => {
+    useDiagrams.setState({ id: 'latest-copy' })
+    return true
+  })
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Publish update')
+  click('Publish update')
+  await see('Reload the latest')
+  click('Reload the latest')
+  await see('The latest opens beside this one')
+  click('Share a copy…')
+  await see('Make a link')
+  expect(draw()).not.toContain('the-other-key')
 })

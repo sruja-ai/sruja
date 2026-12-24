@@ -280,8 +280,11 @@ function ShareForm() {
   const reloadLatest = () => {
     if (!sheet.team || teamId === null) return
     void reloadLatestTeam({ id: teamId, team: sheet.team, isWanted: () => isStillOpen() && useUi.getState().publishing }, (next, trouble) => {
-      // The latest is open now, and the next publish is of that copy.
-      if (mounted.current) diagram.current = useDiagrams.getState().id
+      // The latest is open now, and the next publish is of that copy. The anonymous link shown was the other diagram's.
+      if (mounted.current && !isStillOpen()) {
+        diagram.current = useDiagrams.getState().id
+        setSheet((current) => ({ ...current, link: null }))
+      }
       onTeam(next, trouble)
     })
   }
