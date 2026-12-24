@@ -61,10 +61,10 @@ Each diagram keeps its own copy of the types, so it opens and can be shared with
 
 - A library has up to 20 types, and so does a diagram.
 - Each type extends one core type, and the review rules read it as that type.
-- Use `"extends": "general-concept"` for a contract, a team, a site or another concept the built-in types
+- Use `"extends": "core.general"` for a contract, a team, a site or another concept the built-in types
   do not describe. General is available in the type editor. The block picker offers the types you
   make from it. Your blocks still have a name, owner, notes and the properties you define.
-  Built-in questions do not cover their type. Your policies can target the custom type, `general-concept`
+  Built-in questions do not cover their type. Your policies can target the custom type, `core.general`
   or `node`. Connections still have their own questions.
 - `shape` controls the outline. Use `cylinder`, `hexagon`, `pill` or `document`, or leave it out for a card.
   Earlier versions refuse a library file that contains `shape`.
@@ -72,10 +72,10 @@ Each diagram keeps its own copy of the types, so it opens and can be shared with
 - A library is only data. Nothing in it is run, and no address in it is fetched. A file with an unknown
   field, a newer `schemaVersion` or any other problem is refused whole, with a line for each problem.
 
-Versions before General refuse a library whose type extends `general-concept`, because it is an unknown
+Versions before General refuse a library whose type extends `core.general`, because it is an unknown
 core type. An existing diagram opens in those versions and keeps its custom type, properties and
 shape (if supported). Without its base, the custom type loses the inherited icon. The import shows
-no warning. A block whose own type is `general-concept` opens as a plain block, with an unknown-type notice
+no warning. A block whose own type is `core.general` opens as a plain block, with an unknown-type notice
 in Properties.
 
 Check a file or preview an update without a browser using [`sruja library`](cli.md).

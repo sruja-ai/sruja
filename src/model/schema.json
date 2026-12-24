@@ -85,7 +85,7 @@
           },
           "extends": {
             "type": "string",
-            "description": "The core kind this type extends. Use \"general-concept\" for a concept that has no built-in questions about its type."
+            "description": "The core kind this type extends. Use \"core.general\" for a concept that has no built-in questions about its type."
           },
           "defaults": {
             "type": "object",
@@ -657,7 +657,7 @@
         },
         "type": {
           "type": "string",
-          "description": "What kind of block this is. Known types: service, database, searchIndex, fileStore, cache, cdn, queue, eventLog, loadBalancer, apiGateway, user, softwareSystem, client, externalSystem, identityProvider, job, group, general-concept, unclassified, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
+          "description": "What kind of block this is. Known types: service, database, searchIndex, fileStore, cache, cdn, queue, eventLog, loadBalancer, apiGateway, user, softwareSystem, client, externalSystem, identityProvider, job, group, core.general, unclassified, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
         },
         "name": {
           "type": "string"
@@ -1113,14 +1113,14 @@
             ],
             "properties": {
               "type": {
-                "const": "general-concept"
+                "const": "core.general"
               }
             }
           },
           "then": {
             "properties": {
               "props": {
-                "$ref": "#/$defs/props-general-concept"
+                "$ref": "#/$defs/props-core.general"
               }
             }
           }
@@ -1878,7 +1878,7 @@
       "additionalProperties": true,
       "properties": {}
     },
-    "props-general-concept": {
+    "props-core.general": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
       "additionalProperties": true,

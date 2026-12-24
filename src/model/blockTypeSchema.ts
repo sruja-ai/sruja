@@ -12,7 +12,7 @@ export const blockTypeSchema = {
     icon: { type: 'string', description: 'The key of an icon the canvas knows how to draw. Left out when the block uses the icon of the kind it extends.' },
     colour: { type: 'string', description: 'One of the twelve colours the blocks use.' },
     category: { type: 'string', description: 'Where it sits in the blocks panel. A new name makes a category, after the core\'s.' },
-    extends: { type: 'string', description: 'The core kind this type extends. Use "general-concept" for a concept that has no built-in questions about its type.' },
+    extends: { type: 'string', description: 'The core kind this type extends. Use "core.general" for a concept that has no built-in questions about its type.' },
     defaults: { type: 'object', description: 'The properties it starts with, by key.' },
     props: {
       type: 'array',

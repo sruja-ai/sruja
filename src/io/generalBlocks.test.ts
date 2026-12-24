@@ -18,11 +18,11 @@ import { coverageOf, parsePolicy } from './policy.ts'
 import { parseSaved, serializeSaved } from './storage.ts'
 
 const contract: PaletteEntry = {
-  type: 'contract', label: 'Contract', extends: 'general-concept', colour: '#64748B', category: 'Custom blocks',
+  type: 'contract', label: 'Contract', extends: 'core.general', colour: '#64748B', category: 'Custom blocks',
   props: [{ key: 'term', label: 'Term', type: 'text' }],
 }
 const agreement = { ...node('agreement', 'contract', { term: 'Annual' }), about: { owner: 'Platform' }, notes: 'Reviewed annually.' }
-const rules = ['contract', 'general-concept', 'node'].map((scope) => ({
+const rules = ['contract', 'core.general', 'node'].map((scope) => ({
   id: `confirm-term-${scope}`, severity: 'warn', appliesTo: [scope],
   when: { prop: 'term', eq: 'Annual' }, question: 'Who confirms this term?', why: 'The term changes at renewal.',
 }))
@@ -31,7 +31,7 @@ const readPolicy = () => parsePolicy({
   maintainer: 'Platform', description: 'Contract terms.', rules,
 })
 const drawing = {
-  ...model([agreement, node('other', 'general-concept')], [edge('agreement', 'other')]),
+  ...model([agreement, node('other', 'core.general')], [edge('agreement', 'other')]),
   blocks: [contract], blockShapes: { contract: 'document' },
 }
 const registry = createRegistry([])
@@ -44,7 +44,7 @@ it('round-trips a shaped type, its own property, owner and notes through saving 
   expect(read).toMatchObject({ ok: true, warnings: [], model: { nodes: drawing.nodes, blocks: [contract] } })
   if (!read.ok) throw new Error(read.errors.join('\n'))
   expect(shapeOf(read.model, 'contract')).toBe('document')
-  expect(isKindOf(packsFor(read.model, registry), 'contract', 'general-concept')).toBe(true)
+  expect(isKindOf(packsFor(read.model, registry), 'contract', 'core.general')).toBe(true)
 })
 
 it('exports and adds a library whose type extends General', async () => {
@@ -70,7 +70,7 @@ it('raises policies by type, base, and node in the browser store and policy cove
   expect(findings.map(({ ruleId, targetId }) => [ruleId, targetId])).toEqual([
     ['core-no-timeout', 'agreement->other'],
     ['our-terms/confirm-term-contract', 'agreement'],
-    ['our-terms/confirm-term-general-concept', 'agreement'],
+    ['our-terms/confirm-term-core.general', 'agreement'],
     ['our-terms/confirm-term-node', 'agreement'],
   ])
 })
@@ -95,6 +95,9 @@ it('keeps a type a team had already named General apart from the General kind', 
   expect((await parseBlockLibrary(JSON.parse(JSON.stringify(exported.library)))).ok).toBe(true)
 })
 
-it('has an id that the type editor cannot make from a name', () => {
-  for (const name of ['General', 'General concept', 'general-concept']) expect(typeIdOf(name)).not.toBe(GENERAL_KIND)
+it('has an id that neither the type editor nor a block library can give a type', async () => {
+  for (const name of ['General', 'Core general', GENERAL_KIND]) expect(typeIdOf(name)).not.toBe(GENERAL_KIND)
+  const library = { schemaVersion: 1, id: 'our.blocks', name: 'Our blocks', version: '1.0.0', blocks: [{ ...teamsGeneral, type: GENERAL_KIND }] }
+  const read = await parseBlockLibrary(library)
+  expect(read.ok ? [] : read.errors.join('\n')).toContain('pattern')
 })
