@@ -6,6 +6,7 @@ import { LINE_MEANING, legendLines, legendOf, OPENS_MEANING } from '../model/leg
 import { IconButton } from '../panels/IconButton.tsx'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { ShapeGlyph } from './ShapeGlyph.tsx'
 import { BlockIcon, OpensIcon } from './icons.tsx'
 
 /**
@@ -94,6 +95,7 @@ export function LegendPanel() {
           {legend.blocks.map((block) => (
             <li key={block.type} className="legend__item">
               <span className="legend__sample legend__swatch" style={block.colour ? ({ '--sample': block.colour } as CSSProperties) : undefined}>
+                {block.shape && <ShapeGlyph shape={block.shape} />}
                 <BlockIcon icon={block.icon} size={14} />
               </span>
               {block.label}

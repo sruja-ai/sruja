@@ -49,6 +49,7 @@ Each diagram keeps its own copy of the types, so it opens and can be shared with
       "colour": "#0E9F8A",
       "category": "Payments",
       "extends": "database",
+      "shape": "cylinder",
       "defaults": { "replicas": 3, "tier": "gold" },
       "props": [
         { "key": "tier", "label": "Tier", "type": "enum", "options": [{ "value": "gold", "label": "Gold" }, { "value": "silver", "label": "Silver" }] }
@@ -60,6 +61,8 @@ Each diagram keeps its own copy of the types, so it opens and can be shared with
 
 - A library has up to 20 types, and so does a diagram.
 - Each type extends one core type, and the review rules read it as that type.
+- `shape` controls the outline. Use `cylinder`, `hexagon`, `pill` or `document`, or leave it out for a card.
+  Earlier versions refuse a library file that contains `shape`.
 - `defaults` can set the properties of the core type and the ones in `props`.
 - A library is only data. Nothing in it is run, and no address in it is fetched. A file with an unknown
   field, a newer `schemaVersion` or any other problem is refused whole, with a line for each problem.

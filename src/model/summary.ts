@@ -44,7 +44,7 @@ export function blockSummary(packs: readonly PackManifest[], type: string, props
     return fromTemplate(own, values, fieldsOfNode(packs, type), status)
   }
 
-  const kind = chain.find((entry) => entry.type === 'service' || entry.type in summaries)
+  const kind = chain.find((entry) => entry.type === 'service' || Object.hasOwn(summaries, entry.type))
   if (kind?.type === 'service') return serviceSummary(values, props, evidence)
   return kind ? summaries[kind.type]!(values) : ''
 }

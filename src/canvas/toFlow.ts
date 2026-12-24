@@ -1,5 +1,7 @@
 import { MarkerType } from '@xyflow/react'
 import type { Edge, Node } from '@xyflow/react'
+import { shapeOf } from '../model/blockShapes.ts'
+import type { BlockShape } from '../model/blockShapes.ts'
 import { callOf, describeConnection, wordsOf } from '../model/connections.ts'
 import { depthOf, kindOf, parentsFirst, storedOf } from '../model/groups.ts'
 import { blockSummary } from '../model/summary.ts'
@@ -25,7 +27,7 @@ type Questions = { count: number; severity: Severity }
 /** Which way a connection carries a dot for the step on show: out towards its target, or back towards its source. */
 type Going = 'call' | 'back' | 'timeout' | 'retry' | 'breaker'
 
-export type BlockFlowNode = Node<{ questions: Questions | null; reaches?: BadgeReach[] }, 'block'>
+export type BlockFlowNode = Node<{ questions: Questions | null; reaches?: BadgeReach[]; shape?: BlockShape }, 'block'>
 /** A group carries nothing of its own: it reads its name and kind from the diagram store, as a block does. */
 export type GroupFlowNode = Node<Record<string, never>, 'group'>
 /** A note, likewise: it reads its words from the diagram store. */
@@ -117,11 +119,12 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
     const marked = shade ? { className: shade } : {}
     if (kind === 'block') {
       const badgeReaches = reaches.get(node.id)
+      const shape = shapeOf(model, node.type)
       return {
         ...common,
         ...marked,
         type: 'block',
-        data: { questions: questions.get(node.id) ?? null, ...(badgeReaches && badgeReaches.length > 0 ? { reaches: badgeReaches } : {}) },
+        data: { ...(shape === 'card' ? {} : { shape }), questions: questions.get(node.id) ?? null, ...(badgeReaches && badgeReaches.length > 0 ? { reaches: badgeReaches } : {}) },
       }
     }
     // A note carries no question, and is drawn with the blocks rather than behind them.

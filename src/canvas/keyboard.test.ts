@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readClipboard } from '../io/systemClipboard.ts'
-import { copySelection, cutSelection, editsTheDiagram, pasteBlocks, showPasted, useShortcuts } from './keyboard.ts'
+import { copySelection, cutSelection, editsTheDiagram, useShortcuts } from './keyboard.ts'
+import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
@@ -1346,6 +1347,20 @@ describe('the keys, pressed into the app itself', () => {
       expect(marks.prevented).toBe(true)
       expect(drawn().nodes.some((one) => one.id === 'b2')).toBe(true)
       expect(useUi.getState().selected.nodes).toEqual(['b2'])
+    })
+
+    it('a cut block of a custom type keeps its id too, once its type has been checked', async () => {
+      const ledger = { type: 'ledger', label: 'Ledger', colour: '#0e9f8a', category: 'Data', extends: 'database' }
+      const { model } = useDiagram.getState()
+      const nodes = model.nodes.map((one) => (one.id === 'b2' ? { ...one, type: 'ledger' } : one))
+      useDiagram.setState({ model: { ...model, nodes, blocks: [ledger], blockShapes: { ledger: 'pill' } } })
+      useUi.setState({ selected: { nodes: ['b2'], edges: [] } })
+      press('x', { ctrl: true })
+      const count = drawn().nodes.length
+      pasteFrom(copiedInTab.current()?.text ?? '')
+      await vi.waitFor(() => expect(drawn().nodes).toHaveLength(count + 1))
+      expect(useUi.getState().selected.nodes).toEqual(['b2'])
+      expect(drawn().blocks).toEqual([ledger])
     })
 
     it('blocks copied in another tab get new ids, even where the ids of a cut are free', () => {

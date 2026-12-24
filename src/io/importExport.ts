@@ -18,14 +18,14 @@ export async function importDiagram(text: string, registry: Registry = packRegis
   return parseDrawing(text, registry, options)
 }
 
-/** Tells what a file named that is not in the diagram, so what is missing from the canvas is no surprise. */
+/** Shows the warnings raised while opening a diagram. */
 export function tellLeftOut(source: string, warnings: readonly string[]): void {
   if (warnings.length === 0) return
   const one = warnings.length === 1
   // A toast is only so tall: three lines fit, and the rest are counted.
   const shown = warnings.slice(0, 3)
   const rest = warnings.length - shown.length
-  useUi.getState().toast('info', `"${source}" names ${warnings.length} ${one ? 'thing that is' : 'things that are'} not in the diagram, so ${one ? 'it was' : 'they were'} ignored.`, {
+  useUi.getState().toast('info', `"${source}" opened with ${warnings.length} ${one ? 'warning' : 'warnings'}.`, {
     detail: [...shown, ...(rest > 0 ? [`… and ${rest} more.`] : [])].join('\n'),
   })
 }

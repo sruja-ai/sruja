@@ -1,5 +1,6 @@
 import { cleanAbout } from '../model/about.ts'
 import type { Clipboard } from '../model/clipboard.ts'
+import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
 import { cleanExternalLinks } from '../model/externalLinks.ts'
 import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
 import { LINE_STYLES } from '../model/lines.ts'
@@ -16,7 +17,8 @@ const EVIDENCE_ORIGINS = evidenceSchema.additionalProperties.properties.origin.e
 
 /** The text to put on the system clipboard for what was copied. */
 export function clipboardText(clipboard: Clipboard): string {
-  return JSON.stringify({ app: MARKER, version: 1, nodes: clipboard.nodes, edges: clipboard.edges, layout: clipboard.layout })
+  const { uncheckedTypes: _unchecked, ...copied } = clipboard
+  return JSON.stringify({ app: MARKER, version: 1, ...copied })
 }
 
 /** What was copied, read back from clipboard text. Null when the text is not ours or is not whole. */
@@ -30,6 +32,9 @@ export function readClipboard(text: string): Clipboard | null {
   if (!isRecord(parsed) || parsed.app !== MARKER || parsed.version !== 1) return null
 
   return {
+    ...(Array.isArray(parsed.blocks) && {
+      uncheckedTypes: { blocks: parsed.blocks.slice(0, CUSTOM_BLOCK_LIMIT), blockShapes: parsed.blockShapes },
+    }),
     nodes: Array.isArray(parsed.nodes) ? parsed.nodes.flatMap(asNode) : [],
     edges: Array.isArray(parsed.edges) ? parsed.edges.flatMap(asEdge) : [],
     layout: isRecord(parsed.layout) ? asLayout(parsed.layout) : {},

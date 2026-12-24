@@ -75,6 +75,33 @@ describe('the diagram store', () => {
     expect(reopened.ok && reopened.model.nodes[0]?.props.instances).toBe(3)
   })
 
+  it('undoes and redoes the shape with its type', () => {
+    const ledger = { type: '__proto__', label: 'Ledger', extends: 'database', category: 'Data', colour: '#4F6BED' }
+    now().defineBlockType(ledger, 'cylinder')
+    const defined = now().model
+    expect(defined.blocks).toEqual([ledger])
+    expect(Object.entries(defined.blockShapes ?? {})).toEqual([['__proto__', 'cylinder']])
+    now().undo()
+    expect(now().model.blocks).toBeUndefined()
+    expect(now().model.blockShapes).toBeUndefined()
+    now().redo()
+    expect(now().model).toBe(defined)
+    now().redefineBlockType(ledger, 'hexagon')
+    const edited = now().model
+    expect(Object.entries(edited.blockShapes ?? {})).toEqual([['__proto__', 'hexagon']])
+    now().undo()
+    expect(now().model).toBe(defined)
+    now().redo()
+    expect(now().model).toBe(edited)
+    now().removeBlockType(ledger.type, 'plain')
+    expect(now().model.blocks).toBeUndefined()
+    expect(now().model.blockShapes).toBeUndefined()
+    now().undo()
+    expect(now().model).toBe(edited)
+    now().redefineBlockType(ledger, 'card')
+    expect(now().model.blockShapes).toBeUndefined()
+  })
+
   it('asks the rules again after every change', () => {
     now().addBlock('service', { x: 0, y: 0 })
     expect(now().findings).toEqual([])

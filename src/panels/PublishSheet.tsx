@@ -68,8 +68,8 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime }: { sheet
             <p className="share__note is-warning" role="status">
               Someone published a newer version just now.
             </p>
-            <button type="button" className="button" disabled={own.publishing} onClick={actions.reloadLatest}>
-              Reload the latest
+            <button type="button" className="button" aria-disabled={own.publishing || own.reloading} onClick={() => { if (!own.publishing && !own.reloading) actions.reloadLatest() }}>
+              {own.reloading ? 'Opening the latest…' : 'Reload the latest'}
             </button>
           </div>
         )}
@@ -94,8 +94,8 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime }: { sheet
             <button
               type="button"
               className="button button--primary"
-              aria-disabled={own.publishing || !sheet.teamReady}
-              onClick={() => { if (!own.publishing && sheet.teamReady) actions.publishTeam(own.note) }}
+              aria-disabled={own.publishing || own.reloading || !sheet.teamReady}
+              onClick={() => { if (!own.publishing && !own.reloading && sheet.teamReady) actions.publishTeam(own.note) }}
             >
               {own.publishing ? 'Publishing…' : 'Publish update'}
             </button>
