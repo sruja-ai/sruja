@@ -192,13 +192,13 @@ export async function teamHooks(request: Request, env: Env, name: string, record
   }
 
   if (hookN !== null && request.method === 'POST') {
+    // Like every other write, the test counts against how often one person may act.
+    if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `hook-test:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
     const kept = (await records.hooks(name, link)).find((one) => one.n === hookN)
     if (!kept) return reply(404, allowed, { error: 'none' })
     const current = await records.get(name)
     if (!current || current.ownerUid !== who.uid || current.createdAt.getTime() !== link.createdAt.getTime()) return reply(403, allowed, { error: 'word' })
     if (!workspaceWide(current)) return reply(403, allowed, { error: 'private-channel' })
-    // Like every other write, the test counts against how often one person may act.
-    if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `hook-test:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
     const told = env.NOTIFY
       ? await env.NOTIFY.post(kept.url, `Test from Sruja. Updates to ${link.title} will be told here.`).catch(() => false)
       : false

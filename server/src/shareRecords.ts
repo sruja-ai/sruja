@@ -329,7 +329,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return asReader(id, link, uid, async (tx) => {
         const doc = watchersAt(id).doc(uid)
         const data = (await tx.get(doc)).data?.()
-        if (data && belongsTo(link, data.linkMadeAt, data.since)) await tx.set(doc, { ...data, lastSeenVersion: version })
+        if (data && belongsTo(link, data.linkMadeAt, data.since)) {
+          const { email: _legacyEmail, ...watcher } = data
+          await tx.set(doc, { ...watcher, lastSeenVersion: version })
+        }
       })
     },
     async watchingFor(uid) {

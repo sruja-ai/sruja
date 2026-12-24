@@ -386,6 +386,20 @@ describe('share records against a fake db', () => {
     expect(await store.watchers(id)).toEqual([{ uid: 'user-2', since: MADE, lastSeenVersion: 4, expiresAt: LINK_EXPIRES }])
   })
 
+  it('updates a legacy watcher without retaining its old address', async () => {
+    const db = aFakeDb()
+    const store = shareRecords(db)
+    const id = 'team-1'
+    await store.put(id, LINK)
+    const doc = db.collection(`shares/${id}/watchers`).doc('user-2')
+    const existing = { uid: 'user-2', linkMadeAt: MADE, since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
+    await doc.set({ ...existing, email: 'mate@example.com' })
+
+    expect(await store.setLastSeen(id, 'user-2', 4, LINK)).toBe(true)
+
+    expect((await doc.get()).data?.()).toEqual({ ...existing, lastSeenVersion: 4 })
+  })
+
   it('watchingFor finds the watches of one person, each with its share\u2019s id', async () => {
     const store = shareRecords(aFakeDb())
     await store.put('team-1', LINK)

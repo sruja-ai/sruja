@@ -1409,6 +1409,33 @@ describe('a team link', () => {
     expect(told).toEqual([])
   })
 
+  it('refuses a channel test when access changes during the account limit check', async () => {
+    const id = 'teamhookscope001'
+    expect((await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)).status).toBe(201)
+    expect((await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)).status).toBe(201)
+    await settled()
+    clearTold()
+
+    let signalEntered!: () => void
+    let release!: () => void
+    const entered = new Promise<void>((resolve) => { signalEntered = resolve })
+    const paused = new Promise<void>((resolve) => { release = resolve })
+    const limit = async () => {
+      signalEntered()
+      await paused
+      return { success: true }
+    }
+    const testing = teamPut(null, { ...as(), UPLOADS: { limit } }, 'POST', `${id}/hooks/1`)
+    await entered
+    records.set(id, { ...records.get(id)!, access: { audience: 'named', readers: [], publishers: [], changes: [] } })
+    release()
+
+    const refused = await testing
+    expect(refused.status).toBe(403)
+    expect(await refused.json()).toEqual({ error: 'private-channel' })
+    expect(told).toEqual([])
+  })
+
   it('a hook that fails three times in a row is switched off', async () => {
     const id = 'teamhookcutoff01'
     await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
