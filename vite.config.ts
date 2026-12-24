@@ -22,7 +22,8 @@ export default defineConfig({
             { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
             // What the first load shares with the parts fetched later. It loads at startup too, so it has a budget of its own
             // in scripts/bundle-budget.json, under a name that stays the same.
-            { name: 'shared', test: /src[\\/]/, minShareCount: 2, priority: -1 },
+            // Only parts fetched later read YAML, so its parser is left out.
+            { name: 'shared', test: /src[\\/](?!io[\\/]deployed[\\/]yaml\.ts)/, minShareCount: 2, priority: -1 },
           ],
         },
       },
