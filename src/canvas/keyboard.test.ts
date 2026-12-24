@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readClipboard } from '../io/systemClipboard.ts'
-import { copySelection, cutSelection, editsTheDiagram, pasteBlocks, showPasted, useShortcuts } from './keyboard.ts'
+import { copySelection, cutSelection, editsTheDiagram, useShortcuts } from './keyboard.ts'
+import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagramStorage, useDiagrams } from '../state/diagrams.ts'

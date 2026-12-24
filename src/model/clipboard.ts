@@ -1,7 +1,9 @@
-import { DEFAULT_SIZE, freshId, idPrefix, takenIds } from './defaults.ts'
+import { cleanBlockShapes } from './blockShapes.ts'
+import type { BlockShapes } from './blockShapes.ts'
+import { CUSTOM_BLOCK_LIMIT, DEFAULT_SIZE, freshId, idPrefix, takenIds } from './defaults.ts'
 import { absoluteOf, boundsOf, descendants } from './groups.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from './types.ts'
-import type { PackManifest } from '../packs/types.ts'
+import type { PackManifest, PaletteEntry } from '../packs/types.ts'
 import type { Point } from './ops.ts'
 
 /*
@@ -12,7 +14,16 @@ import type { Point } from './ops.ts'
 /** How far a pasted set is moved from where it was copied, so the two can be told apart. */
 const OFFSET = 20
 
-export type Clipboard = { nodes: ModelNode[]; edges: ModelEdge[]; layout: Record<string, Layout> }
+export type Clipboard = {
+  nodes: ModelNode[]
+  edges: ModelEdge[]
+  layout: Record<string, Layout>
+  /** The custom types of the copied blocks, so a paste into another diagram can bring them along. */
+  blocks?: PaletteEntry[]
+  blockShapes?: BlockShapes
+  /** The same as clipboard text has them. `checkedClipboard` checks them before they are used. */
+  uncheckedTypes?: { blocks: unknown[]; blockShapes: unknown }
+}
 
 export type Pasted = { model: Model; nodeIds: string[]; edgeIds: string[] }
 
@@ -44,7 +55,9 @@ export function copyOf(model: Model, nodeIds: readonly string[]): Clipboard {
     layout[copy.id] = group ? { ...saved, x: saved.x + group.x, y: saved.y + group.y } : saved
   }
 
-  return { nodes, edges, layout }
+  const blocks = typesForNodes(model.blocks ?? [], nodes)
+  const blockShapes = cleanBlockShapes(model.blockShapes, blocks)
+  return { nodes, edges, layout, ...(blocks.length && { blocks }), ...(blockShapes && { blockShapes }) }
 }
 
 /**
@@ -110,11 +123,40 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   }
 
   const nodes = placed.map(({ next }) => next)
+  const added = copiedTypes(clipboard.blocks, nodes, model, packs)
+  const shapes = cleanBlockShapes(clipboard.blockShapes, added)
   return {
-    model: { ...model, nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges], layout },
+    model: {
+      ...model, nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges], layout,
+      ...(added.length && { blocks: [...(model.blocks ?? []), ...added] }),
+      ...(shapes && { blockShapes: { ...model.blockShapes, ...shapes } }),
+    },
     nodeIds: nodes.map((node) => node.id),
     edgeIds: edges.map((edge) => edge.id),
   }
+}
+
+/** Returns the definitions these blocks use, with the custom types those extend. */
+function typesForNodes(definitions: readonly PaletteEntry[], nodes: readonly ModelNode[]): PaletteEntry[] {
+  const needed = new Set(nodes.map((node) => node.type))
+  const byType = new Map(definitions.map((entry) => [entry.type, entry]))
+  for (const type of needed) {
+    const base = byType.get(type)?.extends
+    if (base !== undefined) needed.add(base)
+  }
+  return definitions.filter((entry) => needed.has(entry.type))
+}
+
+/** Adds missing definitions without changing what a type already means in the destination. */
+function copiedTypes(incoming: readonly PaletteEntry[] | undefined, nodes: readonly ModelNode[], model: Model, packs: readonly PackManifest[]): PaletteEntry[] {
+  if (!incoming?.length) return []
+  const defined = model.blocks ?? []
+  const taken = new Set([...model.nodes, ...defined, ...packs.flatMap((pack) => pack.palette ?? [])].map((entry) => entry.type))
+  return typesForNodes(incoming, nodes).filter((entry) => {
+    if (taken.has(entry.type)) return false
+    taken.add(entry.type)
+    return true
+  }).slice(0, Math.max(0, CUSTOM_BLOCK_LIMIT - defined.length))
 }
 
 /** Groups first, then what is inside them, so the canvas list can be read from the top down. */
