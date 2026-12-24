@@ -191,3 +191,25 @@ it('keeps the retry on screen when the version cannot be read after accepting ow
   await vi.waitFor(() => expect(draw()).not.toContain('Try again'))
   expect(draw()).toContain('Manage who can publish in')
 })
+
+it('offers a link that was made after Share closed and could not be kept', async () => {
+  let answer: (made: { ok: true; link: string; expiresAt: string; remembered: boolean }) => void = () => undefined
+  vi.spyOn(useDiagrams.getState(), 'share').mockReturnValue(new Promise((done) => { answer = done }))
+  useDiagrams.setState({ id: 'unshared' })
+  useUi.setState({ sharing: true, toasts: [] })
+  draw()
+  await vi.waitFor(() => {
+    draw()
+    expect(panel.button('Make a link').disabled).toBe(false)
+  })
+  click('Make a link')
+  panel.dispose()
+  answer({ ok: true, link: 'https://sruja.test/#s=made', expiresAt: '2027-03-01T00:00:00.000Z', remembered: false })
+  await vi.waitFor(() => expect(useUi.getState().toasts).toMatchObject([{ stays: true, action: { label: 'Copy link' } }]))
+
+  // Neither way of copying works here, and pressing the button takes the message away.
+  const [message] = useUi.getState().toasts
+  message!.action!.run()
+  useUi.getState().dismissToast(message!.id)
+  await vi.waitFor(() => expect(useUi.getState().toasts).toMatchObject([{ stays: true, detail: 'https://sruja.test/#s=made', message: expect.stringContaining('copy it yourself') }]))
+})

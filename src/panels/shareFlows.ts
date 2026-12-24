@@ -76,6 +76,8 @@ export async function publishTeamUpdate(
   say({ ...what.team, publishing: true, conflict: false, summary: null })
   const uid = firebaseAuth().current()?.uid
   try {
+    // Read before anything is waited for: another diagram can be opened meanwhile, and must not go out on this link.
+    const teamJson = useDiagrams.getState().toTeamJson(what.includeEvidence ?? false)
     const token = await firebaseAuth().idToken()
     if (!token || uid !== firebaseAuth().current()?.uid) {
       say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
@@ -115,7 +117,6 @@ export async function publishTeamUpdate(
     // drawing of the link, not the first alone — a change inside a drawing beneath is a change the
     // team is told of. The first drawing is said as it always was; the ones beneath are named, and
     // the questions are asked of the first, as the sheet has always asked them.
-    const teamJson = useDiagrams.getState().toTeamJson(what.includeEvidence ?? false)
     const parsedTeam = JSON.parse(teamJson) as unknown
     const outgoing = bundleDiagramsOf(parsedTeam, what.diagramId)
     const published = record === null ? outgoing : bundleDiagramsOf(JSON.parse(record.diagramJson), what.diagramId)
@@ -263,7 +264,12 @@ export function publishRefusalReason(reason: Refusal, isUpdate: boolean): string
  * would quietly undo the publish that got there first. What to keep over is the person's to choose. A fetch that
  * comes to nothing leaves the conflict standing, so the way back is offered again.
  */
-export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, say: TeamSaid, storage: StorageLike = pageStorage()): Promise<void> {
+export async function reloadLatestTeam(
+  what: { id: string; team: TeamPublish; /** False once the sheet that asked has closed. Nothing is then recorded or opened. */ isWanted?: () => boolean },
+  say: TeamSaid,
+  storage: StorageLike = pageStorage(),
+): Promise<void> {
+  const isWanted = what.isWanted ?? (() => true)
   const uid = firebaseAuth().current()?.uid
   const token = await firebaseAuth().idToken()
   if (!token || uid !== firebaseAuth().current()?.uid) {
@@ -271,13 +277,16 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
     return
   }
   const fetched = await fetchTeamShare(what.id, token)
-  if (uid !== firebaseAuth().current()?.uid) return
+  if (uid !== firebaseAuth().current()?.uid || !isWanted()) return
   if (!fetched.ok) {
     say({ ...what.team }, shareRefusalReason(fetched.reason, 'open'))
     return
   }
   const record = ownedRecordOf(what.id, storage)
   const version = fetched.value.version ?? record?.version ?? what.team.version ?? null
+  const opened = version !== null ? await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted) : false
+  // The next publish stands on the latest only once the person has it in front of them.
+  if (!opened && !isWanted()) return
   if (version !== null) {
     setTeamLinkRecord(
       what.id,
@@ -295,7 +304,6 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
       storage,
     )
   }
-  const opened = version !== null ? await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram)) : false
   say(
     { ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null },
     opened ? THE_LATEST_BESIDE : undefined,

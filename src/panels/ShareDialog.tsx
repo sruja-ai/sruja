@@ -66,6 +66,15 @@ function ShareForm() {
     else ui.setSharing(false)
   }
   const diagram = useRef(useDiagrams.getState().id)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  // An answer can arrive after this sheet has closed, when another diagram, or another sheet, may be open.
+  const isStillOpen = () => mounted.current && useDiagrams.getState().id === diagram.current
   // How the channels block hears of each step: the block is replaced by what the flow last said of it.
   const onHooks = (hooks: TeamHooks) => setSheet((current) => ({ ...current, hooks }))
 
@@ -173,6 +182,21 @@ function ShareForm() {
     // The proof was good for that ask. The check asks again wherever it is still on show.
     setProof(null)
     setAsks((asks) => asks + 1)
+    if (made.ok && !made.remembered && !mounted.current) {
+      const offer = (message: string) =>
+        useUi.getState().toast('error', message, {
+          stays: true,
+          detail: made.link,
+          action: {
+            label: 'Copy link',
+            // The message goes away when its button is pressed, so a copy that was refused brings the address back.
+            run: () => void copyText(made.link).then((copied) => {
+              if (!copied) offer('The browser would not let the link be copied. Select it here and copy it yourself.')
+            }),
+          },
+        })
+      offer('The link was made after Share closed, and this browser could not keep a note of it. Copy it now.')
+    }
     setSheet((sheet) =>
       made.ok
         ? {
@@ -246,16 +270,20 @@ function ShareForm() {
   }
 
   const publish = (note: string, prefs: TeamPublishPrefs = {}) => {
-    if (!sheet.team || teamId === null) return
+    if (!sheet.team || teamId === null || !isStillOpen()) return
     void publishTeamUpdate(
-      { id: teamId, diagramId: useDiagrams.getState().id, title: prefs.title?.trim() ?? '', days: prefs.days, note, team: sheet.team, includeEvidence: sheet.includeEvidence },
+      { id: teamId, diagramId: diagram.current, title: prefs.title?.trim() ?? '', days: prefs.days, note, team: sheet.team, includeEvidence: sheet.includeEvidence },
       onTeam,
     )
   }
 
   const reloadLatest = () => {
     if (!sheet.team || teamId === null) return
-    void reloadLatestTeam({ id: teamId, team: sheet.team }, onTeam)
+    void reloadLatestTeam({ id: teamId, team: sheet.team, isWanted: () => isStillOpen() && useUi.getState().publishing }, (next, trouble) => {
+      // The latest is open now, and the next publish is of that copy.
+      if (mounted.current) diagram.current = useDiagrams.getState().id
+      onTeam(next, trouble)
+    })
   }
 
   // The Watch under a copy's link: the label turns at once, the ask of the service follows, and where it is
