@@ -70,6 +70,11 @@ unlisted.
 A team link stays in the Workspace it was made in, with its history, watchers and channels. Publishing it from another
 Workspace returns 403 `team`: the owner stops it and makes a new one.
 
+Each version, watcher and channel carries its link's expiry, and the TTL policy takes it when that time passes. A
+publish moves the link's expiry to the day of the publish plus the link's life, and moves theirs in the same
+transaction, later or earlier: a link that is still open keeps what is under it. A link that is published again after
+it expired moves whatever the TTL has not yet taken as well.
+
 ### Readers, publishers and the owner
 
 The person who made a team link owns it. A link starts open to the Workspace unless its first publish

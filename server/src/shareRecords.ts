@@ -1,5 +1,6 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
+import { keptUnder, keptVersions, renewKept } from './underLink.ts'
 import { mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
@@ -36,7 +37,8 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, li
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers`, `threads` and `hooks` collection
- * groups (see `setup.sh`). A renewal updates each live thread in the publish transaction.
+ * groups (see `setup.sh`). A renewal updates each live thread in the publish transaction, and moves each version,
+ * watcher and channel to the link's new expiry in the same one (`underLink.ts`), so they go when the link goes.
  */
 
 /** One document handle: the only face of `collection().doc()` the store needs. */
@@ -44,6 +46,11 @@ export type ShareDoc = {
   get(): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
   set(data: Record<string, unknown>): Promise<unknown>
   delete(): Promise<unknown>
+}
+
+export type ShareProjection = {
+  get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
+  where(field: string, op: string, value: unknown): Pick<ShareProjection, 'get'>
 }
 
 /**
@@ -54,11 +61,7 @@ export type ShareDb = {
   collection(name: string): {
     doc(id: string): ShareDoc
     get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
-    select(...fields: string[]): {
-      where(field: string, op: string, value: unknown): {
-        get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
-      }
-    }
+    select(...fields: string[]): ShareProjection
     where(field: string, op: string, value: unknown): {
       get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
     }
@@ -71,7 +74,7 @@ export type ShareDb = {
   }
   /**
    * Every read and write in `fn` lands together or not at all, and what `fn` says comes back. Only a read taken
-   * through `tx.get` or `tx.getAll` joins the transaction — a plain `doc.get()` beside it is not checked against what else wrote
+   * through `tx.get` or `tx.getAll` joins the transaction — a plain `get()` beside it is not checked against what else wrote
    * while `fn` ran, so two callers could both find the check true and both write. The ops take the same doc objects
    * `collection().doc()` returns.
    */
@@ -79,7 +82,8 @@ export type ShareDb = {
 }
 
 export type ShareTransaction = {
-  get(doc: ShareDoc): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
+  get(query: ShareProjection): ReturnType<ShareProjection['get']>
+  get(doc: ShareDoc): ReturnType<ShareDoc['get']>
   getAll(...args: [...ShareDoc[], { fieldMask: string[] }]): Promise<{ id: string; data(): Record<string, unknown> | undefined }[]>
   update(doc: ShareDoc, data: Record<string, unknown>): unknown
   set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>
@@ -131,9 +135,9 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       if (!mayRead(current, uid)) return false
       return change(tx, current, data, now)
     })
-  const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction) => Promise<unknown>): Promise<boolean> =>
-    withReader(id, link, uid, async (tx) => {
-      await change(tx)
+  const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction, current: ShareRecord) => Promise<unknown>): Promise<boolean> =>
+    withReader(id, link, uid, async (tx, current) => {
+      await change(tx, current)
       return true
     })
   /** Deletes what a stopped link leaves under its id. A link made again meanwhile keeps its own. */
@@ -239,6 +243,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (kept.exists && !isSameOwner(before, record)) return 'stale'
         // Firestore requires all reads before the directory write.
         const threads = await feedback.metadata(tx, before)
+        // What the link keeps under it is read before that first write too: it is moved to the new expiry after.
+        const toMove = current && previousN !== null ? await keptUnder(tx, db, id, current, keptVersions(previousN, keep, baseline?.n)) : []
         // An unlisted or expired link has given up its spot in the directory.
         const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
         if (wasListed) await touchDirectory(tx, record.teamDomain!)
@@ -252,6 +258,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
         const renewed = feedback.renew(tx, threads, current, now, record.expiresAt)
+        // Only now, after every refusal: a publish that is not made moves nothing.
+        renewKept(tx, toMove, record.expiresAt)
         const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
@@ -314,12 +322,12 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return (await watchersAt(id).get()).docs.map((one) => fromWatcherData(one.data()))
     },
     async watch(id, link, watcher) {
-      return asReader(id, link, watcher.uid, async (tx) => {
+      return asReader(id, link, watcher.uid, async (tx, current) => {
         const doc = watchersAt(id).doc(watcher.uid)
         const kept = (await tx.get(doc)).data?.()
         // Watching again does not restart the clock: the day they first watched stands.
-        const since = kept !== undefined && belongsTo(link, kept.linkMadeAt, kept.since) ? when(kept.since) : watcher.since
-        await tx.set(doc, madeFor(link, toWatcherData({ ...watcher, since })))
+        const since = kept !== undefined && belongsTo(current, kept.linkMadeAt, kept.since) ? when(kept.since) : watcher.since
+        await tx.set(doc, madeFor(current, toWatcherData({ ...watcher, since, expiresAt: current.expiresAt })))
       })
     },
     async unwatch(id, uid, link) {
@@ -348,8 +356,9 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const data = (await tx.get(at(id))).data?.()
         if (!data || !isSameLink(data, link) || !isLive(data, clock())) return 'gone'
         if (!isSameOwner(data, link)) return 'refused'
-        if (!workspaceWide(fromData(id, data))) return 'restricted'
-        await tx.set(hooksAt(id).doc(String(hook.n)), madeFor(link, toHookData(hook)))
+        const current = fromData(id, data)
+        if (!workspaceWide(current)) return 'restricted'
+        await tx.set(hooksAt(id).doc(String(hook.n)), madeFor(current, toHookData({ ...hook, expiresAt: current.expiresAt })))
         return 'ok'
       })
     },
