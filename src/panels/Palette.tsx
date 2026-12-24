@@ -10,7 +10,7 @@ import { startSizeOf } from '../model/blockText.ts'
 import { isGroup } from '../model/groups.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
 import type { Model } from '../model/types.ts'
-import { groupPalette, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
+import { groupPalette, iconOf, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { PaletteEntry, Starter } from '../packs/types.ts'
 import { paletteLooks, useNarrowWindow, useTightWindow } from '../state/layout.ts'
@@ -317,6 +317,7 @@ export function Palette() {
 
 /** One block type: its icon, its name, and what it is for on hover. Drag it onto the canvas, or click to add. `aria` says the add in the button's own name, where this one differs from the others of the same block. */
 function PaletteItem({ entry, model, onAdd, detail, tip, aria }: { entry: PaletteEntry; model: Model; onAdd: (type: string) => void; detail?: string; tip?: string; aria?: string }) {
+  const packs = useDiagram((state) => state.packs)
   const shape = shapeOf(model, entry.type)
   const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : `Add a ${entry.label.toLowerCase()}`)
   return (
@@ -333,7 +334,7 @@ function PaletteItem({ entry, model, onAdd, detail, tip, aria }: { entry: Palett
       <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={aria ?? `Add ${entry.label}`}>
         <span className="palette__icon" style={{ '--block': entry.colour } as CSSProperties}>
           {shape !== 'card' && <ShapeGlyph shape={shape} />}
-          <BlockIcon icon={entry.icon} size={16} />
+          <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
         </span>
         <span className="palette__text">
           <span className="palette__label">{entry.label}</span>

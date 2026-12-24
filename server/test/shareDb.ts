@@ -14,6 +14,7 @@ type ReadResult = Awaited<ReturnType<ShareDoc['get'] | ShareProjection['get']>>
 /** A fake db. `txGot` — when given — collects the whole path of every doc a transaction read through `tx.get`. */
 export function aFakeDb(txGot?: string[]): ShareDb {
   const docs = new Map<string, Record<string, unknown>>()
+  const deleteField = Symbol('delete field')
   /** Every document of one collection path, keyed by its last path segment. */
   const under = (path: string) =>
     [...docs.entries()]
@@ -53,6 +54,7 @@ export function aFakeDb(txGot?: string[]): ShareDb {
   }
 
   const db: ShareDb = {
+    deleteField,
     collection(name: string) {
       return {
         doc: (id: string) => makeDoc(name, id),
@@ -149,7 +151,12 @@ export function aFakeDb(txGot?: string[]): ShareDb {
             const key = (doc as FakeDoc).key
             const data = docs.get(key)
             if (!data) throw new Error('Cannot update a missing document')
-            written.set(key, { ...data, ...fields })
+            const updated = { ...data }
+            for (const [field, value] of Object.entries(fields)) {
+              if (value === deleteField) delete updated[field]
+              else updated[field] = value
+            }
+            written.set(key, updated)
           },
           set: async (doc, data) => written.set((doc as FakeDoc).key, data),
           delete: async (doc) => written.set((doc as FakeDoc).key, null),

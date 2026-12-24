@@ -67,7 +67,7 @@ describe('the level of the diagram, set with nothing selected', () => {
   it('gives the name of the diagram the width of the panel', () => {
     const [sheet] = Object.values(import.meta.glob<string>('./inspector.css', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(renderToStaticMarkup(<Inspector />)).toMatch(/<div class="empty-state"><p[^>]*>[^<]*<\/p><label class="field">/)
+    expect(renderToStaticMarkup(<Inspector />)).toMatch(/<div class="empty-state"><p[^>]*>[^<]*<\/p><div class="field">/)
     expect(sheet).toMatch(/\.empty-state > \.field,\s*\.empty-state > \.form-section \{\s*width: 100%;/)
   })
 

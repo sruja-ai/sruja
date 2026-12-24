@@ -138,7 +138,6 @@ function readLanding(value: unknown): Landing | undefined {
 export function toWatcherData(watcher: Watcher): Record<string, unknown> {
   return {
     uid: watcher.uid,
-    email: watcher.email,
     since: watcher.since,
     lastSeenVersion: watcher.lastSeenVersion,
     // The expiry the watcher's link had at the moment they watched: the TTL policy on this collection group takes
@@ -150,7 +149,6 @@ export function toWatcherData(watcher: Watcher): Record<string, unknown> {
 export function fromWatcherData(data: Record<string, unknown>): Watcher {
   return {
     uid: String(data.uid ?? ''),
-    email: String(data.email ?? ''),
     since: when(data.since),
     lastSeenVersion: Number(data.lastSeenVersion ?? 0),
     expiresAt: when(data.expiresAt),

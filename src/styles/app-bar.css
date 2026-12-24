@@ -445,8 +445,9 @@
   translate: 0 0;
 }
 
+/* On focus only where Tab brought it, which IconButton says: focus handed back by a closing sheet shows the ring alone. */
 .icon-button:hover::after,
-.icon-button:focus-visible::after {
+.icon-button[data-tab-focus]:focus-visible::after {
   opacity: 1;
 }
 

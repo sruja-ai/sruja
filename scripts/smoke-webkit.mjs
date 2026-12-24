@@ -30,6 +30,10 @@ import { checkLinkPlaces } from './smoke-link-places.mjs'
 import { checkBlockLibrary } from './smoke-block-library.mjs'
 import { checkBlockLimit } from './smoke-block-limit.mjs'
 import { checkCustomBlocks } from './smoke-custom-blocks.mjs'
+import { checkCustomBlockEditor } from './smoke-custom-block-editor.mjs'
+import { checkFieldNames } from './smoke-field-names.mjs'
+import { checkPanelButtons } from './smoke-panel-buttons.mjs'
+import { checkTooltips } from './smoke-tooltips.mjs'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
@@ -50,6 +54,8 @@ import { checkSheetLoading } from './smoke-sheet-loading.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
+import { checkStartupOffline } from './smoke-startup-offline.mjs'
+import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
   CHILD_FIRST_ID,
@@ -442,6 +448,8 @@ if (PERF) {
       await checkLazyPart(browser, url)
       await checkLinkAccessFailure(browser)
     }
+    await checkStartupOffline(browser, url)
+    if (BROWSER === 'chromium') await checkStartupRecovery(browser, url)
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
     await checkLibraryActions(browser, url)
@@ -450,6 +458,10 @@ if (PERF) {
     await checkBlockLibrary(browser, url)
     await checkBlockLimit(browser, url)
     await checkCustomBlocks(browser, url)
+    await checkCustomBlockEditor(browser, url)
+    await checkFieldNames(browser, url)
+    await checkPanelButtons(browser, url)
+    await checkTooltips(browser, url)
     await checkPreview(browser, url)
     await checkKeyboardReview(browser, url)
     await checkReviewReturn(browser, url)
