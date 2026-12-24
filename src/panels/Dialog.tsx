@@ -12,18 +12,20 @@ type DialogProps = {
   children: ReactNode
   wide?: boolean
   opener?: DialogOpener
+  /** Whether closing loses something besides typed text, so that a press beside the card leaves it open. */
+  staysOpen?: boolean
 }
 
 const NOT_TEXT = new Set(['checkbox', 'radio', 'file', 'range', 'color'])
-const isTextBox = (target: EventTarget): target is HTMLInputElement | HTMLTextAreaElement =>
+const isTextBox = (target: EventTarget) =>
   target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !NOT_TEXT.has(target.type))
 const isBesideCard = (event: SyntheticEvent) => event.target === event.currentTarget
 
 /**
  * Traps Tab inside the card, and gives the focus back to the opener when the keys, the Close button or a press beside the
- * card closes it. A press beside the card does nothing once text was typed in it, so a stray one loses no work.
+ * card closes it. A press beside the card leaves it open once text was typed in it, so a stray one loses no work.
  */
-export function Dialog({ title, onClose, children, wide = false, opener }: DialogProps) {
+export function Dialog({ title, onClose, children, wide = false, opener, staysOpen = false }: DialogProps) {
   const card = useRef<HTMLDivElement>(null)
   // Where the focus was before the card took it. Read in the effect, the first time it runs: by then a sheet that opened
   // the card has handed the focus on, and the card itself does not have it yet, as it does when the effect is tried a
@@ -32,8 +34,8 @@ export function Dialog({ title, onClose, children, wide = false, opener }: Dialo
   // The Close button and a press beside the card choose nothing, so the focus goes back though a pointer was used.
   const dismissedByPointer = useRef(false)
   const pressBeganBeside = useRef(false)
-  // The boxes that were typed in. One stays here when it leaves the card, as a sheet can keep its text for a later step.
-  const typedIn = useRef(new Set<HTMLInputElement | HTMLTextAreaElement>())
+  // It holds until the card closes. The box cannot say: a sheet can keep the text of one step and show another in its place.
+  const wasTypedIn = useRef(false)
 
   useEffect(() => {
     if (before.current === undefined) {
@@ -97,22 +99,24 @@ export function Dialog({ title, onClose, children, wide = false, opener }: Dialo
     <div
       className="dialog"
       onInput={({ target }) => {
-        if (isTextBox(target)) typedIn.current.add(target)
+        if (isTextBox(target)) wasTypedIn.current = true
       }}
       onPointerDown={(event) => {
-        pressBeganBeside.current = isBesideCard(event)
+        // With a menu open in the card, the press closes the menu only.
+        pressBeganBeside.current = isBesideCard(event) && !card.current?.querySelector('[role="menu"]')
       }}
       onPointerUp={(event) => {
         if (!isBesideCard(event)) pressBeganBeside.current = false
       }}
-      // The press would take the focus out of the card, and Escape is heard only there.
+      // Escape is heard only in the card, so the focus goes there and not to the page. A box still sees that it was left.
       onMouseDown={(event) => {
-        if (isBesideCard(event)) event.preventDefault()
+        if (!isBesideCard(event)) return
+        event.preventDefault()
+        card.current?.focus()
       }}
       // Closing on the click, not on the press: a tap would otherwise land on what is under the card as well.
       onClick={(event) => {
-        const hasTypedText = [...typedIn.current].some((box) => box.value !== '')
-        if (isBesideCard(event) && pressBeganBeside.current && !hasTypedText) dismiss()
+        if (isBesideCard(event) && pressBeganBeside.current && !wasTypedIn.current && !staysOpen) dismiss()
       }}
     >
       <div className={wide ? 'dialog__card dialog__card--wide' : 'dialog__card'} role="dialog" aria-modal="true" aria-label={title} ref={card} tabIndex={-1} onKeyDown={onKeyDown}>

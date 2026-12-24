@@ -143,9 +143,10 @@ export async function checkSheetFocus(browser, url) {
       }
       await box.fill('Client app\n  Orders API')
       await pressBeside()
-      assert(await box.evaluate((element) => element === document.activeElement), `${at}: a press beside the sheet took the focus from the text`)
-      // The text typed for one source is kept while another is on show.
+      assert(await dialog.evaluate((element) => element.contains(document.activeElement)), `${at}: a press beside the sheet took the focus out of it`)
+      // The text typed for one source is kept while another is on show, and its box is used for both.
       await press(dialog.getByRole('tab', { name: 'Paste Mermaid' }))
+      await dialog.locator('textarea[name="mermaid"]').fill('')
       await pressBeside()
       await press(dialog.getByRole('tab', { name: 'Outline' }))
       assert.equal(await box.inputValue(), 'Client app\n  Orders API', `${at}: the typed text was lost`)

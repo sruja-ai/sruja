@@ -45,7 +45,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
   const choose = !nothingToMake && sheet.canTeam && link === null && !sheet.copy && !hasTeam
 
   return (
-    <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close} opener={opener}>
+    <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close} opener={opener} staysOpen={link?.shownOnce}>
       <div className="share">
         {!nothingToMake && sheet.canTeam && choose && (
           <div className="share__modes" role="radiogroup" aria-label="Who can open the link">

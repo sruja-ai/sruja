@@ -50,7 +50,8 @@ class FocusTarget extends EventTarget {
     ;(this.parentDialog ?? this).dispatchEvent(event)
   }
 
-  querySelector() { return this.first }
+  menu: FocusTarget | null = null
+  querySelector(selector: string) { return selector === '[role="menu"]' ? this.menu : this.first }
   querySelectorAll() { return this.controls }
   contains(target: FocusTarget | null) { return target === this || target?.parentDialog === this }
   matches(selector: string) { return selector === ':disabled' && this.disabled }
@@ -136,14 +137,14 @@ function fixture(page = new FocusPage()) {
     hooks.dispose()
   }
 
-  const draw = (onClose = () => dismiss()) => {
+  const draw = (onClose = () => dismiss(), staysOpen = false) => {
     const jsx = vi.mocked(jsxDEV)
     jsx.mockClear()
     function Sheet() {
       hooks.reset()
       active = hooks
       try {
-        return Dialog({ title: 'Choose a format', onClose, children: null })
+        return Dialog({ title: 'Choose a format', onClose, staysOpen, children: null })
       } finally {
         active = undefined
       }
@@ -347,34 +348,47 @@ it('stays open on a press in the card, and on a drag that begins or ends in it',
   expect(dialog.isClosed()).toBe(false)
 })
 
-it('stays open on a press beside the card while it holds typed text, and Escape still closes it', () => {
+it('stays open on a press beside the card once text was typed, with the focus in it, and Escape still closes it', () => {
   const dialog = fixture()
   const box = dialog.textBox()
   dialog.draw()
   box.focus()
   dialog.type(box, 'Orders')
+  // The same box now shows another step of the sheet, which keeps the text.
+  dialog.type(box, '')
   dialog.drag(dialog.outside)
   expect(dialog.isClosed()).toBe(false)
-  expect(dialog.page.activeElement).toBe(box)
-
-  // A later step of the sheet can still hold the text.
-  box.isConnected = false
-  dialog.drag(dialog.outside)
-  expect(dialog.isClosed()).toBe(false)
+  expect(dialog.page.activeElement).toBe(dialog.card)
 
   dialog.key('Escape')
   expect(dialog.isClosed()).toBe(true)
+  expect(dialog.page.activeElement).toBe(dialog.opener)
 })
 
-it('closes on a press beside the card once what was typed is gone, or where only a choice was made', () => {
+it('closes on a press beside the card where only a choice was made', () => {
   const dialog = fixture()
-  const box = dialog.textBox()
   dialog.draw()
-  dialog.type(box, 'Orders')
-  box.value = ''
   dialog.type(Object.assign(dialog.radio(), { value: 'png' }), 'png')
   dialog.drag(dialog.outside)
   expect(dialog.isClosed()).toBe(true)
+})
+
+it('stays open on a press beside the card where the sheet asks for it, and on one that closes a menu in it', () => {
+  const asked = fixture()
+  asked.draw(undefined, true)
+  asked.drag(asked.outside)
+  expect(asked.isClosed()).toBe(false)
+  asked.key('Escape')
+  expect(asked.isClosed()).toBe(true)
+
+  const withMenu = fixture()
+  withMenu.draw()
+  withMenu.card.menu = withMenu.control()
+  withMenu.drag(withMenu.outside)
+  expect(withMenu.isClosed()).toBe(false)
+  withMenu.card.menu = null
+  withMenu.drag(withMenu.outside)
+  expect(withMenu.isClosed()).toBe(true)
 })
 
 it('keeps focus that has already moved elsewhere on keyboard dismissal', () => {

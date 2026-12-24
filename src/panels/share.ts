@@ -13,7 +13,7 @@ export type ShareSheet = {
    */
   check: 'asking' | 'none' | 'no-answer' | string
   /** The link this browser made for the diagram, if it made one. */
-  link: { url: string; until: string; /** Whether the diagram has changed since the link was made or last sent. */ changed: boolean } | null
+  link: { url: string; until: string; /** Whether the diagram has changed since the link was made or last sent. */ changed: boolean; /** Whether the browser could not keep a note of the link, so that it is gone once the sheet closes. */ shownOnce?: boolean } | null
   /** Whether the diagram is more than a link may hold. */
   tooLarge: boolean
   /** What is being asked of the service now. */

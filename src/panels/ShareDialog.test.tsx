@@ -25,7 +25,7 @@ vi.mock('react', async (original) => ({
   ...(await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots(), { ref: true, callback: true }),
 }))
 // The card and the directory listing keep state of their own, which is not what these tests are about.
-vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: React.ReactNode }) => <div aria-label={title}>{children}</div> }))
+vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children, staysOpen }: { title: string; children: React.ReactNode; staysOpen?: boolean }) => <div aria-label={title} data-stays-open={staysOpen || undefined}>{children}</div> }))
 vi.mock('./DirectoryListingControl.tsx', () => ({ DirectoryListingControl: () => null }))
 
 const panel = panelTest(() => renderToStaticMarkup(<ShareDialog />))
@@ -510,6 +510,31 @@ it('offers a link that was made after Share closed and could not be kept', async
   message!.action!.run()
   useUi.getState().dismissToast(message!.id)
   await vi.waitFor(() => expect(useUi.getState().toasts).toMatchObject([{ stays: true, detail: 'https://sruja.test/#s=made', message: expect.stringContaining('copy it yourself') }]))
+})
+
+it.each([[false, true], [true, false]])('a new link that was kept: %s, leaves Share open on a press beside it: %s', async (remembered, staysOpen) => {
+  vi.spyOn(useDiagrams.getState(), 'share').mockResolvedValue({ ok: true, link: 'https://sruja.test/#s=made', expiresAt: '2027-03-01T00:00:00.000Z', remembered })
+  useDiagrams.setState({ id: 'unshared' })
+  useUi.setState({ sharing: true })
+  draw()
+  await vi.waitFor(() => {
+    draw()
+    expect(panel.button('Make a link').disabled).toBe(false)
+  })
+  click('Make a link')
+  await see('https://sruja.test/#s=made')
+  expect(draw().includes('data-stays-open')).toBe(staysOpen)
+})
+
+it('leaves Publish open on a press beside it while it holds a note, also when the sheet was drawn anew', async () => {
+  keepBaseFor('ana')
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Publish update')
+  expect(draw()).not.toContain('data-stays-open')
+  const note = vi.mocked(jsxDEV).mock.calls.findLast(([, props]) => (props as { id?: string }).id === 'share-note')![1] as { onChange: (event: object) => void }
+  note.onChange({ target: { value: 'Payments now writes to the outbox.' } })
+  expect(draw()).toContain('data-stays-open')
 })
 
 /** Opens Publish on version 1 and publishes after someone else has published version 2. */
