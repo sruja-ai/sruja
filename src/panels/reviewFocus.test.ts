@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useUi } from '../state/ui.ts'
-import { beginReturn, focusReview, openFindingProperties, restoreReview } from './reviewFocus.ts'
+import { beginReturn, focusReview, openDiagramProperties, openFindingProperties, restoreReview } from './reviewFocus.ts'
 
 /** A card in the open questions, as the review lands on one. */
 const openCard = (key: string) => ({ key, section: 'open' as const })
@@ -254,6 +254,33 @@ describe('opening the properties of a finding', () => {
     openFindingProperties({ ruleId: 'core-call-loop', packId: 'core', severity: 'warn', question: 'What stops this going round?', why: 'It calls itself.', targetId: 'e1' })
 
     expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewField: undefined })
+    expect(tab.focus).toHaveBeenCalledOnce()
+    expect(panel.scrollTop).toBe(0)
+  })
+})
+
+describe('opening the properties of the diagram for its packs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useUi.setState({ tab: 'review', selected: { nodes: [], edges: [] } })
+  })
+
+  it('clears the selection and, once the properties are drawn, focuses their tab with the panel at its top', () => {
+    const frames: Array<() => void> = []
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frames.push(run), frames.length))
+    let drawn = 'tab-review'
+    const tab = { focus: vi.fn() }
+    const panel = { scrollTop: 400, getAttribute: () => drawn }
+    vi.stubGlobal('document', { getElementById: (id: string) => (id === 'tab-properties' ? tab : panel) })
+    useUi.setState({ tab: 'review', selected: { nodes: ['orders'], edges: [] } })
+
+    openDiagramProperties()
+    expect(useUi.getState()).toMatchObject({ tab: 'properties', selected: { nodes: [], edges: [] } })
+    frames.shift()!()
+    expect(tab.focus).not.toHaveBeenCalled()
+
+    drawn = 'tab-properties'
+    frames.shift()!()
     expect(tab.focus).toHaveBeenCalledOnce()
     expect(panel.scrollTop).toBe(0)
   })

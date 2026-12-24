@@ -2,9 +2,41 @@ import assert from 'node:assert/strict'
 import { checkReviewNames } from './smoke-review-names.mjs'
 import { cardOf } from './smoke-review-return.mjs'
 
+/** "change packs" goes away with the review, so the focus goes to the tab of the properties it opens, with nothing selected. */
+async function checkChangePacks(browser, url) {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    const touch = viewport.width === 390
+    const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(5000)
+    try {
+      await page.goto(url)
+      const start = page.getByRole('button', { name: 'Try a review', exact: true })
+      await (touch ? start.tap() : start.click())
+      const change = page.getByRole('button', { name: 'change packs', exact: true })
+      const ways = { Enter: () => change.press('Enter'), Space: () => change.press('Space'), pointer: () => touch ? change.tap() : change.click() }
+      for (const [way, press] of Object.entries(ways)) {
+        if (!touch) {
+          await page.locator('.react-flow__node').filter({ hasText: 'Orders API' }).click()
+          await page.locator('.react-flow__node.selected').waitFor()
+          await page.locator('#tab-review').click()
+        }
+        await change.waitFor()
+        await press()
+        await page.locator('#tab-properties:focus').waitFor().catch(() => assert.fail(`"change packs" by ${way} at ${viewport.width} px left the focus outside the properties`))
+        await page.getByRole('region', { name: 'Packs' }).waitFor()
+        assert.equal(await page.locator('.react-flow__node.selected').count(), 0, 'the selection was kept')
+        await page.locator('#tab-review').click()
+      }
+    } finally {
+      await page.close()
+    }
+  }
+}
+
 /** Check arrival before any action that could scroll a hidden field into view. */
 export async function checkReviewProperties(browser, url) {
   await checkReviewNames(browser, url)
+  await checkChangePacks(browser, url)
   for (const viewport of [{ width: 400, height: 681 }, { width: 1440, height: 900 }]) {
     const touch = viewport.width === 400
     const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: 'reduce' })
