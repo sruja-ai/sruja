@@ -50,6 +50,7 @@ import { checkSheetLoading } from './smoke-sheet-loading.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
+import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
   CHILD_FIRST_ID,
@@ -442,6 +443,7 @@ if (PERF) {
       await checkLazyPart(browser, url)
       await checkLinkAccessFailure(browser)
     }
+    await checkStartupOffline(browser, url)
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
     await checkLibraryActions(browser, url)

@@ -1,5 +1,5 @@
 import { plural } from '../model/summary.ts'
-import { parseModel } from '../model/validate.ts'
+import { CheckerUnavailableError, parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { besidesCore, describeLeftOut } from '../packs/registry.ts'
@@ -179,6 +179,9 @@ const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage()): Startup =
  * Puts back the diagram that was open last time, with the packs it lists. A diagram that cannot
  * be read, or that no longer holds together, is set aside rather than erased: a copy of
  * everything as it was saved is kept, the person is told, and the next diagram is opened instead.
+ *
+ * Rejects with `CheckerUnavailableError`, and changes nothing that is saved, when the code that checks diagrams could
+ * not be loaded.
  */
 export async function restore(storage: StorageLike = pageStorage(), registry: Registry = packRegistry): Promise<Startup> {
   adoptEarlierSave(storage)
@@ -197,46 +200,56 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
   }
   if (!saved) return fresh({}, storage)
 
-  try {
-    let remaining = saved
-    let copyKept = false
-    for (;;) {
-      const pick = openOf(remaining)
-      // Nothing is left to open: start with an empty diagram, and the preferences as they were.
-      if (!pick) return fresh(saved.prefs, storage)
+  let remaining = saved
+  let copyKept = false
+  for (;;) {
+    const pick = openOf(remaining)
+    // Nothing is left to open: start with an empty diagram, and the preferences as they were.
+    if (!pick) return fresh(saved.prefs, storage)
 
-      const around = (id: string) => remaining.diagrams.find((diagram) => diagram.id === id)?.model
-      const checked = await check(pick, registry, around)
-      if (checked.ok) {
-        // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
-        await useDiagram.getState().open(checked.model, keptUndo(pick.id, checked.model))
-        // A challenge opens on its goals; any other diagram on the review.
-        useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
-        for (const leftOut of checked.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
-        tellLeftOut(pick.name, checked.warnings)
-        tellOverBlockLimit(pick.name, checked.model)
-        tellOverlapping(checked.model)
-        // The way back to it as it was kept, so a reload, or a new tab, opens where the last one stood.
-        const trail = wayBackTo(remaining, pick.id)
-        // What was read here is what this tab knows of the kept diagrams, so its saves can tell their own writing from another tab's.
-        noteLoaded(remaining)
-        return { id: pick.id, name: pick.name, viewport: viewToShow(pick), listing: summariesOf(remaining), prefs: saved.prefs, ...(trail ? { trail } : {}) }
-      }
+    const opened = await openSaved(pick, remaining, registry)
+    if (opened.ok) return opened.start
 
-      // Once, everything as it was saved is kept; then the diagram that does not hold together is set aside.
-      if (!copyKept) {
-        stashUnreadable(serializeSaved(saved), storage)
-        copyKept = true
-      }
-      remaining = removeDiagram(remaining, pick.id).saved
-      saveSaved(remaining, storage)
-      tell(`The diagram "${pick.name}" no longer holds together, so it was set aside.`, checked.errors[0])
+    // Once, everything as it was saved is kept; then only the diagram that cannot be opened is set aside.
+    if (!copyKept) {
+      stashUnreadable(serializeSaved(saved), storage)
+      copyKept = true
     }
+    remaining = removeDiagram(remaining, pick.id).saved
+    saveSaved(remaining, storage)
+    tell(`The diagram "${pick.name}" ${opened.reason}, so it was set aside.`, opened.detail)
+  }
+}
+
+type OpenedSaved = { ok: true; start: Startup } | { ok: false; reason: string; detail?: string | undefined }
+
+/**
+ * Checks one saved diagram and puts it on screen, or says why it cannot be opened.
+ * Throws `CheckerUnavailableError` when the checker could not be loaded: that says nothing about the diagram, so the
+ * caller must not set it aside.
+ */
+async function openSaved(pick: StoredDiagram, saved: Saved, registry: Registry): Promise<OpenedSaved> {
+  try {
+    const around = (id: string) => saved.diagrams.find((diagram) => diagram.id === id)?.model
+    const checked = await check(pick, registry, around)
+    if (!checked.ok) return { ok: false, reason: 'no longer holds together', detail: checked.errors[0] }
+
+    // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
+    await useDiagram.getState().open(checked.model, keptUndo(pick.id, checked.model))
+    // A challenge opens on its goals; any other diagram on the review.
+    useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
+    for (const leftOut of checked.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
+    tellLeftOut(pick.name, checked.warnings)
+    tellOverBlockLimit(pick.name, checked.model)
+    tellOverlapping(checked.model)
+    // The way back to it as it was kept, so a reload, or a new tab, opens where the last one stood.
+    const trail = wayBackTo(saved, pick.id)
+    // What was read here is what this tab knows of the kept diagrams, so its saves can tell their own writing from another tab's.
+    noteLoaded(saved)
+    return { ok: true, start: { id: pick.id, name: pick.name, viewport: viewToShow(pick), listing: summariesOf(saved), prefs: saved.prefs, ...(trail ? { trail } : {}) } }
   } catch (error) {
-    // Whatever went wrong, nothing that was saved is lost by starting fresh over it.
-    stashUnreadable(serializeSaved(saved), storage)
-    tell('The saved diagram could not be opened, so you are starting fresh.', error instanceof Error ? error.message : undefined)
-    return fresh(saved.prefs, storage)
+    if (error instanceof CheckerUnavailableError) throw error
+    return { ok: false, reason: 'could not be opened', detail: error instanceof Error ? error.message : undefined }
   }
 }
 

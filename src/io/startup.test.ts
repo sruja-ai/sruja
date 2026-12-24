@@ -209,7 +209,22 @@ describe('restore', () => {
     expect(result).toEqual(freshStart(prefs))
     // The save that could not be put back is stashed whole; the empty system stands in its place.
     expect(storage.getItem(UNREADABLE_KEY)).toBe(text)
-    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('The saved diagram could not be opened, so you are starting fresh.')
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('The diagram "Orders" could not be opened, so it was set aside.')
+  })
+
+  it('sets aside only the diagram that goes wrong in a way nobody expected, and opens the next one', async () => {
+    const lake = storedDiagram(model([node('db1', 'database')]), { x: 40, y: 40, zoom: 1 }, { id: 'd2', name: 'Lake' }, 2)
+    const text = serializeSaved({ ...upsertDiagram(valid(), lake), open: 'd1' })
+    storage.setItem(STORAGE_KEY, text)
+    vi.spyOn(useDiagram.getState(), 'open').mockRejectedValueOnce(new Error('out of memory'))
+
+    const result = await restore(storage)
+
+    expect(result.name).toBe('Lake')
+    expect(storage.getItem(UNREADABLE_KEY)).toBe(text)
+    expect(parseSaved(storage.getItem(STORAGE_KEY))?.saved?.diagrams.map((kept) => kept.name)).toEqual(['Lake'])
+    expect(useUi.getState().toasts[0]?.message).toBe('The diagram "Orders" could not be opened, so it was set aside.')
+    expect(useUi.getState().toasts[0]?.detail).toContain('out of memory')
   })
 
   it('keeps text it cannot read, says so, and starts fresh', async () => {

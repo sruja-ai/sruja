@@ -31,6 +31,7 @@ import { VersionBarFor } from './panels/VersionBar.tsx'
 import { WalkthroughBar } from './panels/WalkthroughBar.tsx'
 import { TourBar } from './panels/TourBar.tsx'
 import { offerTourIfNew } from './state/tour.ts'
+import { StartupFailed } from './panels/StartupFailed.tsx'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDocumentTitle } from './panels/documentTitle.ts'
@@ -73,6 +74,8 @@ const incomingSearch = window.location.search
 
 export function App() {
   const [ready, setReady] = useState(false)
+  // Whether the page could not finish starting. It then never becomes ready, so nothing is saved over what is kept.
+  const [startFailed, setStartFailed] = useState(false)
   // Whether a talk is to start as soon as the diagram a link opened is on screen.
   const [talkOfLink, setTalkOfLink] = useState(false)
   const model = useDiagram((state) => state.model)
@@ -115,7 +118,8 @@ export function App() {
 
   useEffect(() => {
     let live = true
-    void startup.then(async (result) => {
+    const start = async () => {
+      const result = await startup
       if (!live) return
       // The window as it is now, and not as it was when this page first drew. The saved diagrams can take a moment to
       // come in, and the person may have made the window narrower or wider meanwhile. This effect runs once, so the
@@ -132,6 +136,10 @@ export function App() {
       if (followed.opened) offerTourIfNew()
       setTalkOfLink(followed.talk)
       setReady(true)
+    }
+    start().catch((error: unknown) => {
+      console.error('The page could not finish starting.', error)
+      if (live) setStartFailed(true)
     })
     return () => {
       live = false
@@ -156,6 +164,8 @@ export function App() {
   const fileOver = useFileDrop()
   if (import.meta.env.VITE_SMOKE_CRASH === '1') throwOnSmokeEdit(model.nodes.length)
   const dialogProbe = import.meta.env.VITE_SMOKE_DIALOG === '1'
+
+  if (startFailed) return <StartupFailed />
 
   if (!ready) {
     return (
