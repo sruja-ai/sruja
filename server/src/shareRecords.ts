@@ -48,6 +48,11 @@ export type ShareDoc = {
   delete(): Promise<unknown>
 }
 
+export type ShareProjection = {
+  get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
+  where(field: string, op: string, value: unknown): Pick<ShareProjection, 'get'>
+}
+
 /**
  * What `shareRecords` uses of Firestore, so a test can stand in without the Google library. This file must not import that
  * library, not even its types: `src/testing/teamService.ts` brings it into the page's build, which has no server packages.
@@ -56,11 +61,7 @@ export type ShareDb = {
   collection(name: string): {
     doc(id: string): ShareDoc
     get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
-    select(...fields: string[]): {
-      where(field: string, op: string, value: unknown): {
-        get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
-      }
-    }
+    select(...fields: string[]): ShareProjection
     where(field: string, op: string, value: unknown): {
       get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
     }
@@ -73,7 +74,7 @@ export type ShareDb = {
   }
   /**
    * Every read and write in `fn` lands together or not at all, and what `fn` says comes back. Only a read taken
-   * through `tx.get` or `tx.getAll` joins the transaction — a plain `doc.get()` beside it is not checked against what else wrote
+   * through `tx.get` or `tx.getAll` joins the transaction — a plain `get()` beside it is not checked against what else wrote
    * while `fn` ran, so two callers could both find the check true and both write. The ops take the same doc objects
    * `collection().doc()` returns.
    */
@@ -81,7 +82,8 @@ export type ShareDb = {
 }
 
 export type ShareTransaction = {
-  get(doc: ShareDoc): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
+  get(query: ShareProjection): ReturnType<ShareProjection['get']>
+  get(doc: ShareDoc): ReturnType<ShareDoc['get']>
   getAll(...args: [...ShareDoc[], { fieldMask: string[] }]): Promise<{ id: string; data(): Record<string, unknown> | undefined }[]>
   update(doc: ShareDoc, data: Record<string, unknown>): unknown
   set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>

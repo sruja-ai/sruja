@@ -237,17 +237,17 @@ describe('publishing a listed link', () => {
     const run = db.runTransaction.bind(db)
     vi.spyOn(db, 'runTransaction').mockImplementationOnce((fn) => {
       let reads = 0
-      return run((tx) => fn({
-        ...tx,
-        get: async (doc) => {
-          reads += 1
-          if (reads === 2) {
+      return run((tx) => {
+        const get = tx.get.bind(tx)
+        vi.spyOn(tx, 'get').mockImplementation(async (target) => {
+          if ('set' in target && ++reads === 2) {
             wait(29)
             expect((await list(later, 500)).status).toBe(200)
           }
-          return tx.get(doc)
-        },
-      }))
+          return get(target)
+        })
+        return fn(tx)
+      })
     })
     expect((await publish(ana, 0, 'System 0', [], 1)).status).toBe(200)
     expect((await records.get(idOf(0)))?.listedDomain).toBeUndefined()
@@ -415,6 +415,7 @@ describe('searching the directory', () => {
     db.collection = (name) => ({
       ...collection(name),
       select: (...fields) => ({
+        ...collection(name).select(...fields),
         where: (...asked) => ({
           async get() {
             const found = await collection(name).select(...fields).where(...asked).get()

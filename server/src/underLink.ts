@@ -38,15 +38,11 @@ export async function keptUnder(tx: ShareTransaction, db: ShareDb, id: string, l
     const rows = docs.length === 0 ? [] : await tx.getAll(...docs, { fieldMask: ['linkMadeAt', writtenAt] })
     return rows.flatMap((row) => (mine(row.data(), writtenAt) ? [db.collection(path).doc(row.id)] : []))
   }
-  /**
-   * A link keeps no list of its watchers or its channels, so their ids are read first, beside the transaction. One
-   * added while the publish runs is not among them: it keeps the expiry the link had, and the next publish moves it.
-   */
+  /** Query inside the transaction so concurrent additions participate in publish serialization. */
   const listed = async (sub: string, writtenAt: string): Promise<ShareDoc[]> => {
-    const path = `shares/${id}/${sub}`
-    const asked = await db.collection(path).get()
-    // Each snapshot is asked through itself: `data()` is a method of the snapshot, not a function apart from it.
-    return ofThisLink(path, asked.docs.filter((one) => mine(one.data(), writtenAt)).map((one) => one.id), writtenAt)
+    const collection = db.collection(`shares/${id}/${sub}`)
+    const asked = await tx.get(collection.select('linkMadeAt', writtenAt))
+    return asked.docs.flatMap((row) => (mine(row.data(), writtenAt) ? [collection.doc(row.id)] : []))
   }
   const [keptVersions, watchers, channels] = await Promise.all([
     ofThisLink(`shares/${id}/versions`, versions, 'publishedAt'),

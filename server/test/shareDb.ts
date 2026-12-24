@@ -1,4 +1,4 @@
-import type { ShareDb, ShareDoc } from '../src/shareRecords.ts'
+import type { ShareDb, ShareDoc, ShareProjection } from '../src/shareRecords.ts'
 
 /*
  * The version methods run against a fake db, so these run without an emulator. The fake keeps every document in one
@@ -8,6 +8,8 @@ import type { ShareDb, ShareDoc } from '../src/shareRecords.ts'
 
 /** A fake doc carries the whole path it was made for, which the ShareDoc face does not speak of. */
 type FakeDoc = ShareDoc & { key: string }
+type FakeProjection = ShareProjection & { path: string; fields: string[] }
+type ReadResult = Awaited<ReturnType<ShareDoc['get'] | ShareProjection['get']>>
 
 /** A fake db. `txGot` — when given — collects the whole path of every doc a transaction read through `tx.get`. */
 export function aFakeDb(txGot?: string[]): ShareDb {
@@ -58,7 +60,12 @@ export function aFakeDb(txGot?: string[]): ShareDb {
           return { docs: under(name).map(({ id, data }) => ({ id, data: () => data })) }
         },
         select(...fields: string[]) {
-          return {
+          const query: FakeProjection = {
+            path: name,
+            fields,
+            async get() {
+              return { docs: under(name).map(({ id, data }) => ({ id, data: () => only(data, fields) })) }
+            },
             where: (field: string, op: string, value: unknown) => ({
               async get() {
                 return {
@@ -69,6 +76,7 @@ export function aFakeDb(txGot?: string[]): ShareDb {
               },
             }),
           }
+          return query
         },
         where: (field: string, op: string, value: unknown) => ({
           async get() {
@@ -98,22 +106,37 @@ export function aFakeDb(txGot?: string[]): ShareDb {
         }),
       }
     },
-    // Like Firestore, writes land together at the end, and only when no document that was read has changed since.
-    // Otherwise the whole transaction runs again.
+    // Like Firestore, writes land together at the end. Changes to documents or the membership of projected
+    // collections read in the transaction make the transaction run again.
     async runTransaction(fn) {
       for (;;) {
         const read = new Map<string, Record<string, unknown> | undefined>()
+        const collectionSizes = new Map<string, number>()
         const written = new Map<string, Record<string, unknown> | null>()
-        const said = await fn({
-          get: async (doc) => {
-            const key = (doc as FakeDoc).key
+        function get(doc: ShareDoc): ReturnType<ShareDoc['get']>
+        function get(query: ShareProjection): ReturnType<ShareProjection['get']>
+        async function get(target: ShareDoc | ShareProjection): Promise<ReadResult> {
+          if ('set' in target) {
+            const key = (target as FakeDoc).key
             txGot?.push(key)
             const own = written.get(key)
             if (own !== undefined) return own === null ? { exists: false } : { exists: true, data: () => own }
             const data = docs.get(key)
             read.set(key, data)
             return data === undefined ? { exists: false } : { exists: true, data: () => data }
-          },
+          }
+          const { path, fields } = target as FakeProjection
+          const rows = under(path)
+          collectionSizes.set(path, rows.length)
+          for (const { id, data } of rows) {
+            const key = `${path}/${id}`
+            txGot?.push(key)
+            read.set(key, data)
+          }
+          return { docs: rows.map(({ id, data }) => ({ id, data: () => only(data, fields) })) }
+        }
+        const said = await fn({
+          get,
           async getAll(...args) {
             const { fieldMask } = args.pop() as { fieldMask: string[] }
             const refs = args.filter((doc): doc is FakeDoc => 'key' in doc)
@@ -132,6 +155,7 @@ export function aFakeDb(txGot?: string[]): ShareDb {
           delete: async (doc) => written.set((doc as FakeDoc).key, null),
         })
         if ([...read].some(([key, data]) => docs.get(key) !== data)) continue
+        if ([...collectionSizes].some(([path, size]) => under(path).length !== size)) continue
         for (const [key, data] of written) {
           if (data === null) docs.delete(key)
           else docs.set(key, data)
