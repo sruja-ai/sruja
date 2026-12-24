@@ -110,6 +110,64 @@ traced to the standard it comes from and to the person who owns it:
 - Nothing blocks, no question is raised or answered, and nothing says a control is met because of
   these details.
 
+## Evidence and decisions
+
+A diagram can keep what a reviewer was shown about a check, and what the reviewer decided. Both are in the
+optional `policyRecords` list of [the diagram file](diagram-file.md). No screen or command shows them yet. They are design
+review guidance: no record changes a question, the exit code of `check` or an invariant.
+
+```json
+"policyRecords": [
+  {
+    "id": "r1", "kind": "evidence",
+    "policy": "access-review", "check": "ledger-readers", "target": "ledger",
+    "by": "Asha", "at": "2026-12-01",
+    "says": "supports", "words": "The access list of November.",
+    "link": "https://wiki.example.com/access", "goodUntil": "2027-03-31",
+    "about": { "check": "5d3f0a11-164", "type": "0c9b7e52-21", "properties": "7be21f04-31", "connections": "811c9dc5-2" }
+  },
+  {
+    "id": "d1", "kind": "decision",
+    "policy": "access-review", "check": "ledger-readers", "target": "ledger",
+    "by": "Ravi", "at": "2026-12-02",
+    "decision": "exception", "reason": "The old readers go in January.", "until": "2027-01-31",
+    "about": { "check": "5d3f0a11-164", "type": "0c9b7e52-21", "properties": "7be21f04-31", "connections": "811c9dc5-2" }
+  }
+]
+```
+
+- **Every record** has an `id` of its own, the `policy`, the `check` and one `target`, who wrote it (`by`) and when (`at`, a date, or
+  a time with its zone). Records that share an `id` are not used. Each text has at most 500 characters.
+- **Evidence** says `supports`, `contradicts` or `does not apply`, in `words`, with an optional `link` (HTTP or HTTPS) and an
+  optional date it is `goodUntil`.
+- **Restricted evidence** has `"restricted": true` and `ask`, whom or where to ask. It has no `words`, `link` or other field: one that
+  carries more does not read.
+- **Evidence from an agent** has `"by": { "agent": "review-agent", "revision": "sha256:…" }`, the agent and the revision of the
+  file it read. It is a proposal, whatever else it says.
+- **A decision** is `accepted`, `exception` or `change needed`, by a person, with a `reason`. An exception needs the date it holds
+  `until`, and covers only the check and target it names. A decision by an agent does not read.
+- **`about`** is a fingerprint in four parts: the whole check, the type of the target, its properties, and its connections with their
+  properties. Moving, resizing, recolouring or renaming a block changes none of them, and neither does a new name or version of the policy.
+
+How a check stands for a target is worked out from the records and never saved. The first that applies counts:
+
+| Standing | When |
+| --- | --- |
+| `reopened` | The latest decision is about something that has changed. |
+| `exception expired` | The latest decision is an exception whose date has gone by. |
+| `exception` | The latest decision is an exception that still holds. It holds through its own date. |
+| `decided` | The latest decision is `accepted` or `change needed`. |
+| `conflicting` | Current evidence says different things. |
+| `restricted` | All current evidence is restricted. |
+| `does not apply` | Current evidence says the check does not apply. |
+| `evidence given` | There is current evidence. It may contradict. |
+| `out of date` | People gave evidence, and none of it is current. |
+| `proposed only` | Only agents gave evidence. |
+| `no evidence` | There is no evidence. |
+
+Current evidence was given by a person, is in date, and is about the check and target as they are now. With a decision, the
+standing of the evidence is still worked out beside it. A question put aside and a missing value never count as a decision.
+
 ## Where policies come from
 
 - **Standard policies** are JSON files under `src/packs/policies/`, listed in the index there, and

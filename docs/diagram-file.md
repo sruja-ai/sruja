@@ -51,6 +51,14 @@ again unchanged. This is its shape, key by key.
   owns it ([where a check comes from](policies.md#where-a-check-comes-from)); one written wrong does not keep the
   policy out of the diagram. The diagram holds its own copy, so it does not change when the
   file it came from does. Ten at most. One that does not read is left out with a warning.
+- `policyRecords` is an optional list of evidence and decisions about the checks of policies. Each record names
+  the `policy`, the `check` and the one block or connection it is about (`target`), and has a fingerprint of them in
+  `about`. [Evidence and decisions](policies.md#evidence-and-decisions) has the fields. The list is kept exactly as it was
+  written. A record that does not read stays in the file, is not used and is reported when the file opens in the app, with a
+  warning that never repeats its content. A record stays when its policy, check or target is gone, and no new block or
+  connection gets the id of a target that a record names. When blocks move to a diagram of their own, their records move
+  with them. A copied block takes no records along. Records go with the diagram in a downloaded file and a shared link.
+  App versions from before this list keep it but do not reserve the id, and leave the records behind when a block moves.
 - `comments` carries the words left beside the drawing, each pinned to a block, a connection or a
   question by its `target`, with who wrote it and when. A comment whose target is gone stays, and is
   listed apart as belonging to nothing. A comment carries its author's name — worth knowing before a
