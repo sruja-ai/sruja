@@ -1,6 +1,6 @@
 import type { Watching } from '../io/share.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import type { Theme } from '../state/ui.ts'
+import type { Theme, UiState } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
 
 /*
@@ -177,6 +177,22 @@ export function moreItems(view: MoreView): MoreSection[] {
   ]
 }
 
+/** The rows that open a sheet over the diagram. Share and Publish are not here: their sheets have their own button to go back to. */
+const SHEETS: Partial<Record<MoreAction, (ui: UiState) => void>> = {
+  // Asks which folder, then links what it made to this diagram.
+  'save-drive': (ui) => ui.setDriveSaving(true),
+  export: (ui) => ui.setExporting(true),
+  describe: (ui) => ui.setDescribing(true),
+  tidy: (ui) => ui.setTidying(true),
+  compare: (ui) => ui.setComparing(true, 'diagrams'),
+  timeline: (ui) => ui.setTimeline(true),
+  'compare-deployed': (ui) => ui.setComparing(true, 'deployed'),
+  dossier: (ui) => ui.setDossier(true),
+  backstage: (ui) => ui.setBackstage(true),
+  policy: (ui) => ui.setChecking(true),
+  'custom-blocks': (ui) => ui.setCustomBlocks(true),
+}
+
 /**
  * Does what a row says. A row that does one thing closes the sheet, so the diagram is in view to see what was done.
  * The themes and the show-and-hide rows leave it open: each is there to be tried, and then another.
@@ -187,49 +203,11 @@ export function carryOut(action: MoreAction): void {
     ui.setMorePage('challenges')
     return
   }
-  if (action === 'compare') {
-    ui.setComparing(true, 'diagrams')
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'timeline') {
+  const openSheet = SHEETS[action]
+  if (openSheet) {
+    // The row is gone once its sheet is open. The sheet gives the focus back to what had it, so More has to have it first.
     if (typeof document !== 'undefined') document.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.focus()
-    ui.setTimeline(true)
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'compare-deployed') {
-    ui.setComparing(true, 'deployed')
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'dossier') {
-    ui.setDossier(true)
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'backstage') {
-    ui.setBackstage(true)
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'tidy') {
-    ui.setTidying(true)
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'describe') {
-    ui.setDescribing(true)
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'custom-blocks') {
-    ui.setCustomBlocks(true)
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'policy') {
-    ui.setChecking(true)
+    openSheet(ui)
     ui.setMorePage(null)
     return
   }
@@ -283,7 +261,4 @@ export function carryOut(action: MoreAction): void {
 
   ui.setMorePage(null)
   if (action === 'download') void useDiagrams.getState().save()
-  // The Drive sheet asks which folder, then links what it made to this diagram.
-  else if (action === 'save-drive') ui.setDriveSaving(true)
-  else if (action === 'export') ui.setExporting(true)
 }
