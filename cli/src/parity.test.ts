@@ -7,12 +7,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { confirmEvidence } from '../../src/model/evidence.ts'
 import { systemFromOutline } from '../../src/model/fromOutline.ts'
+import { readPolicyRecords } from '../../src/model/policyRecords.ts'
 import { parseModel } from '../../src/model/validate.ts'
 import { core } from '../../src/packs/core/manifest.ts'
 import { packRegistry, packsOfModel } from '../../src/packs/appRegistry.ts'
 import { packRefsOf } from '../../src/packs/registry.ts'
 import { mergeFindings, questionKey, runRules } from '../../src/rules/engine.ts'
 import type { Question } from '../../src/rules/engine.ts'
+import { policyRecordStandings } from '../../src/rules/policyRecordStanding.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { shownReview } from '../../src/rules/shown.ts'
@@ -30,6 +32,7 @@ import { reviewText } from './report.ts'
 import { reviewDiagram } from './review.ts'
 import { runCli } from './run.ts'
 import { CUSTOM } from './testing/custom.ts'
+import { EVERY_KIND, READERS, RESTORE, TODAY, asWrittenAbout, twoLedgers } from './testing/records.ts'
 import { accessReview, ledgerDrawing, recoveryReadiness } from './testing/policies.ts'
 
 /*
@@ -461,6 +464,38 @@ describe('the control of a policy check on every surface', () => {
     const said = await saidOf(diagram, path)
     expect(said.text.filter((line) => /^    (Source|Source version|Scope|Owner|Evidence|Review by):/.test(line))).toEqual([`    Source: ${access.source}`, `    Evidence: ${access.evidence}`])
     expect(JSON.parse(said.mcp).questions[0].control).toEqual(read)
+  })
+})
+
+describe('the records of policy checks on every surface', () => {
+  it('have two policies on one custom block stand the same in the browser functions, on the command line and over MCP', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sruja-parity-records-'))
+    try {
+      const drawing = twoLedgers()
+      const diagram = { ...drawing, policyRecords: await asWrittenAbout(drawing, EVERY_KIND) }
+      const path = join(dir, 'records.json')
+      await writeFile(path, JSON.stringify(diagram))
+
+      const opened = await parseModel(diagram, packRegistry.activeFor(packRefsOf(diagram)).packs)
+      if (!opened.ok) throw new Error(opened.errors.join('; '))
+      const { model } = opened
+      const subjects = [RESTORE, READERS].flatMap((one) => ['ledger', 'archive'].map((target) => ({ ...one, target })))
+      const browser = policyRecordStandings({ model, records: readPolicyRecords(model.policyRecords).records, policies: model.policies ?? [], today: TODAY, subjects })
+
+      const lines: string[] = []
+      await runCli(['questions', '--json', path], { out: (line) => lines.push(line), err: () => {} }, () => TODAY)
+      const cli = (JSON.parse(lines.join('\n')) as { policyRecords: unknown }[])[0]!.policyRecords
+      const mcp = await callTool('review_open', { path }, { roots: await allowedRoots([dir]), registry: nodeRegistry(), today: () => TODAY })
+      expect(mcp.structuredContent.policyRecords).toEqual(cli)
+
+      const standingOf = ({ policy, check, target, standing, evidenceStanding }: Record<string, unknown>) => ({ policy, check, target, standing, evidenceStanding })
+      const said = cli as { standings: Record<string, unknown>[]; detached: { gone: string[] }[] }
+      expect(said.standings.map(standingOf)).toEqual(browser.standings.map(standingOf))
+      expect(said.detached.map((one) => one.gone)).toEqual(browser.detached.map((one) => one.gone))
+      expect(browser.standings.map((one) => one.standing)).toEqual(['exception expired', 'no evidence', 'decided', 'restricted'])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

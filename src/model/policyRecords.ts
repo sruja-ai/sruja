@@ -82,7 +82,7 @@ function isLink(value: unknown): boolean {
 }
 
 /** Returns where a record is not right and why, or null when it reads. */
-function recordProblem(record: unknown): string | null {
+export function policyRecordProblem(record: unknown): string | null {
   if (!isRecord(record)) return ': must be an object'
   for (const field of ['id', 'policy', 'check', 'target'] as const) if (!isWords(record[field])) return `.${field}: ${TEXT}`
   if (!isMoment(record.at)) return '.at: must be a calendar date, or an ISO time with its zone'
@@ -132,7 +132,7 @@ export function readPolicyRecords(raw: unknown): PolicyRecordReading {
   const known = readingOf.get(raw)
   if (known !== undefined) return known
 
-  const problems = raw.map(recordProblem)
+  const problems = raw.map(policyRecordProblem)
   // Two people may each have added a record under one id. Using only one of them could hide a decision, so neither is used.
   const uses = new Map<string, number>()
   raw.forEach((record: CheckRecord, at) => problems[at] === null && uses.set(record.id, (uses.get(record.id) ?? 0) + 1))

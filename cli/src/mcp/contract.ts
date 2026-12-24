@@ -1,6 +1,7 @@
 import type { SchemaObject } from 'ajv/dist/2020.js'
 import { buildModelSchema } from '../../../src/model/schema.ts'
 import { core } from '../../../src/packs/core/manifest.ts'
+import { MAX_LINK_CHARS, MAX_PROPOSED_EVIDENCE } from '../evidenceProposal.ts'
 import { MAX_OPERATIONS } from '../limits.ts'
 import { BLOCK_FIELDS, CONNECTION_FIELDS, PATCH_VERSION } from '../proposal.ts'
 
@@ -42,6 +43,16 @@ const patch = object({
   operations: { ...list({ oneOf: [...operations('block', BLOCK_FIELDS), ...operations('connection', CONNECTION_FIELDS)] }), maxItems: MAX_OPERATIONS },
 })
 
+// The texts and dates of a policy control, of evidence and of a decision.
+const shortText = { ...string, maxLength: 500 }
+const filledText = { ...shortText, pattern: '\\S' }
+const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
+const evidenceSays = { enum: ['supports', 'contradicts', 'does not apply'] }
+const agentEvidence = {
+  agent: filledText, policy: filledText, check: filledText, target: filledText, says: evidenceSays, goodUntil: calendarDate,
+  words: filledText, link: { ...string, maxLength: MAX_LINK_CHARS }, restricted: { type: 'boolean' }, ask: filledText,
+}
+
 const offset = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
 const inputs = {
   system_context: {
@@ -64,7 +75,17 @@ const inputs = {
         description: 'One complete diagram or an atomic patch. Active packs and references are checked at preview time.',
         oneOf: [{ ...diagram, not: { required: ['patchVersion'] } }, patch],
       },
-    }),
+      evidence: {
+        ...list({
+          ...object(agentEvidence, ['agent', 'policy', 'check', 'target', 'says']),
+          if: { properties: { restricted: { const: true } }, required: ['restricted'] },
+          then: { required: ['ask'], not: { anyOf: [{ required: ['words'] }, { required: ['link'] }] } }, else: { required: ['words'] },
+        }),
+        minItems: 1, maxItems: MAX_PROPOSED_EVIDENCE,
+        description: 'Evidence you propose for policy checks of the file, with your name as agent. It comes back as finished records in proposedEvidence for a person to add. A decision is never yours to write.',
+      },
+    }, ['path', 'baseRevision']),
+    anyOf: [{ required: ['proposal'] }, { required: ['evidence'] }],
   },
 }
 
@@ -77,10 +98,8 @@ const classification = {
   outcome: { enum: ['unverified', 'violated'] },
 }
 // Where a policy check comes from, whom it belongs to and what would answer it: six fields of text as the policy wrote them, and a date.
-const controlText = { ...string, maxLength: 500 }
 const control = object({
-  source: controlText, sourceVersion: controlText, scope: controlText, owner: controlText, evidence: controlText,
-  reviewBy: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+  source: shortText, sourceVersion: shortText, scope: shortText, owner: shortText, evidence: shortText, reviewBy: calendarDate,
 }, [])
 const questions = list(object({
   ...classification, packId: string, question: string, why: string, suggestion: string, control, targets: strings,
@@ -90,6 +109,38 @@ const review = {
   packs: list(object({ id: string, version: string, name: string, turnsOff: strings }, ['id', 'version'])),
   blocking: list(object({ ...classification, targetId: string })),
 }
+const agentAuthor = object({ agent: shortText, revision: shortText })
+const lapsed = { changed: list({ enum: ['check', 'type', 'properties', 'connections'] }), expired: calendarDate }
+const evidenceStandings = ['no evidence', 'proposed only', 'evidence given', 'out of date', 'conflicting', 'restricted', 'does not apply']
+const decisionSaid = object({
+  id: shortText, decision: { enum: ['accepted', 'exception', 'change needed'] }, by: shortText, at: string, reason: shortText, until: calendarDate, ...lapsed,
+}, ['id', 'decision', 'by', 'at', 'reason'])
+const evidenceSaid = { oneOf: [
+  object({ id: shortText, proposed: { const: true }, restricted: { const: true }, ask: shortText }, ['id', 'restricted', 'ask']),
+  object({
+    id: shortText, proposed: { const: true }, by: { oneOf: [shortText, agentAuthor] }, at: string, says: evidenceSays, words: shortText, link: string, goodUntil: calendarDate, ...lapsed,
+  }, ['id', 'by', 'at', 'says', 'words']),
+] }
+const checkSubject = { policy: string, check: string, target: string }
+// How the policy checks of the diagram stand, from the evidence and decisions it keeps. Left out when it keeps none.
+const policyRecords = object({
+  guidance: string, today: calendarDate, warnings: strings,
+  standings: list(object({
+    ...checkSubject, asked: { type: 'boolean' }, standing: { enum: [...evidenceStandings, 'decided', 'exception', 'exception expired', 'reopened'] },
+    evidenceStanding: { enum: evidenceStandings }, decision: decisionSaid, evidence: list(evidenceSaid),
+  }, ['policy', 'check', 'target', 'asked', 'standing', 'evidenceStanding', 'evidence'])),
+  detached: list({
+    ...object({ ...checkSubject, gone: list({ enum: ['policy', 'check', 'target'] }), decision: decisionSaid, evidence: evidenceSaid }, ['policy', 'check', 'target', 'gone']),
+    oneOf: [{ required: ['decision'] }, { required: ['evidence'] }],
+  }),
+})
+const checksum = { type: 'string', pattern: '^[0-9a-f]{8}-\\d+$' }
+const { agent: _agent, ...agentSaid } = agentEvidence
+// A whole record of the diagram file, for a person to add to its policyRecords.
+const evidenceRecord = object({
+  ...agentSaid, id: shortText, kind: { const: 'evidence' }, at: calendarDate, by: object({ agent: shortText, revision }),
+  about: object({ check: checksum, type: checksum, properties: checksum, connections: checksum }),
+}, ['id', 'kind', 'policy', 'check', 'target', 'by', 'at', 'says', 'about'])
 const changedEntries = list(object({ id, fields: strings }))
 // Keep the variants open to additive fields while specifying the IDs needed for navigation.
 function contextItem(kinds: string[], properties: Record<string, SchemaObject>, required: string[]) {
@@ -154,18 +205,18 @@ const outputs = {
     nextOffset: { anyOf: [offset, { type: 'null' }] },
     items: { ...contextItems, maxItems: 50 },
   }),
-  review_open: object({ ...review, name: string }, Object.keys(review)),
+  review_open: object({ ...review, name: string, policyRecords }, Object.keys(review)),
   review_questions: object({ trust, ...source, questions }),
   review_diff: object({
     trust, before: object(source), after: object(source), lines: strings, settled: strings, added: strings, kept: strings,
   }),
   review_preview: object({
-    ...review, applied: { const: false },
+    ...review, policyRecords, proposedEvidence: object({ guidance: string, records: list(evidenceRecord) }), applied: { const: false },
     changed: object({
       blocksAdded: strings, blocksRemoved: strings, blocksChanged: changedEntries,
       connectionsAdded: strings, connectionsRemoved: strings, connectionsChanged: changedEntries,
     }),
-  }),
+  }, [...Object.keys(review), 'applied', 'changed']),
 }
 const refusal = object({ trust, error: string, code: { enum: ERROR_CODES } })
 
@@ -183,6 +234,6 @@ export const TOOLS = [
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),
-  tool('review_preview', 'Review a proposed diagram or patch against an exact base revision, without writing anything.'),
+  tool('review_preview', 'Review a proposed diagram or patch against an exact base revision, or have evidence for policy checks finished as records for a person to add. Writes nothing.'),
   tool('resource_compare', 'Compare an inventory with a diagram using a resource mapping and the confirmations saved in the diagram. Read-only.'),
 ]

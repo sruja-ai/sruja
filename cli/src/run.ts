@@ -81,7 +81,7 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo, today:
     if (command === 'freshness') return await freshness(rest, io)
     if (command === 'library') return await library(rest, io)
     if (command === 'resources') return await resourcesCommand(rest, io, nodeRegistry())
-    if (command === 'mcp') return await mcp(rest, io)
+    if (command === 'mcp') return await mcp(rest, io, today)
     throw new InputError(`unknown command "${command}"`)
   } catch (error) {
     io.err(error instanceof Error ? error.message : String(error))
@@ -215,7 +215,7 @@ async function library(args: readonly string[], io: Io): Promise<number> {
  * Serves the review over stdio until the input ends. Every directory must be granted with
  * `--allow`; the server reaches nothing else, and never writes.
  */
-async function mcp(args: readonly string[], io: Io): Promise<number> {
+async function mcp(args: readonly string[], io: Io, today: () => string): Promise<number> {
   const allow: string[] = []
   for (let at = 0; at < args.length; at++) {
     const arg = args[at]
@@ -230,7 +230,7 @@ async function mcp(args: readonly string[], io: Io): Promise<number> {
   const roots = await allowedRoots(allow)
   const input = createInterface({ input: process.stdin })
   try {
-    await serveMcp({ roots, registry: nodeRegistry() }, input, io.out)
+    await serveMcp({ roots, registry: nodeRegistry(), today }, input, io.out)
   } finally {
     input.close()
   }
