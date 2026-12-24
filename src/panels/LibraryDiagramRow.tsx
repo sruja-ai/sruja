@@ -17,6 +17,9 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
   const [renaming, setRenaming] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const renameFinished = useRef(false)
+  // A taken name is stored with " (2)", so the row's name does not say whether the box has saved its text. Saving the same text
+  // again on a later blur could replace a newer name from another tab.
+  const lastSavedText = useRef(row.name)
   const restoreActionsFocus = useRef(false)
   const menu = usePopover()
   const { open, rename, remove, duplicate, duplicateSystem } = useDiagrams.getState()
@@ -30,7 +33,9 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
 
   const renameTo = (rawValue: string) => {
     const name = rawValue.trim()
-    if (name !== '' && name !== row.name) rename(name, row.id)
+    if (name === '' || name === lastSavedText.current) return
+    lastSavedText.current = name
+    if (name !== row.name) rename(name, row.id)
   }
   const finishRename = (rawValue: string, save: boolean, restoreFocus: boolean) => {
     if (renameFinished.current) return
@@ -151,6 +156,7 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
                 className="menu__option"
                 onClick={() => {
                   renameFinished.current = false
+                  lastSavedText.current = row.name
                   menu.close()
                   setRenaming(true)
                 }}

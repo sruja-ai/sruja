@@ -65,6 +65,13 @@ it.each([['  ', null], [' Orders ', null], [' Checkout ', 'Checkout']])('resolve
   expect(onRenameDone).not.toHaveBeenCalled()
 })
 
+it('says a name once while the box stays open, and says it again only after more is typed', () => {
+  const { onRename } = draw('rename')
+  const field = control('map-tree__rename')
+  for (const value of ['Checkout', 'Checkout', 'Checkout two']) field.onBlur({ target: { value } })
+  expect(onRename.mock.calls).toEqual([['Checkout'], [null], ['Checkout two']])
+})
+
 it('keeps menu keys out of the tree and routes actions to the selected diagram', () => {
   const { onMenu } = draw('menu')
   const stopPropagation = vi.fn()

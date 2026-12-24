@@ -49,10 +49,11 @@ async function leavePurpose(s) {
 }
 
 /** Escape after a box was kept open across the switch closes it as before, discards only what was typed after the return, and adds no step. */
-async function escapeAfterSwitching(browser, url, said, open, { steps = 1, onClosed }) {
+async function escapeAfterSwitching(browser, url, said, open, { steps = 1, opensSelected = true, onClosed }) {
   await session(browser, url, false, async (s) => {
     const before = (await kept(s.page)).steps
     const field = await open(s)
+    if (opensSelected) assert.equal(await field.evaluate(box => box.value !== '' && box.selectionStart === 0 && box.selectionEnd === box.value.length), true, `${said} did not open with the whole name selected`)
     await field.fill('Triage Desk')
     await switchedAwayAndBack(s.page)
     await s.page.keyboard.type(' and more')
@@ -86,6 +87,7 @@ async function backAfterSwitching(browser, url) {
   await escapeAfterSwitching(browser, url, 'the rename box of a block on the canvas', renameBox, { onClosed: (s) => says(s.page, 'Triage Desk') })
   await escapeAfterSwitching(browser, url, 'a note on the canvas', noteBox(), {
     steps: 2,
+    opensSelected: false,
     onClosed: (s) => s.page.locator('.react-flow__node').filter({ hasText: 'Triage Desk' }).waitFor(),
   })
   await escapeAfterSwitching(browser, url, "the diagram's name in the Library", libraryName, {

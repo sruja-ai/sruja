@@ -213,6 +213,35 @@ it.each([
   else expect(rename).not.toHaveBeenCalled()
 })
 
+it('keeps a newer name from another tab when the box is left with a taken name it has already saved', () => {
+  const data = new Map<string, string>()
+  const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value), removeItem: (key: string) => void data.delete(key) }
+  useDiagramStorage(storage)
+  const diagrams = (name: string) => savedWith(
+    [stored('top', 'Orders', [node('api', 'service')], { systemId: 'shop' }), stored('inside', name, [], { systemId: 'shop', parent: { diagramId: 'top', blockId: 'api' } })],
+    { systems: { shop: systemRecord('shop', 'Orders', 'top') }, open: 'top' },
+  )
+  const nameKept = () => loadSaved(storage).saved?.diagrams.find((diagram) => diagram.id === 'inside')?.name
+  saveSaved(diagrams('Billing'), storage)
+  useDiagrams.setState({ listing: [{ id: 'top', name: 'Orders', savedAt: 1 }, { id: 'inside', name: 'Billing', savedAt: 1 }] })
+  draw()
+  click('Actions for Billing')
+  click('Rename')
+  const leave = (focusStays: boolean) => {
+    const entry = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'input' && (props as { id?: string }).id === 'library-rename-inside')
+    if (!entry) throw new Error('Missing rename input')
+    const field = { value: 'Orders', ownerDocument: { activeElement: null as unknown } }
+    if (focusStays) field.ownerDocument.activeElement = field
+    ;(entry[1] as { onBlur: (event: object) => void }).onBlur({ target: field, nativeEvent: { target: field } })
+    draw()
+  }
+  leave(true)
+  expect(nameKept()).toBe('Orders (2)')
+  saveSaved(diagrams('From the other tab'), storage)
+  leave(false)
+  expect(nameKept()).toBe('From the other tab')
+})
+
 it('uses Escape to dismiss the row menu before dismissing the Library', () => {
   localRow()
   const event = { key: 'Escape', stopPropagation: vi.fn(), preventDefault: vi.fn() }
