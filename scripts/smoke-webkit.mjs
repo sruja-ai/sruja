@@ -30,6 +30,7 @@ import { checkLinkPlaces } from './smoke-link-places.mjs'
 import { checkBlockLibrary } from './smoke-block-library.mjs'
 import { checkBlockLimit } from './smoke-block-limit.mjs'
 import { checkCustomBlocks } from './smoke-custom-blocks.mjs'
+import { checkCustomBlockEditor } from './smoke-custom-block-editor.mjs'
 import { checkFieldNames } from './smoke-field-names.mjs'
 import { checkPanelButtons } from './smoke-panel-buttons.mjs'
 import { checkTooltips } from './smoke-tooltips.mjs'
@@ -457,6 +458,7 @@ if (PERF) {
     await checkBlockLibrary(browser, url)
     await checkBlockLimit(browser, url)
     await checkCustomBlocks(browser, url)
+    await checkCustomBlockEditor(browser, url)
     await checkFieldNames(browser, url)
     await checkPanelButtons(browser, url)
     await checkTooltips(browser, url)
