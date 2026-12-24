@@ -1,14 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { storedDiagram } from '../io/diagrams.ts'
 import * as files from '../io/importExport.ts'
 import { NOT_KEPT, STORAGE_KEY, parseSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams } from './diagrams.ts'
-import { saveOpen } from './saving.ts'
+import { saveOnExit, saveOpen } from './saving.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { markStale, resetForTests } from './staleTab.ts'
 import { useUi } from './ui.ts'
+import { keptUndo, useUndoStorage } from './undoKeeper.ts'
 
 /** A stand-in for the browser's local storage. */
 function keeping(): StorageLike {
@@ -174,5 +175,150 @@ describe('a tab that fell behind another tab', () => {
 
     expect(where.getItem(STORAGE_KEY)).toBe(asItWas)
     expect(useDiagram.getState().model.nodes.map((one) => one.id)).toEqual(['svc1', drawn])
+  })
+})
+
+describe('the save on the way out, when the page is reloaded or closed or put out of sight', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useUndoStorage(null)
+  })
+
+  /**
+   * The page as the saving asks what has the focus: what has it answers to the input globals. A field writes when the
+   * browser tells it the focus went elsewhere, and `blur` is what tells it so, or does not: one that no longer tells
+   * anything stands for a page that is closing, which the browser no longer gives the focus to.
+   */
+  function focused(activeElement: unknown, writes?: () => void, blurTells = true) {
+    const listeners = new Map<string, Set<() => void>>()
+    class Field {
+      blur = vi.fn(() => {
+        if (blurTells) for (const listener of listeners.get('focusout') ?? []) listener()
+      })
+      closest() {
+        return null
+      }
+      addEventListener(type: string, listener: () => void) {
+        listeners.set(type, new Set(listeners.get(type)).add(listener))
+      }
+      removeEventListener(type: string, listener: () => void) {
+        listeners.get(type)?.delete(listener)
+      }
+      dispatchEvent(event: { type: string }) {
+        for (const listener of listeners.get(event.type) ?? []) listener()
+        return true
+      }
+    }
+    const field = new Field()
+    if (writes) listeners.set('focusout', new Set([writes]))
+    vi.stubGlobal('HTMLInputElement', Field)
+    vi.stubGlobal('HTMLTextAreaElement', class {})
+    vi.stubGlobal('FocusEvent', class {
+      type: string
+      constructor(type: string) {
+        this.type = type
+      }
+    })
+    vi.stubGlobal('document', { activeElement: writes ? field : activeElement })
+    return field
+  }
+
+  /** A field being typed in, as the page holds one: it has the focus, and its own blur is what writes its text to the diagram. */
+  const typing = (writes: () => void, blurTells = true) => focused(null, writes, blurTells)
+
+  /** The tab's own storage, where the steps back are kept. */
+  const tab = () => {
+    const items = new Map<string, string>()
+    return {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+    }
+  }
+
+  const nameKept = (where: StorageLike) => parseSaved(where.getItem(STORAGE_KEY)).saved?.diagrams[0]?.model.nodes[0]?.name
+
+  it('ends the field being typed in first, so its text is in what is saved', () => {
+    const where = keeping()
+    typing(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
+
+    saveOnExit({ viewport: null, prefs: {} }, where)
+
+    expect(nameKept(where)).toBe('Triage Desk')
+  })
+
+  it('saves what the store holds at that moment, which no drawing has shown yet', () => {
+    focused(null)
+    const where = keeping()
+    // Changed after the last drawing, as the blur of a field writes.
+    useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' })
+
+    saveOnExit({ viewport: null, prefs: {} }, where)
+
+    expect(nameKept(where)).toBe('Triage Desk')
+  })
+
+  it('leaves the focus where it is when what has it is not a field', () => {
+    class Button {
+      blur = vi.fn()
+    }
+    const button = new Button()
+    focused(button)
+
+    saveOnExit({ viewport: null, prefs: {} }, keeping())
+
+    expect(button.blur).not.toHaveBeenCalled()
+  })
+
+  it('keeps the step back with the save, so the typed text can be taken back after a reload', () => {
+    const where = tab()
+    useUndoStorage(where)
+    const before = useDiagram.getState().model.nodes[0]?.name
+    typing(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
+
+    saveOnExit({ viewport: null, prefs: {} }, keeping())
+
+    expect(useDiagram.getState().history.past).toHaveLength(1)
+    // The one step kept is the diagram as it was before the text went in.
+    expect(keptUndo('d1').past.map((step) => step.nodes[0]?.name)).toEqual([before])
+  })
+
+  it('tells the field itself when the browser moves the focus on without telling it, as one does to a page that is closing', () => {
+    const where = keeping()
+    const writes = vi.fn(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
+    typing(writes, false)
+
+    saveOnExit({ viewport: null, prefs: {} }, where)
+
+    expect(writes).toHaveBeenCalledOnce()
+    expect(nameKept(where)).toBe('Triage Desk')
+  })
+
+  it('writes nothing over what another tab kept, and keeps the typed text on screen', () => {
+    const where = keeping()
+    // This tab's own save sets down what it knows of the diagram, and another tab then saves it again.
+    saveOpen(onScreen(), where)
+    const kept = parseSaved(where.getItem(STORAGE_KEY)).saved!
+    foreignSaveOf(where, [storedDiagram(model([node('theirs', 'service')]), null, { id: 'd1', name: 'Orders', systemId: kept.diagrams[0]?.systemId, parent: null })])
+    const asItWas = where.getItem(STORAGE_KEY)
+    typing(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
+
+    saveOnExit({ viewport: null, prefs: {} }, where)
+
+    expect(where.getItem(STORAGE_KEY)).toBe(asItWas)
+    expect(useDiagram.getState().model.nodes.map((one) => one.name)).toEqual(['Triage Desk'])
+    expect(useUi.getState().staleTab).toEqual({ name: 'Orders', deleted: false })
+  })
+
+  it('keeps the typed text on screen to download when the browser could not keep it', () => {
+    const handed = vi.spyOn(files, 'downloadDiagram').mockImplementation(() => undefined)
+    handed.mockClear()
+    typing(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
+
+    saveOnExit({ viewport: null, prefs: {} }, keepingNothing())
+
+    expect(messages()).toEqual([NOT_KEPT])
+    expect(light()).toBe('unsaved')
+    useUi.getState().toasts[0]?.action?.run()
+    expect(handed.mock.calls.at(-1)?.[0].nodes.map((one) => one.name)).toEqual(['Triage Desk'])
   })
 })
