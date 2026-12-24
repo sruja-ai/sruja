@@ -31,7 +31,6 @@ const LinkAccess = lazyPart(() => import('./LinkAccessControl.tsx').then((module
  * from Publish. What is asked of the service, and what the sheets hear of it, is in `shareFlows.ts`;
  * what each sheet says is its own file. Nothing is sent until a sheet is asked to send it.
  */
-
 export function ShareDialog() {
   const sharing = useUi((state) => state.sharing)
   const publishing = useUi((state) => state.publishing)
