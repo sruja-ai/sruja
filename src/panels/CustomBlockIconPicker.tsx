@@ -4,10 +4,16 @@ import { ICON_CHOICES, iconTileOf } from './customBlocks.ts'
 import { CustomBlockIcon } from './CustomBlockIcon.tsx'
 import { CustomBlockChoice } from './CustomBlockFields.tsx'
 
+/** Scrolls the icons, as they are first drawn, to the one that is chosen. */
+function scrollToChosen(icons: HTMLElement | null) {
+  const tile = icons?.querySelector(':checked')?.parentElement
+  if (icons && tile) icons.scrollTop = tile.offsetTop - (icons.clientHeight - tile.offsetHeight) / 2
+}
+
 /**
  * The icon a block type is drawn with: every picture the canvas can draw, and the icon of the kind it extends. A tile
  * shows its picture alone. Its name is read where a pointer rests on it, by assistive technology, and under the group
- * while the focus is on it.
+ * while the focus is on it. The tiles scroll in a part of their own, so that the fields after them are not pushed far down.
  */
 export function CustomBlockIconPicker({
   id,
@@ -34,7 +40,7 @@ export function CustomBlockIconPicker({
   return (
     <fieldset className="field custom-block-choice-group" id={id}>
       <legend className="field__label">Icon</legend>
-      <div className="custom-block-choice__options custom-block-icons">
+      <div className="custom-block-choice__options custom-block-icons" ref={scrollToChosen}>
         <CustomBlockChoice id={`${id}-same`} group={id} value="" checked={value === ''} title={same} name={same} hideName onLook={setLooked} onChange={onChange}>
           <span className="palette__icon" style={{ '--block': colour } as CSSProperties}>
             <CustomBlockIcon icon={kindIcon} />

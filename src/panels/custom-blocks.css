@@ -117,10 +117,41 @@
 
 /* ---------- Writing one ---------- */
 
+/* The form is no taller than the room the sheet has. Its fields scroll in a part of their own and the actions stand after it,
+   so nothing that scrolls or takes the focus is ever under them, however tall the text makes them. */
 .custom-block-editor {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
+  min-height: 0;
+}
+
+/* On a phone the body of a sheet keeps its parts at their full height. */
+.dialog__body > .custom-block-editor {
+  flex-shrink: 1;
+}
+
+/* The padding is the room of a focus ring, which would be cut at the edge. */
+.custom-block-editor__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-height: 0;
+  margin: calc(var(--space-4) * -1);
+  padding: var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-8);
+}
+
+.custom-block-editor__fields > * {
+  flex: none;
+}
+
+.custom-block-editor__actions {
+  flex: none;
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--line);
 }
 
 .custom-block-editor__actions,
@@ -139,6 +170,7 @@
 /* ---------- A group where one tile is chosen: a colour, an icon ---------- */
 
 .custom-block-choice {
+  position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -173,7 +205,15 @@
   color: var(--accent-strong);
 }
 
-/* The radio itself is out of sight; the tile around it shows where the keyboard is. */
+/* The radio is out of sight over the whole tile, so that a tile the focus comes to is scrolled into view whole. */
+.custom-block-choice input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+/* The tile shows where the keyboard is. */
 .custom-block-choice:has(input:focus-visible) .custom-block-choice__tile {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -204,11 +244,6 @@
   justify-items: center;
 }
 
-/* Five colours to a row on the sheet's width, each with room for its name on one line. */
-.custom-block-colours {
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-48) + var(--space-24)), 1fr));
-}
-
 .custom-block-colours__swatch {
   width: 100%;
   height: 100%;
@@ -229,8 +264,14 @@
   padding: 0;
 }
 
-.custom-block-icons .custom-block-choice__options {
-  grid-template-columns: repeat(auto-fill, minmax(var(--space-40), 1fr));
+/* Two rows of icons and half of the next, which says that there are more. The padding is the room of a focus ring. */
+.custom-block-icons {
+  position: relative;
+  max-height: calc(var(--space-36) * 2.5 + var(--space-8) * 2 + var(--space-4));
+  margin: 0 calc(var(--space-4) * -1);
+  padding: var(--space-4);
+  overflow-y: auto;
+  scroll-padding-block: var(--space-4);
 }
 
 /* ---------- A property, and the options of a choice ---------- */
@@ -292,12 +333,8 @@
     height: var(--space-44);
   }
 
-  .custom-block-icons .custom-block-choice__options {
-    grid-template-columns: repeat(auto-fill, minmax(var(--space-48), 1fr));
-  }
-
-  .custom-block-colours {
-    grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-44) + var(--space-24)), 1fr));
+  .custom-block-icons {
+    max-height: calc(var(--space-44) * 2.5 + var(--space-8) * 2 + var(--space-4));
   }
 
   .custom-blocks .link-button,
@@ -321,6 +358,3 @@
   width: var(--space-44);
   height: var(--space-44);
 }
-
-.custom-block-shapes .custom-block-choice { position: relative; }
-.custom-block-shapes input { top: 50%; left: 50%; }
