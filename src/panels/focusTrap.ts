@@ -32,3 +32,26 @@ export function whereTabGoes(stops: readonly HTMLElement[], backwards: boolean, 
   if (backwards) return stops.at(at <= 0 ? -1 : at - 1) ?? null
   return stops[at + 1] ?? stops[0] ?? null
 }
+
+/**
+ * Moves the focus to the card when the control that had it is removed or disabled, since a key pressed with the
+ * focus on the page never reaches the card. Returns a function that stops watching.
+ */
+export function keepFocusInCard(card: HTMLElement): () => void {
+  let held: Element | null = card.contains(document.activeElement) ? document.activeElement : null
+  const onFocusIn = (event: FocusEvent) => {
+    held = event.target instanceof Element ? event.target : null
+  }
+  const watcher = new MutationObserver(() => {
+    if (held === null || (held.isConnected && !held.matches(':disabled'))) return
+    const focused = document.activeElement
+    // Anything else that has the focus by now was given it on purpose.
+    if (focused === null || focused === document.body || focused === held) card.focus()
+  })
+  card.addEventListener('focusin', onFocusIn)
+  watcher.observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] })
+  return () => {
+    card.removeEventListener('focusin', onFocusIn)
+    watcher.disconnect()
+  }
+}
