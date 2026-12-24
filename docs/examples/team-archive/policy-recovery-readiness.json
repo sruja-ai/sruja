@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "example-recovery-readiness",
+  "name": "Example recovery readiness",
+  "version": "1.0.0",
+  "maintainer": "Platform team",
+  "description": "Whether an archive has been brought back from a backup.",
+  "rules": [
+    {
+      "id": "archive-restore-test",
+      "severity": "warn",
+      "appliesTo": [
+        "teamArchive"
+      ],
+      "when": {
+        "prop": "restoreTested",
+        "ne": true
+      },
+      "question": "Has this archive been restored from a backup?",
+      "why": "A backup that is switched on has not shown that it can be restored.",
+      "suggestion": "Restore a copy, then set Restore tested.",
+      "control": {
+        "source": "Example recovery runbook",
+        "sourceVersion": "3",
+        "scope": "Every team archive",
+        "owner": "Platform team",
+        "evidence": "The record of the last restore test",
+        "reviewBy": "2027-03-31"
+      }
+    }
+  ]
+}
