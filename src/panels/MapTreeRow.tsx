@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Map as MapIcon, MoreHorizontal } from 'lucide-react'
 import { useRef } from 'react'
-import { focusStays } from '../canvas/focusedItem.ts'
+import { focusStays, selectOnOpen } from '../canvas/focusedItem.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { formatChecked } from '../model/checked.ts'
 import { indentOf } from '../io/mapTree.ts'
@@ -51,10 +51,9 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
       autoFocus
       defaultValue={row.name}
       aria-label={`New name for ${row.name}`}
-      onFocus={(event) => {
+      ref={selectOnOpen}
+      onFocus={() => {
         resolved.current = false
-        // The whole name is selected, so typing replaces it.
-        event.currentTarget.select()
       }}
       onBlur={(event) => {
         // A rename the keys already resolved says nothing here: the box going away reads none

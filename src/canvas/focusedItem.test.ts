@@ -257,4 +257,17 @@ describe('endTyping', () => {
     expect(focusStays({ nativeEvent: field.told[0]! })).toBe(true)
     expect(focusStays({ nativeEvent: new Event('focusout') })).toBe(false)
   })
+
+  it('knows a blur of the whole page, where the field stays the active element, from one within the page', () => {
+    const blurOf = (active: 'field' | 'another') => {
+      const field = Object.assign(new EventTarget(), { ownerDocument: { activeElement: null as EventTarget | null } })
+      field.ownerDocument.activeElement = active === 'field' ? field : new EventTarget()
+      const nativeEvent = new Event('focusout')
+      field.dispatchEvent(nativeEvent)
+      return nativeEvent
+    }
+
+    expect(focusStays({ nativeEvent: blurOf('field') })).toBe(true)
+    expect(focusStays({ nativeEvent: blurOf('another') })).toBe(false)
+  })
 })

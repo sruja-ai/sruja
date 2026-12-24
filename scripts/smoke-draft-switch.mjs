@@ -74,11 +74,11 @@ async function backAfterSwitching(browser, url) {
   for (const phone of [false, true]) {
     await keepsItsPlace(browser, url, phone, 'the name in Properties', (s) => property(s, 'Name'))
     await keepsItsPlace(browser, url, phone, "the system's purpose in the overview", purpose, { leave: leavePurpose })
+    await keepsItsPlace(browser, url, phone, 'the rename box of a block on the canvas', renameBox)
+    await keepsItsPlace(browser, url, phone, "the diagram's name in the Library", libraryName, { steps: 0 })
   }
   for (const [said, open, steps] of [
-    ['the rename box of a block on the canvas', renameBox, 1],
     ['a note on the canvas', noteBox(), 2],
-    ["the diagram's name in the Library", libraryName, 0],
     ["the diagram's name in the map", mapName, 0],
   ]) {
     await keepsItsPlace(browser, url, false, said, open, { steps })

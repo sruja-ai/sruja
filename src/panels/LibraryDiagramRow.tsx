@@ -1,7 +1,7 @@
 import { Check, Copy, Ellipsis, Pencil, Trash } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { DiagramSummary } from '../io/storage.ts'
-import { focusStays } from '../canvas/focusedItem.ts'
+import { focusStays, selectOnOpen } from '../canvas/focusedItem.ts'
 import { indentOf } from '../io/mapTree.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { IconButton } from './IconButton.tsx'
@@ -59,8 +59,7 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
           autoFocus
           defaultValue={row.name}
           aria-label={`New name for ${row.name}`}
-          // The whole name is selected, so typing replaces it.
-          onFocus={(event) => event.currentTarget.select()}
+          ref={selectOnOpen}
           // Told that the focus left because the page is going away or out of sight, the name is written and the box stays.
           onBlur={(event) => (focusStays(event) ? renameTo(event.target.value) : finishRename(event.target.value, true, false))}
           onKeyDown={(event) => {

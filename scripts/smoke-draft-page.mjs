@@ -116,7 +116,7 @@ export async function purpose(s) {
 
 /** The box the open diagram is renamed in from the Library. */
 export async function libraryName(s) {
-  await s.activate(s.page.locator('.topbar__home'))
+  await s.activate(s.page.locator(s.phone ? 'button.topbar__diagram' : '.topbar__home'))
   await s.activate(s.page.getByRole('button', { name: /^Actions for / }).first())
   await s.activate(s.page.getByRole('menuitem', { name: 'Rename' }))
   return s.page.locator('input[id^="library-rename-"]').first()
@@ -136,6 +136,8 @@ export async function mapName(s) {
 
 /** The box a block is renamed in on the canvas, opened with F2 on the block picked out. */
 export async function renameBox(s) {
+  // The review covers the canvas on a phone.
+  if (s.phone && (await panel(s).isVisible())) await s.activate(s.page.getByRole('button', { name: 'Review panel', exact: true }))
   await s.activate(s.page.locator(BLOCK))
   await s.page.locator(BLOCK).focus()
   await s.page.keyboard.press('F2')
@@ -176,10 +178,17 @@ export const outOfSight = (page) =>
 
 /** The page back in sight, as a tab switched back is. */
 const backInSight = (page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-/** A tab switched away and back, as every browser tab switch is on a laptop and every app switch on a phone. No engine hides a page under a run, so the two events are made here. */
+/**
+ * A tab switched away and back, as every browser tab switch is on a laptop and every app switch on a phone. No engine hides
+ * a page under a run, so the events are made here in a browser's order. The field is told that the focus left, and later
+ * that it is back, while it stays the active element of the page.
+ */
 export const switchedAwayAndBack = async (page) => {
+  const tellField = (type) => page.evaluate((type) => document.activeElement.dispatchEvent(new FocusEvent(type, { bubbles: true })), type)
+  await tellField('focusout')
   await outOfSight(page)
   await backInSight(page)
+  await tellField('focusin')
 }
 /** Whether the element is what has the focus. */
 export const hasFocus = (locator) => locator.evaluate((element) => document.activeElement === element)

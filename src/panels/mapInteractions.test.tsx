@@ -43,11 +43,12 @@ function draw(mode: 'rename' | 'menu') {
 it.each([['Enter', 'Commerce overview'], ['Escape', null]])('resolves a rename once on %s before blur and returns focus to its row', (key, result) => {
   const { onRename, onRenameDone } = draw('rename')
   const field = control('map-tree__rename')
-  const select = vi.fn()
   const stopPropagation = vi.fn()
   const target = { value: ' Commerce overview ' }
+  // The focus also comes back from another browser tab, where it must leave what was typed as it is.
+  const select = vi.fn()
   field.onFocus({ currentTarget: { select } })
-  expect(select).toHaveBeenCalledOnce()
+  expect(select).not.toHaveBeenCalled()
   field.onClick({ stopPropagation })
   field.onKeyDown({ key, currentTarget: target, stopPropagation })
   expect(stopPropagation).toHaveBeenCalledTimes(2)
