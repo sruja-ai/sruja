@@ -788,7 +788,7 @@ kbd {
    list below the header must not move when one gives way to the other. */
 .palette__hint {
   min-height: calc(var(--text-s) * var(--leading-body) * 2);
-  margin: calc(var(--space-6) * -1) 0 var(--space-10);
+  margin: 0 0 var(--space-10);
   padding: 0 var(--space-4);
 }
 
@@ -864,6 +864,10 @@ kbd {
   padding: 0 var(--space-8);
   font-size: var(--text-l);
   color: var(--ink-500);
+}
+
+.palette__empty .button {
+  margin-bottom: var(--space-16);
 }
 
 /* Collapsed to its icons: the canvas gets the room. */

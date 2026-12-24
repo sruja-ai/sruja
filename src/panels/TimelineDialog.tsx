@@ -38,6 +38,8 @@ function TimelineContent() {
   const kept = useDiagramsKept()
   const model = useDiagram((state) => state.model)
   const origin = originOf(openId)
+  // Set while the open diagram is an older revision opened from here.
+  const awayFromPresent = useUi((state) => state.timelineVisits[openId] !== undefined)
   const savedAt = kept.find((entry) => entry.id === openId)?.savedAt
   const updatedIso = savedAt && savedAt > 0 ? new Date(savedAt).toISOString() : null
 
@@ -181,10 +183,12 @@ function TimelineContent() {
           <p className="timeline__note">
             Dated milestones from recorded revisions of this diagram and its published team link.
           </p>
-          <button type="button" className="button" onClick={returnToPresent} data-first>
-            <RotateCcw size={14} aria-hidden="true" />
-            Return to present
-          </button>
+          {awayFromPresent && (
+            <button type="button" className="button" onClick={returnToPresent} data-first>
+              <RotateCcw size={14} aria-hidden="true" />
+              Return to present
+            </button>
+          )}
         </div>
 
         {shareId === null && (
@@ -257,8 +261,9 @@ function TimelineContent() {
                         <button
                           type="button"
                           className="button"
-                          aria-label={`Open ${rev.label}`}
+                          aria-label={rev.source === 'current' ? undefined : `Open ${rev.label}`}
                           onClick={() => openRevision(rev)}
+                          data-first={rev.source === 'current' && !awayFromPresent ? true : undefined}
                         >
                           {rev.source === 'current' ? 'Back to diagram' : 'Open'}
                         </button>

@@ -42,6 +42,7 @@ const fixture = {
             publishedAt: new Date().toISOString(), title: 'Orders', days: 90, publisherUid: user.uid,
           })
         }
+        if (useUi.getState().viewOnly) useUi.getState().toggleViewOnly()
         if (!useUi.getState().paletteOpen) useUi.getState().togglePalette()
       }
     `

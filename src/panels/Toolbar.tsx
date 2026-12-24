@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowUp, ChevronDown, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useDiagram } from '../state/store.ts'
@@ -94,7 +94,7 @@ export function Toolbar() {
             and it says where it goes: to the overview, or back to the drawing. */}
         {phone ? (
           <button type="button" id="topbar-overview" className="topbar__overview" aria-label={overviewOpen ? 'Back to the diagram' : 'System overview'} aria-pressed={overviewOpen} onClick={() => (overviewOpen ? resumeDiagram() : visitOverview())}>
-            <Telescope size={16} aria-hidden="true" />
+            {overviewOpen ? <ArrowLeft size={16} aria-hidden="true" /> : <Telescope size={16} aria-hidden="true" />}
             <span>{overviewOpen ? 'Diagram' : 'Overview'}</span>
           </button>
         ) : (
@@ -195,6 +195,9 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
 
   const crumb = (stop: (typeof way)[number], key: string, at: number) => {
     const level = levelOf(stop.diagram)
+    const levelName = level === undefined ? undefined : LEVEL_LABEL[level as keyof typeof LEVEL_LABEL]
+    // The switcher beside it says this name already, so the crumb is named by the level, or by its place where it has none.
+    const saidAlready = stop.name === system?.name
     return (
       <span key={key} className="topbar__stop">
         <button
@@ -205,8 +208,8 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
           // its opener instead of being rebuilt from the tree (roadmap #199).
           onClick={() => void useDiagrams.getState().open(stop.diagram, { pick: stop.block ?? undefined, trail: way.slice(0, at) })}
         >
-          <span className="topbar__crumb-name">{stop.name}</span>
-          {level !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[level as keyof typeof LEVEL_LABEL]}</span>}
+          <span className={saidAlready ? 'visually-hidden' : 'topbar__crumb-name'}>{stop.name}</span>
+          {saidAlready ? <span className="topbar__crumb-name">{levelName ?? 'Top diagram'}</span> : levelName && <span className="topbar__crumb-level">{levelName}</span>}
         </button>
         <span className="topbar__crumb-arrow" aria-hidden="true">
           ›

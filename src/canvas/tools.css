@@ -442,6 +442,65 @@
   pointer-events: none;
 }
 
+/* ---------- The way to the blocks panel, where the window has no room to start with it ---------- */
+
+.canvas-blocks {
+  position: absolute;
+  top: var(--space-16);
+  left: var(--space-16);
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-width: var(--space-40);
+  height: var(--space-40);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--ink-700);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-m);
+  cursor: pointer;
+}
+
+.canvas-blocks:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+/* The way into a talk stands in the middle of the same row, so a long name of a flow is cut before it reaches this button. */
+.canvas:has(> .canvas-blocks) {
+  --blocks-button-room: calc(5 * var(--space-48));
+}
+
+.canvas:has(> .canvas-blocks) .canvas-play {
+  max-width: calc(100% - var(--blocks-button-room));
+}
+
+/* The icon alone, which leaves the name of the flow its room. */
+@media (width < 720px) {
+  .canvas-blocks {
+    padding: 0;
+  }
+
+  .canvas-blocks__name {
+    display: none;
+  }
+
+  .canvas:has(> .canvas-blocks) {
+    --blocks-button-room: calc(3 * var(--space-48));
+  }
+}
+
+@media (pointer: coarse) {
+  .canvas-blocks {
+    min-width: var(--space-44);
+    height: var(--space-44);
+  }
+}
+
 /* ---------- The menu ---------- */
 
 .context-menu {

@@ -41,6 +41,8 @@ export async function checkReviewProperties(browser, url) {
       const instances = group.getByLabel(/^Instances/).first()
       await instances.waitFor()
       assert.equal(await instances.inputValue(), '1')
+      // The card that was pressed is gone, so the field holds the focus, for a pointer and a finger as for the keys (#649).
+      await page.waitForFunction((input) => document.activeElement === input, await instances.elementHandle())
       const identity = group.getByText('Orders API', { exact: true })
       await identity.waitFor()
       assert.equal(await identity.evaluate(el => el.tabIndex), -1, 'A short name must not add a tab stop')
@@ -62,6 +64,16 @@ export async function checkReviewProperties(browser, url) {
       await page.reload()
       const service = page.locator('.react-flow__node').filter({ hasText: 'Orders API' })
       await service.getByText(/2 instances/).waitFor({ state: 'attached' })
+
+      // A question that names no field opens the properties at their top, with the focus on their tab, and the review is come back to on its card.
+      if (!(await panel.isVisible())) await activate(page.getByRole('button', { name: 'Review panel', exact: true }))
+      const loose = cardOf(page, 'What happens if the write and the event disagree?', 'Orders API')
+      await activate(loose.locator('.finding__why-toggle'))
+      await activate(loose.locator('.finding__open'))
+      await page.locator('#tab-properties:focus').waitFor()
+      assert.equal(await panel.locator('[data-review-field]').count(), 0)
+      await page.keyboard.press('ArrowLeft')
+      await page.waitForFunction((card) => card.contains(document.activeElement), await loose.elementHandle())
     } finally {
       await page.close()
     }

@@ -221,6 +221,11 @@
     left: calc(50% - var(--panel-w) / 2);
   }
 
+  /* The button that shows the blocks panel stands at the left of the same row, in what the panel leaves of it. */
+  .app__body:has(> .inspector) .canvas:has(> .canvas-blocks) .canvas-play {
+    max-width: calc(100% - var(--panel-w) - var(--blocks-button-room));
+  }
+
   .app__body:has(> .inspector) .canvas__minimap {
     margin-right: calc(var(--panel-w) + var(--space-16));
   }

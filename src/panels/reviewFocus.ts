@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { propertyAskedAbout } from '../packs/core/deployment.ts'
 import type { Finding } from '../rules/types.ts'
 import type { ReviewCards, ReviewReturn, ReviewSection } from '../state/uiReview.ts'
 import { useUi } from '../state/ui.ts'
@@ -139,12 +140,12 @@ export function useReviewReturn(reviewReturn: ReviewReturn | null, wholeSystem: 
   }
 }
 
-/** Navigation hints belong to the editor. Changing a finding's propertyKey changes review comparisons. */
-export function openFindingProperties(finding: Finding, keyboard: boolean) {
-  const hint = finding.ruleId === 'core-no-timeout' || finding.ruleId === 'core-timeout-budget' ? 'timeoutMs'
-    : finding.ruleId === 'core-single-instance-service' ? 'instances' : undefined
-  const key = finding.propertyKey ?? hint
-  useUi.getState().setTab('properties', key)
+/**
+ * Opens the properties at the field a finding asks about, or at their top where it asks about none, and focuses that field
+ * or the tab: the card that was pressed goes away with the review. `takesFocus` is false for a button that stays on the page.
+ */
+export function openFindingProperties(finding: Finding, takesFocus = true) {
+  useUi.getState().setTab('properties', propertyAskedAbout(finding))
   // The properties may not be drawn until a later frame, so the hand-off asks again until the tab stands there, and gives
   // up after a few, since a page that never draws it has nothing to put the focus in.
   const land = (left: number) => {
@@ -154,7 +155,7 @@ export function openFindingProperties(finding: Finding, keyboard: boolean) {
       return
     }
     const group = panel.querySelector<HTMLElement>('[data-review-field]')
-    if (keyboard) {
+    if (takesFocus) {
       const field = group?.querySelector<HTMLElement>(':is(input, select, textarea, [role="switch"], [role="radio"]):enabled')
       const target = field ?? document.getElementById('tab-properties')
       target?.focus({ preventScroll: true })

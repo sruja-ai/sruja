@@ -492,6 +492,8 @@ mark.map-tree__hit {
      the height of one control cut the level in two and hid the link to here outright. */
   height: auto;
   min-height: var(--control-m);
+  /* A crumb of one line stands level with the names beside it. */
+  justify-content: center;
 }
 
 .topbar__crumb-level {
@@ -775,6 +777,17 @@ mark.map-tree__hit {
   padding: var(--space-4) var(--space-8) 0;
   font-size: var(--text-xs);
   color: var(--ink-500);
+}
+
+/* The keys that work here. A touch screen has none to press. */
+.search-dialog__keys {
+  padding-bottom: var(--space-4);
+}
+
+@media (pointer: coarse) {
+  .search-dialog__keys {
+    display: none;
+  }
 }
 
 .appears-in {

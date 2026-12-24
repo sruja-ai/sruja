@@ -17,7 +17,7 @@ import { factsOf } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { appearsIn } from '../io/systemSearch.ts'
 import { openSearchHit } from '../state/playback.ts'
-import { ReviewReturn } from './ReviewNavigation.tsx'
+import { BackToReviewSkip, ReviewReturn } from './ReviewNavigation.tsx'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FoldingSection } from './FoldingSection.tsx'
@@ -149,7 +149,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
 
       <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <AppearsIn blockId={id} diagramId={openId} />
-      <AboutSection id={id} about={node.about} />
+      <AboutSection id={id} about={node.about} reviewField={reviewField} />
       <DecisionsSection target={id} />
       <ExternalLinksSection target={{ kind: 'block', id }} />
 
@@ -193,7 +193,7 @@ function AppearsIn({ blockId, diagramId }: { blockId: string; diagramId: string 
 /** Ownership and operational links on a block (spec 19, N.5). Empty fields store nothing. A field the
     block names nothing for shows what it inherits — its parent groups' value, then the diagram's
     defaults (roadmap #166) — and typing one is the override; clearing it restores the inheritance. */
-function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined }) {
+function AboutSection({ id, about, reviewField }: { id: string; about: BlockAbout | undefined; reviewField: string | undefined }) {
   const nodes = useDiagram((state) => state.model.nodes)
   const diagramAbout = useDiagram((state) => state.model.about)
   const { updateBlock } = useDiagram.getState()
@@ -201,16 +201,18 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
   // The section stands open when the block holds a value of its own, or inherits one worth seeing:
   // showing what a block inherits and where it comes from is the point of the section (roadmap #166).
   const inherits = Object.values(resolved).some((one) => one !== undefined && one.source.kind !== 'block')
+  // A question about one of these fields is asked while it is empty, so it opens the section too.
+  const asked = ABOUT_FIELDS.some((field) => field.key === reviewField)
 
   return (
-    <FoldingSection title="About" defaultOpen={(about !== undefined && Object.values(about).some((one) => one !== '')) || inherits}>
+    <FoldingSection title="About" defaultOpen={(about !== undefined && Object.values(about).some((one) => one !== '')) || inherits || asked}>
       {ABOUT_FIELDS.map((field) => {
         const value = about?.[field.key] ?? ''
         const inherited = resolved[field.key]
         const shown = inherited && inherited.source.kind !== 'block' ? inherited : undefined
         const href = field.kind === 'url' ? safeHref(value) : null
         return (
-          <div key={field.key} className="form__about-field">
+          <div key={field.key} className="form__about-field" data-review-field={reviewField === field.key || undefined}>
             <TextField
               label={field.label}
               value={value}
@@ -234,6 +236,7 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
                 <ExternalLink size={14} aria-hidden="true" />
               </a>
             )}
+            {reviewField === field.key && <BackToReviewSkip />}
           </div>
         )
       })}

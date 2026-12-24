@@ -65,6 +65,12 @@ describe('the system search dialog', () => {
     useUi.setState({ searchOpen: true })
   })
 
+  it('says which keys work', () => {
+    useUi.setState({ searchOpen: true })
+    const html = renderToStaticMarkup(<SearchDialog />)
+    expect(html).toMatch(/<kbd>↑<\/kbd> <kbd>↓<\/kbd> to move, <kbd>Enter<\/kbd> to open, <kbd>Esc<\/kbd> to close/)
+  })
+
   it('searches only the current system and sees unsaved edits immediately', async () => {
     await useDiagram.getState().open(
       model([

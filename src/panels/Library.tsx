@@ -45,6 +45,7 @@ function LibrarySheet() {
   const hasLocal = providers.some((provider) => provider.id === 'local')
   const remoteProviders = providers.filter((provider) => provider.id !== 'local')
   const { create, importFile, openRemote } = useDiagrams.getState()
+  const teamLinksOn = sharingOn() && firebaseAuth().available
   // The examples, once the bundled packs have been read: read already, drawn at once; still being read, drawn by the
   // effect below the moment they arrive.
   const [samples, setSamples] = useState<Sample[] | null>(() => bundledExamplesIfReady() ?? null)
@@ -87,16 +88,14 @@ function LibrarySheet() {
 
         <OnThisDevice onDone={close} />
 
-        <section className="library__section">
-          <h3 className="help__heading">Workspace</h3>
-          {sharingOn() && firebaseAuth().available ? (
+        {teamLinksOn && (
+          <section className="library__section">
+            <h3 className="help__heading">Workspace</h3>
             <WorkspaceDirectory watchingChanges={watchingChanges} onWatchingChanged={onWatchingChanged} />
-          ) : (
-            <p className="share__note">Team links are not set up on this site, so there is no Workspace directory.</p>
-          )}
-        </section>
+          </section>
+        )}
 
-        {sharingOn() && firebaseAuth().available && (
+        {teamLinksOn && (
           <section className="library__section">
             <h3 className="help__heading">My links</h3>
             <MyLinks
@@ -122,6 +121,13 @@ function LibrarySheet() {
                 close()
               }}
             />
+          </section>
+        )}
+
+        {!teamLinksOn && (
+          <section className="library__section">
+            <h3 className="help__heading">Workspace</h3>
+            <p className="share__note">Team links are not set up on this site, so there is no Workspace directory.</p>
           </section>
         )}
 

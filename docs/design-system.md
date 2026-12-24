@@ -123,7 +123,8 @@ Five widths, each asked about in the same way, as the width the window is below.
 A rule about the width cannot read a token, so the widths are written out where they are used. The
 test holds them to these five. The canvas has one of its own, for its own width rather than the
 window's: below 560 the small map is hidden. The app asks about one more, in its code and not in the
-sheets: below 1100 a panel nobody has decided about is put away, and at 1440 wide and narrower the
+sheets: below 1100 a panel nobody has decided about is put away and the canvas
+shows a button for the blocks panel, and at 1440 wide and narrower the
 blocks panel is a rail of icons while the review panel is open, unless the person asks for the names
 (`src/state/layout.ts`).
 

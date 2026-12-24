@@ -13,14 +13,16 @@ import type { Model } from '../model/types.ts'
 import { groupPalette, iconOf, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { PaletteEntry, Starter } from '../packs/types.ts'
-import { paletteLooks, useNarrowWindow, useTightWindow } from '../state/layout.ts'
+import { paletteLooks, useNarrowWindow, useNoRoomForPanels, useTightWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { dropIn } from '../state/starters.ts'
 import { useUi } from '../state/ui.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { hideBlocksPanel } from './blocksPanel.ts'
 import { IconButton } from './IconButton.tsx'
 import { MapPanel } from './MapPanel.tsx'
 import { MapRail } from './MapRail.tsx'
+import { PaletteViewOnly } from './PaletteViewOnly.tsx'
 
 /**
  * The block types of the active packs. Drag one onto the canvas, or click to add it in the middle
@@ -44,6 +46,8 @@ export function Palette() {
   // unless the person has asked for the names there.
   const narrow = useNarrowWindow()
   const tight = useTightWindow()
+  const noRoom = useNoRoomForPanels()
+  const viewOnly = useUi((state) => state.viewOnly)
   // The ask for the whole map in a narrow window is the Map tab's own: the whole tree shows there,
   // while the Blocks tab keeps following the window, whatever was asked of the map. The rail in a
   // narrow window is the header's own ask, for the visit alone.
@@ -207,16 +211,16 @@ export function Palette() {
           <IconButton label={iconsOnly ? 'Show block names' : 'Show only icons'} onClick={pressHeader}>
             {iconsOnly ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </IconButton>
-          {/* In a window too narrow for two panels the panel is put away again from here: with the
-              names and the search on show there is no other way back to the whole drawing. */}
-          {narrow && (
-            <IconButton label="Hide the blocks panel" onClick={() => useUi.getState().togglePalette()}>
+          {/* In a window with no room for both panels the panel is put away again from here, as the
+              canvas shows a button to open it there: the two are a pair. */}
+          {noRoom && (
+            <IconButton label="Hide the blocks panel" onClick={hideBlocksPanel}>
               <X size={16} />
             </IconButton>
           )}
         </div>
 
-        {paletteTab === 'blocks' && !iconsOnly && (
+        {paletteTab === 'blocks' && !iconsOnly && !viewOnly && (
           <Fragment key={openId}>
             <p className="panel-hint palette__hint">
               {next.length > 0 ? (
@@ -242,6 +246,8 @@ export function Palette() {
         ) : (
           <MapPanel />
         )
+      ) : viewOnly ? (
+        <PaletteViewOnly iconsOnly={iconsOnly} />
       ) : (
         <Fragment key={openId}>
           {searching ? (
