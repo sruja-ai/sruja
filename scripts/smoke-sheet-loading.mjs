@@ -85,7 +85,42 @@ export async function checkSheetLoading(browser, url) {
     } finally {
       await kept.close()
     }
+
+    for (const moment of ['while it loads', 'as it arrives']) {
+      for (const way of ['Escape', 'Close']) {
+        const pressed = await pageWithSlowSheet(browser, url, size)
+        const { page, dialog, phone } = pressed
+        const press = (control) => (phone ? control.tap() : control.click())
+        try {
+          await pressed.openSheet()
+          const loading = dialog.getByText('Loading…')
+          await loading.waitFor()
+          if (moment === 'while it loads') await press(loading)
+          else await dialog.evaluate(pressWhenReplaced)
+          pressed.arrive()
+          await dialog.getByLabel('Import a policy file').waitFor()
+          await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.contains(document.activeElement))
+          if (way === 'Escape') await page.keyboard.press('Escape')
+          else await press(dialog.getByRole('button', { name: 'Close', exact: true }))
+          await dialog.waitFor({ state: 'hidden' })
+          assert(await pressed.focusIsBack(), `${at}: after a press ${moment}, ${way} did not give the focus back to More`)
+        } finally {
+          await pressed.close()
+        }
+      }
+    }
   }
+}
+
+/** Presses beside the loaded sheet as soon as it replaces `loading`, before its effects have run: too short a moment for a real press to hit each time. */
+function pressWhenReplaced(loading) {
+  new MutationObserver((_, watcher) => {
+    if (loading.isConnected) return
+    watcher.disconnect()
+    const around = document.querySelector('.dialog')
+    around.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    around.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  }).observe(document.body, { childList: true, subtree: true })
 }
 
 const ROWS = ['Export', 'Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline', 'Compare with what is deployed', 'System dossier', 'Import from Backstage', SHEET, 'Custom blocks']
