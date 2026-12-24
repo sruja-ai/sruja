@@ -146,13 +146,13 @@ describe('the layout of the app shell', () => {
     expect(review).toMatch(/left:\s*0;/)
     expect(review).toMatch(/right:\s*0;/)
     expect(review).toMatch(/width:\s*auto;/)
-    // The buttons never shrink and stand at the right of their row. While the diagram is only looked at, the name takes what is
-    // left of the row and is cut short; WebKit does not count the room between the two when it decides whether they fit.
+    // The buttons never shrink and stand at the right of the first row. The name takes what is left of it and is cut short, and
+    // what is there only while the diagram is drawn in has a row of its own.
     expect(ruleOf(phone, '.topbar__actions')).toMatch(/margin-left:\s*auto;/)
-    expect(ruleOf(phone, '.topbar--viewing')).toMatch(/flex-wrap:\s*nowrap;/)
-    expect(ruleOf(phone, '.topbar--viewing .topbar__brand')).toMatch(/flex:\s*1 1 0;/)
-    expect(ruleOf(phone, '.topbar--viewing .topbar__named')).toMatch(/min-width:\s*0;/)
-    expect(ruleOf(phone, '.topbar--viewing .topbar__diagram')).toMatch(/max-width:\s*100%;/)
+    expect(ruleOf(phone, '.topbar .topbar__brand')).toMatch(/flex:\s*1 1 0;/)
+    expect(ruleOf(phone, '.topbar .topbar__named')).toMatch(/min-width:\s*0;/)
+    expect(ruleOf(phone, '.topbar .topbar__diagram')).toMatch(/max-width:\s*100%;/)
+    expect(ruleOf(phone, '.topbar__second')).toMatch(/flex:\s*1 0 100%;/)
   })
 
   it('where a finger is the pointer, makes every control 44 on a side', () => {

@@ -262,8 +262,8 @@
    window, and the list of diagrams ended 24 past its right. The review covers the canvas while it is open, so each question
    has the width of the window: at 288 wide, where it floated over the canvas, a card's words were broken four to a line. */
 @media (width < 600px) {
-  /* Keep the Library and six actions on one row at 320px with Share enabled.
-     Edit mode adds Undo and Redo, so its controls can flow onto another row. */
+  /* The name and the actions share the first row. While the diagram is drawn in, a second row holds the way here, where the
+     diagram is kept, Undo and Redo. */
   .topbar {
     position: relative;
     padding-inline: var(--space-4);
@@ -283,21 +283,36 @@
     display: none;
   }
 
-  .topbar--viewing {
-    flex-wrap: nowrap;
+  .topbar__second {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    min-width: 0;
+  }
+
+  /* The arrows between the names give their room to the names. */
+  .topbar__second .topbar__crumb-arrow {
+    display: none;
+  }
+
+  /* At the top there is no diagram above to open, and the room goes to the words beside it. */
+  .topbar__second .topbar__stop:has(> .icon-button:disabled) {
+    display: none;
   }
 
   .topbar .topbar__named {
     margin-left: 0;
     flex: 1;
+    min-width: 0;
   }
 
   .topbar .topbar__brand {
-    width: 100%;
+    flex: 1 1 0;
   }
 
   .topbar .topbar__diagram {
     min-width: var(--space-44);
+    max-width: 100%;
     padding-inline: var(--space-8);
   }
 
@@ -310,6 +325,22 @@
     flex-shrink: 0;
   }
 
+  /* The name of the system and the words of where the diagram is kept are cut short together, and the controls keep their size. */
+  .topbar .topbar__second .topbar__trail,
+  .topbar .topbar__second .topbar__line-row,
+  .topbar .topbar__second .topbar__stop:has(> .system-switcher) {
+    flex-shrink: 1;
+  }
+
+  .topbar__second .topbar__line-row {
+    flex-grow: 1;
+  }
+
+  .topbar .topbar__second .topbar__line {
+    margin-left: 0;
+    padding-inline: var(--space-6);
+  }
+
   .topbar .topbar__level,
   .topbar .topbar__diagram svg {
     display: none;
@@ -319,38 +350,9 @@
     min-width: 0;
   }
 
-  .topbar--viewing .topbar__brand {
-    flex: 1 1 0;
-  }
-
-  /* On a phone while only looking, the bar shares one row with its actions: keep the diagram button
-     unobstructed and leave the trail off that narrow strip. */
-  .topbar--viewing .topbar__trail {
-    display: none;
-  }
-
-  /* So that the name can be cut short: without this its column asks for the whole of it. */
-  .topbar--viewing .topbar__named {
-    min-width: 0;
-  }
-
-  /* The bar is one row here, and the name shares it with the buttons: the quiet line under the name
-     stands in no row of its own, so it goes. The link to here is the canvas menu's and the Library's. */
-  .topbar--viewing .topbar__line-row {
-    display: none;
-  }
-
   /* So that the name can be cut short: without this its anchor asks for the whole of it. */
-  .topbar--viewing .topbar__brand .popover-anchor {
-    min-width: 0;
-  }
-
   .topbar__brand > .popover-anchor {
     min-width: 0;
-  }
-
-  .topbar--viewing .topbar__diagram {
-    max-width: 100%;
   }
 
   /* A sheet is the bar less a margin at each side, from whatever button it comes, and never reaches below the window: its

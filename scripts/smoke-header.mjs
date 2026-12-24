@@ -15,7 +15,8 @@ const readBar = (page) =>
       })
     const name = bar.querySelector('.topbar__diagram-name')
     const line = bar.querySelector('.topbar__line-row')
-    const free = bar.querySelector('.topbar__actions').getBoundingClientRect().left - line.getBoundingClientRect().right
+    // A phone leaves the line out while the diagram is only looked at.
+    const free = line === null ? Infinity : bar.querySelector('.topbar__actions').getBoundingClientRect().left - line.getBoundingClientRect().right
     const full = free <= 24 && line.offsetWidth <= parseFloat(getComputedStyle(line).minWidth) + 1
     return { full, height: bar.offsetHeight, controls, name: name.textContent, cut: name.scrollWidth > name.clientWidth, switcher: bar.querySelector('.system-switcher__trigger') !== null }
   })
@@ -122,6 +123,7 @@ export async function checkHeader(browser, url) {
   await checkRenameToDiagramName(browser, url, saved)
   await checkSwitcherDialogs(browser, url, saved)
   await checkPhoneRow(browser, url)
+  await checkPhoneEditing(browser, url)
   await checkTidyCancel(browser, url)
   console.log('Header: one row that names the system once and the diagram whole on a desktop, nothing overlaps from 980 to 1440 or at 390, a rename that takes the switcher away keeps the focus in the bar, and Tidy can be cancelled.')
 }
@@ -172,6 +174,45 @@ async function checkPhoneRow(browser, url) {
       assert.equal(middles.size, 1, `${at}: the controls stand on ${middles.size} lines`)
     } finally {
       await context.close()
+    }
+  }
+}
+
+/** Drawing on a phone gives the bar a second row and no third: the name stays first, and nothing overlaps, at the top or inside a system. */
+async function checkPhoneEditing(browser, url) {
+  for (const width of [320, 360, 390, 430]) {
+    for (const [what, query] of [['a first block', ''], ['an inner diagram', '?example=payments-platform&d=pay-components']]) {
+      const at = `${width}px, drawing in ${what}`
+      const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+      const page = await context.newPage()
+      page.setDefaultTimeout(10000)
+      try {
+        await page.goto(url + query)
+        if (query === '') {
+          await page.getByRole('button', { name: 'Add a block', exact: true }).tap()
+          await page.locator('#quick-add-search').fill('Service')
+          await page.getByRole('option').first().tap()
+        } else {
+          await page.getByRole('button', { name: 'More', exact: true }).tap()
+          await page.getByRole('button', { name: 'Edit diagram' }).tap()
+        }
+        await page.locator('.react-flow__node').first().waitFor()
+        await page.getByRole('button', { name: 'Undo', exact: true }).waitFor()
+        const bar = await readBar(page)
+        const kept = await page.locator('.topbar__line').evaluate((line) => {
+          const { left, right, top, bottom } = line.getBoundingClientRect()
+          return { name: line.textContent, left, right, top, bottom }
+        })
+        checkFits({ controls: [...bar.controls, kept] }, width, at)
+        assert(kept.right - kept.left >= 60, `${at}: “${kept.name}” has no room to be read`)
+        const rows = new Set(bar.controls.map(({ top }) => Math.round(top)))
+        assert.equal(rows.size, 2, `${at}: the controls stand on ${rows.size} rows`)
+        assert.match(bar.controls[0].name, /^Library/, `${at}: the bar does not start with the name of the diagram`)
+        for (const name of ['Undo', 'Redo', 'Review panel', 'More']) assert(bar.controls.some((one) => one.name === name), `${at}: ${name} is missing`)
+        assert.equal(await page.getByRole('button', { name: 'Open the diagram above' }).count(), query === '' ? 0 : 1, `${at}: the way up`)
+      } finally {
+        await context.close()
+      }
     }
   }
 }
