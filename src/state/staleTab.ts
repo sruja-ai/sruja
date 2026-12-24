@@ -67,6 +67,14 @@ export function carriesWork(known: StoredDiagram | undefined, kept: StoredDiagra
   return JSON.stringify({ ...known.model, layout }) !== JSON.stringify(kept.model)
 }
 
+/** Whether the open diagram holds work this tab has not read or written back yet. */
+export function hasUnsavedWork(open: { id: string; name: string }): boolean {
+  if (baseline === null || open.id === '') return true
+  const known = baseline.diagrams.find((diagram) => diagram.id === open.id)
+  if (known === undefined) return true
+  return carriesWork(known, { ...known, name: open.name, model: useDiagram.getState().model })
+}
+
 /** Whether two kept diagrams are the same one, apart from the moment of their last save. */
 export function sameRecord(one: StoredDiagram | undefined, other: StoredDiagram | undefined): boolean {
   if (one === undefined || other === undefined) return one === other

@@ -1,4 +1,4 @@
-import { finishEditing } from '../focusedItem.ts'
+import { finishEditing, focusStays } from '../focusedItem.ts'
 import { useRef, useState } from 'react'
 import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
@@ -25,9 +25,12 @@ export function RenameBox({ id, name, label }: RenameBoxProps) {
   const [draft, setDraft] = useState(name)
   const discarded = useRef(false)
 
-  const close = () => {
+  const save = () => {
     const next = draft.trim()
     if (!discarded.current && next !== '' && next !== name) useDiagram.getState().updateBlock(id, { name: next })
+  }
+  const close = () => {
+    save()
     useUi.getState().setRenaming(null)
   }
 
@@ -39,7 +42,8 @@ export function RenameBox({ id, name, label }: RenameBoxProps) {
       ref={takeFocus}
       aria-label={label}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={close}
+      // Told that the focus left because the page is going away or out of sight, the name is written and the box stays.
+      onBlur={(event) => (focusStays(event) ? save() : close())}
       onKeyDown={(event) => {
         event.stopPropagation()
         if (event.key === 'Enter') finishEditing(event.currentTarget)

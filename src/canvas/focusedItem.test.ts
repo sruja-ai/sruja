@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUi } from '../state/ui.ts'
-import { deferToFocusedItem, finishEditing, keepItemFocus } from './focusedItem.ts'
+import { deferToFocusedItem, endTyping, finishEditing, focusStays, keepItemFocus } from './focusedItem.ts'
 
 /*
  * Whether the element a key landed on takes it before the canvas does, and where the focus ends up
@@ -219,5 +219,42 @@ describe('finishEditing', () => {
 
     expect(input.blur).toHaveBeenCalledOnce()
     expect(input.focus).not.toHaveBeenCalled()
+  })
+})
+
+describe('endTyping', () => {
+  /** A field that keeps what it is told, as a page's does. */
+  class Told extends FakeElement {
+    readonly told: Event[] = []
+    dispatchEvent(event: Event) {
+      this.told.push(event)
+      return true
+    }
+  }
+
+  beforeEach(() => {
+    // Node has the events of a page but not the one a browser tells a field the focus left with.
+    vi.stubGlobal('FocusEvent', class extends Event {})
+  })
+
+  it('tells the field the focus left with the event a browser sends, and moves the focus nowhere', () => {
+    const field = new Told(['input'])
+
+    endTyping(field as unknown as HTMLInputElement)
+
+    expect(field.blur).not.toHaveBeenCalled()
+    expect(field.focus).not.toHaveBeenCalled()
+    expect(field.told).toHaveLength(1)
+    expect(field.told[0]?.type).toBe('focusout')
+    expect(field.told[0]?.bubbles).toBe(true)
+  })
+
+  it('marks the telling, so a box that closes when it is left can tell it from the focus really moving', () => {
+    const field = new Told(['input'])
+
+    endTyping(field as unknown as HTMLInputElement)
+
+    expect(focusStays({ nativeEvent: field.told[0]! })).toBe(true)
+    expect(focusStays({ nativeEvent: new Event('focusout') })).toBe(false)
   })
 })

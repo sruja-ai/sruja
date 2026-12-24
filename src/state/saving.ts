@@ -1,5 +1,6 @@
 import type { Viewport } from '@xyflow/react'
 import { useCallback, useEffect, useRef } from 'react'
+import { endTyping } from '../canvas/focusedItem.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import { storedDiagram, upsertDiagram } from '../io/diagrams.ts'
 import { guardTree } from './diagrams.ts'
@@ -8,7 +9,7 @@ import type { Prefs, Saved, StorageLike } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
 import { refreshKeptViews, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
-import { foreignSave, isStale, markStale, takenOverBy } from './staleTab.ts'
+import { foreignSave, hasUnsavedWork, isStale, markStale, takenOverBy } from './staleTab.ts'
 import { keepUndo } from './undoKeeper.ts'
 import { useUi } from './ui.ts'
 import type { Toast } from './ui.ts'
@@ -94,11 +95,40 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   })
 }
 
+/** The field still being typed in, if one has the focus. */
+function typedIn(): HTMLInputElement | HTMLTextAreaElement | null {
+  const field = document.activeElement
+  return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field : null
+}
+
+/**
+ * Saves on the way out, when the page is reloaded or closed. The field still being typed in is ended first, so its
+ * text goes into the diagram the way it does when the field is left: Escape and a number that does not read are still
+ * not saved. The diagram that is saved is the one the store holds at that moment, and not the one of the last drawing,
+ * which was made before that text went in.
+ */
+export function saveOnExit(view: { viewport: Viewport | null; prefs: Prefs }, storage: StorageLike = pageStorage()): void {
+  const field = typedIn()
+  if (field) endTyping(field)
+  saveOpen({ ...view, model: useDiagram.getState().model }, storage)
+}
+
+/**
+ * Saves this tab's unsaved work when the page goes out of sight, as a phone's tab is in the background. That includes
+ * an edit whose delayed save has not run yet, as well as text still being typed in. The focus, the caret and anything
+ * open stay as they were. A tab with nothing unsaved writes nothing, so it is not held apart by another tab's work.
+ */
+export function saveWhenHidden(view: { viewport: Viewport | null; prefs: Prefs }, storage: StorageLike = pageStorage()): void {
+  const field = typedIn()
+  if (field) endTyping(field)
+  if (hasUnsavedWork(useDiagrams.getState())) saveOpen({ ...view, model: useDiagram.getState().model }, storage)
+}
+
 /**
  * Saves the open diagram, its view and the preferences shortly after each change, and once more when the page goes
- * away. The steps back are kept with the tab, so a reload does not take away the last edit's undo. Nothing is saved
- * before the saved diagrams have been read (`ready`): if that read goes wrong the app starts fresh, and writing an
- * empty diagram over them would destroy them.
+ * away or out of sight, after the field still being typed in has written its text. The steps back are kept with the
+ * tab, so a reload does not take away the last edit's undo. Nothing is saved before the saved diagrams have been read (`ready`):
+ * if that read goes wrong the app starts fresh, and writing an empty diagram over them would destroy them.
  */
 export function useSaving(ready: boolean, model: Model, viewport: Viewport | null, prefs: Prefs): void {
   const latest = useRef({ model, viewport, prefs })
@@ -122,11 +152,22 @@ export function useSaving(ready: boolean, model: Model, viewport: Viewport | nul
     return () => clearTimeout(timer)
   }, [ready, model, viewport, prefs, save])
 
+  // A reload or a close is told with pagehide, and everything is saved. A tab put out of sight, as a phone's is in the
+  // background, is told with the page going hidden, and this tab's unsaved work is saved with the focus left where it is.
+  const onExit = useCallback(() => saveOnExit(latest.current), [])
+  const onHidden = useCallback(() => saveWhenHidden(latest.current), [])
   useEffect(() => {
     if (!ready) return
-    window.addEventListener('pagehide', save)
-    return () => window.removeEventListener('pagehide', save)
-  }, [ready, save])
+    const whenHidden = () => {
+      if (document.visibilityState === 'hidden') onHidden()
+    }
+    window.addEventListener('pagehide', onExit)
+    document.addEventListener('visibilitychange', whenHidden)
+    return () => {
+      window.removeEventListener('pagehide', onExit)
+      document.removeEventListener('visibilitychange', whenHidden)
+    }
+  }, [ready, onExit, onHidden])
 
   // What another tab saves is told to this one by the browser as it happens: the kept views read it
   // again, and where this tab is holding work the kept save does not have, the tab is held apart

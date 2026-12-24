@@ -58,6 +58,7 @@ import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
+import { checkDraftReload } from './smoke-draft-reload.mjs'
 import {
   CHILD_FIRST_ID,
   PARENT_ID,
@@ -478,6 +479,7 @@ if (PERF) {
     await checkSheetLoading(browser, url)
     await checkSheetFocus(browser, url)
     await checkTeamPolicy(browser, url)
+    await checkDraftReload(browser, url)
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
     // Firefox's engine has no mobile emulation for the page to say itself a phone (`isMobile`): the touch is asked for
