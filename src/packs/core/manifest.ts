@@ -1,5 +1,6 @@
 import { INTERACTIONS, PROTOCOLS } from '../../model/connections.ts'
 import type { PackManifest, PropField } from '../types.ts'
+import { GENERAL_KIND } from '../generalKind.ts'
 import { cacheNoExpiry } from './rules/cacheNoExpiry.ts'
 import { cacheOneInstance } from './rules/cacheOneInstance.ts'
 import { callLoop } from './rules/callLoop.ts'
@@ -294,6 +295,14 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       // The kind is edited in the inspector, not checked here, so a kind from another pack still loads.
       defaults: { kind: 'generic' },
       props: [],
+    },
+    {
+      type: GENERAL_KIND,
+      label: 'General',
+      icon: 'domainModel',
+      colour: '#64748B',
+      category: 'Custom blocks',
+      baseOnly: true,
     },
     {
       type: 'unclassified',

@@ -193,6 +193,24 @@ it('keeps the retry on screen when the version cannot be read after accepting ow
   expect(draw()).toContain('Manage who can publish in')
 })
 
+it('still stops the link of a diagram that was emptied, and offers no first link for one', async () => {
+  useDiagram.setState({ model: emptyModel() })
+  useUi.setState({ sharing: true })
+  expect(draw()).toContain('There is nothing to share yet')
+
+  noteShare(DIAGRAM, { id: 'anonymous-link-1', key: 'K'.repeat(43), word: 'W'.repeat(43), expiresAt: '2027-01-01T00:00:00Z', of: '' })
+  remount()
+  await see('Stop sharing')
+  const sent = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
+  shareFetchIs(sent)
+  click('Stop sharing')
+  draw()
+  click('Stop the link')
+  await see('There is nothing to share yet')
+  expect(sent.mock.calls.flatMap(([to, init]) => (init?.method === 'DELETE' ? [to] : []))).toEqual([expect.stringContaining('anonymous-link-1')])
+  expect(shareOf(DIAGRAM)).toBeNull()
+})
+
 it('offers a link that was made after Share closed and could not be kept', async () => {
   let answer: (made: { ok: true; link: string; expiresAt: string; remembered: boolean }) => void = () => undefined
   vi.spyOn(useDiagrams.getState(), 'share').mockReturnValue(new Promise((done) => { answer = done }))

@@ -180,13 +180,14 @@ describe('toFlowEdges', () => {
 
   it('carries the line each connection is drawn along, worked out from where the blocks sit', () => {
     // Three blocks in a row. The first is joined to the second both ways, and to the third once, so the right edge of the
-    // first has three connections to take: they are spread over it, from corner to corner.
+    // first has three connections to take: they are spread over it, from corner to corner. The line to the third would run
+    // through the second, so it goes over it instead, from top to top.
     const busy = model(
       [node('a', 'service'), node('b', 'database'), node('c', 'cache')],
       [edge('a', 'b', {}, 'one'), edge('b', 'a', {}, 'two'), edge('a', 'c', {}, 'three')],
     )
 
-    expect(toFlowEdges(busy, new Set()).map((link) => link.data?.route?.d)).toEqual(['M200 12L240 20', 'M240 44L200 32', 'M200 52L480 32'])
+    expect(toFlowEdges(busy, new Set()).map((link) => link.data?.route?.d)).toEqual(['M200 12L240 20', 'M240 44L200 32', 'M188 0L188 -14Q188 -28 202 -28L478 -28Q492 -28 492 -14L492 0'])
     expect(toFlowEdges(model([], [edge('a', 'gone')]), new Set())[0]?.data?.route).toBeNull()
   })
 

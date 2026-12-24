@@ -72,6 +72,11 @@ describe('the Library', () => {
     expect(renderToStaticMarkup(<Library />)).toBe('')
   })
 
+  it('offers Needs attention before the count is loaded', () => {
+    const html = renderToStaticMarkup(<Library />)
+    expect(html).toMatch(/<button[^>]*>Needs attention<\/button>/)
+  })
+
   it('holds the four sections, starting and opening above them all', async () => {
     await bundledExamples()
     const who = { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }

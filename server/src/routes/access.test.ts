@@ -122,14 +122,14 @@ describe('publishers of a team link', () => {
     const run = db.runTransaction.bind(db)
     vi.spyOn(db, 'runTransaction').mockImplementationOnce((change) => {
       let reads = 0
-      return run((tx) => change({
-        ...tx,
-        get: async (doc) => {
-          reads += 1
-          if (reads === 2) wait(31)
-          return tx.get(doc)
-        },
-      }))
+      return run((tx) => {
+        const get = tx.get.bind(tx)
+        vi.spyOn(tx, 'get').mockImplementation(async (target) => {
+          if ('set' in target && ++reads === 2) wait(31)
+          return get(target)
+        })
+        return change(tx)
+      })
     })
     expect((await publish(ben, 'Late', 1)).status).toBe(403)
     expect(await records.get(LINK)).toMatchObject({ title: 'Checkout', version: 1, listedDomain: 'acme.example' })

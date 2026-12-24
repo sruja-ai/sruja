@@ -32,12 +32,12 @@ function aShare(over: Partial<Omit<ShareRecord, 'id'>> = {}): Omit<ShareRecord, 
 }
 
 /** A team link, as a caller has read it. */
-const LINK = aShare({ mode: 'team', teamDomain: 'example.com' })
+const LINK = aShare({ mode: 'team', teamDomain: 'example.com', expiresAt: LINK_EXPIRES })
 
 describe(`share records ${noted}`, () => {
   it.runIf(on)('keeps what is put and gives the same record back', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(firestoreShareDb(db))
+    const store = shareRecords(firestoreShareDb(db), () => MADE)
     const id = `link-${Date.now()}`
     const record = aShare()
 
@@ -55,7 +55,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('keeps the expiry as a Timestamp, so the TTL policy can take it away', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(firestoreShareDb(db))
+    const store = shareRecords(firestoreShareDb(db), () => MADE)
     const id = `ttl-${Date.now()}`
 
     await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com', diagramJson: '{"blocks":[]}' }))
@@ -72,7 +72,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('holds a team diagram as one JSON string the server can read', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(firestoreShareDb(db))
+    const store = shareRecords(firestoreShareDb(db), () => MADE)
     const id = `team-${Date.now()}`
     const diagram = { name: 'Checkout', blocks: [{ id: 'b1' }] }
     const diagramJson = JSON.stringify(diagram)
@@ -89,7 +89,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('lists what one owner made, and nothing of another', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(firestoreShareDb(db))
+    const store = shareRecords(firestoreShareDb(db), () => MADE)
     const stamp = Date.now()
     const owner = `owner-${stamp}`
     await store.put(`mine-a-${stamp}`, aShare({ ownerUid: owner, expiresAt: new Date(MADE.getTime() + 1000) }))
@@ -106,7 +106,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('takes one away and says nothing when it was already gone', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(firestoreShareDb(db))
+    const store = shareRecords(firestoreShareDb(db), () => MADE)
     const id = `gone-${Date.now()}`
     await store.put(id, aShare())
 
@@ -118,7 +118,7 @@ describe(`share records ${noted}`, () => {
 
   it.runIf(on)('two publishes standing on the same version let one through and tell the other stale', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const store = shareRecords(firestoreShareDb(db))
+    const store = shareRecords(firestoreShareDb(db), () => MADE)
     const id = `race-${Date.now()}`
     await store.publishVersion(id, aPublish(1), null, 20)
 
@@ -132,6 +132,40 @@ describe(`share records ${noted}`, () => {
     expect(second).toBe('stale')
     expect((await store.get(id))?.version).toBe(2)
     expect((await store.versions(id, LINK)).map((one) => one.n)).toEqual([1, 2])
+    await db.terminate()
+  })
+
+  it.runIf(on)('a publish moves the versions, watchers and channels of its link to the new expiry, as Timestamps the TTL counts', async () => {
+    const db = new Firestore({ projectId: 'sruja-share-test' })
+    const DAY = 24 * 60 * 60 * 1000
+    let now = new Date(MADE.getTime() + 60 * DAY)
+    const store = shareRecords(firestoreShareDb(db), () => now)
+    const id = `renew-${Date.now()}`
+    await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)
+    const watcher = { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
+    await store.watch(id, LINK, watcher)
+    await store.putHook(id, LINK, aHook(1))
+    now = new Date(now.getTime() + DAY)
+    const renewed = new Date(now.getTime() + 90 * DAY)
+
+    // Reads come before the first write, and the updates after it, as Firestore requires of a transaction.
+    expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+    expect(await store.watch(id, LINK, { ...watcher, since: now })).toBe(true)
+    expect(await store.putHook(id, LINK, aHook(2))).toBe('ok')
+
+    const under = db.collection('shares').doc(id)
+    const stored = await db.getAll(
+      under.collection('versions').doc('1'),
+      under.collection('watchers').doc('user-2'),
+      under.collection('hooks').doc('1'),
+      under.collection('hooks').doc('2'),
+    )
+    expect(stored.every((one) => one.exists)).toBe(true)
+    for (const one of stored) {
+      const expiry = one.data()!.expiresAt as Timestamp
+      expect(expiry).toBeInstanceOf(Timestamp)
+      expect(expiry.toDate().getTime()).toBe(renewed.getTime())
+    }
     await db.terminate()
   })
 })
@@ -183,7 +217,7 @@ function aPublish(version: number, over: Partial<Omit<ShareRecord, 'id'>> = {}):
 
 describe('share records against a fake db', () => {
   it('writes the baseline of an old link with its first numbered version, and lists them oldest first', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     const first = aVersion(1)
     const second = aVersion(2)
@@ -198,7 +232,7 @@ describe('share records against a fake db', () => {
   })
 
   it('a publish past keep takes the one oldest version out', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.publishVersion(id, aPublish(1), null, 20)
     for (let n = 2; n <= 20; n++) await store.publishVersion(id, aPublish(n), n - 1, 20)
@@ -213,7 +247,7 @@ describe('share records against a fake db', () => {
   })
 
   it('an earlier publish prunes nothing past its one old version', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.publishVersion(id, aPublish(1), null, 20)
     for (let n = 2; n <= 21; n++) await store.publishVersion(id, aPublish(n), n - 1, 20)
@@ -225,7 +259,7 @@ describe('share records against a fake db', () => {
   })
 
   it('a publish writes the link and its version at once, and says ok', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     // The link stands at version 1, its history begun the usual way.
     await store.publishVersion(id, aPublish(1), null, 20)
@@ -241,7 +275,7 @@ describe('share records against a fake db', () => {
   })
 
   it('a publish standing on an older version is told stale, and nothing is written', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.publishVersion(id, aPublish(1), null, 20)
     await store.publishVersion(id, aPublish(2), 1, 20)
@@ -256,7 +290,7 @@ describe('share records against a fake db', () => {
 
   it('a publish reads the link through the transaction, on the doc it writes', async () => {
     const gotInTx: string[] = []
-    const store = shareRecords(aFakeDb(gotInTx))
+    const store = shareRecords(aFakeDb(gotInTx), () => MADE)
     const id = 'team-1'
 
     await store.publishVersion(id, aPublish(1), null, 20)
@@ -268,7 +302,7 @@ describe('share records against a fake db', () => {
 
   it('the last-seen bookkeeping reads its doc through the transaction too', async () => {
     const gotInTx: string[] = []
-    const store = shareRecords(aFakeDb(gotInTx))
+    const store = shareRecords(aFakeDb(gotInTx), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
@@ -293,7 +327,7 @@ describe('share records against a fake db', () => {
   })
 
   it('a first make is told stale where a link is already there', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, aPublish(1))
 
@@ -304,7 +338,7 @@ describe('share records against a fake db', () => {
   })
 
   it('deleting a team link takes its versions', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.publishVersion(id, aPublish(2), 1, 20, aVersion(1))
@@ -317,7 +351,7 @@ describe('share records against a fake db', () => {
   })
 
   it('deleting a team link takes its watchers', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
@@ -330,7 +364,7 @@ describe('share records against a fake db', () => {
   })
 
   it('toData keeps version, note, summary and publishedAt on the link record', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     const publishedAt = new Date(MADE.getTime() + 60 * 1000)
 
@@ -347,7 +381,7 @@ describe('share records against a fake db', () => {
   })
 
   it('watching again keeps the first since and the newest last seen', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
@@ -359,7 +393,7 @@ describe('share records against a fake db', () => {
   })
 
   it('unwatch takes the watcher away, and says nothing when they were already gone', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
@@ -372,7 +406,7 @@ describe('share records against a fake db', () => {
   })
 
   it('last seen moves the watcher, and says nothing for a stranger', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
@@ -381,7 +415,7 @@ describe('share records against a fake db', () => {
     await store.setLastSeen(id, 'user-9', 9, LINK)
     expect(await store.watchers(id)).toEqual([{ uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }])
 
-    // Moving the last seen leaves the expiry alone: a publish extends the link, not the watcher docs already kept.
+    // Moving the last seen leaves the watcher's expiry alone.
     await store.setLastSeen(id, 'user-2', 4, LINK)
     expect(await store.watchers(id)).toEqual([{ uid: 'user-2', since: MADE, lastSeenVersion: 4, expiresAt: LINK_EXPIRES }])
   })
@@ -401,7 +435,7 @@ describe('share records against a fake db', () => {
   })
 
   it('watchingFor finds the watches of one person, each with its share\u2019s id', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     await store.put('team-1', LINK)
     await store.put('team-2', LINK)
     await store.watch('team-1', LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
@@ -415,7 +449,7 @@ describe('share records against a fake db', () => {
   })
 
   it('a watcher round-trip carries the expiry its link had at the moment they watched', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
 
@@ -427,7 +461,7 @@ describe('share records against a fake db', () => {
   })
 
   it('a hook round-trip carries the expiry its link had at the moment it was added', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
 
@@ -438,8 +472,203 @@ describe('share records against a fake db', () => {
     expect(kept[0]?.expiresAt).toBeInstanceOf(Date)
   })
 
+  it.each([false, true])('uses the new expiry for a watch read before republishing (already watching: %s)', async (alreadyWatching) => {
+    const now = new Date(MADE.getTime() + 60 * 24 * 60 * 60 * 1000)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    const watcher = { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
+    expect(await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)).toBe('ok')
+    const before = (await store.get(id))!
+    if (alreadyWatching) expect(await store.watch(id, before, watcher)).toBe(true)
+
+    const renewed = new Date(LINK_EXPIRES.getTime() + 24 * 60 * 60 * 1000)
+    expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+    expect(await store.watch(id, before, { ...watcher, since: now, lastSeenVersion: 2 })).toBe(true)
+
+    expect(await store.watchers(id)).toEqual([{
+      ...watcher, since: alreadyWatching ? MADE : now, lastSeenVersion: 2, expiresAt: renewed,
+    }])
+  })
+
+  it('uses the new expiry for a channel read before republishing', async () => {
+    const now = new Date(MADE.getTime() + 60 * 24 * 60 * 60 * 1000)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    expect(await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)).toBe('ok')
+    const before = (await store.get(id))!
+    const hook = aHook(1)
+
+    const renewed = new Date(LINK_EXPIRES.getTime() + 24 * 60 * 60 * 1000)
+    expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+    expect(await store.putHook(id, before, hook)).toBe('ok')
+
+    expect(await store.hooks(id, before)).toEqual([{ ...hook, expiresAt: renewed }])
+  })
+
+  it('renews a first watch and channel committed after the publish listed them', async () => {
+    const now = new Date(MADE.getTime() + 60 * 24 * 60 * 60 * 1000)
+    const db = aFakeDb()
+    const store = shareRecords(db, () => now)
+    const id = 'team-1'
+    expect(await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)).toBe('ok')
+    const before = (await store.get(id))!
+    let insert = true
+    const publisher = shareRecords({
+      ...db,
+      runTransaction: (publish) => db.runTransaction(async (tx) => {
+        const result = await publish(tx)
+        if (insert) {
+          insert = false
+          const watcher = { uid: 'user-2', since: now, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
+          expect(await store.watch(id, before, watcher)).toBe(true)
+          expect(await store.putHook(id, before, aHook(1))).toBe('ok')
+          expect((await store.watchers(id))[0]?.expiresAt).toEqual(LINK_EXPIRES)
+          expect((await store.hooks(id, before))[0]?.expiresAt).toEqual(LINK_EXPIRES)
+        }
+        return result
+      }),
+    }, () => now)
+
+    const renewed = new Date(LINK_EXPIRES.getTime() + 24 * 60 * 60 * 1000)
+    expect(await publisher.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+    expect([(await store.watchers(id))[0]?.expiresAt, (await store.hooks(id, before))[0]?.expiresAt]).toEqual([renewed, renewed])
+  })
+
+  it('a publish moves each kept version, watcher and channel of its link to the link\'s new expiry', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    let now = new Date(MADE.getTime() + 60 * DAY)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    // Two months in: the link was made to live 90 days, and a teammate watches it and a channel is told of it.
+    await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.putHook(id, LINK, aHook(1))
+    // The owner publishes again, and the link's life starts over from today.
+    const renewed = new Date(now.getTime() + 90 * DAY)
+
+    expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+
+    expect((await store.get(id))?.expiresAt).toEqual(renewed)
+    expect((await store.versions(id, LINK)).map((one) => one.expiresAt)).toEqual([renewed, renewed])
+    expect((await store.watchers(id))[0]?.expiresAt).toEqual(renewed)
+    expect((await store.hooks(id, LINK))[0]?.expiresAt).toEqual(renewed)
+  })
+
+  it('a publish that cuts the link\'s life moves them earlier too', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    let now = new Date(MADE.getTime() + DAY)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    await store.publishVersion(id, aPublish(1), null, 20)
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: aPublish(1).expiresAt })
+    await store.putHook(id, LINK, { ...aHook(1), expiresAt: aPublish(1).expiresAt })
+    const cut = new Date(now.getTime() + 30 * DAY)
+
+    expect(await store.publishVersion(id, aPublish(2, { expiresAt: cut, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+
+    expect((await store.versions(id, LINK)).map((one) => one.expiresAt)).toEqual([cut, cut])
+    expect((await store.watchers(id))[0]?.expiresAt).toEqual(cut)
+    expect((await store.hooks(id, LINK))[0]?.expiresAt).toEqual(cut)
+  })
+
+  it('a publish that is refused, stale or gone moves nothing', async () => {
+    let now = new Date(MADE.getTime() + 24 * 60 * 60 * 1000)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    await store.publishVersion(id, aPublish(1), null, 20)
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: aPublish(1).expiresAt })
+    await store.putHook(id, LINK, { ...aHook(1), expiresAt: aPublish(1).expiresAt })
+    const renewed = new Date(now.getTime() + 180 * 24 * 60 * 60 * 1000)
+    const next = aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now })
+
+    // Someone who is neither the owner nor a publisher of the link.
+    expect(await store.publishVersion(id, { ...next, publisherUid: 'user-9', publishedBy: 'stranger@example.com' }, 1, 20)).toBe('refused')
+    // A publish standing on a version that is not the live one.
+    expect(await store.publishVersion(id, next, 7, 20)).toBe('stale')
+    // A link that stopped after its publisher read it.
+    await store.delete(id)
+    expect(await store.publishVersion(id, next, 1, 20)).toBe('gone')
+
+    const before = aPublish(1).expiresAt
+    expect((await store.versions(id, LINK)).map((one) => one.expiresAt)).toEqual([before])
+    expect((await store.watchers(id))[0]?.expiresAt).toEqual(before)
+    expect((await store.hooks(id, LINK))[0]?.expiresAt).toEqual(before)
+  })
+
+  it('a first make renews nothing, and what an earlier link left under the same id keeps its own time', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    let now = new Date(MADE.getTime() + 2 * DAY)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    // The link that was there first: stopped, with a watcher left behind until their own time is up.
+    await store.put(id, LINK)
+    await store.watch(id, LINK, { uid: 'user-3', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.delete(id)
+    // Another link is made under the same id, in another Workspace.
+    const made = now
+    const later = { mode: 'team' as const, ownerUid: 'user-7', teamDomain: 'other.example', createdAt: made }
+
+    expect(await store.publishVersion(id, { ...aPublish(1), ownerUid: 'user-7', publisherUid: 'user-7', teamDomain: 'other.example', createdAt: made, publishedAt: made, updatedAt: made }, null, 20)).toBe('ok')
+    expect((await store.watchers(id)).find((one) => one.uid === 'user-3')?.expiresAt).toEqual(LINK_EXPIRES)
+
+    // The new link has a watcher and a channel of its own, and is published again.
+    const first = (await store.get(id))!.expiresAt
+    await store.watch(id, later, { uid: 'user-8', since: made, lastSeenVersion: 1, expiresAt: first })
+    await store.putHook(id, later, { ...aHook(1), createdAt: made, expiresAt: first })
+    now = new Date(made.getTime() + DAY)
+    const renewed = new Date(now.getTime() + 90 * DAY)
+    expect(await store.publishVersion(id, { ...aPublish(2, { expiresAt: renewed }), ownerUid: 'user-7', publisherUid: 'user-7', teamDomain: 'other.example', createdAt: made, publishedAt: now, updatedAt: now }, 1, 20)).toBe('ok')
+
+    const watchers = await store.watchers(id)
+    expect(watchers.find((one) => one.uid === 'user-8')?.expiresAt).toEqual(renewed)
+    expect(watchers.find((one) => one.uid === 'user-3')?.expiresAt).toEqual(LINK_EXPIRES)
+    expect((await store.hooks(id, later))[0]?.expiresAt).toEqual(renewed)
+  })
+
+  it('a link made before versions were kept moves its watcher and channel with its first numbered version', async () => {
+    const DAY = 24 * 60 * 60 * 1000
+    let now = new Date(MADE.getTime() + DAY)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com', diagramJson: '{"name":"first"}' }))
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.putHook(id, LINK, aHook(1))
+    const renewed = new Date(now.getTime() + 90 * DAY)
+
+    // The old drawing is written as version 1 in the same transaction as version 2, with the link's new expiry.
+    expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20, { ...aVersion(1), expiresAt: renewed })).toBe('ok')
+
+    expect((await store.versions(id, LINK)).map((one) => one.expiresAt)).toEqual([renewed, renewed])
+    expect((await store.watchers(id))[0]?.expiresAt).toEqual(renewed)
+    expect((await store.hooks(id, LINK))[0]?.expiresAt).toEqual(renewed)
+  })
+
+  it('a link past its keep line moves the versions it still keeps, and takes the one it prunes', async () => {
+    const MINUTE = 60 * 1000
+    let now = MADE
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    for (let n = 1; n <= 20; n++) {
+      now = new Date(MADE.getTime() + n * MINUTE)
+      const expiry = { expiresAt: new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000), publishedAt: now, updatedAt: now }
+      expect(await store.publishVersion(id, aPublish(n, expiry), n === 1 ? null : n - 1, 20)).toBe('ok')
+    }
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 20, expiresAt: (await store.get(id))!.expiresAt })
+    await store.putHook(id, LINK, { ...aHook(1), expiresAt: (await store.get(id))!.expiresAt })
+    now = new Date(MADE.getTime() + 40 * MINUTE)
+    const renewed = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000)
+
+    expect(await store.publishVersion(id, aPublish(21, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 20, 20)).toBe('ok')
+
+    const kept = await store.versions(id, LINK)
+    expect(kept.map((one) => one.n)).toEqual(Array.from({ length: 20 }, (_, at) => at + 2))
+    expect(kept.every((one) => one.expiresAt.getTime() === renewed.getTime())).toBe(true)
+    expect((await store.watchers(id))[0]?.expiresAt).toEqual(renewed)
+    expect((await store.hooks(id, LINK))[0]?.expiresAt).toEqual(renewed)
+  })
+
   it('adjustIfKept says no where the doc is gone, and writes nothing', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
 
     const said = await store.adjustIfKept({ name: id, sub: 'hooks', doc: '1' }, (data) => ({ ...data, failures: 9 }))
@@ -449,7 +678,7 @@ describe('share records against a fake db', () => {
   })
 
   it('adjustIfKept writes the changed doc where it is still there, and keeps the rest of it', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.putHook(id, LINK, aHook(1))
@@ -461,7 +690,7 @@ describe('share records against a fake db', () => {
   })
 
   it('adjustIfKept leaves a watcher gone, and moves the last seen where they still watch', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     const watcher = { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
@@ -479,7 +708,7 @@ describe('share records against a fake db', () => {
   })
 
   it('a hook is kept and given back whole, url and all', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     const hook = aHook(1)
@@ -493,7 +722,7 @@ describe('share records against a fake db', () => {
   })
 
   it('taking a hook away removes it, and says nothing where it was already gone', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.putHook(id, LINK, aHook(1))
@@ -507,7 +736,7 @@ describe('share records against a fake db', () => {
   })
 
   it('hooks are listed in the order they were added, whatever order they were written in', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
 
@@ -519,7 +748,7 @@ describe('share records against a fake db', () => {
   })
 
   it('deleting a team link takes its channels', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     await store.putHook(id, LINK, aHook(1))
@@ -531,7 +760,7 @@ describe('share records against a fake db', () => {
   })
 
   it('a landing written on a publish is read back on the link and the version, and none reads as none', async () => {
-    const store = shareRecords(aFakeDb())
+    const store = shareRecords(aFakeDb(), () => MADE)
     const id = 'team-landing'
     await store.publishVersion(id, aPublish(1), null, 20)
     expect((await store.get(id))?.landing).toBeUndefined()

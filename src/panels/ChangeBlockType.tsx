@@ -3,7 +3,7 @@ import { planBlockTypeChange, supportsTypeChange } from '../model/changeBlockTyp
 import { isGroup } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
 import type { ModelNode } from '../model/types.ts'
-import { groupPalette } from '../packs/resolve.ts'
+import { groupPalette, paletteEntry } from '../packs/resolve.ts'
 import { useDiagram } from '../state/store.ts'
 
 export function ChangeBlockType({ node }: { node: ModelNode }) {
@@ -14,6 +14,7 @@ export function ChangeBlockType({ node }: { node: ModelNode }) {
   if (!supportsTypeChange(node, packs)) return null
 
   const plan = type ? planBlockTypeChange(model, packs, node.id, type) : null
+  const current = type === null ? undefined : paletteEntry(packs, node.type)
   const close = () => {
     setType(null)
     toggle.current?.focus()
@@ -37,6 +38,7 @@ export function ChangeBlockType({ node }: { node: ModelNode }) {
           <label className="field">
             <span className="field__label">New block type</span>
             <select id="block-type" className="text-input" value={type} onChange={event => setType(event.target.value)}>
+              {current?.baseOnly && <option value={current.type}>{current.label}</option>}
               {groupPalette(packs).map(([category, entries]) => (
                 <optgroup key={category} label={category}>
                   {entries.filter(entry => !isGroup(entry) && !isNote(entry)).map(entry => (
