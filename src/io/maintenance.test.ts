@@ -63,6 +63,13 @@ describe('attention in this browser', () => {
     expect(dossier.diagrams[0]?.blocks[0]?.owner).toBe(list[0]?.owner)
   })
 
+  it('takes the age of a saved review that has no checked date from the review itself', () => {
+    const baselineOnly = (at: string) => diagram('system', { ...reviewed(at), checked: undefined })
+    expect(attentionOf([baselineOnly(stamp(-day))], packs, noLinks, now)).toEqual([])
+    const [system] = attentionOf([baselineOnly(stamp(-100 * day))], packs, noLinks, now)
+    expect(system?.reasons).toEqual([{ diagramId: 'system', diagramName: 'system', kind: 'overdue-review', by: 'Asha', at: stamp(-100 * day) }])
+  })
+
   it('counts only links that still work and end within the next fourteen days', () => {
     const kept = [diagram('system', reviewed())]
     for (const offset of [-1, 0, 14 * day + 1, NaN]) {

@@ -26,7 +26,7 @@ export type AttentionKind = keyof typeof ATTENTION_LABELS
 type DiagramReference = { diagramId: string; diagramName: string }
 
 export type AttentionReason = DiagramReference & (
-  | { kind: 'expiring-link'; linkId: string; expiresAt: string }
+  | { kind: 'expiring-link'; expiresAt: string }
   | { kind: 'overdue-review'; by: string; at: string }
   | { kind: 'changed-review' | 'deployment'; count: number }
   | { kind: Exclude<AttentionKind, 'expiring-link' | 'overdue-review' | 'changed-review' | 'deployment'> }
@@ -66,15 +66,14 @@ const reference = (diagram: StoredDiagram): DiagramReference => ({ diagramId: di
 function diagramReasons(
   diagram: StoredDiagram,
   packs: readonly PackManifest[],
-  share: Pick<ShareRecord, 'id' | 'expiresAt'> | null,
+  share: Pick<ShareRecord, 'expiresAt'> | null,
   now: number,
 ): AttentionReason[] {
   const reasons: AttentionReason[] = []
   const about = reference(diagram)
   const fresh = freshnessOf(diagram.model, packs)
   if (fresh.reviewed === 'never') reasons.push({ ...about, kind: 'never-reviewed' })
-  const { checked } = diagram.model
-  if (checked && isCheckedStale(checked, now)) reasons.push({ ...about, kind: 'overdue-review', by: checked.by, at: checked.at })
+  else if (isCheckedStale(fresh.reviewed, now)) reasons.push({ ...about, kind: 'overdue-review', ...fresh.reviewed })
   if (fresh.changedSince > 0) reasons.push({ ...about, kind: 'changed-review', count: fresh.changedSince })
   if (fresh.baselineUnreadable) reasons.push({ ...about, kind: 'unreadable-review' })
   else if (fresh.comparisonUnavailable) reasons.push({ ...about, kind: 'unavailable-review' })
@@ -84,7 +83,7 @@ function diagramReasons(
   if (share) {
     const remaining = Date.parse(share.expiresAt) - now
     if (remaining > 0 && remaining <= LINK_NOTICE_MS) {
-      reasons.push({ ...about, kind: 'expiring-link', linkId: share.id, expiresAt: share.expiresAt })
+      reasons.push({ ...about, kind: 'expiring-link', expiresAt: share.expiresAt })
     }
   }
   return reasons
@@ -94,7 +93,7 @@ function diagramReasons(
 export function attentionOf(
   diagrams: readonly StoredDiagram[],
   packsOf: (model: Model) => readonly PackManifest[],
-  shareOfDiagram: (id: string) => Pick<ShareRecord, 'id' | 'expiresAt'> | null,
+  shareOfDiagram: (id: string) => Pick<ShareRecord, 'expiresAt'> | null,
   now: number,
 ): AttentionSystem[] {
   const systems = systemsOf(diagrams).flatMap(({ top, members }) => {

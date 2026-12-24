@@ -34,3 +34,18 @@ describe('a change that is only a rule switch (PR review)', () => {
     expect(said).toContain('Download Markdown')
   })
 })
+
+describe('a saved review without a checked date', () => {
+  it('shows the changes under the name and date of the saved review', () => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: model([node('svc1', 'service')]) })
+    useDiagram.getState().markChecked('Asha')
+    const { checked, ...rest } = useDiagram.getState().model
+    useDiagram.setState({ model: { ...rest, nodes: [{ ...rest.nodes[0]!, name: 'Renamed' }] } })
+
+    const said = renderToStaticMarkup(<ReviewChanges />)
+
+    expect(said).toContain(`Changed since Asha’s review on ${checked?.at}`)
+    expect(said).toContain('Show changes')
+  })
+})

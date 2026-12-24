@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-24T00:00:00Z'))
   useDiagrams.setState({ ...createDiagramsState(), id: 'root', name: 'Orders', open: openDiagram }, true)
   useDiagram.setState({ ...createInitialState(), model: { ...reviewed, nodes: [{ ...owned.nodes[0]!, name: 'Updated' }] } }, true)
-  useUi.setState({ needsAttention: true, attentionFilters: { owner: '', reason: '' }, linkSettings: null, comparing: false, viewOnly: false })
+  useUi.setState({ needsAttention: true, attentionFilters: { owner: '', reason: '' }, sharing: false, comparing: false, viewOnly: false })
   openDiagram.mockReset().mockResolvedValue(undefined)
   links.mockReset().mockReturnValue(null)
   vi.stubGlobal('requestAnimationFrame', vi.fn())
@@ -72,16 +72,26 @@ it('honours both filters, reads the live edit, and keeps the filters while the s
   expect(empty).toContain('Nothing here needs attention')
 })
 
-it('opens local link settings and resumes the filtered list after dismissal', () => {
+it('opens the sharing of the diagram a link was made from, and resumes the filtered list after it', async () => {
   links.mockImplementation((id) => id === 'root' ? { id: 'link-id', expiresAt: '2026-12-26', key: 'private-key', word: 'private-word' } : null)
   expect(panel.draw()).not.toMatch(/private-key|private-word/)
   choose('attention-reason', 'expiring-link')
-  expect(panel.click('Open link settings')).toBe('')
-  expect(useUi.getState().linkSettings).toEqual({ id: 'link-id', mode: 'link', title: 'Orders', expiresAt: '2026-12-26' })
-  expect(openDiagram).not.toHaveBeenCalled()
-  useUi.getState().setLinkSettings(null)
+  panel.click('Open sharing')
+  await Promise.resolve()
+  // The Share sheet stops or updates the link of the open diagram, and asks for no sign-in.
+  expect(openDiagram.mock.lastCall?.[0]).toBe('root')
+  expect(useUi.getState().sharing).toBe(true)
+  expect(panel.draw()).toBe('')
+  useUi.getState().setSharing(false)
   expect(panel.draw()).toContain('1 system shown')
   expect(panel.draw()).not.toContain('Payments')
+})
+
+it('gives each owner option its exact name, spaces included', () => {
+  const spaced = { ...reviewed, about: { owner: 'Platform  Ops' } }
+  useDiagram.setState({ model: { ...spaced, nodes: [{ ...owned.nodes[0]!, name: 'Updated' }] } })
+  expect(panel.draw()).toContain('<option value="Platform  Ops">')
+  expect(choose('attention-owner', 'Platform  Ops')).toContain('1 system shown')
 })
 
 it('opens what can be read in view-only, and offers nothing that edits', async () => {

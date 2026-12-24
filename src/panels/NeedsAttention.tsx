@@ -11,7 +11,7 @@ import { ABOUT_DEFAULTS_ID } from './sectionIds.ts'
 import './needs-attention.css'
 
 const ACTIONS = {
-  'expiring-link': 'Open link settings',
+  'expiring-link': 'Open sharing',
   'overdue-review': 'Open review',
   'changed-review': 'Show review changes',
   'missing-owner': 'Open owner field',
@@ -41,7 +41,7 @@ export function NeedsAttentionCount() {
 }
 
 export function NeedsAttention() {
-  const visible = useUi((state) => state.needsAttention && !state.linkSettings && !state.comparing)
+  const visible = useUi((state) => state.needsAttention && !state.sharing && !state.comparing)
   return visible ? <AttentionList /> : null
 }
 
@@ -67,11 +67,6 @@ function AttentionList() {
 
   const follow = async (reason: AttentionReason) => {
     if (opening.current) return
-    if (reason.kind === 'expiring-link') {
-      useUi.getState().setLinkSettings({ id: reason.linkId, mode: 'link', title: reason.diagramName, expiresAt: reason.expiresAt })
-      return
-    }
-
     const tab = reason.kind === 'never-reviewed' || reason.kind === 'overdue-review' ? 'review' : 'properties'
     opening.current = true
     setBusy(true)
@@ -82,8 +77,13 @@ function AttentionList() {
     setBusy(false)
     const ui = useUi.getState()
     if (!ui.needsAttention || useDiagrams.getState().id !== reason.diagramId || ui.staleTab) return
+    // Each of these has a sheet of its own, and closing it comes back to this list.
     if (reason.kind === 'deployment') {
       ui.setComparing(true, 'deployed')
+      return
+    }
+    if (reason.kind === 'expiring-link') {
+      ui.setSharing(true)
       return
     }
     ui.setLibrary(false)
@@ -99,7 +99,7 @@ function AttentionList() {
           <select id="attention-owner" className="text-input" data-first value={filters.owner}
             onChange={(event) => useUi.setState({ attentionFilters: { ...filters, owner: event.target.value } })}>
             <option value="">Any owner</option>
-            {owners.map((owner) => <option key={owner}>{owner}</option>)}
+            {owners.map((owner) => <option key={owner} value={owner}>{owner}</option>)}
           </select>
         </label>
         <label className="field" htmlFor="attention-reason">
