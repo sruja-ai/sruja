@@ -205,43 +205,27 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
     setEnding(true)
     setTrouble(null)
     const diagramId = useDiagrams.getState().id
-    if (isTeam && originOf(diagramId)?.share === row.id) {
-      // This diagram's own link goes the way the Share sheet stops it: the origin this browser kept goes too.
-      const token = await firebaseAuth().idToken()
-      if (!token) {
-        setEnding(false)
-        setTrouble('Sign in with a Google Workspace account to stop a team link.')
-        return
-      }
-      const ended = await endTeamShare(row.id, token)
-      if (!ended.ok) {
-        setEnding(false)
-        if (ended.reason === 'restricted' && uid === firebaseAuth().current()?.uid) onAccessLost()
-        else setTrouble(shareRefusalReason(ended.reason, 'stop'))
-        return
-      }
-      if (uid) forgetTeamLinkRecord(row.id, uid)
-      forgetOrigin(diagramId)
-      onClose()
-      return
-    }
+    const ownOrigin = isTeam && originOf(diagramId)?.share === row.id
     const token = await firebaseAuth().idToken()
     if (!token) {
       setEnding(false)
-      setTrouble('Sign in to stop this link.')
+      setTrouble(ownOrigin ? 'Sign in with a Google Workspace account to stop a team link.' : 'Sign in to stop this link.')
       return
     }
     const ended = isTeam ? await endTeamShare(row.id, token) : await endOwnedShare(row.id, token)
     if (!ended.ok) {
       setEnding(false)
-      if (isTeam && ended.reason === 'restricted' && uid === firebaseAuth().current()?.uid) onAccessLost()
-      else setTrouble(shareRefusalReason(ended.reason, 'stop'))
+      if (isTeam && ended.status === 403 && uid === firebaseAuth().current()?.uid) {
+        setStoppingFor(null)
+        onAccessLost()
+      } else setTrouble(shareRefusalReason(ended.reason, 'stop'))
       return
     }
     // The note this browser kept of the link goes too, so neither the line under the name nor the
     // Share sheet can offer to bring back what was stopped.
     if (isTeam && uid) forgetTeamLinkRecord(row.id, uid)
-    forgetShareOfShare(row.id)
+    if (ownOrigin) forgetOrigin(diagramId)
+    else forgetShareOfShare(row.id)
     onClose()
   }
 

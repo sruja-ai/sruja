@@ -290,7 +290,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     async cancelFirstPublish(id, uid) {
       return db.runTransaction(async (tx) => {
         const kept = await tx.get(at(id))
-        if (kept.exists) return kept.data?.()?.ownerUid === uid ? 'made' : 'not-made'
+        if (kept.exists && kept.data?.()?.ownerUid === uid) return 'made'
         await tx.set(cancelledAt(id, uid), { uid, expiresAt: new Date(clock().getTime() + CANCELLED_FOR) })
         return 'not-made'
       })

@@ -603,6 +603,17 @@ describe('a first publish whose answer was lost', () => {
     expect((await make(cat)).status).toBe(201)
   })
 
+  it('cancels a first publish while somebody else holds its proposed ID', async () => {
+    const { call, records } = await world()
+    expect(await cancel(call, ben, LINK)).toEqual({ status: 200, body: { made: false } })
+    expect(await records.get(LINK)).toMatchObject({ ownerUid: ana.uid })
+    expect((await call(ana, 'DELETE', '')).status).toBe(204)
+    const make = (who: Who) => call(who, 'PUT', '', { title: 'Late', days: 30, diagram: {} })
+    expect(await make(ben)).toEqual({ status: 403, body: { error: 'word' } })
+    expect(await records.get(LINK)).toBeNull()
+    expect((await make(cat)).status).toBe(201)
+  })
+
   it('still honors a cancellation written before records were scoped to accounts', async () => {
     const { call, db } = await world()
     const id = 'otherlink0000000'

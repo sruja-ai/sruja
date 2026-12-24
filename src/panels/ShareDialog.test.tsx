@@ -99,6 +99,58 @@ afterEach(() => {
 const keepBaseFor = (uid: string) =>
   setTeamLinkRecord(ID, { version: 1, note: '', summary: '', diagramJson: JSON.stringify(MODEL), publishedAt: new Date().toISOString(), title: 'Orders', days: 90, publisherUid: uid })
 
+it('shows the first link when a reopened form submits after that creation finishes', async () => {
+  const fresh = 'unshared-diagram'
+  useDiagrams.setState({ id: fresh })
+  const sent = promiseGate()
+  const release = promiseGate()
+  const requests: string[] = []
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'PUT') {
+      requests.push(new URL(String(input)).pathname)
+      if (requests.length === 1) {
+        sent.resolve()
+        await release.promise
+      }
+    }
+    return service.request(input, init)
+  })
+  const select = (id: string | undefined, value?: string) => {
+    const input = vi.mocked(jsxDEV).mock.calls
+      .filter(([tag]) => tag === 'input')
+      .map(([, props]) => props as { id?: string; value?: string; onChange?: () => void })
+      .find((props) => props.id === id && props.value === value)
+    expect(input?.onChange).toBeTypeOf('function')
+    input?.onChange?.()
+    draw()
+  }
+  useUi.setState({ sharing: true })
+  draw()
+  await see('My team')
+  select('share-mode-team')
+  click('Make the link')
+  await sent.promise
+  try {
+    useUi.setState({ sharing: false })
+    remount()
+    useUi.setState({ sharing: true })
+    draw()
+    await see('My team')
+    select('share-mode-team')
+    select(undefined, 'named')
+    await see('Only you can open it at first')
+  } finally {
+    release.resolve()
+  }
+  const first = requests[0]!.split('/').at(-1)
+  await vi.waitFor(() => expect(originOf(fresh)).toEqual({ share: first, version: 1 }))
+  click('Make the link')
+  await see('The team link')
+  expect(requests).toHaveLength(1)
+  expect(originOf(fresh)).toEqual({ share: first, version: 1 })
+  expect(draw()).toContain(`#s=${first}`)
+})
+
 it.each(['cam', null])('closes Publish when the account changes to %s, so Share opens again', async (next) => {
   keepBaseFor('ana')
   useUi.setState({ publishing: true })
@@ -234,6 +286,36 @@ it('withdraws owner details when a channel removal is restricted and the next ac
   await see('Remove reader cam@acme.example')
 })
 
+it.each([true, false])('withdraws owner details when Stop sharing is refused after handover (current origin: %s)', async (currentOrigin) => {
+  if (!currentOrigin) useDiagrams.setState({ id: 'unrelated-diagram' })
+  expect((await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')).ok).toBe(true)
+  for (const uid of ['ben', 'cam']) {
+    expect((await changeLinkAccess(ID, { action: 'add-reader', email: `${uid}@acme.example` }, 'ana')).ok).toBe(true)
+  }
+  expect((await changeLinkAccess(ID, { action: 'offer', email: 'ben@acme.example' }, 'ana')).ok).toBe(true)
+  const row = { id: ID, title: 'Orders', expiresAt: '', mode: 'team' as const }
+  useUi.setState({ linkSettings: row })
+  draw()
+  await see('Remove reader cam@acme.example')
+  click('Stop sharing')
+  expect((await changeLinkAccess(ID, { action: 'accept-ownership' }, 'ben')).ok).toBe(true)
+  expect((await changeLinkAccess(ID, { action: 'remove-reader', email: 'ana@acme.example' }, 'ben')).ok).toBe(true)
+  let response: Response | undefined
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'GET' && String(input).endsWith('/access')) throw new Error('offline')
+    const back = await service.request(input, init)
+    if (init?.method === 'DELETE') response = back.clone()
+    return back
+  })
+  click('Stop the link')
+  await vi.waitFor(() => expect(response?.status).toBe(403))
+  expect(await response?.json()).toEqual({ error: 'word' })
+  await see('Could not check access with the share service')
+  const restricted = draw()
+  for (const stale of ['settings-title', 'cam@acme.example', 'Stop sharing', 'Stop the link']) expect(restricted).not.toContain(stale)
+  expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
+})
+
 it('shows the current audience to the owner before renewing an expired link', async () => {
   let now = Date.now()
   service = fakeTeamService(() => now)
@@ -329,6 +411,9 @@ it('hides an invitation and its audience on a restricted Watch even without a re
   click('Try again')
   await see('ana@acme.example invited you to publish')
   expect(panel.button('Watch')).not.toMatchObject({ 'aria-disabled': true })
+  expect(draw()).not.toContain('Ask the owner')
+  click('Watch')
+  await see('Watching')
 })
 
 it('remembers a publish the service took while another diagram was opened, and says nothing on its sheet', async () => {

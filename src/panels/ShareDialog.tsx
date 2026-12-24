@@ -54,8 +54,8 @@ function ShareForm() {
   const [mode, setMode] = useState<'link' | 'team'>('link')
   const [teamTitle, setTeamTitle] = useState('')
   const [teamDays, setTeamDays] = useState<30 | 90 | 365>(90)
-  // The name of this diagram's own team link, kept beside the sheet so a publish names it without reading it out of the link again.
   const [teamId, setTeamId] = useState<string | null>(null)
+  const previousShare = useRef<string | null>(null)
   const [runTeamRequest] = useState(oneAtATime)
   // The proof that a person is here, where the service asks for one. It is good for one ask of the service.
   const [proof, setProof] = useState<string | null>(null)
@@ -103,6 +103,7 @@ function ShareForm() {
       maxBytes.current = asked.value.maxBytes
       // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
       const home = originOf(diagram.current)
+      previousShare.current = home?.share ?? null
       const own = home !== null ? ownedRecordOf(home.share) : null
       // The title stands where the last publish left it, or is the diagram's own name; the lifetime
       // is the service's to say, so the restored block carries none. A reopened sheet sends them again.
@@ -110,9 +111,7 @@ function ShareForm() {
       setTeamTitle(again.title !== '' ? again.title : useDiagrams.getState().name)
       setTeamDays(again.days)
       const restored = home && own ? idleTeamPublish(linkTo(window.location.href, { id: home.share, key: null }), '', home.version) : null
-      if (restored && home) {
-        setTeamId(home.share)
-      }
+      if (restored && home) setTeamId(home.share)
       setSheet({
         check: asked.value.turnstile ?? 'none',
         link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: had.of !== now.of } : null,
@@ -232,7 +231,7 @@ function ShareForm() {
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
     const uid = firebaseAuth().current()?.uid
     const isCurrent = () => uid === firebaseAuth().current()?.uid && diagramId === useDiagrams.getState().id
-    const made = await makeTeamLink({ diagramId, diagramJson, audience: sheet.teamAudience ?? 'workspace', ...what })
+    const made = await makeTeamLink({ diagramId, diagramJson, audience: sheet.teamAudience ?? 'workspace', previousShare: previousShare.current, ...what })
     if (!isCurrent()) return
     if (made.ok) {
       const { id, version } = made
@@ -289,8 +288,9 @@ function ShareForm() {
       return next ? await watchTeam(copy.share, token) : await unwatchTeam(copy.share, token)
     }).then((back) => {
       if (!current()) return
-      if (back && !back.ok && back.reason === 'restricted') onDenied?.()
-      const trouble = !back ? 'Sign in to watch this team link.' : back.ok ? null : shareRefusalReason(back.reason, 'open')
+      const denied = back && !back.ok && back.reason === 'restricted' && onDenied
+      if (denied) denied()
+      const trouble = !back ? 'Sign in to watch this team link.' : back.ok || denied ? null : shareRefusalReason(back.reason, 'open')
       setSheet((sheet) => sheet.copy ? { ...sheet, copy: {
         ...sheet.copy, saving: false, watching: back?.ok ? next : copy.watching, trouble,
       } } : sheet)
@@ -349,6 +349,7 @@ function ShareForm() {
     shareCopy: () => {
       // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
       setSheet((current) => ({ ...current, team: undefined, madeTeamHere: undefined }))
+      previousShare.current = originOf(diagram.current)?.share ?? null
       // The link's own title may be one this person can no longer see. A new link is named after the diagram.
       setTeamTitle(useDiagrams.getState().name)
       useUi.getState().setPublishing(false)
@@ -381,7 +382,7 @@ function ShareForm() {
         linkAccess={controls}
         opener={opener}
         sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
-        actions={{ ...actions, toggleCopyWatch: () => toggleCopyWatch(() => access?.retry('access-lost')) }}
+        actions={{ ...actions, toggleCopyWatch: () => toggleCopyWatch(access && (() => access.retry('access-lost'))) }}
       >
         {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
       </ShareSheet>

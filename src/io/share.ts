@@ -221,7 +221,7 @@ export async function endTeamShare(id: string, idToken: string): Promise<Reply<u
   const response = await askShareServiceFor(sharePath(id), { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }
   if (response.status === 404) return { ok: true, value: undefined }
-  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response) }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response), status: response.status }
 }
 
 /** The head of a team link: the newest version's number, when it was published, and the note it went out with. */

@@ -61,7 +61,7 @@ afterEach(() => {
   shareServiceIs(null)
 })
 
-describe.each(Object.entries(teamCalls))('team request %s', (_name, call) => {
+describe.each(Object.entries(teamCalls))('team request %s', (name, call) => {
   it('skips the request when sharing is disabled', async () => {
     shareServiceIs('')
     const requests = mockService(() => json(500, {}))
@@ -73,7 +73,7 @@ describe.each(Object.entries(teamCalls))('team request %s', (_name, call) => {
     mockService(() => { throw new TypeError('offline') })
     expect(await call()).toEqual({ ok: false, reason: 'no-answer' })
     mockService(() => json(403, { error: 'team' }))
-    expect(await call()).toEqual({ ok: false, reason: 'team' })
+    expect(await call()).toEqual({ ok: false, reason: 'team', ...(name === 'stop' ? { status: 403 } : {}) })
   })
 })
 

@@ -6,9 +6,9 @@ import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { whileSharing } from '../state/diagramLink.ts'
 import { awaitPendingLink, endPendingWait, forgetPendingLink, lostLinksOf } from '../state/pendingLinks.ts'
-import { setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
+import { originOf, ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 
-type NewLink = { audience?: Audience; diagramId: string; diagramJson: string; title: string; days: 30 | 90 | 365 }
+type NewLink = { audience?: Audience; diagramId: string; diagramJson: string; title: string; days: 30 | 90 | 365; previousShare?: string | null }
 type MadeLink = { ok: true; id: string; version: number; expiresAt: string } | { ok: false; trouble: string }
 
 const ACCOUNT_CHANGED = { ok: false, trouble: 'Your account changed, so no link was made.' } as const
@@ -68,6 +68,11 @@ function createTeamLink(what: NewLink, uid: string | undefined, storage: Storage
     if (!isCurrent()) return ACCOUNT_CHANGED
     if (inDoubt !== null) return { ok: false, trouble: inDoubt }
 
+    // A reopened form can still be showing the creation choices after the previous form saved a link.
+    const home = originOf(what.diagramId, storage)
+    if (what.previousShare !== undefined && home && home.share !== what.previousShare && ownedRecordOf(home.share, storage)) {
+      return { ok: true, id: home.share, version: home.version, expiresAt: '' }
+    }
     const id = newShareId()
     const remember = (expiresAt: string, publishedAt = new Date().toISOString()): MadeLink => {
       // This diagram was sent as version 1, even if recovery found a newer version on the link.
