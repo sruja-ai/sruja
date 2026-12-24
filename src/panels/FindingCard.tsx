@@ -36,10 +36,10 @@ function showOnCanvas(targetId: string, pressedByPointer: boolean, flow: ReactFl
 
 /** Opens the way to the properties of what the way is for. Where nothing is picked out on the canvas, the properties would
     open with nothing to show, so the way picks its own out first; the tab is kept, since the way goes on to set it. */
-function openProperties(about: Finding, pressedByPointer: boolean, model: Model): void {
+function openProperties(about: Finding, model: Model): void {
   const edge = model.edges.some((one) => one.id === about.targetId)
   useUi.getState().select(edge ? { edges: [about.targetId] } : { nodes: [about.targetId] }, { keepTab: true })
-  openFindingProperties(about, !pressedByPointer)
+  openFindingProperties(about)
 }
 
 export function FindingCard({
@@ -264,7 +264,7 @@ export function FindingCard({
               name, the one already picked out excepted, since its way stands on the card above and is not said twice. */}
           {whyOffers.map((finding) => (
             <div className="finding__opens" key={finding.targetId}>
-              <button type="button" className="link-button finding__open" onClick={(event) => { leave(finding); openProperties(finding, event.detail > 0, model) }}>
+              <button type="button" className="link-button finding__open" onClick={() => { leave(finding); openProperties(finding, model) }}>
                 Open the properties of {nameOf(finding.targetId)}
               </button>
             </div>
@@ -284,10 +284,10 @@ export function FindingCard({
         <button
           type="button"
           className="link-button finding__open"
-          onClick={(event) => {
+          onClick={() => {
             // The way goes over to the properties, where the review's scroll and focus are not: the card it left from is said.
             leave(propertiesOf)
-            openProperties(propertiesOf, event.detail > 0, model)
+            openProperties(propertiesOf, model)
           }}
         >
           Open the properties of {nameOf(propertiesOf.targetId)}

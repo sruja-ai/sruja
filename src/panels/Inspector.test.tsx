@@ -139,6 +139,12 @@ describe('the inside of a block, in the properties', () => {
 })
 
 describe('the way back to the review from the properties a finding opened', () => {
+  // The ownership fields stand in a section that is shut while it is empty, which is when a question asks about them.
+  it('opens the section of the ownership field a question asked about', async () => {
+    expect(await properties('owner')).toMatch(/data-review-field="true"[^>]*>.*?Owner/)
+    expect(await properties('instances')).not.toContain('Payments team')
+  })
+
   async function properties(reviewField: string | undefined) {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([node('svc1', 'service')], []))

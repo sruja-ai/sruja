@@ -83,6 +83,15 @@ const RULE_INPUT_KEYS: Readonly<Record<string, readonly string[]>> = {
   'core-no-dashboard': ['dashboard'],
 }
 
+/** The property a question is about, for each rule where that is not the first of its inputs, or its inputs are not listed. */
+const ASKED_PROPERTY: Readonly<Record<string, string>> = {
+  'core-timeout-budget': 'timeoutMs',
+  'core-retry-amplification': 'retries',
+  'core-retry-without-breaker': 'circuitBreaker',
+  'core-retry-not-idempotent': 'idempotent',
+  'core-rate-on-one-instance': 'instances',
+}
+
 const METADATA_LABELS: Readonly<Record<'owner' | 'runbook' | 'dashboard', string>> = {
   owner: 'Owner',
   runbook: 'Runbook',
@@ -95,6 +104,11 @@ const METADATA_LABELS: Readonly<Record<'owner' | 'runbook' | 'dashboard', string
  */
 export function isDeploymentFinding(finding: Pick<Finding, 'ruleId' | 'kind'>): boolean {
   return finding.kind !== 'invariant' && DEPLOYMENT_RULES.has(finding.ruleId)
+}
+
+/** Returns the key of the property or ownership field a finding asks about, or undefined when it asks about no single one. */
+export function propertyAskedAbout(finding: Pick<Finding, 'ruleId' | 'propertyKey'>): string | undefined {
+  return finding.propertyKey ?? ASKED_PROPERTY[finding.ruleId] ?? RULE_INPUT_KEYS[finding.ruleId]?.[0]
 }
 
 /**

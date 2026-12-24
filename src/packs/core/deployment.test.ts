@@ -5,7 +5,7 @@ import type { Model } from '../../model/types.ts'
 import { core } from './manifest.ts'
 import { mergeFindings, runRules } from '../../rules/engine.ts'
 import { edge, model, node } from '../../testing/fixtures.ts'
-import { findingInputs, isDeploymentFinding, questionInputs } from './deployment.ts'
+import { findingInputs, isDeploymentFinding, propertyAskedAbout, questionInputs } from './deployment.ts'
 
 const OUTLINE = 'Client app\n  Orders API\n    Real-time stream\n    Billing API'
 
@@ -196,5 +196,24 @@ describe('deployment assumptions and finding input provenance (#226)', () => {
       { key: 'dataSizeGb', label: 'Data size (GB)', value: 'not set', source: 'unset' },
       { key: 'requestsPerSecond:svc', label: 'Orders API · Requests per second', value: '1000 (set explicitly)', source: 'explicit' },
     ])
+  })
+})
+
+describe('propertyAskedAbout', () => {
+  const asked = (ruleId: string, propertyKey?: string) => propertyAskedAbout({ ruleId, propertyKey })
+
+  it('returns the property the question is about, and not another it was worked out from', () => {
+    expect(asked('core-single-instance-service')).toBe('instances')
+    expect(asked('core-db-no-replica')).toBe('replicas')
+    expect(asked('core-queue-no-dead-letter')).toBe('deadLetter')
+    expect(asked('core-timeout-budget')).toBe('timeoutMs')
+    expect(asked('core-retry-without-breaker')).toBe('circuitBreaker')
+    expect(asked('core-retry-not-idempotent')).toBe('idempotent')
+    expect(asked('core-rate-on-one-instance')).toBe('instances')
+  })
+
+  it('takes the property a finding names itself, and returns undefined where there is none', () => {
+    expect(asked('core-unconfirmed-evidence', 'replicas')).toBe('replicas')
+    expect(asked('core-call-loop')).toBeUndefined()
   })
 })

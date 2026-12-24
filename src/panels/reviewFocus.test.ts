@@ -230,7 +230,7 @@ describe('opening the properties of a finding', () => {
     vi.stubGlobal('document', { getElementById: () => panel })
 
     useUi.setState({ tab: 'review', reviewField: undefined, toasts: [] })
-    openFindingProperties({ ruleId: 'core-timeout-budget', packId: 'core', severity: 'warn', question: 'What happens if this call takes longer than its caller waits?', why: 'With its retries, this call can take longer than its caller waits for an answer.', targetId: 'e1' }, true)
+    openFindingProperties({ ruleId: 'core-timeout-budget', packId: 'core', severity: 'warn', question: 'What happens if this call takes longer than its caller waits?', why: 'With its retries, this call can take longer than its caller waits for an answer.', targetId: 'e1' })
     expect(useUi.getState().reviewField).toBe('timeoutMs')
 
     // The first frame sees the review still drawn, where the properties were not asked for yet.
@@ -242,5 +242,19 @@ describe('opening the properties of a finding', () => {
     ;(panel as { querySelector: () => unknown }).querySelector = () => field
     frames.shift()!()
     expect(field.focus).toHaveBeenCalledOnce()
+  })
+
+  // The card that was pressed goes away with the review, so without this the focus is left nowhere.
+  it('puts the focus in the Properties tab, with the panel at its top, where the question names no field', () => {
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => (run(), 1))
+    const tab = { focus: vi.fn() }
+    const panel = { scrollTop: 400, getAttribute: () => 'tab-properties', querySelector: () => null }
+    vi.stubGlobal('document', { getElementById: (id: string) => (id === 'tab-properties' ? tab : panel) })
+
+    openFindingProperties({ ruleId: 'core-call-loop', packId: 'core', severity: 'warn', question: 'What stops this going round?', why: 'It calls itself.', targetId: 'e1' })
+
+    expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewField: undefined })
+    expect(tab.focus).toHaveBeenCalledOnce()
+    expect(panel.scrollTop).toBe(0)
   })
 })
