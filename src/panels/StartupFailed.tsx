@@ -1,6 +1,9 @@
-import './crash.css'
-
-/** Shown in place of the app when a file it needs to start did not load. Only a reload asks the browser for that file again. */
+/**
+ * Shown in place of the app when a file it needs to start did not load. Only a reload asks the browser for that file again.
+ *
+ * Its styles are in crash.css, which CrashBoundary loads for the whole page. Importing them here too would load them, and
+ * the tokens they import, before the app's own styles and change which rules win.
+ */
 export function StartupFailed() {
   return (
     <div className="crash" role="alert">
