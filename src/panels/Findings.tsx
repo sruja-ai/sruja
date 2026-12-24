@@ -1,4 +1,4 @@
-import { Download, Info } from 'lucide-react'
+import { Info } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { isDeploymentFinding, questionInputs } from '../packs/core/deployment.ts'
@@ -8,7 +8,6 @@ import { findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
 import type { Finding } from '../rules/types.ts'
 import { severityLabel } from '../rules/severity.ts'
-import { downloadDesignNotes } from '../io/designNotes.ts'
 import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -26,19 +25,11 @@ import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
+import { ReviewToolbar } from './ReviewToolbar.tsx'
 import { TurnedOffQuestions } from './TurnedOffQuestions.tsx'
 
 /** How long the cards a badge on the canvas stands for stay marked. */
 const MARK_HOLDS = 5000
-
-/**
- * The design notes as a file. The browser takes the file to its downloads without a word of its own, so the review says
- * that they went, where the button that asked for them is.
- */
-function downloadNotes(): void {
-  downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)
-  useUi.getState().toast('success', 'Design notes downloaded.')
-}
 
 /**
  * The review: the questions the rules raise about the diagram, grouped by the pack that raised
@@ -209,36 +200,7 @@ export function Findings() {
             blocking={blocking}
           />
         )}
-        {/* The packs that ask, with the one place their switches live, and what someone takes to the design meeting, on one
-            line of the head: the questions, what was set aside and why, and what the review leaves to the room. The notes
-            are offered here, where the questions they carry are. */}
-        <div className="review__toolbar">
-          <p className="review__packs">
-            {open.length > 0 && <>Questions from {packs.map((pack) => pack.name).join(', ')} · </>}
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                const ui = useUi.getState()
-                ui.select({ nodes: [], edges: [] })
-                ui.setTab('properties')
-              }}
-            >
-              change packs
-            </button>
-          </p>
-          {scope === 'diagram' && (
-            <button
-              type="button"
-              className="link-button"
-              title="The questions, and what was put aside and why, as a Markdown file"
-              onClick={downloadNotes}
-            >
-              <Download size={14} aria-hidden="true" />
-              Design notes
-            </button>
-          )}
-        </div>
+        <ReviewToolbar asks={open.length > 0} offersNotes={scope === 'diagram'} />
       </header>
 
       {scope === 'diagram' && said?.landed === null && <AccountStatus account={said} />}

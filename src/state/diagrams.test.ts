@@ -1360,6 +1360,24 @@ describe('a copy opened from a team link', () => {
     expect(originOf(now().id, storage)).toEqual({ share: LINK, version: 3 })
   })
 
+  it('names a version opened from a copy of another version with its own number only', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const version = JSON.stringify(model([node('db1', 'database')]))
+    const opened: string[] = []
+    for (const n of [1, 2, 1, 3]) {
+      expect(await now().openTeamVersion(LINK, n, version)).toBe(true)
+      opened.push(now().name)
+    }
+    expect(opened).toEqual(['Orders (version 1)', 'Orders (version 2)', 'Orders (version 1) (2)', 'Orders (version 3)'])
+    expect(now().listing.map((one) => one.name)).toEqual(expect.arrayContaining(['Orders', ...opened]))
+  })
+
+  it('keeps a version number that the published diagram has in its own name', async () => {
+    const version = JSON.stringify({ version: 2, diagrams: [{ id: 'd', name: 'Plan (version 1)', model: model([node('db1', 'database')]) }] })
+    expect(await now().openTeamVersion(LINK, 2, version)).toBe(true)
+    expect(now().name).toBe('Plan (version 1) (version 2)')
+  })
+
   it('opens a version with more than twenty block types with all of them, since its reader has no file to correct', async () => {
     const blocks = Array.from({ length: 22 }, (_, at) => ({ type: `own${at + 1}`, label: `Own ${at + 1}`, extends: 'database', category: 'Data', colour: '#4F6BED' }))
 

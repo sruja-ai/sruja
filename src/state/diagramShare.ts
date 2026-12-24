@@ -261,7 +261,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       }
       // The copy takes the version's name beside what it holds, so it is not mistaken for the diagram it was opened from.
       // A version that carries no name of its own (a link of one diagram has none) is named after the copy it stands beside.
-      const title = result.name || ctx.current().name || UNTITLED_DIAGRAM
+      // Where that copy is itself a version, its number comes off first, and the count of a second copy:
+      // "Orders (version 1)" and "Orders (version 1) (2)" both give "Orders (version 2)".
+      const title = result.name || ctx.current().name.replace(/( \(version \d+\)( \(\d+\))?)+$/, '') || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
       const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isStale, isWanted !== undefined)
       if (opened === null) return false

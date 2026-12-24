@@ -43,8 +43,7 @@ async function pageWithSlowSheet(browser, url, [width, height]) {
       await dialog.waitFor({ state: 'hidden' })
     },
     dialogHasFocus: () => dialog.evaluate((element) => element.contains(document.activeElement)),
-    // Only the keyboard has its place given back: a tap on a row of More leaves the focus nowhere, whatever it opens.
-    focusIsBack: async () => phone || more.evaluate((element) => element === document.activeElement),
+    focusIsBack: () => more.evaluate((element) => element === document.activeElement),
   }
 }
 
@@ -85,6 +84,51 @@ export async function checkSheetLoading(browser, url) {
       assert(await kept.focusIsBack(), `${at}: closing the loaded sheet did not give the focus back to More`)
     } finally {
       await kept.close()
+    }
+  }
+}
+
+const ROWS = ['Export', 'Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline', 'Compare with what is deployed', 'System dossier', 'Import from Backstage', SHEET, 'Custom blocks']
+
+/** Closing a sheet that was opened from More by mouse or touch gives the focus back to More, and a press outside the sheet does not. */
+export async function checkSheetFocus(browser, url) {
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const phone = width === 390
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone })
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    const press = (control) => (phone ? control.tap() : control.click())
+    const more = page.getByRole('button', { name: 'More', exact: true })
+    const moreHasFocus = () => more.evaluate((element) => element === document.activeElement)
+    const openSheet = async (name) => {
+      await press(more)
+      await press(page.getByRole('button', { name: new RegExp(`^${name}`) }))
+      const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Close', exact: true }) })
+      await dialog.waitFor()
+      await page.getByText('Loading…').waitFor({ state: 'hidden' })
+      return dialog
+    }
+    try {
+      await page.goto(`${url}?example=orders`)
+      await page.locator('.react-flow__node').first().waitFor()
+      if (phone) {
+        await press(more)
+        await press(page.getByRole('button', { name: 'Edit diagram' }))
+      }
+      for (const name of ROWS) {
+        for (const way of ['Escape', 'Close']) {
+          const dialog = await openSheet(name)
+          if (way === 'Escape') await page.keyboard.press('Escape')
+          else await press(dialog.getByRole('button', { name: 'Close', exact: true }))
+          await dialog.waitFor({ state: 'hidden' })
+          assert(await moreHasFocus(), `${name} at ${width}px: ${way} did not give the focus back to More`)
+        }
+      }
+      await openSheet('Compare designs')
+      await (phone ? page.touchscreen.tap(5, height - 5) : page.mouse.click(5, height - 5))
+      assert(!(await moreHasFocus()), `at ${width}px: a press outside the sheet moved the focus to More`)
+    } finally {
+      await context.close()
     }
   }
 }
