@@ -16,6 +16,7 @@ import { useUi } from '../../state/ui.ts'
 import { BlockIcon } from '../icons.tsx'
 import { pressBadge } from '../focus.ts'
 import type { BlockFlowNode } from '../toFlow.ts'
+import { BlockOutline } from './BlockOutline.tsx'
 import { OpensMarker } from './OpensMarker.tsx'
 import { ResizeGesture } from './ResizeGesture.tsx'
 import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
@@ -54,12 +55,13 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const linkSource: string | null = connection.inProgress ? (connection.fromNode?.id ?? null) : toolLinkFrom
 
   // The words are broken into lines here, so that the block can be made tall enough for all of them.
+  const shape = data.shape ?? 'card'
   const summary = useMemo(() => (node ? blockSummary(packs, node.type, node.props, node.evidence) : ''), [packs, node])
-  const lines = useMemo(() => (node ? blockLines(node.name, summary, width) : NO_LINES), [node, summary, width])
+  const lines = useMemo(() => (node ? blockLines(node.name, summary, width, shape) : NO_LINES), [node, summary, width, shape])
   const words = useMemo(
     // The font may be wider than the estimate. Whatever the browser wrapped onto a line of its own is given room too.
-    () => (measured: number) => blockHeight(lines) + Math.max(0, measured - wordsHeight(lines)),
-    [lines],
+    () => (measured: number) => blockHeight(lines, shape, node?.locked) + Math.max(0, measured - wordsHeight(lines)),
+    [lines, shape, node?.locked],
   )
   const text = useHeightFollow<HTMLSpanElement>(id, lines, words, height, renaming)
 
@@ -68,6 +70,8 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   // A type no active pack defines is drawn as a plain block with a warning, so a file never stops loading.
   const entry = paletteEntry(packs, node.type)
   const questions = data.questions
+  const box = { w: width, h: height ?? DEFAULT_SIZE.h }
+  const shaped = shape !== 'card'
   // While a link is being drawn, every other block accepts it; the one under the pointer lights up fully.
   const acceptsLink = linkSource !== id
   const underPointer = connection.inProgress && connection.toNode?.id === id && acceptsLink
@@ -106,6 +110,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       onDoubleClick={doublePress}
       className={[
         'block',
+        shaped && `block--shaped block--${shape}`,
         selected && 'is-selected',
         !entry && 'block--unknown',
         isKindOf(packs, node.type, 'externalSystem') && 'block--external',
@@ -119,6 +124,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       // A line that ends in an ellipsis, because it is far too long for the block, is given whole on hover.
       title={summary || undefined}
     >
+      {shaped && <BlockOutline shape={shape} {...box} />}
       <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={140} minHeight={52} />
 
       {/* The whole block accepts a link. It sits underneath everything else. */}

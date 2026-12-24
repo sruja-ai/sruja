@@ -1,5 +1,6 @@
 import type { Policy } from '../rules/policyFormat.ts'
 import type { PaletteEntry } from '../packs/types.ts'
+import type { BlockShapes } from './blockShapes.ts'
 import type { DiagramLevel } from './levels.ts'
 /** A value that can live in the JSON file. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
@@ -229,6 +230,7 @@ export type Model = {
   blocks?: PaletteEntry[]
   /** The block library each defined type came from, by the id of the type. Left out when none came from one. */
   blockSources?: Record<string, BlockSource>
+  blockShapes?: BlockShapes
   /** The id of the challenge the diagram was opened from. A version that does not know it keeps it as it is. */
   challenge?: string
   /** The level the diagram is drawn at, from C4: the system in its surroundings, its containers, or the parts of one. Left out when it is none of them. */

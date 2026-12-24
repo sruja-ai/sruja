@@ -8,6 +8,7 @@ import type { ReadFlowsOptions } from './flows.ts'
 import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
 import { describeSchemaError } from './schemaErrors.ts'
+import { cleanBlockShapes } from './blockShapes.ts'
 import { cleanBlockSources } from './blockSources.ts'
 import { cleanAbout } from './about.ts'
 import { cleanAppliedPolicies } from './appliedPolicies.ts'
@@ -264,6 +265,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     warnings.push(...malformedBlockTypes(diagram.blocks).map((problem) => `${problem}, so it is left out`))
     model.blocks = wellFormedBlockTypes(diagram.blocks)
   }
+  const blockShapes = cleanBlockShapes(diagram.blockShapes, model.blocks ?? [], warnings)
+  if (blockShapes) model.blockShapes = blockShapes
   const blockSources = cleanBlockSources(diagram.blockSources, model.blocks ?? [], warnings)
   if (blockSources) model.blockSources = blockSources
   // The comments, as the file carries them. A comment whose target is gone stays: it is listed apart as belonging to nothing.
@@ -307,7 +310,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {
