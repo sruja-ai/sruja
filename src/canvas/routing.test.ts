@@ -361,11 +361,11 @@ describe('the badge of a connection’s questions', () => {
   })
 
   it('keeps the words and badge of a line that crosses a block off the block it crosses', () => {
-    // A straight line that runs through the middle of another block: no place along the line is
+    // A line drawn straight by choice, through the middle of another block: no place along the line is
     // clear of it, so the words and badge step above or below the block they would cover, as the
     // words of a too-short stretch go over the blocks they join.
     const shapes = [shape('a'), shape('web', 280, 0), shape('b', 560, 0)]
-    const route = routeLinks(shapes, [asked('ab', 'a', 'b', 'reads and writes')]).get('ab')!
+    const route = routeLinks(shapes, [{ ...asked('ab', 'a', 'b', 'reads and writes'), line: 'straight' }]).get('ab')!
     const web = { x: 280, y: 0, w: 200, h: 64 }
     for (const box of [route.label, route.badge]) {
       const apart = box!.x + box!.w <= web.x || web.x + web.w <= box!.x || box!.y + box!.h <= web.y || web.y + web.h <= box!.y
@@ -391,7 +391,7 @@ describe('the badge of a connection’s questions', () => {
     // step is bounded: one badge's half and the words' own distance from a block, and the words
     // stay one line at the middle's place along the line.
     const shapes = [shape('a'), shape('web', 280, -100, 200, 264), shape('b', 560, 0)]
-    const route = routeLinks(shapes, [asked('ab', 'a', 'b', 'reads and writes')]).get('ab')!
+    const route = routeLinks(shapes, [{ ...asked('ab', 'a', 'b', 'reads and writes'), line: 'straight' }]).get('ab')!
     const web = { x: 280, y: -100, w: 200, h: 264 }
     for (const box of [route.label, route.badge]) {
       const apart = box!.x + box!.w <= web.x || web.x + web.w <= box!.x || box!.y + box!.h <= web.y || web.y + web.h <= box!.y

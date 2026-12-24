@@ -1,10 +1,11 @@
 import { iconMarkup } from '../canvas/iconSet.ts'
 import { LINK_WORDS, routesOf, WORDS, WORDS_MARGIN } from '../canvas/routing.ts'
 import type { Route } from '../canvas/routing.ts'
+import { drawnBounds } from './drawnBounds.ts'
 import { blockHeight, blockLines, shapeBoxOf, wordsHeight } from '../model/blockText.ts'
 import { callOf, wordsOf } from '../model/connections.ts'
 import type { BlockLines } from '../model/blockText.ts'
-import { boundsOf, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, isGroup, kindOf, rectOf } from '../model/groups.ts'
+import { GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, isGroup, kindOf, rectOf } from '../model/groups.ts'
 import { NOTE_PADDING, NOTE_TEXT, isNote, noteHeight, noteLines } from '../model/notes.ts'
 import { LINE_MEANING, legendLines, OPENS_MEANING, legendOf } from '../model/legend.ts'
 import type { Legend } from '../model/legend.ts'
@@ -134,7 +135,10 @@ function mermaidText(text: string): string {
 export function svgOf(model: Model, packs: readonly PackManifest[], options: ExportOptions, colours: ExportColours, insides?: ReadonlySet<string>): string {
   // Where the marks of a diagram's insides are drawn from: the caller knows the tree; a kept opens field says so too.
   const opensOf = (block: ModelNode): boolean => block.opens !== undefined || insides?.has(block.id) === true
-  const drawn = boundsOf(model.nodes.map((node) => shapeBoxOf(model, node, packs)))
+  // The lines of the connections, and the boxes their words take up, are worked out as they are for the canvas.
+  const routes = routesOf(model, undefined, packs)
+  const words = [...routes.values()].flatMap(({ label }) => label ?? [])
+  const drawn = drawnBounds(model.nodes.map((node) => shapeBoxOf(model, node, packs)), [...routes.values()], MARGIN)
   // The key to the picture, when it is asked for, goes under the diagram. It is counted in the picture's height, and in its width.
   const legend = options.legend && drawn ? legendOf(model, packs) : null
   // Nothing to draw leaves a plain, empty picture of the usual size.
@@ -152,9 +156,6 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
   const ring = options.look === 'transparent' ? 'none' : colours.canvas
   const key = legend ? legendSvg(legend, left + MARGIN, top + height, width - 2 * MARGIN, colours, ring) : null
   const total = height + (key?.height ?? 0)
-  // The lines of the connections, and the boxes their words take up, are worked out as they are for the canvas.
-  const routes = routesOf(model, undefined, packs)
-  const words = model.edges.flatMap((edge) => routes.get(edge.id)?.label ?? [])
 
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${svgNumber(left)} ${svgNumber(top)} ${svgNumber(width)} ${svgNumber(total)}" width="${svgNumber(width * options.scale)}" height="${svgNumber(total * options.scale)}" font-family="${attribute(colours.font)}">`,
