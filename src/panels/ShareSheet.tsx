@@ -214,13 +214,10 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
           <>
             {/* Before a first link, where the service asks for it, the check stands under the choice. */}
             {asksPerson(sheet.check) && children}
-            {sheet.trouble && (
-              <p className="share__note is-warning" role="status">
-                {sheet.trouble}
-              </p>
-            )}
           </>
         )}
+        {/* Always on the page, so a screen reader hears what is put in it. */}
+        <div className="share__trouble" role="status">{sheet.trouble && <p className="share__note is-warning">{sheet.trouble}</p>}</div>
         <div className="dialog__actions">
           {sheet.stopping ? (
             <>
