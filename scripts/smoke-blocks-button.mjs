@@ -18,7 +18,13 @@ export async function checkBlocksButton(browser, url) {
       await activate(button('Try a review'))
       await page.locator('.react-flow__node').nth(6).waitFor()
       // On a phone the review covers the canvas, so it is put away first.
-      if (touch) await activate(button('Review panel'))
+      if (touch) {
+        await activate(button('Review panel'))
+        await page.locator('.canvas-play').waitFor()
+        assert.equal(await show.count(), 0, `${at}: a diagram that is only looked at offers its blocks`)
+        await activate(button('More'))
+        await activate(button('Edit diagram'))
+      }
       await show.waitFor()
       const [box, play] = [await show.boundingBox(), await page.locator('.canvas-play').boundingBox()]
       assert(box && play && box.x + box.width <= play.x, `${at}: the blocks button and the way into a talk overlap: ${JSON.stringify({ box, play })}`)
