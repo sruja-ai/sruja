@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowUp, ChevronDown, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useDiagram } from '../state/store.ts'
@@ -94,7 +94,7 @@ export function Toolbar() {
             and it says where it goes: to the overview, or back to the drawing. */}
         {phone ? (
           <button type="button" id="topbar-overview" className="topbar__overview" aria-label={overviewOpen ? 'Back to the diagram' : 'System overview'} aria-pressed={overviewOpen} onClick={() => (overviewOpen ? resumeDiagram() : visitOverview())}>
-            <Telescope size={16} aria-hidden="true" />
+            {overviewOpen ? <ArrowLeft size={16} aria-hidden="true" /> : <Telescope size={16} aria-hidden="true" />}
             <span>{overviewOpen ? 'Diagram' : 'Overview'}</span>
           </button>
         ) : (

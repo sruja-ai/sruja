@@ -106,7 +106,7 @@ describe('the system dossier sheet (roadmap #164)', () => {
 
     const said = renderToStaticMarkup(<DossierSheet />)
 
-    expect(said).toContain('dossier__block-type">Service<')
+    expect(said).toContain(' · <span class="dossier__block-type">Service<')
     expect(said).not.toContain('dossier__block-type">service<')
   })
 

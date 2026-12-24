@@ -61,7 +61,7 @@ export async function checkReviewViews(browser, url) {
   await button('More').click()
   await page.getByText('Describe a system', { exact: true }).click()
   await page.locator('textarea[name="outline"]').fill(OUTLINE)
-  await button('Draw it').press('Enter')
+  await button('Show types and connections').press('Enter')
   await button('Draw it').press('Enter')
 
   // Open Review tab if not already open.

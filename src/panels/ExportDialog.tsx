@@ -145,7 +145,7 @@ function ExportForm() {
                     </option>
                   ))}
                 </select>
-                <span className="field__hint">{format === 'png' ? 'Larger stays sharp on a projector. 2× is usually enough.' : 'How large the picture says it is.'}</span>
+                <span className="field__hint">{format === 'png' ? 'Larger stays sharp on a projector. 2× is usually enough.' : 'The size the picture opens at. It can be resized later.'}</span>
               </label>
               <label className="choice">
                 <input

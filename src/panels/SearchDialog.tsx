@@ -137,6 +137,9 @@ function SearchDialogBox() {
             </li>
           ))}
         </ul>
+        <p className="search-dialog__more search-dialog__keys">
+          <kbd>↑</kbd> <kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close
+        </p>
         {total > hits.length && (
           <p className="search-dialog__more" role="status">
             Showing the first {hits.length} of {total} matching blocks. Type more to narrow it down.

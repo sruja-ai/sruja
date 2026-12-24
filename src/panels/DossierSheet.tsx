@@ -99,7 +99,7 @@ function DossierBody({ dossier }: { dossier: Dossier }) {
             {diagram.blocks.map((entry) => (
               <li key={entry.id} className="dossier__block">
                 <span className="dossier__block-name">
-                  {entry.name} <span className="dossier__block-type">{entry.type}</span>
+                  {entry.name} · <span className="dossier__block-type">{entry.type}</span>
                 </span>
                 {entry.owner !== undefined && (
                   <span className="dossier__owner">

@@ -62,8 +62,12 @@ afterEach(() => {
   useProviders(null)
 })
 
-it('says why there is no Workspace directory where team links are not set up', () => {
-  expect(renderToStaticMarkup(<Library />)).toContain('Team links are not set up on this site')
+it('says under the examples why there is no Workspace directory where team links are not set up', async () => {
+  await bundledExamples()
+  const html = renderToStaticMarkup(<Library />)
+  expect(html).toContain('Team links are not set up on this site')
+  expect(html.indexOf('Team links are not set up')).toBeGreaterThan(html.indexOf('>Examples<'))
+  expect(html).toContain('>Examples<')
 })
 
 describe('the Library', () => {

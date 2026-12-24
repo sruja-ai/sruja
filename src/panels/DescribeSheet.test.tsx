@@ -24,13 +24,15 @@ describe('the sheet for describing a system', () => {
     expect(renderToStaticMarkup(<DescribeSheet />)).toBe('')
   })
 
-  it('offers the outline to write, and the word that draws it', () => {
+  it('offers the outline to write, and names the first press for what it shows', () => {
     useUi.setState({ describing: true })
 
     const said = renderToStaticMarkup(<DescribeSheet />)
 
     expect(said).toContain('Describe your system')
-    expect(said).toContain('Draw it')
+    expect(said).toContain('Show types and connections')
+    expect(said).not.toContain('Draw it')
+    expect(said).not.toContain('flowchart in')
     expect(said).toContain('one thing a line')
     expect(said).toContain('deeper line')
   })

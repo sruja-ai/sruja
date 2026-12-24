@@ -779,6 +779,17 @@ mark.map-tree__hit {
   color: var(--ink-500);
 }
 
+/* The keys that work here. A touch screen has none to press. */
+.search-dialog__keys {
+  padding-bottom: var(--space-4);
+}
+
+@media (pointer: coarse) {
+  .search-dialog__keys {
+    display: none;
+  }
+}
+
 .appears-in {
   list-style: none;
   margin: 0;

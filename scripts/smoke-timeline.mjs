@@ -61,7 +61,7 @@ export async function checkTimeline(browser, url) {
   await button('More').click()
   await page.getByText('Describe a system', { exact: true }).click()
   await page.locator('textarea[name="outline"]').fill(OUTLINE)
-  await button('Draw it').press('Enter')
+  await button('Show types and connections').press('Enter')
   await button('Draw it').press('Enter')
 
   const activeLabel = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
