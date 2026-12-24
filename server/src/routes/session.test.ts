@@ -70,7 +70,7 @@ const teamLink = (id: string, over: Partial<ShareRecord> = {}): ShareRecord => (
 })
 
 /** One watcher of a link: signed in yesterday, last having opened it at its first version. */
-const watcher = (): Watcher => ({ uid: 'user-1', email: 'asha@example.com', since: new Date(NOW - DAY), lastSeenVersion: 1, expiresAt: new Date(NOW + 87 * DAY) })
+const watcher = (): Watcher => ({ uid: 'user-1', since: new Date(NOW - DAY), lastSeenVersion: 1, expiresAt: new Date(NOW + 87 * DAY) })
 
 /**
  * The store of a person who made three live links and one that ran out, and watches five: two live team

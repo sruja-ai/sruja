@@ -425,7 +425,7 @@ describe('a link made again under the id of a stopped one', () => {
     const channel = { n: 1, url: 'https://hooks.slack.com/services/a/bcde', failures: 0, disabled: false, createdAt: new Date(NOW), expiresAt: earlier.expiresAt }
     expect(await records.putHook(LINK, earlier, channel)).toBe('gone')
     expect(await records.deleteTeam(LINK, earlier)).toBe('gone')
-    await records.watch(LINK, earlier, { uid: 'ben', email: '', since: new Date(NOW), lastSeenVersion: 1, expiresAt: earlier.expiresAt })
+    await records.watch(LINK, earlier, { uid: 'ben', since: new Date(NOW), lastSeenVersion: 1, expiresAt: earlier.expiresAt })
     expect(await watchingList(records, ben, NOW)).toEqual([])
   })
 

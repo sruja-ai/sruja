@@ -60,8 +60,8 @@ export type TeamVersion = { n: number; diagramJson: string; note: string; summar
 /** The record of one publish, with the account and address that published it. */
 export type TeamPublish = Omit<ShareRecord, 'id'> & { publishedBy: string; publisherUid: string }
 
-/** One person watching a team link, kept at `shares/{id}/watchers/{uid}`. */
-export type Watcher = { uid: string; email: string; since: Date; lastSeenVersion: number; /** When their link stopped working as they watched it: the doc goes with the link. */ expiresAt: Date }
+/** One person watching a team link, kept at `shares/{id}/watchers/{uid}`: their account, never an address. */
+export type Watcher = { uid: string; since: Date; lastSeenVersion: number; /** When their link stopped working as they watched it: the doc goes with the link. */ expiresAt: Date }
 
 /** One chat channel a team link is told on, kept at `shares/{id}/hooks/{n}`. The url stays here; no answer gives it back. */
 export type Hook = { n: number; url: string; failures: number; disabled: boolean; createdAt: Date; /** When its link stopped working as it was added: the doc goes with the link. */ expiresAt: Date }

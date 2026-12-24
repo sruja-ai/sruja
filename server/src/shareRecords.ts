@@ -58,6 +58,8 @@ export type ShareProjection = {
  * library, not even its types: `src/testing/teamService.ts` brings it into the page's build, which has no server packages.
  */
 export type ShareDb = {
+  /** A field value that removes the field in a document update. */
+  readonly deleteField: unknown
   collection(name: string): {
     doc(id: string): ShareDoc
     get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
@@ -244,7 +246,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // Firestore requires all reads before the directory write.
         const threads = await feedback.metadata(tx, before)
         // What the link keeps under it is read before that first write too: it is moved to the new expiry after.
-        const toMove = current && previousN !== null ? await keptUnder(tx, db, id, current, keptVersions(previousN, keep, baseline?.n)) : []
+        const toMove = current && previousN !== null ? await keptUnder(tx, db, id, current, keptVersions(previousN, keep, baseline?.n)) : undefined
         // An unlisted or expired link has given up its spot in the directory.
         const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
         if (wasListed) await touchDirectory(tx, record.teamDomain!)
@@ -259,7 +261,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const access = current ? before.access : JSON.stringify(record.access)
         const renewed = feedback.renew(tx, threads, current, now, record.expiresAt)
         // Only now, after every refusal: a publish that is not made moves nothing.
-        renewKept(tx, toMove, record.expiresAt)
+        if (toMove) renewKept(tx, toMove, record.expiresAt, db.deleteField)
         const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
@@ -337,7 +339,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return asReader(id, link, uid, async (tx) => {
         const doc = watchersAt(id).doc(uid)
         const data = (await tx.get(doc)).data?.()
-        if (data && belongsTo(link, data.linkMadeAt, data.since)) await tx.set(doc, { ...data, lastSeenVersion: version })
+        if (data && belongsTo(link, data.linkMadeAt, data.since)) {
+          const { email: _legacyEmail, ...watcher } = data
+          await tx.set(doc, { ...watcher, lastSeenVersion: version })
+        }
       })
     },
     async watchingFor(uid) {

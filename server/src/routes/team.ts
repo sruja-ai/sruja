@@ -137,7 +137,7 @@ export async function teamWatch(request: Request, env: Env, name: string, record
   if (request.method === 'PUT') {
     // A watcher starts out having seen the version there is now, and their doc carries the expiry the link has
     // at this moment, so it goes when the link goes; watching again picks up the link's newer life.
-    const watched = await env.RECORDS!.watch(name, access.record, { uid: who.uid, email: who.email ?? '', since: new Date(now()), lastSeenVersion: access.record.version ?? 1, expiresAt: access.record.expiresAt })
+    const watched = await env.RECORDS!.watch(name, access.record, { uid: who.uid, since: new Date(now()), lastSeenVersion: access.record.version ?? 1, expiresAt: access.record.expiresAt })
     return watched ? reply(200, allowed, { watching: true }) : reply(403, allowed, { error: 'restricted' })
   }
   const stopped = await env.RECORDS!.unwatch(name, who.uid, access.record)
@@ -192,6 +192,8 @@ export async function teamHooks(request: Request, env: Env, name: string, record
   }
 
   if (hookN !== null && request.method === 'POST') {
+    // Like every other write, the test counts against how often one person may act.
+    if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `hook-test:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
     const kept = (await records.hooks(name, link)).find((one) => one.n === hookN)
     if (!kept) return reply(404, allowed, { error: 'none' })
     const current = await records.get(name)
@@ -380,7 +382,7 @@ export async function putTeam(
   // After they stop watching, the last-seen write says nothing, so a publish does not put them back.
   if (!existing) {
     // The owner's watcher doc carries the same expiry the publish just set, like every doc under the link.
-    await env.RECORDS.watch(name, record, { uid: who.uid, email: who.email ?? '', since: publishedAt, lastSeenVersion: version, expiresAt })
+    await env.RECORDS.watch(name, record, { uid: who.uid, since: publishedAt, lastSeenVersion: version, expiresAt })
   }
   await env.RECORDS.setLastSeen(name, who.uid, version, record)
   const answer = reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })

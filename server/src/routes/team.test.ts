@@ -65,14 +65,14 @@ describe('links created before version history', () => {
     expect(await head.json()).toEqual({ version: 1, publishedAt: '', note: '' })
     const watching = await teamWatch(request('PUT'), env, id, legacy, false, null, now)
     expect(watching.status).toBe(200)
-    expect(await env.RECORDS.watchers(id)).toMatchObject([{ uid: owner.uid, email: '', lastSeenVersion: 1 }])
+    expect(await env.RECORDS.watchers(id)).toMatchObject([{ uid: owner.uid, lastSeenVersion: 1 }])
     const opened = await teamOpen(request(), env, id, legacy, false, null, now)
     expect(await opened.json()).toMatchObject({ version: 1, diagram: null, title: legacy.title })
     // Opening a valid newer version moves the watcher's last seen along with it; the corrupt case below moves nothing.
     const versionTwo = { ...legacy, version: 2, diagramJson: '{"name":"Cart"}' }
     const openedTwo = await teamOpen(request(), env, id, versionTwo, false, null, now)
     expect(await openedTwo.json()).toMatchObject({ version: 2, diagram: { name: 'Cart' }, title: legacy.title })
-    expect(await env.RECORDS.watchers(id)).toMatchObject([{ uid: owner.uid, email: '', lastSeenVersion: 2 }])
+    expect(await env.RECORDS.watchers(id)).toMatchObject([{ uid: owner.uid, lastSeenVersion: 2 }])
   })
 
   it('does not mark a corrupt diagram as read', async () => {
