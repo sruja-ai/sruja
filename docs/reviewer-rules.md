@@ -6,7 +6,7 @@ Review the exact change proposed for merge. Use the trusted base version of thes
 
 ## One coordinator per PR
 
-The planner coordinates delegated work. A standalone contributor coordinates their own handoff. Wait for a ready PR, complete evidence and passing required CI before requesting review. Batch known fixes first. Split a PR over about 400 changed lines outside tests before review. If it cannot be split sensibly, such as a mechanical rename or generated files, record the reason first.
+The planner coordinates delegated work. A standalone contributor coordinates their own handoff. Wait for a ready PR, complete evidence and passing required CI before requesting review. Batch known fixes first. Split a PR over about 400 changed lines outside tests before review. If it cannot be split sensibly, such as a mechanical rename or generated files, record the reason first. The **pr-size** check warns above 300 lines and fails above 400. Only a maintainer adds the `size: allowed` label that lets a larger PR pass.
 
 Keep one review record on the issue. Record the PR, risk and rationale, base and head SHAs, round, reviewer roles, scope, status, findings, evidence and verdict. Before dispatch, check that record and any active or completed reviews on the PR. Record the assignment before starting each role. Wait for work in progress and reuse a qualifying result for the same scope. If a push lands mid-review, finish that pass and assess the uncovered changes below. Never launch another pass just because a check reran or a handoff was repeated.
 
