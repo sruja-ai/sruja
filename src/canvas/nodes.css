@@ -1053,3 +1053,21 @@ button.block__badge {
 @media print {
   .block-outline { --outline-edge: currentColor; filter: none; }
 }
+
+.shape-glyph {
+  width: 100%;
+  grid-area: 1 / 1;
+  fill: color-mix(in srgb, currentColor 13%, transparent);
+  stroke: currentColor;
+}
+
+.shape-glyph path { vector-effect: non-scaling-stroke; }
+.shape-glyph path + path { fill: none; }
+
+:is(.palette__icon, .legend__swatch):has(.shape-glyph) {
+  background: transparent;
+}
+
+.shape-glyph + svg {
+  grid-area: 1 / 1;
+}

@@ -146,6 +146,16 @@
               },
               "additionalProperties": false
             }
+          },
+          "shape": {
+            "enum": [
+              "card",
+              "cylinder",
+              "hexagon",
+              "pill",
+              "document"
+            ],
+            "description": "The outline of the block type. The default card is omitted."
           }
         },
         "additionalProperties": false

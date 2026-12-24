@@ -3,11 +3,14 @@ import { core } from '../packs/core/manifest.ts'
 import { fieldsOfNode } from '../packs/properties.ts'
 import type { PaletteEntry, PropField } from '../packs/types.ts'
 import { BLOCK_LIBRARY_FORMAT, buildBlockLibrarySchema } from './blockLibrarySchema.ts'
+import { libraryBlockOf } from './blockLibraryPlan.ts'
 import { blockTypeSchema } from './blockTypeSchema.ts'
 import { isRecord, isText } from './guards.ts'
 import { propsSchema } from './propSchema.ts'
 import { describeSchemaError } from './schemaErrors.ts'
-import type { Model } from './types.ts'
+import type { JsonValue, Model } from './types.ts'
+
+export type LibraryBlock = PaletteEntry & { shape?: JsonValue }
 
 /** Block types a team defines once and adds to many diagrams. */
 export type BlockLibrary = {
@@ -17,7 +20,7 @@ export type BlockLibrary = {
   version: string
   maintainer?: string
   description?: string
-  blocks: PaletteEntry[]
+  blocks: LibraryBlock[]
 }
 
 export type BlockLibraryDetails = Pick<BlockLibrary, 'id' | 'name' | 'version' | 'maintainer' | 'description'>
@@ -55,7 +58,10 @@ export async function parseBlockLibrary(input: unknown): Promise<BlockLibraryRes
   const { ajv, validate } = await compiledSchema()
   const formatErrors = validate(input) ? [] : (validate.errors ?? [])
   const errors = [...formatErrors.map((error) => describeSchemaError(error, ROOT)), ...contentProblems(ajv, input.blocks)]
-  return errors.length > 0 ? { ok: false, errors } : { ok: true, library: input as BlockLibrary }
+  if (errors.length > 0) return { ok: false, errors }
+  const library = input as BlockLibrary
+  const blocks = library.blocks.map(({ shape, ...entry }) => shape === 'card' || shape === undefined ? entry : { ...entry, shape })
+  return { ok: true, library: { ...library, blocks } }
 }
 
 /** A block type as a file has it: any field can be missing or of the wrong kind, which the schema reports. */
@@ -124,5 +130,5 @@ function defaultProblems(ajv: Ajv2020, entry: UncheckedType, where: string): str
 export async function blockLibraryOf(model: Model, details: BlockLibraryDetails): Promise<BlockLibraryResult> {
   const filled = Object.fromEntries(Object.entries(details).filter(([, value]) => value !== undefined && value !== ''))
   // Through JSON, so a field held as undefined is absent, as it is in the file.
-  return parseBlockLibrary(JSON.parse(JSON.stringify({ schemaVersion: BLOCK_LIBRARY_FORMAT, ...filled, blocks: model.blocks ?? [] })))
+  return parseBlockLibrary(JSON.parse(JSON.stringify({ schemaVersion: BLOCK_LIBRARY_FORMAT, ...filled, blocks: model.blocks?.map((entry) => libraryBlockOf(model, entry)) ?? [] })))
 }

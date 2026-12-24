@@ -4,9 +4,12 @@ import { Fragment, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { centreOfView, showAdded } from '../canvas/focus.ts'
+import { ShapeGlyph } from '../canvas/ShapeGlyph.tsx'
+import { shapeOf } from '../model/blockShapes.ts'
 import { startSizeOf } from '../model/blockText.ts'
 import { isGroup } from '../model/groups.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
+import type { Model } from '../model/types.ts'
 import { groupPalette, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { PaletteEntry, Starter } from '../packs/types.ts'
@@ -249,7 +252,7 @@ export function Palette() {
             ) : (
               <ul className="palette__items">
                 {matches.map((entry) => (
-                  <PaletteItem key={entry.type} entry={entry} onAdd={add} detail={entry.category} />
+                  <PaletteItem key={entry.type} entry={entry} model={model} onAdd={add} detail={entry.category} />
                 ))}
               </ul>
             )
@@ -271,7 +274,7 @@ export function Palette() {
                   <h3 className="palette__category">{category}</h3>
                   <ul className="palette__items">
                     {entries.map((entry) => (
-                      <PaletteItem key={`${category}:${entry.type}`} entry={entry} onAdd={add} />
+                      <PaletteItem key={`${category}:${entry.type}`} entry={entry} model={model} onAdd={add} />
                     ))}
                   </ul>
                 </section>
@@ -282,7 +285,7 @@ export function Palette() {
                   <h3 className="palette__category">{iconsOnly ? 'Next' : 'Likely next'}</h3>
                   <ul className="palette__items">
                     {next.map(({ entry, reasons, joinedTo }) => (
-                      <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={iconsOnly ? `Add ${entry.label}, joined to ${joinedTo}. ${reasons.join(' ')}` : reasons.join(' ')} aria={`Add ${entry.label}, joined to ${joinedTo}`} />
+                      <PaletteItem key={`next:${entry.type}`} entry={entry} model={model} onAdd={addBeside} detail={reasons[0]} tip={iconsOnly ? `Add ${entry.label}, joined to ${joinedTo}. ${reasons.join(' ')}` : reasons.join(' ')} aria={`Add ${entry.label}, joined to ${joinedTo}`} />
                     ))}
                   </ul>
                 </section>
@@ -313,7 +316,8 @@ export function Palette() {
 }
 
 /** One block type: its icon, its name, and what it is for on hover. Drag it onto the canvas, or click to add. `aria` says the add in the button's own name, where this one differs from the others of the same block. */
-function PaletteItem({ entry, onAdd, detail, tip, aria }: { entry: PaletteEntry; onAdd: (type: string) => void; detail?: string; tip?: string; aria?: string }) {
+function PaletteItem({ entry, model, onAdd, detail, tip, aria }: { entry: PaletteEntry; model: Model; onAdd: (type: string) => void; detail?: string; tip?: string; aria?: string }) {
+  const shape = shapeOf(model, entry.type)
   const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : `Add a ${entry.label.toLowerCase()}`)
   return (
     <li
@@ -328,6 +332,7 @@ function PaletteItem({ entry, onAdd, detail, tip, aria }: { entry: PaletteEntry;
     >
       <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={aria ?? `Add ${entry.label}`}>
         <span className="palette__icon" style={{ '--block': entry.colour } as CSSProperties}>
+          {shape !== 'card' && <ShapeGlyph shape={shape} />}
           <BlockIcon icon={entry.icon} size={16} />
         </span>
         <span className="palette__text">

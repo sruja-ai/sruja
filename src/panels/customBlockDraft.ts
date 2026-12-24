@@ -1,5 +1,5 @@
 import { fieldAccepts } from '../model/changeBlockType.ts'
-import type { ModelNode, Props } from '../model/types.ts'
+import type { JsonValue, ModelNode, Props } from '../model/types.ts'
 import { fieldsOfNode } from '../packs/properties.ts'
 import { isKindOf, paletteEntry } from '../packs/resolve.ts'
 import type { Option, PaletteEntry, PropField } from '../packs/types.ts'
@@ -60,6 +60,7 @@ export type BlockDraft = {
   label: string
   /** The key of an icon the canvas draws. Empty for the icon of the kind it extends. */
   icon: string
+  shape?: JsonValue
   colour: string
   /** Empty for the category of the kind it extends. */
   category: string
@@ -108,11 +109,12 @@ export function removeIdOf(type: string): string {
 }
 
 /** The draft a saved type is changed in. What the form does not edit is read as the file has it. */
-export function draftOf(entry: PaletteEntry): BlockDraft {
+export function draftOf(entry: PaletteEntry, shape?: JsonValue): BlockDraft {
   return {
     type: entry.type,
     label: entry.label,
     icon: entry.icon ?? '',
+    shape,
     colour: entry.colour,
     category: entry.category,
     extends: entry.extends ?? '',
