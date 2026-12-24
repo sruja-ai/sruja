@@ -7,12 +7,14 @@ import { allowedRoots } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
 import { libraryReport } from './library.ts'
 import { nodeRegistry } from './packs.ts'
+import { policyRecordsData } from './policyRecordsData.ts'
 import { InputError, readSourceFile } from './readInput.ts'
 import { blockingText, reviewText } from './report.ts'
 import { reviewData } from './reviewData.ts'
 import { resourcesCommand } from './resources.ts'
 import { reviewSource } from './review.ts'
 import type { Review } from './review.ts'
+import { calendarToday } from './today.ts'
 import type { Finding } from '../../src/rules/types.ts'
 
 /** Where a command writes: the lines it says, and the lines it complains in. */
@@ -61,8 +63,8 @@ function parseArgs(args: readonly string[], command: string, options: { gate?: b
   return { json, gate, files }
 }
 
-/** Runs one command and returns the exit code. */
-export async function runCli(argv: readonly string[], io: Io = consoleIo): Promise<number> {
+/** Runs one command and returns the exit code. `today` gives the calendar date that evidence and decisions go by. */
+export async function runCli(argv: readonly string[], io: Io = consoleIo, today: () => string = calendarToday): Promise<number> {
   const [command, ...rest] = argv
   try {
     if (command === undefined || command === '--help' || command === 'help') {
@@ -74,7 +76,7 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo): Promi
       return 0
     }
     if (command === 'check') return await check(rest, io)
-    if (command === 'questions') return await questions(rest, io)
+    if (command === 'questions') return await questions(rest, io, today())
     if (command === 'diff') return await diff(rest, io)
     if (command === 'freshness') return await freshness(rest, io)
     if (command === 'library') return await library(rest, io)
@@ -95,13 +97,15 @@ async function reviewsOf(files: readonly string[]): Promise<Review[]> {
   return reviews
 }
 
-function writeReviews(reviews: readonly Review[], json: boolean, io: Io): void {
+/** Writes each review, and with `today` how the policy checks of the diagram stand on that date. */
+function writeReviews(reviews: readonly Review[], json: boolean, io: Io, today?: string): void {
+  const recordsOf = (review: Review) => (today === undefined ? undefined : policyRecordsData(review, today))
   if (json) {
-    io.out(JSON.stringify(reviews.map(reviewData), null, 2))
+    io.out(JSON.stringify(reviews.map((review) => reviewData(review, recordsOf(review))), null, 2))
     return
   }
   for (const review of reviews) {
-    for (const line of reviewText(review)) io.out(line)
+    for (const line of reviewText(review, recordsOf(review))) io.out(line)
     for (const line of blockingText(review)) io.out(line)
   }
 }
@@ -114,10 +118,10 @@ async function check(args: readonly string[], io: Io): Promise<number> {
   return reviews.some((review) => review.blocking.length > 0) ? 1 : 0
 }
 
-async function questions(args: readonly string[], io: Io): Promise<number> {
+async function questions(args: readonly string[], io: Io, today: string): Promise<number> {
   const { json, files } = parseArgs(args, 'questions')
   if (files.length === 0) throw new InputError('questions: name at least one diagram file')
-  writeReviews(await reviewsOf(files), json, io)
+  writeReviews(await reviewsOf(files), json, io, today)
   // Reading the questions is not the gate: only input that cannot be read makes this exit 2.
   return 0
 }

@@ -13,7 +13,7 @@ import { runCli } from './run.ts'
 import { CUSTOM } from './testing/custom.ts'
 import { accessReview, ledgerDrawing, recoveryReadiness } from './testing/policies.ts'
 
-/* The records of policy checks change no question, no exit code, no invariant and no picture: what is said with them is what is said without. */
+/* The records of policy checks change no question, no exit code, no invariant and no picture. `check` says exactly the same with them, and the others only add how the checks stand. */
 
 const colours: ExportColours = {
   canvas: '#f5f6f8', panel: '#ffffff', ink: '#15181e', inkSoft: '#667085', linkWords: '#3b4252', line: '#d2d7e0', link: '#9aa3b2', accent: '#4f6bed', accentSoft: '#edf1fe', font: 'sans-serif',
@@ -33,7 +33,7 @@ describe('a diagram with policy records', () => {
   })
   afterAll(() => rm(dir, { recursive: true, force: true }))
 
-  /** Everything said about a drawing, without the revision, which is of the bytes of the file. */
+  /** What is said about a drawing without its records, and without the revision, which is of the bytes of the file. */
   async function saidOf(diagram: Record<string, unknown>) {
     const path = join(dir, 'diagram.json')
     await writeFile(path, JSON.stringify(diagram))
@@ -41,12 +41,21 @@ describe('a diagram with policy records', () => {
     const review = await reviewDiagram(diagram, nodeRegistry(), { path, bytes, revision: '' })
     const lines: string[] = []
     const codes: number[] = []
-    for (const args of [['check', path], ['check', '--json', path], ['questions', path], ['questions', '--json', path]]) {
-      codes.push(await runCli(args, { out: (line) => lines.push(line), err: (line) => lines.push(line) }))
+    const run = async (...args: string[]) => codes.push(await runCli([...args, path], { out: (line) => lines.push(line), err: (line) => lines.push(line) }))
+    await run('check')
+    await run('check', '--json')
+    const asked: string[] = []
+    codes.push(await runCli(['questions', '--json', path], { out: (line) => asked.push(line), err: (line) => asked.push(line) }))
+    codes.push(await runCli(['questions', path], { out: () => {}, err: (line) => lines.push(line) }))
+    const context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
+    const opened = await callTool('review_open', { path }, context)
+    const alone = await callTool('review_questions', { path }, context)
+    for (const said of [...JSON.parse(asked.join('\n')) as Record<string, unknown>[], opened.structuredContent]) {
+      const { policyRecords: _records, ...rest } = said
+      lines.push(JSON.stringify(rest))
     }
-    const mcp = await callTool('review_open', { path }, { roots: await allowedRoots([dir]), registry: nodeRegistry() })
     const svg = svgOf(review.model, review.packs, { look: 'light', scale: 1, legend: true }, colours)
-    return { codes, svg, said: [...lines, JSON.stringify(mcp)].join('\n').replace(/sha256:[0-9a-f]+/g, 'REVISION') }
+    return { codes, svg, said: [...lines, JSON.stringify(alone)].join('\n').replace(/sha256:[0-9a-f]+/g, 'REVISION') }
   }
 
   it.each<[string, Record<string, unknown>, unknown[], number]>([
