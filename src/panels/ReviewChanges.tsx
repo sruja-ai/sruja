@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { comparisonUnavailableOf, deltaCountOf, deltaSince, readSnapshot, reviewBaselineOf } from '../io/reviewDelta.ts'
+import { comparisonUnavailableOf, deltaCountOf, deltaSince, readSnapshot, reviewBaselineOf, reviewStampOf } from '../io/reviewDelta.ts'
 import type { ReviewDelta } from '../io/reviewDelta.ts'
 import { changeSummaryOf } from '../io/changeSummary.ts'
 import { downloadBlob } from '../io/importExport.ts'
@@ -20,8 +20,7 @@ export function ReviewChanges() {
   const baseline = reviewBaselineOf(model)
   const unavailable = comparisonUnavailableOf(model)
   const unreadable = baseline !== undefined && readSnapshot(baseline.snapshot, model) === undefined
-  // A file can hold the saved review without the checked date. The saved review names who and when as well.
-  const reviewed = model.checked ?? baseline
+  const reviewed = reviewStampOf(model)
   const [open, setOpen] = useState(false)
   const delta: ReviewDelta | null = useMemo(
     () => (baseline === undefined || unreadable ? null : deltaSince(baseline.snapshot, model, packs)),

@@ -41,7 +41,7 @@ export function NeedsAttentionCount() {
 }
 
 export function NeedsAttention() {
-  const visible = useUi((state) => state.needsAttention && !state.sharing && !state.comparing)
+  const visible = useUi((state) => state.needsAttention && !state.sharing && !state.linkSettings && !state.comparing)
   return visible ? <AttentionList /> : null
 }
 

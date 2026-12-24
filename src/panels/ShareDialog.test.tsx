@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { changeLinkAccess } from '../io/teamAccess.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -190,6 +191,24 @@ it('keeps the retry on screen when the version cannot be read after accepting ow
   await vi.waitFor(() => expect(ownedRecordOf(ID)).toMatchObject({ version: 1, publisherUid: 'ben' }))
   await vi.waitFor(() => expect(draw()).not.toContain('Try again'))
   expect(draw()).toContain('Manage who can publish in')
+})
+
+it('still stops the link of a diagram that was emptied, and offers no first link for one', async () => {
+  useDiagram.setState({ model: emptyModel() })
+  useUi.setState({ sharing: true })
+  expect(draw()).toContain('There is nothing to share yet')
+
+  noteShare(DIAGRAM, { id: 'anonymous-link-1', key: 'K'.repeat(43), word: 'W'.repeat(43), expiresAt: '2027-01-01T00:00:00Z', of: '' })
+  remount()
+  await see('Stop sharing')
+  const sent = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
+  shareFetchIs(sent)
+  click('Stop sharing')
+  draw()
+  click('Stop the link')
+  await see('There is nothing to share yet')
+  expect(sent.mock.calls.flatMap(([to, init]) => (init?.method === 'DELETE' ? [to] : []))).toEqual([expect.stringContaining('anonymous-link-1')])
+  expect(shareOf(DIAGRAM)).toBeNull()
 })
 
 it('offers a link that was made after Share closed and could not be kept', async () => {

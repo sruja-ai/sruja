@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { reviewStampOf } from '../io/reviewDelta.ts'
 import { ABOUT_FIELDS } from '../model/about.ts'
 import { formatChecked, isCheckedStale } from '../model/checked.ts'
 import { DIAGRAM_LEVELS, LEVEL_LABEL } from '../model/levels.ts'
@@ -71,7 +72,7 @@ function AboutDefaults() {
 
 /** Shows when the diagram was last checked and lets anyone mark it as checked today (spec 19, N.5). */
 function CheckedForm() {
-  const checked = useDiagram((state) => state.model.checked)
+  const checked = reviewStampOf(useDiagram((state) => state.model))
   const author = useUi((state) => state.author)
   const [who, setWho] = useState(author)
   const stale = isCheckedStale(checked)

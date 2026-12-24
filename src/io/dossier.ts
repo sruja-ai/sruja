@@ -10,6 +10,7 @@ import type { StoredDiagram } from './storage.ts'
 import { askedQuestions, systemDiagrams } from './systemMap.ts'
 import { viewsOfBlock } from './systems.ts'
 import { freshnessOf, freshnessWords } from './freshness.ts'
+import { reviewStampOf } from './reviewDelta.ts'
 
 /*
  * The system dossier (roadmap #164): every block of the system on show, diagram by diagram from the
@@ -74,7 +75,7 @@ function diagramOf(diagram: StoredDiagram, members: readonly StoredDiagram[], pa
   // The open diagram is asked afresh, like the map does (systemMap.factsOf): its savedAt lags behind the edits.
   const questions = askedQuestions(diagram.model, packs, live ? undefined : `${diagram.id}@${diagram.savedAt}`)
   const openAbout = (node: ModelNode) => questions.reduce((sum, question) => sum + question.findings.filter((finding) => finding.targetId === node.id).length, 0)
-  const checked = diagram.model.checked
+  const checked = reviewStampOf(diagram.model)
   return {
     id: diagram.id,
     name: diagram.name,

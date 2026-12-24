@@ -6,6 +6,7 @@ import { model, node, stored } from '../testing/fixtures.ts'
 import { dossierOf } from './dossier.ts'
 import { attentionOf, reasonWords } from './maintenance.ts'
 import { structuralSnapshot } from './reviewDelta.ts'
+import { factsOf } from './systemMap.ts'
 
 const now = Date.parse('2026-12-24T10:00:00Z')
 const day = 86400000
@@ -68,6 +69,12 @@ describe('attention in this browser', () => {
     expect(attentionOf([baselineOnly(stamp(-day))], packs, noLinks, now)).toEqual([])
     const [system] = attentionOf([baselineOnly(stamp(-100 * day))], packs, noLinks, now)
     expect(system?.reasons).toEqual([{ diagramId: 'system', diagramName: 'system', kind: 'overdue-review', by: 'Asha', at: stamp(-100 * day) }])
+
+    // The dossier and the map say the same of it.
+    const old = baselineOnly(stamp(-100 * day))
+    const said = { checked: { by: 'Asha', at: stamp(-100 * day) }, stale: true }
+    expect(dossierOf([old], old.id, packs).diagrams[0]).toMatchObject(said)
+    expect(factsOf(old, packs)).toMatchObject(said)
   })
 
   it('counts only links that still work and end within the next fourteen days', () => {
