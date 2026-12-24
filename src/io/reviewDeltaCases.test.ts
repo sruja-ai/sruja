@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Model } from '../model/types.ts'
 import { removeGroup } from '../model/ops.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { deltaBetween, deltaSince, readSnapshot, structuralSnapshot } from './reviewDelta.ts'
+import { deltaBetween, deltaCountOf, deltaSince, readSnapshot, structuralSnapshot } from './reviewDelta.ts'
 
 const orders = { ...node('orders', 'service'), name: 'Orders' }
 const ledger = { ...node('ledger', 'database'), name: 'Ledger' }
@@ -90,6 +90,14 @@ describe('ownership wording', () => {
   it('says the diagram default owner removed, never an owner named "undefined"', () => {
     const change = deltaBetween(withDefault('Data team'), withDefault(), [])
     expect(change.ownership).toEqual(['the diagram’s default owner was removed. 2 blocks changed owner'])
+  })
+
+  it('says who was named as responsible for an aspect, and who no longer is', () => {
+    const named = (...names: string[]) => ({ ...withDefault(), responsibilities: names.map((responsible) => ({ aspect: 'security', responsible })) })
+    const change = deltaBetween(readSnapshot(structuralSnapshot(named('Asha', 'Ravi')))!, named('Ravi', 'Platform team'), [])
+    expect(change.ownership).toEqual(['Responsible for security: Asha (removed)', 'Responsible for security: Platform team (added)'])
+    expect(deltaCountOf(deltaBetween(named('Ravi'), named('Ravi'), []))).toBe(0)
+    expect(structuralSnapshot(withDefault())).not.toContain('responsibilities')
   })
 
   it('says a replaced diagram default once, with the blocks that inherit it', () => {

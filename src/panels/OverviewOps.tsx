@@ -9,6 +9,7 @@ import { usePacksReady } from '../state/packsReady.ts'
 import { jumpTo } from './overviewJump.ts'
 import { freshnessWordsOf, ownerReadsOf, ownershipWordsOf, questionRowsOf } from './overviewOps.ts'
 import type { OwnerRead, QuestionRow } from './overviewOps.ts'
+import { ResponsibleNames } from './ResponsibleNames.tsx'
 
 /*
  * What an operational reader needs from the overview: who owns each part and where to verify it,
@@ -36,9 +37,25 @@ export function OverviewReview({ members, review, focusId }: { members: readonly
   const read = useMemo(() => {
     void packsReady
     const dossier = dossierOf(members, focusId, (one) => packRegistry.activeFor(one.packs).packs, focusId)
-    return { rows: questionRowsOf(review.diagrams, members, ownerReadsOf(dossier, members)), total: review.total }
+    return { dossier, rows: questionRowsOf(review.diagrams, members, ownerReadsOf(dossier, members)), total: review.total }
   }, [review, members, focusId, packsReady])
-  return <Questions rows={read.rows} total={read.total} members={members} />
+  return <Questions dossier={read.dossier} rows={read.rows} total={read.total} members={members} />
+}
+
+/** Who is responsible for each aspect, under the name of each diagram that says it. Nothing where none does. */
+function ResponsibleByDiagram({ dossier }: { dossier: Dossier }) {
+  const named = dossier.diagrams.filter((diagram) => diagram.responsibilities !== undefined)
+  if (named.length === 0) return null
+  return (
+    <ul className="overview__ownership-list">
+      {named.map((diagram) => (
+        <li key={diagram.id}>
+          <span className="overview__chosen-name">{diagram.name}</span>
+          <ResponsibleNames responsibilities={diagram.responsibilities} />
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 /** Ownership across the system: who is named, who is not, and the links each part keeps. */
@@ -54,6 +71,7 @@ function Ownership({ dossier }: { dossier: Dossier }) {
         {unowned > 0 ? `${unowned} have no owner recorded — that is missing metadata, not a gap in production.` : ''}
         {fresh !== null && ` How fresh the reading is: ${fresh.said}.`}
       </p>
+      <ResponsibleByDiagram dossier={dossier} />
       <button type="button" className="overview__fold-line" aria-expanded={shown} onClick={() => setShown((at) => !at)}>
         {shown ? 'Put the owners away' : 'Show the owners, diagram by diagram'}
       </button>
@@ -122,9 +140,10 @@ function OwnerReads({ reads }: { reads: readonly OwnerRead[] }) {
 }
 
 /** The waiting questions, worst first. Each target jumps to the precise diagram, target and review. */
-function Questions({ rows, total, members }: { rows: readonly QuestionRow[]; total: number; members: readonly StoredDiagram[] }) {
+function Questions({ dossier, rows, total, members }: { dossier: Dossier; rows: readonly QuestionRow[]; total: number; members: readonly StoredDiagram[] }) {
   return (
     <div className="overview__questions">
+      <ResponsibleByDiagram dossier={dossier} />
       {rows.length === 0 ? (
         <p className="overview__note">No questions are waiting on this system. That says nothing about how it runs in production.</p>
       ) : (

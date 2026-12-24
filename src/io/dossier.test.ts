@@ -316,3 +316,28 @@ describe('filterDossier (PR review: a list that scales)', () => {
     expect(filterDossier(wide(), 'checkout team').diagrams[0]?.blocks.map((one) => one.name)).toEqual(['Checkout API'])
   })
 })
+
+describe('who is responsible, in the dossier', () => {
+  const named = [{ aspect: 'security', responsible: 'Platform team' }, { aspect: 'security', responsible: '<img src=x> [Asha](x)' }]
+  const diagrams = system([node('svc1', 'service')], { top: { responsibilities: named } })
+  const dossier = dossierOf(diagrams, 'top', packsOf)
+
+  it('is said once for the diagram that names them, with markup escaped, and not for another', () => {
+    expect(dossier.diagrams.map((one) => one.responsibilities)).toEqual([named, undefined])
+    const written = dossierMarkdown(dossier)
+    expect(written).toContain('- Responsible for security: Platform team\n- Responsible for security: \\<img src=x\\> \\[Asha\\](x)\n')
+    expect(written.match(/Responsible for/g)).toHaveLength(2)
+  })
+
+  it('is read from a diagram an older version kept unread, which may hold anything', () => {
+    const kept = system([node('svc1', 'service')], { top: { responsibilities: 'words' as never }, child: { responsibilities: [null, ...named] as never } })
+    expect(dossierOf(kept, 'top', packsOf).diagrams.map((one) => one.responsibilities?.length)).toEqual([undefined, 2])
+  })
+
+  it('is found by the filter', () => {
+    expect(filterDossier(dossier, 'platform').diagrams.map((one) => one.id)).toEqual(['top'])
+    expect(filterDossier(dossier, 'SECURITY').diagrams.map((one) => one.id)).toEqual(['top'])
+    // The words every line begins with are the app's and not the team's.
+    expect(filterDossier(dossier, 'responsible for').diagrams).toEqual([])
+  })
+})
