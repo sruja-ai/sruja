@@ -209,6 +209,9 @@ export type DecisionInput = Pick<Decision, 'statement'> & Partial<Pick<Decision,
 /** The block library a type was added from and its version there. The checksum is of the type as it was added, to tell when it was changed since. */
 export type BlockSource = { library: string; name: string; version: string; checksum: string }
 
+/** Who is responsible for one aspect of a system, as typed: a person or a team. It is information only and gives nobody any rights. */
+export type Responsibility = { aspect: string; responsible: string }
+
 export type Model = {
   version: 1
   nodes: ModelNode[]
@@ -243,6 +246,8 @@ export type Model = {
    * nothing selected.
    */
   about?: BlockAbout
+  /** Who is responsible for each aspect of the system. Two entries may name one aspect. Left out when there are none. */
+  responsibilities?: Responsibility[]
   /**
    * What the system says of itself in the overview (roadmap #206): its purpose, and the journeys
    * that stand for its outcomes, in the order a maintainer chose. Written on the system's top

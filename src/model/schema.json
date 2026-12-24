@@ -261,6 +261,21 @@
         }
       }
     },
+    "responsibilities": {
+      "description": "Who is responsible for each aspect of the system: a list of up to 50 entries, each with an \"aspect\", such as security, cost, reliability, data or operations, and the person or team \"responsible\" for it. Each is a text of up to 80 characters. Two entries may name one aspect. An entry that does not read is left out with a warning. It is information only: it gives nobody any rights and changes no question. Omitted when there are none.",
+      "examples": [
+        [
+          {
+            "aspect": "security",
+            "responsible": "Platform team"
+          },
+          {
+            "aspect": "cost",
+            "responsible": "Finance"
+          }
+        ]
+      ]
+    },
     "overview": {
       "type": "object",
       "additionalProperties": false,

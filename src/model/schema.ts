@@ -1,4 +1,5 @@
 import { RESOURCE_MATCH_LIMIT, RESOURCE_SCOPE_TEXT_LIMIT, RESOURCE_ID_LIMIT, RESOURCE_NAME_LIMIT, RESOURCE_OBSERVED_AT_LIMIT } from './resourceMatches.ts'
+import { RESPONSIBILITY_LIMIT, RESPONSIBILITY_TEXT_LIMIT } from './responsibilities.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
 import { STEP_TYPES } from './flows.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
@@ -108,6 +109,11 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           dashboard: { type: 'string', minLength: 1, description: 'Default operational dashboard link.' },
           runbook: { type: 'string', minLength: 1, description: 'Default operational runbook link.' },
         },
+      },
+      // The checked reader can discard an entry with a warning instead of refusing the drawing.
+      responsibilities: {
+        description: `Who is responsible for each aspect of the system: a list of up to ${RESPONSIBILITY_LIMIT} entries, each with an "aspect", such as security, cost, reliability, data or operations, and the person or team "responsible" for it. Each is a text of up to ${RESPONSIBILITY_TEXT_LIMIT} characters. Two entries may name one aspect. An entry that does not read is left out with a warning. It is information only: it gives nobody any rights and changes no question. Omitted when there are none.`,
+        examples: [[{ aspect: 'security', responsible: 'Platform team' }, { aspect: 'cost', responsible: 'Finance' }]],
       },
       overview: {
         type: 'object',
