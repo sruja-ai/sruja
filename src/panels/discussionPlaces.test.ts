@@ -2,12 +2,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { fetchLinkFeedback, sendLinkFeedback } from '../io/teamFeedback.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
 import { openThreadPlace } from './discussionOpen.ts'
 import { askPlaces } from './discussionPlaces.ts'
+import { placeOf } from './discussionWords.ts'
 
 vi.mock('../io/importExport.ts', { spy: true })
 
@@ -22,7 +25,8 @@ const bundle = (first: string) => ({
     { id: 'leaf', name: 'Orders', model: model([named('a', first), named('b', 'Ledger')], [edge('a', 'b', {}, 'e')]) },
   ],
 })
-const labels = (places: Awaited<ReturnType<typeof askPlaces>>) => typeof places === 'string' ? places : places.map((place) => place.label)
+/** The labels of the places, the review questions aside. */
+const labels = (places: Awaited<ReturnType<typeof askPlaces>>) => typeof places === 'string' ? places : places.map((place) => place.label).filter((label) => !label.startsWith('Review question'))
 
 function fakeStorage(): StorageLike {
   const entries = new Map<string, string>()
@@ -51,7 +55,9 @@ afterEach(() => {
 })
 
 it('offers what is selected in this diagram, by the name it has in the version asked about', async () => {
-  expect(await askPlaces(LINK, 1, 'leaf', { nodes: ['a'], edges: [] })).toEqual([
+  const places = await askPlaces(LINK, 1, 'leaf', { nodes: ['a'], edges: [] })
+  if (typeof places === 'string') throw new Error(places)
+  expect(places.filter((place) => place.anchor.kind !== 'question')).toEqual([
     { label: 'Orders API', anchor: { kind: 'block', diagram: 'leaf', id: 'a' } },
     { label: 'The diagram Orders', anchor: { kind: 'diagram', diagram: 'leaf' } },
     { label: 'The whole link', anchor: { kind: 'link' } },
@@ -61,11 +67,27 @@ it('offers what is selected in this diagram, by the name it has in the version a
   expect(labels(await askPlaces(LINK, 1, 'leaf', { nodes: [], edges: ['e'] }))).toEqual(['Orders API → Ledger', 'The diagram Orders', 'The whole link'])
 })
 
+it('offers the review questions about what is selected, which the service takes and the thread then names', async () => {
+  const places = await askPlaces(LINK, 1, 'leaf', { nodes: ['b'], edges: [] })
+  const place = typeof places === 'string' ? undefined : places.find(({ label }) => label === 'Review question: What happens when this instance dies?')
+  expect(place?.anchor).toMatchObject({ kind: 'question', diagram: 'leaf', about: { kind: 'block', id: 'b' } })
+
+  const before = await fetchLinkFeedback(LINK, 'ana')
+  if (!before.ok) throw new Error(before.reason)
+  expect((await sendLinkFeedback(LINK, { action: 'start', linkMadeAt: before.value.linkMadeAt, version: 1, anchor: place!.anchor, text: 'Is one enough?' }, 'ana')).ok).toBe(true)
+  const after = await fetchLinkFeedback(LINK, 'ana')
+  if (!after.ok) throw new Error(after.reason)
+  const [thread] = after.value.threads
+  expect(thread!.words).toBe('Ledger')
+  expect(placeOf(thread!, useDiagram.getState().packs)).toBe('Review question: What happens when this instance dies? · Version 1, an earlier one')
+  expect(placeOf(thread!, [])).toBe('Review question · Version 1, an earlier one')
+})
+
 it('knows the published diagram of a copy, whose own id is another', async () => {
   await openThreadPlace(LINK, { id: 't', version: 1, anchor: { kind: 'diagram', diagram: 'leaf' }, words: 'Orders', messages: [], resolved: false, canResolve: false, current: false, inHistory: true })
   const { id } = useDiagrams.getState()
   expect(id).not.toBe('leaf')
-  expect(await askPlaces(LINK, 1, id, { nodes: ['b'], edges: [] })).toMatchObject([{ anchor: { kind: 'block', diagram: 'leaf', id: 'b' } }, {}, {}])
+  expect(await askPlaces(LINK, 1, id, { nodes: ['b'], edges: [] })).toContainEqual({ label: 'Ledger', anchor: { kind: 'block', diagram: 'leaf', id: 'b' } })
 })
 
 it('leaves out a block the version does not have, several at once, and a diagram added since', async () => {
@@ -77,7 +99,8 @@ it('leaves out a block the version does not have, several at once, and a diagram
 it('offers what is selected in a version that is one diagram without an id', async () => {
   expect((await sendTeamShare(LINK, { title: 'Shop', days: 30, note: '', summary: '', lastSeen: 2, diagram: bundle('Orders API').diagrams[1]!.model }, 'ana')).ok).toBe(true)
   const places = await askPlaces(LINK, 3, 'copy', { nodes: ['b'], edges: [] })
-  expect(places).toEqual([{ label: 'Ledger', anchor: { kind: 'block', diagram: null, id: 'b' } }, { label: 'The whole link', anchor: { kind: 'link' } }])
+  expect(labels(places)).toEqual(['Ledger', 'The whole link'])
+  expect(places).toContainEqual({ label: 'Ledger', anchor: { kind: 'block', diagram: null, id: 'b' } })
 })
 
 it('says why a version cannot be asked about', async () => {

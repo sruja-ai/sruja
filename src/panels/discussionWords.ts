@@ -1,13 +1,21 @@
 import type { FeedbackAnchor, FeedbackThread } from '../io/linkFeedback.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import type { Refusal } from '../io/shareRequest.ts'
+import type { PackManifest } from '../packs/types.ts'
 
 const KINDS: Record<FeedbackAnchor['kind'], string> = { link: '', diagram: 'Diagram', block: 'Block', connection: 'Connection', question: 'Review question' }
 
+/** The text of a review question by its key, or undefined where none of these packs asks it. */
+function reviewQuestion(key: string, packs: readonly PackManifest[]): string | undefined {
+  return packs.flatMap((pack) => (pack.rules ?? []).map((rule) => ({ starts: `${pack.id}:${rule.id}:`, words: rule.question }))).find(({ starts }) => key.startsWith(starts))?.words
+}
+
 /** What a thread is about and the version it was asked on, such as "Connection · Version 2, the latest". */
-export function placeOf({ anchor, version, current, inHistory }: FeedbackThread): string {
+export function placeOf({ anchor, version, current, inHistory }: FeedbackThread, packs: readonly PackManifest[]): string {
+  const question = anchor.kind === 'question' ? reviewQuestion(anchor.question, packs) : undefined
+  const about = question === undefined ? KINDS[anchor.kind] : `${KINDS.question}: ${question}`
   const which = current ? 'the latest' : inHistory ? 'an earlier one' : 'no longer in the history'
-  return [KINDS[anchor.kind], `Version ${version}, ${which}`].filter(Boolean).join(' · ')
+  return [about, `Version ${version}, ${which}`].filter(Boolean).join(' · ')
 }
 
 /** What the button that opens the thread's version says. */
