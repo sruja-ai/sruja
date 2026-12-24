@@ -122,6 +122,17 @@ describe('recovering from a team version conflict', () => {
     expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 2, diagramJson: JSON.stringify(atTwo) })
   })
 
+  it('leaves the record alone when the sheet closed while the latest was being opened', async () => {
+    setTeamLinkRecord(id, recordAt(2, JSON.stringify(atTwo)), storage)
+    request.mockResolvedValueOnce(Response.json({ version: 4, expiresAt: later, title: 'Orders', diagram: withCache }))
+    let wanted = true
+    vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockImplementation(async () => (wanted = false))
+    const say = vi.fn()
+    await reloadLatestTeam({ id, team, isWanted: () => wanted }, say, storage)
+    expect(say).not.toHaveBeenCalled()
+    expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 2, diagramJson: JSON.stringify(atTwo) })
+  })
+
   it('publishes the next version on the recovered record', async () => {
     setTeamLinkRecord(id, recordAt(4, JSON.stringify(withDb)), storage)
     vi.spyOn(useDiagrams.getState(), 'toTeamJson').mockReturnValue(JSON.stringify(withCache))

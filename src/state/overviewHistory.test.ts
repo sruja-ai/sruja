@@ -435,3 +435,14 @@ it.each([true, false])('opening the latest version keeps the sheet that asked fo
   expect(await now().openTeamVersion('abcdefghijklmnop', 2, latest, asked ? () => true : undefined)).toBe(true)
   expect(useUi.getState().publishing).toBe(asked)
 })
+
+it.each([1, 2])('opens and saves nothing when the sheet that asked for the latest closes at wait %i', async (answers) => {
+  const before = storage.getItem('sruja')
+  expect(before).toContain('Ledger')
+  let asked = 0
+  const isWanted = () => (asked += 1) < answers
+  expect(await now().openTeamVersion('abcdefghijklmnop', 2, JSON.stringify(model([node('queue', 'queue')])), isWanted)).toBe(false)
+  expect(asked).toBe(answers)
+  expect(now().id).toBe('top')
+  expect(storage.getItem('sruja')).toBe(before)
+})

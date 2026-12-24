@@ -284,6 +284,9 @@ export async function reloadLatestTeam(
   }
   const record = ownedRecordOf(what.id, storage)
   const version = fetched.value.version ?? record?.version ?? what.team.version ?? null
+  const opened = version !== null ? await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted) : false
+  // The next publish stands on the latest only once the person has it in front of them.
+  if (!opened && !isWanted()) return
   if (version !== null) {
     setTeamLinkRecord(
       what.id,
@@ -301,7 +304,6 @@ export async function reloadLatestTeam(
       storage,
     )
   }
-  const opened = version !== null ? await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted) : false
   say(
     { ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null },
     opened ? THE_LATEST_BESIDE : undefined,

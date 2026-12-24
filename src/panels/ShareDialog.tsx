@@ -183,10 +183,19 @@ function ShareForm() {
     setProof(null)
     setAsks((asks) => asks + 1)
     if (made.ok && !made.remembered && !mounted.current) {
-      useUi.getState().toast('error', 'The link was made after Share closed, and this browser could not keep a note of it. Copy it now.', {
-        stays: true,
-        action: { label: 'Copy link', run: () => void copyText(made.link) },
-      })
+      const offer = (message: string) =>
+        useUi.getState().toast('error', message, {
+          stays: true,
+          detail: made.link,
+          action: {
+            label: 'Copy link',
+            // The message goes away when its button is pressed, so a copy that was refused brings the address back.
+            run: () => void copyText(made.link).then((copied) => {
+              if (!copied) offer('The browser would not let the link be copied. Select it here and copy it yourself.')
+            }),
+          },
+        })
+      offer('The link was made after Share closed, and this browser could not keep a note of it. Copy it now.')
     }
     setSheet((sheet) =>
       made.ok
@@ -270,7 +279,7 @@ function ShareForm() {
 
   const reloadLatest = () => {
     if (!sheet.team || teamId === null) return
-    void reloadLatestTeam({ id: teamId, team: sheet.team, isWanted: isStillOpen }, (next, trouble) => {
+    void reloadLatestTeam({ id: teamId, team: sheet.team, isWanted: () => isStillOpen() && useUi.getState().publishing }, (next, trouble) => {
       // The latest is open now, and the next publish is of that copy.
       if (mounted.current) diagram.current = useDiagrams.getState().id
       onTeam(next, trouble)
