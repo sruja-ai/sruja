@@ -870,6 +870,7 @@
 }
 
 .describe__name-label {
+  flex: none;
   font-size: var(--text-s);
 }
 
