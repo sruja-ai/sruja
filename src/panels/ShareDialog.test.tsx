@@ -224,7 +224,11 @@ it('withdraws owner details when a channel removal is restricted and the next ac
   await see('hooks.slack.com')
   click('Remove')
   await see('Could not check access with the share service')
-  expect(draw()).not.toMatch(/settings-title|cam@acme.example|hooks.slack.com|Stop sharing/)
+  const restricted = draw()
+  expect(restricted).not.toContain('settings-title')
+  expect(restricted).not.toContain('cam@acme.example')
+  expect(restricted).not.toContain('hooks.slack.com')
+  expect(restricted).not.toContain('Stop sharing')
   revoked = false
   click('Try again')
   await see('Remove reader cam@acme.example')
