@@ -141,19 +141,25 @@ export function useReviewReturn(reviewReturn: ReviewReturn | null, wholeSystem: 
 }
 
 /**
+ * Calls `land` with the panel once the properties are drawn in it, which may take a few frames after the tab is asked for.
+ * Gives up after ten frames, since a page that never draws them has nothing to put the focus in.
+ */
+function whenPropertiesDrawn(land: (panel: HTMLElement) => void) {
+  const attempt = (left: number) => {
+    const panel = document.getElementById('inspector-panel')
+    if (panel?.getAttribute('aria-labelledby') === 'tab-properties') land(panel)
+    else if (left > 0) requestAnimationFrame(() => attempt(left - 1))
+  }
+  requestAnimationFrame(() => attempt(10))
+}
+
+/**
  * Opens the properties at the field a finding asks about, or at their top where it asks about none, and focuses that field
  * or the tab: the card that was pressed goes away with the review. `takesFocus` is false for a button that stays on the page.
  */
 export function openFindingProperties(finding: Finding, takesFocus = true) {
   useUi.getState().setTab('properties', propertyAskedAbout(finding))
-  // The properties may not be drawn until a later frame, so the hand-off asks again until the tab stands there, and gives
-  // up after a few, since a page that never draws it has nothing to put the focus in.
-  const land = (left: number) => {
-    const panel = document.getElementById('inspector-panel')
-    if (panel?.getAttribute('aria-labelledby') !== 'tab-properties') {
-      if (left > 0) requestAnimationFrame(() => land(left - 1))
-      return
-    }
+  whenPropertiesDrawn((panel) => {
     const group = panel.querySelector<HTMLElement>('[data-review-field]')
     if (takesFocus) {
       const field = group?.querySelector<HTMLElement>(':is(input, select, textarea, [role="switch"], [role="radio"]):enabled')
@@ -162,6 +168,19 @@ export function openFindingProperties(finding: Finding, takesFocus = true) {
     }
     if (group) group.scrollIntoView({ block: 'center' })
     else panel.scrollTop = 0
-  }
-  requestAnimationFrame(() => land(10))
+  })
+}
+
+/**
+ * Opens the diagram's own properties, which hold its packs, at their top, and focuses the Properties tab: the button that
+ * was pressed goes away with the review.
+ */
+export function openDiagramProperties() {
+  const ui = useUi.getState()
+  ui.select({ nodes: [], edges: [] })
+  ui.setTab('properties')
+  whenPropertiesDrawn((panel) => {
+    document.getElementById('tab-properties')?.focus({ preventScroll: true })
+    panel.scrollTop = 0
+  })
 }

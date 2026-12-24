@@ -3,6 +3,7 @@ import { downloadDesignNotes } from '../io/designNotes.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import { openDiagramProperties } from './reviewFocus.ts'
 
 /**
  * The design notes as a file. The browser takes the file to its downloads without a word of its own, so the review says
@@ -23,15 +24,7 @@ export function ReviewToolbar({ asks, offersNotes }: { asks: boolean; offersNote
     <div className="review__toolbar">
       <p className="review__packs">
         {asks && <>Questions from {packs.map((pack) => pack.name).join(', ')} · </>}
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            const ui = useUi.getState()
-            ui.select({ nodes: [], edges: [] })
-            ui.setTab('properties')
-          }}
-        >
+        <button type="button" className="link-button" onClick={openDiagramProperties}>
           change packs
         </button>
       </p>
