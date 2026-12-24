@@ -76,6 +76,8 @@ export async function publishTeamUpdate(
   say({ ...what.team, publishing: true, conflict: false, summary: null })
   const uid = firebaseAuth().current()?.uid
   try {
+    // Read before anything is waited for: another diagram can be opened meanwhile, and must not go out on this link.
+    const teamJson = useDiagrams.getState().toTeamJson(what.includeEvidence ?? false)
     const token = await firebaseAuth().idToken()
     if (!token || uid !== firebaseAuth().current()?.uid) {
       say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
@@ -115,7 +117,6 @@ export async function publishTeamUpdate(
     // drawing of the link, not the first alone — a change inside a drawing beneath is a change the
     // team is told of. The first drawing is said as it always was; the ones beneath are named, and
     // the questions are asked of the first, as the sheet has always asked them.
-    const teamJson = useDiagrams.getState().toTeamJson(what.includeEvidence ?? false)
     const parsedTeam = JSON.parse(teamJson) as unknown
     const outgoing = bundleDiagramsOf(parsedTeam, what.diagramId)
     const published = record === null ? outgoing : bundleDiagramsOf(JSON.parse(record.diagramJson), what.diagramId)

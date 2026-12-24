@@ -402,3 +402,9 @@ it('a journey chosen on screen still opens the review panel on its first step', 
 
   expect(useUi.getState()).toMatchObject({ tab: 'flows', flowId: 'flow', stepId: 's1', panelOpen: true })
 })
+
+it('closes Share and Publish on Back, since they are about the diagram that is left', async () => {
+  useUi.setState({ sharing: true, publishing: true })
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' })
+  expect(useUi.getState()).toMatchObject({ sharing: false, publishing: false })
+})

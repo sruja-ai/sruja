@@ -50,6 +50,20 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
+it('publishes the diagram that was open when Publish was pressed, whatever is opened while it waits', async () => {
+  setTeamLinkRecord(id, recordAt(2, JSON.stringify(atTwo)), storage)
+  const packed = vi.spyOn(useDiagrams.getState(), 'toTeamJson').mockReturnValue(JSON.stringify(withDb))
+  const other = { diagrams: [{ id: 'payroll', name: 'Payroll', model: model([node('salaries', 'database')]) }] }
+  idToken.mockImplementationOnce(async () => {
+    packed.mockReturnValue(JSON.stringify(other))
+    return 'session'
+  })
+  request.mockResolvedValueOnce(Response.json({ id, mode: 'team', title: 'Orders', expiresAt: later, version: 3, publishedAt: republishedAt }))
+  await publishTeamUpdate(update, vi.fn(), storage)
+  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toMatchObject({ diagram: withDb })
+  expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 3, diagramJson: JSON.stringify(withDb) })
+})
+
 describe('recovering from a team version conflict', () => {
   it('requests sign-in before publishing or reloading without a token', async () => {
     idToken.mockResolvedValue(null)
