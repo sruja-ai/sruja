@@ -6,7 +6,7 @@ Review the exact change proposed for merge. Use the trusted base version of thes
 
 ## One coordinator per PR
 
-The planner coordinates delegated work. A standalone contributor coordinates their own handoff. Wait for a ready PR, complete evidence and passing required CI before requesting review. Batch known fixes first. Split a PR over about 400 changed lines outside tests before review. If it cannot be split sensibly, such as a mechanical rename or generated files, record the reason first. The **pr-size** check warns above 300 lines and fails above 400. Only a maintainer adds the `size: allowed` label that lets a larger PR pass.
+The planner coordinates delegated work. A standalone contributor coordinates their own handoff. Wait for a ready PR, complete evidence and passing required CI before requesting review. Batch known fixes first. Split a PR over about 400 changed lines outside tests before review. The **pr-size** check warns above 300 lines and fails above 400. If a PR cannot be split sensibly, such as a mechanical rename, ask a maintainer. Only a maintainer adds the `size: allowed` label that lets a larger PR pass.
 
 Keep one review record on the issue. Record the PR, risk and rationale, base and head SHAs, round, reviewer roles, scope, status, findings, evidence and verdict. Before dispatch, check that record and any active or completed reviews on the PR. Record the assignment before starting each role. Wait for work in progress and reuse a qualifying result for the same scope. If a push lands mid-review, finish that pass and assess the uncovered changes below. Never launch another pass just because a check reran or a handoff was repeated.
 
@@ -40,9 +40,9 @@ Report **clear**, **changes required** or **blocked** with both SHAs and public-
 - **Fixes for blocking findings or interacting base changes.** Batch findings, retest and wait for green CI. Have the independent reviewer verify the cumulative delta, affected interactions, regression tests and open findings. The same independent reviewer may return. Give a replacement the earlier record. Preserve clearance for untouched scope. Any other changed head needs at least delta verification.
 - **Expanded scope, changed risk, uncertain impact or missing baseline.** Review the full proposal against the current base. Use this path if the prior evidence cannot establish what was covered.
 
-For high-risk PRs retain both independent verdicts. Any change affecting a protected area or its assumptions requires fresh assessment by both reviewers, including the specialist, before they compare findings. If impact is uncertain, repeat both full reviews within the same limit. Neither role can waive the other.
+For high-risk PRs retain both independent verdicts. When a fix affects a protected area or its assumptions, both reviewers, including the specialist, check that fix and what it touches before they compare findings. Neither role can waive the other.
 
-A PR gets one full review and at most one check of the fixes. Count the full review as round one. Parallel roles count together. If the PR is not clear after round two, stop, mark the task blocked and ask a maintainer to decide scope or remediation. Never start a third round without that decision. Keep the count across pushes, base changes and replacement reviewers. Escalation never grants clearance.
+A PR gets one full review and at most one check of the fixes. Count the full review as round one. Parallel roles count together. Minor findings never start another round. If a serious problem remains after round two, fix it and get one last check of that fix only. If that check still finds a serious problem, stop, mark the task blocked and ask a maintainer to decide. Keep the count across pushes, base changes and replacement reviewers. Escalation never grants clearance.
 
 ## Merge decision
 

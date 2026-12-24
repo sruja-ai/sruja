@@ -17,12 +17,10 @@ Use GitHub Issues for ownership, decisions and evidence. Check [#389](https://gi
 
 ## Coordinate a small queue
 
-For the one-week trial in [#295](https://github.com/sruja-ai/sruja/issues/295), one planner
-keeps three to five claimable product tasks prepared and coordinates at most two concurrent
-writers on independent changes. Count existing contributors first. Keep a single writer
-when changes interact. Agree on merge order in #389 before requesting final reviews.
-Keep at most three agents active across the project: up to two writers and one reviewer.
-The planner does not count. A required specialist review still happens and waits for a free slot.
+One planner, also called the coordinator, keeps three to five product tasks prepared. Keep at
+most three agents active: one building a feature, one fixing bugs in unrelated files and one
+reviewing. The planner does not count. Never run two sharing or saved-data changes at once.
+Agree on merge order in #389 before requesting final reviews. A required specialist review still happens and waits for a free slot.
 Follow the [review rules](reviewer-rules.md): small, safe changes can be CI-only, other PRs get
 one independent review, and high-risk changes also need a separate specialist.
 
@@ -75,7 +73,7 @@ Move released work to review, ready or blocked as appropriate. In-progress work 
 2. Choose [local checks by risk](../CONTRIBUTING.md#choose-local-checks-by-risk). Record the tested SHA and results on the issue. For visible changes, test desktop, phone, keyboard, visible focus, accessible names, touch targets, mistakes, recovery and reload. Distinguish touch emulation from physical devices and simulation from participant evidence.
 3. Open one PR directly against `main`. One writer can group related wording, label and visual fixes into one PR. Claim and link every issue it covers. Keep behavior changes and high-risk work separate. Follow the [release conventions](RELEASING.md). Link the issue without automatic closure and mark it in review. Keep private evidence, credentials and local identifiers out of public records.
 4. Follow the [risk-based review rules](reviewer-rules.md). The planner coordinates delegated work. For standalone work the contributor coordinates review. Wait for passing required CI and check the issue record and PR for existing reviews before assigning one independent reviewer and, for high-risk work, a separate specialist. A PR recorded as CI-only needs no reviewer. Record scope, evidence, verdicts and both SHAs on the issue.
-   Batch fixes and request verification of the affected changes after retesting. When only main moved and nothing overlaps, record in one line why the clearance still applies. Reassess expanded or uncertain scope in full. After two rounds without clearance, block and escalate to a maintainer.
+   Batch fixes and request verification of the affected changes after retesting. When only main moved and nothing overlaps, record in one line why the clearance still applies. Reassess expanded or uncertain scope in full. The [round limit](reviewer-rules.md#decide-what-needs-another-look) says what to do if a serious problem remains.
 5. Coordinate one merge at a time in #389. Check the live base and head before merging. Verify main CI, publication, the affected workflows and any release before releasing the slot. Close verified issues with a link to the merged change and remove the status. Keep unmet criteria open.
    After a verified merge, check for leftover claims and have the claimant release the exact
    comment. When a follow-up prevents closure, move the original issue from review to blocked,
