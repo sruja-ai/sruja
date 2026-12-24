@@ -5,7 +5,7 @@ import type { CSSProperties, KeyboardEvent } from 'react'
 import { BlockIcon } from './icons.tsx'
 import { startSizeOf } from '../model/blockText.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
-import { searchPalette, suggestionsFor } from '../packs/resolve.ts'
+import { iconOf, searchPalette, suggestionsFor } from '../packs/resolve.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { showAdded } from './focus.ts'
 import { useDiagram } from '../state/store.ts'
@@ -150,7 +150,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
             <li key={entry.type} role="option" aria-selected={index === active} onPointerEnter={() => setActive(index)}>
               <button type="button" className={index === active ? 'quick-add__option is-active' : 'quick-add__option'} onClick={() => choose(entry)} title={entry.description}>
                 <span className="quick-add__icon" style={{ '--block': entry.colour } as CSSProperties}>
-                  <BlockIcon icon={entry.icon} size={16} />
+                  <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
                 </span>
                 <span className="quick-add__text">
                   <span className="quick-add__label">{entry.label}</span>
