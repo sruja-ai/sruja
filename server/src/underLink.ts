@@ -23,13 +23,15 @@ export function keptVersions(previousN: number, keep: number, baseline: number |
     .map(String)
 }
 
+type KeptUnder = { versions: ShareDoc[]; watchers: ShareDoc[]; channels: ShareDoc[] }
+
 /**
  * Reads the versions, watchers and channels that a publish may move: only those that belong to the link as it is in
  * the transaction, never one left by an earlier link under the same id. Each is read through the transaction, so one
  * that changes while the publish runs makes the publish run again instead of writing over the change. Call it before
  * the transaction's first write.
  */
-export async function keptUnder(tx: ShareTransaction, db: ShareDb, id: string, link: ShareRecord, versions: readonly string[]): Promise<ShareDoc[]> {
+export async function keptUnder(tx: ShareTransaction, db: ShareDb, id: string, link: ShareRecord, versions: readonly string[]): Promise<KeptUnder> {
   const mine = (data: Record<string, unknown> | undefined, writtenAt: string): boolean =>
     data !== undefined && belongsTo(link, data.linkMadeAt, data[writtenAt])
   /** Keeps, of the named documents, those of this link that are still there. */
@@ -49,10 +51,12 @@ export async function keptUnder(tx: ShareTransaction, db: ShareDb, id: string, l
     listed('watchers', 'since'),
     listed('hooks', 'createdAt'),
   ])
-  return [...keptVersions, ...watchers, ...channels]
+  return { versions: keptVersions, watchers, channels }
 }
 
 /** Moves what `keptUnder` read to the link's new expiry. Call it after every refusal, so a publish that is not made moves nothing. */
-export function renewKept(tx: ShareTransaction, kept: readonly ShareDoc[], expiresAt: Date): void {
-  for (const doc of kept) tx.update(doc, { expiresAt })
+export function renewKept(tx: ShareTransaction, kept: KeptUnder, expiresAt: Date, deleteField: unknown): void {
+  for (const doc of [...kept.versions, ...kept.channels]) tx.update(doc, { expiresAt })
+  // Remove the legacy watcher address in the same update, without reading it or replacing other fields.
+  for (const doc of kept.watchers) tx.update(doc, { expiresAt, email: deleteField })
 }

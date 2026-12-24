@@ -144,19 +144,24 @@ describe(`share records ${noted}`, () => {
     await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)
     const watcher = { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
     await store.watch(id, LINK, watcher)
+    const under = db.collection('shares').doc(id)
+    const watchDoc = under.collection('watchers').doc(watcher.uid)
+    await watchDoc.update({ email: 'legacy@example.com' })
     await store.putHook(id, LINK, aHook(1))
     now = new Date(now.getTime() + DAY)
     const renewed = new Date(now.getTime() + 90 * DAY)
 
     // Reads come before the first write, and the updates after it, as Firestore requires of a transaction.
     expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+    expect((await watchDoc.get()).data()).toEqual({
+      ...watcher, since: Timestamp.fromDate(MADE), linkMadeAt: Timestamp.fromDate(MADE), expiresAt: Timestamp.fromDate(renewed),
+    })
     expect(await store.watch(id, LINK, { ...watcher, since: now })).toBe(true)
     expect(await store.putHook(id, LINK, aHook(2))).toBe('ok')
 
-    const under = db.collection('shares').doc(id)
     const stored = await db.getAll(
       under.collection('versions').doc('1'),
-      under.collection('watchers').doc('user-2'),
+      watchDoc,
       under.collection('hooks').doc('1'),
       under.collection('hooks').doc('2'),
     )
@@ -422,7 +427,7 @@ describe('share records against a fake db', () => {
 
   it('updates a legacy watcher without retaining its old address', async () => {
     const db = aFakeDb()
-    const store = shareRecords(db)
+    const store = shareRecords(db, () => MADE)
     const id = 'team-1'
     await store.put(id, LINK)
     const doc = db.collection(`shares/${id}/watchers`).doc('user-2')
@@ -569,6 +574,31 @@ describe('share records against a fake db', () => {
     expect((await store.versions(id, LINK)).map((one) => one.expiresAt)).toEqual([cut, cut])
     expect((await store.watchers(id))[0]?.expiresAt).toEqual(cut)
     expect((await store.hooks(id, LINK))[0]?.expiresAt).toEqual(cut)
+  })
+
+  it('cleans a legacy watcher address when renewing its expiry', async () => {
+    const day = 24 * 60 * 60 * 1000
+    const now = new Date(MADE.getTime() + day)
+    const db = aFakeDb()
+    const store = shareRecords(db, () => now)
+    const id = 'team-1'
+    expect(await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)).toBe('ok')
+    const watchers = db.collection(`shares/${id}/watchers`)
+    const current = watchers.doc('user-2')
+    const older = watchers.doc('user-3')
+    const state = { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES, extra: 'preserved' }
+    const legacy = { ...state, email: 'legacy@example.com' }
+    const earlier = { ...legacy, uid: 'user-3', since: new Date(MADE.getTime() - day) }
+    await current.set(legacy)
+    await older.set(earlier)
+    const next = aPublish(2, { expiresAt: new Date(LINK_EXPIRES.getTime() + day), publishedAt: now, updatedAt: now })
+
+    expect(await store.publishVersion(id, next, 0, 20)).toBe('stale')
+    expect((await current.get()).data?.()).toEqual(legacy)
+    expect(await store.publishVersion(id, next, 1, 20)).toBe('ok')
+
+    expect((await current.get()).data?.()).toEqual({ ...state, expiresAt: next.expiresAt })
+    expect((await older.get()).data?.()).toEqual(earlier)
   })
 
   it('a publish that is refused, stale or gone moves nothing', async () => {
