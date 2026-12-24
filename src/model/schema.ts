@@ -200,6 +200,15 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
       policies: {
         description: 'The policies applied to this diagram: a list of policy files, each kept whole. Their questions are part of the review. One that does not read is left out with a warning.',
       },
+      // Not checked here, so a record that is written wrong is kept with a warning and does not refuse the diagram.
+      policyRecords: {
+        description:
+          'Evidence and decisions about the checks of policies. Each record has an id, the policy, the check and the one block or connection it is about ("target"), when it was written ("at"), who wrote it ("by") and a checksum of the check and of the type, properties and connections of the target as they were ("about"). Evidence "says" supports, contradicts or does not apply, with "words" and an optional "link" and "goodUntil" date. Restricted evidence has "ask" instead, and never the content. Evidence from an agent has { "agent": name, "revision": the revision of the file it read } in "by" and is a proposal. A decision is accepted, exception or change needed, by a person, with a "reason". An exception needs an "until" date. Texts have up to 500 characters. A record that does not read is kept and not used, with a warning. Records are design review guidance and change no question.',
+        examples: [[
+          { id: 'r1', kind: 'evidence', policy: 'access-review', check: 'ledger-readers', target: 'ledger', by: 'Asha', at: '2026-12-01', says: 'supports', words: 'The access list of November.', about: { check: '5d3f0a11-164', type: '0c9b7e52-21', properties: '7be21f04-31', connections: '811c9dc5-2' } },
+          { id: 'd1', kind: 'decision', policy: 'access-review', check: 'ledger-readers', target: 'ledger', by: 'Ravi', at: '2026-12-02', decision: 'exception', reason: 'The old readers go in January.', until: '2027-01-31', about: { check: '5d3f0a11-164', type: '0c9b7e52-21', properties: '7be21f04-31', connections: '811c9dc5-2' } },
+        ]],
+      },
       layers: {
         type: 'array',
         description:

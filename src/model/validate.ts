@@ -62,6 +62,8 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   if (errors.length > 0) return { ok: false, errors }
 
   const model = complete(diagram, packs, warnings, options)
+  // Loaded only for a diagram that has records, so the reader is not in the first load of the app.
+  if (diagram.policyRecords !== undefined) warnings.push(...(await import('./policyRecords.ts')).readPolicyRecords(diagram.policyRecords).warnings)
   const { matches, ...resourceMatchIssues } = readResourceMatches(diagram.resourceMatches)
   if (matches.length > 0) model.resourceMatches = matches
   if (resourceMatchIssues.warnings.length === 0) return { ok: true, model, warnings }
@@ -300,6 +302,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   }
   const policies = cleanAppliedPolicies(diagram.policies, warnings)
   if (policies) model.policies = policies
+  // Kept as written, so a record that does not read is not lost. `parseModel` warns about those.
+  if (diagram.policyRecords !== undefined) model.policyRecords = diagram.policyRecords
   // The canvas needs every group to come before the blocks inside it.
   model.nodes = parentsFirst(nodes)
 
@@ -310,7 +314,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline', 'policyRecords'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {
