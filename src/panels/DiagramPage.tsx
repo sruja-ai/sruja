@@ -11,6 +11,7 @@ import { useUi } from '../state/ui.ts'
 import { PacksPanel } from './PacksPanel.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
+import { ResponsibilitiesSection } from './ResponsibilitiesSection.tsx'
 import { ReviewChanges } from './ReviewChanges.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import { FoldingSection } from './FoldingSection.tsx'
@@ -40,6 +41,7 @@ export function DiagramPage() {
       <ReviewChanges />
       <LevelForm />
       <AboutDefaults />
+      <ResponsibilitiesSection key={`responsible:${openId}`} />
       <DecisionsSection target="diagram" />
       <ExternalLinksSection key={openId} target={{ kind: 'diagram' }} />
     </div>
