@@ -87,6 +87,12 @@ describe('the system dossier sheet (roadmap #164)', () => {
     expect(said).toContain('Download .md')
   })
 
+  it('says who is responsible for each aspect of a diagram', () => {
+    world({ responsibilities: [{ aspect: 'security', responsible: '<b>Asha</b>' }, { aspect: 'security', responsible: 'Ravi' }] })
+    const said = renderToStaticMarkup(<DossierSheet />)
+    expect(said).toContain('<li>Responsible for security: &lt;b&gt;Asha&lt;/b&gt;</li><li>Responsible for security: Ravi</li>')
+  })
+
   it('shows the unsaved words of the open diagram, not only the last save', () => {
     world()
     useDiagram.setState({

@@ -103,6 +103,18 @@ describe('the operational section of the overview', () => {
     expect(shown).toMatch(/Orders store → Order events\s*<\/button>\s*<span class="overview__participant-how"> · no owner recorded on either end<\/span>/)
   })
 
+  it('says who is responsible for each aspect, once for the diagram that names them, beside the owners and beside the questions', () => {
+    const first = diagramOf('d1', 'Orders, inside')
+    const responsibilities = [{ aspect: 'security', responsible: 'Platform team' }, { aspect: 'security', responsible: 'Asha' }]
+    const members = [{ ...first, systemId: 's1', model: { ...first.model, responsibilities } }, { ...diagramOf('d2', 'Billing, inside'), systemId: 's1', parent: { diagramId: 'd1', blockId: 'api' } }]
+    for (const shown of [renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />), renderToStaticMarkup(<OverviewReview members={members} review={reviewOf([], 0)} focusId="d1" />)]) {
+      expect(shown).toContain('Orders, inside</span><ul')
+      expect(shown.match(/Responsible for security: (Platform team|Asha)</g)).toHaveLength(2)
+      expect(shown).not.toContain('Billing, inside')
+    }
+    expect(renderToStaticMarkup(<OverviewOwnership members={[first]} focusId="d1" />)).not.toContain('esponsible')
+  })
+
   it('never turns an empty review into a word about production', () => {
     const members = [diagramOf('d1', 'Orders, inside')]
     const review = reviewOf([], 0)

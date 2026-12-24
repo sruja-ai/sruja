@@ -63,6 +63,7 @@ import './panels/flows.css'
 import './panels/sheets.css'
 import './panels/map.css'
 import './panels/overview.css'
+import './panels/responsibilities.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
 let startup: ReturnType<typeof restore> | undefined

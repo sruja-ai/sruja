@@ -3,7 +3,8 @@ import type { AboutLinkKey } from '../model/about.ts'
 import { isCheckedStale } from '../model/checked.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import type { Model, ModelNode } from '../model/types.ts'
+import { responsibilitiesOf, responsibilityLines } from '../model/responsibilities.ts'
+import type { Model, ModelNode, Responsibility } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import type { StoredDiagram } from './storage.ts'
@@ -50,6 +51,8 @@ export type DossierDiagram = {
   stale?: boolean
   /** The freshness in words (roadmap #174): who reviewed it, what changed since, what the last import saw. */
   freshness?: string[]
+  /** Who is responsible for each aspect. Left out when nobody is named. */
+  responsibilities?: Responsibility[]
   blocks: DossierEntry[]
 }
 
@@ -76,12 +79,14 @@ function diagramOf(diagram: StoredDiagram, members: readonly StoredDiagram[], pa
   const questions = askedQuestions(diagram.model, packs, live ? undefined : `${diagram.id}@${diagram.savedAt}`)
   const openAbout = (node: ModelNode) => questions.reduce((sum, question) => sum + question.findings.filter((finding) => finding.targetId === node.id).length, 0)
   const checked = reviewStampOf(diagram.model)
+  const responsibilities = responsibilitiesOf(diagram.model.responsibilities)
   return {
     id: diagram.id,
     name: diagram.name,
     level: diagram.model.level,
     ...(checked ? { checked, stale: isCheckedStale(checked) } : {}),
     freshness: freshnessWords(freshnessOf(diagram.model, packs)),
+    ...(responsibilities.length > 0 ? { responsibilities } : {}),
     blocks: diagram.model.nodes
       .filter((node) => node.type !== 'note')
       .map((node): DossierEntry => {
@@ -126,7 +131,7 @@ export function dossierMarkdown(dossier: Dossier): string {
     if (diagram.checked) {
       out.push(`Checked by ${escapeMarkdown(diagram.checked.by)} on ${escapeMarkdown(diagram.checked.at)}${diagram.stale ? ' (over 90 days ago)' : ''}`)
     }
-    for (const word of diagram.freshness ?? []) out.push(`- ${escapeMarkdown(word)}`)
+    for (const word of [...(diagram.freshness ?? []), ...responsibilityLines(diagram.responsibilities)]) out.push(`- ${escapeMarkdown(word)}`)
     out.push('')
     for (const entry of diagram.blocks) {
       out.push(`### ${escapeMarkdown(entry.name)} · ${escapeMarkdown(entry.type)}`)
@@ -143,8 +148,8 @@ export function dossierMarkdown(dossier: Dossier): string {
 }
 
 /**
- * The dossier narrowed to what a word matches — a block's name, its type, or its owner (roadmap
- * #164). Diagrams left with no entries drop out; an empty needle is the whole reading. The reading
+ * The dossier narrowed to what a word matches — a block's name, its type, its owner, or who is responsible for the
+ * diagram (roadmap #164). Diagrams left with no entries drop out; an empty needle is the whole reading. The reading
  * only: the Markdown export stays the whole system, since it is what leaves the app.
  */
 export function filterDossier(dossier: Dossier, needle: string): Dossier {
@@ -160,6 +165,6 @@ export function filterDossier(dossier: Dossier, needle: string): Dossier {
         (entry.views ?? []).some((view) => view.label.toLowerCase().includes(word) || (view.diagramName ?? '').toLowerCase().includes(word)),
       ),
     }))
-    .filter((diagram) => diagram.blocks.length > 0)
+    .filter((diagram) => diagram.blocks.length > 0 || diagram.responsibilities?.some((one) => [one.aspect, one.responsible].some((text) => text.toLowerCase().includes(word))))
   return { name: dossier.name, diagrams }
 }

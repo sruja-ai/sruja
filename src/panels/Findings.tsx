@@ -25,6 +25,7 @@ import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
 import { EmptyReview } from './EmptyReview.tsx'
 import { ReviewStats } from './ReviewStats.tsx'
+import { ResponsibleNames } from './ResponsibleNames.tsx'
 import { ReviewToolbar } from './ReviewToolbar.tsx'
 import { TurnedOffQuestions } from './TurnedOffQuestions.tsx'
 
@@ -200,6 +201,7 @@ export function Findings() {
             blocking={blocking}
           />
         )}
+        {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
         <ReviewToolbar asks={open.length > 0} offersNotes={scope === 'diagram'} />
       </header>
 

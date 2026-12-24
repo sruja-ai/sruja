@@ -47,6 +47,7 @@ type Projection = {
   version: 1
   level?: string
   about?: Model['about']
+  responsibilities?: Model['responsibilities']
   nodes: BlockProjection[]
   edges: { id: string; from: string; to: string; props: Model['edges'][number]['props']; label?: string; evidence?: EvidenceProjection }[]
   dismissed: string[]
@@ -82,6 +83,7 @@ export function structuralSnapshot(modelLike: Model): string {
     version: 1,
     ...(modelLike.level !== undefined ? { level: modelLike.level } : {}),
     ...(modelLike.about !== undefined ? { about: modelLike.about } : {}),
+    ...(modelLike.responsibilities !== undefined ? { responsibilities: modelLike.responsibilities } : {}),
     nodes: modelLike.nodes
       .map((node): BlockProjection => {
         const out: BlockProjection = { id: node.id, type: node.type, name: node.name, props: node.props }
@@ -281,6 +283,7 @@ export function readSnapshot(snapshot: string, live?: Model): BaselineModel | un
       ...kept,
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
       ...(read.about !== undefined ? { about: read.about } : {}),
+      ...(read.responsibilities !== undefined ? { responsibilities: read.responsibilities } : {}),
       packs: read.packs ?? [],
     }
   } catch {

@@ -1,0 +1,12 @@
+/* Who is responsible for each aspect: the plain lines of the review, the overview and the dossier. */
+.responsible-names {
+  margin: 0;
+  padding: 0;
+  color: var(--ink-700);
+  font-size: var(--text-m);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.dossier .responsible-names {
+  margin-bottom: var(--space-8);
+}

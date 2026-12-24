@@ -10,6 +10,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { TextField } from './fields.tsx'
+import { ResponsibleNames } from './ResponsibleNames.tsx'
 
 /**
  * The system dossier (roadmap #164): the whole system on show, diagram by diagram from the top, each
@@ -95,6 +96,7 @@ function DossierBody({ dossier }: { dossier: Dossier }) {
               {diagram.stale ? ' (over 90 days ago)' : ''}
             </p>
           )}
+          <ResponsibleNames responsibilities={diagram.responsibilities} />
           <ul className="dossier__blocks">
             {diagram.blocks.map((entry) => (
               <li key={entry.id} className="dossier__block">

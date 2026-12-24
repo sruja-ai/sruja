@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { designNotesOf } from '../io/designNotes.ts'
 import { bundleText, importDiagram } from '../io/importExport.ts'
 import { shareFetchIs, sharedLinkIn, shareServiceIs } from '../io/share.ts'
 import { loadSaved } from '../io/storage.ts'
@@ -117,4 +118,13 @@ it('stays with the diagram when a block is copied into another one', () => {
 
 it('changes no question', () => {
   expect(runRules({ ...drawing(), responsibilities: LIST }, [core])).toEqual(runRules(drawing(), [core]))
+})
+
+it('is in the design notes, with markup escaped, and leaves them alone where there is no list', () => {
+  const when = new Date('2026-12-24')
+  const plain = designNotesOf(drawing(), [core], 'Orders', when)
+  const notes = designNotesOf({ ...drawing(), responsibilities: LIST }, [core], 'Orders', when)
+  const section = '\n## Who is responsible\n\n- Responsible for security: Platform team\n- Responsible for security: \\<b\\>Asha\\</b\\> & "co"\n'
+  expect(notes).toContain(section)
+  expect(notes.replace(section, '')).toBe(plain)
 })
