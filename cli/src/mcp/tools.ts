@@ -129,8 +129,9 @@ function proposalOf(proposal: unknown): Record<string, unknown> {
 async function previewTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
   const path = stringArg(args, 'path')
   const baseRevision = stringArg(args, 'baseRevision')
+  if (args.proposal === undefined && args.evidence === undefined) throw new InputError('review_preview: pass a proposal, evidence or both')
   // Evidence may come without a change, and is then previewed with the file as it is.
-  const requested = args.proposal ?? (args.evidence === undefined ? undefined : { patchVersion: PATCH_VERSION, operations: [] })
+  const requested = args.proposal === undefined ? { patchVersion: PATCH_VERSION, operations: [] } : args.proposal
 
   // The approved file is read again: what is previewed is the proposal against what is there now.
   const file: SourceFile = await readSourceFile(await resolveAllowedFile(path, context.roots))

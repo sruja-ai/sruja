@@ -178,12 +178,17 @@ describe('policy records over MCP', () => {
       expect(await call('review_preview', { baseRevision: `sha256:${'0'.repeat(64)}`, evidence: [proposal] })).toMatchObject({ code: 'stale_revision' })
     })
 
+    it('is named beside a change when a preview has neither', async () => {
+      await written(diagram)
+      expect(await preview({})).toMatchObject({ code: 'input_error', error: expect.stringMatching(/proposal.*evidence/) })
+      expect(await preview({ proposal: null, evidence: [proposal] })).toMatchObject({ code: 'input_error', error: expect.stringContaining('proposal') })
+    })
+
     it('publishes an input schema that takes evidence with or without a change, and no decision', async () => {
       const validInput = new Ajv2020().compile(TOOLS.find((one) => one.name === 'review_preview')!.inputSchema)
       const base = { path, baseRevision: `sha256:${'a'.repeat(64)}` }
       expect(validInput({ ...base, evidence: [proposal] }), JSON.stringify(validInput.errors)).toBe(true)
       expect(validInput({ ...base, evidence: [proposal], proposal: EMPTY_PATCH })).toBe(true)
-      expect(validInput(base)).toBe(false)
       for (const wrong of [{ ...proposal, by: 'Asha' }, { ...proposal, kind: 'decision' }, { ...proposal, words: 'x'.repeat(501) }]) expect(validInput({ ...base, evidence: [wrong] })).toBe(false)
     })
   })

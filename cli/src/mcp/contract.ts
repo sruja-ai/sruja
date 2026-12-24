@@ -66,6 +66,8 @@ const inputs = {
   review_open: object({ path }),
   review_questions: object({ path }),
   review_diff: object({ beforePath: path, afterPath: path }),
+  // A preview needs a proposal, evidence or both. That is said in words and checked by the tool, not by an "anyOf" at the root:
+  // the Claude API refuses a tool whose input schema has one there.
   review_preview: {
     $defs,
     ...object({
@@ -73,7 +75,7 @@ const inputs = {
       baseRevision: { ...revision, description: 'Use the revision returned by review_open for this file.' },
       proposal: {
         type: 'object',
-        description: 'One complete diagram or an atomic patch. Active packs and references are checked at preview time.',
+        description: 'One complete diagram or an atomic patch. Pass this, evidence or both. Active packs and references are checked at preview time.',
         oneOf: [{ ...diagram, not: { required: ['patchVersion'] } }, patch],
       },
       evidence: {
@@ -86,7 +88,6 @@ const inputs = {
         description: 'Evidence you propose for policy checks of the file, with your name as agent. It comes back as finished records in proposedEvidence for a person to add. A decision is never yours to write.',
       },
     }, ['path', 'baseRevision']),
-    anyOf: [{ required: ['proposal'] }, { required: ['evidence'] }],
   },
 }
 
