@@ -111,9 +111,10 @@ export function useSaving(ready: boolean, model: Model, viewport: Viewport | nul
 
   // Before a diagram is switched, renamed, copied or removed, this save is handed to the diagrams.
   useEffect(() => {
+    if (!ready) return
     useDiagrams.setState({ flush: save })
     return () => useDiagrams.setState({ flush: () => undefined })
-  }, [save])
+  }, [ready, save])
 
   useEffect(() => {
     if (!ready) return

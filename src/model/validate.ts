@@ -43,6 +43,8 @@ export type ParseOptions = ReadFlowsOptions & {
  * A reference to something that is not there, such as a connection to a block that is not in the
  * file or a `parent` that is not a group, is not a reason to refuse the file: that one reference
  * is left out, the rest is loaded, and each one is said in a warning.
+ *
+ * Throws `CheckerUnavailableError` when the code that checks the diagram could not be loaded.
  */
 export async function parseModel(input: unknown, packs: readonly PackManifest[], options?: ParseOptions): Promise<ParseResult> {
   const validate = await validatorFor(packs)
@@ -68,6 +70,27 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   return { ok: true, model, warnings: [...warnings, ...resourceMatchIssues.warnings], resourceMatchIssues }
 }
 
+/**
+ * Thrown when the code that checks a diagram could not be loaded, for example because the connection dropped or a new
+ * version replaced the file. Nothing is known about the diagram then, so a caller must not treat it as a broken one.
+ */
+export class CheckerUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super('The part of the app that checks diagrams could not be loaded.', { cause })
+    this.name = 'CheckerUnavailableError'
+  }
+}
+
+/** Loads the schema checker. It is only needed when a diagram is loaded, so it is not in the first load of the app. */
+async function loadChecker() {
+  try {
+    const [{ Ajv2020 }, { buildModelSchema }] = await Promise.all([import('ajv/dist/2020.js'), import('./schema.ts')])
+    return { Ajv2020, buildModelSchema }
+  } catch (cause) {
+    throw new CheckerUnavailableError(cause)
+  }
+}
+
 /** Compiling a schema is expensive, so it is done once per set of packs. */
 const validators = new Map<string, ValidateFunction>()
 
@@ -76,8 +99,7 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   const cached = validators.get(key)
   if (cached) return cached
 
-  // Loaded on demand: validation only runs when a diagram is loaded, so it is not in the first load of the app.
-  const [{ Ajv2020 }, { buildModelSchema }] = await Promise.all([import('ajv/dist/2020.js'), import('./schema.ts')])
+  const { Ajv2020, buildModelSchema } = await loadChecker()
   const validate = new Ajv2020({ allErrors: true }).compile(buildModelSchema(packs))
   validators.set(key, validate)
   return validate

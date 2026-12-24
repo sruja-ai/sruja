@@ -1,5 +1,5 @@
 import { plural } from '../model/summary.ts'
-import { parseModel } from '../model/validate.ts'
+import { CheckerUnavailableError, parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { besidesCore, describeLeftOut } from '../packs/registry.ts'
@@ -10,7 +10,7 @@ import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { noteLoaded } from '../state/staleTab.ts'
 import { useUi } from '../state/ui.ts'
-import { wayTo } from './systems.ts'
+import { treeProblems, wayTo } from './systems.ts'
 import { remember, screenOf } from '../state/navHistory.ts'
 import { landingFor, localRouteIn, overviewTabOf, searchFor } from './navLink.ts'
 import { newSystem, openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
@@ -22,14 +22,15 @@ import type { Landing } from './compare.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
-import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable } from './storage.ts'
+import { blockCount, loadSaved, pageStorage, parseSaved, saveSaved } from './storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
+import { adoptEarlierSave, readStartupPrevious, readStartupSave, saveRecovery } from './startupStorage.ts'
 import { presentFromLink } from '../state/playback.ts'
 
 /** What the app starts from: the open diagram, where its view was left, the list of diagrams, and a few preferences. */
-export type Startup = Start & { prefs: Prefs }
+export type Startup = Start & { prefs: Prefs; unavailableDiagramIds?: readonly string[] }
 
 /**
  * Opens the diagram that a shared link in the page's address names, and then calls `clear`, which takes the link out of
@@ -59,7 +60,7 @@ export type Followed = {
  * in no history. A link that opened nothing stays in the address, to be seen. One that asked for a talk (`&present=1`)
  * says so, for the caller to start once the canvas is on screen.
  */
-export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void): Promise<Followed> {
+export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void, unavailableDiagramIds: readonly string[] = []): Promise<Followed> {
   // Read before anything changes the address.
   const talk = talkAskedIn(address.search)
   if (sharedLinkIn(address.hash)) {
@@ -78,7 +79,7 @@ export async function followPageLinks(address: { hash: string; search: string },
   const route = localRouteIn(address.search)
   if (route !== null) {
     const landing = landingFor(route, keptSave())
-    if (landing !== null) {
+    if (landing !== null && !unavailableDiagramIds.includes(landing.diagramId)) {
       const store = useDiagrams.getState()
       let landed = landing.diagramId === store.id
       if (!landed) {
@@ -167,11 +168,9 @@ export function welcome(first: boolean, linkOpenedDiagram: boolean, storage: Sto
   return true
 }
 
-const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage()): Startup => {
-  // The store is never empty: a fresh page mints a system of its own, so the first diagram is in one,
-  // and nothing saved later stands outside a system (the change, systems).
+function fresh(prefs: Prefs, keep: (saved: Saved) => void): Startup {
   const made = newSystem({ version: 3, open: null, prefs, diagrams: [], systems: {} }, emptyModel().packs)
-  saveSaved(made.saved, where)
+  keep(made.saved)
   return { id: made.diagram.id, name: made.diagram.name, viewport: null, listing: summariesOf(made.saved), prefs }
 }
 
@@ -179,64 +178,134 @@ const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage()): Startup =
  * Puts back the diagram that was open last time, with the packs it lists. A diagram that cannot
  * be read, or that no longer holds together, is set aside rather than erased: a copy of
  * everything as it was saved is kept, the person is told, and the next diagram is opened instead.
+ *
+ * Rejects when the checker could not load or when recovery could not safely keep the original save.
  */
 export async function restore(storage: StorageLike = pageStorage(), registry: Registry = packRegistry): Promise<Startup> {
-  adoptEarlierSave(storage)
-  const start = await restoreSaved(storage, registry)
-  await offerKeptSave(storage, registry)
+  const snapshot = readStartupSave(storage)
+  if (snapshot.unpacked.unreadable) {
+    // Check the previous save before writing, while the latest save is still intact.
+    const offer = await prepareKeptSave(storage, registry)
+    snapshot.confirm()
+    const start = await restoreSaved(storage, registry, snapshot)
+    offer?.()
+    return start
+  }
+  const start = await restoreSaved(storage, registry, snapshot)
+  if (blockCount(loadSaved(storage)) === 0) (await prepareKeptSave(storage, registry))?.()
   return start
 }
 
-async function restoreSaved(storage: StorageLike, registry: Registry): Promise<Startup> {
-  const { saved, unreadable, error } = loadSaved(storage)
+async function restoreSaved(storage: StorageLike, registry: Registry, snapshot: ReturnType<typeof readStartupSave>): Promise<Startup> {
+  const { raw, unpacked: { saved, unreadable, error } } = snapshot
+  const keep = (next: Saved) => saveSaved(next, storage)
 
   if (unreadable) {
-    stashUnreadable(unreadable, storage)
-    tell(error ?? 'What was saved could not be read, so you are starting fresh.')
-    return fresh({}, storage)
+    return fresh({}, (next) => {
+      const recovered = saveRecovery(next, unreadable, storage)
+      if (recovered === 'unavailable') throw new Error('The unreadable save could not be backed up.')
+      if (recovered === 'protected') {
+        const replaced = keep(next)
+        const detail = replaced ? 'The latest unreadable save was replaced without a backup.' : 'The latest unreadable save is still in storage.'
+        useUi.getState().toast('error', 'An earlier unreadable copy is still kept.', { detail, stays: true })
+      } else {
+        tell(error ?? 'What was saved could not be read, so you are starting fresh.')
+      }
+      adoptEarlierSave(storage)
+    })
   }
-  if (!saved) return fresh({}, storage)
+  if (raw === null || !saved) {
+    snapshot.finish()
+    return fresh({}, keep)
+  }
 
-  try {
-    let remaining = saved
-    let copyKept = false
-    for (;;) {
-      const pick = openOf(remaining)
-      // Nothing is left to open: start with an empty diagram, and the preferences as they were.
-      if (!pick) return fresh(saved.prefs, storage)
+  let remaining = saved
+  let start: Startup | undefined
+  const problems: { id: string; name: string; problem: OpenProblem }[] = []
+  let unexpected: UnexpectedOpenProblem | undefined
 
-      const around = (id: string) => remaining.diagrams.find((diagram) => diagram.id === id)?.model
-      const checked = await check(pick, registry, around)
-      if (checked.ok) {
-        // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
-        await useDiagram.getState().open(checked.model, keptUndo(pick.id, checked.model))
-        // A challenge opens on its goals; any other diagram on the review.
-        useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
-        for (const leftOut of checked.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
-        tellLeftOut(pick.name, checked.warnings)
-        tellOverBlockLimit(pick.name, checked.model)
-        tellOverlapping(checked.model)
-        // The way back to it as it was kept, so a reload, or a new tab, opens where the last one stood.
-        const trail = wayBackTo(remaining, pick.id)
-        // What was read here is what this tab knows of the kept diagrams, so its saves can tell their own writing from another tab's.
-        noteLoaded(remaining)
-        return { id: pick.id, name: pick.name, viewport: viewToShow(pick), listing: summariesOf(remaining), prefs: saved.prefs, ...(trail ? { trail } : {}) }
-      }
-
-      // Once, everything as it was saved is kept; then the diagram that does not hold together is set aside.
-      if (!copyKept) {
-        stashUnreadable(serializeSaved(saved), storage)
-        copyKept = true
-      }
-      remaining = removeDiagram(remaining, pick.id).saved
-      saveSaved(remaining, storage)
-      tell(`The diagram "${pick.name}" no longer holds together, so it was set aside.`, checked.errors[0])
+  for (let pick = openOf(remaining); pick; pick = openOf(remaining)) {
+    const opened = await openSaved(pick, remaining, registry)
+    if (opened.ok) {
+      start = opened.start
+      break
     }
+
+    if ('cause' in opened) unexpected = opened
+    problems.push({ id: pick.id, name: pick.name, problem: opened })
+    remaining = removeDiagram(remaining, pick.id).saved
+    if (treeProblems(remaining).length > 0) {
+      throw new Error('Setting aside the diagram would break the saved diagram tree.')
+    }
+  }
+
+  // An exception is insufficient evidence to replace the whole save with a blank diagram.
+  if (!start && unexpected) throw unexpected.cause
+  snapshot.confirm()
+  if (problems.length === 0) {
+    snapshot.finish()
+    return start ?? fresh(saved.prefs, keep)
+  }
+
+  if (start) {
+    if (saveRecovery(remaining, raw, storage) !== 'saved') {
+      // A legacy save still needs its migration backup before the app can write to it.
+      snapshot.finish()
+      noteLoaded(saved)
+      useUi.getState().toast('error', 'A diagram could not be opened or backed up. It was left in storage.', { stays: true })
+      return { ...start, listing: summariesOf(saved), unavailableDiagramIds: problems.map(({ id }) => id) }
+    }
+  } else if (blockCount({ saved }) === 0) {
+    // This diagram is being replaced. Keep the backup out of the migration report's dismissal.
+    snapshot.finish({ showReport: false })
+    useUi.getState().toast('error', 'An empty diagram could not be opened. A new blank diagram is open.', { stays: true })
+    return fresh(saved.prefs, keep)
+  }
+
+  const result = start ?? fresh(saved.prefs, (next) => {
+    if (saveRecovery(next, raw, storage) !== 'saved') throw new Error('The unreadable save could not be backed up.')
+  })
+  adoptEarlierSave(storage)
+  for (const { name, problem } of problems) tellSetAside(name, problem)
+  return result
+}
+
+type InvalidDiagram = { ok: false; reason: 'no longer holds together'; detail: string | undefined }
+type UnexpectedOpenProblem = { ok: false; reason: 'could not be opened'; detail: string | undefined; cause: unknown }
+type OpenProblem = InvalidDiagram | UnexpectedOpenProblem
+type OpenedSaved = { ok: true; start: Startup } | OpenProblem
+
+function tellSetAside(name: string, problem: OpenProblem): void {
+  tell(`The diagram "${name}" ${problem.reason}, so it was set aside.`, problem.detail)
+}
+
+/**
+ * Checks one saved diagram and puts it on screen, or says why it cannot be opened.
+ * Throws `CheckerUnavailableError` when the checker could not be loaded: that says nothing about the diagram, so the
+ * caller must not set it aside.
+ */
+async function openSaved(pick: StoredDiagram, saved: Saved, registry: Registry): Promise<OpenedSaved> {
+  try {
+    const around = (id: string) => saved.diagrams.find((diagram) => diagram.id === id)?.model
+    const checked = await check(pick, registry, around)
+    if (!checked.ok) return { ok: false, reason: 'no longer holds together', detail: checked.errors[0] }
+
+    // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
+    await useDiagram.getState().open(checked.model, keptUndo(pick.id, checked.model))
+    // A challenge opens on its goals; any other diagram on the review.
+    useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
+    for (const leftOut of checked.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
+    tellLeftOut(pick.name, checked.warnings)
+    tellOverBlockLimit(pick.name, checked.model)
+    tellOverlapping(checked.model)
+    // The way back to it as it was kept, so a reload, or a new tab, opens where the last one stood.
+    const trail = wayBackTo(saved, pick.id)
+    // What was read here is what this tab knows of the kept diagrams, so its saves can tell their own writing from another tab's.
+    noteLoaded(saved)
+    return { ok: true, start: { id: pick.id, name: pick.name, viewport: viewToShow(pick), listing: summariesOf(saved), prefs: saved.prefs, ...(trail ? { trail } : {}) } }
   } catch (error) {
-    // Whatever went wrong, nothing that was saved is lost by starting fresh over it.
-    stashUnreadable(serializeSaved(saved), storage)
-    tell('The saved diagram could not be opened, so you are starting fresh.', error instanceof Error ? error.message : undefined)
-    return fresh(saved.prefs, storage)
+    if (error instanceof CheckerUnavailableError) throw error
+    return { ok: false, reason: 'could not be opened', detail: error instanceof Error ? error.message : undefined, cause: error }
   }
 }
 
@@ -256,18 +325,21 @@ function wayBackTo(saved: Saved, open: string): Stop[] | undefined {
  * When nothing saved holds anything any more, but the save kept one step back does, offers to
  * open that one: the way back after a page that went wrong saved emptiness over a diagram.
  */
-async function offerKeptSave(storage: StorageLike, registry: Registry): Promise<void> {
-  if (blockCount(loadSaved(storage)) > 0) return
-  const previous = previousSaved(storage).saved
+async function prepareKeptSave(storage: StorageLike, registry: Registry): Promise<(() => void) | undefined> {
+  const raw = readStartupPrevious(storage)
+  const previous = parseSaved(raw).saved
   const kept = previous?.diagrams.find((diagram) => diagram.model.nodes.length > 0)
   if (!kept) return
   const around = (id: string) => previous?.diagrams.find((diagram) => diagram.id === id)?.model
   const checked = await check(kept, registry, around)
   if (!checked.ok) return
 
-  useUi.getState().toast('info', `Nothing saved here holds any blocks, but an earlier save of "${kept.name}" is kept, with ${plural(kept.model.nodes.length, 'block')} in it.`, {
-    action: { label: 'Open it', run: () => void useDiagrams.getState().importModel(checked.model, `${kept.name} (recovered)`) },
-  })
+  return () => {
+    if (readStartupPrevious(storage) !== raw) return
+    useUi.getState().toast('info', `Nothing saved here holds any blocks, but an earlier save of "${kept.name}" is kept, with ${plural(kept.model.nodes.length, 'block')} in it.`, {
+      action: { label: 'Open it', run: () => void useDiagrams.getState().importModel(checked.model, `${kept.name} (recovered)`) },
+    })
+  }
 }
 
 /** Checks one saved diagram the way a file is checked, loading the packs it lists first. */
