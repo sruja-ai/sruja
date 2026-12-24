@@ -2,7 +2,7 @@ import { Bell, BellRing, Check, Copy, Link } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { Dialog } from './Dialog.tsx'
+import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
 import { sharedLinkIn } from '../io/share.ts'
 import { worksUntil } from './share.ts'
@@ -21,7 +21,9 @@ import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
  * that a person is here, drawn where the service asks for it.
  */
 
-export function ShareSheet({ sheet, actions, linkAccess, children, denied }: { denied?: boolean; sheet: Sheet; actions: ShareActions; linkAccess?: ReactNode; children?: ReactNode }) {
+export function ShareSheet({ sheet, actions, linkAccess, children, denied, opener }: {
+  sheet: Sheet; actions: ShareActions; linkAccess?: ReactNode; children?: ReactNode; denied?: boolean; opener?: DialogOpener
+}) {
   const { link } = sheet
   const name = useDiagrams((state) => state.name)
   // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
@@ -43,7 +45,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied }: { d
   const choose = !nothingToMake && sheet.canTeam && link === null && !sheet.copy && !hasTeam
 
   return (
-    <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close}>
+    <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close} opener={opener}>
       <div className="share">
         {!nothingToMake && sheet.canTeam && choose && (
           <div className="share__modes" role="radiogroup" aria-label="Who can open the link">

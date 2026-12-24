@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import { aboutOf, coverageOf } from '../io/policy.ts'
 import { policiesOf } from '../model/appliedPolicies.ts'
@@ -8,11 +8,12 @@ import { useUi } from '../state/ui.ts'
 import { AppliedPolicies } from './AppliedPolicies.tsx'
 import { ApplyPolicy } from './ApplyPolicy.tsx'
 import { Dialog } from './Dialog.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { importPolicy, standard } from './policyImport.ts'
 import { groupPolicyChecks, policyAsideKey, policyResultLabels } from './policyStanding.ts'
 import { PolicyControl } from './PolicyControl.tsx'
 
-const PolicyEditor = lazy(() => import('./PolicyEditor.tsx').then(({ PolicyEditor }) => ({ default: PolicyEditor })))
+const PolicyEditor = lazyPart(() => import('./PolicyEditor.tsx').then(({ PolicyEditor }) => ({ default: PolicyEditor })))
 
 export function PolicySheet() {
   const open = useUi((state) => state.checking)

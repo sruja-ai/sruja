@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { isConfirmed } from '../model/evidence.ts'
 import { isServiceSetting, serviceSettingStatus } from '../model/serviceSettings.ts'
 import type { JsonValue, ModelNode } from '../model/types.ts'
@@ -10,10 +10,11 @@ import { useDiagram } from '../state/store.ts'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { changeAndFocusField } from './fieldFocus.ts'
 import { FormSection, PropertyField, type FieldState } from './fields.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { BackToReviewSkip, ReviewBlockName } from './ReviewNavigation.tsx'
 import { isSet } from './shared.ts'
 
-const GeneralBlockNotice = lazy(() => import('./GeneralBlockNotice.tsx').then(({ GeneralBlockNotice }) => ({ default: GeneralBlockNotice })))
+const GeneralBlockNotice = lazyPart(() => import('./GeneralBlockNotice.tsx').then(({ GeneralBlockNotice }) => ({ default: GeneralBlockNotice })))
 
 export function BlockProperties({ node, packs, reviewField }: {
   node: ModelNode

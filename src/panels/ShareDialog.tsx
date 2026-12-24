@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Audience } from '../io/linkAccess.ts'
 import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
@@ -18,21 +18,9 @@ import { idleTeamPublish, NOTHING_ASKED } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
 import { COPIED_FOR, asksPerson, madeTeamSheet, oneAtATime, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
 import { ShareSheet } from './ShareSheet.tsx'
-import type { ReactNode } from 'react'
 import type { LinkAccessState } from './useLinkAccess.ts'
-import type { TeamPublishPrefs } from './teamPublishPrefs.ts'
-import { teamPublishPrefs } from './teamPublishPrefs.ts'
-
-const PublishSheet = lazy(() => import('./PublishSheet.tsx').then((module) => ({ default: module.PublishSheet })))
-const LinkSettings = lazy(() => import('./LinkSettings.tsx').then((module) => ({ default: module.LinkSettings })))
-const LinkAccess = lazy(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
-
-/**
- * The sheets for telling others: Share asks who a new link is for; Publish sends the next version of
- * this diagram's team link; the settings of a link stand apart, reached from the Library's rows and
- * from Publish. What is asked of the service, and what the sheets hear of it, is in `shareFlows.ts`;
- * what each sheet says is its own file. Nothing is sent until a sheet is asked to send it.
- */
+import { teamPublishPrefs, type TeamPublishPrefs } from './teamPublishPrefs.ts'
+import { ShareLinkAccess, PublishDialogPart, LinkSettingsPart } from './ShareDialogParts.tsx'
 
 export function ShareDialog() {
   const activeDiagram = useDiagrams((state) => state.id)
@@ -45,7 +33,7 @@ export function ShareDialog() {
   }, [sharing, publishing])
   if (settingsFor !== null) return (
     <Suspense fallback={null}>
-      <LinkSettings key={JSON.stringify([activeDiagram, settingsFor.id])} row={settingsFor} onClose={() => useUi.getState().setLinkSettings(null)} />
+      <LinkSettingsPart key={JSON.stringify([activeDiagram, settingsFor.id])} row={settingsFor} onClose={() => useUi.getState().setLinkSettings(null)} />
     </Suspense>
   )
   if (!sharing && !publishing) return null
@@ -56,6 +44,12 @@ export function ShareDialog() {
 /** Asks the service what it wants, keeps the sheet up to date, and does what the sheet is asked to do. */
 function ShareForm() {
   const empty = useDiagram((state) => state.model.nodes.length === 0)
+  // The dialog shown while link access loads and its replacement share an opener.
+  const originalOpener = useRef<HTMLElement | null | undefined>(undefined)
+  const opener = useCallback((focused: HTMLElement | null) => {
+    if (originalOpener.current === undefined) originalOpener.current = focused
+    return originalOpener.current
+  }, [])
   const [sheet, setSheet] = useState<Sheet>(NOTHING_ASKED)
   const [mode, setMode] = useState<'link' | 'team'>('link')
   const [teamTitle, setTeamTitle] = useState('')
@@ -219,7 +213,7 @@ function ShareForm() {
   // A link made before the diagram was emptied can still be stopped.
   if (empty && sheet.link === null) {
     return (
-      <Dialog title="Share a link" onClose={close}>
+      <Dialog title="Share a link" onClose={close} opener={opener}>
         <p className="panel-hint">There is nothing to share yet. Add a block first.</p>
         <div className="dialog__actions">
           <span className="dialog__spacer" />
@@ -362,7 +356,6 @@ function ShareForm() {
     },
     close,
   }
-
   const renderSheet = (access?: LinkAccessState, controls?: ReactNode) => {
     const owner = access?.access?.part === 'owner'
     const prefs = access?.uid && owner && teamId ? teamPublishPrefs(teamId, access.uid) : {}
@@ -370,10 +363,12 @@ function ShareForm() {
     if (publishing && sheet.team) {
       return (
         <Suspense fallback={null}>
-          <PublishSheet
+          <PublishDialogPart
             access={access}
             owner={owner}
             lifetime={prefs.days}
+            opener={opener}
+            accessNotice={access === undefined ? controls : undefined}
             sheet={{ ...sheet, mode, teamTitle: access?.access ? prefs.title || (teamId && ownedRecordOf(teamId)?.title) || '' : '', teamDays }}
             actions={{ ...actions, publishTeam: (note, shown) => publish(note, prefs, shown, access?.retry) }}
           />
@@ -384,6 +379,7 @@ function ShareForm() {
       <ShareSheet
         denied={access?.denied}
         linkAccess={controls}
+        opener={opener}
         sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
         actions={{ ...actions, toggleCopyWatch: () => toggleCopyWatch(() => access?.retry('access-lost')) }}
       >
@@ -394,7 +390,9 @@ function ShareForm() {
   const id = sheet.copy?.share ?? (sheet.team ? teamId : null)
   return id ? (
     <Suspense fallback={renderSheet()}>
-      <LinkAccess id={id} prepareOnRead={!publishing} onManage={actions.linkSettings}>{renderSheet}</LinkAccess>
+      <ShareLinkAccess id={id} prepareOnRead={!publishing} onManage={actions.linkSettings} renderUnavailable={(notice) => renderSheet(undefined, notice)}>
+        {renderSheet}
+      </ShareLinkAccess>
     </Suspense>
   ) : renderSheet()
 }
