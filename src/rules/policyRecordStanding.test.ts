@@ -130,6 +130,24 @@ describe('how a check stands for a target', () => {
     expect(standingOf([dated, timed]).decision?.record.id).toBe('d1')
   })
 
+  it.each<[string, [string, string][], string]>([
+    ['a time before a later time, with a date alone on that day', [['a', '2026-12-02'], ['b', '2026-12-02T18:00:00Z'], ['c', '2026-12-02T09:00:00Z']], 'b'],
+    ['a date over an evening before it that is the next day in UTC', [['a', '2026-12-01T17:00:00-08:00'], ['b', '2026-12-01']], 'b'],
+    ['a date over a morning after it that is the day before in UTC', [['a', '2026-12-02T03:00:00+05:30'], ['b', '2026-12-02']], 'b'],
+    ['the later of two dates, though the days overlap around the world', [['a', '2026-12-02'], ['b', '2026-12-01']], 'a'],
+    ['a time that is past a date everywhere', [['a', '2026-12-02T12:00:00.001Z'], ['b', '2026-12-01']], 'a'],
+    ['a date that is past a time everywhere', [['a', '2026-12-02'], ['b', '2026-12-01T09:59:59Z']], 'a'],
+  ])('never goes by one that is surely earlier: %s', (_what, written, latest) => {
+    expect(standingOf(written.map(([id, at]) => decision({ ...now, id, at }))).decision?.record.id).toBe(latest)
+  })
+
+  it('is unclear when one that does not read may be later on the day it has where it was written', () => {
+    const evening = decision({ ...now, at: '2026-12-01T17:00:00-08:00' })
+    const unread = (at: string) => decision({ ...now, id: 'd2', at, reason: '' })
+    expect(standingOf([evening, unread('2026-12-01')]).standing).toBe('decision unclear')
+    expect(standingOf([evening, unread('2026-11-30')]).standing).toBe('decided')
+  })
+
   it('never counts a question put aside or a missing value as a decision', () => {
     const aside: Model = { ...drawing, dismissed: ['access/readers:ledger'], dismissalNotes: { any: 'Not now' } }
     expect(standingOf([], { model: aside }).standing).toBe('no evidence')

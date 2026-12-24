@@ -147,7 +147,7 @@ review guidance: no record changes a question, the exit code of `check` or an in
 - **A decision** is `accepted`, `exception` or `change needed`, by a person, with a `reason`. An exception needs the date it holds
   `until`, and covers only the check and target it names. A decision by an agent does not read.
 - **`about`** is a fingerprint in four parts: the whole check, the type of the target, its properties, and its connections with their
-  properties. For a check that asks about the block at the other end, that block's type and properties count too. Moving, resizing, recolouring or renaming a block changes none of them, and neither does a new name or version of the policy.
+  properties. For a check that asks about the block at the other end, that block's type and properties count too. Connections of that block do not, also when the check asks about them. Moving, resizing, recolouring or renaming a block changes none of them, and neither does a new name or version of the policy.
 
 How a check stands for a target is worked out from the records and never saved. The first that applies counts:
 
@@ -165,6 +165,11 @@ How a check stands for a target is worked out from the records and never saved. 
 | `out of date` | People gave evidence, and none of it is current. |
 | `proposed only` | Only agents gave evidence. |
 | `no evidence` | There is no evidence. |
+
+The latest decision is the one that no other was surely made after. A date alone does not say in which time zone it was that date, so
+a decision with a date and one with a time around that day can be in either order: then the later in the list counts, and one that
+does not read makes the decision unclear. Give a time with its zone to avoid that. A record that does not read and does not name its policy,
+check and target as text has only its warning, since nobody can tell which decision it is about.
 
 Current evidence was given by a person, is in date, and is about the check and target as they are now. With a decision, the
 standing of the evidence is still worked out beside it. A question put aside and a missing value never count as a decision.

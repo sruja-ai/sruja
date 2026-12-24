@@ -5,6 +5,7 @@ import { contentChecksum, stableText } from '../model/stableText.ts'
 import type { Model, Props } from '../model/types.ts'
 import { isCalendarDate } from './policyControl.ts'
 import type { Policy } from './policyFormat.ts'
+import { isSurelyBefore, latestWritten } from './recordOrder.ts'
 import type { Condition } from './conditions.ts'
 import type { ConditionRule } from './types.ts'
 
@@ -190,25 +191,8 @@ export function policyRecordStandings({ model, records, unread, policies, today,
   return { standings, detached }
 }
 
-/** The UTC date of a time, and how it is ordered on that date. A date alone has no order on its day. */
-const dayOf = (at: string): string => new Date(parseIsoDate(at)!).toISOString().slice(0, 10)
 const DAY = 24 * 60 * 60 * 1000
-
-/** Returns the latest decision. Of two at one time, or on one day when either has no time, it is the later in the list. */
-function latestDecision(records: readonly CheckRecord[]): CheckDecision | undefined {
-  const decisions = records.filter((one) => one.kind === 'decision')
-  const lastDay = decisions.map((one) => dayOf(one.at)).toSorted().at(-1)
-  const onLastDay = decisions.filter((one) => dayOf(one.at) === lastDay)
-  if (!onLastDay.every((one) => one.at.includes('T'))) return onLastDay.at(-1)
-  return onLastDay.toSorted((one, other) => parseIsoDate(one.at)! - parseIsoDate(other.at)!).at(-1)
-}
-
-/** Whether a record that does not read was surely written before a decision. */
-function isBefore({ at }: UnreadRecord, decision: CheckDecision): boolean {
-  if (at === undefined) return false
-  if (dayOf(at) !== dayOf(decision.at)) return dayOf(at) < dayOf(decision.at)
-  return at.includes('T') && decision.at.includes('T') && parseIsoDate(at)! < parseIsoDate(decision.at)!
-}
+const utcDateOf = (moment: number): string => new Date(moment).toISOString().slice(0, 10)
 
 function standingOf(subject: CheckSubject, records: readonly CheckRecord[], unread: readonly UnreadRecord[], now: RecordFingerprint, today: string): CheckStanding {
   const dated = <R extends CheckRecord>(record: R, date: string | undefined): DatedRecord<R> => ({
@@ -218,9 +202,10 @@ function standingOf(subject: CheckSubject, records: readonly CheckRecord[], unre
   })
   // The latest is in force even when it is reopened or has expired: an earlier one was replaced by it. So it is also not gone back
   // to when a later one may not have been read, or when the latest is dated after tomorrow, which is today somewhere at most.
-  const latest = latestDecision(records)
-  const tomorrow = dayOf(new Date(parseIsoDate(today)! + DAY).toISOString())
-  const isUnclear = unread.some((one) => one.mayDecide && !(latest && isBefore(one, latest))) || (latest !== undefined && dayOf(latest.at) > tomorrow)
+  const latest = latestWritten(records.filter((one) => one.kind === 'decision'))
+  const tomorrow = utcDateOf(parseIsoDate(today)! + DAY)
+  const mayReplaceLatest = ({ at, mayDecide }: UnreadRecord) => mayDecide && !(latest && at !== undefined && isSurelyBefore({ at }, latest))
+  const isUnclear = unread.some(mayReplaceLatest) || (latest !== undefined && utcDateOf(parseIsoDate(latest.at)!) > tomorrow)
   const decision = latest && !isUnclear ? dated(latest, latest.decision === 'exception' ? latest.until : undefined) : undefined
   const evidence = records.filter((one) => one.kind === 'evidence').map((one) => dated(one, one.goodUntil))
   const given = evidence.filter(({ record }) => isText(record.by))
