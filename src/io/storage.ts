@@ -14,7 +14,7 @@ import { treeProblems } from './systems.ts'
 export const STORAGE_KEY = 'sruja'
 
 /** Where an earlier release kept everything, under the name it was known by then. */
-const EARLIER_KEY = 'architecture-review-companion'
+export const EARLIER_KEY = 'architecture-review-companion'
 
 /** Where text is kept if it cannot be read, so a damaged save is never simply erased. */
 export const UNREADABLE_KEY = `${STORAGE_KEY}:unreadable`
@@ -133,28 +133,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & 
 }
 
 /** What is said when the diagrams could not be gathered into systems, so they stay as they were. */
-const NOT_MOVED = 'The diagrams could not be gathered into systems, so they are kept as they were. Nothing is lost.'
-
-/**
- * Brings across what an earlier release kept, under the names this one uses. Each key is moved
- * once, and only where this release has nothing of its own, so nothing kept here is ever written
- * over. A key that cannot be written stays where it is, to be brought across the next time.
- */
-export function adoptEarlierSave(storage: StorageLike = pageStorage()): void {
-  const keys: readonly (readonly [earlier: string, now: string])[] = [
-    [EARLIER_KEY, STORAGE_KEY],
-    [`${EARLIER_KEY}:previous`, PREVIOUS_KEY],
-    [`${EARLIER_KEY}:unreadable`, UNREADABLE_KEY],
-  ]
-  for (const [earlier, now] of keys) {
-    safely(() => {
-      const kept = storage.getItem(earlier)
-      if (kept === null || storage.getItem(now) !== null) return
-      storage.setItem(now, kept)
-      storage.removeItem(earlier)
-    })
-  }
-}
+export const NOT_MOVED = 'The diagrams could not be gathered into systems, so they are kept as they were. Nothing is lost.'
 
 /** An id for a new diagram that no other one made before or after it will have. */
 export function newDiagramId(): string {
@@ -162,11 +141,7 @@ export function newDiagramId(): string {
 }
 
 /** Reads the stored text. Anything it cannot make sense of is handed back as `unreadable`; a tree that does not stand, as `error`. */
-export function parseSaved(raw: string | null, storage?: StorageLike): Unpacked {
-  return unpackSaved(raw, storage)
-}
-
-function unpackSaved(raw: string | null, storage?: StorageLike, deferMigration?: (commit: () => boolean) => void): Unpacked {
+export function parseSaved(raw: string | null, storage?: StorageLike, deferMigration?: (commit: () => boolean) => void): Unpacked {
   if (raw === null || raw.trim() === '') return {}
 
   let parsed: unknown
@@ -317,28 +292,8 @@ export function serializeSaved(saved: Saved): string {
  */
 let lastRead: { text: string; storage: StorageLike; unpacked: Unpacked } | null = null
 
-/** Reads either generation of saved data without moving keys, pruning backups or saving a migration. */
-export function readStartupSave(storage: StorageLike) {
-  const read = () => safely(() => storage.getItem(STORAGE_KEY) ?? storage.getItem(EARLIER_KEY))
-  const raw = read()
-  let commitMigration: (() => boolean) | undefined
-  const unpacked = unpackSaved(raw, storage, (commit) => { commitMigration = commit })
-
-  return {
-    raw,
-    unpacked,
-    confirm() {
-      if (read() !== raw) throw new Error('The saved diagrams changed while the page was starting.')
-    },
-    finish() {
-      if (commitMigration && !commitMigration()) throw new Error(NOT_MOVED)
-      adoptEarlierSave(storage)
-      // Reuse the same migrated ids when the diagram store first reads this save.
-      if (raw !== null && unpacked.saved && safely(() => storage.getItem(STORAGE_KEY)) === raw) {
-        lastRead = { text: raw, storage, unpacked }
-      }
-    },
-  }
+export function cacheSavedRead(raw: string | null, storage: StorageLike, unpacked: Unpacked): void {
+  if (raw !== null && unpacked.saved !== undefined) lastRead = { text: raw, storage, unpacked }
 }
 
 export function loadSaved(storage: StorageLike = pageStorage()): Unpacked {
@@ -348,7 +303,7 @@ export function loadSaved(storage: StorageLike = pageStorage()): Unpacked {
   const unpacked = parseSaved(raw, storage)
   // What could be read is worth keeping: what could not (unreadable, or refused) may have been
   // mended by the page that holds the storage, so only a save that stands is remembered here.
-  if (raw !== null && unpacked.saved !== undefined) lastRead = { text: raw, storage, unpacked }
+  cacheSavedRead(raw, storage, unpacked)
   return unpacked
 }
 

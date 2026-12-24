@@ -8,7 +8,6 @@ import {
   STORAGE_KEY,
   UNREADABLE_KEY,
   UNTITLED_DIAGRAM,
-  adoptEarlierSave,
   loadSaved,
   pageStorage,
   parseSaved,
@@ -17,7 +16,7 @@ import {
   serializeSaved,
 } from './storage.ts'
 import type { Saved, StorageLike } from './storage.ts'
-import { stashUnreadable } from './startup.ts'
+import { adoptEarlierSave, stashUnreadable } from './startupStorage.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage, one that can also say which keys it holds. */
