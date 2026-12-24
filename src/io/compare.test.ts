@@ -179,6 +179,13 @@ describe('saying what changed between two versions', () => {
     expect(summarizeChanges(diffDesigns(before, after), noQuestions, namesOf(before))).toEqual(['Stripe → Payments: was Payments → Stripe, timeout'])
   })
 
+  it('says where a connection was with the names the blocks had then', () => {
+    const before = model(base().nodes, [edge('pay', 'stripe', {}, 'c1')])
+    const after = { ...before, nodes: before.nodes.map((one) => (one.id === 'pay' ? { ...one, name: 'Checkout' } : one)), edges: [edge('stripe', 'pay', {}, 'c1')] }
+
+    expect(summarizeChanges(diffDesigns(before, after), noQuestions, namesOf(after))).toEqual(['Payments → Checkout', 'Stripe → Checkout: was Payments → Stripe'])
+  })
+
   it('names the settings that changed on a block that was also renamed', () => {
     const after = { ...base(), nodes: base().nodes.map((one) => (one.id === 'pay' ? { ...one, name: 'Checkout', props: { instances: 3 } } : one)) }
 

@@ -188,6 +188,9 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
 export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, names: (id: string) => string): string[] {
   // The ends of a connection are named as `aboutOf` names them: from the drawing, or else the id itself.
   const nameOf = (id: string) => names(id) || id
+  // `names` gives a renamed block its later name, and where a connection was is said with the earlier one.
+  const earlierNames = new Map(diff.blocksRenamed.map(({ before }) => [before.id, before.name]))
+  const earlierNameOf = (id: string) => earlierNames.get(id) ?? nameOf(id)
   const lines: string[] = []
   for (const node of diff.blocksAdded) lines.push(`+ ${node.name} (${node.type})`)
   for (const node of diff.blocksRemoved) lines.push(`− ${node.name}`)
@@ -195,7 +198,7 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
   for (const connection of diff.connectionsAdded) lines.push(`+ ${nameOf(connection.from)} → ${nameOf(connection.to)}${connection.label ? ` (${connection.label})` : ''}`)
   for (const connection of diff.connectionsRemoved) lines.push(`− ${nameOf(connection.from)} → ${nameOf(connection.to)}`)
   for (const change of diff.connectionsChanged) {
-    const was = endsMoved(change) ? [`was ${nameOf(change.before.from)} → ${nameOf(change.before.to)}`] : []
+    const was = endsMoved(change) ? [`was ${earlierNameOf(change.before.from)} → ${earlierNameOf(change.before.to)}`] : []
     lines.push(`${nameOf(change.after.from)} → ${nameOf(change.after.to)}: ${[...was, ...changedKeysOf(change.before, change.after)].join(', ')}`)
   }
   for (const { before, after } of diff.blocksChanged) {
