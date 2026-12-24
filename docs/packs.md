@@ -20,6 +20,7 @@ the [README](../README.md#packs). This is how another is written, and what the g
 | External system | — | Run by others | External |
 | Identity provider | External system | Run by others | External |
 | Job | — | Restarted when it stops | Compute |
+| General | — | — | Base for custom types |
 | Group, Note | — | — | Containers, Annotations |
 
 ## Add a pack
@@ -97,6 +98,10 @@ Things to know when writing a pack:
   same fact is one more card at the review.
 - A block that `extends` a core block gets that block's questions too. A pack's queue is asked about
   a dead letter as any queue is, so the pack need not ask again.
+- A type that extends `general` has no built-in questions about its type. Use it for a concept whose
+  type is decided and which none of the other core kinds describe. Unclassified means that the
+  type still needs to be decided. A policy can target the custom type, `general` or `node`.
+  Questions about its connections or unconfirmed evidence still apply.
 - `suggestions` say what usually comes after a block, and `interaction` is what the new connection
   then does: a line to a queue `sends` from the first moment. A reason is shown in the two lines the
   blocks panel gives it, so it has to be short enough to be read whole there: 45 characters or fewer.

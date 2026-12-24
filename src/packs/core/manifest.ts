@@ -296,6 +296,14 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       props: [],
     },
     {
+      type: 'general',
+      label: 'General',
+      icon: 'domainModel',
+      colour: '#64748B',
+      category: 'Custom blocks',
+      baseOnly: true,
+    },
+    {
       type: 'unclassified',
       label: 'Unclassified',
       description: 'A block whose type has yet to be decided.',

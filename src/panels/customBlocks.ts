@@ -23,7 +23,7 @@ export function freeId(base: string, taken: ReadonlySet<string>): string {
   return `${base}${number}`
 }
 
-/** The ten core kinds a block type can be a kind of, with the category and the colour core draws that kind in. */
+/** The core kinds a block type can extend, with the default category and colour. */
 export const EXTENDABLE_KINDS: readonly { type: string; label: string; category: string; colour: string }[] = [
   { type: 'service', label: 'Service', category: 'Compute', colour: '#4F6BED' },
   { type: 'job', label: 'Job', category: 'Compute', colour: '#A21CAF' },
@@ -35,6 +35,7 @@ export const EXTENDABLE_KINDS: readonly { type: string; label: string; category:
   { type: 'user', label: 'User', category: 'People', colour: '#2E9E5B' },
   { type: 'client', label: 'Client app', category: 'Clients', colour: '#7A8B2D' },
   { type: 'externalSystem', label: 'External system', category: 'External', colour: '#D2557B' },
+  { type: 'general', label: 'General', category: 'Custom blocks', colour: '#64748B' },
 ]
 
 /**

@@ -362,8 +362,8 @@ describe('what the sheet offers', () => {
     }
   })
 
-  it('offers the ten core kinds, each with a category and one of the colours', () => {
-    expect(EXTENDABLE_KINDS.map((one) => one.type)).toEqual(['service', 'job', 'database', 'fileStore', 'cache', 'queue', 'loadBalancer', 'user', 'client', 'externalSystem'])
+  it('offers the original core kinds and General, each with the core category and colour', () => {
+    expect(EXTENDABLE_KINDS.map((one) => one.type)).toEqual(['service', 'job', 'database', 'fileStore', 'cache', 'queue', 'loadBalancer', 'user', 'client', 'externalSystem', 'general'])
     for (const kind of EXTENDABLE_KINDS) {
       const entry = core.palette.find((one) => one.type === kind.type)
       expect(entry?.label).toBe(kind.label)

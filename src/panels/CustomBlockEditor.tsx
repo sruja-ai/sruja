@@ -46,6 +46,7 @@ export function CustomBlockEditor({
   onCancel: () => void
 }) {
   const kind = kinds.find((one) => one.type === draft.extends)
+  const general = draft.extends === 'general'
   const add = fieldIdOf('prop-add')
   const tooMany = draft.props.length >= PROPS_MAX
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
@@ -81,6 +82,7 @@ export function CustomBlockEditor({
         id={fieldIdOf('extends')}
         label="Is a kind of"
         value={draft.extends}
+        hint={general ? 'Choose General when no built-in type describes this concept. Built-in questions do not cover this kind. Your team’s policies can.' : undefined}
         problem={problems.extends}
         onChange={(kind) => onChange({ ...draft, extends: kind })}
       >
@@ -105,12 +107,12 @@ export function CustomBlockEditor({
         label="Category"
         value={draft.category}
         placeholder="Where it sits in the blocks panel"
-        hint={draft.category.trim() === '' ? `Leave it empty and it sits under ${kind?.category || 'Custom blocks'}${kind ? `, with the ${kind.label} blocks` : ''}.` : undefined}
+        hint={draft.category.trim() === '' ? `Leave it empty and it sits under ${kind?.category || 'Custom blocks'}${kind && !general ? `, with the ${kind.label} blocks` : ''}.` : undefined}
         onChange={(category) => onChange({ ...draft, category })}
       />
 
       <FormSection title="Properties of its own">
-        <p className="field__hint">Asked of every block of this type, after the fields of the kind it extends.</p>
+        <p className="field__hint">{general ? 'Shown on every block of this type.' : 'Asked of every block of this type, after the fields of the kind it extends.'}</p>
         {draft.props.map((prop, at) => (
           <CustomBlockPropertyEditor
             key={prop.id}

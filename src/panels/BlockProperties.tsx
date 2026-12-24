@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { isConfirmed } from '../model/evidence.ts'
 import { isServiceSetting, serviceSettingStatus } from '../model/serviceSettings.ts'
 import type { JsonValue, ModelNode } from '../model/types.ts'
 import { defaultsOfNode, sectionKeyOf, sectionsOfNode } from '../packs/properties.ts'
+import { isKindOf } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { EvidenceLine } from './EvidenceLine.tsx'
@@ -10,6 +11,8 @@ import { changeAndFocusField } from './fieldFocus.ts'
 import { FormSection, PropertyField, type FieldState } from './fields.tsx'
 import { BackToReviewSkip, ReviewBlockName } from './ReviewNavigation.tsx'
 import { isSet } from './shared.ts'
+
+const GeneralBlockNotice = lazy(() => import('./GeneralBlockNotice.tsx').then(({ GeneralBlockNotice }) => ({ default: GeneralBlockNotice })))
 
 export function BlockProperties({ node, packs, reviewField }: {
   node: ModelNode
@@ -38,6 +41,7 @@ export function BlockProperties({ node, packs, reviewField }: {
 
   return (
     <>
+      {isKindOf(packs, node.type, 'general') && <Suspense fallback={null}><GeneralBlockNotice /></Suspense>}
       {/* The settings of the block's kind come first: a question points at them, and the links and
           the ownership below are filled in once, when the drawing is settled (spec 19, N.5). */}
       {sectionsOfNode(packs, node.type).map((section) => (

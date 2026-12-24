@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import { copyOf, pasted } from '../model/clipboard.ts'
 import { defineBlockType } from '../model/ops.ts'
 import { core } from '../packs/core/manifest.ts'
+import { createRegistry, packsFor } from '../packs/registry.ts'
+import { isKindOf } from '../packs/resolve.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { checkedClipboard } from './clipboardDefinitions.ts'
 import { clipboardText, readClipboard } from './systemClipboard.ts'
@@ -17,6 +19,18 @@ it.each(['card', 'cylinder'] as const)('brings a type drawn as a %s to a diagram
   expect(copied.blocks).toEqual([ledger])
   expect(copied.blockShapes).toEqual(shape === 'card' ? undefined : { ledger: shape })
   expect(copied.nodes[0]?.type).toBe('ledger')
+})
+
+it('brings a block of a type that extends General, with its values and shape', async () => {
+  const contract = { ...ledger, type: 'contract', label: 'Contract', extends: 'general' }
+  const block = node('c1', 'contract', { term: 'Annual' })
+  const drawn = defineBlockType(model([block]), contract, 'document').model
+  const clipboard = await checkedClipboard(readClipboard(clipboardText(copyOf(drawn, ['c1'])))!, [core])
+  const copied = pasted(clipboard, blank, [core]).model
+  expect(copied.blocks).toEqual([contract])
+  expect(copied.blockShapes).toEqual({ contract: 'document' })
+  expect(copied.nodes[0]).toMatchObject({ type: 'contract', props: { term: 'Annual' } })
+  expect(isKindOf(packsFor(copied, createRegistry([])), 'contract', 'general')).toBe(true)
 })
 
 it('leaves existing type meanings alone when pasting', async () => {

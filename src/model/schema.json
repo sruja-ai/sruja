@@ -85,7 +85,7 @@
           },
           "extends": {
             "type": "string",
-            "description": "The core kind of block this is: the rules read it as they read that kind."
+            "description": "The core kind this type extends. Use \"general\" for a concept that has no built-in questions about its type."
           },
           "defaults": {
             "type": "object",
@@ -657,7 +657,7 @@
         },
         "type": {
           "type": "string",
-          "description": "What kind of block this is. Known types: service, database, searchIndex, fileStore, cache, cdn, queue, eventLog, loadBalancer, apiGateway, user, softwareSystem, client, externalSystem, identityProvider, job, group, unclassified, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
+          "description": "What kind of block this is. Known types: service, database, searchIndex, fileStore, cache, cdn, queue, eventLog, loadBalancer, apiGateway, user, softwareSystem, client, externalSystem, identityProvider, job, group, general, unclassified, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
         },
         "name": {
           "type": "string"
@@ -1102,6 +1102,25 @@
             "properties": {
               "props": {
                 "$ref": "#/$defs/props-group"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "general"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-general"
               }
             }
           }
@@ -1854,6 +1873,12 @@
       }
     },
     "props-group": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {}
+    },
+    "props-general": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
       "additionalProperties": true,
