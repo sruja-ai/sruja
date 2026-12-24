@@ -1,14 +1,12 @@
-import { ArrowLeft, ArrowUp, ChevronDown, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowUp, ChevronDown, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
-import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { useOpenSystem } from '../state/useOpenSystem.ts'
 import { wayTo } from '../io/systems.ts'
-import { downloadDiagram } from '../io/importExport.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { listWatching, sharingOn } from '../io/share.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
@@ -17,10 +15,8 @@ import { playableOf, present } from '../state/playback.ts'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 import { unseenCount } from './more.ts'
-import type { WhereItLivesAct } from './whereItLives.ts'
-import { useWhereItLives } from './whereItLives.ts'
-import { openVersionAt } from './linkOpen.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
+import { WhereItLivesLine } from './WhereItLivesLine.tsx'
 import { usePopover } from './popover.ts'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
@@ -42,11 +38,23 @@ export function Toolbar() {
   const unseen = useUi((state) => state.unseenWatched)
   const publishOffer = usePublishOffer(openId)
   const homeButton = useRef<HTMLButtonElement>(null)
+  const nameButton = useRef<HTMLButtonElement>(null)
   useUnseenWatched()
 
+  // The same dispatch the chord uses: a structural step is undone by whichever way it is asked for.
+  const steps = (
+    <>
+      <IconButton label="Undo" shortcut="Ctrl/Cmd+Z" onClick={() => void stepBackAny()}>
+        <Undo2 size={16} />
+      </IconButton>
+      <IconButton label="Redo" shortcut="Ctrl/Cmd+Shift+Z" onClick={() => void stepForwardAny()}>
+        <Redo2 size={16} />
+      </IconButton>
+    </>
+  )
+
   return (
-    // The bar is told that the diagram is only being looked at, for under 600 wide its name and its buttons share a row then.
-    <header className={viewOnly ? 'topbar topbar--viewing' : 'topbar'}>
+    <header className="topbar">
       <div className="topbar__brand">
         {!phone && <BrandButton buttonRef={homeButton} unseen={unseen} />}
         {overviewOpen ? (
@@ -55,21 +63,17 @@ export function Toolbar() {
             <SystemSwitcher />
           </>
         ) : (
-          <Place phone={phone} focusAfterRemoval={phone ? undefined : homeButton} />
+          <>
+            {!phone && <Crumbs focusAfterRemoval={homeButton} />}
+            <NameBlock nameButton={nameButton} isPhone={phone} />
+          </>
         )}
       </div>
 
       <div className="topbar__actions">
-        {!overviewOpen && !viewOnly && (
+        {!overviewOpen && !viewOnly && !phone && (
           <>
-            {/* The same dispatch the chord uses: a structural step is undone by whichever way it is asked for. */}
-            <IconButton label="Undo" shortcut="Ctrl/Cmd+Z" onClick={() => void stepBackAny()}>
-              <Undo2 size={16} />
-            </IconButton>
-            <IconButton label="Redo" shortcut="Ctrl/Cmd+Shift+Z" onClick={() => void stepForwardAny()}>
-              <Redo2 size={16} />
-            </IconButton>
-
+            {steps}
             <span className="topbar__divider" />
           </>
         )}
@@ -123,22 +127,16 @@ export function Toolbar() {
         )}
         <MoreMenu />
       </div>
-    </header>
-  )
-}
 
-/**
- * Where the diagram is named, once: the way here above it — Up, the system's switcher, and the tree's
- * crumbs, folded where they do not fit — and with the name the quiet line that says where it stands
- * and shares the way here.
- */
-function Place({ phone, focusAfterRemoval }: { phone: boolean; focusAfterRemoval?: RefObject<HTMLButtonElement | null> }) {
-  const nameButton = useRef<HTMLButtonElement>(null)
-  return (
-    <>
-      <Crumbs focusAfterRemoval={focusAfterRemoval ?? nameButton} />
-      <NameBlock nameButton={nameButton} isPhone={phone} />
-    </>
+      {/* A phone has no room for these beside the name, so they take a second row, and only while the diagram is drawn in. */}
+      {phone && !overviewOpen && !viewOnly && (
+        <div className="topbar__second">
+          <Crumbs focusAfterRemoval={nameButton} />
+          <WhereItLivesLine />
+          {steps}
+        </div>
+      )}
+    </header>
   )
 }
 
@@ -285,16 +283,6 @@ function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonEl
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
   const unseen = useUi((state) => state.unseenWatched)
-  const chosen = useUi((state) => state.selected.nodes)
-  const { said, label, origin, head } = useWhereItLives()
-
-  // The click goes where the words point: every one to a place that already exists.
-  const doAct = (act: Exclude<WhereItLivesAct, 'library'>) => {
-    if (act === 'save') void useDiagrams.getState().save()
-    else if (act === 'download') downloadDiagram(useDiagram.getState().model, name)
-    else if (act === 'latest' && origin !== null && head !== null) void openVersionAt(origin.share, head.version, head.landing)
-    else useUi.getState().setSharing(true)
-  }
 
   return (
     <div className="topbar__named">
@@ -314,23 +302,7 @@ function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonEl
           {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
         </div>
       )}
-      <span className="topbar__line-row">
-        {(() => {
-          const { act } = said
-          return act === 'library' ? (
-            <span className="topbar__line" title={said.words}>
-              {said.words}
-            </span>
-          ) : (
-            <button type="button" className="topbar__line" title={said.title} onClick={() => doAct(act)}>
-              {said.words}
-            </button>
-          )
-        })()}
-        <button type="button" className="topbar__line-icon" aria-label={label} title={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
-          <Link2 size={12} aria-hidden="true" />
-        </button>
-      </span>
+      {!isPhone && <WhereItLivesLine />}
     </div>
   )
 }
