@@ -402,3 +402,47 @@ it('a journey chosen on screen still opens the review panel on its first step', 
 
   expect(useUi.getState()).toMatchObject({ tab: 'flows', flowId: 'flow', stepId: 's1', panelOpen: true })
 })
+
+it('closes Share and Publish when Back opens another diagram, since they are about the one that is left', async () => {
+  await now().open('ledger')
+  useUi.setState({ sharing: true, publishing: true })
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' })
+  expect(now().id).toBe('top')
+  expect(useUi.getState()).toMatchObject({ sharing: false, publishing: false })
+})
+
+it('closes a Publish that was opened again while Back was still loading', async () => {
+  await now().open('ledger')
+  const back = now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' })
+  useUi.setState({ publishing: true })
+  await back
+  expect(now().id).toBe('top')
+  expect(useUi.getState().publishing).toBe(false)
+})
+
+it('leaves Publish open, with what was typed in it, when Back opens nothing', async () => {
+  await now().open('ledger')
+  useUi.setState({ publishing: true })
+  storage.setItem = () => { throw new Error('full') }
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' })
+  expect(now().id).toBe('ledger')
+  expect(useUi.getState().publishing).toBe(true)
+})
+
+it.each([true, false])('opening the latest version keeps the sheet that asked for it: %s', async (asked) => {
+  useUi.setState({ sharing: false, publishing: true })
+  const latest = JSON.stringify(model([node('queue', 'queue')]))
+  expect(await now().openTeamVersion('abcdefghijklmnop', 2, latest, asked ? () => true : undefined)).toBe(true)
+  expect(useUi.getState().publishing).toBe(asked)
+})
+
+it.each([1, 2])('opens and saves nothing when the sheet that asked for the latest closes at wait %i', async (answers) => {
+  const before = storage.getItem('sruja')
+  expect(before).toContain('Ledger')
+  let asked = 0
+  const isWanted = () => (asked += 1) < answers
+  expect(await now().openTeamVersion('abcdefghijklmnop', 2, JSON.stringify(model([node('queue', 'queue')])), isWanted)).toBe(false)
+  expect(asked).toBe(answers)
+  expect(now().id).toBe('top')
+  expect(storage.getItem('sruja')).toBe(before)
+})

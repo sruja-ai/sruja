@@ -69,8 +69,7 @@ export function changeSummaryOf(before: BaselineModel, after: Model, packs: read
       if (to) touched.add(to.id)
     }
     for (const pair of diff.connectionsChanged) {
-      touched.add(pair.after.from)
-      touched.add(pair.after.to)
+      for (const id of [pair.before.from, pair.before.to, pair.after.from, pair.after.to]) touched.add(id)
     }
     const teams = new Set<string>()
     for (const id of touched) {

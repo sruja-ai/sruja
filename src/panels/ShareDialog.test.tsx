@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { noteShare, shareOf } from '../io/shareRecords.ts'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
@@ -190,4 +191,82 @@ it('keeps the retry on screen when the version cannot be read after accepting ow
   await vi.waitFor(() => expect(ownedRecordOf(ID)).toMatchObject({ version: 1, publisherUid: 'ben' }))
   await vi.waitFor(() => expect(draw()).not.toContain('Try again'))
   expect(draw()).toContain('Manage who can publish in')
+})
+
+it('offers a link that was made after Share closed and could not be kept', async () => {
+  let answer: (made: { ok: true; link: string; expiresAt: string; remembered: boolean }) => void = () => undefined
+  vi.spyOn(useDiagrams.getState(), 'share').mockReturnValue(new Promise((done) => { answer = done }))
+  useDiagrams.setState({ id: 'unshared' })
+  useUi.setState({ sharing: true, toasts: [] })
+  draw()
+  await vi.waitFor(() => {
+    draw()
+    expect(panel.button('Make a link').disabled).toBe(false)
+  })
+  click('Make a link')
+  panel.dispose()
+  answer({ ok: true, link: 'https://sruja.test/#s=made', expiresAt: '2027-03-01T00:00:00.000Z', remembered: false })
+  await vi.waitFor(() => expect(useUi.getState().toasts).toMatchObject([{ stays: true, action: { label: 'Copy link' } }]))
+
+  // Neither way of copying works here, and pressing the button takes the message away.
+  const [message] = useUi.getState().toasts
+  message!.action!.run()
+  useUi.getState().dismissToast(message!.id)
+  await vi.waitFor(() => expect(useUi.getState().toasts).toMatchObject([{ stays: true, detail: 'https://sruja.test/#s=made', message: expect.stringContaining('copy it yourself') }]))
+})
+
+/** Opens Publish on version 1 and publishes after someone else has published version 2. */
+async function publishOntoNewer() {
+  keepBaseFor('ana')
+  expect((await sendTeamShare(ID, { ...SHARE, lastSeen: 1 }, 'ana')).ok).toBe(true)
+  vi.spyOn(useDiagrams.getState(), 'toTeamJson').mockReturnValue(JSON.stringify({ diagrams: [{ id: DIAGRAM, name: 'Orders', model: MODEL }] }))
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Publish update')
+  click('Publish update')
+  await see('Reload the latest')
+}
+
+it('shows no link in Share a copy after a reload, since the one it had is for the other diagram', async () => {
+  noteShare(DIAGRAM, { id: 'ponmlkjihgfedcba', key: 'K'.repeat(43), word: 'W'.repeat(43), expiresAt: '2027-03-01T00:00:00.000Z', of: 'earlier' })
+  expect(shareOf(DIAGRAM)).not.toBeNull()
+  vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockImplementation(async () => {
+    useDiagrams.setState({ id: 'latest-copy' })
+    return true
+  })
+  await publishOntoNewer()
+  click('Reload the latest')
+  await see('The latest opens beside this one')
+  click('Share a copy…')
+  await see('Make a link')
+  expect(draw()).not.toContain('ponmlkjihgfedcba')
+})
+
+it('runs one reload at a time, and no publish beside it, so a late one cannot bring the old version back', async () => {
+  await publishOntoNewer()
+  const openings: ((opened: boolean) => void)[] = []
+  vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockImplementation(() => new Promise((done) => openings.push(done)))
+  const sent = vi.fn(service.request)
+  shareFetchIs(sent)
+  // The buttons as they were drawn before the first press, which is what a second press in the same moment reaches.
+  const [reload, publish] = [panel.button('Reload the latest'), panel.button('Publish update')]
+  reload.onClick?.()
+  reload.onClick?.()
+  publish.onClick?.()
+  await see('Opening the latest…')
+  await vi.waitFor(() => expect(openings).toHaveLength(1))
+  click('Publish update')
+  expect(sent).toHaveBeenCalledOnce()
+
+  useDiagrams.setState({ id: 'latest-copy' })
+  openings[0]!(true)
+  await see('The latest opens beside this one')
+  expect(draw()).not.toContain('Someone published a newer version')
+  expect(ownedRecordOf(ID)?.version).toBe(2)
+
+  // The next publish is of the latest, and may be sent again.
+  sent.mockClear()
+  click('Publish update')
+  await vi.waitFor(() => expect(sent.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true))
+  expect(sent.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.headers).toMatchObject({ 'If-Match': '2' })
 })

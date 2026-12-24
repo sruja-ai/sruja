@@ -1,6 +1,6 @@
 import { systemFromMermaid } from '../model/fromMermaid.ts'
 import { systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
-import { readDeployedFile } from '../io/deployed/readDeployed.ts'
+import { loadDeployedReader } from '../io/deployed/loadReader.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import { ordersBundle } from '../io/example.ts'
 import type { ExampleBundleEntry } from '../io/example.ts'
@@ -166,6 +166,7 @@ export async function openDescribedMermaid(text: string, overrides: readonly str
  * or `terraform show -json`), laid out tidily and opened in place of an empty diagram or as a new one.
  */
 export async function openDescribedDeployed(text: string, filename = '', name?: string): Promise<'in place' | 'new' | 'refused'> {
+  const readDeployedFile = await loadDeployedReader()
   await packRegistry.whenLoaded()
   const packs = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
   const read = readDeployedFile(text, filename, [core, ...packs.filter((p) => p.id !== core.id)])

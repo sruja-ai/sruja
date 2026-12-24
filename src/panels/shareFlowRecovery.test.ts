@@ -50,6 +50,20 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
+it('publishes the diagram that was open when Publish was pressed, whatever is opened while it waits', async () => {
+  setTeamLinkRecord(id, recordAt(2, JSON.stringify(atTwo)), storage)
+  const packed = vi.spyOn(useDiagrams.getState(), 'toTeamJson').mockReturnValue(JSON.stringify(withDb))
+  const other = { diagrams: [{ id: 'payroll', name: 'Payroll', model: model([node('salaries', 'database')]) }] }
+  idToken.mockImplementationOnce(async () => {
+    packed.mockReturnValue(JSON.stringify(other))
+    return 'session'
+  })
+  request.mockResolvedValueOnce(Response.json({ id, mode: 'team', title: 'Orders', expiresAt: later, version: 3, publishedAt: republishedAt }))
+  await publishTeamUpdate(update, vi.fn(), storage)
+  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toMatchObject({ diagram: withDb })
+  expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 3, diagramJson: JSON.stringify(withDb) })
+})
+
 describe('recovering from a team version conflict', () => {
   it('requests sign-in before publishing or reloading without a token', async () => {
     idToken.mockResolvedValue(null)
@@ -90,11 +104,44 @@ describe('recovering from a team version conflict', () => {
     const say = vi.fn()
     const conflicted: TeamPublish = { ...team, conflict: true }
     await reloadLatestTeam({ id, team: conflicted }, say, storage)
-    expect(openTeamVersion).toHaveBeenCalledExactlyOnceWith(id, 4, JSON.stringify(withCache))
+    expect(openTeamVersion).toHaveBeenCalledExactlyOnceWith(id, 4, JSON.stringify(withCache), expect.any(Function))
     expect(say).toHaveBeenCalledExactlyOnceWith({ ...conflicted, until: later, version: 4, conflict: false, summary: null }, expect.stringContaining('beside this one'))
     expect(teamLinkRecordOf(id, storage)).toMatchObject({
       version: 4, note: 'Review queue', title: 'Orders', days: 90, diagramJson: JSON.stringify(withCache), publishedAt,
     })
+  })
+
+  it('records and opens nothing when the sheet closed while the latest was on its way', async () => {
+    setTeamLinkRecord(id, recordAt(2, JSON.stringify(atTwo)), storage)
+    request.mockResolvedValueOnce(Response.json({ version: 4, expiresAt: later, title: 'Orders', diagram: withCache }))
+    const openTeamVersion = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
+    const say = vi.fn()
+    await reloadLatestTeam({ id, team, isWanted: () => false }, say, storage)
+    expect(openTeamVersion).not.toHaveBeenCalled()
+    expect(say).not.toHaveBeenCalled()
+    expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 2, diagramJson: JSON.stringify(atTwo) })
+  })
+
+  it('leaves the record alone when the sheet closed while the latest was being opened', async () => {
+    setTeamLinkRecord(id, recordAt(2, JSON.stringify(atTwo)), storage)
+    request.mockResolvedValueOnce(Response.json({ version: 4, expiresAt: later, title: 'Orders', diagram: withCache }))
+    let wanted = true
+    vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockImplementation(async () => (wanted = false))
+    const say = vi.fn()
+    await reloadLatestTeam({ id, team, isWanted: () => wanted }, say, storage)
+    expect(say).not.toHaveBeenCalled()
+    expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 2, diagramJson: JSON.stringify(atTwo) })
+  })
+
+  it('keeps the conflict and the version last published when the latest cannot be opened', async () => {
+    setTeamLinkRecord(id, recordAt(2, JSON.stringify(atTwo)), storage)
+    request.mockResolvedValueOnce(Response.json({ version: 4, expiresAt: later, title: 'Orders', diagram: withCache }))
+    vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(false)
+    const say = vi.fn()
+    const conflicted: TeamPublish = { ...team, conflict: true }
+    await reloadLatestTeam({ id, team: conflicted }, say, storage)
+    expect(say).toHaveBeenCalledExactlyOnceWith(conflicted, expect.stringContaining('could not be opened'))
+    expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 2, diagramJson: JSON.stringify(atTwo) })
   })
 
   it('publishes the next version on the recovered record', async () => {
@@ -122,35 +169,15 @@ describe('recovering from a team version conflict', () => {
   })
 })
 
-describe('reloading an older team response without a version', () => {
-  it('uses the sheet version and restores defaults if local storage was cleared', async () => {
-    request.mockResolvedValueOnce(Response.json({ expiresAt: later, diagram: withDb }))
-    const open = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(false)
-    const say = vi.fn()
-    await reloadLatestTeam({ id, team }, say, storage)
-    expect(open).toHaveBeenCalledExactlyOnceWith(id, 2, JSON.stringify(withDb))
-    expect(teamLinkRecordOf(id, storage)).toMatchObject({
-      version: 2, note: '', summary: '', title: '', days: 90, diagramJson: JSON.stringify(withDb),
-    })
-    expect(say).toHaveBeenCalledExactlyOnceWith({ ...team, until: later }, undefined)
-  })
-
-  it('prefers the stored version and title to stale sheet metadata', async () => {
-    setTeamLinkRecord(id, recordAt(4, JSON.stringify(withDb)), storage)
-    request.mockResolvedValueOnce(Response.json({ expiresAt: later, diagram: withCache }))
-    const open = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
-    await reloadLatestTeam({ id, team }, vi.fn(), storage)
-    expect(open).toHaveBeenCalledExactlyOnceWith(id, 4, JSON.stringify(withCache))
-    expect(teamLinkRecordOf(id, storage)).toMatchObject({ title: 'Orders', version: 4 })
-  })
-
-  it('does not invent a version when neither local nor remote state has one', async () => {
-    request.mockResolvedValueOnce(Response.json({ expiresAt: later, diagram: withDb }))
-    const open = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
-    const say = vi.fn()
-    await reloadLatestTeam({ id, team: { ...team, version: null } }, say, storage)
-    expect(open).not.toHaveBeenCalled()
-    expect(teamLinkRecordOf(id, storage)).toBeNull()
-    expect(say).toHaveBeenCalledExactlyOnceWith({ ...team, until: later, version: null }, undefined)
-  })
+it('opens and records nothing when the reply does not say its version, so a newer one is not replaced', async () => {
+  // Another tab has published version 4 since this sheet last heard.
+  setTeamLinkRecord(id, recordAt(4, JSON.stringify(withDb)), storage)
+  request.mockResolvedValueOnce(Response.json({ expiresAt: later, diagram: withCache }))
+  const open = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
+  const say = vi.fn()
+  const conflicted: TeamPublish = { ...team, conflict: true }
+  await reloadLatestTeam({ id, team: conflicted }, say, storage)
+  expect(open).not.toHaveBeenCalled()
+  expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 4, diagramJson: JSON.stringify(withDb) })
+  expect(say).toHaveBeenCalledExactlyOnceWith(conflicted, expect.stringContaining('could not be opened'))
 })

@@ -82,7 +82,7 @@ export type DiagramsContext = {
   goBack(saved: Saved, at: number, keepRecording?: boolean, history?: HistoryPolicy, stale?: () => boolean): Promise<boolean>
   followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[]
   importText(text: string, source: string): Promise<string | null>
-  importMany(result: ImportOk, filename: string, from?: string): Promise<string | null>
+  importMany(result: ImportOk, filename: string, from?: string, isWanted?: () => boolean): Promise<string | null>
   tellOpened(source: string, opened: string, result: ImportOk): void
 }
 
@@ -141,6 +141,8 @@ export type Arrival = {
   viewport?: Viewport | null
   /** True when a newer navigation ask has already superseded this landing before it commits. */
   stale?: () => boolean
+  /** True when an open Share or Publish sheet asked for this diagram, and stays open over it. */
+  keepsSheet?: boolean
 }
 
 /** What a history landing restores besides the diagram: the tab, selection and journey it was left with, and the overview tab when that is on show. */
@@ -258,9 +260,10 @@ export type DiagramsState = Start & {
   /**
    * Opens one version of a team link, the way a shared link opens: as new diagrams beside what is here, nothing of
    * what is here written over, the main one named for the version. The copy remembers the link and the version it
-   * holds. Says whether it did.
+   * holds. Says whether it did. `isWanted` is for a sheet that asked: once it returns false nothing is opened, and
+   * otherwise that sheet stays open over the version.
    */
-  openTeamVersion: (share: string, n: number, text: string) => Promise<boolean>
+  openTeamVersion: (share: string, n: number, text: string, isWanted?: () => boolean) => Promise<boolean>
   /** The open diagram and what it opens, as JSON — the same thing an anonymous link seals. Evidence is left out unless asked for. */
   toTeamJson: (includeEvidence?: boolean) => string
 }
@@ -660,6 +663,8 @@ export function createDiagramsState(): DiagramsState {
     // screen and journey the person actually had when they moved on, so Back returns to them.
     if ((arrival.history === undefined || arrival.history === 'push') && useDiagrams.getState().id !== diagram.id) rememberCurrentVisit()
     if (useDiagrams.getState().id !== diagram.id) playMove(afterTrail > beforeTrail ? 'down' : 'up')
+    // Share and Publish are about the diagram being left. Kept open, they would stop or update its link with this one.
+    if (useDiagrams.getState().id !== diagram.id && !arrival.keepsSheet) useUi.setState({ sharing: false, publishing: false })
     useUi.getState().markSeen(diagram.id)
     // Another diagram goes on screen: what was said about the one leaving goes with it, and so are the review lists left open
     // in it, since its blocks are not this one's. What is said from here on is about the new one. The words of answers being
