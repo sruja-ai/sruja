@@ -3,6 +3,7 @@ import { namesOfTargets } from '../../src/io/targetName.ts'
 import { policyPackId } from '../../src/model/appliedPolicies.ts'
 import type { Model } from '../../src/model/types.ts'
 import type { Question } from '../../src/rules/engine.ts'
+import { DECISION_UNCLEAR } from '../../src/rules/policyRecordWords.ts'
 import type { DetachedData, PolicyRecordsData, StandingData } from './policyRecordsData.ts'
 
 /* The records of policy checks as lines of text. Every text of the file has its control characters escaped, so it cannot make up another line. */
@@ -36,7 +37,7 @@ function standingLines(model: Model, one: StandingData): string[] {
   const beside = one.standing === one.evidenceStanding ? '' : ` Its evidence: ${one.evidenceStanding}.`
   return [
     line`    ${name}: ${one.standing}.${beside}`,
-    ...(one.standing === 'decision unclear' ? ['      A later decision may be in a record that does not read, or the latest is dated after tomorrow.'] : []),
+    ...(one.standing === 'decision unclear' ? [`      ${DECISION_UNCLEAR}`] : []),
     ...(one.decision ? decisionLines(one.decision) : []),
     ...one.evidence.flatMap(evidenceLines),
     ...(one.unread === undefined ? [] : [`      Records about it that do not read: ${one.unread}.`]),
