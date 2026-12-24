@@ -48,6 +48,27 @@ async function leavePurpose(s) {
   await s.activate(s.page.getByRole('button', { name: /Resume diagram/ }))
 }
 
+/** Escape after a box was kept open across the switch closes it as before, discards only what was typed after the return, and adds no step. */
+async function escapeAfterSwitching(browser, url, said, open, { steps = 1, onClosed }) {
+  await session(browser, url, false, async (s) => {
+    const before = (await kept(s.page)).steps
+    const field = await open(s)
+    await field.fill('Triage Desk')
+    await switchedAwayAndBack(s.page)
+    await s.page.keyboard.type(' and more')
+    assert.equal(await field.inputValue(), 'Triage Desk and more', `${said} did not go on taking text after the switch`)
+
+    await s.page.keyboard.press('Escape')
+    await field.waitFor({ state: 'detached' })
+
+    assert.equal((await kept(s.page)).steps, before + steps, `${said}: Escape after the switch added an undo step`)
+    const saved = (await kept(s.page)).text
+    assert(saved.includes('Triage Desk'), `${said}: Escape brought back the old text instead of keeping what the switch saved`)
+    assert(!saved.includes('Triage Desk and more'), `${said}: Escape did not discard the text typed after the return`)
+    await onClosed(s)
+  })
+}
+
 /** Every place a person is left after a tab is switched away and back, at both sizes where it can be reached. */
 async function backAfterSwitching(browser, url) {
   for (const phone of [false, true]) {
@@ -62,6 +83,19 @@ async function backAfterSwitching(browser, url) {
   ]) {
     await keepsItsPlace(browser, url, false, said, open, { steps })
   }
+  await escapeAfterSwitching(browser, url, 'the rename box of a block on the canvas', renameBox, { onClosed: (s) => says(s.page, 'Triage Desk') })
+  await escapeAfterSwitching(browser, url, 'a note on the canvas', noteBox(), {
+    steps: 2,
+    onClosed: (s) => s.page.locator('.react-flow__node').filter({ hasText: 'Triage Desk' }).waitFor(),
+  })
+  await escapeAfterSwitching(browser, url, "the diagram's name in the Library", libraryName, {
+    steps: 0,
+    onClosed: (s) => s.page.getByRole('button', { name: 'Actions for Triage Desk', exact: true }).waitFor(),
+  })
+  await escapeAfterSwitching(browser, url, "the diagram's name in the map", mapName, {
+    steps: 0,
+    onClosed: (s) => s.page.getByRole('treeitem').filter({ hasText: 'Triage Desk' }).first().waitFor(),
+  })
 }
 
 /** Waits until the page has written what it keeps, and written nothing more for longer than a save is due, so that no save of its own is still waiting to land. */
@@ -136,9 +170,31 @@ async function lookedAndLeftAlone(browser, url) {
   })
 }
 
-/** Both walks, for smoke-draft-reload.mjs. */
+/** A field left for real, with the page then hidden before the delayed save can run: the edit is read straight back out of storage. */
+async function finishedEditBeforeDelay(browser, url) {
+  await session(browser, url, false, async (s) => {
+    const name = 'Finished just before hiding'
+    const field = await property(s, 'Name')
+    await field.fill(name)
+    const written = await field.evaluate((element, key) => {
+      // One page task: the real blur and the hidden event run with no clock in between, so a 400 ms save cannot fire here.
+      element.blur()
+      const before = localStorage.getItem(key) ?? ''
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+      const after = localStorage.getItem(key) ?? ''
+      delete document.visibilityState
+      return { before, after }
+    }, KEPT)
+    assert(!written.before.includes(name), 'the delayed save ran before the check, so this did not exercise hiding first')
+    assert(written.after.includes(name), 'a finished edit waiting for its delayed save was not kept when the page went out of sight')
+  })
+}
+
+/** The switch and two-tab walks, for smoke-draft-reload.mjs. */
 export async function checkDraftSwitch(browser, url) {
   await backAfterSwitching(browser, url)
+  await finishedEditBeforeDelay(browser, url)
   await heldApart(browser, url)
   await lookedAndLeftAlone(browser, url)
 }
