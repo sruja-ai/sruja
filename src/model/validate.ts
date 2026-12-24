@@ -24,8 +24,12 @@ import { DIAGRAM_LEVELS } from './levels.ts'
 import type { DiagramLevel } from './levels.ts'
 import type { EvidenceRecord, Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
 
-/** `warnings` say what was left out or moved for the diagram to hold together; the diagram itself is fine to use. */
-export type ParseResult = { ok: true; model: Model; warnings: string[]; resourceMatchIssues?: ResourceMatchIssues } | { ok: false; errors: string[] }
+/**
+ * `warnings` say what was left out or moved for the diagram to hold together; the diagram itself is fine to use.
+ * `policyRecordWarnings` are those of them about records that do not read. No question depends on a record, so a
+ * reader that refuses a diagram with warnings has no reason to refuse it for these.
+ */
+export type ParseResult = { ok: true; model: Model; warnings: string[]; resourceMatchIssues?: ResourceMatchIssues; policyRecordWarnings?: readonly string[] } | { ok: false; errors: string[] }
 
 export type ParseOptions = ReadFlowsOptions & {
   /**
@@ -62,12 +66,17 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   if (errors.length > 0) return { ok: false, errors }
 
   const model = complete(diagram, packs, warnings, options)
-  // Loaded only for a diagram that has records, so the reader is not in the first load of the app.
-  if (diagram.policyRecords !== undefined) warnings.push(...(await import('./policyRecords.ts')).readPolicyRecords(diagram.policyRecords).warnings)
   const { matches, ...resourceMatchIssues } = readResourceMatches(diagram.resourceMatches)
   if (matches.length > 0) model.resourceMatches = matches
-  if (resourceMatchIssues.warnings.length === 0) return { ok: true, model, warnings }
-  return { ok: true, model, warnings: [...warnings, ...resourceMatchIssues.warnings], resourceMatchIssues }
+  // Loaded only for a diagram that has records, so the reader is not in the first load of the app.
+  const policyRecordWarnings = diagram.policyRecords === undefined ? [] : (await import('./policyRecords.ts')).readPolicyRecords(diagram.policyRecords).warnings
+  return {
+    ok: true,
+    model,
+    warnings: [...warnings, ...resourceMatchIssues.warnings, ...policyRecordWarnings],
+    ...(resourceMatchIssues.warnings.length > 0 && { resourceMatchIssues }),
+    ...(policyRecordWarnings.length > 0 && { policyRecordWarnings }),
+  }
 }
 
 /** Compiling a schema is expensive, so it is done once per set of packs. */
