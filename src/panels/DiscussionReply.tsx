@@ -1,26 +1,15 @@
-import { useRef, useState } from 'react'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { sendLinkFeedback } from '../io/teamFeedback.ts'
 import { withToken } from '../io/withToken.ts'
-import { discussionDraft } from './discussionDrafts.ts'
 import { DiscussionMessageBox } from './DiscussionMessageBox.tsx'
+import { DiscussionWriter } from './DiscussionWriter.tsx'
 
-/** The Reply button of a thread, and the box it opens. A reply already begun is open from the start. */
+/** The Reply button of a thread, and the form it opens. */
 export function DiscussionReply({ share, thread, onAnswer }: { share: string; thread: FeedbackThread; onAnswer: () => void }) {
   const place = `${share}:${thread.id}`
-  const [writing, setWriting] = useState(() => discussionDraft(place) !== '')
-  const [sent, setSent] = useState(false)
-  const row = useRef<HTMLDivElement>(null)
-
-  const close = (wasSent: boolean) => {
-    setWriting(false)
-    setSent(wasSent)
-    requestAnimationFrame(() => row.current?.querySelector('button')?.focus())
-  }
-
   return (
-    <div ref={row}>
-      {writing ? (
+    <DiscussionWriter place={place} opener="Reply" openerLabel={`Reply: ${thread.words}`} sentWords="Reply sent.">
+      {(close) => (
         <DiscussionMessageBox
           label="Your reply"
           place={place}
@@ -30,10 +19,7 @@ export function DiscussionReply({ share, thread, onAnswer }: { share: string; th
           onSent={() => close(true)}
           onCancel={() => close(false)}
         />
-      ) : (
-        <button type="button" className="button" aria-label={`Reply: ${thread.words}`} onClick={() => setWriting(true)}>Reply</button>
       )}
-      <p className="visually-hidden" role="status">{sent && !writing ? 'Reply sent.' : ''}</p>
-    </div>
+    </DiscussionWriter>
   )
 }

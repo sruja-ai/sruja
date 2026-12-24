@@ -3,9 +3,11 @@ import { useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import type { Origin } from '../state/teamLinks.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { DiscussionAsk } from './DiscussionAsk.tsx'
 import { DiscussionThread } from './DiscussionThread.tsx'
 import { Segmented } from './fields.tsx'
 import { SignInWithGoogle } from './MyLinks.tsx'
@@ -15,15 +17,16 @@ import './discussion.css'
 /** What the readers of the open diagram's team link ask and answer. It is kept with the link, and never in the diagram. */
 export function DiscussionSheet() {
   const openId = useDiagrams((state) => state.id)
-  const share = teamOriginOf(openId)?.share
+  const origin = teamOriginOf(openId)
   return (
     <Dialog title="Team discussion" onClose={() => useUi.getState().setDiscussion(false)}>
-      {share === undefined ? <p className="dialog__text">This diagram did not come from a team link, so it has no discussion.</p> : <Discussion key={share} share={share} />}
+      {origin === null ? <p className="dialog__text">This diagram did not come from a team link, so it has no discussion.</p> : <Discussion key={origin.share} origin={origin} />}
     </Dialog>
   )
 }
 
-function Discussion({ share }: { share: string }) {
+function Discussion({ origin }: { origin: Origin }) {
+  const { share } = origin
   const { status, feedback, trouble, refresh } = useLinkFeedback(share)
   const [shown, setShown] = useState('open')
 
@@ -35,6 +38,7 @@ function Discussion({ share }: { share: string }) {
       </div>
     )
   }
+  const uid = firebaseAuth().current()?.uid
   const open = feedback?.threads.filter((thread) => !thread.resolved) ?? []
   const resolved = feedback?.threads.filter((thread) => thread.resolved) ?? []
   return (
@@ -59,7 +63,8 @@ function Discussion({ share }: { share: string }) {
       <p className={trouble === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the discussion…' : trouble}
       </p>
-      {feedback && <Threads key={firebaseAuth().current()?.uid} share={share} onAnswer={refresh} threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onAnswer={refresh} onSent={() => setShown('open')} />}
+      {feedback && <Threads key={uid} share={share} onAnswer={refresh} threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }

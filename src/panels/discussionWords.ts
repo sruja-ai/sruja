@@ -27,7 +27,10 @@ export function sendRefusalWords(reason: Refusal, status?: number): string {
   if (MAY_HAVE_BEEN_SENT.includes(reason)) return 'There was no clear answer, so this may not have been sent. Look for it in the discussion before you send it again.'
   if (reason === 'setup') return 'Writing in discussions is switched off for now. Nothing was sent.'
   if (reason === 'often') return 'That is many messages in a minute. Nothing was sent. Wait a moment, then send it again.'
-  if (status === 409) return 'What you are writing about has changed or gone, so nothing was sent. Check again before you send it.'
+  if (status === 409) return 'This link, or what you are writing about, has changed, so nothing was sent. Check who can open the link before you send it again.'
   if (reason === 'word' && status === 403) return 'This account cannot do that here. Nothing was sent.'
   return shareRefusalReason(reason, 'open')
 }
+
+/** Why no question can be asked about a version that came and could not be read. */
+export const unreadableVersionWords = (version: number): string => `Version ${version} could not be read here, so you cannot ask about it now. Reload the page, then try again.`

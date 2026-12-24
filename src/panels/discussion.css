@@ -50,6 +50,7 @@
 .discussion .comments__meta {
   flex-wrap: wrap;
 }
+.discussion__ask,
 .discussion__write {
   display: grid;
   gap: var(--space-8);
@@ -57,4 +58,10 @@
 .discussion__buttons {
   display: flex;
   gap: var(--space-8);
+}
+@media (pointer: coarse) {
+  .discussion__ask .share__option {
+    align-items: center;
+    min-height: 44px;
+  }
 }
