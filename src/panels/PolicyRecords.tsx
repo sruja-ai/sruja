@@ -15,7 +15,7 @@ import { runRules } from '../rules/engine.ts'
 import type { Policy } from '../rules/policyFormat.ts'
 import { policyRecordStandings } from '../rules/policyRecordStanding.ts'
 import type { CheckStanding, CheckSubject, DatedRecord } from '../rules/policyRecordStanding.ts'
-import { RECORDS_GUIDANCE, STANDING_REASONS, decisionWords, lapsedWords, unreadWords } from '../rules/policyRecordWords.ts'
+import { RECORDS_GUIDANCE, STANDING_REASONS, decisionWords, lapsedWords, notInForceWords, unreadWords } from '../rules/policyRecordWords.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Finding } from '../rules/types.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -32,13 +32,32 @@ type RecordEdits = { remove: (record: CheckRecord) => void; removeId: (record: C
 const nameOf = (model: Model, { target }: CheckSubject): string => namesOfTargets(model, [{ targetId: target }])[0]!
 const subjectKey = ({ policy, check, target }: CheckSubject) => JSON.stringify([policy, check, target])
 
-/** Returns a function that focuses the first of some ids that is on screen, once what the press changed is drawn. */
+/** Returns a function that focuses the first of some ids that can take the focus, once what the press changed is drawn. One in a closed section cannot. */
 function useFocusAfterDraw(): (...ids: string[]) => void {
   const [wanted, setWanted] = useState<{ ids: string[] }>()
   useLayoutEffect(() => {
-    wanted?.ids.map((id) => document.getElementById(id)).find((element) => element !== null)?.focus()
+    wanted?.ids.find((id) => {
+      const element = document.getElementById(id)
+      element?.focus()
+      return element !== null && document.activeElement === element
+    })
   }, [wanted])
   return (...ids) => setWanted({ ids })
+}
+
+/** Returns the decision in force about what a record is about, if there is one. */
+function decisionInForce(model: Model, about: CheckSubject): CheckDecision | undefined {
+  const { records, unread } = readPolicyRecords(model.policyRecords)
+  const own = (one: CheckSubject) => subjectKey(one) === subjectKey(about)
+  return policyRecordStandings({ model, records: records.filter(own), unread: unread.filter(own), policies: policiesOf(model), today: calendarToday() }).standings[0]?.decision?.record
+}
+
+/** Says that a record was removed, and which decision is in force again when it had replaced one. */
+function removalWords(record: CheckRecord, before: Model, after: Model): string {
+  if (record.kind !== 'decision') return 'Evidence removed.'
+  const inForce = decisionInForce(after, record)
+  if (inForce === undefined || inForce.id === decisionInForce(before, record)?.id) return 'Decision removed.'
+  return `Decision removed. An earlier one is in force again: ${decisionWords(inForce)}, by ${inForce.by}.`
 }
 
 /** A part of the screen with records: `topId` is the control or heading it is under. It says what the last action did, with a way to undo a removal, and is gone when it is empty. */
@@ -56,9 +75,10 @@ function RecordScope({ topId, isEmpty = false, children }: { topId: string; isEm
   const edits: RecordEdits = viewOnly || !isList ? null : {
     say, removeId,
     remove: (record) => {
-      const { at } = removePolicyRecord(useDiagram.getState().model, record.id)
+      const before = useDiagram.getState().model
+      const { at } = removePolicyRecord(before, record.id)
       editPolicyRecords((model) => removePolicyRecord(model, record.id).model)
-      setNotice({ words: record.kind === 'decision' ? 'Decision removed.' : 'Evidence removed.', after: recordsNow(), removed: { record, at } })
+      setNotice({ words: removalWords(record, before, useDiagram.getState().model), after: recordsNow(), removed: { record, at } })
       focus(`${id}-undo`, topId)
     },
   }
@@ -220,7 +240,7 @@ function SubjectRecords({ diagram, standing: one, edits }: { diagram: string; st
       ))}
       {others.length > 0 && (
         <details>
-          <summary>Decisions not in force: {others.length}</summary>
+          <summary>{notInForceWords(others.length)}</summary>
           {others.map((record) => <DecisionItem key={record.id} dated={{ record: record as CheckDecision, changed: [] }} edits={edits} />)}
         </details>
       )}

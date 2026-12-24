@@ -10,6 +10,7 @@ import { calendarToday } from '../model/today.ts'
 import type { Model } from '../model/types.ts'
 import { downloadBlob } from './importExport.ts'
 import { safeHref } from '../model/about.ts'
+import { escapeMarkdownWords, markdownHref } from './markdownText.ts'
 
 /**
  * The design notes are what someone takes to the design meeting: the questions the review still asks,
@@ -36,11 +37,6 @@ function questionOf(model: Model, question: Question, noted: boolean): string {
     lines.push(`  Why it was put aside: ${reason ?? 'no reason given.'}`)
   }
   return `${lines.join('\n')}\n`
-}
-
-/** Escapes the words people typed, so the Markdown cannot break or inject. */
-function escapeWords(text: string): string {
-  return text.replace(/([\\`*_[\]<>#|])/g, '\\$1').replace(/\r?\n/g, ' ')
 }
 
 /** What a decision was about, in names: the block, the connection, or the drawing itself. */
@@ -110,12 +106,12 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
     lines.push('', '## Decisions', '', 'What was decided, and why, where the next engineer will meet it. A superseded decision is kept for its reasoning.', '')
     for (const decision of decisions) {
       const about = targetNameOf(model, decision.target, name)
-      const head = `- **${escapeWords(decision.statement)}** — ${about}`
+      const head = `- **${escapeMarkdownWords(decision.statement)}** — ${about}`
       const words = [head]
-      if (decision.context) words.push(`  Why: ${escapeWords(decision.context)}`)
-      if (decision.tradeoffs) words.push(`  Trade-offs: ${escapeWords(decision.tradeoffs)}`)
+      if (decision.context) words.push(`  Why: ${escapeMarkdownWords(decision.context)}`)
+      if (decision.tradeoffs) words.push(`  Trade-offs: ${escapeMarkdownWords(decision.tradeoffs)}`)
       const href = safeHref(decision.link)
-      if (href) words.push(`  More: ${href}`)
+      if (href) words.push(`  More: ${markdownHref(href)}`)
       if (decision.status === 'superseded') words.push('  Superseded by a later decision, kept for its reasoning.')
       if (decision.date) words.push(`  Decided ${decision.date}.`)
       lines.push(...words)

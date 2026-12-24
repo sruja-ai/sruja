@@ -133,7 +133,7 @@ Each action is one undo step. Escape closes a form and keeps its words until the
 was written under, and nothing checks it. **Other evidence and decisions**, at the end of the review, has the records of checks that
 ask nothing now, those whose policy, check or target is gone, and how many do not read. A view-only diagram shows records and offers no action.
 
-The **design notes** list the records, and say that they are guidance and not certification. The file is for your own team: it names people and has the
+The **design notes** list the evidence and the decisions in force, count the decisions that are not, and say that they are guidance and not certification. The file is for your own team: it names people and has the
 links of the evidence. A shared copy leaves records out unless you choose **Include evidence and where values came from**, and the change summary for a pull request never has them.
 
 ### How it is saved

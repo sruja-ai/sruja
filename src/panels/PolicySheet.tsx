@@ -11,9 +11,9 @@ import { Dialog } from './Dialog.tsx'
 import { importPolicy, standard } from './policyImport.ts'
 import { groupPolicyChecks, policyAsideKey, policyResultLabels } from './policyStanding.ts'
 import { PolicyControl } from './PolicyControl.tsx'
+import { SheetRecords } from './QuestionRecords.tsx'
 
 const PolicyEditor = lazy(() => import('./PolicyEditor.tsx').then(({ PolicyEditor }) => ({ default: PolicyEditor })))
-const SheetCheckRecords = lazy(() => import('./PolicyRecords.tsx').then(({ SheetCheckRecords }) => ({ default: SheetCheckRecords })))
 
 export function PolicySheet() {
   const open = useUi((state) => state.checking)
@@ -231,7 +231,7 @@ function PolicyForm() {
                   <p className="policy__why">{check.why}</p>
                   {check.suggestion && <p className="policy__fix">Advice: {check.suggestion}</p>}
                   {check.control && <PolicyControl control={check.control} />}
-                  <Suspense fallback={null}><SheetCheckRecords policy={policy} check={check.ruleId} findings={check.findings} /></Suspense>
+                  <SheetRecords policy={policy} check={check.ruleId} findings={check.findings} />
                   {renderPutAside(check)}
                 </div>
               ))}

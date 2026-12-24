@@ -25,4 +25,5 @@ export const lapsedWords = ({ changed, expired }: Pick<DatedRecord<CheckRecord>,
   ...(expired === undefined ? [] : ['Its date has gone by.']),
 ]
 
+export const notInForceWords = (count: number): string => `Decisions not in force: ${count}`
 export const unreadWords = (count: number): string => `Records about it that do not read: ${count}.`

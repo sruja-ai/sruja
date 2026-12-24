@@ -47,11 +47,19 @@ describe('the records of policy checks in the design notes', () => {
     expect(notes).not.toContain('Two people can read it.')
   })
 
+  it('counts the decisions that are not in force', () => {
+    const replaced = notesOf(decision({ about }), decision({ about, id: 'd2', at: '2026-12-02T09:00:00Z', decision: 'change needed', reason: 'Too many.' }))
+    expect(replaced).toContain('Too many.\n  Decisions not in force: 1')
+    expect(replaced).not.toContain('Two people can read it.')
+    expect(notesOf(decision({ about }))).not.toContain('not in force')
+  })
+
   it('lists a record whose target is gone', () => {
     expect(notesOf(evidence({ target: 'old' }))).toContain('- access/readers · old · gone: target\n  Evidence by Asha')
   })
 
   it('escapes what people wrote, so it cannot add a heading or a link of its own', () => {
+    expect(notesOf(evidence({ about, link: 'https://a.example/x[click](javascript:alert(1))' }))).not.toContain('[click](')
     expect(notesOf(evidence({ about, by: '[me](x)', words: 'One\n# Two' }))).toContain('Evidence by \\[me\\](x) on 2026-12-01T09:00:00Z: supports. One \\# Two')
   })
 

@@ -46,7 +46,7 @@ import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkPolicyRetry } from './smoke-policy-retry.mjs'
 import { checkPolicyEditor } from './smoke-policy-editor.mjs'
 import { checkTeamPolicy } from './smoke-team-policy.mjs'
-import { checkPolicyRecords } from './smoke-policy-records.mjs'
+import { checkPolicyRecords, checkPolicyRecordsUnavailable, checkReplacedDecision } from './smoke-policy-records.mjs'
 import { checkSheetLoading } from './smoke-sheet-loading.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
@@ -439,6 +439,8 @@ if (PERF) {
       await checkPolicyDismiss(browser, url)
       await checkPolicyEditor(browser, url)
       await checkPolicyRecords(browser, url)
+      await checkPolicyRecordsUnavailable(browser, url)
+      await checkReplacedDecision(browser, url)
     }
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)

@@ -1,6 +1,7 @@
 import { ABOUT_FIELDS, aboutLinks, aboutValueOf, resolveAbout } from '../model/about.ts'
 import type { AboutLinkKey } from '../model/about.ts'
 import { isCheckedStale } from '../model/checked.ts'
+import { markdownHref } from './markdownText.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import type { Model, ModelNode } from '../model/types.ts'
@@ -133,7 +134,7 @@ export function dossierMarkdown(dossier: Dossier): string {
       if (entry.owner !== undefined) {
         out.push(`- Owner: ${escapeMarkdown(entry.owner)}${entry.ownerFrom ? ` (from ${escapeMarkdown(entry.ownerFrom)})` : ''}`)
       }
-      for (const link of entry.links) out.push(`- ${link.label}: ${link.href}`)
+      for (const link of entry.links) out.push(`- ${link.label}: ${markdownHref(link.href)}`)
       for (const view of entry.views ?? []) out.push(`- View: ${escapeMarkdown(view.label)} → ${escapeMarkdown(view.diagramName ?? view.diagramId)}`)
       if (entry.questions > 0) out.push(`- ${entry.questions} open question${entry.questions === 1 ? '' : 's'}`)
       out.push('')

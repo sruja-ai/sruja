@@ -12,6 +12,15 @@ const diagram = {
   policies: [policy('access', 'Access review', 'Who can read this ledger?'), policy('recovery', 'Recovery readiness', 'When was a restore last tried?')],
 }
 
+/** Opens a diagram with the ledger from a file. */
+async function openLedger(page, url, content, act = (control) => control.press('Enter')) {
+  await page.goto(url)
+  await page.locator('.canvas-empty, .react-flow__node').first().waitFor()
+  await act(page.locator('.topbar__home, .topbar__diagram[aria-haspopup="dialog"]').first())
+  await page.locator('#diagram-file').setInputFiles({ name: 'ledger.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(content)) })
+  await page.locator('.react-flow__node').filter({ hasText: 'Orders ledger' }).waitFor()
+}
+
 /** Adds evidence and a decision for one of two policies on a block, reopens it by a change and takes each step back: by keyboard at desktop width and by touch on a phone. */
 export async function checkPolicyRecords(browser, url, { looks = [[1440, 'light'], [390, 'dark']], shot = async () => {} } = {}) {
   for (const [width, colorScheme] of looks) {
@@ -59,11 +68,7 @@ export async function checkPolicyRecords(browser, url, { looks = [[1440, 'light'
       await page.keyboard.press('ControlOrMeta+z')
     }
     try {
-      await page.goto(url)
-      await page.locator('.canvas-empty, .react-flow__node').first().waitFor()
-      await act(page.locator('.topbar__home, .topbar__diagram[aria-haspopup="dialog"]').first())
-      await page.locator('#diagram-file').setInputFiles({ name: 'ledger.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(diagram)) })
-      await page.locator('.react-flow__node').filter({ hasText: 'Orders ledger' }).waitFor()
+      await openLedger(page, url, diagram, act)
       await openReview()
 
       if (phone) {
@@ -131,5 +136,48 @@ export async function checkPolicyRecords(browser, url, { looks = [[1440, 'light'
     } finally {
       await context.close()
     }
+  }
+}
+
+/** Holds that the part with the records is no loss to the rest when it cannot be fetched, as offline or after a new version is published. */
+export async function checkPolicyRecordsUnavailable(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(10000)
+  const said = 'Evidence and decisions could not be loaded. Reload the page to see them.'
+  try {
+    await page.route('**/PolicyRecords-*.js', (route) => route.abort())
+    // One copy of a service is what the policy below asks about.
+    const service = { id: 'orders', type: 'service', name: 'Orders API', props: { instances: 1 } }
+    await openLedger(page, url, { ...diagram, nodes: [...diagram.nodes, service] })
+    await page.locator('.finding').getByText(said).first().waitFor()
+    await page.getByRole('button', { name: 'More', exact: true }).press('Enter')
+    await page.getByText('Check against a policy', { exact: true }).first().click()
+    const sheet = page.getByRole('dialog', { name: 'Check against a policy' })
+    await sheet.getByText('Reliability basics', { exact: true }).first().click()
+    await sheet.getByText(said).first().waitFor()
+  } finally {
+    await page.close()
+  }
+}
+
+/** Holds that a decision which was replaced can be removed and brought back by keyboard, though its section closes in between. */
+export async function checkReplacedDecision(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(10000)
+  const about = { check: '00000000-1', type: '00000000-1', properties: '00000000-1', connections: '00000000-1' }
+  const decided = (id, by, at) => ({ id, kind: 'decision', policy: 'access', check: 'readers', target: 'ledger', decision: 'accepted', reason: 'Two people can read it.', by, at, about })
+  try {
+    await openLedger(page, url, { ...diagram, policyRecords: [decided('d1', 'Ravi', '2026-12-01T09:00:00Z'), decided('d2', 'Asha', '2026-12-02T09:00:00Z')] })
+    const card = page.locator('.finding').filter({ hasText: 'Who can read this ledger?' })
+    const top = card.getByRole('button', { name: /^Evidence and decisions: / })
+    await top.press('Enter')
+    await card.getByText('Decisions not in force: 1').press('Enter')
+    await card.getByRole('button', { name: 'Remove the decision by Ravi' }).press('Enter')
+    await card.getByText('Decision removed.').waitFor()
+    await page.keyboard.press('Enter')
+    await card.getByText('Removal undone.').waitFor()
+    assert(await card.evaluate((element) => element.contains(document.activeElement)), 'policy records: undoing a removal in a closed section loses the focus')
+  } finally {
+    await page.close()
   }
 }

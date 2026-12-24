@@ -56,7 +56,15 @@ beforeEach(async () => {
   shown = access
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 24, 12) })
   // An element is on screen while the last draw has its id.
-  vi.stubGlobal('document', { getElementById: (id: string) => (vi.mocked(jsxDEV).mock.calls.some(([, props]) => (props as { id?: string }).id === id) ? { focus: () => { focused = id } } : null) })
+  const page = {
+    activeElement: null as object | null,
+    getElementById: (id: string) => {
+      if (!vi.mocked(jsxDEV).mock.calls.some(([, props]) => (props as { id?: string }).id === id)) return null
+      const element = { focus: () => { focused = id; page.activeElement = element } }
+      return element
+    },
+  }
+  vi.stubGlobal('document', page)
   useDiagram.setState(createInitialState(), true)
   useRecordDrafts.setState({ drafts: {} })
   useUi.setState({ viewOnly: false, presenting: null, author: '' })
@@ -218,6 +226,12 @@ describe('the records of a policy question', () => {
     expect(words(panel.click('Undo'))).toContain('Removal undone.')
     expect(useDiagram.getState().model.policyRecords).toEqual(kept)
     expect(focused).toBe(buttonId('Remove the decision by Asha'))
+  })
+
+  it('says that an earlier decision is in force again when the one that replaced it is removed', async () => {
+    await open([decision({ about: about(), by: 'Ravi' }), decision({ about: about(), id: 'd2', at: '2026-12-02T09:00:00Z', decision: 'change needed' })])
+    openRecords()
+    expect(words(panel.click('Remove the decision by Asha'))).toContain('Decision removed. An earlier one is in force again: accepted, by Ravi. Undo')
   })
 
   it('offers no undo of a removal once the records have changed otherwise', async () => {
