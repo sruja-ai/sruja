@@ -264,7 +264,12 @@ export function publishRefusalReason(reason: Refusal, isUpdate: boolean): string
  * would quietly undo the publish that got there first. What to keep over is the person's to choose. A fetch that
  * comes to nothing leaves the conflict standing, so the way back is offered again.
  */
-export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, say: TeamSaid, storage: StorageLike = pageStorage()): Promise<void> {
+export async function reloadLatestTeam(
+  what: { id: string; team: TeamPublish; /** False once the sheet that asked has closed. Nothing is then recorded or opened. */ isWanted?: () => boolean },
+  say: TeamSaid,
+  storage: StorageLike = pageStorage(),
+): Promise<void> {
+  const isWanted = what.isWanted ?? (() => true)
   const uid = firebaseAuth().current()?.uid
   const token = await firebaseAuth().idToken()
   if (!token || uid !== firebaseAuth().current()?.uid) {
@@ -272,7 +277,7 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
     return
   }
   const fetched = await fetchTeamShare(what.id, token)
-  if (uid !== firebaseAuth().current()?.uid) return
+  if (uid !== firebaseAuth().current()?.uid || !isWanted()) return
   if (!fetched.ok) {
     say({ ...what.team }, shareRefusalReason(fetched.reason, 'open'))
     return
@@ -296,7 +301,7 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
       storage,
     )
   }
-  const opened = version !== null ? await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram)) : false
+  const opened = version !== null ? await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted) : false
   say(
     { ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null },
     opened ? THE_LATEST_BESIDE : undefined,

@@ -239,7 +239,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       clear(diagramIdsIn(result))
     },
 
-    openTeamVersion: async (share, n, text) => {
+    openTeamVersion: async (share, n, text, keepsSheet) => {
       const result = await importDiagram(text, undefined, { keepExtraBlockTypes: true })
       if (!result.ok) {
         useUi.getState().toast('error', 'That version is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
@@ -249,7 +249,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       // A version that carries no name of its own (a link of one diagram has none) is named after the copy it stands beside.
       const title = result.name || ctx.current().name || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
-      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link')
+      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', keepsSheet)
       if (opened === null) return false
       ctx.tellOpened(named, opened, result)
       // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
