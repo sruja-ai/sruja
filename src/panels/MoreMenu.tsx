@@ -3,11 +3,13 @@ import { useMemo, useState } from 'react'
 import { challengeSample } from '../challenges/open.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
+import { DISCUSSION_ON } from '../io/teamFeedback.ts'
 import { openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
+import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
 import { HelpSheet } from './HelpSheet.tsx'
@@ -58,6 +60,7 @@ export function MoreMenu() {
 /** The rows of the sheet, worked out from what is on screen. */
 function MoreRows() {
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
+  const openId = useDiagrams((state) => state.id)
   const linkedFile = useDiagrams((state) => state.file)
   const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   const sections = moreItems({
@@ -73,7 +76,8 @@ function MoreRows() {
     viewOnly: useUi((state) => state.viewOnly),
     overviewOpen: useUi((state) => state.overview),
     sharing: sharingOn(),
-    publishOffer: usePublishOffer(useDiagrams((state) => state.id)),
+    publishOffer: usePublishOffer(openId),
+    discussion: DISCUSSION_ON && originOf(openId) !== null,
   })
   // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
   const [folded, setFolded] = useState<string | null>('View')

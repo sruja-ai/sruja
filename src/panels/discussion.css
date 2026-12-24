@@ -1,0 +1,49 @@
+/* The discussion of a team link: its threads, and the messages of each. */
+.discussion {
+  display: grid;
+  gap: var(--space-12);
+}
+.discussion__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.discussion__bar .segmented {
+  white-space: nowrap;
+}
+.discussion__threads,
+.discussion__messages {
+  display: grid;
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.discussion__thread {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  overflow-wrap: anywhere;
+}
+.discussion__about {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+}
+.discussion__place {
+  margin: 0;
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.discussion__messages > li {
+  padding: var(--space-8);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+}
+.discussion .comments__meta {
+  flex-wrap: wrap;
+}
