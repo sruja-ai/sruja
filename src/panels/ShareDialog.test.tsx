@@ -307,6 +307,51 @@ it('shows no link in Share a copy after a reload, since the one it had is for th
   expect(draw()).not.toContain('ponmlkjihgfedcba')
 })
 
+/** The key React last knew the open form by. Another key draws the form again from nothing. */
+const formKey = () => vi.mocked(jsxDEV).mock.calls.findLast(([part]) => typeof part === 'function' && part.name === 'ShareForm')?.[2]
+
+it('keeps the sheet and the note typed in it when Reload the latest opens another diagram', async () => {
+  vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockImplementation(async () => {
+    useDiagrams.setState({ id: 'latest-copy' })
+    return true
+  })
+  await publishOntoNewer()
+  const before = formKey()
+  expect(before).toBeDefined()
+  const note = vi.mocked(jsxDEV).mock.calls.map(([, props]) => props as { id?: string; onChange?: (event: unknown) => void }).find(({ id }) => id === 'share-note')
+  note?.onChange?.({ target: { value: 'Orders now has an outbox.' } })
+  draw()
+  click('Reload the latest')
+  await see('The latest opens beside this one')
+  expect(formKey()).toBe(before)
+  expect(draw()).toContain('value="Orders now has an outbox."')
+})
+
+it('asks again who can open the link when the latest opens before that was answered', async () => {
+  await publishOntoNewer()
+  let answer = () => {}
+  const waiting = new Promise<void>((resolve) => { answer = resolve })
+  let reads = 0
+  shareFetchIs(async (input, init) => {
+    if (String(input).endsWith('/access') && ++reads === 1) await waiting
+    return service.request(input, init)
+  })
+  let isOpened: (opened: boolean) => void = () => {}
+  vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockImplementation(() => new Promise((done) => { isOpened = done }))
+  // The account is heard of again, which reads the access again.
+  signIn(null)
+  signIn('ana')
+  await vi.waitFor(() => expect(reads).toBe(1))
+  click('Reload the latest')
+  await vi.waitFor(() => expect(useDiagrams.getState().openTeamVersion).toHaveBeenCalled())
+  useDiagrams.setState({ id: 'latest-copy' })
+  isOpened(true)
+  answer()
+  await see('The latest opens beside this one')
+  await vi.waitFor(() => expect(draw()).not.toContain('Checking who can open this link'))
+  expect(draw()).not.toContain('aria-disabled="true"')
+})
+
 it('runs one reload at a time, and no publish beside it, so a late one cannot bring the old version back', async () => {
   await publishOntoNewer()
   const openings: ((opened: boolean) => void)[] = []

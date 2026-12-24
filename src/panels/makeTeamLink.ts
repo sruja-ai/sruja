@@ -14,8 +14,10 @@ type MadeLink = { ok: true; id: string; version: number; expiresAt: string } | {
 const ACCOUNT_CHANGED = { ok: false, trouble: 'Your account changed, so no link was made.' } as const
 const UNCONFIRMED = { ok: false, trouble: 'We couldn’t confirm whether the link was made. Check the connection, then try again.' } as const
 
-/** Whether a refusal leaves open that the service made the link. */
-const isUnconfirmed = (reason: string): boolean => reason === 'no-answer' || reason === 'bad-answer' || reason === 'unknown'
+const SIGN_IN_AGAIN = 'Your sign-in is too old for a team link. Sign in again, then try once more.'
+
+/** Whether a refusal leaves open that the service made the link. `version` says a link has this new id, so an earlier delivery of the request made it. */
+const isUnconfirmed = (reason: string): boolean => reason === 'no-answer' || reason === 'bad-answer' || reason === 'unknown' || reason === 'version'
 
 /**
  * Settles the links this account asked for earlier without an answer. A link that was not made can no longer be. Returns
@@ -24,7 +26,7 @@ const isUnconfirmed = (reason: string): boolean => reason === 'no-answer' || rea
 async function settleLostLinks(uid: string, token: string, storage: StorageLike): Promise<string | null> {
   for (const { id, title } of lostLinksOf(uid, storage)) {
     const settled = await cancelTeamShare(id, token)
-    if (!settled.ok) return UNCONFIRMED.trouble
+    if (!settled.ok) return settled.reason === 'word' ? SIGN_IN_AGAIN : UNCONFIRMED.trouble
     forgetPendingLink(id, storage)
     if (settled.value.made) return `An earlier try did make a link${title ? `, “${title}”` : ''}. Find it in My links in the Library to copy or stop it, or try again to make another.`
   }
@@ -79,6 +81,6 @@ export async function makeTeamLink(what: NewLink, storage: StorageLike = pageSto
     }
     forgetPendingLink(id, storage)
     if (made.reason === 'publish-access') return { ok: false, trouble: 'This try was given up from another tab, so no link was made. Try again.' }
-    return { ok: false, trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason, 'link') }
+    return { ok: false, trouble: made.reason === 'word' ? SIGN_IN_AGAIN : shareRefusalReason(made.reason, 'link') }
   })
 }

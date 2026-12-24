@@ -49,7 +49,8 @@ export function ShareDialog() {
     </Suspense>
   )
   if (!sharing && !publishing) return null
-  return <ShareForm key={JSON.stringify([activeDiagram, person])} />
+  // Not keyed by the diagram: Reload the latest opens another one under the open sheet. Any other move closes the sheet.
+  return <ShareForm key={person} />
 }
 
 /** Asks the service what it wants, keeps the sheet up to date, and does what the sheet is asked to do. */

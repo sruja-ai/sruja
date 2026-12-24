@@ -262,6 +262,24 @@ it('gives up a link still being made when the page was reloaded, so it is not ma
   expect(await one).toEqual({ ok: false, trouble: expect.stringContaining('given up from another tab') })
 })
 
+it('asks for a new sign-in when that is what keeps an unconfirmed link from being settled', async () => {
+  shareFetchIs(offline)
+  await makeTeamLink(creation)
+  shareFetchIs(async () => Response.json({ error: 'word' }, { status: 401 }))
+  expect(await makeTeamLink(creation)).toEqual({ ok: false, trouble: expect.stringContaining('Sign in again') })
+})
+
+it('keeps a link that an earlier delivery of the same request had already made', async () => {
+  shareFetchIs(async (input, init) => {
+    // The network delivers the request twice, and only the second answer comes back.
+    if (isMake(init)) await service.request(input, init)
+    return service.request(input, init)
+  })
+  const made = await makeTeamLink(creation)
+  if (!made.ok) throw new Error(made.trouble)
+  expect(originOf(creation.diagramId)).toEqual({ share: made.id, version: 1 })
+})
+
 it('settles an unconfirmed link where the browser keeps nothing', async () => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('full') }, removeItem: () => {} })
   shareFetchIs(async (input, init) => {

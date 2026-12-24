@@ -117,9 +117,14 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
     }
     follow()
     const unsubscribe = auth.whenChanged(follow)
+    // Publish stays open while the latest version opens as another diagram. An answer asked for before that is dropped, so it is asked for again.
+    const unsubscribeDiagram = useDiagrams.subscribe((now, before) => {
+      if (busy && now.id !== before.id) run.current()
+    })
     return () => {
       live = false
       unsubscribe()
+      unsubscribeDiagram()
     }
   }, [auth, beforeAccountChange, id, prepareOnRead])
 
