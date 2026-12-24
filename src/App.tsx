@@ -6,6 +6,7 @@ import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
+import { requireStartupStyles } from './io/startupStyles.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
 import { OnDemandSheets } from './panels/OnDemandSheets.tsx'
@@ -63,7 +64,7 @@ import './panels/map.css'
 import './panels/overview.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
-const startup = restore()
+let startup: ReturnType<typeof restore> | undefined
 // Whether this page was reached by following a link to a shared diagram, read once for the same reason.
 const following = sharedLinkIn(window.location.hash) !== null
 // Whether it was reached by a link to an example (`?example=<id>`), read once for the same reason.
@@ -104,6 +105,7 @@ export function App() {
   useEffect(observeOpenDiagram, [])
   // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b).
   useEffect(() => {
+    if (!ready) return
     const onPop = (event: PopStateEvent) => {
       const restoreFocus = dismissPresentation()
       const focusBack = () => restoreFocus?.()
@@ -114,11 +116,12 @@ export function App() {
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [])
+  }, [ready])
 
   useEffect(() => {
     let live = true
     const start = async () => {
+      startup ??= requireStartupStyles().then(() => restore())
       const result = await startup
       if (!live) return
       // The window as it is now, and not as it was when this page first drew. The saved diagrams can take a moment to
@@ -161,7 +164,7 @@ export function App() {
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)
   useDocumentTitle(ready, overview && !presenting)
-  const fileOver = useFileDrop()
+  const fileOver = useFileDrop(ready)
   if (import.meta.env.VITE_SMOKE_CRASH === '1') throwOnSmokeEdit(model.nodes.length)
   const dialogProbe = import.meta.env.VITE_SMOKE_DIALOG === '1'
 
@@ -258,7 +261,7 @@ export function App() {
  * A diagram file dropped anywhere on the page opens as a new diagram. It watches for files only,
  * so dragging a block from the palette is left alone.
  */
-function useFileDrop(): boolean {
+function useFileDrop(ready: boolean): boolean {
   const [over, setOver] = useState(false)
 
   useEffect(() => {
@@ -268,6 +271,7 @@ function useFileDrop(): boolean {
       if (!carriesFiles(event)) return
       // Saying it is allowed is what lets the drop happen at all.
       event.preventDefault()
+      if (!ready) return
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
       setOver(true)
     }
@@ -280,7 +284,7 @@ function useFileDrop(): boolean {
       event.preventDefault()
       setOver(false)
       const file = event.dataTransfer?.files[0]
-      if (file) void useDiagrams.getState().importFile(file)
+      if (ready && file) void useDiagrams.getState().importFile(file)
     }
 
     window.addEventListener('dragover', onDragOver)
@@ -291,7 +295,7 @@ function useFileDrop(): boolean {
       window.removeEventListener('dragleave', onDragLeave)
       window.removeEventListener('drop', onDrop)
     }
-  }, [])
+  }, [ready])
 
   return over
 }

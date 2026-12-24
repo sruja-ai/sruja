@@ -163,6 +163,10 @@ export function newDiagramId(): string {
 
 /** Reads the stored text. Anything it cannot make sense of is handed back as `unreadable`; a tree that does not stand, as `error`. */
 export function parseSaved(raw: string | null, storage?: StorageLike): Unpacked {
+  return unpackSaved(raw, storage)
+}
+
+function unpackSaved(raw: string | null, storage?: StorageLike, deferMigration?: (commit: () => boolean) => void): Unpacked {
   if (raw === null || raw.trim() === '') return {}
 
   let parsed: unknown
@@ -192,7 +196,7 @@ export function parseSaved(raw: string | null, storage?: StorageLike): Unpacked 
         },
       ],
     }
-    return movedIntoSystems(view, raw, storage)
+    return movedIntoSystems(view, raw, storage, deferMigration)
   }
 
   if (!Array.isArray(parsed.diagrams)) return { unreadable: raw }
@@ -212,7 +216,7 @@ export function parseSaved(raw: string | null, storage?: StorageLike): Unpacked 
       diagrams,
       ...(trail === undefined ? {} : { trail }),
     }
-    return movedIntoSystems(view, raw, storage)
+    return movedIntoSystems(view, raw, storage, deferMigration)
   }
 
   const diagrams = parsed.diagrams.flatMap(asStored)
@@ -245,29 +249,31 @@ export function parseSaved(raw: string | null, storage?: StorageLike): Unpacked 
  * goes wrong leaves the save as it was (the change, migration). Says the report has not been shown yet, so it is shown
  * once. Nothing here runs where no storage is handed in — reading the way back, or a test.
  */
-function movedIntoSystems(view: SavedV2, raw: string, storage?: StorageLike): Unpacked {
-  // The backup and the flag are stamped with the one moment, so dismissing the report can take
-  // exactly the backup that belongs to it (the change, phase 5B).
-  const now = Date.now()
-  if (storage !== undefined) {
-    try {
-      storage.setItem(`${BACKUP_PREFIX}2.${now}`, raw)
-    } catch {
-      // The backup could not be kept, so the move must not happen: the save stays as it was.
-      return { unreadable: raw, error: NOT_MOVED }
-    }
-  }
+function movedIntoSystems(
+  view: SavedV2, raw: string, storage?: StorageLike, deferMigration?: (commit: () => boolean) => void,
+): Unpacked {
   try {
     const { saved, report } = migrateToSystems(view)
     if (storage !== undefined) {
-      const noted: { at: number; report: MigrationReport } = { at: now, report }
-      safely(() => storage.setItem(MIGRATED_FLAG, JSON.stringify(noted)))
+      const commit = () => keepMigrationBackup(storage, raw, report)
+      if (deferMigration) deferMigration(commit)
+      else if (!commit()) return { unreadable: raw, error: NOT_MOVED }
     }
     return { saved }
   } catch (error) {
     console.error('The move of the diagrams into systems did not go through, so the save stays as it was.', error)
     return { unreadable: raw, error: NOT_MOVED }
   }
+}
+
+function keepMigrationBackup(storage: StorageLike, raw: string, report: MigrationReport): boolean {
+  const at = Date.now()
+  if (!safely(() => {
+    storage.setItem(`${BACKUP_PREFIX}2.${at}`, raw)
+    return true
+  })) return false
+  safely(() => storage.setItem(MIGRATED_FLAG, JSON.stringify({ at, report })))
+  return true
 }
 
 /** The systems as they were kept. One that cannot be read is left out; the rest stand as they were. */
@@ -310,6 +316,30 @@ export function serializeSaved(saved: Saved): string {
  * written, so the same text answers from here until then.
  */
 let lastRead: { text: string; storage: StorageLike; unpacked: Unpacked } | null = null
+
+/** Reads either generation of saved data without moving keys, pruning backups or saving a migration. */
+export function readStartupSave(storage: StorageLike) {
+  const read = () => safely(() => storage.getItem(STORAGE_KEY) ?? storage.getItem(EARLIER_KEY))
+  const raw = read()
+  let commitMigration: (() => boolean) | undefined
+  const unpacked = unpackSaved(raw, storage, (commit) => { commitMigration = commit })
+
+  return {
+    raw,
+    unpacked,
+    confirm() {
+      if (read() !== raw) throw new Error('The saved diagrams changed while the page was starting.')
+    },
+    finish() {
+      if (commitMigration && !commitMigration()) throw new Error(NOT_MOVED)
+      adoptEarlierSave(storage)
+      // Reuse the same migrated ids when the diagram store first reads this save.
+      if (raw !== null && unpacked.saved && safely(() => storage.getItem(STORAGE_KEY)) === raw) {
+        lastRead = { text: raw, storage, unpacked }
+      }
+    },
+  }
+}
 
 export function loadSaved(storage: StorageLike = pageStorage()): Unpacked {
   pruneBackups(storage)
@@ -407,7 +437,9 @@ function blocksInText(raw: string): number {
   } catch {
     return 0
   }
-  if (!isRecord(parsed) || !Array.isArray(parsed.diagrams)) return 0
+  if (!isRecord(parsed)) return 0
+  if (isRecord(parsed.model) && Array.isArray(parsed.model.nodes)) return parsed.model.nodes.length
+  if (!Array.isArray(parsed.diagrams)) return 0
   return parsed.diagrams.reduce((total, one) => (isRecord(one) && isRecord(one.model) && Array.isArray(one.model.nodes) ? total + one.model.nodes.length : total), 0)
 }
 
@@ -421,8 +453,14 @@ export function blockCount(unpacked: Unpacked): number {
   return unpacked.saved?.diagrams.reduce((total, diagram) => total + diagram.model.nodes.length, 0) ?? 0
 }
 
-export function stashUnreadable(raw: string, storage: StorageLike = pageStorage()): void {
-  safely(() => storage.setItem(UNREADABLE_KEY, raw))
+export function stashUnreadable(raw: string, storage: StorageLike = pageStorage()): boolean {
+  return safely(() => {
+    const earlier = storage.getItem(UNREADABLE_KEY)
+    if (earlier === raw) return true
+    if (earlier !== null && blocksInText(earlier) > 0 && blocksInText(raw) === 0) return false
+    storage.setItem(UNREADABLE_KEY, raw)
+    return true
+  }) ?? false
 }
 
 /** A storage that holds nothing and takes nothing: what stands in when the browser gives a page none. */

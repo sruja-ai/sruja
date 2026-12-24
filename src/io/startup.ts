@@ -10,7 +10,7 @@ import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { noteLoaded } from '../state/staleTab.ts'
 import { useUi } from '../state/ui.ts'
-import { wayTo } from './systems.ts'
+import { treeProblems, wayTo } from './systems.ts'
 import { remember, screenOf } from '../state/navHistory.ts'
 import { landingFor, localRouteIn, overviewTabOf, searchFor } from './navLink.ts'
 import { newSystem, openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
@@ -22,7 +22,7 @@ import type { Landing } from './compare.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
-import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable } from './storage.ts'
+import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, readStartupSave, saveSaved, stashUnreadable } from './storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
@@ -167,11 +167,11 @@ export function welcome(first: boolean, linkOpenedDiagram: boolean, storage: Sto
   return true
 }
 
-const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage()): Startup => {
+const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage(), requireSave = false): Startup => {
   // The store is never empty: a fresh page mints a system of its own, so the first diagram is in one,
   // and nothing saved later stands outside a system (the change, systems).
   const made = newSystem({ version: 3, open: null, prefs, diagrams: [], systems: {} }, emptyModel().packs)
-  saveSaved(made.saved, where)
+  if (!saveSaved(made.saved, where) && requireSave) throw new Error('The new diagram could not be saved.')
   return { id: made.diagram.id, name: made.diagram.name, viewport: null, listing: summariesOf(made.saved), prefs }
 }
 
@@ -180,48 +180,78 @@ const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage()): Startup =
  * be read, or that no longer holds together, is set aside rather than erased: a copy of
  * everything as it was saved is kept, the person is told, and the next diagram is opened instead.
  *
- * Rejects with `CheckerUnavailableError`, and changes nothing that is saved, when the code that checks diagrams could
- * not be loaded.
+ * Rejects when the checker could not load or when recovery could not safely keep the original save.
  */
 export async function restore(storage: StorageLike = pageStorage(), registry: Registry = packRegistry): Promise<Startup> {
-  adoptEarlierSave(storage)
   const start = await restoreSaved(storage, registry)
   await offerKeptSave(storage, registry)
   return start
 }
 
 async function restoreSaved(storage: StorageLike, registry: Registry): Promise<Startup> {
-  const { saved, unreadable, error } = loadSaved(storage)
+  const snapshot = readStartupSave(storage)
+  const { saved, unreadable, error } = snapshot.unpacked
 
   if (unreadable) {
-    stashUnreadable(unreadable, storage)
+    keepUnreadable(unreadable, storage)
+    const start = fresh({}, storage, true)
+    adoptEarlierSave(storage)
     tell(error ?? 'What was saved could not be read, so you are starting fresh.')
+    return start
+  }
+  if (snapshot.raw === null || !saved) {
+    snapshot.finish()
     return fresh({}, storage)
   }
-  if (!saved) return fresh({}, storage)
 
   let remaining = saved
-  let copyKept = false
-  for (;;) {
-    const pick = openOf(remaining)
-    // Nothing is left to open: start with an empty diagram, and the preferences as they were.
-    if (!pick) return fresh(saved.prefs, storage)
+  let start: Startup | undefined
+  const problems: { name: string; problem: OpenProblem }[] = []
+  let unexpected: UnexpectedOpenProblem | undefined
 
+  for (let pick = openOf(remaining); pick; pick = openOf(remaining)) {
     const opened = await openSaved(pick, remaining, registry)
-    if (opened.ok) return opened.start
-
-    // Once, everything as it was saved is kept; then only the diagram that cannot be opened is set aside.
-    if (!copyKept) {
-      stashUnreadable(serializeSaved(saved), storage)
-      copyKept = true
+    if (opened.ok) {
+      start = opened.start
+      break
     }
+
+    if ('cause' in opened) unexpected = opened
+    problems.push({ name: pick.name, problem: opened })
     remaining = removeDiagram(remaining, pick.id).saved
-    saveSaved(remaining, storage)
-    tell(`The diagram "${pick.name}" ${opened.reason}, so it was set aside.`, opened.detail)
+    if (treeProblems(remaining).length > 0) {
+      throw new Error('Setting aside the diagram would break the saved diagram tree.')
+    }
   }
+
+  // An exception is insufficient evidence to replace the whole save with a blank diagram.
+  if (!start && unexpected) throw unexpected.cause
+  snapshot.confirm()
+  if (problems.length === 0) {
+    snapshot.finish()
+    return start ?? fresh(saved.prefs, storage)
+  }
+
+  keepUnreadable(snapshot.raw, storage)
+  if (start && !saveSaved(remaining, storage)) throw new Error('The remaining diagrams could not be saved.')
+  const result = start ?? fresh(saved.prefs, storage, true)
+  adoptEarlierSave(storage)
+  for (const { name, problem } of problems) tellSetAside(name, problem)
+  return result
 }
 
-type OpenedSaved = { ok: true; start: Startup } | { ok: false; reason: string; detail?: string | undefined }
+function keepUnreadable(raw: string, storage: StorageLike): void {
+  if (!stashUnreadable(raw, storage)) throw new Error('The unreadable save could not be set aside safely.')
+}
+
+type InvalidDiagram = { ok: false; reason: 'no longer holds together'; detail: string | undefined }
+type UnexpectedOpenProblem = { ok: false; reason: 'could not be opened'; detail: string | undefined; cause: unknown }
+type OpenProblem = InvalidDiagram | UnexpectedOpenProblem
+type OpenedSaved = { ok: true; start: Startup } | OpenProblem
+
+function tellSetAside(name: string, problem: OpenProblem): void {
+  tell(`The diagram "${name}" ${problem.reason}, so it was set aside.`, problem.detail)
+}
 
 /**
  * Checks one saved diagram and puts it on screen, or says why it cannot be opened.
@@ -249,7 +279,7 @@ async function openSaved(pick: StoredDiagram, saved: Saved, registry: Registry):
     return { ok: true, start: { id: pick.id, name: pick.name, viewport: viewToShow(pick), listing: summariesOf(saved), prefs: saved.prefs, ...(trail ? { trail } : {}) } }
   } catch (error) {
     if (error instanceof CheckerUnavailableError) throw error
-    return { ok: false, reason: 'could not be opened', detail: error instanceof Error ? error.message : undefined }
+    return { ok: false, reason: 'could not be opened', detail: error instanceof Error ? error.message : undefined, cause: error }
   }
 }
 

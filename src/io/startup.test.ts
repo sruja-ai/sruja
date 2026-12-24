@@ -196,7 +196,7 @@ describe('restore', () => {
     expect(useUi.getState().toasts).toEqual([])
   })
 
-  it('keeps the saved copy and starts fresh when putting it back goes wrong in a way nobody expected', async () => {
+  it('keeps the only saved diagram intact when putting it back fails unexpectedly', async () => {
     const privacy: PackManifest = { id: 'privacy', name: 'Privacy', version: '1.0.0', description: '' }
     const registry = createRegistry([{ folder: 'privacy', load: () => Promise.resolve(privacy) }])
     useDiagram.setState(createInitialState(registry), true)
@@ -204,12 +204,11 @@ describe('restore', () => {
     storage.setItem(STORAGE_KEY, text)
     vi.spyOn(useDiagram.getState(), 'open').mockRejectedValue(new Error('out of memory'))
 
-    const result = await restore(storage, registry)
+    await expect(restore(storage, registry)).rejects.toThrow('out of memory')
 
-    expect(result).toEqual(freshStart(prefs))
-    // The save that could not be put back is stashed whole; the empty system stands in its place.
-    expect(storage.getItem(UNREADABLE_KEY)).toBe(text)
-    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('The diagram "Orders" could not be opened, so it was set aside.')
+    expect(storage.getItem(STORAGE_KEY)).toBe(text)
+    expect(storage.getItem(UNREADABLE_KEY)).toBeNull()
+    expect(useUi.getState().toasts).toEqual([])
   })
 
   it('sets aside only the diagram that goes wrong in a way nobody expected, and opens the next one', async () => {
@@ -228,6 +227,8 @@ describe('restore', () => {
   })
 
   it('keeps text it cannot read, says so, and starts fresh', async () => {
+    const storage = fakeStorage()
+    storage.setItem(PREVIOUS_KEY, serializeSaved(valid()))
     storage.setItem(STORAGE_KEY, '{not json')
 
     const result = await restore(storage)
@@ -240,6 +241,7 @@ describe('restore', () => {
   })
 
   it('sets aside the only diagram when it no longer holds together, keeping a copy and saying why', async () => {
+    const storage = fakeStorage()
     storage.setItem(STORAGE_KEY, JSON.stringify({ model: { version: 1, nodes: [{ id: 'a', type: 'service', name: 5 }], edges: [] } }))
 
     const result = await restore(storage)

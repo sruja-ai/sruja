@@ -43,6 +43,17 @@ describe('restore when the file that checks diagrams cannot be loaded', () => {
     expect(useUi.getState().toasts).toEqual([])
   })
 
+  it('leaves a legacy save and its backup keys unchanged across repeated starts', async () => {
+    const raw = JSON.stringify({ version: 2, open: 'alpha', prefs: {}, diagrams: [diagram('alpha', 1), diagram('beta', 1)] })
+    storage.setItem('architecture-review-companion', raw)
+    const before = new Map(entries)
+
+    for (let retry = 0; retry < 2; retry += 1) {
+      await expect(restore(storage)).rejects.toBeInstanceOf(CheckerUnavailableError)
+      expect(entries).toEqual(before)
+    }
+  })
+
   it('starts as usual when nothing is saved, since there is nothing to check', async () => {
     await expect(restore(storage)).resolves.toMatchObject({ name: 'Untitled system overview' })
   })

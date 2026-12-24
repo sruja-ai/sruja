@@ -1,0 +1,110 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { restore } from './startup.ts'
+import { PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
+import type { Saved, StorageLike } from './storage.ts'
+
+const alpha = stored('alpha', 'Alpha', [node('a', 'service')])
+const beta = stored('beta', 'Beta', [node('b', 'service')])
+const gamma = stored('gamma', 'Gamma', [node('c', 'service')])
+
+function kept(saved: Saved, quota = Infinity) {
+  const raw = serializeSaved(saved)
+  const bytes = new Map([[STORAGE_KEY, raw], [PREVIOUS_KEY, raw]])
+  const storage: StorageLike = {
+    getItem: (key) => bytes.get(key) ?? null,
+    setItem: (key, value) => {
+      const size = [...bytes].reduce((sum, [name, text]) => name === key ? sum : sum + text.length, value.length)
+      if (size > quota) throw new Error('Quota exceeded')
+      bytes.set(key, value)
+    },
+    removeItem: (key) => void bytes.delete(key),
+  }
+  return { raw, bytes, storage }
+}
+
+beforeEach(() => {
+  vi.restoreAllMocks()
+  useUi.setState({ toasts: [] })
+  useDiagrams.setState(createDiagramsState(), true)
+})
+
+it('does not set aside a failed diagram when there is no space to keep its copy', async () => {
+  const saved = savedWith([alpha, beta, gamma].map((diagram) => ({
+    ...diagram, model: { ...diagram.model, nodes: diagram.model.nodes.map((block) => ({ ...block, notes: 'x'.repeat(600_000) })) },
+  })))
+  const { bytes, storage } = kept(saved, 5_200_000)
+  const before = new Map(bytes)
+  vi.spyOn(useDiagram.getState(), 'open').mockRejectedValueOnce(new Error('out of memory'))
+
+  const result = await restore(storage).catch(() => null)
+
+  expect([...bytes.keys()]).toEqual([...before.keys()])
+  expect(bytes.get(STORAGE_KEY) === before.get(STORAGE_KEY)).toBe(true)
+  expect(bytes.get(PREVIOUS_KEY) === before.get(PREVIOUS_KEY)).toBe(true)
+  expect(result).toBeNull()
+})
+
+it('keeps a stash with blocks when a blank diagram fails validation', async () => {
+  const empty = stored('empty', 'Empty', [])
+  const { raw, bytes, storage } = kept(savedWith([empty]))
+  bytes.set(STORAGE_KEY, raw.replace('"model":{"version":1', '"model":{"version":99'))
+  const stash = serializeSaved(savedWith([alpha, beta]))
+  bytes.set(UNREADABLE_KEY, stash)
+  const before = new Map(bytes)
+
+  await restore(storage).catch(() => null)
+
+  expect(bytes).toEqual(before)
+})
+
+it('writes the surviving list once and keeps every original diagram in the earlier save', async () => {
+  const { raw, bytes, storage } = kept(savedWith([alpha, beta, gamma]))
+  const write = vi.spyOn(storage, 'setItem')
+  vi.spyOn(useDiagram.getState(), 'open')
+    .mockRejectedValueOnce(new Error('could not open Alpha'))
+    .mockRejectedValueOnce(new Error('could not open Beta'))
+
+  await expect(restore(storage)).resolves.toMatchObject({ id: 'gamma' })
+
+  expect(write.mock.calls.filter(([key]) => key === STORAGE_KEY)).toHaveLength(1)
+  expect(bytes.get(PREVIOUS_KEY)).toBe(raw)
+  expect(bytes.get(UNREADABLE_KEY)).toBe(raw)
+  expect(parseSaved(bytes.get(STORAGE_KEY) ?? null).saved?.diagrams.map(({ id }) => id)).toEqual(['gamma'])
+})
+
+it('keeps a system tree readable on a second restore after its root fails to open', async () => {
+  const root = { ...alpha, systemId: 'first' }
+  const child = { ...beta, systemId: 'first', parent: { diagramId: root.id, blockId: 'a' } }
+  const other = { ...gamma, systemId: 'second' }
+  const { storage } = kept(savedWith([root, child, other], {
+    systems: { first: systemRecord('first', 'First', root.id), second: systemRecord('second', 'Second', other.id) },
+  }))
+  vi.spyOn(useDiagram.getState(), 'open').mockRejectedValueOnce(new Error('out of memory'))
+
+  await restore(storage).catch(() => null)
+  const persisted = storage.getItem(STORAGE_KEY)
+  const reloaded = kept(savedWith([])).storage
+  if (persisted !== null) reloaded.setItem(STORAGE_KEY, persisted)
+  const result = await restore(reloaded)
+
+  expect(result.listing.map(({ id }) => id)).toEqual(['alpha', 'beta', 'gamma'])
+  expect(reloaded.getItem(STORAGE_KEY)).toBe(persisted)
+})
+
+it('keeps a newer save written while startup is waiting for a diagram to open', async () => {
+  const { bytes, storage } = kept(savedWith([alpha, beta]))
+  const newer = serializeSaved(savedWith([alpha, beta, gamma], { open: 'gamma' }))
+  vi.spyOn(useDiagram.getState(), 'open').mockImplementationOnce(async () => {
+    bytes.set(STORAGE_KEY, newer)
+    throw new Error('out of memory')
+  })
+
+  await expect(restore(storage)).rejects.toThrow('changed while the page was starting')
+
+  expect(bytes.get(STORAGE_KEY)).toBe(newer)
+  expect(bytes.has(UNREADABLE_KEY)).toBe(false)
+})
