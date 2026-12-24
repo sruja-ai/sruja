@@ -10,9 +10,9 @@ const BLOCKS_SHOWN = 8
  * Lets the owner of a team link list it in the directory of their Workspace, with a preview of what the directory shows.
  * Draws nothing for anyone else.
  */
-export function DirectoryListingControl({ id }: { id: string }) {
+export function DirectoryListingControl({ id, onAccessLost }: { id: string; onAccessLost?: () => void }) {
   const heading = useId()
-  const { listing, isSaving, trouble, setListed, retry } = useDirectoryListing(id)
+  const { listing, isSaving, trouble, setListed, retry } = useDirectoryListing(id, onAccessLost)
   if (listing === null && trouble === null) return null
 
   return (

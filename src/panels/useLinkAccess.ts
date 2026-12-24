@@ -14,6 +14,8 @@ type AccessState = {
   trouble: string | null
   retryable: boolean
   denied?: boolean
+  /** The service rejected the audience shown. Publish needs a fresh answer before it can send again. */
+  audienceUnconfirmed?: boolean
   /** What was shown is withdrawn until the service has said who has access. */
   checking?: boolean
 }
@@ -21,7 +23,7 @@ type AccessState = {
 export type LinkAccessState = Omit<AccessState, 'id' | 'uid'> & {
   uid: string | null
   change: (asked: LinkAccessChange) => void
-  retry: (reason?: 'access-lost') => void
+  retry: (reason?: 'access-lost' | 'audience-changed') => void
 }
 
 const EMPTY = { access: null, busy: false, trouble: null, retryable: false }
@@ -35,7 +37,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
   const auth = firebaseAuth()
   const uid = auth.current()?.hd ? auth.current()?.uid ?? null : null
   const [state, setState] = useState<AccessState | null>(null)
-  const run = useRef<(asked?: LinkAccessChange, shown?: LinkAccess | null, accessLost?: boolean) => void>(() => {})
+  const run = useRef<(asked?: LinkAccessChange, shown?: LinkAccess | null, reason?: Parameters<LinkAccessState['retry']>[0]) => void>(() => {})
 
   useEffect(() => {
     if (!id || !auth.available) return
@@ -45,7 +47,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
     let live = true
     let prepareAcceptedBase = false
 
-    run.current = (asked, shown, accessLost = false) => {
+    run.current = (asked, shown, reason) => {
       if (!live || !person || (busy && asked)) return
       const current = person
       const diagram = useDiagrams.getState().id
@@ -53,7 +55,8 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
       const isCurrent = () => live && at === session && auth.current()?.uid === current && useDiagrams.getState().id === diagram
       busy = true
       setState((previous) => {
-        if (accessLost) return { ...EMPTY, id, uid: current, busy: true, denied: true, checking: true }
+        if (reason === 'access-lost') return { ...EMPTY, id, uid: current, busy: true, denied: true, checking: true }
+        if (reason === 'audience-changed') return { ...EMPTY, id, uid: current, busy: true, audienceUnconfirmed: true }
         const before = previous?.uid === current && previous.id === id ? previous : EMPTY
         return { ...before, id, uid: current, busy: true, trouble: null, retryable: false, checking: before.access === null && before.trouble !== null }
       })
@@ -95,10 +98,14 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
         if (prepared) prepareAcceptedBase = false
         busy = false
         const isUnprepared = !prepared && trouble === null
-        setState({
-          id, uid: current, access: value, busy,
-          trouble: isUnprepared ? 'Could not read the published version this copy came from.' : trouble,
-          retryable: isUnprepared || retryable,
+        setState((previous) => {
+          const audienceUnconfirmed = previous?.audienceUnconfirmed === true && (value.owned?.audience ?? value.audience) === undefined
+          return {
+            id, uid: current, access: value, busy, audienceUnconfirmed,
+            trouble: isUnprepared ? 'Could not read the published version this copy came from.' :
+              trouble ?? (audienceUnconfirmed ? 'Could not check access with the share service.' : null),
+            retryable: isUnprepared || audienceUnconfirmed || retryable,
+          }
         })
       })()
     }
@@ -133,6 +140,6 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
   return {
     ...visible, uid,
     change: (asked) => run.current(asked, visible.access),
-    retry: (reason) => run.current(undefined, undefined, reason === 'access-lost'),
+    retry: (reason) => run.current(undefined, undefined, reason),
   }
 }

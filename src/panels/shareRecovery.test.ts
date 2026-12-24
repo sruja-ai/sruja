@@ -155,5 +155,5 @@ it('does not discard a channel or a draft URL on sign-out or refused removal', a
   request.mockResolvedValueOnce(Response.json({ error: 'team' }, { status: 403 }))
   await removeChannel(channel, say)
   expect(request).toHaveBeenCalledOnce()
-  expect(say).toHaveBeenCalledExactlyOnceWith({ ...hooks, trouble: expect.stringContaining('one Workspace') })
+  expect(say).toHaveBeenCalledExactlyOnceWith({ ...hooks, trouble: expect.stringContaining('one Workspace') }, 'team')
 })

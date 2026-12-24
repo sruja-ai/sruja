@@ -256,7 +256,7 @@ function ShareForm() {
     setSheet((current) => ({ ...current, team: next, ...(trouble === undefined ? {} : { trouble }) }))
   }
 
-  const publish = (note: string, prefs: TeamPublishPrefs = {}, expectedAudience?: Audience, recheckAccess?: () => void) => {
+  const publish = (note: string, prefs: TeamPublishPrefs = {}, expectedAudience?: Audience, recheckAccess?: LinkAccessState['retry']) => {
     const { team, includeEvidence } = sheet
     if (!team || teamId === null || !isStillOpen()) return
     const update = { id: teamId, diagramId: diagram.current, title: prefs.title?.trim() ?? '', days: prefs.days, note, team, includeEvidence, expectedAudience, recheckAccess }

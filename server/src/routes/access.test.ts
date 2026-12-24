@@ -593,6 +593,24 @@ describe('a first publish whose answer was lost', () => {
     expect((await make(ben)).status).toBe(201)
   })
 
+  it('keeps both cancellations when accounts give up the same proposed link ID', async () => {
+    const { call, records } = await world()
+    const id = 'otherlink0000000'
+    for (const who of [ana, ben]) expect(await cancel(call, who, id)).toEqual({ status: 200, body: { made: false } })
+    const make = (who: Who) => call(who, 'PUT', '', { title: 'Late', days: 30, diagram: {} }, {}, undefined, id)
+    for (const who of [ana, ben]) expect(await make(who)).toEqual({ status: 403, body: { error: 'word' } })
+    expect(await records.get(id)).toBeNull()
+    expect((await make(cat)).status).toBe(201)
+  })
+
+  it('still honors a cancellation written before records were scoped to accounts', async () => {
+    const { call, db } = await world()
+    const id = 'otherlink0000000'
+    await db.collection('cancelledPublishes').doc(id).set({ uid: ana.uid, expiresAt: new Date(NOW + DAY) })
+    expect((await cancel(call, ben, id)).body).toEqual({ made: false })
+    expect((await call(ana, 'PUT', '', { title: 'Late', days: 30, diagram: {} }, {}, undefined, id)).status).toBe(403)
+  })
+
   it('says when it did make a link, leaves the link alone, and tells nobody about another person’s', async () => {
     const { call, records } = await world()
     expect((await cancel(call, ana, LINK)).body).toEqual({ made: true })

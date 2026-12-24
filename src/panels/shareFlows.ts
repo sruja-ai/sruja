@@ -73,7 +73,7 @@ export type TeamSaid = (team: TeamPublish, trouble?: string | null) => void
  * by now, nothing goes out and `recheckAccess` brings the sheet up to date.
  */
 export async function publishTeamUpdate(
-  what: { id: string; diagramId: string; title: string; days?: 30 | 90 | 365; note: string; team: TeamPublish; includeEvidence?: boolean; expectedAudience?: Audience; recheckAccess?: () => void },
+  what: { id: string; diagramId: string; title: string; days?: 30 | 90 | 365; note: string; team: TeamPublish; includeEvidence?: boolean; expectedAudience?: Audience; recheckAccess?: (reason?: 'audience-changed') => void },
   say: TeamSaid,
   storage: StorageLike = pageStorage(),
 ): Promise<void> {
@@ -257,7 +257,7 @@ export async function publishTeamUpdate(
       tell({ ...what.team, publishing: false, conflict: true, summary })
       return
     }
-    if (made.reason === 'audience' && current()) what.recheckAccess?.()
+    if (made.reason === 'audience' && current()) what.recheckAccess?.('audience-changed')
     tell(
       { ...what.team, publishing: false, summary },
       publishRefusalReason(made.reason, record !== null && record !== undefined),

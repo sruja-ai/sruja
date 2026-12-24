@@ -23,7 +23,7 @@ export type DirectoryListingState = {
 const NOT_SENT = { ok: false, reason: 'no-answer' } as const
 
 /** Reads and changes whether a team link is in the Workspace directory. An answer for an earlier link or sign-in is dropped. */
-export function useDirectoryListing(id: string): DirectoryListingState {
+export function useDirectoryListing(id: string, onAccessLost?: () => void): DirectoryListingState {
   const [listing, setListing] = useState<DirectoryListing | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -33,6 +33,10 @@ export function useDirectoryListing(id: string): DirectoryListingState {
   const latestRead = useRef(0)
   // The token of the request that is under way or was answered well, or null when the next read must ask.
   const askedWith = useRef<string | null>(null)
+  const invalidateRequests = useCallback(() => {
+    session.current++
+    latestRead.current++
+  }, [])
 
   const read = useCallback(async () => {
     const began = ++latestRead.current
@@ -54,14 +58,15 @@ export function useDirectoryListing(id: string): DirectoryListingState {
     setIsSaving(false)
     setListing(heard?.ok ? heard.value : null)
     setTrouble(heard && !heard.ok && WORTH_RETRY.includes(heard.reason) ? 'Could not check whether this link is in the Workspace directory.' : null)
-  }, [id])
+    if (heard && !heard.ok && heard.reason === 'restricted') onAccessLost?.()
+  }, [id, onAccessLost])
 
   useEffect(() => {
     if (!firebaseAuth().available) return
     askedWith.current = null
     let account = firebaseAuth().current()?.uid
     // This calls back at once as well, which makes the first read.
-    return firebaseAuth().whenChanged((who) => {
+    const unsubscribe = firebaseAuth().whenChanged((who) => {
       // What the last account could see goes away at once, not when the answer for the next one comes.
       if (who?.uid !== account) {
         session.current++
@@ -73,7 +78,11 @@ export function useDirectoryListing(id: string): DirectoryListingState {
       account = who?.uid
       void read()
     })
-  }, [read])
+    return () => {
+      unsubscribe()
+      invalidateRequests()
+    }
+  }, [invalidateRequests, read])
 
   const setListed = (isListed: boolean) => {
     if (isSaving) return
@@ -85,7 +94,13 @@ export function useDirectoryListing(id: string): DirectoryListingState {
       if (at !== session.current) return
       setIsSaving(false)
       if (saved?.ok) setListing((current) => current && { ...current, listed: isListed })
-      else setTrouble(saved === null ? 'Sign in again to change this.' : listingRefusalReason(saved.reason))
+      else {
+        if (saved?.reason === 'restricted') {
+          setListing(null)
+          onAccessLost?.()
+        }
+        setTrouble(saved === null ? 'Sign in again to change this.' : listingRefusalReason(saved.reason))
+      }
     })()
   }
 

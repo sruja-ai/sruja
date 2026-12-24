@@ -23,7 +23,7 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime, access }:
   const denied = access?.denied || own?.accessLost || readOnly
   const audience = access?.access?.owned?.audience ?? access?.access?.audience
   const checking = !access || access.busy
-  const canPublish = !checking && !access.trouble && sheet.teamReady && !own?.publishing && !own?.reloading
+  const canPublish = !checking && !access.trouble && !access.audienceUnconfirmed && sheet.teamReady && !own?.publishing && !own?.reloading
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (denied && document.activeElement === document.body) close.current?.focus()

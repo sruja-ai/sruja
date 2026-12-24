@@ -132,6 +132,13 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
   const [trouble, setTrouble] = useState<string | null>(null)
   const [channels, setChannels] = useState<{ id: string; uid: string | null; hooks: TeamHooks } | null>(null)
   const hooks = channels?.id === row.id && channels.uid === uid ? channels.hooks : null
+  const retryAccess = useRef(access?.retry)
+  useEffect(() => { retryAccess.current = access?.retry }, [access?.retry])
+  const onAccessLost = useCallback(() => {
+    setDetails(null)
+    setChannels(null)
+    retryAccess.current?.('access-lost')
+  }, [])
   // The stop asks first: it cannot be undone.
   const [stoppingFor, setStoppingFor] = useState<string | null>(null)
   const stopKey = isTeam ? uid : row.id
@@ -147,32 +154,37 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
   const askHooks = useCallback((run: (say: HooksSaid) => Promise<void>) => {
     const at = ++asks.current
     const forUid = uid
-    void run((said) => {
+    void run((said, refusal) => {
       if (at !== asks.current || forUid !== firebaseAuth().current()?.uid) return
+      if (refusal === 'restricted') {
+        onAccessLost()
+        return
+      }
       setChannels((previous) => {
         const current = previous?.uid === forUid && previous.id === row.id ? previous.hooks : null
         return { id: row.id, uid: forUid, hooks: current === null ? said : { ...said, url: said.url === '' && current.url !== '' ? current.url : said.url } }
       })
     })
-  }, [row.id, uid])
+  }, [onAccessLost, row.id, uid])
 
   const invalidateHooks = useCallback(() => { asks.current++ }, [])
 
   useEffect(() => {
     let live = true
-    if (isTeam && uid) {
+    if (isTeam && uid && !access?.denied) {
       void (async () => {
         const token = await firebaseAuth().idToken()
         if (!token || !live) return
         const heard = await fetchTeamShare(row.id, token)
         if (!live || uid !== firebaseAuth().current()?.uid) return
-        setDetails({ id: row.id, uid, ...(heard.ok ? { info: heard.value } : { trouble: shareRefusalReason(heard.reason, 'open') }) })
+        if (!heard.ok && heard.reason === 'restricted') onAccessLost()
+        else setDetails({ id: row.id, uid, ...(heard.ok ? { info: heard.value } : { trouble: shareRefusalReason(heard.reason, 'open') }) })
       })()
     }
     return () => {
       live = false
     }
-  }, [isTeam, row.id, uid])
+  }, [access?.denied, isTeam, onAccessLost, row.id, uid])
 
   useEffect(() => {
     if (owner) askHooks((say) => loadTeamHooks(row.id, say))
@@ -203,7 +215,8 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
       const ended = await endTeamShare(row.id, token)
       if (!ended.ok) {
         setEnding(false)
-        setTrouble(shareRefusalReason(ended.reason, 'stop'))
+        if (ended.reason === 'restricted' && uid === firebaseAuth().current()?.uid) onAccessLost()
+        else setTrouble(shareRefusalReason(ended.reason, 'stop'))
         return
       }
       if (uid) forgetTeamLinkRecord(row.id, uid)
@@ -220,7 +233,8 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
     const ended = isTeam ? await endTeamShare(row.id, token) : await endOwnedShare(row.id, token)
     if (!ended.ok) {
       setEnding(false)
-      setTrouble(shareRefusalReason(ended.reason, 'stop'))
+      if (isTeam && ended.reason === 'restricted' && uid === firebaseAuth().current()?.uid) onAccessLost()
+      else setTrouble(shareRefusalReason(ended.reason, 'stop'))
       return
     }
     // The note this browser kept of the link goes too, so neither the line under the name nor the
@@ -285,7 +299,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
           </>
         )}
 
-        {owner && <DirectoryListingControl key={`directory:${uid}`} id={row.id} />}
+        {owner && <DirectoryListingControl key={`directory:${uid}`} id={row.id} onAccessLost={onAccessLost} />}
 
         {!access?.denied && (trouble ?? shownDetails?.trouble) && (
           <p className="share__note is-warning" role="status">

@@ -165,6 +165,71 @@ it('publishes nothing when the audience changed under the open sheet, and shows 
   await vi.waitFor(() => expect(draw()).not.toContain('nothing was published'))
 })
 
+it('withdraws the previous audience when the service contradicts it and the recheck gets no answer', async () => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  keepBaseFor('ana')
+  useUi.setState({ publishing: true })
+  draw()
+  await see('Only the owner, accepted publishers and named readers can open this link.')
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'workspace' }, 'ana')
+  const refresh = promiseGate()
+  const refreshing = promiseGate()
+  const sent = vi.fn<typeof fetch>(async (input, init) => {
+    if (init?.method === 'GET' && String(input).endsWith('/access')) {
+      refreshing.resolve()
+      await refresh.promise
+      throw new Error('offline')
+    }
+    return service.request(input, init)
+  })
+  shareFetchIs(sent)
+  click('Publish update')
+  await refreshing.promise
+  try {
+    expect(draw()).not.toContain('named readers can open this link')
+    expect(panel.button('Publish update')).toMatchObject({ 'aria-disabled': true })
+  } finally {
+    refresh.resolve()
+  }
+  await see('Could not check access with the share service')
+  expect(draw()).not.toContain('named readers can open this link')
+  click('Publish update')
+  expect(sent.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+  shareFetchIs(service.request)
+  click('Try again')
+  await see('Everyone in your Workspace can open this link.')
+  click('Publish update')
+  await see('This copy is based on version 2.')
+})
+
+it('withdraws owner details when a channel removal is restricted and the next access read has no answer', async () => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  await changeLinkAccess(ID, { action: 'add-reader', email: 'cam@acme.example' }, 'ana')
+  const row = { id: ID, title: 'Orders', expiresAt: '', mode: 'team' as const }
+  const hooks = [{ n: 2, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }]
+  let revoked = false
+  shareFetchIs(async (input, init) => {
+    const path = new URL(String(input)).pathname
+    if (path.endsWith('/hooks') && init?.method === 'GET') return Response.json({ hooks })
+    if (path.endsWith('/hooks/2') && init?.method === 'DELETE') {
+      revoked = true
+      return Response.json({ error: 'restricted' }, { status: 403 })
+    }
+    if (revoked && path.endsWith('/access')) throw new Error('offline')
+    return service.request(input, init)
+  })
+  useUi.setState({ linkSettings: row })
+  draw()
+  await see('Remove reader cam@acme.example')
+  await see('hooks.slack.com')
+  click('Remove')
+  await see('Could not check access with the share service')
+  expect(draw()).not.toMatch(/settings-title|cam@acme.example|hooks.slack.com|Stop sharing/)
+  revoked = false
+  click('Try again')
+  await see('Remove reader cam@acme.example')
+})
+
 it('shows the current audience to the owner before renewing an expired link', async () => {
   let now = Date.now()
   service = fakeTeamService(() => now)
