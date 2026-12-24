@@ -177,11 +177,13 @@ export function moreItems(view: MoreView): MoreSection[] {
   ]
 }
 
-/** The rows that open a sheet over the diagram. Share and Publish are not here: their sheets have their own button to go back to. */
+/** The rows that open a sheet over the diagram. */
 const SHEETS: Partial<Record<MoreAction, (ui: UiState) => void>> = {
   // Asks which folder, then links what it made to this diagram.
   'save-drive': (ui) => ui.setDriveSaving(true),
   export: (ui) => ui.setExporting(true),
+  share: (ui) => ui.setSharing(true),
+  publish: (ui) => ui.setPublishing(true),
   describe: (ui) => ui.setDescribing(true),
   tidy: (ui) => ui.setTidying(true),
   compare: (ui) => ui.setComparing(true, 'diagrams'),
@@ -218,18 +220,6 @@ export function carryOut(action: MoreAction): void {
   // The walkthrough's offer comes back, even where it was put away: the row is the way to find it again.
   if (action === 'walkthrough') {
     ui.setTips(true)
-    ui.setMorePage(null)
-    return
-  }
-  // The sheet for sharing, or for publishing where the team link is this person's own, takes the whole
-  // page: the More sheet closes so the diagram is in view under it.
-  if (action === 'share') {
-    ui.setSharing(true)
-    ui.setMorePage(null)
-    return
-  }
-  if (action === 'publish') {
-    ui.setPublishing(true)
     ui.setMorePage(null)
     return
   }
