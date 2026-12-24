@@ -1,6 +1,6 @@
 import { planBlockTypeChange } from '../model/changeBlockType.ts'
 import { create } from 'zustand'
-import type { Model, Props } from '../model/types.ts'
+import type { JsonValue, Model, Props } from '../model/types.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { emptyModel, idPrefix, nextId } from '../model/defaults.ts'
 import * as ops from '../model/ops.ts'
@@ -102,9 +102,9 @@ export type DiagramState = BlocksSlice &
     /** Lays the drawing out when the person asks for it (spec 09). One undo step. With a selection, only what is selected is laid out. */
     tidy: (direction: TidyDirection, only?: readonly string[]) => Promise<void>
     /** Defines a block type in the drawing (spec 10). One undo step. Says what went wrong, if it did. */
-    defineBlockType: (entry: PaletteEntry) => string[]
+    defineBlockType: (entry: PaletteEntry, shape?: JsonValue) => string[]
     /** Changes a block type the drawing defines, keeping its id: the blocks drawn with it keep their type. One undo step, and none when nothing changed. */
-    redefineBlockType: (entry: PaletteEntry) => void
+    redefineBlockType: (entry: PaletteEntry, shape?: JsonValue) => void
     /** Takes a block type away: its blocks become plain blocks of the kind they extended, or go with it. One undo step. */
     removeBlockType: (type: string, withBlocks: 'plain' | 'blocks') => void
     updateComment: (id: string, text: string) => void
@@ -290,12 +290,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       const places = Object.fromEntries(Object.entries(tidied.layout).filter(([id]) => still.has(id)))
       commit({ ...now, layout: { ...now.layout, ...places } })
     },
-    defineBlockType: (entry) => {
-      const { model, warnings } = ops.defineBlockType(useDiagram.getState().model, entry)
+    defineBlockType: (entry, shape) => {
+      const { model, warnings } = ops.defineBlockType(useDiagram.getState().model, entry, shape)
       commit(model)
       return warnings
     },
-    redefineBlockType: (entry) => change((model) => ops.redefineBlockType(model, entry)),
+    redefineBlockType: (entry, shape) => change((model) => ops.redefineBlockType(model, entry, shape)),
     removeBlockType: (type, withBlocks) => change((model) => ops.removeBlockType(model, type, withBlocks)),
     updateComment: (id, text) => change((model) => ops.updateComment(model, id, text)),
     removeComment: (id) => change((model) => ops.removeComment(model, id)),

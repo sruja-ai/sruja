@@ -366,11 +366,15 @@
 }
 
 .react-flow__node:hover .block {
+  --outline-edge: var(--ink-300);
+  --outline-blur: 5px;
   border-color: var(--ink-300);
   box-shadow: var(--shadow-m);
 }
 
 .react-flow__node.selected .block {
+  --outline-edge: var(--accent);
+  --outline-ring: var(--accent-ring);
   border-color: var(--accent);
   box-shadow:
     0 0 0 3px var(--accent-ring),
@@ -378,12 +382,15 @@
 }
 
 .react-flow__node.dragging .block {
+  --outline-blur: 8px;
   cursor: grabbing;
   box-shadow: var(--shadow-l);
 }
 
 /* A block that is a likely target while a link is being drawn. */
 .block:has(.block__target.connectingto) {
+  --outline-edge: var(--accent);
+  --outline-ring: var(--accent-ring);
   border-color: var(--accent);
   box-shadow:
     0 0 0 3px var(--accent-ring),
@@ -391,6 +398,7 @@
 }
 
 .block--external {
+  --outline-dash: 5 4;
   border-style: dashed;
 }
 
@@ -402,11 +410,14 @@
 /* Sitting on top of something else, so part of this block is hidden. The warning line stays when
    the block is selected, on top of the ring that says so. */
 .react-flow__node.is-overlapping .block {
+  --outline-edge: var(--warn);
+  --outline-dash: 5 4;
   border-color: var(--warn);
   border-style: dashed;
 }
 
 .react-flow__node.is-overlapping:not(.selected) .block {
+  --outline-ring: var(--warn-soft);
   box-shadow:
     0 0 0 3px var(--warn-soft),
     var(--shadow-m);
@@ -984,3 +995,61 @@ button.block__badge {
   stroke-width: 2;
 }
 
+.react-flow__node .block.block--shaped {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.block-outline {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 1px var(--outline-blur, 2px) color-mix(in srgb, var(--ink-900) 18%, transparent));
+}
+
+.block--shaped .block__icon,
+.block--shaped .block__text {
+  position: relative;
+}
+
+.block-outline__edge {
+  fill: var(--panel);
+  stroke: var(--outline-edge, var(--line-strong));
+  stroke-dasharray: var(--outline-dash, none);
+}
+
+.block-outline__detail {
+  fill: none;
+  stroke: var(--outline-edge, var(--line-strong));
+}
+
+.block-outline__ring {
+  fill: none;
+  stroke: var(--outline-ring, transparent);
+  stroke-width: 7px;
+}
+
+.block--shaped .block__badge { right: 2px; }
+.block--document .block__badge { right: 12px; }
+.block--shaped :is(.block__note, .block__comments) { left: 2px; }
+.block--cylinder .block__badge { top: -4px; }
+.block--cylinder :is(.block__note, .block__comments) { bottom: -4px; }
+.block--cylinder > .opens-marker-wrap { translate: 0 -4px; }
+.block--shaped.block--locked .block__text { padding-right: 0; }
+.react-flow__node:focus-visible:has(.block--shaped) { outline: none; }
+.react-flow__node:focus-visible .block-outline__ring { stroke: var(--accent); stroke-width: 4px; }
+.block--shaped .block__resize-line.react-flow__resize-control.line { border-color: transparent; }
+
+@media (forced-colors: active) {
+  .block-outline { --outline-edge: CanvasText; filter: none; }
+  .react-flow__node.selected .block-outline { --outline-ring: Highlight; }
+  .react-flow__node:focus-visible .block-outline__ring { stroke: Highlight; }
+}
+
+@media print {
+  .block-outline { --outline-edge: currentColor; filter: none; }
+}

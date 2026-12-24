@@ -121,7 +121,7 @@ function otherWidths(css: string, sheet: string): string[] {
   for (const [, kind, condition] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@(media|container)\s+([^{]+)\{/g)) {
     const rule = (condition ?? '').trim()
     const asked = /\(width < (\d+)px\)/.exec(rule)
-    if (rule === '(prefers-reduced-motion: reduce)' || rule === '(pointer: coarse)') continue
+    if (kind === 'media' && ['(prefers-reduced-motion: reduce)', '(pointer: coarse)', '(forced-colors: active)', 'print'].includes(rule)) continue
     // The heights a container query may ask about. 300px is where a short landscape canvas turns the
     // zoom controls on their side and puts the empty canvas down to its actions. 491px is the fit
     // budget's boundary for the key above the small map: below a canvas 491px tall, the budget holds

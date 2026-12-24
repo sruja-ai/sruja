@@ -1,10 +1,14 @@
 import { typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { CYLINDER_RIM } from './blockOutline.ts'
+import { shapeOf } from './blockShapes.ts'
+import type { BlockShape } from './blockShapes.ts'
 import { DEFAULT_SIZE, freshBlockProps, GROUP_SIZE, uniqueName } from './defaults.ts'
-import { NOTE_SIZE, NOTE_TYPE } from './notes.ts'
+import { isGroup, rectOf } from './groups.ts'
+import { isNote, NOTE_SIZE, NOTE_TYPE } from './notes.ts'
 import { blockSummary } from './summary.ts'
 import { textWidth, wrapText } from './text.ts'
-import type { Model } from './types.ts'
+import type { Model, ModelNode } from './types.ts'
 
 /*
  * How a block's name, and the line under it, fit inside the block. A block is never cut short:
@@ -37,8 +41,8 @@ export type BlockLines = { name: string[]; summary: string[] }
 export const BLOCK_TEXT = { name: NAME.size, summary: SUMMARY.size } as const
 
 /** The lines a block shows when it is this wide. */
-export function blockLines(name: string, summary: string, width: number): BlockLines {
-  const room = width - AROUND
+export function blockLines(name: string, summary: string, width: number, shape: BlockShape = 'card'): BlockLines {
+  const room = width - AROUND - (shape === 'card' ? 0 : 2)
   return {
     name: wrapText(name, NAME.size, room, NAME.most),
     summary: summary === '' ? [] : wrapText(summary, SUMMARY.size, room, SUMMARY.most),
@@ -51,8 +55,9 @@ export function wordsHeight(lines: BlockLines): number {
 }
 
 /** How tall a block has to be to show these lines. Never less than the smallest a block is. */
-export function blockHeight(lines: BlockLines): number {
-  return Math.max(DEFAULT_SIZE.h, Math.ceil((2 * PADDING + wordsHeight(lines)) / 2) * 2)
+export function blockHeight(lines: BlockLines, shape: BlockShape = 'card', locked = false): number {
+  const inset = shape !== 'card' && (locked || shape === 'cylinder') ? CYLINDER_RIM : 0
+  return Math.max(DEFAULT_SIZE.h, Math.ceil((2 * PADDING + wordsHeight(lines)) / 2) * 2 + 2 * inset)
 }
 
 /** The width a new block starts at: wide enough for its longest line on one line, and no wider than the widest. */
@@ -63,9 +68,9 @@ export function startWidth(name: string, summary: string): number {
 }
 
 /** The size a block needs to show a name and the line under it, each on one line: as wide as the wider of them, and as tall as they come to. */
-export function sizeFor(name: string, summary: string): { w: number; h: number } {
+export function sizeFor(name: string, summary: string, shape: BlockShape = 'card'): { w: number; h: number } {
   const w = startWidth(name, summary)
-  return { w, h: blockHeight(blockLines(name, summary, w)) }
+  return { w, h: blockHeight(blockLines(name, summary, w, shape), shape) }
 }
 
 /**
@@ -76,5 +81,14 @@ export function startSizeOf(model: Model, packs: readonly PackManifest[], type: 
   if (type === 'group') return GROUP_SIZE
   // A note starts empty, and is made tall enough for its words as they are written.
   if (type === NOTE_TYPE) return NOTE_SIZE
-  return sizeFor(uniqueName(model, typeLabel(packs, type)), blockSummary(packs, type, freshBlockProps(packs, type)))
+  return sizeFor(uniqueName(model, typeLabel(packs, type)), blockSummary(packs, type, freshBlockProps(packs, type)), shapeOf(model, type))
+}
+
+/** The outline’s box, including the room for text in a custom shape before the canvas has measured it. */
+export function shapeBoxOf(model: Model, node: ModelNode, packs?: readonly PackManifest[]) {
+  const box = rectOf(model, node.id)
+  const shape = isGroup(node) || isNote(node) ? 'card' : shapeOf(model, node.type)
+  if (shape === 'card' || !packs) return { ...box, shape }
+  const lines = blockLines(node.name, blockSummary(packs, node.type, node.props, node.evidence), box.w, shape)
+  return { ...box, shape, h: Math.max(box.h, blockHeight(lines, shape, node.locked)) }
 }

@@ -1,7 +1,7 @@
-import { OPENS_MARK, iconMarkup, markupOf } from '../canvas/iconSet.ts'
+import { iconMarkup } from '../canvas/iconSet.ts'
 import { LINK_WORDS, routesOf, WORDS, WORDS_MARGIN } from '../canvas/routing.ts'
 import type { Route } from '../canvas/routing.ts'
-import { blockHeight, blockLines, wordsHeight } from '../model/blockText.ts'
+import { blockHeight, blockLines, shapeBoxOf, wordsHeight } from '../model/blockText.ts'
 import { callOf, wordsOf } from '../model/connections.ts'
 import type { BlockLines } from '../model/blockText.ts'
 import { boundsOf, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, isGroup, kindOf, rectOf } from '../model/groups.ts'
@@ -14,6 +14,7 @@ import { textWidth, wrapText } from '../model/text.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { iconOf, isKindOf, paletteEntry } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { escapeSvgText, opensMark, shapedSvg, svgNumber } from './exportSvgBlocks.ts'
 
 /*
  * The diagram as text: a Mermaid flowchart for wikis and chat tools, and an SVG picture for
@@ -133,7 +134,7 @@ function mermaidText(text: string): string {
 export function svgOf(model: Model, packs: readonly PackManifest[], options: ExportOptions, colours: ExportColours, insides?: ReadonlySet<string>): string {
   // Where the marks of a diagram's insides are drawn from: the caller knows the tree; a kept opens field says so too.
   const opensOf = (block: ModelNode): boolean => block.opens !== undefined || insides?.has(block.id) === true
-  const drawn = boundsOf(model.nodes.map((node) => rectOf(model, node.id)))
+  const drawn = boundsOf(model.nodes.map((node) => shapeBoxOf(model, node, packs)))
   // The key to the picture, when it is asked for, goes under the diagram. It is counted in the picture's height, and in its width.
   const legend = options.legend && drawn ? legendOf(model, packs) : null
   // Nothing to draw leaves a plain, empty picture of the usual size.
@@ -152,11 +153,11 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
   const key = legend ? legendSvg(legend, left + MARGIN, top + height, width - 2 * MARGIN, colours, ring) : null
   const total = height + (key?.height ?? 0)
   // The lines of the connections, and the boxes their words take up, are worked out as they are for the canvas.
-  const routes = routesOf(model)
+  const routes = routesOf(model, undefined, packs)
   const words = model.edges.flatMap((edge) => routes.get(edge.id)?.label ?? [])
 
   const parts: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(left)} ${n(top)} ${n(width)} ${n(total)}" width="${n(width * options.scale)}" height="${n(total * options.scale)}" font-family="${attribute(colours.font)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${svgNumber(left)} ${svgNumber(top)} ${svgNumber(width)} ${svgNumber(total)}" width="${svgNumber(width * options.scale)}" height="${svgNumber(total * options.scale)}" font-family="${attribute(colours.font)}">`,
     `<defs><marker id="arrow" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="${colours.link}" stroke="${colours.link}" stroke-width="1" stroke-linejoin="round"/></marker>${
       words.length === 0 ? '' : cutUnder(words, { x: left, y: top, w: width, h: height })
     }</defs>`,
@@ -164,7 +165,7 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
   if (options.look !== 'transparent') {
     // Under the key as well as under the drawing: the key's words are drawn for this colour, and would be hard to read on whatever
     // a picture with a clear band under it is laid, such as a slide.
-    parts.push(`<rect class="background" x="${n(left)}" y="${n(top)}" width="${n(width)}" height="${n(total)}" fill="${colours.canvas}"/>`)
+    parts.push(`<rect class="background" x="${svgNumber(left)}" y="${svgNumber(top)}" width="${svgNumber(width)}" height="${svgNumber(total)}" fill="${colours.canvas}"/>`)
   }
   // Groups first, so what is inside them is drawn over them.
   for (const group of model.nodes.filter(isGroup)) parts.push(groupSvg(model, group, colours))
@@ -235,7 +236,7 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
 
   // A title has a line of its own above what it names. It used to be written on the first row under it.
   const title = (words: string) => {
-    parts.push(`<text class="legend-title" x="${n(x)}" y="${n(down + KEY.title - 4)}" font-size="${KEY.text}" font-weight="700" letter-spacing="0.04em" fill="${colours.inkSoft}">${words}</text>`)
+    parts.push(`<text class="legend-title" x="${svgNumber(x)}" y="${svgNumber(down + KEY.title - 4)}" font-size="${KEY.text}" font-weight="700" letter-spacing="0.04em" fill="${colours.inkSoft}">${words}</text>`)
     down += KEY.title
   }
   // Each thing in a part goes across the columns first, then down. What is drawn sits in the middle of its row.
@@ -245,7 +246,7 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
     down += Math.ceil(items.length / across) * KEY.row + KEY.part
   }
   const words = (at: { x: number; y: number }, text: string, from = KEY.tile) =>
-    `<text x="${n(at.x + from)}" y="${n(at.y)}" dominant-baseline="central" font-size="${KEY.size}" fill="${colours.ink}">${escape(text)}</text>`
+    `<text x="${svgNumber(at.x + from)}" y="${svgNumber(at.y)}" dominant-baseline="central" font-size="${KEY.size}" fill="${colours.ink}">${escapeSvgText(text)}</text>`
 
   if (legend.blocks.length > 0) {
     title('BLOCKS')
@@ -253,8 +254,8 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
       // As on the canvas: a tile in the colour of the type, with its icon on it. A type no pack defines is grey.
       const colour = block.colour ?? colours.link
       const icon = iconMarkup(block.icon, 14)?.replaceAll('currentColor', colour)
-      return `<g class="legend-block"><rect x="${n(at.x)}" y="${n(at.y - 9)}" width="18" height="18" rx="4" fill="${colour}" fill-opacity="0.13"/>${
-        icon ? `<g transform="translate(${n(at.x + 2)} ${n(at.y - 7)})">${icon}</g>` : ''
+      return `<g class="legend-block"><rect x="${svgNumber(at.x)}" y="${svgNumber(at.y - 9)}" width="18" height="18" rx="4" fill="${colour}" fill-opacity="0.13"/>${
+        icon ? `<g transform="translate(${svgNumber(at.x + 2)} ${svgNumber(at.y - 7)})">${icon}</g>` : ''
       }${words(at, block.label)}</g>`
     })
   }
@@ -268,7 +269,7 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
       lines,
       (kind, at) => {
         // The ring of a mark is not drawn over nothing.
-        return `<g class="legend-line"><path d="M${n(at.x)} ${n(at.y)}h34" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round"${LINE_DASH[kind]}/>${words(at, LINE_MEANING[kind], KEY.line)}</g>`
+        return `<g class="legend-line"><path d="M${svgNumber(at.x)} ${svgNumber(at.y)}h34" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round"${LINE_DASH[kind]}/>${words(at, LINE_MEANING[kind], KEY.line)}</g>`
       },
       column,
     )
@@ -278,7 +279,7 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
     title('GROUPS')
     place(legend.groups, (kind, at) => {
       const colour = colours.groups[kind]
-      return `<g class="legend-group"><rect x="${n(at.x)}" y="${n(at.y - 8)}" width="26" height="16" rx="4" fill="${colour}" fill-opacity="0.08" stroke="${colour}" stroke-opacity="0.7" stroke-width="1.5"${GROUP_LINE[kind]}/>${words(at, GROUP_KIND_LABEL[kind], 34)}</g>`
+      return `<g class="legend-group"><rect x="${svgNumber(at.x)}" y="${svgNumber(at.y - 8)}" width="26" height="16" rx="4" fill="${colour}" fill-opacity="0.08" stroke="${colour}" stroke-opacity="0.7" stroke-width="1.5"${GROUP_LINE[kind]}/>${words(at, GROUP_KIND_LABEL[kind], 34)}</g>`
     })
   }
 
@@ -290,22 +291,10 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
   return { svg: `<g class="legend">${parts.join('')}</g>`, height: down - y }
 }
 
-/**
- * The mark that says a block or a group opens another diagram, as on the canvas: a small disc
- * with its centre on the corner. A ring in the canvas colour keeps it apart from what it sits on;
- * in a picture with nothing painted behind it, there is no ring.
- */
-function opensMark(x: number, y: number, colours: ExportColours, ring: string): string {
-  const squares = markupOf(OPENS_MARK.icon, OPENS_MARK.size, OPENS_MARK.strokeWidth)?.replaceAll('currentColor', colours.accent)
-  return `<g class="opens" transform="translate(${n(x)} ${n(y)})"><circle r="10" fill="${colours.accentSoft}" stroke="${ring}" stroke-width="2"/>${
-    squares ? `<g transform="translate(${n(-OPENS_MARK.size / 2)} ${n(-OPENS_MARK.size / 2)})">${squares}</g>` : ''
-  }</g>`
-}
-
 /** A mask that is white everywhere but over the words on connections, so that lines are cut away under them. */
 function cutUnder(words: readonly Rect[], over: Rect): string {
-  return `<mask id="${LINK_WORDS}" maskUnits="userSpaceOnUse" x="${n(over.x)}" y="${n(over.y)}" width="${n(over.w)}" height="${n(over.h)}"><rect x="${n(over.x)}" y="${n(over.y)}" width="${n(over.w)}" height="${n(over.h)}" fill="white"/>${words
-    .map((word) => `<rect x="${n(word.x - WORDS_MARGIN)}" y="${n(word.y - WORDS_MARGIN)}" width="${n(word.w + 2 * WORDS_MARGIN)}" height="${n(word.h + 2 * WORDS_MARGIN)}" fill="black"/>`)
+  return `<mask id="${LINK_WORDS}" maskUnits="userSpaceOnUse" x="${svgNumber(over.x)}" y="${svgNumber(over.y)}" width="${svgNumber(over.w)}" height="${svgNumber(over.h)}"><rect x="${svgNumber(over.x)}" y="${svgNumber(over.y)}" width="${svgNumber(over.w)}" height="${svgNumber(over.h)}" fill="white"/>${words
+    .map((word) => `<rect x="${svgNumber(word.x - WORDS_MARGIN)}" y="${svgNumber(word.y - WORDS_MARGIN)}" width="${svgNumber(word.w + 2 * WORDS_MARGIN)}" height="${svgNumber(word.h + 2 * WORDS_MARGIN)}" fill="black"/>`)
     .join('')}</mask>`
 }
 
@@ -332,10 +321,10 @@ function groupSvg(model: Model, group: ModelNode, colours: ExportColours): strin
   // The name takes at most two lines, in the room left of the count and of the word that says what the group is.
   const lines = wrapText(group.name, GROUP_NAME_SIZE, Math.max(60, w - 124), 2)
   return [
-    `<rect class="group" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="12" fill="${colour}" fill-opacity="0.08" stroke="${colour}" stroke-opacity="0.7" stroke-width="1.5"${GROUP_LINE[kind]}/>`,
-    ...lines.map((line, at) => `<text x="${n(x + 14)}" y="${n(y + 21 + at * 16)}" font-size="${GROUP_NAME_SIZE}" font-weight="600" letter-spacing="0.02em" fill="${colour}">${escape(line)}</text>`),
+    `<rect class="group" x="${svgNumber(x)}" y="${svgNumber(y)}" width="${svgNumber(w)}" height="${svgNumber(h)}" rx="12" fill="${colour}" fill-opacity="0.08" stroke="${colour}" stroke-opacity="0.7" stroke-width="1.5"${GROUP_LINE[kind]}/>`,
+    ...lines.map((line, at) => `<text x="${svgNumber(x + 14)}" y="${svgNumber(y + 21 + at * 16)}" font-size="${GROUP_NAME_SIZE}" font-weight="600" letter-spacing="0.02em" fill="${colour}">${escapeSvgText(line)}</text>`),
     // What kind of group it is stands after the name, as it does on the canvas, and level with the name's middle when the name takes two lines.
-    `<text x="${n(x + 14 + Math.max(...lines.map((line) => textWidth(line, GROUP_NAME_SIZE))) + 13)}" y="${n(y + 21 + (lines.length - 1) * 8)}" font-size="${GROUP_KIND_SIZE}" font-weight="600" letter-spacing="0.03em" fill="${colour}" fill-opacity="0.85">${GROUP_KIND_LABEL[kind].toUpperCase()}</text>`,
+    `<text x="${svgNumber(x + 14 + Math.max(...lines.map((line) => textWidth(line, GROUP_NAME_SIZE))) + 13)}" y="${svgNumber(y + 21 + (lines.length - 1) * 8)}" font-size="${GROUP_KIND_SIZE}" font-weight="600" letter-spacing="0.03em" fill="${colour}" fill-opacity="0.85">${GROUP_KIND_LABEL[kind].toUpperCase()}</text>`,
   ].join('')
 }
 
@@ -353,38 +342,40 @@ function edgeSvg(edge: ModelEdge, route: Route | undefined, colours: ExportColou
  * them, the whole is in the picture, to be read while the words are hovered.
  */
 function wordsSvg(words: string, lines: readonly string[], whole: boolean, at: Rect, colours: ExportColours, derived: boolean): string {
-  const x = n(at.x + at.w / 2)
-  const y = n(at.y + at.h / 2)
+  const x = svgNumber(at.x + at.w / 2)
+  const y = svgNumber(at.y + at.h / 2)
   const open = `<text class="link-words" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="${derived ? 400 : 500}" fill="${derived ? colours.inkSoft : colours.linkWords}">`
   // One under the other, a line apart, the first lifted by half of what the others add, so that the words stay on the line.
   const set =
     lines.length === 1
-      ? escape(lines[0] ?? '')
-      : lines.map((line, index) => `<tspan x="${x}" dy="${n(index === 0 ? -((lines.length - 1) * WORDS.height) / 2 : WORDS.height)}">${escape(line)}</tspan>`).join('')
-  return `${open}${whole ? '' : `<title>${escape(words)}</title>`}${set}</text>`
+      ? escapeSvgText(lines[0] ?? '')
+      : lines.map((line, index) => `<tspan x="${x}" dy="${svgNumber(index === 0 ? -((lines.length - 1) * WORDS.height) / 2 : WORDS.height)}">${escapeSvgText(line)}</tspan>`).join('')
+  return `${open}${whole ? '' : `<title>${escapeSvgText(words)}</title>`}${set}</text>`
 }
 
 function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode, colours: ExportColours, ring: string, insides?: ReadonlySet<string>): string {
-  const { x, y, w, h } = rectOf(model, block.id)
+  const { x, y, w, h, shape } = shapeBoxOf(model, block, packs)
   const entry = paletteEntry(packs, block.type)
   // A type no active pack defines is drawn plain and grey, as it is on the canvas.
   const colour = entry?.colour ?? colours.link
   const outlined = isKindOf(packs, block.type, 'externalSystem') || !entry
-  const lines = blockLines(block.name, blockSummary(packs, block.type, block.props, block.evidence), w)
+  const lines = blockLines(block.name, blockSummary(packs, block.type, block.props, block.evidence), w, shape)
   const icon = iconMarkup(iconOf(packs, block.type), 18)?.replaceAll('currentColor', colour)
   // A block is never drawn shorter than its words, since it is never shown shorter on the canvas.
-  const tall = Math.max(h, blockHeight(lines))
+  const tall = Math.max(h, blockHeight(lines, shape, block.locked))
   const middle = y + tall / 2
+  const dash = outlined ? ' stroke-dasharray="5 4"' : ''
+  const markAt = shape === 'card' ? w - 1 : w - (block.locked ? 50 : 22)
 
   return [
     '<g>',
-    `<rect class="block" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(tall)}" rx="10" fill="${colours.panel}" stroke="${colours.line}" stroke-width="1"${outlined ? ' stroke-dasharray="5 4"' : ''}/>`,
-    `<rect x="${n(x + 12)}" y="${n(middle - 16)}" width="32" height="32" rx="8" fill="${colour}" fill-opacity="0.13"/>`,
-    icon ? `<g transform="translate(${n(x + 19)} ${n(middle - 9)})">${icon}</g>` : '',
+    shape !== 'card' ? shapedSvg(shape, x, y, w, tall, colours, dash) : `<rect class="block" x="${svgNumber(x)}" y="${svgNumber(y)}" width="${svgNumber(w)}" height="${svgNumber(tall)}" rx="10" fill="${colours.panel}" stroke="${colours.line}" stroke-width="1"${dash}/>`,
+    `<rect x="${svgNumber(x + 12)}" y="${svgNumber(middle - 16)}" width="32" height="32" rx="8" fill="${colour}" fill-opacity="0.13"/>`,
+    icon ? `<g transform="translate(${svgNumber(x + 19)} ${svgNumber(middle - 9)})">${icon}</g>` : '',
     // The words are centred in the block, each line where the canvas puts it.
     columned(lines, y + (tall - wordsHeight(lines)) / 2, x + 54, colours),
     // The mark of another diagram sits on the bottom corner, half outside the block, so it takes no room from the words.
-    block.opens !== undefined || insides?.has(block.id) === true ? opensMark(x + w - 1, y + tall - 1, colours, ring) : '',
+    block.opens !== undefined || insides?.has(block.id) === true ? opensMark(x + markAt, y + tall - 1 - (shape === 'cylinder' ? 4 : 0), colours, ring) : '',
     '</g>',
   ]
     .filter(Boolean)
@@ -405,10 +396,10 @@ function noteSvg(model: Model, note: ModelNode, colour: string, colours: ExportC
   const tall = Math.max(h, noteHeight(lines))
   return [
     '<g>',
-    `<rect class="note" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(tall)}" rx="8" fill="${colour}" fill-opacity="0.16" stroke="${colour}" stroke-opacity="0.6" stroke-width="1"/>`,
+    `<rect class="note" x="${svgNumber(x)}" y="${svgNumber(y)}" width="${svgNumber(w)}" height="${svgNumber(tall)}" rx="8" fill="${colour}" fill-opacity="0.16" stroke="${colour}" stroke-opacity="0.6" stroke-width="1"/>`,
     // Each line sits in the middle of its own height, where the canvas puts it. A line with nothing in it keeps its place.
     `<text font-size="${NOTE_TEXT.size}" font-weight="500" fill="${colours.ink}">${lines
-      .map((line, index) => `<tspan x="${n(x + NOTE_PADDING.x)}" y="${n(y + NOTE_PADDING.y + NOTE_TEXT.line * (index + 0.5))}" dominant-baseline="central">${escape(line)}</tspan>`)
+      .map((line, index) => `<tspan x="${svgNumber(x + NOTE_PADDING.x)}" y="${svgNumber(y + NOTE_PADDING.y + NOTE_TEXT.line * (index + 0.5))}" dominant-baseline="central">${escapeSvgText(line)}</tspan>`)
       .join('')}</text>`,
     '</g>',
   ].join('')
@@ -419,16 +410,11 @@ function columned(lines: BlockLines, from: number, x: number, colours: ExportCol
   const column = (words: readonly string[], at: number, size: number, height: number, fill: string): string =>
     words.length === 0
       ? ''
-      : `<text x="${n(x)}" font-size="${size}" font-weight="${size === 13 ? 600 : 500}" fill="${fill}">${words
-          .map((word, index) => `<tspan x="${n(x)}" y="${n(at + height * index + height / 2)}">${escape(word)}</tspan>`)
+      : `<text x="${svgNumber(x)}" font-size="${size}" font-weight="${size === 13 ? 600 : 500}" fill="${fill}">${words
+          .map((word, index) => `<tspan x="${svgNumber(x)}" y="${svgNumber(at + height * index + height / 2)}">${escapeSvgText(word)}</tspan>`)
           .join('')}</text>`
   return column(lines.name, from, 13, 17, colours.ink) + column(lines.summary, from + lines.name.length * 17 + 1, 11.5, 15, colours.inkSoft)
 }
 
-const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-
 /** Text for inside an attribute, where a quote would end the attribute. A font's name can hold one. */
-const attribute = (text: string) => escape(text).replaceAll('"', '&quot;')
-
-/** A number for the picture: rounded, and without a trailing ".0". */
-const n = (value: number) => String(Math.round(value * 100) / 100)
+const attribute = (text: string) => escapeSvgText(text).replaceAll('"', '&quot;')

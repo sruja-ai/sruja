@@ -338,3 +338,18 @@ describe('the level of a diagram begun for a block', () => {
     expect('level' in at('components')).toBe(false)
   })
 })
+
+it('carries the custom definitions, outlines and sources into a new child diagram', () => {
+  const entry = { type: 'ledger', label: 'Ledger', colour: '#4F6BED', category: 'Data', extends: 'database' }
+  const visual = {
+    blocks: [entry],
+    blockShapes: { ledger: 'cylinder' },
+    blockSources: { ledger: { library: 'team', name: 'Team', version: '1', checksum: 'recorded' } },
+  }
+  const parent = { ...collector(), ...visual }
+  parent.nodes = parent.nodes.map((one) => one.id === 'raw' ? { ...one, type: entry.type } : one)
+  const started = detailStart(parent, 'sts', 'parent', [core])
+  const extracted = extract(parent, ['raw'], { id: 'child', name: 'Child' }, { id: 'parent' }, [core])
+  expect(started).toMatchObject(visual)
+  expect(extracted?.detail).toMatchObject(visual)
+})

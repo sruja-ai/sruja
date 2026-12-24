@@ -161,8 +161,11 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   // What the agent changed is marked as generated where it enters the review, so a proposal cannot
   // pass for a decision by claiming its own values were chosen by a person.
   const marked = markProposalEvidence(base.model, asked)
+  const blockShapes = base.model.blockShapes && (marked.blockShapes === undefined || isRecord(marked.blockShapes))
+    ? { ...base.model.blockShapes, ...marked.blockShapes }
+    : marked.blockShapes
   const preview = await reviewDiagram(
-    { ...marked, packs: [...byId.values()], ...(blocks.size === 0 ? {} : { blocks: [...blocks.values()] }) },
+    { ...marked, ...(blockShapes === undefined ? {} : { blockShapes }), packs: [...byId.values()], ...(blocks.size === 0 ? {} : { blocks: [...blocks.values()] }) },
     context.registry,
     file,
   )

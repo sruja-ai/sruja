@@ -1,4 +1,7 @@
 import { Position } from '@xyflow/react'
+import { attachToOutline } from '../model/blockOutline.ts'
+import type { BlockShape } from '../model/blockShapes.ts'
+import { shapeBoxOf } from '../model/blockText.ts'
 import { wordsOf } from '../model/connections.ts'
 import { isGroup, rectOf } from '../model/groups.ts'
 import type { Rect } from '../model/groups.ts'
@@ -6,6 +9,8 @@ import { lineOf } from '../model/lines.ts'
 import type { Point } from '../model/ops.ts'
 import { textWidth, wrapWholeWords } from '../model/text.ts'
 import type { LineStyle, Model } from '../model/types.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { opposite } from './routeGeometry.ts'
 
 /*
  * How connections are drawn. Every connection is worked out here together with all the others,
@@ -17,7 +22,7 @@ import type { LineStyle, Model } from '../model/types.ts'
 export type Box = { x: number; y: number; w: number; h: number }
 
 /** A block or a group as the connections see it: where it sits on the canvas. */
-export type Shape = Box & { id: string; group?: boolean }
+export type Shape = Box & { id: string; group?: boolean; shape?: BlockShape }
 
 /** A connection as it is drawn. It carries a badge when there are open questions about it. */
 export type Link = { id: string; from: string; to: string; line: LineStyle; label: string; badge?: boolean }
@@ -91,12 +96,13 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
   // The connections that turn are drawn once they have all been measured, so that those which
   // would run along the same stretch can be given a lane each.
   const bending: { link: Link; turn: Turn }[] = []
-  for (const { link, a, b } of live) {
-    const turn = link.line === 'straight' || link.line === 'curved' ? undefined : turnOut(a, b)
+  for (const { link, a, b, from, to } of live) {
+    const turn = link.line === 'straight' || link.line === 'curved' ? undefined : turnOut(attachToOutline(from, a), attachToOutline(to, b))
     if (turn) bending.push({ link, turn })
     else {
-      const points = [a, b].map(bare)
-      routes.set(link.id, { d: link.line === 'curved' ? curve(a, b) : trace(points, 0), points, label: null, lines: [], whole: true, badge: null })
+      const ends = [attachToOutline(from, a, link.line === 'curved' ? undefined : b), attachToOutline(to, b, link.line === 'curved' ? undefined : a)] as const
+      const points = ends.map(bare)
+      routes.set(link.id, { d: link.line === 'curved' ? curve(...ends) : trace(points, 0), points, label: null, lines: [], whole: true, badge: null })
     }
   }
   intoLanes(bending.map(({ turn }) => turn.stretch))
@@ -203,9 +209,9 @@ function sidewaysStretch(route: Route): number {
  * Every connection's line in a diagram, with its blocks and groups as the connections see them.
  * The connections in `asked` carry the badge of their open questions.
  */
-export function routesOf(model: Model, asked: ReadonlySet<string> = new Set()): Map<string, Route> {
+export function routesOf(model: Model, asked: ReadonlySet<string> = new Set(), packs?: readonly PackManifest[]): Map<string, Route> {
   return routeLinks(
-    model.nodes.map((node) => ({ id: node.id, ...rectOf(model, node.id), group: isGroup(node) })),
+    model.nodes.map((node) => ({ id: node.id, ...shapeBoxOf(model, node, packs), group: isGroup(node) })),
     model.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, line: lineOf(edge), label: wordsOf(edge), badge: asked.has(edge.id) })),
   )
 }
@@ -258,11 +264,11 @@ export function badgeReachesOf(model: Model, routes: ReadonlyMap<string, Route>)
  * The line that follows the pointer while a connection is being drawn. It leaves its block the
  * way a finished connection does, so that what is drawn is what will be got.
  */
-export function linkInProgress(shape: Box, towards: Point): string {
+export function linkInProgress(shape: Box & Pick<Shape, 'shape'>, towards: Point): string {
   const a = port(shape, { x: towards.x, y: towards.y, w: 0, h: 0 })
   const b: Anchor = { ...towards, side: opposite(a.side) }
-  const turn = turnOut(a, b)
-  if (!turn) return trace([a, b], 0)
+  const turn = turnOut(attachToOutline(shape, a), b)
+  if (!turn) return trace([attachToOutline(shape, a, b), b], 0)
   return trace(turn.corners(clamp(turn.stretch.at, turn.stretch.room[0], turn.stretch.room[1])), RADIUS)
 }
 
@@ -458,8 +464,8 @@ function intoLanes(stretches: Stretch[]): void {
 /** A block joined to itself: a loop out of its right edge. */
 function looped(shape: Shape): Route {
   const right = shape.x + shape.w
-  const from = { x: right, y: shape.y + shape.h * 0.3 }
-  const to = { x: right, y: shape.y + shape.h * 0.7 }
+  const from = bare(attachToOutline(shape, { x: right, y: shape.y + shape.h * 0.3, side: Position.Right }))
+  const to = bare(attachToOutline(shape, { x: right, y: shape.y + shape.h * 0.7, side: Position.Right }))
   const points = [from, { x: right + LOOP, y: from.y }, { x: right + LOOP, y: to.y }, to]
   return { d: trace(points, RADIUS), points, label: null, lines: [], whole: true, badge: null }
 }
@@ -519,19 +525,6 @@ function outward(side: Position): Point {
       return { x: 0, y: -1 }
     case Position.Bottom:
       return { x: 0, y: 1 }
-  }
-}
-
-function opposite(side: Position): Position {
-  switch (side) {
-    case Position.Left:
-      return Position.Right
-    case Position.Right:
-      return Position.Left
-    case Position.Top:
-      return Position.Bottom
-    case Position.Bottom:
-      return Position.Top
   }
 }
 
