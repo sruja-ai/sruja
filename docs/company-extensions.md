@@ -35,7 +35,8 @@ Run the commands below from a checkout, after `npm ci`.
 
 1. Open **More → Custom blocks** and add a type named Team archive. Choose **Database** for **Is a kind of**,
    and add a **Yes or no** property named Owner reviewed.
-2. Choose **Save these types as a library** and download it.
+2. Choose **Save these types as a library**, give it the library id `example.archives` and version 1.0.0, and download it.
+   With another id, version 1.1.0 below is a conflict.
 3. Add the file you saved to the same diagram once. Until then the type counts as the diagram’s own, and a
    later version of the library is a conflict.
 
