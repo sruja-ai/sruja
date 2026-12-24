@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, normalizeResourceName, toggleIgnoredIdentity } from '../io/deployed/diff.ts'
 import type { AcceptedDeployed } from '../io/deployed/diff.ts'
 import type { DeployedSource } from '../io/deployed/shared.ts'
-import { readDeployedFile } from '../io/deployed/readDeployed.ts'
+import { loadDeployedReader } from '../io/deployed/loadReader.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Model, ModelNode } from '../model/types.ts'
@@ -32,6 +32,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     setError(null)
     setWarnings([])
     const text = await file.text()
+    const readDeployedFile = await loadDeployedReader()
     await packRegistry.whenLoaded()
     const allPacks = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
     const known = [core, ...allPacks.filter((p) => p.id !== core.id)]
@@ -106,7 +107,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
           className="visually-hidden"
           onChange={(event) => {
             const file = event.target.files?.[0]
-            if (file) void readFile(file)
+            if (file) readFile(file).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'This file could not be read.'))
             event.target.value = ''
           }}
         />
