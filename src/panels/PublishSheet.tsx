@@ -36,7 +36,7 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime, access, a
   const lines = own.summary?.split('\n').filter((line) => line !== '') ?? []
 
   return (
-    <Dialog title={!denied && sheet.teamTitle?.trim() ? `Publish update to ${sheet.teamTitle.trim()}` : 'Publish update'} onClose={actions.close} opener={opener} staysOpen={own.note !== ''}>
+    <Dialog title={!denied && sheet.teamTitle?.trim() ? `Publish update to ${sheet.teamTitle.trim()}` : 'Publish update'} onClose={actions.close} opener={opener}>
       <div className="share">
         {accessNotice}
         {!denied && !accessNotice && <p className="share__note" role="status">{checking ? 'Checking who can open this link…' : whoCanOpen(audience)}</p>}

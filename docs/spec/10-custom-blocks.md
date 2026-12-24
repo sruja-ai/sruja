@@ -156,8 +156,8 @@ Changed on 23 December 2026, after #571:
 - **Colours are named tiles and icons are drawn.** The colours are the ones the core blocks are
   drawn in, each with its name; the icons are every picture the canvas can draw, with the icon of
   the kind it extends among them. Both are radio groups, so the arrow keys move and choose.
-- **A half-written type is not lost to a stray press.** Escape in the editor returns to the list.
-  Close, a press outside or Cancel, with changes not saved, asks whether to keep editing or discard.
+- **A half-written type is not lost to a stray press.** A press beside the sheet leaves it open. Escape in the editor returns to the list.
+  Close or Cancel, with changes not saved, asks whether to keep editing or discard.
   After saving, cancelling or removing, the focus goes to the control that comes next.
 - **Block library**, under the list, adds types from a file and saves them as one:
   see [block libraries](../block-library.md).

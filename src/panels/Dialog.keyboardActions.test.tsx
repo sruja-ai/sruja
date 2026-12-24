@@ -50,8 +50,7 @@ class FocusTarget extends EventTarget {
     ;(this.parentDialog ?? this).dispatchEvent(event)
   }
 
-  menu: FocusTarget | null = null
-  querySelector(selector: string) { return selector === '[role="menu"]' ? this.menu : this.first }
+  querySelector() { return this.first }
   querySelectorAll() { return this.controls }
   contains(target: FocusTarget | null) { return target === this || target?.parentDialog === this }
   matches(selector: string) { return selector === ':disabled' && this.disabled }
@@ -71,22 +70,19 @@ class Radio extends FocusTarget {
   checked = false
 }
 
-class TextBox extends FocusTarget {
-  value = ''
-}
-
 class FocusPage extends EventTarget {
   body = new FocusTarget(this)
   documentElement = new FocusTarget(this)
   activeElement: FocusTarget | null = this.body
 }
 
-type Around = Record<'onInput' | 'onPointerDown' | 'onPointerUp' | 'onMouseDown' | 'onClick', (event: object) => void>
 type Card = {
   role: string
   ref: { current: FocusTarget | null }
   onKeyDown: (event: { key: string; shiftKey: boolean; currentTarget: FocusTarget; preventDefault: () => void; stopPropagation: () => void }) => void
 }
+
+type Around = { className?: string; onMouseDown: (event: object) => void }
 
 const disposals: (() => void)[] = []
 afterEach(() => {
@@ -110,7 +106,6 @@ function fixture(page = new FocusPage()) {
   vi.stubGlobal('Element', FocusTarget)
   vi.stubGlobal('HTMLElement', FocusTarget)
   vi.stubGlobal('HTMLInputElement', Radio)
-  vi.stubGlobal('HTMLTextAreaElement', TextBox)
   vi.stubGlobal('getComputedStyle', (target: FocusTarget) => ({ visibility: target.visibility }))
   disposals.push(hooks.dispose)
   opener.focus()
@@ -123,7 +118,6 @@ function fixture(page = new FocusPage()) {
 
   const control = (traits: Partial<FocusTarget> = {}) => add(Object.assign(new FocusTarget(page), traits))
   const radio = (traits: Partial<Radio> = {}) => add(Object.assign(new Radio(page), traits))
-  const textBox = () => add(new TextBox(page))
   const closeButton = control()
   let dialog: Card | undefined
   let around: Around | undefined
@@ -137,14 +131,14 @@ function fixture(page = new FocusPage()) {
     hooks.dispose()
   }
 
-  const draw = (onClose = () => dismiss(), staysOpen = false) => {
+  const draw = (onClose = () => dismiss()) => {
     const jsx = vi.mocked(jsxDEV)
     jsx.mockClear()
     function Sheet() {
       hooks.reset()
       active = hooks
       try {
-        return Dialog({ title: 'Choose a format', onClose, staysOpen, children: null })
+        return Dialog({ title: 'Choose a format', onClose, children: null })
       } finally {
         active = undefined
       }
@@ -152,7 +146,7 @@ function fixture(page = new FocusPage()) {
     renderToStaticMarkup(<Sheet />)
     dialog = jsx.mock.calls.map(([, props]) => props as Card).find(({ role }) => role === 'dialog')
     if (!dialog) throw new Error('Missing dialog')
-    around = jsx.mock.calls.map(([, props]) => props as Around & { className?: string }).find(({ className }) => className === 'dialog')
+    around = jsx.mock.calls.map(([, props]) => props as Around).find(({ className }) => className === 'dialog')
     dialog.ref.current = card
     hooks.commit()
   }
@@ -171,21 +165,12 @@ function fixture(page = new FocusPage()) {
     page.dispatchEvent(event)
   }
 
-  function type(box: TextBox, text: string) {
-    box.value = text
-    around!.onInput({ target: box })
-  }
-
-  /** Presses at `from` and lets go at `to`. The dimmed area around the card is `beside`. */
-  function drag(from: FocusTarget, to = from) {
-    const beside = { currentTarget: outside, preventDefault: vi.fn() }
-    press(from)
-    around!.onPointerDown({ ...beside, target: from })
-    around!.onMouseDown({ ...beside, target: from })
-    if (!beside.preventDefault.mock.calls.length && from === outside) page.activeElement = page.body
-    around!.onPointerUp({ ...beside, target: to })
-    // A click on two places goes to what holds both.
-    around!.onClick({ ...beside, target: from === to ? from : outside })
+  /** Presses the dimmed area around the card, or `target` in the card. */
+  function pressBeside(target = outside) {
+    press(target)
+    const event = { target, currentTarget: outside, preventDefault: vi.fn() }
+    around!.onMouseDown(event)
+    return event
   }
 
   /** Takes a control out of the card, or disables it. The browser then has the focus on the page. */
@@ -196,7 +181,7 @@ function fixture(page = new FocusPage()) {
     reportChange()
   }
 
-  return { takeAway, type, drag, textBox, page, opener, outside, card, closeButton, control, radio, draw, key, press, dismiss, isClosed: () => closed }
+  return { takeAway, pressBeside, page, opener, outside, card, closeButton, control, radio, draw, key, press, dismiss, isClosed: () => closed }
 }
 
 it('focuses the preferred control and cancels with Escape, returning to the opener', () => {
@@ -327,68 +312,28 @@ it('leaves the focus alone when another control changes, something else took it,
   expect(dialog.page.activeElement).toBe(dialog.page.body)
 })
 
-it('closes on a press beside the card and gives the focus back, by the current dismissal action', () => {
-  const dialog = fixture()
-  const previous = vi.fn()
-  dialog.draw(previous)
-  dialog.draw()
-  dialog.drag(dialog.outside)
-  expect(dialog.isClosed()).toBe(true)
-  expect(dialog.page.activeElement).toBe(dialog.opener)
-  expect(previous).not.toHaveBeenCalled()
-})
-
-it('stays open on a press in the card, and on a drag that begins or ends in it', () => {
+it('stays open on a press beside the card, with the focus in it, so Escape still closes it', () => {
   const dialog = fixture()
   const field = dialog.control()
   dialog.draw()
-  dialog.drag(field)
-  dialog.drag(field, dialog.outside)
-  dialog.drag(dialog.outside, field)
-  expect(dialog.isClosed()).toBe(false)
-})
-
-it('stays open on a press beside the card once text was typed, with the focus in it, and Escape still closes it', () => {
-  const dialog = fixture()
-  const box = dialog.textBox()
-  dialog.draw()
-  box.focus()
-  dialog.type(box, 'Orders')
-  // The same box now shows another step of the sheet, which keeps the text.
-  dialog.type(box, '')
-  dialog.drag(dialog.outside)
+  field.focus()
+  const beside = dialog.pressBeside()
+  // The browser would otherwise move the focus to the page.
+  expect(beside.preventDefault).toHaveBeenCalled()
   expect(dialog.isClosed()).toBe(false)
   expect(dialog.page.activeElement).toBe(dialog.card)
-
   dialog.key('Escape')
   expect(dialog.isClosed()).toBe(true)
   expect(dialog.page.activeElement).toBe(dialog.opener)
 })
 
-it('closes on a press beside the card where only a choice was made', () => {
+it('leaves a press in the card alone', () => {
   const dialog = fixture()
+  const field = dialog.control()
   dialog.draw()
-  dialog.type(Object.assign(dialog.radio(), { value: 'png' }), 'png')
-  dialog.drag(dialog.outside)
-  expect(dialog.isClosed()).toBe(true)
-})
-
-it('stays open on a press beside the card where the sheet asks for it, and on one that closes a menu in it', () => {
-  const asked = fixture()
-  asked.draw(undefined, true)
-  asked.drag(asked.outside)
-  expect(asked.isClosed()).toBe(false)
-  asked.key('Escape')
-  expect(asked.isClosed()).toBe(true)
-
-  const withMenu = fixture()
-  withMenu.draw()
-  withMenu.card.menu = withMenu.control()
-  withMenu.drag(withMenu.outside)
-  expect(withMenu.isClosed()).toBe(false)
-  withMenu.card.menu = null
-  withMenu.drag(withMenu.outside)
-  expect(withMenu.isClosed()).toBe(true)
+  field.focus()
+  expect(dialog.pressBeside(field).preventDefault).not.toHaveBeenCalled()
+  expect(dialog.page.activeElement).toBe(field)
 })
 
 it('keeps focus that has already moved elsewhere on keyboard dismissal', () => {

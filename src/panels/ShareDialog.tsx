@@ -187,7 +187,7 @@ function ShareForm() {
         ? {
             ...sheet,
             doing: 'nothing',
-            link: { url: made.link, until: made.expiresAt, changed: false, shownOnce: !made.remembered },
+            link: { url: made.link, until: made.expiresAt, changed: false },
             // Without a note of it, this is the only time the link can be seen.
             trouble: made.remembered ? null : 'This browser could not keep a note of the link, so it cannot show it again. Copy it now.',
           }

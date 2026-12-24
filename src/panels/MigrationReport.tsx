@@ -44,8 +44,7 @@ export function MigrationReportSheet() {
   })
 
   return (
-    // Closing takes the report away for good, and only it lists the links that were dropped.
-    <Dialog title="The report of the migration" onClose={dismiss} staysOpen>
+    <Dialog title="The report of the migration" onClose={dismiss}>
       <div className="migration">
       <h2 className="migration__title">Your diagrams are now grouped into systems.</h2>
       {settled.length > 0 && (

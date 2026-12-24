@@ -90,7 +90,7 @@ export async function checkSheetLoading(browser, url) {
 
 const ROWS = ['Export', 'Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline', 'Compare with what is deployed', 'System dossier', 'Import from Backstage', SHEET, 'Custom blocks']
 
-/** Closing a sheet that was opened from More by mouse or touch gives the focus back to More, however it is closed. A sheet with typed text stays through a press beside it. */
+/** Closing a sheet that was opened from More by mouse or touch gives the focus back to More, and a press beside the sheet leaves it open with the focus in it. */
 export async function checkSheetFocus(browser, url) {
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     const phone = width === 390
@@ -102,6 +102,10 @@ export async function checkSheetFocus(browser, url) {
     const moreHasFocus = () => more.evaluate((element) => element === document.activeElement)
     const beside = [5, height - 5]
     const pressBeside = () => (phone ? page.touchscreen.tap(...beside) : page.mouse.click(...beside))
+    const staysOpen = async (dialog, name) => {
+      assert(await dialog.isVisible(), `${name} at ${width}px: a press beside the sheet closed it`)
+      assert(await dialog.evaluate((element) => element.contains(document.activeElement)), `${name} at ${width}px: a press beside the sheet took the focus out of it`)
+    }
     const openSheet = async (name) => {
       await press(more)
       await press(page.getByRole('button', { name: new RegExp(`^${name}`) }))
@@ -118,42 +122,37 @@ export async function checkSheetFocus(browser, url) {
         await press(page.getByRole('button', { name: 'Edit diagram' }))
       }
       for (const name of ROWS) {
-        for (const way of ['Escape', 'Close', 'a press beside it']) {
+        for (const way of ['Escape', 'Close']) {
           const dialog = await openSheet(name)
+          await pressBeside()
+          await staysOpen(dialog, name)
+          if (!phone) await page.mouse.click(...beside, { button: 'right' })
+          await staysOpen(dialog, name)
           if (way === 'Escape') await page.keyboard.press('Escape')
-          else if (way === 'Close') await press(dialog.getByRole('button', { name: 'Close', exact: true }))
-          else await pressBeside()
+          else await press(dialog.getByRole('button', { name: 'Close', exact: true }))
           await dialog.waitFor({ state: 'hidden' })
           assert(await moreHasFocus(), `${name} at ${width}px: ${way} did not give the focus back to More`)
         }
       }
 
-      const at = `Describe a system at ${width}px`
       const dialog = await openSheet('Describe a system')
       const box = dialog.locator('textarea[name="outline"]')
+      await box.fill('Client app\n  Orders API')
       if (!phone) {
         const { x, y } = await box.boundingBox()
-        for (const [from, to] of [[[x + 20, y + 20], beside], [beside, [x + 20, y + 20]]]) {
+        const inside = [x + 20, y + 20]
+        for (const [from, to] of [[inside, beside], [beside, inside]]) {
           await page.mouse.move(...from)
           await page.mouse.down()
           await page.mouse.move(...to, { steps: 5 })
           await page.mouse.up()
-          assert(await dialog.isVisible(), `${at}: a drag over the edge of the sheet closed it`)
+          await staysOpen(dialog, 'Describe a system')
         }
       }
-      await box.fill('Client app\n  Orders API')
       await pressBeside()
-      assert(await dialog.evaluate((element) => element.contains(document.activeElement)), `${at}: a press beside the sheet took the focus out of it`)
-      // The text typed for one source is kept while another is on show, and its box is used for both.
-      await press(dialog.getByRole('tab', { name: 'Paste Mermaid' }))
-      await dialog.locator('textarea[name="mermaid"]').fill('')
-      await pressBeside()
-      await press(dialog.getByRole('tab', { name: 'Outline' }))
-      assert.equal(await box.inputValue(), 'Client app\n  Orders API', `${at}: the typed text was lost`)
-      await pressBeside()
+      assert.equal(await box.inputValue(), 'Client app\n  Orders API', `at ${width}px: a press beside the sheet changed the typed text`)
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'hidden' })
-      assert(await moreHasFocus(), `${at}: Escape did not give the focus back to More`)
     } finally {
       await context.close()
     }

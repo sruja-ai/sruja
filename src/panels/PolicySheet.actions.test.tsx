@@ -2,7 +2,6 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
-import { pressBesideDialog } from '../testing/pressBesideDialog.ts'
 import { useUi } from '../state/ui.ts'
 import { PolicySheet } from './PolicySheet.tsx'
 import { policyAsideKey } from './policyStanding.ts'
@@ -124,7 +123,7 @@ const late: [outcome: string, settle: (respond: Respond, refuse: Refuse) => void
 ]
 const dismissals = [
   ['Escape', escape],
-  ['a press beside the card', pressBesideDialog],
+  ['the Close button', () => panel.click('Close')],
 ] as const
 /** Waits a turn, so that a read the test has just settled has run its course. */
 const flushReads = () => new Promise<void>((done) => setTimeout(done, 0))

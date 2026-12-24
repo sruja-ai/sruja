@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('react/jsx-dev-runtime', { spy: true })
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
@@ -11,7 +10,6 @@ import { useUi } from '../state/ui.ts'
 import { node, stored } from '../testing/fixtures.ts'
 import type { MigrationReport } from '../io/migrate.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { pressBesideDialog } from '../testing/pressBesideDialog.ts'
 import { MigrationReportSheet } from './MigrationReport.tsx'
 
 /*
@@ -124,14 +122,6 @@ describe('the report of the migration', () => {
     // The end that is gone is said by the name the migration knew it by, not by its id.
     expect(said).toContain('Vanished diagram')
     expect(said).not.toContain('vanished-id')
-  })
-
-  it('stays through a press beside it, since it is shown only once', async () => {
-    await seedKept()
-    useUi.setState({ migrationReport: { at: 1234, report: theReport } })
-    renderToStaticMarkup(<MigrationReportSheet />)
-    pressBesideDialog()
-    expect(useUi.getState().migrationReport).not.toBeNull()
   })
 
   it('offers the way in only to the ones that still stand alone, by the tree as it stands now', async () => {
