@@ -49,9 +49,6 @@ function reopen() {
 beforeEach(() => {
   panel.reset()
   vi.stubGlobal('HTMLElement', class {})
-  // The dialog closes on a press outside its card, and asks these two of what was pressed.
-  vi.stubGlobal('Node', EventTarget)
-  vi.stubGlobal('Element', class {})
   vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null, getElementById: () => null }))
   useUi.setState({ checking: true, checkedPolicies: [], importedPolicies: [], policyAside: {} })
   panel.draw()
@@ -126,7 +123,7 @@ const late: [outcome: string, settle: (respond: Respond, refuse: Refuse) => void
 ]
 const dismissals = [
   ['Escape', escape],
-  ['a press outside the card', () => document.dispatchEvent(new Event('pointerdown'))],
+  ['the Close button', () => panel.click('Close')],
 ] as const
 /** Waits a turn, so that a read the test has just settled has run its course. */
 const flushReads = () => new Promise<void>((done) => setTimeout(done, 0))

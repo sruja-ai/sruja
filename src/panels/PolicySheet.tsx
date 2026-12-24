@@ -36,7 +36,7 @@ function PolicyForm() {
   const resultsId = useId()
   const [confirmation, setConfirmation] = useState<{ controlId: string; fallbackId: string; message: string }>()
 
-  // The reads this form still has pending. Dismissing the dialog — by Escape, the Close button or a press outside — ends
+  // The reads this form still has pending. Dismissing the dialog — by Escape or the Close button — ends
   // them: a read that settles after the form is gone may not add or choose a policy, with no form left to report it.
   const pendingReads = useRef(new Map<AbortController, string>())
   // A layout effect, so they are ended in the very commit that takes the form away, before a read settling in a later task.

@@ -124,7 +124,7 @@ function CustomBlocksDialog() {
     setFocusOn({ id: SHEET_IDS.keepEditing })
   }
 
-  /** Close, a press outside or Escape on the card. A half-written type is kept, and the person is asked. */
+  /** Close, or Escape on the card. A half-written type is kept, and the person is asked. */
   const requestClose = () => {
     if (screen.at === 'list' || sameDraft(screen.draft, screen.opened)) return close()
     setScreen({ ...screen, at: 'leave', to: 'close' })
