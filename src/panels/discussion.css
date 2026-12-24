@@ -39,6 +39,9 @@
   color: var(--ink-500);
   font-size: var(--text-s);
 }
+.discussion__open {
+  justify-self: start;
+}
 .discussion__messages > li {
   padding: var(--space-8);
   border-radius: var(--radius-m);

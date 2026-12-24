@@ -9,7 +9,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
-import { originOf } from '../state/teamLinks.ts'
+import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
 import { HelpSheet } from './HelpSheet.tsx'
@@ -77,7 +77,7 @@ function MoreRows() {
     overviewOpen: useUi((state) => state.overview),
     sharing: sharingOn(),
     publishOffer: usePublishOffer(openId),
-    discussion: DISCUSSION_ON && originOf(openId) !== null,
+    discussion: DISCUSSION_ON && teamOriginOf(openId) !== null,
   })
   // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
   const [folded, setFolded] = useState<string | null>('View')

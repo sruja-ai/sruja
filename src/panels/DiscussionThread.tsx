@@ -1,13 +1,19 @@
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { CommentTime } from './CommentTime.tsx'
-import { placeOf } from './discussionWords.ts'
+import { openThreadPlace } from './discussionOpen.ts'
+import { openWords, placeOf } from './discussionWords.ts'
 
 /** One thread of the discussion of a team link: what it is about, what was said, and who last resolved or reopened it. */
-export function DiscussionThread({ thread }: { thread: FeedbackThread }) {
+export function DiscussionThread({ share, thread }: { share: string; thread: FeedbackThread }) {
   return (
     <li className="discussion__thread">
       <h3 className="discussion__about">{thread.words}</h3>
       <p className="discussion__place">{placeOf(thread)}</p>
+      {thread.inHistory && (
+        <button type="button" className="button discussion__open" aria-label={`${openWords(thread)}: ${thread.words}`} onClick={() => void openThreadPlace(share, thread)}>
+          {openWords(thread)}
+        </button>
+      )}
       <ol className="discussion__messages">
         {thread.messages.map((message, at) => (
           <li key={at}>

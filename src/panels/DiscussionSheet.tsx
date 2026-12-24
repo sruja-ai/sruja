@@ -2,7 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { originOf } from '../state/teamLinks.ts'
+import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { DiscussionThread } from './DiscussionThread.tsx'
@@ -14,7 +14,7 @@ import './discussion.css'
 /** What the readers of the open diagram's team link ask and answer. It is kept with the link, and never in the diagram. */
 export function DiscussionSheet() {
   const openId = useDiagrams((state) => state.id)
-  const share = originOf(openId)?.share
+  const share = teamOriginOf(openId)?.share
   return (
     <Dialog title="Team discussion" onClose={() => useUi.getState().setDiscussion(false)}>
       {share === undefined ? <p className="dialog__text">This diagram did not come from a team link, so it has no discussion.</p> : <Discussion key={share} share={share} />}
@@ -58,17 +58,17 @@ function Discussion({ share }: { share: string }) {
       <p className={trouble === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the discussion…' : trouble}
       </p>
-      {feedback && <Threads threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && <Threads share={share} threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }
 
-function Threads({ threads, nothing }: { threads: readonly FeedbackThread[]; nothing: string }) {
+function Threads({ share, threads, nothing }: { share: string; threads: readonly FeedbackThread[]; nothing: string }) {
   if (threads.length === 0) return <p className="dialog__text">{nothing}</p>
   return (
     <ul className="discussion__threads">
       {threads.map((thread) => (
-        <DiscussionThread key={thread.id} thread={thread} />
+        <DiscussionThread key={thread.id} share={share} thread={thread} />
       ))}
     </ul>
   )

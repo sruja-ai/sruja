@@ -52,7 +52,7 @@ describe('the discussion of a team link', () => {
     ])
     const open = words(panel.draw())
     expect(open).toContain('Open (3)')
-    expect(open).toMatch(/About orders Block · Version 2, the latest Ana .*Asked in orders/)
+    expect(open).toMatch(/About orders Block · Version 2, the latest Show in version 2 Ana .*Asked in orders/)
     expect(open).toContain('Version 1, an earlier one')
     expect(open).toContain('Version 1, no longer in the history')
     expect(open).not.toContain('About done')
@@ -60,6 +60,14 @@ describe('the discussion of a team link', () => {
     const resolved = words(panel.click('Resolved (1)'))
     expect(resolved).toMatch(/About done .*Resolved by Ben/)
     expect(resolved).not.toContain('About orders')
+  })
+
+  it('offers to open a version only while the link still has it', () => {
+    hear('ready', [thread('orders'), thread('whole', { version: 1, anchor: { kind: 'link' }, current: false }), thread('old', { version: 1, inHistory: false })])
+    panel.draw()
+    expect(panel.button('Show in version 2: About orders')).toBeDefined()
+    expect(panel.button('Open version 1: About whole')).toBeDefined()
+    expect(() => panel.button(/About old/)).toThrow()
   })
 
   it('shows what people wrote as text, never as markup', () => {
