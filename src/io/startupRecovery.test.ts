@@ -48,6 +48,41 @@ it('does not set aside a failed diagram when there is no space to keep its copy'
   expect(result).toBeNull()
 })
 
+it('restores all three keys when the recovery stash fits but the previous save exceeds quota', async () => {
+  const { raw, bytes, storage } = kept(savedWith([alpha, beta]), 5_200_000)
+  bytes.set(STORAGE_KEY, raw.padEnd(1_800_000))
+  bytes.set(PREVIOUS_KEY, serializeSaved(savedWith([alpha])).padEnd(200_000))
+  bytes.set(UNREADABLE_KEY, serializeSaved(savedWith([gamma])).padEnd(1_500_000))
+  const before = new Map(bytes)
+  const write = vi.spyOn(storage, 'setItem')
+  vi.spyOn(useDiagram.getState(), 'open').mockRejectedValueOnce(new Error('out of memory'))
+
+  await expect(restore(storage)).rejects.toThrow()
+
+  expect(write.mock.calls.slice(0, 2).map(([key]) => key)).toEqual([UNREADABLE_KEY, PREVIOUS_KEY])
+  expect(write.mock.results.slice(0, 2).map(({ type }) => type)).toEqual(['return', 'throw'])
+  expect([...bytes.keys()]).toEqual([...before.keys()])
+  for (const [key, value] of before) {
+    expect(bytes.get(key) === value, key).toBe(true)
+  }
+})
+
+it('restores the previous save and removes a new stash when the primary write is refused', async () => {
+  const { bytes, storage } = kept(savedWith([alpha, beta]))
+  bytes.set(PREVIOUS_KEY, serializeSaved(savedWith([gamma])))
+  const before = new Map(bytes)
+  const setItem = storage.setItem
+  vi.spyOn(storage, 'setItem')
+    .mockImplementationOnce(setItem)
+    .mockImplementationOnce(setItem)
+    .mockImplementationOnce(() => { throw new Error('Primary write refused') })
+  vi.spyOn(useDiagram.getState(), 'open').mockRejectedValueOnce(new Error('out of memory'))
+
+  await expect(restore(storage)).rejects.toThrow()
+
+  expect(bytes).toEqual(before)
+})
+
 it('keeps a stash with blocks when a blank diagram fails validation', async () => {
   const empty = stored('empty', 'Empty', [])
   const { raw, bytes, storage } = kept(savedWith([empty]))

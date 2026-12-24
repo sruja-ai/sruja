@@ -429,6 +429,32 @@ export function saveSaved(saved: Saved, storage: StorageLike = pageStorage()): b
   )
 }
 
+/** Reverts completed recovery writes if any of the keys cannot be saved. */
+export function saveRecovered(saved: Saved, raw: string, storage: StorageLike): boolean {
+  const written: { key: string; value: string; before: string | null }[] = []
+  const recovery: StorageLike = {
+    getItem: (key) => storage.getItem(key),
+    removeItem: (key) => storage.removeItem(key),
+    setItem: (key, value) => {
+      const before = storage.getItem(key)
+      storage.setItem(key, value)
+      written.push({ key, value, before })
+    },
+  }
+
+  if (stashUnreadable(raw, recovery) && saveSaved(saved, recovery)) return true
+
+  // Reversing the writes retraces the storage sizes that already fit.
+  for (const { key, value, before } of written.reverse()) {
+    safely(() => {
+      if (storage.getItem(key) !== value) return
+      if (before === null) storage.removeItem(key)
+      else storage.setItem(key, before)
+    })
+  }
+  return false
+}
+
 /** How many blocks a save's text holds, read plainly: counting them must never set a migration in motion. */
 function blocksInText(raw: string): number {
   let parsed: unknown

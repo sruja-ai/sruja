@@ -22,7 +22,7 @@ import type { Landing } from './compare.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
-import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, readStartupSave, saveSaved, stashUnreadable } from './storage.ts'
+import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, readStartupSave, saveRecovered, saveSaved } from './storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
@@ -167,11 +167,12 @@ export function welcome(first: boolean, linkOpenedDiagram: boolean, storage: Sto
   return true
 }
 
-const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage(), requireSave = false): Startup => {
+const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage(), unreadable?: string): Startup => {
   // The store is never empty: a fresh page mints a system of its own, so the first diagram is in one,
   // and nothing saved later stands outside a system (the change, systems).
   const made = newSystem({ version: 3, open: null, prefs, diagrams: [], systems: {} }, emptyModel().packs)
-  if (!saveSaved(made.saved, where) && requireSave) throw new Error('The new diagram could not be saved.')
+  if (unreadable === undefined) saveSaved(made.saved, where)
+  else saveRecovery(made.saved, unreadable, where)
   return { id: made.diagram.id, name: made.diagram.name, viewport: null, listing: summariesOf(made.saved), prefs }
 }
 
@@ -193,8 +194,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
   const { saved, unreadable, error } = snapshot.unpacked
 
   if (unreadable) {
-    keepUnreadable(unreadable, storage)
-    const start = fresh({}, storage, true)
+    const start = fresh({}, storage, unreadable)
     adoptEarlierSave(storage)
     tell(error ?? 'What was saved could not be read, so you are starting fresh.')
     return start
@@ -232,16 +232,15 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
     return start ?? fresh(saved.prefs, storage)
   }
 
-  keepUnreadable(snapshot.raw, storage)
-  if (start && !saveSaved(remaining, storage)) throw new Error('The remaining diagrams could not be saved.')
-  const result = start ?? fresh(saved.prefs, storage, true)
+  if (start) saveRecovery(remaining, snapshot.raw, storage)
+  const result = start ?? fresh(saved.prefs, storage, snapshot.raw)
   adoptEarlierSave(storage)
   for (const { name, problem } of problems) tellSetAside(name, problem)
   return result
 }
 
-function keepUnreadable(raw: string, storage: StorageLike): void {
-  if (!stashUnreadable(raw, storage)) throw new Error('The unreadable save could not be set aside safely.')
+function saveRecovery(saved: Saved, raw: string, storage: StorageLike): void {
+  if (!saveRecovered(saved, raw, storage)) throw new Error('Recovery could not safely save the diagrams.')
 }
 
 type InvalidDiagram = { ok: false; reason: 'no longer holds together'; detail: string | undefined }
