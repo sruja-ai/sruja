@@ -20,6 +20,7 @@ import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import pkg from '../package.json' with { type: 'json' }
 import { RELEASE_DIR, bundleName } from './package-standalone.mjs'
+import { checkStartupScript } from './smoke-startup-script.mjs'
 
 const run = promisify(execFile)
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -236,6 +237,8 @@ try {
   const browser = await chromium.launch()
   try {
     await walk(browser, url)
+    // The page's own message when a file the app cannot start without does not arrive (issue #656) is in this page too.
+    await checkStartupScript(browser, url)
     console.log(`smoke-standalone: the bundle at ${tarball} walked clean at ${url}`)
     console.log('smoke-standalone: the only request outside the serving origin was the policy address the walk typed; create, edit, save, reload, deep link, download, reimport, two-diagram backup, unknown path and share link all held')
   } finally {

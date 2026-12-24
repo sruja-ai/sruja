@@ -55,6 +55,7 @@ import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
+import { checkStartupScript } from './smoke-startup-script.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
@@ -450,6 +451,7 @@ if (PERF) {
       await checkLinkAccessFailure(browser)
     }
     await checkStartupOffline(browser, url)
+    await checkStartupScript(browser, url)
     if (BROWSER === 'chromium') await checkStartupRecovery(browser, url)
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
