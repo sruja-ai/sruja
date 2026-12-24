@@ -163,10 +163,10 @@ export function policyRecordStandings({ model, records, unread, policies, today,
     return [...(policy === undefined ? ['policy' as const] : []), ...(lacksCheck ? ['check' as const] : []), ...(targets.has(subject.target) ? [] : ['target' as const])]
   }
 
-  const found = new Map<string, { subject: CheckSubject; records: CheckRecord[] }>()
+  const found = new Map<string, { subject: CheckSubject; records: CheckRecord[]; unread: UnreadRecord[] }>()
   for (const { policy, check, target } of subjects) {
     const subject = { policy, check, target }
-    if (goneFrom(subject).length === 0) found.set(keyOf(subject), { subject, records: [] })
+    if (goneFrom(subject).length === 0) found.set(keyOf(subject), { subject, records: [], unread: [] })
   }
   const detached: DetachedRecord[] = []
   for (const record of records) {
@@ -174,18 +174,21 @@ export function policyRecordStandings({ model, records, unread, policies, today,
     const known = found.get(keyOf(record))
     const gone = known === undefined ? goneFrom(record) : []
     if (gone.length > 0) detached.push({ record, gone })
-    else if (known === undefined) found.set(keyOf(record), { subject: { policy, check, target }, records: [record] })
+    else if (known === undefined) found.set(keyOf(record), { subject: { policy, check, target }, records: [record], unread: [] })
     else known.records.push(record)
   }
 
-  for (const { policy, check, target } of unread) {
-    const subject = { policy, check, target }
-    if (!found.has(keyOf(subject)) && goneFrom(subject).length === 0) found.set(keyOf(subject), { subject, records: [] })
+  for (const one of unread) {
+    const { policy, check, target } = one
+    const known = found.get(keyOf(one))
+    if (known !== undefined) known.unread.push(one)
+    else if (goneFrom(one).length === 0) found.set(keyOf(one), { subject: { policy, check, target }, records: [], unread: [one] })
   }
 
-  const standings = [...found.values()].map(({ subject, records: own }) => {
+  const standings = [...found.values()].map(({ subject, records: own, unread: unreadHere }): CheckStanding => {
+    // A fingerprint reads every connection, which is slow when a policy asks about thousands of blocks.
+    if (own.length + unreadHere.length === 0) return { ...subject, standing: 'no evidence', evidenceStanding: 'no evidence', evidence: [], unread: 0 }
     const rule = policies.find((one) => one.id === subject.policy)!.rules.find((one) => one.id === subject.check)!
-    const unreadHere = unread.filter((one) => keyOf(one) === keyOf(subject))
     return standingOf(subject, own, unreadHere, recordFingerprint(model, rule, subject.target)!, today)
   })
   return { standings, detached }
