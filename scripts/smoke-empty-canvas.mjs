@@ -61,6 +61,8 @@ export async function checkEmptyCanvas(browser, url) {
         const see = button('See 9 questions')
         const place = await see.boundingBox()
         assert(place && place.height >= 44 && place.x >= 0 && place.x + place.width <= width && place.y + place.height <= height, `the way to the questions is not on show: ${JSON.stringify(place)}`)
+        const canvasHeight = () => page.locator('.canvas').evaluate(el => el.clientHeight)
+        const before = await canvasHeight()
         await see.tap()
         await page.locator('.finding').first().waitFor()
         assert.equal(await page.locator('.finding[data-question]').count(), 9, 'the button counts other questions than the review shows')
@@ -74,6 +76,8 @@ export async function checkEmptyCanvas(browser, url) {
         await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
         const connection = page.locator('.react-flow__edge.selected')
         await connection.waitFor()
+        await see.waitFor()
+        assert.equal(await canvasHeight(), before, 'selecting something changed the height of the canvas')
         const shown = await connection.boundingBox()
         assert(shown && shown.x >= -0.5 && shown.y >= -0.5 && shown.x + shown.width <= width + 0.5 && shown.y + shown.height <= height + 0.5, `the connection is not on show: ${JSON.stringify(shown)}`)
         // The bar brings the review back, on the same card and with the connection still picked, so its way to the properties is there.

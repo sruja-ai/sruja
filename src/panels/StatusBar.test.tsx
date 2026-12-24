@@ -101,6 +101,12 @@ describe('the status line', () => {
       expect(html.match(/id="review-trigger"/g)).toHaveLength(1)
     })
 
+    it('leaves out the count of what is selected, which would take a row from the canvas', () => {
+      useUi.setState({ panelOpen: false, selected: { nodes: ['svc1'], edges: [] } })
+
+      expect(words(renderToStaticMarkup(<StatusBar />))).not.toContain('1 selected')
+    })
+
     it('only counts while the review is on show', () => {
       useUi.setState({ panelOpen: true, tab: 'review' })
 

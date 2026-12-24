@@ -148,7 +148,8 @@ export function StatusBar() {
         <WayOut to={REPOSITORY.source} spare>
           Source code
         </WayOut>
-        {selected > 0 && <span className="statusbar__selection">{count(selected, 'selected', 'selected')}</span>}
+        {/* Beside the labelled button it would need a third row, and the canvas would shrink with each press on a block. */}
+        {selected > 0 && !labelled && <span className="statusbar__selection">{count(selected, 'selected', 'selected')}</span>}
         {/* The key to the diagram, on the canvas while it is on, and in a presentation too. The key points back
             here when it is put away, so the button keeps its id for the focus to return to. */}
         <button
