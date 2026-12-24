@@ -14,6 +14,7 @@ import { originOf, ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/
 import { useUi } from '../state/ui.ts'
 import { panelTest } from '../testing/panelTest.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
+import { promiseGate } from '../testing/promiseGate.ts'
 import { ShareDialog } from './ShareDialog.tsx'
 import { publishTeamUpdate } from './shareFlows.ts'
 
@@ -224,6 +225,41 @@ it('stops offering Publish to the earlier owner once the open sheet has withdraw
   expect(originOf(DIAGRAM)).toEqual({ share: ID, version: 1 })
   signIn('ben')
   expect(hasPublishBase(DIAGRAM)).toBe(true)
+})
+
+it('hides an invitation and its audience on a restricted Watch even without a refresh response', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  signIn('ben')
+  useUi.setState({ sharing: true })
+  draw()
+  await see('ana@acme.example invited you to publish')
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  const refresh = promiseGate()
+  const refreshing = promiseGate()
+  shareFetchIs(async (input, init) => {
+    if (init?.method === 'GET' && String(input).endsWith('/access')) {
+      refreshing.resolve()
+      await refresh.promise
+      throw new Error('offline')
+    }
+    return service.request(input, init)
+  })
+  click('Watch')
+  await refreshing.promise
+  try {
+    expect(draw()).not.toMatch(/ana@acme.example|Accept invitation|Everyone in your Workspace/)
+    expect(panel.button('Watch')).toMatchObject({ 'aria-disabled': true })
+  } finally {
+    refresh.resolve()
+  }
+  await see('Could not check access with the share service')
+  expect(draw()).not.toMatch(/ana@acme.example|Accept invitation|Everyone in your Workspace/)
+  expect(panel.button('Watch')).toMatchObject({ 'aria-disabled': true })
+  shareFetchIs(service.request)
+  await changeLinkAccess(ID, { action: 'add-reader', email: 'ben@acme.example' }, 'ana')
+  click('Try again')
+  await see('ana@acme.example invited you to publish')
+  expect(panel.button('Watch')).not.toMatchObject({ 'aria-disabled': true })
 })
 
 it('remembers a publish the service took while another diagram was opened, and says nothing on its sheet', async () => {

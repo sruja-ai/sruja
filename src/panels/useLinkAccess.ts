@@ -21,7 +21,7 @@ type AccessState = {
 export type LinkAccessState = Omit<AccessState, 'id' | 'uid'> & {
   uid: string | null
   change: (asked: LinkAccessChange) => void
-  retry: () => void
+  retry: (reason?: 'access-lost') => void
 }
 
 const EMPTY = { access: null, busy: false, trouble: null, retryable: false }
@@ -35,7 +35,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
   const auth = firebaseAuth()
   const uid = auth.current()?.hd ? auth.current()?.uid ?? null : null
   const [state, setState] = useState<AccessState | null>(null)
-  const run = useRef<(asked?: LinkAccessChange, shown?: LinkAccess | null) => void>(() => {})
+  const run = useRef<(asked?: LinkAccessChange, shown?: LinkAccess | null, accessLost?: boolean) => void>(() => {})
 
   useEffect(() => {
     if (!id || !auth.available) return
@@ -45,7 +45,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
     let live = true
     let prepareAcceptedBase = false
 
-    run.current = (asked, shown) => {
+    run.current = (asked, shown, accessLost = false) => {
       if (!live || !person || (busy && asked)) return
       const current = person
       const diagram = useDiagrams.getState().id
@@ -53,6 +53,7 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
       const isCurrent = () => live && at === session && auth.current()?.uid === current && useDiagrams.getState().id === diagram
       busy = true
       setState((previous) => {
+        if (accessLost) return { ...EMPTY, id, uid: current, busy: true, denied: true, checking: true }
         const before = previous?.uid === current && previous.id === id ? previous : EMPTY
         return { ...before, id, uid: current, busy: true, trouble: null, retryable: false, checking: before.access === null && before.trouble !== null }
       })
@@ -132,6 +133,6 @@ export function useLinkAccess(id: string | null, prepareOnRead = true, beforeAcc
   return {
     ...visible, uid,
     change: (asked) => run.current(asked, visible.access),
-    retry: () => run.current(),
+    retry: (reason) => run.current(undefined, undefined, reason === 'access-lost'),
   }
 }

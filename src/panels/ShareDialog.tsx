@@ -283,19 +283,19 @@ function ShareForm() {
     })
   }
 
-  const toggleCopyWatch = (recheck?: () => void) => {
+  const toggleCopyWatch = (onDenied?: () => void) => {
     const copy = sheet.copy
     if (!copy || copy.saving) return
     const next = !copy.watching
     setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, saving: true, trouble: null } } : sheet))
     const uid = firebaseAuth().current()?.uid
-    const current = () => uid === firebaseAuth().current()?.uid && diagram.current === useDiagrams.getState().id
+    const current = () => uid === firebaseAuth().current()?.uid && isStillOpen()
     void withToken(async (token) => {
       if (!current()) return { ok: false, reason: 'no-answer' }
       return next ? await watchTeam(copy.share, token) : await unwatchTeam(copy.share, token)
     }).then((back) => {
       if (!current()) return
-      if (back && !back.ok && back.reason === 'restricted') recheck?.()
+      if (back && !back.ok && back.reason === 'restricted') onDenied?.()
       const trouble = !back ? 'Sign in to watch this team link.' : back.ok ? null : shareRefusalReason(back.reason, 'open')
       setSheet((sheet) => sheet.copy ? { ...sheet, copy: {
         ...sheet.copy, saving: false, watching: back?.ok ? next : copy.watching, trouble,
@@ -385,7 +385,7 @@ function ShareForm() {
         denied={access?.denied}
         linkAccess={controls}
         sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
-        actions={{ ...actions, toggleCopyWatch: () => toggleCopyWatch(access?.retry) }}
+        actions={{ ...actions, toggleCopyWatch: () => toggleCopyWatch(() => access?.retry('access-lost')) }}
       >
         {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
       </ShareSheet>

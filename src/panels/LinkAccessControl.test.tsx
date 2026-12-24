@@ -11,7 +11,9 @@ import { usePublishOffer } from '../state/publishOffer.ts'
 import { originOf, ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { hookSlots } from '../testing/hookSlots.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
+import { promiseGate } from '../testing/promiseGate.ts'
 import { LinkAccessControl } from './LinkAccessControl.tsx'
+import { askLinkAccess } from './linkAccessRequest.ts'
 import { publishTeamUpdate } from './shareFlows.ts'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import { useLinkAccess } from './useLinkAccess.ts'
@@ -304,11 +306,102 @@ it('takes Publish away once the account may no longer read the link', async () =
   expect(draw()).not.toContain('Leave publishing')
 })
 
+it('ignores an older access read after access is denied', async () => {
+  await changeLinkAccess(ID, { action: 'invite', email: 'ben@acme.example' }, 'ana')
+  signIn('ben')
+  await see('ana@acme.example invited you')
+  const held = promiseGate()
+  const reading = promiseGate()
+  const delivered = promiseGate()
+  const read = vi.fn(service.request)
+  shareFetchIs(read.mockImplementationOnce(async (input, init) => {
+    const reply = await service.request(input, init)
+    reading.resolve()
+    await held.promise
+    delivered.resolve()
+    return reply
+  }).mockRejectedValueOnce(new Error('offline')))
+  state.retry()
+  await reading.promise
+  try {
+    state.retry('access-lost')
+    await see('Could not check access with the share service')
+    expect(state.denied).toBe(true)
+  } finally {
+    held.resolve()
+  }
+  await delivered.promise
+  await new Promise((done) => setTimeout(done, 0))
+  expect(draw()).not.toContain('ana@acme.example')
+  expect(state.denied).toBe(true)
+  expect(state.access).toBeNull()
+})
+
 const actionOf = (init?: RequestInit): string | undefined => {
   if (init?.method !== 'POST') return undefined
   const asked = JSON.parse(String(init.body)) as { action?: string; change?: { action: string } }
   return asked.change?.action ?? asked.action
 }
+
+it.each(['completion', 'settlement'] as const)('does not let an earlier %s clear a newer pending access change', async (late) => {
+  await changeLinkAccess(ID, { action: 'set-audience', audience: 'named' }, 'ana')
+  const before = await fetchLinkAccess(ID, 'ana')
+  if (!before.ok) throw new Error(before.reason)
+  const firstAnswer = promiseGate()
+  const firstArrived = promiseGate()
+  const staleReadAnswer = promiseGate()
+  const staleReadArrived = promiseGate()
+  const widerAnswer = promiseGate()
+  const widerArrived = promiseGate()
+  let landWider = async () => new Response(null, { status: 500 })
+  let settles = 0
+  shareFetchIs(async (input, init) => {
+    const action = actionOf(init)
+    if (action === 'set-audience') {
+      landWider = () => service.request(input, init)
+      widerArrived.resolve()
+      await widerAnswer.promise
+      throw new Error('offline')
+    }
+    const response = await service.request(input, init)
+    if (action === 'add-reader') {
+      firstArrived.resolve()
+      await firstAnswer.promise
+    }
+    if (action === 'settle' && ++settles === 1 && late === 'settlement') {
+      staleReadArrived.resolve()
+      await staleReadAnswer.promise
+    }
+    return response
+  })
+  const nothing = () => {}
+  const read = () => askLinkAccess(ID, 'ana', undefined, null, () => true, nothing)
+  let current = true
+  const oldChange = askLinkAccess(ID, 'ana', { action: 'add-reader', email: 'cam@acme.example' }, before.value, () => current, nothing)
+  await firstArrived.promise
+  current = false
+  const staleRead = late === 'settlement' ? read() : null
+  if (staleRead) await staleReadArrived.promise
+  const reopened = await read()
+  const shown = reopened?.answer.access ?? null
+  const wider = askLinkAccess(ID, 'ana', { action: 'set-audience', audience: 'workspace' }, shown, () => true, nothing)
+  await widerArrived.promise
+  try {
+    firstAnswer.resolve()
+    await oldChange
+    staleReadAnswer.resolve()
+    if (staleRead) expect((await staleRead)?.answer.access ?? null).toBeNull()
+    widerAnswer.resolve()
+    const outcome = await wider
+    expect(outcome?.answer.access?.owned?.audience).toBe('named')
+    expect((await landWider()).status).toBe(409)
+  } finally {
+    firstAnswer.resolve()
+    staleReadAnswer.resolve()
+    widerAnswer.resolve()
+    await Promise.all([oldChange, staleRead, wider])
+  }
+})
 
 /** Sends requests on, but loses the answer to each change after the service has made it. `after` runs once a change is made. */
 const loseAnswers = (after: () => void = () => {}) => shareFetchIs(async (input, init) => {

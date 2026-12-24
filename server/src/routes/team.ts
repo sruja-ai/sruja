@@ -4,7 +4,7 @@ import { DAY, counted, readToLimit, reply, signedIn, type Allowed, type Who } fr
 import { hookHostOk, hookMessage, hostOf, landingOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
-import { changeAccess, mayPublish, workspaceWide } from '../accessRules.ts'
+import { changeAccess, initialWorkspaceAccess, mayPublish, workspaceWide } from '../accessRules.ts'
 import { mayOpen, signInIsFresh, verifiedPerson } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
 
@@ -372,6 +372,8 @@ export async function putTeam(
     const initial = changeAccess(record, person, { action: 'set-audience', audience: 'named' }, at)
     if (!initial.ok) return reply(400, allowed, { error: 'word' })
     record.access = initial.access
+  } else if (!existing) {
+    record.access = initialWorkspaceAccess()
   }
   // The link doc, its version doc and the one prune land in one transaction, which re-reads the link inside itself:
   // two publishes standing on the same version cannot both go through, and the one that finds the version moved is

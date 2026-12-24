@@ -20,6 +20,9 @@ const EMAIL = /^[^\s@<>(),;]{1,64}@[^\s@<>(),;]{1,190}$/
 const emailOf = (text: string): string => text.trim().toLowerCase()
 const NO_ACCESS: AccessState = { audience: 'workspace', readers: [], publishers: [], changes: [] }
 
+/** Gives a new Workspace link an access revision distinct from any earlier link under the same ID. */
+export const initialWorkspaceAccess = (): AccessState => ({ ...NO_ACCESS, revision: crypto.randomUUID() })
+
 const isFields = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isTime = (value: unknown): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value))
 const isNamed = (value: unknown): value is NamedPerson =>

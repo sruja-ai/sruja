@@ -29,7 +29,7 @@ const DENIED: AccessAnswer = { access: null, isDone: false, denied: true, troubl
  * Links with a change that was asked for in this page and never answered, by account. The service may still make it, so
  * nothing is said of their access until it has been settled.
  */
-const unsettledLinks = new Set<string>()
+const unsettledLinks = new Map<string, symbol>()
 
 function accessTrouble({ reason, status }: Refused, asked?: LinkAccessChange): Pick<AccessAnswer, 'trouble' | 'retryable'> {
   if (reason === 'changed') return { trouble: ACCESS_CHANGED, retryable: false }
@@ -97,8 +97,11 @@ const isUnanswered = (refused: Refused): boolean => refused.status === undefined
 
 /** Reads the access of a link. Where a change to it was never answered, that change is settled first, so it cannot be made after this read. */
 async function readAccess(id: string, key: string, token: string): Promise<Reply<LinkAccess>> {
-  if (!unsettledLinks.has(key)) return fetchLinkAccess(id, token)
+  const attempt = unsettledLinks.get(key)
+  if (attempt === undefined) return fetchLinkAccess(id, token)
   const settled = await changeLinkAccess(id, { action: 'settle' }, token)
+  // A newer attempt can start while this settlement's answer is on the way.
+  if (unsettledLinks.get(key) !== attempt) return { ok: false, reason: 'no-answer' }
   if (settled.ok && settled.value) {
     unsettledLinks.delete(key)
     return { ok: true, value: settled.value }
@@ -114,12 +117,16 @@ async function readAccess(id: string, key: string, token: string): Promise<Reply
  * whether the change was made, and a refusal can mean that this person's rights are others by now. Both hide what was
  * shown through `withdraw` and ask the service again.
  */
-async function makeChange(id: string, key: string, asked: LinkAccessChange, shown: LinkAccess | null, token: string, withdraw: () => void): Promise<AccessAnswer> {
+async function makeChange(id: string, key: string, asked: LinkAccessChange, shown: LinkAccess | null, token: string, withdraw: () => void, isCurrent: () => boolean): Promise<AccessAnswer | null> {
   if (shown?.revision === undefined) return { isDone: false, trouble: SERVICE_UPDATING, retryable: true }
-  unsettledLinks.add(key)
+  const attempt = Symbol()
+  unsettledLinks.set(key, attempt)
   const reply = await changeLinkAccess(id, asked, token, shown.revision)
   const isUnknown = !reply.ok && isUnanswered(reply)
-  if (!isUnknown) unsettledLinks.delete(key)
+  const pending = unsettledLinks.get(key)
+  if (!isUnknown && pending === attempt) unsettledLinks.delete(key)
+  if (!isCurrent()) return null
+  if (pending !== undefined && pending !== attempt) return { access: null, isDone: false, trouble: CHANGE_UNKNOWN, retryable: true }
   if (reply.ok) return done(reply.value)
   if (reply.reason === 'restricted' || reply.status === 404 || isAboutInput(reply)) return refusedAnswer(reply, asked)
   withdraw()
@@ -148,7 +155,7 @@ export async function askLinkAccess(
   const reply = await withToken<AccessAnswer | null>(async (word) => {
     token = word
     if (!isCurrent()) return { ok: true, value: null }
-    if (asked) return { ok: true, value: await makeChange(id, key, asked, shown, word, withdraw) }
+    if (asked) return { ok: true, value: await makeChange(id, key, asked, shown, word, withdraw, isCurrent) }
     let read = await readAccess(id, key, word)
     if (allowRenewal && !read.ok && read.status === 404 && isCurrent()) read = await fetchRenewalAccess(id, word)
     if (read.ok) return { ok: true, value: done(read.value) }

@@ -380,7 +380,7 @@ describe('who can ask about access', () => {
     })
     expect((await ask(ana, { action: 'offer', email: 'ben@acme.example' })).status).toBe(404)
     expect(await records.get(LINK)).toMatchObject({ ownerUid: 'cat' })
-    expect((await records.get(LINK))?.access).toBeUndefined()
+    expect((await records.get(LINK))?.access).toEqual({ audience: 'workspace', readers: [], publishers: [], changes: [], revision: expect.any(String) })
     wait(31)
     expect((await ask(cat, { action: 'invite', email: 'ben@acme.example' })).status).toBe(404)
   })
@@ -506,6 +506,18 @@ describe('a link made again under the id of a stopped one', () => {
 })
 
 describe('a change on the access a person was shown', () => {
+  it('refuses an ownership offer prepared for a Workspace link replaced under the same ID', async () => {
+    const { askOn, call, publish, revision, access } = await world()
+    const earlier = await revision(ana)
+    expect((await call(ana, 'DELETE')).status).toBe(204)
+    expect((await publish(ana, 'Replacement')).status).toBe(201)
+    const replacement = await revision(ana)
+    expect(await askOn(ana, earlier, { action: 'offer', email: ben.email! })).toEqual({ status: 409, body: { error: 'changed' } })
+    expect((await access(ana)).owned.offeredTo).toBeUndefined()
+    expect(replacement).not.toBe(earlier)
+    expect((await askOn(ana, replacement, { action: 'offer', email: ben.email! })).status).toBe(200)
+  })
+
   it('is refused once anything about the access has changed, whoever changed it', async () => {
     const { ask, askOn, access, revision, appoint } = await world()
     const shown = await revision(ana)
