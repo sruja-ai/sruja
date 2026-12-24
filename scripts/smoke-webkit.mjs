@@ -31,6 +31,7 @@ import { checkBlockLibrary } from './smoke-block-library.mjs'
 import { checkBlockLimit } from './smoke-block-limit.mjs'
 import { checkCustomBlocks } from './smoke-custom-blocks.mjs'
 import { checkFieldNames } from './smoke-field-names.mjs'
+import { checkPanelButtons } from './smoke-panel-buttons.mjs'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
@@ -452,6 +453,7 @@ if (PERF) {
     await checkBlockLimit(browser, url)
     await checkCustomBlocks(browser, url)
     await checkFieldNames(browser, url)
+    await checkPanelButtons(browser, url)
     await checkPreview(browser, url)
     await checkKeyboardReview(browser, url)
     await checkReviewReturn(browser, url)

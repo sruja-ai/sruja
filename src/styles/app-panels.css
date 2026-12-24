@@ -1615,3 +1615,20 @@ button.topbar__line:focus-visible {
 :is(.palette--compact, .palette--rail) .palette__packs .link-button {
   min-height: var(--control-s);
 }
+
+/* ---------- The buttons of the properties and of the layers ---------- */
+
+/* A panel is narrow, and a button in it may hold a sentence or the name of a diagram. One whose words wrap grows with them;
+   one of a single line is as tall as every other button. */
+:is(.form, .layers) .button {
+  height: auto;
+  min-height: var(--control-l);
+  padding-block: var(--space-4);
+  line-height: var(--leading-tight);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+:is(.form, .layers) .button > svg {
+  flex: none;
+}
