@@ -42,11 +42,23 @@ const isFlat = (run: Rect): boolean => run.w >= run.h
  */
 export function routeAround(shapes: readonly Shape[], attached: readonly AttachedLine[], drawn: ReadonlyMap<string, { points: readonly Point[] }>): Map<string, Way> {
   const near = blockFinder(shapes.filter((shape) => !shape.group && !shape.note))
+  // A line that finds no way round goes back to its usual place, which another may have taken by then. So the ways are worked
+  // out again with that place kept free. Each time at least one more line stays, so this ends.
+  const staying = new Set<string>()
+  for (;;) {
+    const { ways, stuck } = waysAround(near, attached, drawn, staying)
+    if (stuck.length === 0) return ways
+    for (const id of stuck) staying.add(id)
+  }
+}
+
+/** Returns another way for each connection that crosses a block and is not among those `staying`, and the ids of those that have none. */
+function waysAround(near: BlockFinder, attached: readonly AttachedLine[], drawn: ReadonlyMap<string, { points: readonly Point[] }>, staying: ReadonlySet<string>): { ways: Map<string, Way>; stuck: string[] } {
   const lines = attached.map((line) => ({ ...line }))
   const runs = new Map([...drawn].map(([id, { points }]) => [id, runsOf(points)] as const))
   const crossing = lines.flatMap((line) => {
     const { link, from, to } = line
-    if (link.line === 'straight' || link.line === 'curved') return []
+    if (link.line === 'straight' || link.line === 'curved' || staying.has(link.id)) return []
     const crossed = pieces(drawn.get(link.id)!.points).flatMap(([start, end]) => near(thin(start, end), 0).filter((block) => block !== from && block !== to && crosses(start, end, block)))
     if (crossed.length === 0) return []
     // The usual line of one that is about to move is not in the way of the others.
@@ -56,6 +68,7 @@ export function routeAround(shapes: readonly Shape[], attached: readonly Attache
   })
 
   const ways = new Map<string, Way>()
+  const stuck: string[] = []
   for (const { line, crossed, usual } of crossing) {
     const { link, from, to } = line
     const whole = boundsOf([from, to, ...crossed])!
@@ -83,10 +96,10 @@ export function routeAround(shapes: readonly Shape[], attached: readonly Attache
       line.a = found.a
       line.b = found.b
       ways.set(link.id, found)
-    }
+    } else stuck.push(link.id)
     runs.set(link.id, found ? runsOf([found.a, ...found.corners, found.b]) : usual)
   }
-  return ways
+  return { ways, stuck }
 }
 
 /** The shortest clear way between these places on two blocks: by one corner, by one stretch between two corners, or by a detour to either side of what is crossed. */
@@ -141,8 +154,10 @@ function freeAnchor(shape: Shape, wanted: Anchor, taken: readonly Anchor[]): Anc
   return undefined
 }
 
+type BlockFinder = (box: Rect, by: number) => Shape[]
+
 /** Finds the blocks within a distance of a box. They are kept in order of their left edges, so that each look is only at those level with the box. */
-function blockFinder(shapes: readonly Shape[]): (box: Rect, by: number) => Shape[] {
+function blockFinder(shapes: readonly Shape[]): BlockFinder {
   const blocks = shapes.toSorted((one, other) => one.x - other.x)
   const widest = blocks.reduce((most, block) => Math.max(most, block.w), 0)
   return (box, by) => {

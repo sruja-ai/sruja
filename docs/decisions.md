@@ -492,8 +492,9 @@ The brief asked for the simplest option, recorded here.
   where the usual line crosses such a block, a small fixed set of others is tried
   (`src/canvas/routeAround.ts`): one corner, one stretch between two corners, or a detour to either
   side of what is crossed, from each side of the two blocks. The shortest that keeps 10 from every
-  block and 12 from every line beside it is drawn. 847 of the 979 such lines, over the diagrams as
-  drawn and tidied both ways, have one; the rest are drawn as before. A clear line keeps the
+  block and 12 from every line beside it is drawn. 834 of the 979 such lines, over the diagrams as
+  drawn and tidied both ways, have one; the rest are drawn as before, and no other line is put where they
+  run. An exported picture is made larger where a line runs outside its blocks further than its margin. A clear line keeps the
   line it had, a line drawn straight or curved by choice is left alone, and nothing is stored. Notes
   and groups are not in the way. A general path search was not wanted: it costs more on each step of
   a drag, and its lines have more corners than a person would draw. While a connection is being

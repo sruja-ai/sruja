@@ -17,6 +17,7 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as dataLake } from '../packs/gcpDataLake/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { examplesOf } from '../packs/resolve.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 import { LINK_GAP, routeLinks, routesOf } from './routing.ts'
 import type { Link, Route, Shape } from './routing.ts'
 
@@ -84,6 +85,27 @@ describe('the outline of issue #644', () => {
   })
 })
 
+describe('the picture of a diagram whose lines run outside its blocks', () => {
+  it('is large enough for all of each line and its words', () => {
+    const at = { a: { x: 0, y: 0, w: 200, h: 64 }, middle: { x: 232, y: 0, w: 200, h: 64 }, b: { x: 464, y: 0, w: 200, h: 64 } }
+    const drawing = { ...model([node('a', 'service'), node('middle', 'service'), node('b', 'service')], ['one', 'two', 'three'].map((id) => ({ ...edge('a', 'b', {}, id), label: 'asks' }))), layout: at }
+    const colours = new Proxy({}, { get: () => '#000000' }) as Parameters<typeof svgOf>[3]
+    const svg = svgOf(drawing, [core], { look: 'light', scale: 1 }, colours)
+    const [x, y, w, h] = /viewBox="([^"]+)" width/.exec(svg)![1]!.split(' ').map(Number) as [number, number, number, number]
+
+    const routes = [...routesOf(drawing, new Set(), [core]).values()]
+    expect(Math.min(...routes.flatMap(({ points }) => points.map((point) => point.y)))).toBeLessThan(-48)
+    for (const { points, label } of routes) {
+      for (const box of [...points.map((point) => ({ ...point, w: 0, h: 0 })), ...(label ? [label] : [])]) {
+        expect(box.x).toBeGreaterThan(x)
+        expect(box.y).toBeGreaterThan(y)
+        expect(box.x + box.w).toBeLessThan(x + w)
+        expect(box.y + box.h).toBeLessThan(y + h)
+      }
+    }
+  })
+})
+
 describe('a line with a block in its way', () => {
   const between = [shape('a'), shape('middle', 300), shape('b', 600)]
 
@@ -125,6 +147,18 @@ describe('a line with a block in its way', () => {
     const shapes = [shape('a'), shape('lid', -300, -300, 800, 664), shape('b', 600)]
 
     expect(pointsOf(shapes, [link('ab', 'a', 'b')])).toEqual([{ x: 200, y: 32 }, { x: 600, y: 32 }])
+  })
+
+  it('does not take the place of a line that turns out to have no way round', () => {
+    // The long line above starts under a larger block, so it stays where a detour of the first would run.
+    const shapes = [shape('a'), shape('middle', 232), shape('b', 464), shape('west', -600, -60), shape('lid', -640, -200, 280, 400), shape('east', 900, -60)]
+    const routes = routeLinks(shapes, [link('ab', 'a', 'b'), link('long', 'west', 'east')])
+    const [first, long] = [routes.get('ab')!, routes.get('long')!]
+
+    expect(crossingIds(shapes, [link('ab', 'a', 'b'), link('long', 'west', 'east')], routes)).toEqual(['long'])
+    const level = piecesOf(first).filter(({ from, to }) => from.y === to.y).map(({ from }) => from.y)
+    const at = long.points[0]!.y
+    for (const y of level) expect(Math.abs(y - at)).toBeGreaterThanOrEqual(LINK_GAP / 2)
   })
 
   it('keeps room from another line that goes round the same block', () => {
