@@ -113,7 +113,8 @@ traced to the standard it comes from and to the person who owns it:
 ## Evidence and decisions
 
 A diagram can keep what a reviewer was shown about a check, and what the reviewer decided. Both are in the
-optional `policyRecords` list of [the diagram file](diagram-file.md). No screen or command shows them yet. They are design
+optional `policyRecords` list of [the diagram file](diagram-file.md). [`sruja questions` and the MCP review](cli.md#evidence-and-decisions-of-policy-checks)
+show them. No screen does yet, and neither a comparison nor the changes since a review name them. They are design
 review guidance: no record changes a question, the exit code of `check` or an invariant.
 
 ```json
@@ -143,7 +144,8 @@ review guidance: no record changes a question, the exit code of `check` or an in
 - **Restricted evidence** has `"restricted": true` and `ask`, whom or where to ask. It has no `words`, `link` or other field: one that
   carries more does not read.
 - **Evidence from an agent** has `"by": { "agent": "review-agent", "revision": "sha256:…" }`, the agent and the revision of the
-  file it read. It is a proposal, whatever else it says.
+  file it read. It is a proposal, whatever else it says. An agent gets such a record finished from
+  [`review_preview`](cli.md#propose-evidence-as-an-agent), and a person adds it to the file.
 - **A decision** is `accepted`, `exception` or `change needed`, by a person, with a `reason`. An exception needs the date it holds
   `until`, and covers only the check and target it names. A decision by an agent does not read.
 - **`about`** is a fingerprint in four parts: the whole check, the type of the target, its properties, and its connections with their

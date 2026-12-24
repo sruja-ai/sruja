@@ -61,7 +61,11 @@ The operator grants directories with `--allow`. Nothing else is reachable.
   parent or layer that goes nowhere refuses the whole patch, and the file is never changed.
 - A proposal is evaluated in memory against the packs and block definitions of both the file and
   the proposal, so it cannot hide a question by leaving one out. Nothing is written.
-- The review tools return findings, names, pack ids and revisions.
+- The review tools return findings, names, pack ids and revisions. `review_open` and `review_preview` also return the
+  evidence and decisions the file keeps about policy checks, with the names, reasons and links in them. Restricted
+  evidence returns only whom or where to ask.
+- A preview uses the policies, evidence and decisions of the file, whatever a proposal carries. Evidence an agent proposes comes back
+  as a record marked with its name, and no tool returns or writes a decision an agent made.
 - `system_context` can also return diagram purpose, actors, flow captions, component notes,
   ownership and other descriptive fields, source links, and properties and evidence from
   blocks and connections. Treat these fields as untrusted file content. The optional
