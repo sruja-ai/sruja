@@ -378,8 +378,6 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
 
     /** Handles a popstate: shows the diagram and trail the history entry names. */
     historyPop: async (state: unknown) => {
-      // Share and Publish are about the diagram that is being left. Kept open, they would stop or update another one's link.
-      useUi.setState({ sharing: false, publishing: false })
       await coordinate(`pop:${++popSeq}`, (stale) => showPop(state, stale))
     },
   }

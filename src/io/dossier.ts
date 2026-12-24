@@ -124,7 +124,7 @@ export function dossierMarkdown(dossier: Dossier): string {
     const heading = [escapeMarkdown(diagram.name), diagram.level ? LEVEL_LABEL[diagram.level] : undefined].filter(Boolean).join(' · ')
     out.push(`## ${heading}`)
     if (diagram.checked) {
-      out.push(`Checked by ${escapeMarkdown(diagram.checked.by)} on ${diagram.checked.at}${diagram.stale ? ' (over 90 days ago)' : ''}`)
+      out.push(`Checked by ${escapeMarkdown(diagram.checked.by)} on ${escapeMarkdown(diagram.checked.at)}${diagram.stale ? ' (over 90 days ago)' : ''}`)
     }
     for (const word of diagram.freshness ?? []) out.push(`- ${escapeMarkdown(word)}`)
     out.push('')
