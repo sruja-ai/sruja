@@ -117,3 +117,18 @@ it('warns and drops a malformed map while refusing a shape inside a diagram type
   expect(await parseDrawing(JSON.stringify({ ...drawing, blocks: [{ ...ledger, shape: 'pill' }] }), registry))
     .toMatchObject({ ok: false, errors: [expect.stringContaining('shape')] })
 })
+
+it('opens and keeps an unknown shape that is nested very deep', async () => {
+  const deep = '['.repeat(5000) + ']'.repeat(5000)
+  const text = JSON.stringify({ ...drawing, blocks: [ledger], blockShapes: { ledger: 'DEEP' } }).replace('"DEEP"', deep)
+  const opened = await parseDrawing(text, registry)
+  if (!opened.ok) throw new Error(opened.errors.join('\n'))
+  expect(JSON.stringify(opened.model.blockShapes)).toBe(`{"ledger":${deep}}`)
+  expect(svg(opened.model)).toContain('<rect class="block"')
+})
+
+it('puts the mark of a card that opens another diagram where it was before shapes', () => {
+  const inside = { ...drawing, nodes: [{ ...node('api', 'service'), opens: 'other' }], layout: { api: { x: 99.025, y: 0, w: 157, h: 64 } } }
+  // 99.025 + 157 - 1 and 99.025 + (157 - 1) round to different hundredths.
+  expect(svg(inside)).toContain('<g class="opens" transform="translate(255.02 ')
+})

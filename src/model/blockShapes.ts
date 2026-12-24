@@ -1,5 +1,5 @@
 import type { PaletteEntry } from '../packs/types.ts'
-import { isJsonValue, isRecord } from './guards.ts'
+import { isRecord } from './guards.ts'
 import type { JsonValue, Model } from './types.ts'
 
 export const BLOCK_SHAPES = ['card', 'cylinder', 'hexagon', 'pill', 'document'] as const
@@ -26,18 +26,29 @@ export function shapeOf({ blocks, blockShapes }: Pick<Model, 'blocks' | 'blockSh
   return 'card'
 }
 
+const SHAPES_INVALID_MSG = 'blockShapes: is not an object, so it is left out'
+
+/** Leaves out shapes that are not a map, when a diagram is opened directly from browser storage. */
+export function withReadableBlockShapes(model: Model, warnings: string[] = []): Model {
+  if (model.blockShapes === undefined || isRecord(model.blockShapes)) return model
+  warnings.push(SHAPES_INVALID_MSG)
+  const { blockShapes: _shapes, ...rest } = model
+  return rest
+}
+
 /** Keeps shapes for defined types, including values from newer versions. */
 export function cleanBlockShapes(raw: unknown, blocks: readonly PaletteEntry[], warnings?: string[]): BlockShapes | undefined {
   if (raw === undefined) return
   if (!isRecord(raw)) {
-    warnings?.push('blockShapes: is not an object, so it is left out')
+    warnings?.push(SHAPES_INVALID_MSG)
     return
   }
   const kept = Object.entries(raw).filter((entry): entry is [string, JsonValue] => {
     const [type, shape] = entry
     if (shape === 'card' || !blocks.some((entry) => entry.type === type)) return false
     if (warnings && !knownBlockShape(shape)) warnings.push(`blockShapes.${type}: unknown shape, drawn as a card`)
-    return isJsonValue(shape)
+    // The value came from JSON, and a deeply nested one would overflow the stack of a recursive check.
+    return shape !== undefined
   })
   return kept.length ? Object.fromEntries(kept) : undefined
 }

@@ -43,6 +43,7 @@ import { isStandIn, originalOf, standInRef, followingAll } from '../model/standI
 import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { withNormalizedEvidenceKeys } from '../model/evidence.ts'
+import { withReadableBlockShapes } from '../model/blockShapes.ts'
 import { withReadableResourceMatches } from '../model/resourceMatches.ts'
 import { withReadablePolicies } from '../model/appliedPolicies.ts'
 import { tellPoliciesLeftOut } from './policyWarnings.ts'
@@ -596,8 +597,8 @@ export function createDiagramsState(): DiagramsState {
     // so its saved question keys are brought to their stable form here, at the boundary every
     // stored diagram goes through on its way to the canvas.
     const policyWarnings: string[] = []
-    const resourceMatchWarnings: string[] = []
-    model = withReadableResourceMatches(withReadablePolicies(withNormalizedEvidenceKeys(model), policyWarnings), resourceMatchWarnings)
+    const leftOutWarnings: string[] = []
+    model = withReadableBlockShapes(withReadableResourceMatches(withReadablePolicies(withNormalizedEvidenceKeys(model), policyWarnings), leftOutWarnings), leftOutWarnings)
     // Load any packs listed by the diagram first, before writing or changing the screen, so a newer
     // navigation ask that arrives in the meantime can step in without leaving a stale write behind.
     const beforePrepare = read()
@@ -665,7 +666,7 @@ export function createDiagramsState(): DiagramsState {
     // written and the word of where the review left from are the leaving diagram's too, and go with it.
     useUi.getState().clearToasts()
     tellPoliciesLeftOut(policyWarnings)
-    tellLeftOut(diagram.name, resourceMatchWarnings)
+    tellLeftOut(diagram.name, leftOutWarnings)
     useUi.getState().setReviewOpen([])
     useUi.getState().clearReviewDrafts()
     useUi.getState().setReviewReturn(null)
@@ -799,11 +800,11 @@ export function createDiagramsState(): DiagramsState {
       })
       if (open !== undefined && JSON.stringify(open.model) !== JSON.stringify(useDiagram.getState().model)) {
         const policyWarnings: string[] = []
-        const resourceMatchWarnings: string[] = []
+        const leftOutWarnings: string[] = []
         const model = withReadablePolicies(withNormalizedEvidenceKeys(open.model), policyWarnings)
-        useDiagram.getState().assume(withReadableResourceMatches(model, resourceMatchWarnings))
+        useDiagram.getState().assume(withReadableBlockShapes(withReadableResourceMatches(model, leftOutWarnings), leftOutWarnings))
         tellPoliciesLeftOut(policyWarnings)
-        tellLeftOut(open.name, resourceMatchWarnings)
+        tellLeftOut(open.name, leftOutWarnings)
       }
       return true
     },

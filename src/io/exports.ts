@@ -365,7 +365,7 @@ function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode
   const tall = Math.max(h, blockHeight(lines, shape, block.locked))
   const middle = y + tall / 2
   const dash = outlined ? ' stroke-dasharray="5 4"' : ''
-  const markAt = shape === 'card' ? w - 1 : w - (block.locked ? 50 : 22)
+  const markAt = shape === 'card' ? x + w - 1 : x + w - (block.locked ? 50 : 22)
 
   return [
     '<g>',
@@ -375,7 +375,7 @@ function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode
     // The words are centred in the block, each line where the canvas puts it.
     columned(lines, y + (tall - wordsHeight(lines)) / 2, x + 54, colours),
     // The mark of another diagram sits on the bottom corner, half outside the block, so it takes no room from the words.
-    block.opens !== undefined || insides?.has(block.id) === true ? opensMark(x + markAt, y + tall - 1 - (shape === 'cylinder' ? 4 : 0), colours, ring) : '',
+    block.opens !== undefined || insides?.has(block.id) === true ? opensMark(markAt, y + tall - 1 - (shape === 'cylinder' ? 4 : 0), colours, ring) : '',
     '</g>',
   ]
     .filter(Boolean)
