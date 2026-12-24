@@ -5,7 +5,7 @@ import { NOT_KEPT, STORAGE_KEY, parseSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams } from './diagrams.ts'
-import { saveOnExit, saveTypedWhenHidden, saveOpen } from './saving.ts'
+import { saveOnExit, saveWhenHidden, saveOpen } from './saving.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { markStale, resetForTests } from './staleTab.ts'
 import { useUi } from './ui.ts'
@@ -303,11 +303,22 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
   })
 
   describe('and the page only goes out of sight, as a phone\u2019s tab is put in the background', () => {
+    it('saves a finished edit still waiting for the delayed save, with no field in focus', () => {
+      const where = keeping()
+      saveOpen(onScreen(), where)
+      focused(null)
+      useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' })
+
+      saveWhenHidden({ viewport: null, prefs: {} }, where)
+
+      expect(nameKept(where)).toBe('Triage Desk')
+    })
+
     it('saves what was typed in, once, and the field being left for real after that adds no step', () => {
       const where = keeping()
       const field = typing(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
 
-      saveTypedWhenHidden({ viewport: null, prefs: {} }, where)
+      saveWhenHidden({ viewport: null, prefs: {} }, where)
       // The person comes back and leaves the field: what it writes then leaves the diagram as it is.
       field.dispatchEvent({ type: 'focusout' })
 
@@ -325,7 +336,7 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
       const asItWas = where.getItem(STORAGE_KEY)
       focused(null)
 
-      saveTypedWhenHidden({ viewport: null, prefs: {} }, where)
+      saveWhenHidden({ viewport: null, prefs: {} }, where)
 
       expect(where.getItem(STORAGE_KEY)).toBe(asItWas)
       expect(useUi.getState().staleTab).toBeNull()
@@ -339,7 +350,7 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
       const asItWas = where.getItem(STORAGE_KEY)
       const field = typing(() => undefined)
 
-      saveTypedWhenHidden({ viewport: null, prefs: {} }, where)
+      saveWhenHidden({ viewport: null, prefs: {} }, where)
 
       expect(field.blur).not.toHaveBeenCalled()
       expect(where.getItem(STORAGE_KEY)).toBe(asItWas)

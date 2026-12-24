@@ -9,7 +9,7 @@ import type { Prefs, Saved, StorageLike } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
 import { refreshKeptViews, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
-import { foreignSave, isStale, markStale, takenOverBy } from './staleTab.ts'
+import { foreignSave, hasUnsavedWork, isStale, markStale, takenOverBy } from './staleTab.ts'
 import { keepUndo } from './undoKeeper.ts'
 import { useUi } from './ui.ts'
 import type { Toast } from './ui.ts'
@@ -114,16 +114,14 @@ export function saveOnExit(view: { viewport: Viewport | null; prefs: Prefs }, st
 }
 
 /**
- * Saves what was typed in when the page goes out of sight, as a phone's tab is in the background, and nothing else.
- * The focus, the caret and anything open stay as they were. A tab that typed nothing saves nothing here, so one that
- * is only behind another tab's work is not held apart by a save it did not need.
+ * Saves this tab's unsaved work when the page goes out of sight, as a phone's tab is in the background. That includes
+ * an edit whose delayed save has not run yet, as well as text still being typed in. The focus, the caret and anything
+ * open stay as they were. A tab with nothing unsaved writes nothing, so it is not held apart by another tab's work.
  */
-export function saveTypedWhenHidden(view: { viewport: Viewport | null; prefs: Prefs }, storage: StorageLike = pageStorage()): void {
+export function saveWhenHidden(view: { viewport: Viewport | null; prefs: Prefs }, storage: StorageLike = pageStorage()): void {
   const field = typedIn()
-  if (field === null) return
-  const before = useDiagram.getState().model
-  endTyping(field)
-  if (useDiagram.getState().model !== before) saveOpen({ ...view, model: useDiagram.getState().model }, storage)
+  if (field) endTyping(field)
+  if (hasUnsavedWork(useDiagrams.getState())) saveOpen({ ...view, model: useDiagram.getState().model }, storage)
 }
 
 /**
@@ -155,10 +153,9 @@ export function useSaving(ready: boolean, model: Model, viewport: Viewport | nul
   }, [ready, model, viewport, prefs, save])
 
   // A reload or a close is told with pagehide, and everything is saved. A tab put out of sight, as a phone's is in the
-  // background, is told with the page going hidden, and then only what was typed in is saved, with the focus left
-  // where it is.
+  // background, is told with the page going hidden, and this tab's unsaved work is saved with the focus left where it is.
   const onExit = useCallback(() => saveOnExit(latest.current), [])
-  const onHidden = useCallback(() => saveTypedWhenHidden(latest.current), [])
+  const onHidden = useCallback(() => saveWhenHidden(latest.current), [])
   useEffect(() => {
     if (!ready) return
     const whenHidden = () => {
