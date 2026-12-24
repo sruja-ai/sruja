@@ -1,5 +1,5 @@
 import { EARLIER_KEY, NOT_MOVED, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, blocksInText, cacheSavedRead, pageStorage, parseSaved, saveSaved } from './storage.ts'
-import type { Saved, StorageLike } from './storage.ts'
+import type { CommitMigration, Saved, StorageLike } from './storage.ts'
 
 function readStartupText(storage: StorageLike, key: string, fallback?: string): string | null {
   try {
@@ -7,6 +7,10 @@ function readStartupText(storage: StorageLike, key: string, fallback?: string): 
   } catch {
     return null
   }
+}
+
+export function readStartupPrevious(storage: StorageLike): string | null {
+  return readStartupText(storage, PREVIOUS_KEY, `${EARLIER_KEY}:previous`)
 }
 
 /**
@@ -36,7 +40,7 @@ export function adoptEarlierSave(storage: StorageLike = pageStorage()): void {
 export function readStartupSave(storage: StorageLike) {
   const read = () => readStartupText(storage, STORAGE_KEY, EARLIER_KEY)
   const raw = read()
-  let commitMigration: (() => boolean) | undefined
+  let commitMigration: CommitMigration | undefined
   const unpacked = parseSaved(raw, storage, (commit) => { commitMigration = commit })
 
   return {
@@ -45,8 +49,8 @@ export function readStartupSave(storage: StorageLike) {
     confirm() {
       if (read() !== raw) throw new Error('The saved diagrams changed while the page was starting.')
     },
-    finish() {
-      if (commitMigration && !commitMigration()) throw new Error(NOT_MOVED)
+    finish({ showReport = true } = {}) {
+      if (commitMigration && !commitMigration(showReport)) throw new Error(NOT_MOVED)
       adoptEarlierSave(storage)
       // Reuse the same migrated ids when the diagram store first reads this save.
       if (readStartupText(storage, STORAGE_KEY) === raw) cacheSavedRead(raw, storage, unpacked)

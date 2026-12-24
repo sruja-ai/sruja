@@ -22,11 +22,11 @@ import type { Landing } from './compare.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
-import { blockCount, loadSaved, pageStorage, previousSaved, saveSaved } from './storage.ts'
+import { blockCount, loadSaved, pageStorage, parseSaved, saveSaved } from './storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
-import { adoptEarlierSave, readStartupSave, saveRecovery } from './startupStorage.ts'
+import { adoptEarlierSave, readStartupPrevious, readStartupSave, saveRecovery } from './startupStorage.ts'
 import { presentFromLink } from '../state/playback.ts'
 
 /** What the app starts from: the open diagram, where its view was left, the list of diagrams, and a few preferences. */
@@ -182,13 +182,21 @@ function fresh(prefs: Prefs, keep: (saved: Saved) => void): Startup {
  * Rejects when the checker could not load or when recovery could not safely keep the original save.
  */
 export async function restore(storage: StorageLike = pageStorage(), registry: Registry = packRegistry): Promise<Startup> {
-  const start = await restoreSaved(storage, registry)
-  await offerKeptSave(storage, registry)
+  const snapshot = readStartupSave(storage)
+  if (snapshot.unpacked.unreadable) {
+    // Check the previous save before writing, while the latest save is still intact.
+    const offer = await prepareKeptSave(storage, registry)
+    snapshot.confirm()
+    const start = await restoreSaved(storage, registry, snapshot)
+    offer?.()
+    return start
+  }
+  const start = await restoreSaved(storage, registry, snapshot)
+  if (blockCount(loadSaved(storage)) === 0) (await prepareKeptSave(storage, registry))?.()
   return start
 }
 
-async function restoreSaved(storage: StorageLike, registry: Registry): Promise<Startup> {
-  const snapshot = readStartupSave(storage)
+async function restoreSaved(storage: StorageLike, registry: Registry, snapshot: ReturnType<typeof readStartupSave>): Promise<Startup> {
   const { raw, unpacked: { saved, unreadable, error } } = snapshot
   const keep = (next: Saved) => saveSaved(next, storage)
 
@@ -248,6 +256,8 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
       return { ...start, listing: summariesOf(saved), unavailableDiagramIds: problems.map(({ id }) => id) }
     }
   } else if (blockCount({ saved }) === 0) {
+    // This diagram is being replaced. Keep the backup out of the migration report's dismissal.
+    snapshot.finish({ showReport: false })
     useUi.getState().toast('error', 'An empty diagram could not be opened. A new blank diagram is open.', { stays: true })
     return fresh(saved.prefs, keep)
   }
@@ -315,18 +325,21 @@ function wayBackTo(saved: Saved, open: string): Stop[] | undefined {
  * When nothing saved holds anything any more, but the save kept one step back does, offers to
  * open that one: the way back after a page that went wrong saved emptiness over a diagram.
  */
-async function offerKeptSave(storage: StorageLike, registry: Registry): Promise<void> {
-  if (blockCount(loadSaved(storage)) > 0) return
-  const previous = previousSaved(storage).saved
+async function prepareKeptSave(storage: StorageLike, registry: Registry): Promise<(() => void) | undefined> {
+  const raw = readStartupPrevious(storage)
+  const previous = parseSaved(raw).saved
   const kept = previous?.diagrams.find((diagram) => diagram.model.nodes.length > 0)
   if (!kept) return
   const around = (id: string) => previous?.diagrams.find((diagram) => diagram.id === id)?.model
   const checked = await check(kept, registry, around)
   if (!checked.ok) return
 
-  useUi.getState().toast('info', `Nothing saved here holds any blocks, but an earlier save of "${kept.name}" is kept, with ${plural(kept.model.nodes.length, 'block')} in it.`, {
-    action: { label: 'Open it', run: () => void useDiagrams.getState().importModel(checked.model, `${kept.name} (recovered)`) },
-  })
+  return () => {
+    if (readStartupPrevious(storage) !== raw) return
+    useUi.getState().toast('info', `Nothing saved here holds any blocks, but an earlier save of "${kept.name}" is kept, with ${plural(kept.model.nodes.length, 'block')} in it.`, {
+      action: { label: 'Open it', run: () => void useDiagrams.getState().importModel(checked.model, `${kept.name} (recovered)`) },
+    })
+  }
 }
 
 /** Checks one saved diagram the way a file is checked, loading the packs it lists first. */

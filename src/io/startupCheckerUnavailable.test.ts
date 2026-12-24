@@ -6,7 +6,7 @@ import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { storedDiagram } from './diagrams.ts'
 import { restore } from './startup.ts'
-import { PREVIOUS_KEY, STORAGE_KEY, serializeSaved } from './storage.ts'
+import { PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, serializeSaved } from './storage.ts'
 import type { StorageLike } from './storage.ts'
 
 // The browser asks for this file only when the first diagram is checked. Here the request never succeeds.
@@ -52,6 +52,18 @@ describe('restore when the file that checks diagrams cannot be loaded', () => {
       await expect(restore(storage)).rejects.toBeInstanceOf(CheckerUnavailableError)
       expect(entries).toEqual(before)
     }
+  })
+
+  it('leaves the unreadable primary and both protected copies unchanged when the checker is unavailable', async () => {
+    storage.setItem(STORAGE_KEY, '{"version":3,"diagrams":[')
+    storage.setItem(PREVIOUS_KEY, serializeSaved({ version: 3, open: 'previous', prefs: {}, diagrams: [diagram('previous', 1)], systems: {} }))
+    storage.setItem(UNREADABLE_KEY, serializeSaved({ version: 3, open: 'stash', prefs: {}, diagrams: [diagram('stash', 1)], systems: {} }))
+    const before = new Map(entries)
+
+    await expect(restore(storage)).rejects.toBeInstanceOf(CheckerUnavailableError)
+
+    expect(entries).toEqual(before)
+    expect(useUi.getState().toasts).toEqual([])
   })
 
   it('starts as usual when nothing is saved, since there is nothing to check', async () => {

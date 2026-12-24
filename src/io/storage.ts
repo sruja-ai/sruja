@@ -140,8 +140,10 @@ export function newDiagramId(): string {
   return `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
 }
 
+export type CommitMigration = (showReport: boolean) => boolean
+
 /** Reads the stored text. Anything it cannot make sense of is handed back as `unreadable`; a tree that does not stand, as `error`. */
-export function parseSaved(raw: string | null, storage?: StorageLike, deferMigration?: (commit: () => boolean) => void): Unpacked {
+export function parseSaved(raw: string | null, storage?: StorageLike, deferMigration?: (commit: CommitMigration) => void): Unpacked {
   if (raw === null || raw.trim() === '') return {}
 
   let parsed: unknown
@@ -225,14 +227,14 @@ export function parseSaved(raw: string | null, storage?: StorageLike, deferMigra
  * once. Nothing here runs where no storage is handed in — reading the way back, or a test.
  */
 function movedIntoSystems(
-  view: SavedV2, raw: string, storage?: StorageLike, deferMigration?: (commit: () => boolean) => void,
+  view: SavedV2, raw: string, storage?: StorageLike, deferMigration?: (commit: CommitMigration) => void,
 ): Unpacked {
   try {
     const { saved, report } = migrateToSystems(view)
     if (storage !== undefined) {
-      const commit = () => keepMigrationBackup(storage, raw, report)
+      const commit: CommitMigration = (showReport) => keepMigrationBackup(storage, raw, showReport ? report : undefined)
       if (deferMigration) deferMigration(commit)
-      else if (!commit()) return { unreadable: raw, error: NOT_MOVED }
+      else if (!commit(true)) return { unreadable: raw, error: NOT_MOVED }
     }
     return { saved }
   } catch (error) {
@@ -241,13 +243,15 @@ function movedIntoSystems(
   }
 }
 
-function keepMigrationBackup(storage: StorageLike, raw: string, report: MigrationReport): boolean {
-  const at = Date.now()
+function keepMigrationBackup(storage: StorageLike, raw: string, report?: MigrationReport): boolean {
+  let at = Date.now()
+  // A recovery backup must survive dismissal of a report prepared by an earlier read.
+  if (!report && pendingMigrationReport(storage)?.at === at) at += 1
   if (!safely(() => {
     storage.setItem(`${BACKUP_PREFIX}2.${at}`, raw)
     return true
   })) return false
-  safely(() => storage.setItem(MIGRATED_FLAG, JSON.stringify({ at, report })))
+  if (report) safely(() => storage.setItem(MIGRATED_FLAG, JSON.stringify({ at, report })))
   return true
 }
 

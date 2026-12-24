@@ -1,10 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { packRegistry } from '../packs/appRegistry.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { restore } from './startup.ts'
-import { PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
+import { BACKUP_PREFIX, MIGRATED_FLAG, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, dismissMigrationReport, loadSaved, parseSaved, serializeSaved } from './storage.ts'
 import type { Saved, StorageLike } from './storage.ts'
 
 const alpha = stored('alpha', 'Alpha', [node('a', 'service')])
@@ -114,6 +115,23 @@ it('opens a blank workspace when unreadable primary text cannot replace an older
   expect(useUi.getState().toasts[0]?.message).toContain('earlier unreadable copy is still kept')
 })
 
+it('keeps a newer primary written while checking the previous save before unreadable recovery', async () => {
+  const { bytes, storage } = kept(savedWith([gamma]))
+  bytes.set(STORAGE_KEY, '{not json')
+  bytes.set(UNREADABLE_KEY, serializeSaved(savedWith([alpha])))
+  const before = new Map(bytes)
+  const newer = serializeSaved(savedWith([beta]))
+  const activeFor = packRegistry.activeFor.bind(packRegistry)
+  vi.spyOn(packRegistry, 'activeFor').mockImplementationOnce((listed) => {
+    bytes.set(STORAGE_KEY, newer)
+    return activeFor(listed)
+  })
+
+  await expect(restore(storage)).rejects.toThrow('changed while the page was starting')
+
+  expect(bytes).toEqual(before.set(STORAGE_KEY, newer))
+})
+
 it('opens a blank workspace without replacing a stash with blocks when an empty diagram is invalid', async () => {
   const empty = stored('empty', 'Empty', [])
   const { raw, bytes, storage } = kept(savedWith([empty], { prefs: { theme: 'dark' } }))
@@ -127,6 +145,48 @@ it('opens a blank workspace without replacing a stash with blocks when an empty 
   expect(bytes.get(UNREADABLE_KEY)).toBe(stash)
   expect(bytes.get(PREVIOUS_KEY)).toBe(raw)
   expect(useUi.getState().toasts[0]?.message).toContain('empty diagram')
+})
+
+it.each([false, true])('backs up an invalid empty legacy save before replacing it (backup refused: %s)', async (refuseBackup) => {
+  const empty = stored('empty', 'Named legacy diagram', [])
+  const saved = savedWith([empty], { prefs: { theme: 'dark' } })
+  const legacy = JSON.stringify({ ...saved, version: 2, diagrams: [{ ...empty, model: { ...empty.model, version: 99 } }] })
+  const { bytes, storage } = kept(savedWith([alpha]))
+  bytes.set(STORAGE_KEY, legacy)
+  bytes.set(UNREADABLE_KEY, serializeSaved(savedWith([beta])))
+  const before = new Map(bytes)
+  const setItem = storage.setItem
+  const write = vi.spyOn(storage, 'setItem').mockImplementation((key, value) => {
+    if (refuseBackup && key.startsWith(BACKUP_PREFIX)) throw new Error('Quota exceeded')
+    setItem(key, value)
+  })
+
+  if (refuseBackup) {
+    await expect(restore(storage)).rejects.toThrow('could not be gathered into systems')
+    expect(bytes).toEqual(before)
+  } else {
+    await expect(restore(storage)).resolves.toMatchObject({ name: 'Untitled system overview', prefs: { theme: 'dark' } })
+    const [firstKey, firstValue] = write.mock.calls[0] ?? []
+    expect(firstKey?.startsWith(BACKUP_PREFIX)).toBe(true)
+    expect(firstValue).toBe(legacy)
+    expect(bytes.has(MIGRATED_FLAG)).toBe(false)
+    expect(parseSaved(bytes.get(STORAGE_KEY) ?? null).saved?.diagrams[0]?.model.nodes).toEqual([])
+  }
+})
+
+it('keeps the original empty legacy save after dismissing a migration report prepared by an earlier read', async () => {
+  const empty = stored('empty', 'Named legacy diagram', [])
+  const legacy = JSON.stringify({ ...savedWith([empty]), version: 2, diagrams: [{ ...empty, model: { ...empty.model, version: 99 } }] })
+  const { bytes, storage } = kept(savedWith([alpha]))
+  bytes.set(STORAGE_KEY, legacy)
+  vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+  loadSaved(storage)
+  expect(bytes.has(MIGRATED_FLAG)).toBe(true)
+
+  await expect(restore(storage)).resolves.toMatchObject({ name: 'Untitled system overview' })
+  dismissMigrationReport(storage)
+
+  expect([...bytes].filter(([key]) => key.startsWith(BACKUP_PREFIX)).map(([, value]) => value)).toEqual([legacy])
 })
 
 it('writes the surviving list once and keeps every original diagram in the earlier save', async () => {
