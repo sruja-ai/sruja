@@ -32,7 +32,7 @@ function aShare(over: Partial<Omit<ShareRecord, 'id'>> = {}): Omit<ShareRecord, 
 }
 
 /** A team link, as a caller has read it. */
-const LINK = aShare({ mode: 'team', teamDomain: 'example.com' })
+const LINK = aShare({ mode: 'team', teamDomain: 'example.com', expiresAt: LINK_EXPIRES })
 
 describe(`share records ${noted}`, () => {
   it.runIf(on)('keeps what is put and gives the same record back', async () => {
@@ -142,16 +142,24 @@ describe(`share records ${noted}`, () => {
     const store = shareRecords(firestoreShareDb(db), () => now)
     const id = `renew-${Date.now()}`
     await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)
-    await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    const watcher = { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
+    await store.watch(id, LINK, watcher)
     await store.putHook(id, LINK, aHook(1))
     now = new Date(now.getTime() + DAY)
     const renewed = new Date(now.getTime() + 90 * DAY)
 
     // Reads come before the first write, and the updates after it, as Firestore requires of a transaction.
     expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+    expect(await store.watch(id, LINK, { ...watcher, since: now })).toBe(true)
+    expect(await store.putHook(id, LINK, aHook(2))).toBe('ok')
 
     const under = db.collection('shares').doc(id)
-    const stored = [await under.collection('versions').doc('1').get(), await under.collection('watchers').doc('user-2').get(), await under.collection('hooks').doc('1').get()]
+    const stored = await db.getAll(
+      under.collection('versions').doc('1'),
+      under.collection('watchers').doc('user-2'),
+      under.collection('hooks').doc('1'),
+      under.collection('hooks').doc('2'),
+    )
     expect(stored.every((one) => one.exists)).toBe(true)
     for (const one of stored) {
       const expiry = one.data()!.expiresAt as Timestamp
@@ -407,7 +415,7 @@ describe('share records against a fake db', () => {
     await store.setLastSeen(id, 'user-9', 9, LINK)
     expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }])
 
-    // Moving the last seen leaves the expiry alone: a publish extends the link, not the watcher docs already kept.
+    // Moving the last seen leaves the watcher's expiry alone.
     await store.setLastSeen(id, 'user-2', 4, LINK)
     expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 4, expiresAt: LINK_EXPIRES }])
   })
@@ -448,6 +456,39 @@ describe('share records against a fake db', () => {
 
     expect(kept[0]?.expiresAt).toEqual(LINK_EXPIRES)
     expect(kept[0]?.expiresAt).toBeInstanceOf(Date)
+  })
+
+  it.each([false, true])('uses the new expiry for a watch read before republishing (already watching: %s)', async (alreadyWatching) => {
+    const now = new Date(MADE.getTime() + 60 * 24 * 60 * 60 * 1000)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    const watcher = { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
+    expect(await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)).toBe('ok')
+    const before = (await store.get(id))!
+    if (alreadyWatching) expect(await store.watch(id, before, watcher)).toBe(true)
+
+    const renewed = new Date(LINK_EXPIRES.getTime() + 24 * 60 * 60 * 1000)
+    expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+    expect(await store.watch(id, before, { ...watcher, since: now, lastSeenVersion: 2 })).toBe(true)
+
+    expect(await store.watchers(id)).toEqual([{
+      ...watcher, since: alreadyWatching ? MADE : now, lastSeenVersion: 2, expiresAt: renewed,
+    }])
+  })
+
+  it('uses the new expiry for a channel read before republishing', async () => {
+    const now = new Date(MADE.getTime() + 60 * 24 * 60 * 60 * 1000)
+    const store = shareRecords(aFakeDb(), () => now)
+    const id = 'team-1'
+    expect(await store.publishVersion(id, aPublish(1, { expiresAt: LINK_EXPIRES }), null, 20)).toBe('ok')
+    const before = (await store.get(id))!
+    const hook = aHook(1)
+
+    const renewed = new Date(LINK_EXPIRES.getTime() + 24 * 60 * 60 * 1000)
+    expect(await store.publishVersion(id, aPublish(2, { expiresAt: renewed, publishedAt: now, updatedAt: now }), 1, 20)).toBe('ok')
+    expect(await store.putHook(id, before, hook)).toBe('ok')
+
+    expect(await store.hooks(id, before)).toEqual([{ ...hook, expiresAt: renewed }])
   })
 
   it('a publish moves each kept version, watcher and channel of its link to the link\'s new expiry', async () => {

@@ -133,9 +133,9 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       if (!mayRead(current, uid)) return false
       return change(tx, current, data, now)
     })
-  const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction) => Promise<unknown>): Promise<boolean> =>
-    withReader(id, link, uid, async (tx) => {
-      await change(tx)
+  const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction, current: ShareRecord) => Promise<unknown>): Promise<boolean> =>
+    withReader(id, link, uid, async (tx, current) => {
+      await change(tx, current)
       return true
     })
   /** Deletes what a stopped link leaves under its id. A link made again meanwhile keeps its own. */
@@ -320,12 +320,12 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return (await watchersAt(id).get()).docs.map((one) => fromWatcherData(one.data()))
     },
     async watch(id, link, watcher) {
-      return asReader(id, link, watcher.uid, async (tx) => {
+      return asReader(id, link, watcher.uid, async (tx, current) => {
         const doc = watchersAt(id).doc(watcher.uid)
         const kept = (await tx.get(doc)).data?.()
         // Watching again does not restart the clock: the day they first watched stands.
-        const since = kept !== undefined && belongsTo(link, kept.linkMadeAt, kept.since) ? when(kept.since) : watcher.since
-        await tx.set(doc, madeFor(link, toWatcherData({ ...watcher, since })))
+        const since = kept !== undefined && belongsTo(current, kept.linkMadeAt, kept.since) ? when(kept.since) : watcher.since
+        await tx.set(doc, madeFor(current, toWatcherData({ ...watcher, since, expiresAt: current.expiresAt })))
       })
     },
     async unwatch(id, uid, link) {
@@ -354,8 +354,9 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const data = (await tx.get(at(id))).data?.()
         if (!data || !isSameLink(data, link) || !isLive(data, clock())) return 'gone'
         if (!isSameOwner(data, link)) return 'refused'
-        if (!workspaceWide(fromData(id, data))) return 'restricted'
-        await tx.set(hooksAt(id).doc(String(hook.n)), madeFor(link, toHookData(hook)))
+        const current = fromData(id, data)
+        if (!workspaceWide(current)) return 'restricted'
+        await tx.set(hooksAt(id).doc(String(hook.n)), madeFor(current, toHookData({ ...hook, expiresAt: current.expiresAt })))
         return 'ok'
       })
     },
