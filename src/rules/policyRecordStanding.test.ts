@@ -119,6 +119,7 @@ describe('how a check stands for a target', () => {
   it('does not go by a decision dated after tomorrow, nor back to an earlier one', () => {
     const early = decision(now)
     expect(standingOf([early, decision({ ...now, id: 'd2', at: '2062-12-10' })]).standing).toBe('decision unclear')
+    expect(standingOf([early, decision({ ...now, id: 'd2', at: '9999-12-31T23:00:00-05:00' })]).standing).toBe('decision unclear')
     // Today is a date where the reader is, which can be a day behind the one where it was written.
     expect(standingOf([early, decision({ ...now, id: 'd2', at: '2026-12-25T09:00:00+13:00' })]).decision?.record.id).toBe('d2')
   })

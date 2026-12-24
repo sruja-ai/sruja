@@ -192,7 +192,6 @@ export function policyRecordStandings({ model, records, unread, policies, today,
 }
 
 const DAY = 24 * 60 * 60 * 1000
-const utcDateOf = (moment: number): string => new Date(moment).toISOString().slice(0, 10)
 
 function standingOf(subject: CheckSubject, records: readonly CheckRecord[], unread: readonly UnreadRecord[], now: RecordFingerprint, today: string): CheckStanding {
   const dated = <R extends CheckRecord>(record: R, date: string | undefined): DatedRecord<R> => ({
@@ -203,9 +202,9 @@ function standingOf(subject: CheckSubject, records: readonly CheckRecord[], unre
   // The latest is in force even when it is reopened or has expired: an earlier one was replaced by it. So it is also not gone back
   // to when a later one may not have been read, or when the latest is dated after tomorrow, which is today somewhere at most.
   const latest = latestWritten(records.filter((one) => one.kind === 'decision'))
-  const tomorrow = utcDateOf(parseIsoDate(today)! + DAY)
+  const endOfTomorrow = parseIsoDate(today)! + 2 * DAY
   const mayReplaceLatest = ({ at, mayDecide }: UnreadRecord) => mayDecide && !(latest && at !== undefined && isSurelyBefore({ at }, latest))
-  const isUnclear = unread.some(mayReplaceLatest) || (latest !== undefined && utcDateOf(parseIsoDate(latest.at)!) > tomorrow)
+  const isUnclear = unread.some(mayReplaceLatest) || (latest !== undefined && parseIsoDate(latest.at)! >= endOfTomorrow)
   const decision = latest && !isUnclear ? dated(latest, latest.decision === 'exception' ? latest.until : undefined) : undefined
   const evidence = records.filter((one) => one.kind === 'evidence').map((one) => dated(one, one.goodUntil))
   const given = evidence.filter(({ record }) => isText(record.by))
