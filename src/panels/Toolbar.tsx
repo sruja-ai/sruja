@@ -195,6 +195,9 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
 
   const crumb = (stop: (typeof way)[number], key: string, at: number) => {
     const level = levelOf(stop.diagram)
+    const levelName = level === undefined ? undefined : LEVEL_LABEL[level as keyof typeof LEVEL_LABEL]
+    // The switcher beside it says this name already, so the crumb is named by the level, or by its place where it has none.
+    const saidAlready = stop.name === system?.name
     return (
       <span key={key} className="topbar__stop">
         <button
@@ -205,8 +208,8 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
           // its opener instead of being rebuilt from the tree (roadmap #199).
           onClick={() => void useDiagrams.getState().open(stop.diagram, { pick: stop.block ?? undefined, trail: way.slice(0, at) })}
         >
-          <span className="topbar__crumb-name">{stop.name}</span>
-          {level !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[level as keyof typeof LEVEL_LABEL]}</span>}
+          <span className={saidAlready ? 'visually-hidden' : 'topbar__crumb-name'}>{stop.name}</span>
+          {saidAlready ? <span className="topbar__crumb-name">{levelName ?? 'Top diagram'}</span> : levelName && <span className="topbar__crumb-level">{levelName}</span>}
         </button>
         <span className="topbar__crumb-arrow" aria-hidden="true">
           ›

@@ -492,6 +492,8 @@ mark.map-tree__hit {
      the height of one control cut the level in two and hid the link to here outright. */
   height: auto;
   min-height: var(--control-m);
+  /* A crumb of one line stands level with the names beside it. */
+  justify-content: center;
 }
 
 .topbar__crumb-level {

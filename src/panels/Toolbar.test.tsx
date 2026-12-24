@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams, diagramsKept } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node, stored, savedWith, systemRecord } from '../testing/fixtures.ts'
@@ -333,6 +333,24 @@ describe('the way here in the bar', () => {
 
     await useDiagrams.getState().open('payment-api')
     expect(strip(renderToStaticMarkup(<Toolbar />)), 'an inner diagram').toContain('system-switcher__trigger')
+  })
+
+  it('says a name once where the system and its top diagram share it, and still opens that diagram', async () => {
+    await seedWay('payment-api')
+    await useDiagrams.getState().renameSystem('s1', 'Payments overview')
+    const readable = () => renderToStaticMarkup(<Toolbar />).replace(/<span class="visually-hidden">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '\n')
+    expect(readable().match(/^Payments overview$/gm)).toHaveLength(1)
+
+    // The switcher says the name, and the crumb says which diagram of the system it opens.
+    const here = strip(renderToStaticMarkup(<Toolbar />))
+    expect(here).toMatch(/aria-label="System: Payments overview"/)
+    expect(here).toMatch(/title="Open &quot;Payments overview&quot;"[^>]*><span class="visually-hidden">Payments overview<\/span><span class="topbar__crumb-name">Top diagram</)
+
+    // At a level of C4 the crumb is named by it.
+    const top = diagramsKept().find((one) => one.id === 'top')!
+    useDiagrams.getState().updateStoredModel('top', { ...top.model, level: 'containers' })
+    expect(strip(renderToStaticMarkup(<Toolbar />))).toContain('<span class="topbar__crumb-name">Containers</span></button>')
+    expect(diagramsKept().find((one) => one.id === 'top')?.name, 'nothing saved is renamed').toBe('Payments overview')
   })
 
   // The name no longer ends the strip — it is the name block's to say, once — so the way folds one

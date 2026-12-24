@@ -253,6 +253,9 @@ describe('the Library', () => {
     expect(pageTitle('Orders', null, false)).toBe('Orders — Sruja')
     expect(pageTitle('Orders', 'Payments', false)).toBe('Orders · Payments — Sruja')
     expect(pageTitle('Payments', 'Payments', false)).toBe('Payments — Sruja')
+    // A new system names its top diagram after itself, so the system's name is there already.
+    expect(pageTitle('Untitled system overview', 'Untitled system', false)).toBe('Untitled system overview — Sruja')
+    expect(pageTitle('Payments ledger', 'Payments', false)).toBe('Payments ledger · Payments — Sruja')
     expect(pageTitle('Orders', 'Payments', true)).toBe('Payments Overview — Sruja')
   })
 
