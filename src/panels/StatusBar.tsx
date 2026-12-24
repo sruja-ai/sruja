@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react'
 import { counted } from '../model/notes.ts'
 import { toolShortcut } from '../canvas/toolKeys.ts'
 import { overlappingIds } from '../model/overlaps.ts'
+import { usePhoneWindow } from '../state/layout.ts'
 import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useSystemReview } from '../state/systemReview.ts'
@@ -44,6 +45,7 @@ export function StatusBar() {
   const tool = useUi((state) => state.tool)
   const legendShown = useUi((state) => state.legendShown)
   const reviewShowing = useUi(showsReview)
+  const phone = usePhoneWindow()
   // Set when the keys open the review from the line, so that the focus follows once the review is on screen.
   const focusReview = useRef(false)
 
@@ -73,32 +75,39 @@ export function StatusBar() {
   }
 
   const said = count(questions, 'question')
+  // The review covers the diagram on a phone, so the way to it says what a press does instead of only counting.
+  const labelled = phone && questions > 0 && !reviewShowing
+  const toQuestions = (
+    <button
+      type="button"
+      id="review-trigger"
+      className={labelled ? 'button statusbar__see' : questions > 0 ? 'statusbar__count statusbar__questions' : 'statusbar__count'}
+      title="The questions the review asks. Click to see them."
+      onClick={toReview}
+    >
+      {labelled ? `See ${said}` : said}
+    </button>
+  )
 
   return (
     <footer className="statusbar" role="group" aria-label="Status">
       <span className="statusbar__side">
         <span className="statusbar__counts">
           {count(tally.blocks, 'block')}
-          {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')} ·{' '}
+          {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')}
           {/* While the review is not on show, its count is the way to it from the line. In a window too narrow for both
               panels they start put away, and nothing else on screen opens the review. */}
-          {reviewShowing ? (
-            <span className={questions > 0 ? 'statusbar__questions' : undefined}>{said}</span>
-          ) : (
-            <button
-              type="button"
-              className={questions > 0 ? 'statusbar__count statusbar__questions' : 'statusbar__count'}
-              title="The questions the review asks. Click to see them."
-              onClick={toReview}
-            >
-              {said}
-            </button>
+          {!labelled && (
+            <>
+              {' · '}
+              {reviewShowing ? <span className={questions > 0 ? 'statusbar__questions' : undefined}>{said}</span> : toQuestions}
+            </>
           )}
           {/* What every diagram of the system asks together. The review tab's badge stays this diagram's own. */}
           {inSystem !== null && (
             <span className="statusbar__system" title="What the whole system asks, every diagram of it together.">
               {' · '}
-              {inSystem} in system
+              {labelled ? count(inSystem, 'question') : inSystem} in system
             </span>
           )}
         </span>
@@ -116,6 +125,7 @@ export function StatusBar() {
           </button>
         )}
       </span>
+      {labelled && toQuestions}
 
       {/* With the select tool or the hand, the line has room to teach the keys: the tools have no buttons on the canvas.
           What the other tools say floats over the canvas (canvas/ToolHint.tsx), since a word of it here would stretch

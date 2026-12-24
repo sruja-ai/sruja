@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -86,6 +86,33 @@ describe('the status line', () => {
     useUi.setState({ panelOpen: true, tab: 'review' })
 
     expect(questionCount(renderToStaticMarkup(<StatusBar />))).toEqual({ what: 'span', said: expect.stringMatching(/^\d+ questions?$/) })
+  })
+
+  describe('on a phone, where the review covers the diagram', () => {
+    beforeEach(() => vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)' }) }))
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('names the way to the review by what a press shows, with the count the review has', () => {
+      useUi.setState({ panelOpen: false })
+      const questions = useDiagram.getState().findings.length
+      const html = renderToStaticMarkup(<StatusBar />)
+
+      expect(html).toMatch(new RegExp(`<button[^>]*>See ${questions} questions</button>`))
+      expect(html.match(/id="review-trigger"/g)).toHaveLength(1)
+    })
+
+    it('only counts while the review is on show', () => {
+      useUi.setState({ panelOpen: true, tab: 'review' })
+
+      expect(questionCount(renderToStaticMarkup(<StatusBar />))?.what).toBe('span')
+    })
+
+    it('keeps the plain count of a diagram that asks nothing', async () => {
+      await useDiagram.getState().open(model([]))
+      useUi.setState({ panelOpen: false })
+
+      expect(questionCount(renderToStaticMarkup(<StatusBar />))).toEqual({ what: 'button', said: '0 questions' })
+    })
   })
 
   it('says what the button does when a pointer rests on it, as the other count of the line that is a button does', () => {

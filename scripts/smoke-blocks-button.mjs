@@ -17,9 +17,7 @@ export async function checkBlocksButton(browser, url) {
       await page.goto(url)
       await activate(button('Try a review'))
       await page.locator('.react-flow__node').nth(6).waitFor()
-      // On a phone the review covers the canvas, so it is put away first.
       if (touch) {
-        await activate(button('Review panel'))
         await page.locator('.canvas-play').waitFor()
         assert.equal(await show.count(), 0, `${at}: a diagram that is only looked at offers its blocks`)
         // The panel can still be opened from More, for its map. Its blocks wait until the diagram is edited.

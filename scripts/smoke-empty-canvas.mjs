@@ -55,8 +55,15 @@ export async function checkEmptyCanvas(browser, url) {
 
       if (width === 375) {
         await button('Try a review').tap()
-        await page.locator('.finding').first().waitFor()
         await page.locator('.react-flow__node').nth(6).waitFor()
+        // The diagram is shown first, with its marks, and one labelled press leads to the questions they count.
+        assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'the review covers the diagram it is about')
+        const see = button('See 9 questions')
+        const place = await see.boundingBox()
+        assert(place && place.height >= 44 && place.x >= 0 && place.x + place.width <= width && place.y + place.height <= height, `the way to the questions is not on show: ${JSON.stringify(place)}`)
+        await see.tap()
+        await page.locator('.finding').first().waitFor()
+        assert.equal(await page.locator('.finding[data-question]').count(), 9, 'the button counts other questions than the review shows')
         assert.equal(await page.locator('.canvas-empty').count(), 0)
         const question = page.locator('.finding').filter({ hasText: 'Notification service' }).filter({ hasText: 'downstream hangs' })
         const target = question.locator('.finding__target')

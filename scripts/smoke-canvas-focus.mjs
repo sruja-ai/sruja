@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cardOf } from './smoke-review-return.mjs'
+import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** Navigate the restored Orders example using only keys, including nested review badges. */
 export async function checkCanvasFocus(browser, url) {
@@ -112,7 +112,7 @@ export async function checkReviewHighlight(browser, url) {
     const opacity = locator => locator.evaluate(element => Number(getComputedStyle(element).opacity))
     try {
       await page.goto(url)
-      await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
+      await openExampleReview(page, activate)
       await page.locator(`html[data-theme="${colorScheme}"]`).waitFor()
       await nodes.nth(6).waitFor()
       assert.equal(await dimmed.count(), 0)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cardOf } from './smoke-review-return.mjs'
+import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** Reset and Clear go away once pressed: the field they acted on takes the focus, with its new value, on a connection and on a block. */
 export async function checkFieldActionFocus(browser, url) {
@@ -27,7 +27,7 @@ export async function checkFieldActionFocus(browser, url) {
     }
     try {
       await page.goto(url)
-      await button('Try a review').click()
+      await openExampleReview(page, target => target.click())
       const question = cardOf(page, 'What happens when the downstream hangs?', 'Notification service → Email provider')
       await question.locator('.finding__main').click()
       if (viewport.width < 600) await button('Review panel').click()
@@ -110,6 +110,14 @@ export async function checkKeyboardReview(browser, url) {
       await press('Shift+' + tab)
       await reach(button('Try a review'), 'Try a review', 0)
       await press('Enter')
+      if (width < 600) {
+        // The diagram is shown first on a phone, with the focus on the way to its questions.
+        await page.locator('#review-trigger:focus').waitFor()
+        await reach(button('See 9 questions'), 'See 9 questions', 0)
+        await press('Enter')
+        await page.locator('#tab-review:focus').waitFor()
+        await reach(page.locator('.finding__main').first(), 'first question', 12)
+      }
 
       const question = cardOf(page, 'What happens when the downstream hangs?', 'Notification service → Email provider')
       await page.locator('.finding__main:focus').waitFor()
