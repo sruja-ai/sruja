@@ -3,7 +3,8 @@ import * as decisions from '../model/decisions.ts'
 import * as externalLinks from '../model/externalLinks.ts'
 import type { ExternalLinkTarget } from '../model/externalLinks.ts'
 import * as overview from '../model/overview.ts'
-import type { BlockAbout, DecisionInput, ExternalLink, OverviewMeta } from '../model/types.ts'
+import { setResponsibilities } from '../model/responsibilities.ts'
+import type { BlockAbout, DecisionInput, ExternalLink, OverviewMeta, Responsibility } from '../model/types.ts'
 import { withReadinessProfile } from '../packs/core/readiness.ts'
 import * as ops from '../model/ops.ts'
 import type { DiagramCore } from './store.ts'
@@ -17,6 +18,8 @@ import type { DiagramCore } from './store.ts'
 export type ReviewSlice = {
   /** Sets one of the diagram's About defaults (roadmap #166). A field emptied is taken away. */
   setDiagramAbout: (patch: Partial<BlockAbout>) => void
+  /** Replaces the list of who is responsible for each aspect. */
+  setResponsibilities: (list: readonly Responsibility[]) => void
   /**
    * Writes the overview words (roadmap #206) on the diagram on screen: its purpose and the journeys
    * that stand for its outcomes. Where the words belong is the caller's to know — they live on the
@@ -44,6 +47,7 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
   const change = core.change
   return {
     setDiagramAbout: (patch) => change((model) => ops.setDiagramAbout(model, patch)),
+    setResponsibilities: (list) => change((model) => setResponsibilities(model, list)),
     setOverviewWords: (meta) => change((model) => overview.setOverviewMeta(model, meta)),
     markChecked: (by, at = new Date().toISOString().slice(0, 10)) =>
       change((model) => {
