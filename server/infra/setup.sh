@@ -105,9 +105,9 @@ gcloud firestore fields ttls update expiresAt \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
-# A watcher doc carries the expiry its link had at the moment they watched, and a channel doc the expiry its link
-# had when it was added — a publish extends the link, not the docs already kept. Both live under the link's
-# document, hence the collection group; the endpoints refuse on the link's own expiry while the TTL lags.
+# A watcher doc and a channel doc carry their link's expiry, and a publish moves them to the link's new expiry in the
+# same transaction. Both live under the link's document, hence the collection group; the endpoints refuse on the link's
+# own expiry while the TTL lags.
 gcloud firestore fields ttls update expiresAt \
   --collection-group=watchers \
   --enable-ttl \
