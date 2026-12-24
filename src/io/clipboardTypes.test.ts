@@ -22,7 +22,7 @@ it.each(['card', 'cylinder'] as const)('brings a type drawn as a %s to a diagram
 })
 
 it('brings a block of a type that extends General, with its values and shape', async () => {
-  const contract = { ...ledger, type: 'contract', label: 'Contract', extends: 'general' }
+  const contract = { ...ledger, type: 'contract', label: 'Contract', extends: 'general-concept' }
   const block = node('c1', 'contract', { term: 'Annual' })
   const drawn = defineBlockType(model([block]), contract, 'document').model
   const clipboard = await checkedClipboard(readClipboard(clipboardText(copyOf(drawn, ['c1'])))!, [core])
@@ -30,7 +30,7 @@ it('brings a block of a type that extends General, with its values and shape', a
   expect(copied.blocks).toEqual([contract])
   expect(copied.blockShapes).toEqual({ contract: 'document' })
   expect(copied.nodes[0]).toMatchObject({ type: 'contract', props: { term: 'Annual' } })
-  expect(isKindOf(packsFor(copied, createRegistry([])), 'contract', 'general')).toBe(true)
+  expect(isKindOf(packsFor(copied, createRegistry([])), 'contract', 'general-concept')).toBe(true)
 })
 
 it('leaves existing type meanings alone when pasting', async () => {

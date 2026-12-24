@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { icons } from '../canvas/iconSet.ts'
+import { GENERAL_KIND } from '../packs/generalKind.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
 
@@ -35,7 +36,7 @@ export const EXTENDABLE_KINDS: readonly { type: string; label: string; category:
   { type: 'user', label: 'User', category: 'People', colour: '#2E9E5B' },
   { type: 'client', label: 'Client app', category: 'Clients', colour: '#7A8B2D' },
   { type: 'externalSystem', label: 'External system', category: 'External', colour: '#D2557B' },
-  { type: 'general', label: 'General', category: 'Custom blocks', colour: '#64748B' },
+  { type: GENERAL_KIND, label: 'General', category: 'Custom blocks', colour: '#64748B' },
 ]
 
 /**

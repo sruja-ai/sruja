@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { ModelNode } from '../model/types.ts'
+import { GENERAL_KIND } from '../packs/generalKind.ts'
 import { isKindOf } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { LIMITS } from './reviewLimits.ts'
@@ -9,7 +10,7 @@ import { LIMITS } from './reviewLimits.ts'
  * folded away: a review that asks nothing is when it matters most.
  */
 export function ReviewLimits({ nodes, packs }: { nodes: readonly ModelNode[]; packs: readonly PackManifest[] }) {
-  const generalCount = useMemo(() => nodes.filter((node) => isKindOf(packs, node.type, 'general')).length, [nodes, packs])
+  const generalCount = useMemo(() => nodes.filter((node) => isKindOf(packs, node.type, GENERAL_KIND)).length, [nodes, packs])
   return (
     <section className="review__limits">
       <h3 className="review__pack-name">What the review does not check</h3>

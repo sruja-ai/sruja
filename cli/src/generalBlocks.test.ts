@@ -13,12 +13,12 @@ it('reports the same General policy and connection questions in the CLI and MCP'
     const file = join(await realpath(dir), 'contracts.json')
     await writeFile(file, JSON.stringify({
       version: 1,
-      nodes: [{ id: 'agreement', name: 'Agreement', type: 'contract' }, { id: 'other', name: 'Other', type: 'general' }],
+      nodes: [{ id: 'agreement', name: 'Agreement', type: 'contract' }, { id: 'other', name: 'Other', type: 'general-concept' }],
       edges: [{ id: 'call', from: 'agreement', to: 'other' }],
-      blocks: [{ type: 'contract', label: 'Contract', extends: 'general', colour: '#64748B', category: 'Custom blocks' }],
+      blocks: [{ type: 'contract', label: 'Contract', extends: 'general-concept', colour: '#64748B', category: 'Custom blocks' }],
       policies: [{
         schemaVersion: 1, id: 'our-terms', name: 'Our terms', version: '1.0.0', maintainer: 'Platform', description: 'Contract terms.',
-        rules: [{ id: 'confirm-term', severity: 'warn', appliesTo: ['general'], question: 'Who confirms this term?', why: 'The term changes at renewal.' }],
+        rules: [{ id: 'confirm-term', severity: 'warn', appliesTo: ['general-concept'], question: 'Who confirms this term?', why: 'The term changes at renewal.' }],
       }],
     }))
     const out: string[] = []

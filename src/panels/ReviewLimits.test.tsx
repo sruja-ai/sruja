@@ -5,7 +5,7 @@ import { createRegistry, packsFor } from '../packs/registry.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 
-const contract = { type: 'contract', label: 'Contract', category: 'Teams', colour: '#64748B', extends: 'general' }
+const contract = { type: 'contract', label: 'Contract', category: 'Teams', colour: '#64748B', extends: 'general-concept' }
 
 it('counts the blocks of a General kind that built-in questions do not cover', () => {
   const drawing = { ...model([node('api', 'service'), node('terms', 'contract')]), blocks: [contract] }

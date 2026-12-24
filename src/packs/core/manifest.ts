@@ -1,5 +1,6 @@
 import { INTERACTIONS, PROTOCOLS } from '../../model/connections.ts'
 import type { PackManifest, PropField } from '../types.ts'
+import { GENERAL_KIND } from '../generalKind.ts'
 import { cacheNoExpiry } from './rules/cacheNoExpiry.ts'
 import { cacheOneInstance } from './rules/cacheOneInstance.ts'
 import { callLoop } from './rules/callLoop.ts'
@@ -296,7 +297,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       props: [],
     },
     {
-      type: 'general',
+      type: GENERAL_KIND,
       label: 'General',
       icon: 'domainModel',
       colour: '#64748B',

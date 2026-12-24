@@ -10,21 +10,21 @@ import { runRules } from '../../rules/engine.ts'
 import { core } from './manifest.ts'
 
 describe('the General kind', () => {
-  const contract = { type: 'contract', label: 'Contract', category: 'Teams', colour: '#64748B', extends: 'general' }
+  const contract = { type: 'contract', label: 'Contract', category: 'Teams', colour: '#64748B', extends: 'general-concept' }
   const drawing = {
-    ...model([node('general', 'general'), node('contract', 'contract')]),
+    ...model([node('general', 'general-concept'), node('contract', 'contract')]),
     blocks: [contract],
     enabledRules: core.rules.map((rule) => rule.id),
   }
   const packs = packsFor(drawing, createRegistry([]))
 
   it('is an empty base and only offers its descendants as blocks to add', () => {
-    expect(core.palette.find((entry) => entry.type === 'general')).toMatchObject({ label: 'General' })
-    expect(defaultProps(packs, 'general')).toEqual({})
-    expect(isKindOf(packs, 'contract', 'general')).toBe(true)
-    expect(isKindOf(packs, 'general', 'unclassified')).toBe(false)
+    expect(core.palette.find((entry) => entry.type === 'general-concept')).toMatchObject({ label: 'General' })
+    expect(defaultProps(packs, 'general-concept')).toEqual({})
+    expect(isKindOf(packs, 'contract', 'general-concept')).toBe(true)
+    expect(isKindOf(packs, 'general-concept', 'unclassified')).toBe(false)
     expect(groupPalette(packs).flatMap(([, entries]) => entries.map((entry) => entry.type))).toContain('contract')
-    expect(groupPalette(packs).flatMap(([, entries]) => entries.map((entry) => entry.type))).not.toContain('general')
+    expect(groupPalette(packs).flatMap(([, entries]) => entries.map((entry) => entry.type))).not.toContain('general-concept')
     expect(searchPalette(packs, 'general')).toEqual([])
   })
 

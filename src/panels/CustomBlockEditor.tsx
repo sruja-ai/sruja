@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react'
 import { fieldIdOf, NAME_MAX_LENGTH, newProp, PROPS_MAX } from './customBlockDraft.ts'
 import type { BlockDraft, KindChoice } from './customBlockDraft.ts'
 import type { BlockShape } from '../model/blockShapes.ts'
+import { GENERAL_KIND } from '../packs/generalKind.ts'
 import { CustomBlockShapePicker } from './CustomBlockShapePicker.tsx'
 import type { HeldValues } from '../model/customTypeValues.ts'
 import { CustomBlockProblem, CustomBlockSelectField, CustomBlockTextField } from './CustomBlockFields.tsx'
@@ -46,7 +47,7 @@ export function CustomBlockEditor({
   onCancel: () => void
 }) {
   const kind = kinds.find((one) => one.type === draft.extends)
-  const general = draft.extends === 'general'
+  const general = draft.extends === GENERAL_KIND
   const add = fieldIdOf('prop-add')
   const tooMany = draft.props.length >= PROPS_MAX
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
