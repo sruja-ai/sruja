@@ -6,6 +6,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { pressBesideDialog } from '../testing/pressBesideDialog.ts'
 import { CustomBlocksSheet } from './CustomBlocksSheet.tsx'
 import { changeIdOf, fieldIdOf, OPTIONS_MAX, removeIdOf, SHEET_IDS } from './customBlockDraft.ts'
 
@@ -120,9 +121,9 @@ const escapeCard = () => escapeOn(() => calls('div').find((props) => props.role 
 /** Escape pressed inside the question put to a half-written type. */
 const escapeQuestion = () => escapeOn(() => calls('div').find((props) => props.role === 'alert'), 'question')
 
-/** A press outside the card, which closes the sheet unless it has something to ask first. */
-const pressOutside = () => {
-  document.dispatchEvent(new Event('pointerdown'))
+/** A press beside the card, which closes the sheet unless it has something to ask first. */
+const pressBeside = () => {
+  pressBesideDialog()
   return panel.draw()
 }
 
@@ -134,9 +135,6 @@ beforeEach(() => {
   panel.reset()
   focused.length = 0
   vi.stubGlobal('HTMLElement', class {})
-  // The dialog closes on a press outside its card, and asks these of what was pressed.
-  vi.stubGlobal('Node', EventTarget)
-  vi.stubGlobal('Element', class {})
   vi.stubGlobal('document', Object.assign(new EventTarget(), {
     activeElement: null,
     // Every control stands for itself, and says when it is asked to take the focus.
@@ -340,13 +338,13 @@ it('asks before a half-written type is lost, wherever the leaving came from', ()
   expect(drawing().blocks).toEqual([ledger])
   expect(lastFocused()).toBe(changeIdOf('ledger'))
 
-  // Close, and a press outside: asked; discarding closes the sheet with nothing saved.
+  // Close, and a press beside: asked; discarding closes the sheet with nothing saved.
   press('Change Ledger')
   write(fieldIdOf('label'), 'Payment ledger')
   press('Close')
   expect(sheetOpen()).toBe(true)
   press('Keep editing')
-  pressOutside()
+  pressBeside()
   expect(panel.draw()).toContain('This block type has changes that are not saved.')
   press('Discard changes')
   expect(sheetOpen()).toBe(false)
@@ -360,7 +358,7 @@ it('cancels a type that was not changed without asking, and closes at once where
   press('Change Ledger')
   expect(press('Cancel')).toContain('aria-label="Change Ledger"')
   press('Change Ledger')
-  expect(pressOutside()).toBe('')
+  expect(pressBeside()).toBe('')
   expect(sheetOpen()).toBe(false)
 })
 

@@ -2,6 +2,7 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import { pressBesideDialog } from '../testing/pressBesideDialog.ts'
 import { useUi } from '../state/ui.ts'
 import { PolicySheet } from './PolicySheet.tsx'
 import { policyAsideKey } from './policyStanding.ts'
@@ -49,9 +50,6 @@ function reopen() {
 beforeEach(() => {
   panel.reset()
   vi.stubGlobal('HTMLElement', class {})
-  // The dialog closes on a press outside its card, and asks these two of what was pressed.
-  vi.stubGlobal('Node', EventTarget)
-  vi.stubGlobal('Element', class {})
   vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null, getElementById: () => null }))
   useUi.setState({ checking: true, checkedPolicies: [], importedPolicies: [], policyAside: {} })
   panel.draw()
@@ -126,7 +124,7 @@ const late: [outcome: string, settle: (respond: Respond, refuse: Refuse) => void
 ]
 const dismissals = [
   ['Escape', escape],
-  ['a press outside the card', () => document.dispatchEvent(new Event('pointerdown'))],
+  ['a press beside the card', pressBesideDialog],
 ] as const
 /** Waits a turn, so that a read the test has just settled has run its course. */
 const flushReads = () => new Promise<void>((done) => setTimeout(done, 0))
