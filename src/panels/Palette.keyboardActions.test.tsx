@@ -16,11 +16,12 @@ vi.mock('@xyflow/react', async (original) => ({
   useReactFlow: () => ({ screenToFlowPosition: () => ({ x: 800, y: 500 }) }),
 }))
 
-const viewport = { narrow: false, tight: false }
+const viewport = { narrow: false, tight: false, noRoom: false }
 vi.mock('../state/layout.ts', async (original) => ({
   ...(await original<typeof import('../state/layout.ts')>()),
   useNarrowWindow: () => viewport.narrow,
   useTightWindow: () => viewport.tight,
+  useNoRoomForPanels: () => viewport.noRoom,
 }))
 
 let active: ReturnType<typeof hookSlots> | undefined
@@ -95,6 +96,7 @@ const selected = { nodes: [source.id], edges: [] }
 beforeEach(async () => {
   viewport.narrow = false
   viewport.tight = false
+  viewport.noRoom = false
   useDiagram.setState(createInitialState(), true)
   await useDiagram.getState().open(model([source]))
   useDiagrams.setState({ id: 'first' })
@@ -160,13 +162,28 @@ it.each([false, true])('can restore names and fold them again with the inspector
 it('offers the narrow rail and a way to dismiss the palette, then recovers search on reopening', () => {
   const panel = palette()
   viewport.narrow = true
+  viewport.noRoom = true
+  const focus = vi.fn()
+  const getElementById = vi.fn((_id: string) => ({ focus }))
+  vi.stubGlobal('document', { getElementById })
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
   panel.draw()
   expect(panel.activate('Show only icons')).not.toContain('aria-label="Find a block"')
   expect(panel.activate('Show block names')).toContain('aria-label="Find a block"')
   expect(panel.activate('Hide the blocks panel')).toBe('')
+  // The button went with the panel, so the focus goes to the one on the canvas that shows it again.
+  expect(getElementById).toHaveBeenLastCalledWith('show-blocks-panel')
+  expect(focus).toHaveBeenCalledOnce()
 
   useUi.getState().togglePalette()
   expect(panel.draw()).toContain('aria-label="Find a block"')
+})
+
+it('can be put away from its header wherever the canvas has the button to show it, and not in a wide window', () => {
+  const panel = palette()
+  expect(panel.draw()).not.toContain('aria-label="Hide the blocks panel"')
+  viewport.noRoom = true
+  expect(panel.draw()).toContain('aria-label="Hide the blocks panel"')
 })
 
 it('switches tabs by their accessible names and keeps the Blocks search when returning', () => {

@@ -33,6 +33,7 @@ import { LinkWordsCut } from './LinkWordsCut.tsx'
 import { ComparisonBanner } from './ComparisonBanner.tsx'
 import { RecordingBanner } from './RecordingBanner.tsx'
 import { PlayButton } from './PlayButton.tsx'
+import { BlocksButton } from './BlocksButton.tsx'
 import { useCanvasChangeHandlers } from './useCanvasChangeHandlers.ts'
 import { useCanvasClicks } from './useCanvasClicks.ts'
 import { useCanvasDragHandlers } from './useCanvasDragHandlers.ts'
@@ -292,7 +293,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
       {presenting ? null : <ToolHint />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
-      {!presenting && !recording && !comparison && <PlayButton />}
+      {!presenting && !recording && !comparison && (
+        <>
+          <BlocksButton />
+          <PlayButton />
+        </>
+      )}
     </div>
   )
 }

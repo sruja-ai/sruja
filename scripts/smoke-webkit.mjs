@@ -57,6 +57,7 @@ import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
+import { checkBlocksButton } from './smoke-blocks-button.mjs'
 import {
   CHILD_FIRST_ID,
   PARENT_ID,
@@ -461,6 +462,7 @@ if (PERF) {
     await checkCustomBlockEditor(browser, url)
     await checkFieldNames(browser, url)
     await checkPanelButtons(browser, url)
+    await checkBlocksButton(browser, url)
     await checkTooltips(browser, url)
     await checkPreview(browser, url)
     await checkKeyboardReview(browser, url)

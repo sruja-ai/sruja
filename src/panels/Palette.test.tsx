@@ -16,6 +16,8 @@ const window = { narrow: false, tight: false }
 vi.mock('../state/layout.ts', async (original) => ({
   ...(await original<typeof import('../state/layout.ts')>()),
   useNarrowWindow: () => window.narrow,
+  // A window too narrow for two panels has no room for them either.
+  useNoRoomForPanels: () => window.narrow,
   useTightWindow: () => window.tight,
 }))
 
