@@ -6,19 +6,28 @@ import { useUi } from '../state/ui.ts'
 export type DescribeSource = 'outline' | 'mermaid' | 'deployed'
 
 /**
- * The words a sentence leans on and a name almost never holds after its first word: the articles, the verb "to be" and
- * its helpers, the pronouns, "but", "then" and the words a phone writes as one ("don’t"). They are heard in lower case
- * only, so "The Guardian" and "IT helpdesk" are names.
+ * The words a sentence leans on and a name does not hold: the verb "to be" and its helpers, the pronouns, and the words
+ * a phone writes as one ("don’t"). They are heard in lower case only, so "The Guardian" and "IT helpdesk" are names.
  */
-const SENTENCE_WORDS: readonly string[] = [
-  'a', 'an', 'the',
+const STRONG_WORDS: readonly string[] = [
   'is', 'are', 'was', 'were', 'be', 'been', 'being', 'has', 'have', 'had', 'does', 'did',
   'would', 'could', 'should', 'might', 'must',
   'my', 'our', 'your', 'we', 'you', 'he', 'him', 'his', 'she', 'her', 'they', 'them', 'their', 'this', 'these', 'those',
-  'but', 'then',
   "it's", "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't", "weren't", "hasn't", "haven't", "won't", "can't",
   "couldn't", "shouldn't", "wouldn't", "they're", "we're", "you're", "that's", "there's",
 ]
+
+/** The words a name holds as often as a sentence does: the articles, "but" and "then". Alone they never make a sentence. */
+const SMALL_WORDS: readonly string[] = ['a', 'an', 'the', 'but', 'then']
+
+/** How many small words stand in a sentence that holds no strong word, as in one written by a person who names no one. */
+const SMALL_WORDS_ENOUGH = 3
+
+/** The words a question or an order begins with, and no name does: "Is the pharmacy open?" */
+const OPENING_WORDS: readonly string[] = ['is', 'are', 'was', 'were', 'has', 'have', 'had', 'does', 'did', 'would', 'could', 'should', 'might', 'must']
+
+/** The words a name uses to say what a thing is, so the strong word after one is not heard: "patients who have tested positive". */
+const DESCRIBING_WORDS: readonly string[] = ['who', 'whom', 'whose', 'which', 'that']
 
 /** The word with the marks around it taken off. A phone writes the apostrophe of "don’t" curved, so it is made straight, as the list holds it. */
 const wordOf = (raw: string): string => raw.replace(/’/g, "'").replace(/^[^\p{L}\p{N}]+/u, '').replace(/[^\p{L}\p{N}]+$/u, '')
@@ -26,23 +35,54 @@ const wordOf = (raw: string): string => raw.replace(/’/g, "'").replace(/^[^\p{
 /**
  * Whether a line of the outline reads as a sentence, which would be drawn as one block named after the whole line.
  *
- * After its first word, with anything in brackets left out, a line reads as a sentence when it holds two sentence
- * words. One is enough when the line is written as a sentence is and a name is not: it starts with "A", "An" or
- * "The", every word after is in lower case, and it ends in a full stop, a question mark or an exclamation mark.
+ * A line reads as a sentence only when it ends as one does, in a full stop, a question mark or an exclamation mark.
+ * Then it reads as one when it holds a strong word after its first, or begins with an opening word. A strong word right
+ * after a describing word is not heard. Small words are enough only when three or more stand in a line written in lower
+ * case after its first word, a capital only where a new sentence starts: "Department of Health of the Republic of the
+ * Philippines" has two, and is a name.
  *
- * "And", "of", "to", "for", "in" and "as" are not sentence words, because names hold them ("ministry of health",
- * "search and discovery", "auth as a service"), and neither is "it" ("it support"). A sentence that is not known
- * costs nothing, since the text is drawn as it was typed. A hint on a good outline would say a name is wrong.
+ * Anything in brackets is left out. A sentence that is not known costs nothing, since the text is drawn as it was
+ * typed. A hint on a good outline would say a name is wrong.
  */
 export function holdsSentence(outline: string): boolean {
   return outlineKinds(outline).some(({ name }) => {
-    const said = name.replace(/\([^)]*\)/g, ' ')
+    const said = name.replace(/\([^)]*\)/g, ' ').trim()
+    if (!/[.!?]["'”’)\]]*$/.test(said)) return false
     const [first = '', ...rest] = said.split(/\s+/).filter(Boolean)
-    const marks = rest.filter((raw) => SENTENCE_WORDS.includes(wordOf(raw))).length
-    if (marks !== 1) return marks >= 2
-    // The shape of a short sentence, and of no name: a capital article first, lower case after, a closing mark.
-    return ['A', 'An', 'The'].includes(wordOf(first)) && /[.!?]$/.test(said.trim()) && rest.every((raw) => !/^\p{Lu}/u.test(raw))
+    const words = rest.map(wordOf)
+    const strong = words.filter((word, at) => STRONG_WORDS.includes(word) && !DESCRIBING_WORDS.includes(words[at - 1] ?? ''))
+    if (strong.length > 0 || OPENING_WORDS.includes(wordOf(first).toLowerCase())) return true
+    const capitalNotStartingASentence = words.filter((word, at) => {
+      const previous = rest[at - 1]
+      return /^\p{Lu}/u.test(word) && !(previous !== undefined && /[.!?]$/.test(previous))
+    })
+    return capitalNotStartingASentence.length === 0 && words.filter((word) => SMALL_WORDS.includes(word)).length >= SMALL_WORDS_ENOUGH
   })
+}
+
+/** How long a pause in typing is left before the outline is read again. */
+export const SENTENCE_PAUSE = 700
+
+/**
+ * Reads the outline after a pause in typing, so that a hint does not come and go while a sentence is typed, and at once
+ * when the person leaves the box or another text is put in it. Each key starts the pause again.
+ */
+export function afterPause(read: (text: string) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stop = () => {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  return {
+    typed(text: string) {
+      stop()
+      timer = setTimeout(() => read(text), SENTENCE_PAUSE)
+    },
+    now(text: string) {
+      stop()
+      read(text)
+    },
+  }
 }
 
 /** Draws the described system and closes the dialog only once persistence succeeded. */

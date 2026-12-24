@@ -1,6 +1,6 @@
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { outlineKinds } from '../model/fromOutline.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -20,7 +20,7 @@ vi.mock('react', async (original) => {
 })
 
 import { DescribePreview, DescribeSheet, OutlineConnections } from './DescribeSheet.tsx'
-import { holdsSentence, submitDescribed, withKindAt } from './describeKinds.ts'
+import { afterPause, holdsSentence, SENTENCE_PAUSE, submitDescribed, withKindAt } from './describeKinds.ts'
 
 /** The sentence of issue #700, which was drawn as one block named after the whole of it. */
 const SENTENCE = 'A field worker visits a village, records blood pressure on a tablet, and the clinic doctor reviews the results the next day.'
@@ -131,15 +131,42 @@ describe('the kinds shown before anything is drawn', () => {
 })
 
 describe('a line that reads as a sentence', () => {
-  it('is known by the words a sentence leans on after its first word', () => {
-    expect(holdsSentence(SENTENCE)).toBe(true)
+  const saidByTheReview = 'A nurse opens the app. The doctor sees the results on a screen.'
+
+  it('is known by signs a name does not have, and only when the line ends as a sentence does', () => {
+    for (const line of [
+      SENTENCE,
+      saidByTheReview,
+      'Payment is taken and an email is sent.',
+      'Is the pharmacy open?',
+      'A customer places an order and the order is sent to the warehouse.',
+      'The system doesn’t share the address with the lab.',
+      "The system doesn't share the address with the lab.",
+      'We send an invoice, but the customer has not paid.',
+      'Field workers visit villages and they record readings.',
+    ]) {
+      expect(holdsSentence(line), line).toBe(true)
+    }
     expect(holdsSentence(`Load balancer\n  Orders API\n    ${SENTENCE}`)).toBe(true)
-    expect(holdsSentence(`- Orders API\n  - A nurse records the reading, and the doctor sees it.`)).toBe(true)
-    expect(holdsSentence('Data isn’t stored, it’s sent on.')).toBe(true)
-    expect(holdsSentence("Data isn't stored, it's sent on.")).toBe(true)
+    expect(holdsSentence(`- Orders API\n  - ${saidByTheReview}`)).toBe(true)
   })
 
-  it('is not a name, however long, with commas or full stops, or written in lower case', () => {
+  it('is not known by articles and joining words alone, nor without a closing mark', () => {
+    for (const line of [
+      'The doctor reviews the results the next day.',
+      'Payment is taken and an email is sent',
+      'A nurse records blood pressure on a tablet.',
+      'Front of the app',
+      'Front of the a',
+      'Users who have not paid',
+      'Orders that are late and have not shipped',
+    ]) {
+      expect(holdsSentence(line), line).toBe(false)
+    }
+    expect(holdsSentence(['Load balancer', '  Orders API', '    Orders DB', '    Session cache', '    Order events', '      Email provider'].join('\n'))).toBe(false)
+  })
+
+  it('is not a name, however long or official, with commas or full stops, or in lower case', () => {
     const names = [
       'Load balancer', 'Orders API', 'Node.js API', 'Node.js', 'St. Mary’s Hospital', 'Acme Inc.', 'Tata Consultancy Services Ltd.',
       'Orders DB, the primary', 'Stripe, Twilio, SendGrid', 'European Centre for Disease Prevention and Control',
@@ -148,19 +175,20 @@ describe('a line that reads as a sentence', () => {
       'search and discovery', 'point to point', 'auth as a service', 'it support', 'state of the art', 'the front of the house',
       'One serving cell (there are many around the world)', 'A Star Is Born', 'The Guardian', 'The Girl with the Dragon Tattoo',
       'Patients who have tested positive', 'Load balancer for the web tier.', 'Database for the orders.',
+      'Department of Health of the Republic of the Philippines',
+      'Executive Office of the President of the United States',
+      'Office of the Secretary of the Navy',
+      'Queue between the API and the worker',
+      'Sync with the EHR of the hospital',
+      'Ministry of Health of the Republic of the Union of Myanmar',
+      'department of health of the republic of the philippines',
+      'office of the secretary of the navy',
+      'queue between the api and the worker',
+      'Serviço a cliente a distância', 'Servizio di assistenza a domicilio', 'My Health Record', 'Yahoo!',
     ]
     for (const name of names) {
-      for (const line of [name, `  ${name}`, `    ${name}`, `- ${name}`, `  - ${name}`]) expect(holdsSentence(line), line).toBe(false)
+      for (const line of [name, `${name}.`, `  ${name}.`, `- ${name}.`, `    - ${name}.`]) expect(holdsSentence(line), line).toBe(false)
     }
-    expect(holdsSentence(['Load balancer', '  Orders API', '    Orders DB', '    Session cache', '    Order events', '      Email provider'].join('\n'))).toBe(false)
-  })
-
-  it('is a short sentence written as one, and not the same words without the closing mark', () => {
-    expect(holdsSentence('A nurse records blood pressure on a tablet.')).toBe(true)
-    expect(holdsSentence('The run takes four hours on a normal night.')).toBe(true)
-    expect(holdsSentence('A nurse records blood pressure on a tablet')).toBe(false)
-    expect(holdsSentence('A Nurse Records Blood Pressure On A Tablet.')).toBe(false)
-    expect(holdsSentence('The Ministry of the Interior.')).toBe(false)
   })
 
   it('hears words in lower case only, and nothing in a script without capitals', () => {
@@ -173,6 +201,30 @@ describe('a line that reads as a sentence', () => {
   })
 })
 
+describe('the pause before the outline is read again', () => {
+  it('waits for a pause in typing that starts again with each key, and reads at once when the box is left or switched', () => {
+    vi.useFakeTimers()
+    try {
+      const read = vi.fn()
+      const pause = afterPause(read)
+      pause.typed('A')
+      vi.advanceTimersByTime(SENTENCE_PAUSE - 1)
+      pause.typed('A f')
+      vi.advanceTimersByTime(SENTENCE_PAUSE - 1)
+      expect(read).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(read.mock.calls).toEqual([['A f']])
+      pause.typed('A fi')
+      pause.now('A field')
+      expect(read.mock.calls).toEqual([['A f'], ['A field']])
+      vi.advanceTimersByTime(SENTENCE_PAUSE)
+      expect(read).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 // The sheet drawn again after each change, the way a page answers a key press: the controls are the ones the last draw gave out.
 type Control = {
   name?: string
@@ -181,6 +233,7 @@ type Control = {
   disabled?: boolean
   value?: string
   onClick: () => void
+  onBlur: () => void
   onChange: (event: { target: { value: string } }) => void
 }
 
@@ -204,18 +257,29 @@ function sheet() {
     if (!found) throw new Error(`Missing ${tag} “${name}”`)
     return found
   }
+  const write = (value: string) => {
+    control('textarea', 'outline').onChange({ target: { value } })
+    return draw()
+  }
   draw()
   return {
     draw,
     control,
-    write: (value: string) => {
-      control('textarea', 'outline').onChange({ target: { value } })
+    write,
+    // Each key of the text, one change a key.
+    keys: (text: string) => {
+      for (let at = 1; at <= text.length; at++) write(text.slice(0, at))
       return draw()
     },
     press: (name: string) => {
       control('button', name).onClick()
       return draw()
     },
+    leave: () => {
+      control('textarea', 'outline').onBlur()
+      return draw()
+    },
+    box: () => control('textarea', 'outline').value,
   }
 }
 
@@ -224,35 +288,154 @@ const said = (html: string) => html.match(/<p[^>]*role="status"[^>]*>([^<]*)<\/p
 
 describe('the hint for a sentence in the outline', () => {
   const example = 'Load balancer\n  Orders API\n    Orders DB'
-  const hint = 'A line of this reads as a sentence. An outline names one thing a line.'
-  const kept = 'The example is in the box. Your text is kept until you put it back.'
+  /** An outline built on the example, the way the hint invites. */
+  const built = `${example}\n    Results cache\n  Clinic dashboard\nTablet app`
+  const hint = 'One line reads like a sentence. Write one thing on each line.'
+  const kept = 'The example is in the box. Your own text is kept in this sheet until you put it back.'
+  const second = 'We then send the results to the lab, and they call our nurse.'
+  const saidByTheReview = 'A nurse opens the app. The doctor sees the results on a screen.'
 
   beforeEach(() => {
+    vi.useFakeTimers()
     useDiagram.setState(createInitialState(), true)
     useDiagram.setState({ model: model([]) })
     useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [], describing: true })
   })
 
-  it('is not there for the outline as it comes, or for a long name, and comes with a sentence and stays the same while more is typed', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // The pause after the last key goes by.
+  const rest = (view: ReturnType<typeof sheet>) => {
+    vi.advanceTimersByTime(SENTENCE_PAUSE)
+    return view.draw()
+  }
+
+  it('is not there for the outline as it comes, or for a long name, and comes after a pause in typing', () => {
     const view = sheet()
-    expect(view.draw()).not.toContain('Use the example')
-    view.write('Load balancer\n  Orders API\n    European Centre for Disease Prevention and Control')
     expect(said(view.draw())).toBe('')
-    view.write(SENTENCE)
-    const shown = view.draw()
+    view.write('Load balancer\n  Orders API\n    Department of Health of the Republic of the Philippines')
+    expect(said(rest(view))).toBe('')
+    expect(view.draw()).not.toContain('Use the example')
+    view.keys(SENTENCE)
+    expect(said(view.draw())).toBe('')
+    const shown = rest(view)
     expect(said(shown)).toBe(hint)
     expect(shown.match(/role="status"/g)).toHaveLength(1)
     expect(shown).toContain('Use the example')
     for (const line of ['Load balancer', '· Orders API', '· · Orders DB']) expect(shown).toContain(line)
-    view.write(`${SENTENCE} The next week.`)
-    expect(said(view.draw())).toBe(hint)
-    view.write('Load balancer\n  Orders API')
-    expect(said(view.draw())).toBe('')
   })
 
-  it('still shows the types of what was typed, with Draw it ready', () => {
+  it('once shown, stays while the text still reads as a sentence, and goes at the pause where it no longer does', () => {
     const view = sheet()
-    view.write(SENTENCE)
+    view.keys(SENTENCE)
+    rest(view)
+    view.write(`${SENTENCE} The next week.`)
+    expect(said(view.draw())).toBe(hint)
+    expect(said(rest(view))).toBe(hint)
+    view.write('Load balancer\n  Orders API')
+    expect(said(view.draw())).toBe(hint)
+    expect(said(rest(view))).toBe('')
+  })
+
+  it('is said once while a sentence is typed key by key, through a pause after its first full stop', () => {
+    const view = sheet()
+    view.keys(saidByTheReview.slice(0, 'A nurse opens the app.'.length))
+    expect(said(view.draw())).toBe('')
+    expect(said(rest(view))).toBe('')
+    view.keys(saidByTheReview)
+    expect(said(view.draw())).toBe('')
+    expect(said(rest(view))).toBe(hint)
+    view.write(`${saidByTheReview} The nurse is told.`)
+    expect(said(rest(view))).toBe(hint)
+  })
+
+  it('says nothing for a name that grows an article on its way', () => {
+    const view = sheet()
+    for (const typed of ['Front of', 'Front of the a', 'Front of the app']) {
+      view.keys(typed)
+      expect(said(view.draw())).toBe('')
+      expect(said(rest(view))).toBe('')
+    }
+    expect(view.draw()).not.toContain('Use the example')
+  })
+
+  it('is decided at once when the box is left', () => {
+    const view = sheet()
+    view.keys(SENTENCE)
+    expect(said(view.draw())).toBe('')
+    expect(said(view.leave())).toBe(hint)
+  })
+
+  it('keeps the person’s own text and the example side by side, each with its latest words, however often the press is used', () => {
+    const view = sheet()
+    view.keys(SENTENCE)
+    rest(view)
+    view.press('Use the example')
+    expect(view.box()).toBe(example)
+    expect(said(view.draw())).toBe(kept)
+    view.keys(second)
+    expect(said(rest(view))).toBe(hint)
+    view.press('Put back your text')
+    expect(view.box()).toBe(SENTENCE)
+    view.press('Use the example')
+    expect(view.box()).toBe(second)
+    view.press('Put back your text')
+    expect(view.box()).toBe(SENTENCE)
+    view.press('Use the example')
+    expect(view.box()).toBe(second)
+  })
+
+  it('keeps an outline built on the example after the person’s own text is put back', () => {
+    const view = sheet()
+    view.keys(SENTENCE)
+    rest(view)
+    view.press('Use the example')
+    view.write(built)
+    view.press('Put back your text')
+    expect(view.box()).toBe(SENTENCE)
+    expect(said(view.draw())).toBe(hint)
+    view.press('Use the example')
+    expect(view.box()).toBe(built)
+  })
+
+  it('keeps the way back to the example side when the person’s own text no longer reads as a sentence', () => {
+    const view = sheet()
+    view.keys(SENTENCE)
+    rest(view)
+    view.press('Use the example')
+    view.write(built)
+    view.press('Put back your text')
+    view.write('Load balancer\n  Orders API')
+    expect(said(rest(view))).toBe('')
+    view.press('Use the example')
+    expect(view.box()).toBe(built)
+  })
+
+  it('keeps both through Paste Mermaid and the deployed file', () => {
+    const view = sheet()
+    view.keys(SENTENCE)
+    rest(view)
+    view.press('Use the example')
+    view.write(built)
+    view.press('Paste Mermaid')
+    expect(said(view.draw())).toBeUndefined()
+    view.press('From deployed file')
+    expect(view.draw()).not.toContain('Put back your text')
+    view.press('Outline')
+    expect(view.box()).toBe(built)
+    expect(said(view.draw())).toBe(kept)
+    view.press('Put back your text')
+    expect(view.box()).toBe(SENTENCE)
+    view.press('Use the example')
+    expect(view.box()).toBe(built)
+  })
+
+  it('still shows the types of what is in the box, with Draw it ready', () => {
+    const view = sheet()
+    view.keys(SENTENCE)
+    rest(view)
     expect(view.control('button', 'Show types and connections').disabled).toBe(false)
     view.press('Show types and connections')
     expect(said(view.draw())).toBe(hint)
@@ -260,40 +443,7 @@ describe('the hint for a sentence in the outline', () => {
     expect(view.draw()).toContain(`Kind of ${SENTENCE}`)
   })
 
-  it('puts the example in the box by one press, and the typed text back by another, also after a visit to Paste Mermaid', () => {
-    const view = sheet()
-    view.write(SENTENCE)
-    view.press('Use the example')
-    expect(view.control('textarea', 'outline').value).toBe(example)
-    expect(said(view.draw())).toBe(kept)
-    expect(view.draw()).not.toContain('Use the example')
-    view.press('Paste Mermaid')
-    expect(said(view.draw())).toBeUndefined()
-    expect(view.draw()).not.toContain('Put back your text')
-    view.press('Outline')
-    expect(view.control('textarea', 'outline').value).toBe(example)
-    expect(said(view.draw())).toBe(kept)
-    view.press('Put back your text')
-    expect(view.control('textarea', 'outline').value).toBe(SENTENCE)
-    expect(said(view.draw())).toBe(hint)
-    expect(view.draw()).toContain('Use the example')
-    view.press('Use the example')
-    expect(view.control('textarea', 'outline').value).toBe(example)
-    view.press('Put back your text')
-    expect(view.control('textarea', 'outline').value).toBe(SENTENCE)
-  })
-
-  it('keeps the text that was typed through a change made to the example, until it is put back', () => {
-    const view = sheet()
-    view.write(SENTENCE)
-    view.press('Use the example')
-    view.write(`${example}\n    Session cache`)
-    expect(said(view.draw())).toBe(kept)
-    view.press('Put back your text')
-    expect(view.control('textarea', 'outline').value).toBe(SENTENCE)
-  })
-
-  it('draws what was typed when the hint is left alone', async () => {
+  it('draws the sentence as it was typed when the hint is left alone', async () => {
     const entries = new Map<string, string>()
     useDiagramStorage({
       getItem: (key: string) => entries.get(key) ?? null,
@@ -303,11 +453,33 @@ describe('the hint for a sentence in the outline', () => {
     useDiagrams.setState(createDiagramsState(), true)
     useDiagrams.setState({ id: 'current' })
     const view = sheet()
-    view.write(SENTENCE)
+    view.keys(SENTENCE)
+    rest(view)
     view.press('Show types and connections')
     view.press('Draw it')
     await vi.waitFor(() => expect(view.draw()).toBe(''))
     expect(useDiagram.getState().model.nodes.map(({ name }) => name)).toEqual([SENTENCE])
+  })
+
+  it('draws what is in the box, so an outline built on the example draws and not the sentence', async () => {
+    const entries = new Map<string, string>()
+    useDiagramStorage({
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => void entries.set(key, value),
+      removeItem: (key: string) => void entries.delete(key),
+    })
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.setState({ id: 'current' })
+    const view = sheet()
+    view.keys(SENTENCE)
+    rest(view)
+    view.press('Use the example')
+    view.write(built)
+    view.press('Show types and connections')
+    expect(view.draw()).toContain('Kind of Tablet app')
+    view.press('Draw it')
+    await vi.waitFor(() => expect(view.draw()).toBe(''))
+    expect(useDiagram.getState().model.nodes.map(({ name }) => name)).toEqual(['Load balancer', 'Orders API', 'Orders DB', 'Results cache', 'Clinic dashboard', 'Tablet app'])
   })
 })
 

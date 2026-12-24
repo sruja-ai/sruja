@@ -6,7 +6,7 @@ import { outlineKinds, systemFromOutline, type OutlineInteractions } from '../mo
 import { core } from '../packs/core/manifest.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
-import { holdsSentence, submitDescribed, withKindAt } from './describeKinds.ts'
+import { afterPause, holdsSentence, submitDescribed, withKindAt } from './describeKinds.ts'
 import type { DescribeSource } from './describeKinds.ts'
 
 /**
@@ -38,12 +38,13 @@ const KIND_MARK = '· '
 
 /** The example put in the box by one press when a line reads as a sentence: the first three lines of the starter. */
 const EXAMPLE_LINES = STARTER.split('\n').slice(0, 3)
+const EXAMPLE = EXAMPLE_LINES.join('\n')
 
-/** Said while a line reads as a sentence. It stays the same while more is typed, so it is not said again on each key. */
-const SENTENCE_SAID = 'A line of this reads as a sentence. An outline names one thing a line.'
+/** Said while a line of the outline reads as a sentence. It is read after a pause in typing, so it is not said again on each key. */
+const SENTENCE_SAID = 'One line reads like a sentence. Write one thing on each line.'
 
-/** Said while the example stands in place of the words that were typed, which are kept until they are put back. */
-const EXAMPLE_SAID = 'The example is in the box. Your text is kept until you put it back.'
+/** Said while the example is in the box. What was typed is kept in the sheet, and is not kept when the sheet is closed. */
+const EXAMPLE_SAID = 'The example is in the box. Your own text is kept in this sheet until you put it back.'
 
 export function DescribeSheet() {
   const open = useUi((state) => state.describing)
@@ -135,7 +136,14 @@ export function OutlineConnections({ outline, overrides, interactions, onChange 
 
 function DescribeForm() {
   const [source, setSource] = useState<DescribeSource>('outline')
-  const [outline, setOutline] = useState(STARTER)
+  // Two texts and which of them the box shows: the person's own words, and the example with whatever was changed in it.
+  // Each keeps the words it was last given, and nothing is written when the other is put in the box.
+  const [own, setOwn] = useState(STARTER)
+  const [example, setExample] = useState<string | null>(null)
+  const [side, setSide] = useState<'own' | 'example'>('own')
+  // The text the hint was last read from: after a pause in typing, or at once when the box is left or the other text is put in it.
+  const [judged, setJudged] = useState(STARTER)
+  const [pause] = useState(() => afterPause(setJudged))
   const [mermaid, setMermaid] = useState(MERMAID_STARTER)
   const [deployedText, setDeployedText] = useState('')
   const [deployedFile, setDeployedFile] = useState('')
@@ -146,38 +154,47 @@ function DescribeForm() {
   const [checking, setChecking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
-  // The words that were in the box before the example was put in it, while they can be put back.
-  const [kept, setKept] = useState<string | null>(null)
 
+  const outline = side === 'example' && example !== null ? example : own
   const text = source === 'outline' ? outline : source === 'mermaid' ? mermaid : deployedText
   const lines = source === 'outline' ? outlineKinds(outline) : source === 'mermaid' ? mermaidKinds(mermaid) : []
 
-  const write = (text: string) => {
-    if (source === 'outline') setOutline(text)
-    else setMermaid(text)
-    // The kinds were shown for the words as they were; the words have changed, so they are asked for again.
+  // The kinds were shown for the words as they were; the words have changed, so they are asked for again.
+  const forget = () => {
     setChecking(false)
     setOverrides([])
     setInteractions({})
     setTrouble(null)
+  }
+
+  const write = (text: string) => {
+    if (source === 'outline') {
+      if (side === 'own') setOwn(text)
+      else setExample(text)
+      pause.typed(text)
+    } else setMermaid(text)
+    forget()
+  }
+
+  const swap = () => {
+    const next = side === 'own' ? 'example' : 'own'
+    const shown = next === 'example' ? (example ?? EXAMPLE) : own
+    setSide(next)
+    if (next === 'example') setExample(shown)
+    forget()
+    pause.now(shown)
   }
 
   const take = (source: DescribeSource) => {
     setSource(source)
-    setChecking(false)
-    setOverrides([])
-    setInteractions({})
-    setTrouble(null)
+    forget()
   }
 
   // A sentence is not taken apart, which would guess wrong: it is said so, and the form is shown to be put in its place.
-  const sentence = source === 'outline' && holdsSentence(outline)
-  const said = sentence ? SENTENCE_SAID : source === 'outline' && kept !== null ? EXAMPLE_SAID : ''
-  const put =
-    source !== 'outline' ? null
-    : sentence ? { label: 'Use the example', go: () => { setKept(outline); write(EXAMPLE_LINES.join('\n')) } }
-    : kept !== null ? { label: 'Put back your text', go: () => { write(kept); setKept(null) } }
-    : null
+  const sentence = source === 'outline' && holdsSentence(judged)
+  const said = sentence ? SENTENCE_SAID : source === 'outline' && side === 'example' ? EXAMPLE_SAID : ''
+  // The press that puts the other text in the box. The example is offered while a sentence is in the box, and whenever it was used before.
+  const other = source !== 'outline' ? null : side === 'own' ? (sentence || example !== null ? 'Use the example' : null) : 'Put back your text'
 
   // The first press shows the types where there are any to show, and the button says so.
   const showsFirst = !checking && lines.length > 0
@@ -255,6 +272,7 @@ function DescribeForm() {
             aria-label="Your system, one thing a line"
             value={outline}
             onChange={(event) => write(event.target.value)}
+            onBlur={() => pause.now(outline)}
           />
         ) : source === 'mermaid' ? (
           <textarea
@@ -300,7 +318,7 @@ function DescribeForm() {
               already in it is not said by every screen reader.
             */}
             <p className={said ? 'form__notice' : 'visually-hidden'} role="status">{said}</p>
-            {put && (
+            {other && (
               <div className="describe__example">
                 {sentence && (
                   <ul className="describe__kinds" aria-label="Example outline">
@@ -311,7 +329,7 @@ function DescribeForm() {
                     ))}
                   </ul>
                 )}
-                <button type="button" className="button" onClick={put.go}>{put.label}</button>
+                <button type="button" className="button" onClick={swap}>{other}</button>
               </div>
             )}
           </>

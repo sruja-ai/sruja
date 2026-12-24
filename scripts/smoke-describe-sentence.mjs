@@ -1,20 +1,27 @@
 import assert from 'node:assert/strict'
 
 const SENTENCE = 'A field worker visits a village, records blood pressure on a tablet, and the clinic doctor reviews the results the next day.'
-/** Enough of the sentence for the line to read as one, with the rest still to type. */
-const TOLD = 'A field worker visits a village, records blood pressure on a tablet, and the'
-const OUTLINE = 'European Centre for Disease Prevention and Control\n  Node.js API\n    Orders DB'
+/** Typed a key at a time, with a pause after its first full stop. */
+const TYPED = 'A nurse opens the app. The doctor sees the results on a screen.'
+/** A name that holds an article for a moment while it is typed. */
+const NAME = 'Front of the app'
+const OUTLINE = 'Department of Health of the Republic of the Philippines\n  Queue between the API and the worker\n    Node.js API'
 const EXAMPLE = ['Load balancer', '  Orders API', '    Orders DB']
-const HINT = 'A line of this reads as a sentence. An outline names one thing a line.'
-const KEPT = 'The example is in the box. Your text is kept until you put it back.'
+/** The example with lines added, the way the hint invites. */
+const BUILT = [...EXAMPLE, '    Results cache', '  Clinic dashboard', 'Tablet app'].join('\n')
+const HINT = 'One line reads like a sentence. Write one thing on each line.'
+const KEPT = 'The example is in the box. Your own text is kept in this sheet until you put it back.'
+
+/** Longer than the pause the sheet leaves after a key, so that what it says by then is what it has to say. */
+const SETTLE = 1200
 
 /** A laptop by keyboard and a phone by touch. */
 const WAYS = [[1440, 900, 'keyboard'], [390, 844, 'touch']]
 
 /**
- * A sentence typed into the outline is said to be one, once and not again on each key, with an example that one
- * press puts in the box and one press takes back, also after a visit to Paste Mermaid. An outline of names is not
- * said so, and what was typed can still be drawn.
+ * A sentence typed into the outline is said to be one after a pause in typing, once and not again on each key or at
+ * the next pause, with an example that one press puts in the box and one press takes back. Both texts keep their
+ * words through all three tabs, and Draw it draws what is in the box. An outline of names is not said so.
  */
 export async function checkDescribeSentence(browser, url) {
   for (const [width, height, way] of WAYS) {
@@ -28,12 +35,14 @@ export async function checkDescribeSentence(browser, url) {
     const dialog = page.getByRole('dialog', { name: 'Describe your system' })
     const box = dialog.locator('textarea[name="outline"]')
     const button = (name) => dialog.getByRole('button', { name, exact: true })
+    const tab = (name) => dialog.getByRole('tab', { name })
     const said = async () => {
       const lines = dialog.locator('[role="status"]')
       assert.equal(await lines.count(), 1, `${way} at ${width}×${height}: the sheet has ${await lines.count()} status lines, and should have one`)
       return lines.innerText()
     }
     const focusSays = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+    const focusInside = () => dialog.evaluate((element) => element.contains(document.activeElement))
     // A control that can be used where it stands: inside the window, a finger's size where the pointer is one, and not covered.
     const reachable = (control) =>
       control.evaluate((element) => {
@@ -43,8 +52,25 @@ export async function checkDescribeSentence(browser, url) {
         return box.width >= least && box.height >= least && box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth &&
           hit !== null && element.contains(hit)
       })
-    // How many times the words of the status line changed since the watch began.
+    // From here on, count how many times the words of the status line changed.
+    const watch = () =>
+      dialog.evaluate((element) => {
+        const status = element.querySelector('[role="status"]')
+        window.__said = { was: status.textContent, changes: 0 }
+        new MutationObserver(() => {
+          if (status.textContent === window.__said.was) return
+          window.__said = { was: status.textContent, changes: window.__said.changes + 1 }
+        }).observe(status, { childList: true, characterData: true, subtree: true })
+      })
     const changes = () => page.evaluate(() => window.__said.changes)
+    const hinted = () => dialog.getByRole('status').filter({ hasText: HINT }).waitFor()
+    // Brings the box to `text` a key at a time from what it holds, where `text` goes on from it; a phone has no keys, so its box is filled.
+    let held = ''
+    const typeTo = async (text) => {
+      if (touch || !text.startsWith(held)) await box.fill(text)
+      else await box.pressSequentially(text.slice(held.length))
+      held = text
+    }
     const at = `${way} at ${width}×${height}`
     try {
       await page.goto(url)
@@ -53,62 +79,85 @@ export async function checkDescribeSentence(browser, url) {
       await box.waitFor()
       assert.equal(await said(), '', `${at}: the sheet says something before a word is typed`)
       await box.fill(OUTLINE)
-      assert.equal(await said(), '', `${at}: an outline with a long name is said to hold a sentence`)
-      assert.equal(await button('Use the example').count(), 0, `${at}: an outline with a long name offers the example`)
+      await page.waitForTimeout(SETTLE)
+      assert.equal(await said(), '', `${at}: an outline of long official names is said to hold a sentence`)
+      assert.equal(await button('Use the example').count(), 0, `${at}: an outline of long official names offers the example`)
 
       await box.fill('')
-      await dialog.evaluate((element) => {
-        const status = element.querySelector('[role="status"]')
-        window.__said = { was: status.textContent, changes: 0 }
-        new MutationObserver(() => {
-          if (status.textContent === window.__said.was) return
-          window.__said = { was: status.textContent, changes: window.__said.changes + 1 }
-        }).observe(status, { childList: true, characterData: true, subtree: true })
-      })
-      if (touch) {
-        await box.fill(SENTENCE)
-      } else {
-        await box.pressSequentially(TOLD)
-        assert.equal(await said(), HINT, `${at}: the hint did not come while the sentence was still being typed`)
-        assert.equal(await changes(), 1, `${at}: the status line changed ${await changes()} times before the line read as a sentence`)
-        await box.pressSequentially(SENTENCE.slice(TOLD.length))
+      held = ''
+      await watch()
+      for (const part of ['Front of', 'Front of the a', NAME]) {
+        await typeTo(part)
+        await page.waitForTimeout(SETTLE)
+        assert.equal(await said(), '', `${at}: “${part}” is said to hold a sentence`)
       }
-      assert.equal(await said(), HINT, `${at}: the sentence did not bring the hint`)
+      assert.equal(await changes(), 0, `${at}: the status line changed while a name was typed`)
+
+      await box.fill('')
+      held = ''
+      await page.waitForTimeout(SETTLE)
+      await watch()
+      await typeTo('A nurse opens the app.')
+      await page.waitForTimeout(SETTLE)
+      assert.equal(await said(), '', `${at}: the hint came where the line did not yet read as a sentence`)
+      await typeTo(TYPED)
+      assert.equal(await said(), '', `${at}: the hint came before the pause after the last key`)
+      await hinted()
       assert.equal(await changes(), 1, `${at}: the status line changed ${await changes()} times, and a screen reader would have heard each one`)
+      await typeTo(`${TYPED} The nurse is told.`)
+      await page.waitForTimeout(SETTLE)
+      assert.equal(await said(), HINT, `${at}: the hint went while the line still read as a sentence`)
+      assert.equal(await changes(), 1, `${at}: the hint was said again at the next pause`)
+
+      await box.fill('')
+      held = ''
+      await page.waitForTimeout(SETTLE)
+      await watch()
+      await typeTo(SENTENCE)
+      await hinted()
+      assert.equal(await changes(), 1, `${at}: the status line changed ${await changes()} times while the sentence was typed`)
       assert.deepEqual(await dialog.getByRole('list', { name: 'Example outline' }).getByRole('listitem').allInnerTexts(), ['Load balancer', '· Orders API', '· · Orders DB'], `${at}: the example is not three lines with their depth`)
       assert.equal(await reachable(button('Use the example')), true, `${at}: Use the example cannot be used where it stands`)
-      assert.equal(await button('Show types and connections').isEnabled(), true, `${at}: the sentence cannot be drawn as it was typed`)
+      await act(button('Show types and connections'))
+      assert.equal(await dialog.locator('select#describe-kind-0').getAttribute('aria-label'), `Kind of ${SENTENCE}`, `${at}: the sentence cannot be shown and drawn as it was typed`)
 
       // One press puts the example in the box. By keyboard the next Tab from the box lands on that press.
-      if (!touch) {
-        await box.press('Tab')
-        assert.equal(await focusSays(), 'Use the example', `${at}: Tab from the box did not land on Use the example`)
-      }
       await act(button('Use the example'))
       assert.equal(await box.inputValue(), EXAMPLE.join('\n'), `${at}: the example was not put in the box`)
       assert.equal(await said(), KEPT, `${at}: nothing says the typed text is kept`)
-      assert.equal(await button('Use the example').count(), 0, `${at}: the example is still offered while it is in the box`)
-      if (!touch) assert.equal(await focusSays(), 'Put back your text', `${at}: the focus left the press when its words changed`)
-
-      await act(dialog.getByRole('tab', { name: 'Paste Mermaid' }))
+      assert.equal(await dialog.locator('select#describe-kind-0').count(), 0, `${at}: the types of the sentence are still shown for the example`)
+      await box.fill(BUILT)
+      await act(tab('Paste Mermaid'))
       assert.equal(await button('Put back your text').count(), 0, `${at}: the way back stands on the Paste Mermaid tab`)
-      await act(dialog.getByRole('tab', { name: 'Outline' }))
-      assert.equal(await box.inputValue(), EXAMPLE.join('\n'), `${at}: a visit to Paste Mermaid changed the outline`)
+      await act(tab('From deployed file'))
+      await act(tab('Outline'))
+      assert.equal(await box.inputValue(), BUILT, `${at}: a visit to the other tabs changed the outline built on the example`)
       await act(button('Put back your text'))
       assert.equal(await box.inputValue(), SENTENCE, `${at}: the typed text did not come back whole`)
       assert.equal(await said(), HINT, `${at}: the hint did not come back with the sentence`)
-      assert.equal(await button('Use the example').count(), 1, `${at}: the example is not offered again`)
+      await act(button('Use the example'))
+      assert.equal(await box.inputValue(), BUILT, `${at}: the outline built on the example was lost`)
+      await act(button('Put back your text'))
+      assert.equal(await box.inputValue(), SENTENCE, `${at}: the typed text was lost on the way back`)
 
+      // The focus stays in the sheet through every press, and by keyboard on the press whose words changed.
+      for (const [from, to] of [['Use the example', 'Put back your text'], ['Put back your text', 'Use the example'], ['Use the example', 'Put back your text']]) {
+        await act(button(from))
+        assert.equal(await focusInside(), true, `${at}: the focus left the sheet when ${from} was pressed`)
+        if (!touch) assert.equal(await focusSays(), to, `${at}: by keyboard the focus did not stay on the press, which now says ${to}`)
+      }
+
+      // Draw it draws what is in the box: here the outline built on the example, and not the sentence.
       await act(button('Show types and connections'))
-      assert.equal(await dialog.locator('select#describe-kind-0').getAttribute('aria-label'), `Kind of ${SENTENCE}`, `${at}: the sentence is not one block of its own`)
+      assert.equal(await dialog.locator('select#describe-kind-5').getAttribute('aria-label'), 'Kind of Tablet app', `${at}: the types shown are not those of the outline in the box`)
       await act(button('Draw it'))
       await dialog.waitFor({ state: 'hidden' })
       await page.locator('.react-flow__node').first().waitFor()
-      assert.equal(await page.locator('.react-flow__node').count(), 1, `${at}: the sentence drew as more than one block`)
+      assert.equal(await page.locator('.react-flow__node').count(), BUILT.split('\n').length, `${at}: what was drawn is not the outline that was in the box`)
       assert.deepEqual(wrong, [], `${at}: the page went wrong: ${wrong.join(' | ')}`)
     } finally {
       await context.close()
     }
   }
-  console.log('Describe your system: a sentence in the outline brings a hint said once, and an example one press puts in and one press takes back, by keyboard at 1440 by 900 and by touch at 390 by 844; a long name brings no hint, and the sentence still draws.')
+  console.log('Describe your system: a sentence in the outline brings a hint said once, after a pause in typing, and an example one press puts in and one press takes back, with both texts kept through every tab; long official names bring no hint; by keyboard at 1440 by 900 and by touch at 390 by 844.')
 }
