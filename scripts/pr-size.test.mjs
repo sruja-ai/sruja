@@ -22,8 +22,11 @@ test('tests, browser walks, test helpers and generated files do not count', () =
     'src/a.test.ts', 'src/panels/A.test.tsx', 'scripts/task.test.mjs', 'scripts/smoke-dialog.mjs', 'server/test/shareDb.ts',
     'src/testing/teamService.ts', 'cli/src/testing/custom.ts', 'package-lock.json', 'server/package-lock.json',
     'CHANGELOG.md', '.release-please-manifest.json', 'src/model/schema.json',
+    'scripts/phase3-acceptance.mjs', 'scripts/phase4-acceptance.mjs', 'scripts/phase5-acceptance.mjs',
+    'scripts/phase4-seed.mjs', 'scripts/perf-seed.mjs', 'server/scripts/smoke.ts', 'src/challenges/solutions.testing.ts',
   ]) assert.equal(total(`900\t1\t${path}\0`), 0, path)
-  for (const path of ['src/latest.ts', 'src/testing.ts', 'scripts/task.mjs', 'docs/CHANGELOG.md', 'src/model/block-library.schema.json']) {
+  for (const path of ['src/latest.ts', 'src/testing.ts', 'scripts/task.mjs', 'docs/CHANGELOG.md', 'src/model/block-library.schema.json',
+    'src/challenges/solutions.ts', 'scripts/testRunnerExcludes.ts', 'server/scripts/other.ts']) {
     assert.equal(total(`900\t1\t${path}\0`), 901, path)
   }
 })

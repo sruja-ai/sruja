@@ -13,6 +13,9 @@ export const ENFORCED_FROM = '2026-12-24T09:00:00Z'
 const TESTS = [
   /\.test\.(ts|tsx|mjs)$/,
   /^scripts\/smoke-[^/]+\.mjs$/,
+  /^scripts\/(phase\d+-(acceptance|seed)|perf-seed)\.mjs$/,
+  /^server\/scripts\/smoke\.ts$/,
+  /\.testing\.ts$/,
   /^server\/test\//,
   /^(src|cli\/src|server\/src)\/testing\//,
 ]
