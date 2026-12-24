@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { IconButton } from './IconButton.tsx'
-import { tabbablesIn, whereTabGoes } from './focusTrap.ts'
+import { keepFocusInCard, tabbablesIn, whereTabGoes } from './focusTrap.ts'
 
 type DialogProps = {
   title: string
@@ -33,6 +33,7 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
     const first = element?.querySelector<HTMLElement>('[data-first]')
     first?.focus()
     if (!first || document.activeElement !== first) element?.focus()
+    const stopKeepingFocus = element ? keepFocusInCard(element) : undefined
 
     // A press anywhere else puts the dialog away — except a press inside another dialog, which is
     // that dialog's own: the report of the migration stays open while its chooser is being used.
@@ -54,6 +55,7 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
     document.addEventListener('pointerdown', onAnyPointerDown, true)
     document.addEventListener('keydown', onAnyKeyDown, true)
     return () => {
+      stopKeepingFocus?.()
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('pointerdown', onAnyPointerDown, true)
       document.removeEventListener('keydown', onAnyKeyDown, true)

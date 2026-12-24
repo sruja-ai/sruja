@@ -224,6 +224,19 @@ try {
     assert.equal(await whereFocus(page), '[The walk of the keys]', 'empty tab order must focus the card')
   }
 
+  // A control that goes away, or is disabled, while it has the focus hands the focus to the card.
+  for (const change of ['remove', 'disable']) {
+    await card.evaluate((element, how) => {
+      const going = document.createElement('button')
+      going.addEventListener('click', () => (how === 'remove' ? going.remove() : (going.disabled = true)))
+      element.append(going)
+      going.focus()
+    }, change)
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.activeElement === document.querySelector('.dialog__card'), undefined, { timeout: 2000 })
+  }
+  console.log(`${LABEL}: a control that was removed or disabled left the focus on the card.`)
+
   // Escape puts the card away, and the focus goes back to what opened it.
   await page.keyboard.press('Escape')
   await page.locator('.dialog').waitFor({ state: 'detached' })

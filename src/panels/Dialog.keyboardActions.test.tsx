@@ -22,7 +22,7 @@ vi.mock('react', async (original) => {
 
 // Node has no layout or focus model. Supply the DOM state read by the dialog and
 // let its real event handlers choose which element receives focus.
-class FocusTarget {
+class FocusTarget extends EventTarget {
   controls: FocusTarget[] = []
   first: FocusTarget | null = null
   parentDialog: FocusTarget | null = null
@@ -38,11 +38,16 @@ class FocusTarget {
   private page: FocusPage
 
   constructor(page: FocusPage) {
+    super()
     this.page = page
   }
 
   focus() {
-    if (this.isConnected && !this.disabled && this.rendered) this.page.activeElement = this
+    if (!this.isConnected || this.disabled || !this.rendered) return
+    this.page.activeElement = this
+    const event = new Event('focusin')
+    Object.defineProperty(event, 'target', { value: this })
+    ;(this.parentDialog ?? this).dispatchEvent(event)
   }
 
   querySelector() { return this.first }
@@ -88,6 +93,12 @@ function fixture(page = new FocusPage()) {
   const outside = new FocusTarget(page)
   const card = new FocusTarget(page)
   const hooks = hookSlots()
+  let reportChange = () => {}
+  vi.stubGlobal('MutationObserver', class {
+    constructor(report: () => void) { reportChange = report }
+    observe() {}
+    disconnect() { reportChange = () => {} }
+  })
   vi.stubGlobal('document', page)
   vi.stubGlobal('Node', FocusTarget)
   vi.stubGlobal('Element', FocusTarget)
@@ -150,7 +161,15 @@ function fixture(page = new FocusPage()) {
     page.dispatchEvent(event)
   }
 
-  return { page, opener, outside, card, closeButton, control, radio, draw, key, press, dismiss, isClosed: () => closed }
+  /** Takes a control out of the card, or disables it. The browser then has the focus on the page. */
+  function takeAway(target: FocusTarget, how: 'removed' | 'disabled', focused: FocusTarget | null = page.body) {
+    if (how === 'removed') target.isConnected = false
+    else target.disabled = true
+    page.activeElement = focused
+    reportChange()
+  }
+
+  return { takeAway, page, opener, outside, card, closeButton, control, radio, draw, key, press, dismiss, isClosed: () => closed }
 }
 
 it('focuses the preferred control and cancels with Escape, returning to the opener', () => {
@@ -250,6 +269,35 @@ it('recovers when the focused control disappears and when there are no remaining
   expect(dialog.page.activeElement).toBe(dialog.card)
   dialog.key('Tab', true)
   expect(dialog.page.activeElement).toBe(dialog.card)
+})
+
+it.each(['removed', 'disabled'] as const)('takes the focus to the card when the control that had it is %s', (how) => {
+  const dialog = fixture()
+  const stop = dialog.control()
+  dialog.draw()
+  stop.focus()
+  dialog.takeAway(stop, how)
+  expect(dialog.page.activeElement).toBe(dialog.card)
+})
+
+it('leaves the focus alone when another control changes, something else took it, or the dialog is gone', () => {
+  const dialog = fixture()
+  const [stop, other] = [dialog.control(), dialog.control()]
+  dialog.draw()
+  stop.focus()
+  dialog.takeAway(other, 'removed', stop)
+  expect(dialog.page.activeElement).toBe(stop)
+
+  // A press on the page behind leaves the control where it was.
+  dialog.takeAway(other, 'removed', dialog.page.body)
+  expect(dialog.page.activeElement).toBe(dialog.page.body)
+
+  dialog.takeAway(stop, 'removed', dialog.outside)
+  expect(dialog.page.activeElement).toBe(dialog.outside)
+
+  dialog.dismiss()
+  dialog.takeAway(stop, 'removed')
+  expect(dialog.page.activeElement).toBe(dialog.page.body)
 })
 
 it('ignores presses in another dialog and uses the current dismissal action for an outside press', () => {
