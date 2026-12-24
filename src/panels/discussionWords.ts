@@ -34,3 +34,7 @@ export function sendRefusalWords(reason: Refusal, status?: number): string {
 
 /** Why no question can be asked about a version that came and could not be read. */
 export const unreadableVersionWords = (version: number): string => `Version ${version} could not be read here, so you cannot ask about it now. Reload the page, then try again.`
+
+/** Why a thread was not resolved or reopened, or may not have been. */
+export const stateRefusalWords = (reason: Refusal, status?: number): string =>
+  MAY_HAVE_BEEN_SENT.includes(reason) ? 'There was no clear answer, so this may not have been done. Check again to see.' : sendRefusalWords(reason, status)

@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -29,6 +29,8 @@ function Discussion({ origin }: { origin: Origin }) {
   const { share } = origin
   const { status, feedback, trouble, refresh } = useLinkFeedback(share)
   const [shown, setShown] = useState('open')
+  const [moved, setMoved] = useState('')
+  const filters = useRef<HTMLDivElement>(null)
 
   if (status === 'signed-out') {
     return (
@@ -38,6 +40,11 @@ function Discussion({ origin }: { origin: Origin }) {
       </div>
     )
   }
+  // The thread leaves the list on show, and its button with it, so the focus goes to the list it was in.
+  const onMoved = (isResolved: boolean) => {
+    setMoved(isResolved ? 'Thread resolved. It is now under Resolved.' : 'Thread reopened. It is now under Open.')
+    filters.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
+  }
   const uid = firebaseAuth().current()?.uid
   const open = feedback?.threads.filter((thread) => !thread.resolved) ?? []
   const resolved = feedback?.threads.filter((thread) => thread.resolved) ?? []
@@ -46,7 +53,7 @@ function Discussion({ origin }: { origin: Origin }) {
       <p className="share__note">
         Questions and answers between the people who can open this team link. They stay with the link, not in the diagram, and do not count as review answers or approval.
       </p>
-      <div className="discussion__bar">
+      <div ref={filters} className="discussion__bar">
         {feedback && (
           <Segmented
             ariaLabel="Threads"
@@ -63,18 +70,19 @@ function Discussion({ origin }: { origin: Origin }) {
       <p className={trouble === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the discussion…' : trouble}
       </p>
+      <p className="visually-hidden" role="status">{moved}</p>
       {feedback && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onAnswer={refresh} onSent={() => setShown('open')} />}
-      {feedback && <Threads key={uid} share={share} onAnswer={refresh} threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }
 
-function Threads({ share, onAnswer, threads, nothing }: { share: string; onAnswer: () => void; threads: readonly FeedbackThread[]; nothing: string }) {
+function Threads({ share, onAnswer, onMoved, threads, nothing }: { share: string; onAnswer: () => void; onMoved: (resolved: boolean) => void; threads: readonly FeedbackThread[]; nothing: string }) {
   if (threads.length === 0) return <p className="dialog__text">{nothing}</p>
   return (
     <ul className="discussion__threads">
       {threads.map((thread) => (
-        <DiscussionThread key={thread.id} share={share} thread={thread} onAnswer={onAnswer} />
+        <DiscussionThread key={thread.id} share={share} thread={thread} onAnswer={onAnswer} onMoved={onMoved} />
       ))}
     </ul>
   )

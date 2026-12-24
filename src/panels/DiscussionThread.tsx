@@ -1,20 +1,24 @@
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { CommentTime } from './CommentTime.tsx'
 import { DiscussionReply } from './DiscussionReply.tsx'
+import { DiscussionResolve } from './DiscussionResolve.tsx'
 import { openThreadPlace } from './discussionOpen.ts'
 import { openWords, placeOf } from './discussionWords.ts'
 
 /** One thread of the discussion of a team link: what it is about, what was said, and who last resolved or reopened it. */
-export function DiscussionThread({ share, thread, onAnswer }: { share: string; thread: FeedbackThread; onAnswer: () => void }) {
+export function DiscussionThread({ share, thread, onAnswer, onMoved }: { share: string; thread: FeedbackThread; onAnswer: () => void; onMoved: (resolved: boolean) => void }) {
   return (
     <li className="discussion__thread">
       <h3 className="discussion__about">{thread.words}</h3>
       <p className="discussion__place">{placeOf(thread)}</p>
-      {thread.inHistory && (
-        <button type="button" className="button discussion__open" aria-label={`${openWords(thread)}: ${thread.words}`} onClick={() => void openThreadPlace(share, thread)}>
-          {openWords(thread)}
-        </button>
-      )}
+      <div className="discussion__buttons">
+        {thread.inHistory && (
+          <button type="button" className="button" aria-label={`${openWords(thread)}: ${thread.words}`} onClick={() => void openThreadPlace(share, thread)}>
+            {openWords(thread)}
+          </button>
+        )}
+        {thread.canResolve && <DiscussionResolve share={share} thread={thread} onAnswer={onAnswer} onMoved={onMoved} />}
+      </div>
       <ol className="discussion__messages">
         {thread.messages.map((message, at) => (
           <li key={at}>

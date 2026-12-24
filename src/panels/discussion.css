@@ -57,7 +57,11 @@
 }
 .discussion__buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-8);
+}
+.discussion__trouble {
+  flex-basis: 100%;
 }
 @media (pointer: coarse) {
   .discussion__ask .share__option {
