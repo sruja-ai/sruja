@@ -1,5 +1,6 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
+import { keptUnder, keptVersions, renewKept } from './underLink.ts'
 import { mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
@@ -36,7 +37,8 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, li
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers`, `threads` and `hooks` collection
- * groups (see `setup.sh`). A renewal updates each live thread in the publish transaction.
+ * groups (see `setup.sh`). A renewal updates each live thread in the publish transaction, and moves each version,
+ * watcher and channel to the link's new expiry in the same one (`underLink.ts`), so they go when the link goes.
  */
 
 /** One document handle: the only face of `collection().doc()` the store needs. */
@@ -239,6 +241,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (kept.exists && !isSameOwner(before, record)) return 'stale'
         // Firestore requires all reads before the directory write.
         const threads = await feedback.metadata(tx, before)
+        // What the link keeps under it is read before that first write too: it is moved to the new expiry after.
+        const toMove = current && previousN !== null ? await keptUnder(tx, db, id, current, keptVersions(previousN, keep, baseline?.n)) : []
         // An unlisted or expired link has given up its spot in the directory.
         const wasListed = record.teamDomain !== undefined && before.listedDomain === record.teamDomain
         if (wasListed) await touchDirectory(tx, record.teamDomain!)
@@ -252,6 +256,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
         const renewed = feedback.renew(tx, threads, current, now, record.expiresAt)
+        // Only now, after every refusal: a publish that is not made moves nothing.
+        renewKept(tx, toMove, record.expiresAt)
         const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
