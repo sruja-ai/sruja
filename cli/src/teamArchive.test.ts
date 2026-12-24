@@ -95,7 +95,8 @@ describe('the Team archive example on the command line and over MCP', () => {
     vi.setSystemTime(new Date('2027-01-20T08:00:00Z'))
     expect(await compare()).toBe(output)
     vi.setSystemTime(new Date('2027-01-20T08:00:01Z'))
-    expect(await compare()).toBe(output!.replace('\n', '\nThe observation is older than 30 days.\n'))
+    const [heading, ...rest] = output!.split('\n')
+    expect(await compare()).toBe([heading, 'The observation is older than 30 days.', ...rest].join('\n'))
   })
 
   it('links only to files that are there, and names every file of the example', async () => {
