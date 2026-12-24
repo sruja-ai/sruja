@@ -392,7 +392,7 @@ export function Findings() {
         </section>
       )}
 
-      <ReviewLimits nodes={scope === 'diagram' ? model.nodes : undefined} packs={packs} />
+      <ReviewLimits nodes={model.nodes} packs={packs} />
       <ReviewStats />
     </div>
   )
