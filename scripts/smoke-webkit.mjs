@@ -56,6 +56,7 @@ import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
+import { checkResponsibilities } from './smoke-responsibilities.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
 import {
@@ -475,6 +476,7 @@ if (PERF) {
     await checkPresent(browser, url)
     await checkPresentClear(browser, url)
     await checkEmptyCanvas(browser, url)
+    await checkResponsibilities(browser, url)
     await checkSheetLoading(browser, url)
     await checkTeamPolicy(browser, url)
 

@@ -1,4 +1,4 @@
-/* Who is responsible for each aspect: the plain lines of the review, the overview and the dossier. */
+/* Who is responsible for each aspect: the plain lines of the review, the overview and the dossier, and the list with its form in Properties. */
 .responsible-names {
   margin: 0;
   padding: 0;
@@ -9,4 +9,52 @@
 }
 .dossier .responsible-names {
   margin-bottom: var(--space-8);
+}
+.responsibilities,
+.responsibilities__form {
+  display: grid;
+  gap: var(--space-8);
+}
+.responsibilities > .button {
+  justify-self: start;
+}
+.responsibilities__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.responsibilities__list > li {
+  padding: var(--space-4) 0;
+}
+.responsibilities__list > li + li {
+  border-top: 1px solid var(--line);
+}
+.responsibilities__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.responsibilities__line {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-900);
+}
+.responsibilities__row .icon-button {
+  flex: none;
+}
+/* Keep hover tooltips anchored inside the narrow Properties panel. */
+.responsibilities__row .icon-button::after {
+  left: auto;
+  right: 0;
+  translate: 0 0;
+}
+.responsibilities__problem {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--text-s);
+}
+.responsibilities__actions {
+  display: flex;
+  gap: var(--space-8);
 }
