@@ -79,7 +79,24 @@ describe('TimelineDialog (#281)', () => {
     expect(text).toContain('This diagram')
     expect(text).toContain('Team version history is unavailable')
     expect(text).toContain('No earlier revisions are recorded yet.')
-    expect(html).toContain('Return to present')
+  })
+
+  it('offers one way back while the present is shown, and the return to it from an older revision', async () => {
+    await useDiagram.getState().open(model([node('svc1', 'service')], []))
+    useDiagrams.setState({ id: 'open-copy' })
+    useUi.setState({ timeline: true })
+    const present = renderToStaticMarkup(<TimelineDialog />)
+    expect(present).not.toContain('Return to present')
+    expect(present.match(/<button[^>]*data-first[^>]*>[^<]*/g)).toEqual([expect.stringContaining('Back to diagram')])
+    expect(present).not.toContain('aria-label="Open Current working copy"')
+
+    useUi.getState().setTimelineVisit('open-copy', {
+      diagramId: 'present', trail: [], viewport: { x: 0, y: 0, zoom: 1 }, selected: { nodes: [], edges: [] }, tab: 'review', panelOpen: true,
+    })
+    const older = renderToStaticMarkup(<TimelineDialog />)
+    expect(older.match(/data-first/g)).toHaveLength(1)
+    expect(older).toMatch(/<button[^>]*data-first[^>]*>.*?Return to present/)
+    expect(older).toContain('Back to diagram')
   })
 
   it('compares the review baseline against the current copy with text alternatives and linked decisions', async () => {

@@ -111,8 +111,10 @@ export async function checkTimeline(browser, url) {
   assert.equal(overflow, 0, 'timeline dialog should not horizontally overflow on phone')
   await page.screenshot({ path: '/tmp/timeline-phone.png' })
 
-  // Return to present closes dialog back to the open diagram.
-  await dialog.getByRole('button', { name: 'Return to present', exact: true }).click()
+  // The present is shown, so one button goes back to it, and it has the focus.
+  assert.equal(await dialog.getByRole('button', { name: 'Return to present', exact: true }).count(), 0)
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Back to diagram')
+  await page.keyboard.press('Enter')
   assert.equal(await dialog.count(), 0)
 
   await page.close()
