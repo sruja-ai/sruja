@@ -1,6 +1,5 @@
 import { useId, useLayoutEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import type { JsonValue } from '../model/types.ts'
 import type { Option, PropField } from '../packs/types.ts'
 import { changeAndFocusField } from './fieldFocus.ts'
@@ -365,35 +364,6 @@ export function FormSection({ title, children }: { title: string; children: Reac
     <section className="form-section">
       <h3 className="form-section__title">{title}</h3>
       {children}
-    </section>
-  )
-}
-
-/**
- * A section that folds. What it holds decides whether it stands open at first: a section with
- * something in it is open, an empty one starts put away, and either is the person's to fold.
- */
-export function FoldingSection({
-  title,
-  count,
-  defaultOpen = false,
-  children,
-}: {
-  title: string
-  /** How many the section holds, said on its header where there are any. */
-  count?: number
-  defaultOpen?: boolean
-  children: ReactNode
-}) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <section className="form-section form-section--folding">
-      <button type="button" className="form-section__fold" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
-        {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
-        {title}
-        {count !== undefined && count > 0 && <span className="questions__count">{count}</span>}
-      </button>
-      {open && children}
     </section>
   )
 }

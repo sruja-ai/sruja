@@ -5,7 +5,8 @@ import { questionsAbout, questionKey, runRules } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
-import { FoldingSection, TextAreaField, TextField } from './fields.tsx'
+import { FoldingSection } from './FoldingSection.tsx'
+import { TextAreaField, TextField } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 
 /**

@@ -1,6 +1,6 @@
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { deltaCountOf, deltaSince, readSnapshot, reviewBaselineOf } from './reviewDelta.ts'
+import { deltaCountOf, deltaSince, readSnapshot, reviewBaselineOf, reviewStampOf } from './reviewDelta.ts'
 
 /*
  * Freshness (roadmap #174): never reviewed, last reviewed by whom and when, what has changed since
@@ -36,15 +36,8 @@ export function freshnessOf(modelLike: Model, packs: readonly PackManifest[]): F
   // A baseline that cannot be read is not the same as no changes: it is no comparison at all.
   const unreadable = baseline !== undefined && readSnapshot(baseline.snapshot) === undefined
   const unavailable = modelLike.checked !== undefined && baseline === undefined
-  // The baseline is a review's own record: where the checked date is missing, its name and date stand.
-  const reviewed =
-    modelLike.checked !== undefined
-      ? { by: modelLike.checked.by, at: modelLike.checked.at }
-      : baseline !== undefined
-        ? { by: baseline.by, at: baseline.at }
-        : 'never'
   return {
-    reviewed,
+    reviewed: reviewStampOf(modelLike) ?? 'never',
     changedSince: unavailable || unreadable ? 0 : changesSinceReviewOf(modelLike, packs),
     ...(unavailable ? { comparisonUnavailable: true } : {}),
     ...(unreadable ? { baselineUnreadable: true } : {}),

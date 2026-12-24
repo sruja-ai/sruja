@@ -1,6 +1,6 @@
 import { ownershipOf } from './reviewOwnership.ts'
 import { diffDesigns, endsMoved, sameValue } from './compare.ts'
-import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
+import type { DiagramChecked, EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
 import { keepPolicies, packsOfEachSide, policyChanges, readKeptPolicies } from './policyBaseline.ts'
@@ -125,6 +125,12 @@ export function reviewBaselineOf(modelLike: Model): ReviewBaseline | undefined {
   const source = raw as Record<string, unknown>
   if (typeof source.at !== 'string' || typeof source.by !== 'string' || typeof source.snapshot !== 'string') return undefined
   return { at: source.at, by: source.by, snapshot: source.snapshot }
+}
+
+/** Returns who last reviewed the diagram and when. A file can hold the saved review without the checked date, and that names both too. */
+export function reviewStampOf(model: Model): DiagramChecked | undefined {
+  const baseline = reviewBaselineOf(model)
+  return model.checked ?? (baseline && { by: baseline.by, at: baseline.at })
 }
 
 /** True when the drawing says it was checked, but this version holds no baseline to compare against — an old checked date, from before baselines were kept. */

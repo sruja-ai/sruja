@@ -10,6 +10,7 @@ import type { StoredDiagram } from './storage.ts'
 import { askedQuestions, systemDiagrams } from './systemMap.ts'
 import { viewsOfBlock } from './systems.ts'
 import { freshnessOf, freshnessWords } from './freshness.ts'
+import { reviewStampOf } from './reviewDelta.ts'
 
 /*
  * The system dossier (roadmap #164): every block of the system on show, diagram by diagram from the
@@ -74,7 +75,7 @@ function diagramOf(diagram: StoredDiagram, members: readonly StoredDiagram[], pa
   // The open diagram is asked afresh, like the map does (systemMap.factsOf): its savedAt lags behind the edits.
   const questions = askedQuestions(diagram.model, packs, live ? undefined : `${diagram.id}@${diagram.savedAt}`)
   const openAbout = (node: ModelNode) => questions.reduce((sum, question) => sum + question.findings.filter((finding) => finding.targetId === node.id).length, 0)
-  const checked = diagram.model.checked
+  const checked = reviewStampOf(diagram.model)
   return {
     id: diagram.id,
     name: diagram.name,
@@ -123,7 +124,7 @@ export function dossierMarkdown(dossier: Dossier): string {
     const heading = [escapeMarkdown(diagram.name), diagram.level ? LEVEL_LABEL[diagram.level] : undefined].filter(Boolean).join(' · ')
     out.push(`## ${heading}`)
     if (diagram.checked) {
-      out.push(`Checked by ${escapeMarkdown(diagram.checked.by)} on ${diagram.checked.at}${diagram.stale ? ' (over 90 days ago)' : ''}`)
+      out.push(`Checked by ${escapeMarkdown(diagram.checked.by)} on ${escapeMarkdown(diagram.checked.at)}${diagram.stale ? ' (over 90 days ago)' : ''}`)
     }
     for (const word of diagram.freshness ?? []) out.push(`- ${escapeMarkdown(word)}`)
     out.push('')

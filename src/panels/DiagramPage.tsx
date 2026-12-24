@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { reviewStampOf } from '../io/reviewDelta.ts'
 import { ABOUT_FIELDS } from '../model/about.ts'
 import { formatChecked, isCheckedStale } from '../model/checked.ts'
 import { DIAGRAM_LEVELS, LEVEL_LABEL } from '../model/levels.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { ABOUT_DEFAULTS_ID } from './sectionIds.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { PacksPanel } from './PacksPanel.tsx'
@@ -11,7 +13,8 @@ import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { ReviewChanges } from './ReviewChanges.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
-import { FoldingSection, FormSection, TextField } from './fields.tsx'
+import { FoldingSection } from './FoldingSection.tsx'
+import { FormSection, TextField } from './fields.tsx'
 
 /**
  * The diagram's own page, with nothing selected: its name, the packs it runs with, its layers, who
@@ -52,7 +55,7 @@ function AboutDefaults() {
   const { setDiagramAbout } = useDiagram.getState()
 
   return (
-    <FoldingSection title="About defaults" defaultOpen={about !== undefined}>
+    <FoldingSection id={ABOUT_DEFAULTS_ID} title="About defaults" defaultOpen={about !== undefined}>
       <p className="form__notice">What every block in this diagram inherits when nothing nearer — its group, or the block itself — says it. Blocks never store what they inherit.</p>
       {ABOUT_FIELDS.map((field) => (
         <TextField
@@ -69,7 +72,7 @@ function AboutDefaults() {
 
 /** Shows when the diagram was last checked and lets anyone mark it as checked today (spec 19, N.5). */
 function CheckedForm() {
-  const checked = useDiagram((state) => state.model.checked)
+  const checked = reviewStampOf(useDiagram((state) => state.model))
   const author = useUi((state) => state.author)
   const [who, setWho] = useState(author)
   const stale = isCheckedStale(checked)

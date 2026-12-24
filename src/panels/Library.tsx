@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, FolderOpen, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { linkTo } from '../io/share.ts'
 import { copyText } from '../io/systemClipboard.ts'
@@ -28,9 +28,11 @@ import { useWhereItLives } from './whereItLives.ts'
  * diagram's Properties: none of them are copied here.
  */
 
+const NeedsAttentionCount = lazy<() => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
+
 /** The Library sheet. App draws it, as it draws the other sheets. */
 export function Library() {
-  const open = useUi((state) => state.library)
+  const open = useUi((state) => state.library && !state.needsAttention)
   if (!open) return null
   return <LibrarySheet />
 }
@@ -78,6 +80,10 @@ function LibrarySheet() {
             ))}
           </div>
         </div>
+
+        <button id="library-needs-attention" type="button" className="button" onClick={() => useUi.getState().setNeedsAttention(true)}>
+          Needs attention<Suspense fallback={null}><NeedsAttentionCount /></Suspense>
+        </button>
 
         <OnThisDevice onDone={close} />
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { comparisonUnavailableOf, deltaCountOf, deltaSince, readSnapshot, reviewBaselineOf } from '../io/reviewDelta.ts'
+import { comparisonUnavailableOf, deltaCountOf, deltaSince, readSnapshot, reviewBaselineOf, reviewStampOf } from '../io/reviewDelta.ts'
 import type { ReviewDelta } from '../io/reviewDelta.ts'
 import { changeSummaryOf } from '../io/changeSummary.ts'
 import { downloadBlob } from '../io/importExport.ts'
@@ -20,17 +20,18 @@ export function ReviewChanges() {
   const baseline = reviewBaselineOf(model)
   const unavailable = comparisonUnavailableOf(model)
   const unreadable = baseline !== undefined && readSnapshot(baseline.snapshot, model) === undefined
+  const reviewed = reviewStampOf(model)
   const [open, setOpen] = useState(false)
   const delta: ReviewDelta | null = useMemo(
     () => (baseline === undefined || unreadable ? null : deltaSince(baseline.snapshot, model, packs)),
     [baseline, unreadable, model, packs],
   )
 
-  if (model.checked === undefined) return null
+  if (reviewed === undefined) return null
   if (unavailable || unreadable || delta === null) {
     return (
       <p className="review-changes is-unavailable">
-        Comparison unavailable — {unreadable ? 'the saved review could not be read' : `this diagram was checked before baselines were kept (${model.checked.at})`}. Mark it as checked again to start one.
+        Comparison unavailable — {unreadable ? 'the saved review could not be read' : `this diagram was checked before baselines were kept (${reviewed.at})`}. Mark it as checked again to start one.
       </p>
     )
   }
@@ -42,8 +43,8 @@ export function ReviewChanges() {
     <div className="review-changes">
       <p className={count > 0 ? 'review-changes__line is-changed' : 'review-changes__line'}>
         {count > 0
-          ? `Changed since ${model.checked.by}’s review on ${model.checked.at}: ${count} change${count === 1 ? '' : 's'} — ${delta.questions.new.length} new question${delta.questions.new.length === 1 ? '' : 's'}.`
-          : `Unchanged since ${model.checked.by}’s review on ${model.checked.at}.`}
+          ? `Changed since ${reviewed.by}’s review on ${reviewed.at}: ${count} change${count === 1 ? '' : 's'} — ${delta.questions.new.length} new question${delta.questions.new.length === 1 ? '' : 's'}.`
+          : `Unchanged since ${reviewed.by}’s review on ${reviewed.at}.`}
       </p>
       {count > 0 && (
         <>
