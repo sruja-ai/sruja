@@ -2,7 +2,6 @@ import { Lock } from 'lucide-react'
 import { Handle, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
-import type { MouseEvent } from 'react'
 import { GROUP_SIZE } from '../../model/defaults.ts'
 import { blocksInside, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, joinsLikeBlock } from '../../model/groups.ts'
 import { wrapText } from '../../model/text.ts'
@@ -10,6 +9,7 @@ import { openFromMarker } from '../../state/playback.ts'
 import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
 import type { GroupFlowNode } from '../toFlow.ts'
+import { ConnectDot } from './ConnectDot.tsx'
 import { OpensMarker } from './OpensMarker.tsx'
 import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
 import { RenameBox } from './RenameBox.tsx'
@@ -55,13 +55,6 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
   const joined = joinsLikeBlock(node)
   const underPointer = connection.inProgress && connection.toNode?.id === id && connection.fromNode?.id !== id
 
-  // A press on the dot that is not a drag starts no link, as with a block: the dot opens the search box instead.
-  const openQuickAdd = (event: MouseEvent<HTMLElement>) => {
-    event.stopPropagation()
-    const { right, top } = event.currentTarget.getBoundingClientRect()
-    useUi.getState().setQuickAdd({ x: right, y: top, query: '', connectFrom: id })
-  }
-
   return (
     <div
       onDoubleClick={doublePress}
@@ -95,17 +88,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
         </span>
       )}
 
-      {/* Drag from this dot to draw a link out of the group, as out of a block. Hidden while one is being drawn, so it does not get in the way. */}
-      {joined && !connection.inProgress && (
-        <Handle
-          type="source"
-          position={Position.Right}
-          className="block__connect"
-          isConnectableEnd={false}
-          title="Drag to a block to join the two. Let go on empty canvas, or click, to add a block."
-          onClick={openQuickAdd}
-        />
-      )}
+      {joined && <ConnectDot id={id} />}
     </div>
   )
 }

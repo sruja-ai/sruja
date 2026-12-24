@@ -2,7 +2,7 @@ import { Activity, BookCheck, BookOpen, CircleExclamationPoint, FileCode2, Folde
 import { Handle, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
-import type { FocusEvent, MouseEvent, PointerEvent } from 'react'
+import type { FocusEvent, PointerEvent } from 'react'
 import type { CSSProperties } from 'react'
 import { aboutLinks, plainAboutOf, resolveAbout } from '../../model/about.ts'
 import type { AboutLinkKey } from '../../model/about.ts'
@@ -17,6 +17,7 @@ import { BlockIcon } from '../icons.tsx'
 import { pressBadge } from '../focus.ts'
 import type { BlockFlowNode } from '../toFlow.ts'
 import { BlockOutline } from './BlockOutline.tsx'
+import { ConnectDot } from './ConnectDot.tsx'
 import { OpensMarker } from './OpensMarker.tsx'
 import { ResizeGesture } from './ResizeGesture.tsx'
 import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
@@ -75,19 +76,6 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   // While a link is being drawn, every other block accepts it; the one under the pointer lights up fully.
   const acceptsLink = linkSource !== id
   const underPointer = connection.inProgress && connection.toNode?.id === id && acceptsLink
-
-  // A press on the dot that is not a drag starts no link (the canvas library waits for movement),
-  // so the dot opens the search box itself. The new block lands beside this one, joined to it.
-  const keepOwnDoublePress = (event: MouseEvent<HTMLElement>) => {
-    event.stopPropagation()
-  }
-
-  const openQuickAdd = (event: MouseEvent<HTMLElement>) => {
-    // The block under the dot must not also take the click.
-    event.stopPropagation()
-    const { right, top } = event.currentTarget.getBoundingClientRect()
-    useUi.getState().setQuickAdd({ x: right, y: top, query: '', connectFrom: id })
-  }
 
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
   // Touch fires pointerenter on tap right before click opens Review, so ignore touch hover here (Safari/iOS).
@@ -245,19 +233,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         </div>
       )}
 
-      {/* Drag from this dot to draw a link. Letting go on empty canvas adds a block there, joined to this one;
-          clicking it adds one beside this block. Hidden while one is being drawn, so it does not get in the way. */}
-      {!connection.inProgress && (
-        <Handle
-          type="source"
-          position={Position.Right}
-          className="block__connect"
-          isConnectableEnd={false}
-          title="Drag to a block to join the two. Let go on empty canvas, or click, to add a block."
-          onClick={openQuickAdd}
-          onDoubleClick={keepOwnDoublePress}
-        />
-      )}
+      <ConnectDot id={id} />
     </div>
   )
 }

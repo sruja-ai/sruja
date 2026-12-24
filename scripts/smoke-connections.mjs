@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mapSaved, perfSaved } from './perf-seed.mjs'
+import { checkTouchConnect } from './smoke-touch-connect.mjs'
 
 export async function checkConnections(browser, url) {
   for (const zoom of [0.5, 1, 1.5]) {
@@ -57,7 +58,7 @@ export async function checkConnections(browser, url) {
     await page.mouse.down()
     await page.mouse.move(start.x + 80, start.y + start.height / 2 + 40, { steps: 10 })
     await page.mouse.up()
-    assert((await source.boundingBox()).y > start.y + 20)
+    await page.waitForFunction((y) => document.querySelector(`.react-flow__node[data-id="p1"]`).getBoundingClientRect().y > y, start.y + 20)
 
     assert.equal(await handle.evaluate(el => Number(getComputedStyle(el).getPropertyValue('--zoom'))), zoom)
     const dot = await handle.boundingBox()
@@ -74,6 +75,7 @@ export async function checkConnections(browser, url) {
     if (zoom === 1) await checkConnectFromSelection(page)
     await page.close()
   }
+  await checkTouchConnect(browser, url)
 }
 
 /** Shift+L starts from the selected block, by the arrow keys and by a click, and Escape leaves the tool. */
