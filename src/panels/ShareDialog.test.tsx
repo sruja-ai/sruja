@@ -307,6 +307,22 @@ it('shows no link in Share a copy after a reload, since the one it had is for th
   expect(draw()).not.toContain('ponmlkjihgfedcba')
 })
 
+it('measures the latest version after a reload, so a smaller diagram can be shared', async () => {
+  const { toShare } = useDiagrams.getState()
+  const isLatest = () => useDiagrams.getState().id === 'latest-copy'
+  vi.spyOn(useDiagrams.getState(), 'toShare').mockImplementation((include) => ({ ...toShare(include), size: isLatest() ? 1 : Number.MAX_SAFE_INTEGER }))
+  vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockImplementation(async () => {
+    useDiagrams.setState({ id: 'latest-copy' })
+    return true
+  })
+  await publishOntoNewer()
+  click('Reload the latest')
+  await see('The latest opens beside this one')
+  click('Share a copy…')
+  await see('Make a link')
+  expect(draw()).not.toContain('too large')
+})
+
 /** The key React last knew the open form by. Another key draws the form again from nothing. */
 const formKey = () => vi.mocked(jsxDEV).mock.calls.findLast(([part]) => typeof part === 'function' && part.name === 'ShareForm')?.[2]
 

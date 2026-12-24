@@ -263,6 +263,8 @@ function ShareForm() {
     runTeamRequest(() => publishTeamUpdate(update, onTeam))
   }
 
+  const isTooLarge = (size: number) => maxBytes.current !== null && size > maxBytes.current
+
   const reloadLatest = () => {
     const { team } = sheet
     if (!team || teamId === null) return
@@ -273,7 +275,8 @@ function ShareForm() {
         // The latest is open now, and the next publish is of that copy. The anonymous link shown was the other diagram's.
         if (mounted.current && !isStillOpen()) {
           diagram.current = useDiagrams.getState().id
-          setSheet((current) => ({ ...current, link: null }))
+          const { toShare } = useDiagrams.getState()
+          setSheet((current) => ({ ...current, link: null, tooLarge: isTooLarge(toShare(current.includeEvidence).size) }))
         }
         onTeam(next, trouble)
       }).finally(() => setReloading(false))
@@ -332,7 +335,7 @@ function ShareForm() {
       setSheet((sheet) => ({
         ...sheet,
         includeEvidence: include,
-        tooLarge: maxBytes.current !== null && now.size > maxBytes.current,
+        tooLarge: isTooLarge(now.size),
         link: sheet.link === null || had === null ? sheet.link : { ...sheet.link, changed: had.of !== now.of },
       }))
     },
