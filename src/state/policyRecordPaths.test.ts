@@ -1,0 +1,155 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { publishedTextOf } from '../io/compare.ts'
+import { bundleText, importDiagram } from '../io/importExport.ts'
+import { shareFetchIs, shareServiceIs, sharedLinkIn } from '../io/share.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { removePolicy } from '../model/appliedPolicies.ts'
+import { copyOf, pasted } from '../model/clipboard.ts'
+import { isBlank } from '../model/defaults.ts'
+import { extract } from '../model/detail.ts'
+import { addBlock, addConnection, removeElements } from '../model/ops.ts'
+import type { Model } from '../model/types.ts'
+import { core } from '../packs/core/manifest.ts'
+import { model, node, stored } from '../testing/fixtures.ts'
+import { decision, evidence, ledgerModel, restrictedEvidence } from '../testing/policyRecords.ts'
+import { fakeShareService } from '../testing/shareService.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { keepUndo, keptUndo, useUndoStorage } from './undoKeeper.ts'
+
+/* What every path that rewrites a diagram does with its records, the ones that do not read too. */
+
+const UNREAD = { kind: 'waiver', target: 'ledger', words: 'From a later version' }
+const RECORDS: readonly unknown[] = [evidence(), restrictedEvidence({ id: 'r2', target: 'archive' }), UNREAD, 'words', decision({ target: 'e1' })]
+const recorded = (): Model => ({ ...ledgerModel(), policyRecords: RECORDS })
+
+describe('changing the drawing', () => {
+  it('keeps the records of a removed block or connection, and of a removed policy', () => {
+    expect(removeElements(recorded(), ['ledger'], ['e2']).policyRecords).toBe(RECORDS)
+    expect(removePolicy(removePolicy(recorded(), 'access'), 'recovery').policyRecords).toBe(RECORDS)
+  })
+
+  it('gives the id of a removed target to nothing new, which would take its records over', () => {
+    const drawing: Model = { ...model([node('svc1', 'service'), node('db1', 'database')]), policyRecords: [evidence({ target: 'e1' }), { ...UNREAD, target: 'db2' }] }
+    expect(addBlock(drawing, 'database', { x: 0, y: 0 }, [core]).nodes.at(-1)?.id).toBe('db3')
+    expect(addConnection(drawing, 'svc1', 'db1', [core]).edges.at(-1)?.id).toBe('e2')
+  })
+
+  it('adds blocks beside a list that is not one', () => {
+    const drawing: Model = { ...model([node('db1', 'database')]), policyRecords: { target: 'db2' } }
+    expect(addBlock(drawing, 'database', { x: 0, y: 0 }, [core]).nodes.at(-1)?.id).toBe('db2')
+  })
+
+  it('copies no record with a pasted block, and gives a cut block its own back', () => {
+    const { model: after, nodeIds } = pasted(copyOf(recorded(), ['ledger']), recorded(), [core])
+    expect(nodeIds).not.toContain('ledger')
+    expect(after.policyRecords).toBe(RECORDS)
+
+    const cut = copyOf(recorded(), ['api', 'ledger'])
+    const back = pasted(cut, removeElements(recorded(), ['api', 'ledger'], []), [core], undefined, true)
+    expect([back.nodeIds, back.edgeIds]).toEqual([['api', 'ledger'], ['e1']])
+  })
+
+  it('does not take a frame with records for a blank diagram', () => {
+    const frame = model([node('grp1', 'group')])
+    expect([isBlank(frame), isBlank({ ...frame, policyRecords: [evidence({ target: 'grp1' })] })]).toEqual([true, false])
+  })
+})
+
+describe('moving blocks to a diagram of their own', () => {
+  const move = (drawing: Model, ids: string[]) => extract(drawing, ids, { id: 'inside', name: 'Inside' }, { id: 'main' }, [core])!
+
+  it('moves the records of what moves, and leaves the others where they are', () => {
+    const { parent, detail } = move(recorded(), ['api', 'ledger'])
+    expect(detail.policyRecords).toEqual([RECORDS[0], UNREAD, RECORDS[4]])
+    expect(parent.policyRecords).toEqual([RECORDS[1], 'words'])
+  })
+
+  it('leaves a decision about a connection that crosses the edge with that connection, and makes no second one', () => {
+    const { parent, detail } = move(recorded(), ['ledger'])
+    expect(parent.policyRecords).toEqual([RECORDS[1], 'words', RECORDS[4]])
+    expect(parent.edges.some((edge) => edge.id === 'e1')).toBe(true)
+    expect(detail.policyRecords).toEqual([RECORDS[0], UNREAD])
+  })
+
+  it('adds no key where there is nothing to keep', () => {
+    const { parent, detail } = move({ ...recorded(), policyRecords: [evidence()] }, ['ledger'])
+    expect(JSON.parse(JSON.stringify(parent))).not.toHaveProperty('policyRecords')
+    expect(detail.policyRecords).toEqual([evidence()])
+    for (const side of Object.values(move(ledgerModel(), ['ledger']))) expect('policyRecords' in side).toBe(false)
+  })
+
+  it('leaves a list that is not one as it is', () => {
+    const { parent, detail } = move({ ...recorded(), policyRecords: 'records' }, ['ledger'])
+    expect(parent.policyRecords).toBe('records')
+    expect('policyRecords' in detail).toBe(false)
+  })
+})
+
+function memoryStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => void entries.set(key, value), removeItem: (key) => void entries.delete(key) }
+}
+
+describe('keeping and sending a diagram', () => {
+  const now = () => useDiagrams.getState()
+  const drawn = () => useDiagram.getState().model
+  /** This app with nothing kept, as in another browser. */
+  const useEmptyBrowser = () => {
+    useDiagramStorage(memoryStorage())
+    useUndoStorage(memoryStorage())
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+  }
+
+  beforeEach(() => {
+    useEmptyBrowser()
+    shareServiceIs('https://share.example')
+    shareFetchIs(fakeShareService().answer)
+  })
+  afterEach(() => {
+    shareServiceIs(null)
+    shareFetchIs(fetch)
+  })
+
+  it('brings the records back with an undo, and keeps them in the undo steps of the tab', async () => {
+    await useDiagram.getState().open(recorded())
+    useDiagram.getState().removeElements(['ledger'], [])
+    expect(drawn().policyRecords).toEqual(RECORDS)
+    useDiagram.getState().undo()
+    expect(drawn()).toEqual(recorded())
+
+    const before: Model = { ...recorded(), policyRecords: RECORDS.slice(0, 3) }
+    keepUndo('orders', { past: [ledgerModel(), before], future: [] })
+    expect(keptUndo('orders', recorded()).past).toEqual([ledgerModel(), before])
+  })
+
+  it('keeps them in a copy of the diagram', async () => {
+    await now().importModel(recorded(), 'Orders')
+    const original = now().id
+    await now().duplicate()
+    expect(now().id).not.toBe(original)
+    expect(drawn().policyRecords).toEqual(RECORDS)
+  })
+
+  it('keeps them in a file of one diagram and of several', async () => {
+    const [one, two] = [stored('a', 'A', [], { model: recorded() }), stored('b', 'B', [], { model: recorded() })]
+    expect(await importDiagram(bundleText([one]))).toMatchObject({ ok: true, model: { policyRecords: RECORDS } })
+    expect(await importDiagram(bundleText([one, two]))).toMatchObject({ ok: true, model: { policyRecords: RECORDS }, others: [{ model: { policyRecords: RECORDS } }] })
+  })
+
+  it.each([true, false])('keeps them through a shared link, with the evidence of values asked for: %s', async (includeEvidence) => {
+    await now().importModel(recorded(), 'Orders')
+    const made = await now().share(null, 'https://sruja-ai.github.io/', includeEvidence)
+    if (!made.ok) throw new Error(made.reason)
+    useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(made.link).hash)!, vi.fn())
+    expect(drawn().policyRecords).toEqual(RECORDS)
+  })
+
+  it('tells two versions apart by their records', () => {
+    const text = (one: Model) => publishedTextOf({ id: 'a', name: 'A', model: one })
+    expect(text(recorded())).toBe(text(recorded()))
+    expect(text(recorded())).not.toBe(text(ledgerModel()))
+  })
+})

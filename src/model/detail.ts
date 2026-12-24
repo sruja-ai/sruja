@@ -1,4 +1,4 @@
-import { freshId, GROUP_PREFIX, idPrefix, nextId, takenIds, targetOf } from './defaults.ts'
+import { freshId, GROUP_PREFIX, idPrefix, nextId, recordTargets, takenIds, targetOf } from './defaults.ts'
 import { forget, repointBlocks, repointEdges } from './flows.ts'
 import { belowOf } from './levels.ts'
 import { absoluteOf, boundsOf, descendants, isGroup, rectOf, storedOf } from './groups.ts'
@@ -194,6 +194,10 @@ export function extract(
   const movedMatches = matches.filter((match) => going.has(match.block))
   const keptMatches = matches.filter((match) => !going.has(match.block))
   if (movedMatches.length > 0) newDiagram.resourceMatches = movedMatches
+  // The records of a policy check go with what they are about. Those of a connection that crossed the edge stay with it, as an exception covers one target only.
+  const [movedRecords, keptRecords]: [unknown[], unknown[]] = [[], []]
+  for (const { record, target } of recordTargets(model)) (going.has(target as string) || movedConnections.has(target as string) ? movedRecords : keptRecords).push(record)
+  if (movedRecords.length > 0) newDiagram.policyRecords = movedRecords
 
   /* ---- The diagram they came from ---- */
 
@@ -246,6 +250,7 @@ export function extract(
         // A question put aside for a block or a connection that moved is put aside in the other diagram, not here.
         dismissed: model.dismissed.filter((key) => !gone.has(targetOf(key)) && !movedConnections.has(targetOf(key))),
         ...(movedMatches.length > 0 ? { resourceMatches: keptMatches.length > 0 ? keptMatches : undefined } : {}),
+        ...(movedRecords.length > 0 ? { policyRecords: keptRecords.length > 0 ? keptRecords : undefined } : {}),
       },
       standsFor,
     ),
