@@ -1,0 +1,1173 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "person",
+      "type": "user",
+      "name": "Person",
+      "props": {}
+    },
+    {
+      "id": "person2",
+      "type": "user",
+      "name": "Other person",
+      "props": {}
+    },
+    {
+      "id": "phone",
+      "type": "client",
+      "name": "Phone app",
+      "props": {},
+      "notes": "One copy on each person’s phone. Holds the keys and the outgoing queue; outside the system."
+    },
+    {
+      "id": "phone2",
+      "type": "client",
+      "name": "Their phone",
+      "props": {},
+      "notes": "The other end of every conversation. It does everything this phone does; only its socket and the direct call path are drawn, to keep the drawing readable."
+    },
+    {
+      "id": "linked",
+      "type": "client",
+      "name": "Linked desktop app",
+      "props": {},
+      "notes": "A companion device, enrolled by the phone. Gets its own delivery queue."
+    },
+    {
+      "id": "conn",
+      "type": "group",
+      "name": "Connection plane",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "core",
+      "type": "group",
+      "name": "Messaging core",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "expirySweeper",
+      "type": "job",
+      "name": "Expiry sweeper",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Runs from the clock, hourly. Dropping by age does nothing twice, so a stopped run starts again from the top; the scheduler pages when a run fails or does not start."
+    },
+    {
+      "id": "mediaGc",
+      "type": "job",
+      "name": "Blob collector",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Runs from the clock, nightly. Deletes blobs never fetched, and blobs whose message is gone or whose upload was abandoned. Deleting by list does nothing twice."
+    },
+    {
+      "id": "pushsvc",
+      "type": "service",
+      "name": "Push orchestrator",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "apns",
+      "type": "externalSystem",
+      "name": "Apple push (APNs)",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "fcm",
+      "type": "externalSystem",
+      "name": "Google push (FCM)",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "profileDb",
+      "type": "database",
+      "name": "Profiles and groups",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "groupsvc",
+      "type": "service",
+      "name": "Group service",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "metaQueue",
+      "type": "queue",
+      "name": "Metadata events",
+      "props": {
+        "consumers": 2,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "spamsvc",
+      "type": "service",
+      "name": "Abuse and spam filter",
+      "props": {
+        "instances": 6,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "Sees metadata only, never message content. Keeps its model and counters in the process."
+    },
+    {
+      "id": "analytics",
+      "type": "service",
+      "name": "Metrics pipeline",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "metricsDb",
+      "type": "database",
+      "name": "Usage warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "mediasvc",
+      "type": "service",
+      "name": "Media service",
+      "props": {
+        "instances": 40,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Takes encrypted blobs; hands out their addresses."
+    },
+    {
+      "id": "mediastore",
+      "type": "fileStore",
+      "name": "Encrypted media blobs",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Keeps files, not rows; the server has no key for them, so what is lost is lost. Unfetched blobs are collected by the blob collector."
+    },
+    {
+      "id": "callsvc",
+      "type": "service",
+      "name": "Call signalling",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Relays who calls whom, SDP and ICE candidates."
+    },
+    {
+      "id": "turn",
+      "type": "service",
+      "name": "TURN and STUN relays",
+      "props": {
+        "instances": 24,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "Carry the call media when direct peer to peer fails. Most calls are direct and are drawn as such now."
+    },
+    {
+      "id": "phoneCloud",
+      "type": "externalSystem",
+      "name": "Phone cloud (iCloud, Google Drive)",
+      "props": {
+        "owned": false
+      },
+      "notes": "The phone writes its own encrypted chat backup here, on its own schedule."
+    },
+    {
+      "id": "authsvc",
+      "type": "service",
+      "name": "Registration and sign-in",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "sms",
+      "type": "externalSystem",
+      "name": "SMS and voice provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "contactsvc",
+      "type": "service",
+      "name": "Contact discovery",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Matches hashed contact lists; never sees the numbers."
+    },
+    {
+      "id": "n1",
+      "type": "note",
+      "name": "Everything between the phones is ciphertext: the server routes and stores envelopes it has no key for. The labels and notes say so only in words; no property of any block or line can carry it.",
+      "props": {}
+    },
+    {
+      "id": "n2",
+      "type": "note",
+      "name": "A send is delivered at least once and deduplicated by a server-assigned id; order is kept per sender. Nothing in the drawing can say this contract, so nothing asks whether it holds.",
+      "props": {}
+    },
+    {
+      "id": "n3",
+      "type": "note",
+      "name": "Undelivered messages wait in the store for 30 days; the expiry sweeper drops what is older. Only a cache can say a time to live; a store this central cannot.",
+      "props": {}
+    },
+    {
+      "id": "n4",
+      "type": "note",
+      "name": "A conversation has two ends: the other person’s phone is drawn so the direct call path can be. It runs the same app as the first phone.",
+      "props": {}
+    },
+    {
+      "id": "edgeLb",
+      "type": "loadBalancer",
+      "name": "Edge load balancer",
+      "props": {
+        "instances": 2
+      },
+      "parent": "conn"
+    },
+    {
+      "id": "gateway",
+      "type": "service",
+      "name": "Connection gateway",
+      "props": {
+        "instances": 60,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "Holds one long-lived TLS socket per device, for days.",
+      "parent": "conn"
+    },
+    {
+      "id": "msgsvc",
+      "type": "service",
+      "name": "Message service",
+      "props": {
+        "instances": 80,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Routes ciphertext envelopes; reads keys and membership; queues what a device will fetch later.",
+      "parent": "core"
+    },
+    {
+      "id": "sessionCache",
+      "type": "cache",
+      "name": "Device session cache",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": null
+      },
+      "notes": "Which gateway holds each device’s socket. An entry is rewritten when the device reconnects and dropped when its socket closes; no time to live as a backstop.",
+      "parent": "core"
+    },
+    {
+      "id": "msgstore",
+      "type": "database",
+      "name": "Message store",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Per-device queues of undelivered ciphertext. Kept 30 days, then dropped by the sweeper.",
+      "parent": "core"
+    },
+    {
+      "id": "keydir",
+      "type": "database",
+      "name": "Key directory",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Public identity and prekeys of every account. The server can read these by design.",
+      "parent": "core"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "person",
+      "to": "phone",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "person",
+      "to": "linked",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "person2",
+      "to": "phone2",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e4",
+      "from": "phone",
+      "to": "edgeLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      },
+      "label": "One socket held open for days: sends, acks, receipts"
+    },
+    {
+      "id": "e5",
+      "from": "edgeLb",
+      "to": "phone",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Ciphertext of messages waiting for this phone"
+    },
+    {
+      "id": "e6",
+      "from": "phone2",
+      "to": "edgeLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      },
+      "label": "The other phone’s socket"
+    },
+    {
+      "id": "e7",
+      "from": "edgeLb",
+      "to": "phone2",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Ciphertext of messages waiting for that phone"
+    },
+    {
+      "id": "e8",
+      "from": "linked",
+      "to": "edgeLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      },
+      "label": "One socket held open for days"
+    },
+    {
+      "id": "e9",
+      "from": "edgeLb",
+      "to": "linked",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e10",
+      "from": "phone",
+      "to": "phone2",
+      "props": {
+        "call": "async",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "Direct call media, DTLS-SRTP, when NAT allows; most calls. Silent 30s and the path is treated as lost"
+    },
+    {
+      "id": "e11",
+      "from": "phone2",
+      "to": "phone",
+      "props": {
+        "call": "async",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      }
+    },
+    {
+      "id": "e12",
+      "from": "phone",
+      "to": "turn",
+      "props": {
+        "call": "async",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "Relayed call media when direct fails. Silent 30s and the path is treated as lost"
+    },
+    {
+      "id": "e13",
+      "from": "turn",
+      "to": "phone",
+      "props": {
+        "call": "async",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      }
+    },
+    {
+      "id": "e14",
+      "from": "edgeLb",
+      "to": "gateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "The socket is passed through"
+    },
+    {
+      "id": "e15",
+      "from": "gateway",
+      "to": "msgsvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Each envelope upstream"
+    },
+    {
+      "id": "e16",
+      "from": "msgsvc",
+      "to": "sessionCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Which gateway holds each device?"
+    },
+    {
+      "id": "e17",
+      "from": "msgsvc",
+      "to": "gateway",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Deliver to the devices connected now"
+    },
+    {
+      "id": "e18",
+      "from": "msgsvc",
+      "to": "msgstore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Queue for offline devices; dequeue on their ack. Ciphertext only"
+    },
+    {
+      "id": "e19",
+      "from": "msgsvc",
+      "to": "keydir",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "grpc"
+      },
+      "label": "Recipients’ public prekeys"
+    },
+    {
+      "id": "e20",
+      "from": "msgsvc",
+      "to": "profileDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Groups, devices, who may write to whom"
+    },
+    {
+      "id": "e21",
+      "from": "msgsvc",
+      "to": "pushsvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "No device connected: wake the phone"
+    },
+    {
+      "id": "e22",
+      "from": "msgsvc",
+      "to": "metaQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Who sent to whom, when, what size; no content"
+    },
+    {
+      "id": "e23",
+      "from": "gateway",
+      "to": "sessionCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Register and drop this socket"
+    },
+    {
+      "id": "e24",
+      "from": "pushsvc",
+      "to": "apns",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "A wake can arrive twice; the phone fetches and tells messages apart"
+    },
+    {
+      "id": "e25",
+      "from": "pushsvc",
+      "to": "fcm",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "A wake can arrive twice; the phone fetches and tells messages apart"
+    },
+    {
+      "id": "e26",
+      "from": "phone",
+      "to": "authsvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Register a number, upload keys"
+    },
+    {
+      "id": "e27",
+      "from": "authsvc",
+      "to": "sms",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Verification code by SMS or voice call"
+    },
+    {
+      "id": "e28",
+      "from": "authsvc",
+      "to": "keydir",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Identity key and prekeys at registration"
+    },
+    {
+      "id": "e29",
+      "from": "authsvc",
+      "to": "profileDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e30",
+      "from": "phone",
+      "to": "contactsvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Contact list, hashed"
+    },
+    {
+      "id": "e31",
+      "from": "contactsvc",
+      "to": "profileDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e32",
+      "from": "phone",
+      "to": "groupsvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Create a group, add and remove people"
+    },
+    {
+      "id": "e33",
+      "from": "groupsvc",
+      "to": "profileDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e34",
+      "from": "groupsvc",
+      "to": "keydir",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Every member’s prekeys, for a new group key"
+    },
+    {
+      "id": "e35",
+      "from": "groupsvc",
+      "to": "msgsvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "One member’s send fans out to every member’s devices"
+    },
+    {
+      "id": "e36",
+      "from": "phone",
+      "to": "callsvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      },
+      "label": "Call setup rides the message socket"
+    },
+    {
+      "id": "e37",
+      "from": "callsvc",
+      "to": "gateway",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Ring the callee through its gateway"
+    },
+    {
+      "id": "e38",
+      "from": "phone",
+      "to": "mediasvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 120000,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Upload an encrypted blob; keyed by its hash, a repeat returns the same address"
+    },
+    {
+      "id": "e39",
+      "from": "mediasvc",
+      "to": "mediastore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "read-write",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "Put the blob at its content address; a repeat puts the same bytes"
+    },
+    {
+      "id": "e40",
+      "from": "phone",
+      "to": "phoneCloud",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Nightly encrypted chat backup; chunks keyed by hash"
+    },
+    {
+      "id": "e41",
+      "from": "metaQueue",
+      "to": "spamsvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e42",
+      "from": "metaQueue",
+      "to": "analytics",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e43",
+      "from": "spamsvc",
+      "to": "msgsvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Disconnect an account, tighten its rate"
+    },
+    {
+      "id": "e44",
+      "from": "analytics",
+      "to": "metricsDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "e45",
+      "from": "expirySweeper",
+      "to": "msgstore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Drop undelivered messages older than 30 days"
+    },
+    {
+      "id": "e46",
+      "from": "mediaGc",
+      "to": "mediastore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "file"
+      },
+      "label": "Delete blobs never fetched, and uploads abandoned half-way"
+    }
+  ],
+  "layout": {
+    "person": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "person2": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "phone": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "phone2": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "linked": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "conn": {
+      "x": 680,
+      "y": 130,
+      "w": 700,
+      "h": 144
+    },
+    "edgeLb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "gateway": {
+      "x": 380,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "core": {
+      "x": 1700,
+      "y": 0,
+      "w": 630,
+      "h": 404
+    },
+    "msgsvc": {
+      "x": 40,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "sessionCache": {
+      "x": 380,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "msgstore": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "keydir": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "expirySweeper": {
+      "x": 1740,
+      "y": 560,
+      "w": 220,
+      "h": 64
+    },
+    "mediaGc": {
+      "x": 2760,
+      "y": 820,
+      "w": 220,
+      "h": 64
+    },
+    "pushsvc": {
+      "x": 2420,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "apns": {
+      "x": 2760,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "fcm": {
+      "x": 2760,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "profileDb": {
+      "x": 2420,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "groupsvc": {
+      "x": 2420,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "metaQueue": {
+      "x": 2420,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "spamsvc": {
+      "x": 2760,
+      "y": 430,
+      "w": 270,
+      "h": 64
+    },
+    "analytics": {
+      "x": 2760,
+      "y": 560,
+      "w": 210,
+      "h": 64
+    },
+    "metricsDb": {
+      "x": 3100,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "mediasvc": {
+      "x": 2420,
+      "y": 690,
+      "w": 290,
+      "h": 64
+    },
+    "mediastore": {
+      "x": 2760,
+      "y": 690,
+      "w": 220,
+      "h": 64
+    },
+    "callsvc": {
+      "x": 1400,
+      "y": 430,
+      "w": 290,
+      "h": 64
+    },
+    "turn": {
+      "x": 1400,
+      "y": 560,
+      "w": 280,
+      "h": 64
+    },
+    "phoneCloud": {
+      "x": 720,
+      "y": 560,
+      "w": 290,
+      "h": 64
+    },
+    "authsvc": {
+      "x": 720,
+      "y": 820,
+      "w": 280,
+      "h": 64
+    },
+    "sms": {
+      "x": 1060,
+      "y": 820,
+      "w": 220,
+      "h": 64
+    },
+    "contactsvc": {
+      "x": 1400,
+      "y": 820,
+      "w": 280,
+      "h": 64
+    },
+    "n1": {
+      "x": 40,
+      "y": 1080,
+      "w": 300,
+      "h": 109
+    },
+    "n2": {
+      "x": 1060,
+      "y": 1080,
+      "w": 300,
+      "h": 109
+    },
+    "n3": {
+      "x": 2080,
+      "y": 1080,
+      "w": 300,
+      "h": 92
+    },
+    "n4": {
+      "x": 380,
+      "y": 950,
+      "w": 300,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

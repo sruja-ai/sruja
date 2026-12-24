@@ -1,0 +1,1003 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "ds",
+      "type": "user",
+      "name": "Data scientist",
+      "props": {}
+    },
+    {
+      "id": "dsClient",
+      "type": "client",
+      "name": "The data scientist's browser",
+      "props": {}
+    },
+    {
+      "id": "platform",
+      "type": "group",
+      "name": "ML platform",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "rawEvents",
+      "type": "queue",
+      "name": "Raw events",
+      "props": {
+        "consumers": 8,
+        "deadLetter": true
+      },
+      "notes": "What each person did, seconds old. Ingestion (four instances) and the stream jobs (four) both take from it."
+    },
+    {
+      "id": "offlineFeatures",
+      "type": "database",
+      "name": "Offline feature tables",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": false
+      },
+      "notes": "Petabytes, rebuilt nightly, read in batches of millions of rows."
+    },
+    {
+      "id": "onlineStore",
+      "type": "cache",
+      "name": "Online feature store",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 604800
+      },
+      "notes": "The same features as the offline tables, one person at a time, fresh to the minute, read in single-digit milliseconds. Two blocks for one feature definition; that they must agree cannot be said."
+    },
+    {
+      "id": "policyDb",
+      "type": "database",
+      "name": "Consents and purposes",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "What each person consented to, and which columns may be used for what."
+    },
+    {
+      "id": "registryDb",
+      "type": "database",
+      "name": "Model records and lineage",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "predLog",
+      "type": "queue",
+      "name": "Prediction log",
+      "props": {
+        "consumers": 3,
+        "deadLetter": true
+      },
+      "notes": "Every prediction, the model version and the features, joined later with what happened."
+    },
+    {
+      "id": "monitorDb",
+      "type": "database",
+      "name": "Quality metrics",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "predCache",
+      "type": "cache",
+      "name": "Last prediction cache",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 300
+      }
+    },
+    {
+      "id": "companyData",
+      "type": "externalSystem",
+      "name": "Company data",
+      "props": {
+        "owned": true
+      },
+      "notes": "Another team’s stores: orders, clicks, people."
+    },
+    {
+      "id": "models",
+      "type": "fileStore",
+      "name": "Object storage: datasets, checkpoints, weights",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "The platform’s biggest bytes, kept by a provider in three places. A run’s final weights are expensive work, not a file made again."
+    },
+    {
+      "id": "productServices",
+      "type": "externalSystem",
+      "name": "Product services",
+      "props": {
+        "owned": true
+      },
+      "notes": "The products that ask for predictions; run by other teams."
+    },
+    {
+      "id": "pager",
+      "type": "externalSystem",
+      "name": "On-call paging",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "notePrivacy",
+      "type": "note",
+      "name": "Features about a person may be used only for purposes they consented to. The policy service answers when a dataset is granted and when a notebook opens; the serving path does not re-check per request.",
+      "props": {}
+    },
+    {
+      "id": "noteGpu",
+      "type": "note",
+      "name": "Training: hours on spot GPU machines, gone at any minute. Checkpoint every 20 minutes, resume from the last; a job taken away is queued again by the orchestrator.",
+      "props": {}
+    },
+    {
+      "id": "noteFresh",
+      "type": "note",
+      "name": "Training-serving skew: the offline tables and the online store are two views of one feature definition. Where they drift, the model answers on values it never trained on.",
+      "props": {}
+    },
+    {
+      "id": "noteGate",
+      "type": "note",
+      "name": "A model serves only after evaluation beats the champion on the frozen week: first 5% of traffic for a day, then 100%. The percentage, and a shadow run beside it, cannot be said on any line.",
+      "props": {}
+    },
+    {
+      "id": "noteAsk",
+      "type": "note",
+      "name": "Question for the review: if the online feature store loses a region, do we serve with missing features, serve stale, or refuse — and what does the product see?",
+      "props": {}
+    },
+    {
+      "id": "notebooks",
+      "type": "service",
+      "name": "Notebooks",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "ingestion",
+      "type": "service",
+      "name": "Data ingestion",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "featureJobs",
+      "type": "job",
+      "name": "Feature pipelines (nightly)",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Spark runs, started by the orchestrator's clock: rebuild the feature tables nightly, millions of rows at a time. A night that fails runs again from the start.",
+      "parent": "platform"
+    },
+    {
+      "id": "streamJobs",
+      "type": "service",
+      "name": "Stream feature jobs",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Compute the minutes-ago features (views, clicks) from live events. They never end, so they stay services.",
+      "parent": "platform"
+    },
+    {
+      "id": "training",
+      "type": "job",
+      "name": "Training runs (GPU)",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Hours on spot GPU machines that may be taken away at any minute; checkpoints every 20 minutes and resumes from the last; the orchestrator queues a taken run again and someone is told. Nothing says what kind of machine, or that it can vanish mid-run, or that twenty runs go at once.",
+      "parent": "platform"
+    },
+    {
+      "id": "policySvc",
+      "type": "service",
+      "name": "Access and privacy policies",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Answers \"may this project use this data about people, for this purpose?\"",
+      "parent": "platform"
+    },
+    {
+      "id": "pipelines",
+      "type": "service",
+      "name": "Training orchestrator",
+      "props": {
+        "instances": 2,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Leader-elected pair. Runs training pipelines on a schedule and on demand; restarts a job that was taken away.",
+      "parent": "platform"
+    },
+    {
+      "id": "inferenceLb",
+      "type": "loadBalancer",
+      "name": "Inference load balancer",
+      "props": {
+        "instances": 2
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "serving",
+      "type": "service",
+      "name": "Model servers",
+      "props": {
+        "instances": 30,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "The promoted models’ weights held in memory; a fresh instance fetches them before taking traffic. The machine type (GPU or not) cannot be said.",
+      "parent": "platform"
+    },
+    {
+      "id": "registry",
+      "type": "service",
+      "name": "Model registry",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Keeps every trained model with the data version, code version and metrics that made it.",
+      "parent": "platform"
+    },
+    {
+      "id": "evalSvc",
+      "type": "service",
+      "name": "Evaluation service",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Scores a challenger against the champion on a frozen week before anything is promoted.",
+      "parent": "platform"
+    },
+    {
+      "id": "monitor",
+      "type": "service",
+      "name": "Quality monitor",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "ds",
+      "to": "dsClient",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "dsClient",
+      "to": "notebooks",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "A notebook session, hours long"
+    },
+    {
+      "id": "e3",
+      "from": "productServices",
+      "to": "inferenceLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Predict for this person; fall back to the last prediction or a heuristic"
+    },
+    {
+      "id": "e4",
+      "from": "inferenceLb",
+      "to": "serving",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 150,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e5",
+      "from": "productServices",
+      "to": "rawEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "What each person did, seconds ago"
+    },
+    {
+      "id": "e6",
+      "from": "rawEvents",
+      "to": "ingestion",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e7",
+      "from": "ingestion",
+      "to": "companyData",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 600000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Nightly pull of new tables"
+    },
+    {
+      "id": "e8",
+      "from": "ingestion",
+      "to": "models",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Raw snapshots"
+    },
+    {
+      "id": "e9",
+      "from": "ingestion",
+      "to": "policySvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "May we take this table, for these purposes?"
+    },
+    {
+      "id": "e10",
+      "from": "policySvc",
+      "to": "policyDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e11",
+      "from": "featureJobs",
+      "to": "models",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 600000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Raw data"
+    },
+    {
+      "id": "e12",
+      "from": "featureJobs",
+      "to": "offlineFeatures",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 900000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Feature tables, rebuilt nightly"
+    },
+    {
+      "id": "e13",
+      "from": "streamJobs",
+      "to": "rawEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e14",
+      "from": "streamJobs",
+      "to": "onlineStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Features as of a minute ago"
+    },
+    {
+      "id": "e15",
+      "from": "notebooks",
+      "to": "offlineFeatures",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 900000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Explore: big queries"
+    },
+    {
+      "id": "e16",
+      "from": "notebooks",
+      "to": "models",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "file"
+      },
+      "label": "Scratch and sample files"
+    },
+    {
+      "id": "e17",
+      "from": "notebooks",
+      "to": "policySvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "May I use this dataset for this project?"
+    },
+    {
+      "id": "e18",
+      "from": "notebooks",
+      "to": "pipelines",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Launch this pipeline"
+    },
+    {
+      "id": "e19",
+      "from": "pipelines",
+      "to": "featureJobs",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Refresh these features nightly"
+    },
+    {
+      "id": "e20",
+      "from": "pipelines",
+      "to": "training",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Start this run; queue it again if the machine was taken"
+    },
+    {
+      "id": "e21",
+      "from": "training",
+      "to": "offlineFeatures",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 900000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Training table: millions of rows, in batches"
+    },
+    {
+      "id": "e22",
+      "from": "training",
+      "to": "models",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 120000,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "Checkpoints every 20 minutes; final weights. A versioned key, written whole: twice writes the same bytes"
+    },
+    {
+      "id": "e23",
+      "from": "training",
+      "to": "registry",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Run finished: weights, data version, code version, metrics"
+    },
+    {
+      "id": "e24",
+      "from": "registry",
+      "to": "registryDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e25",
+      "from": "registry",
+      "to": "evalSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "A finished run to score"
+    },
+    {
+      "id": "e26",
+      "from": "evalSvc",
+      "to": "registryDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Champion metrics"
+    },
+    {
+      "id": "e27",
+      "from": "evalSvc",
+      "to": "offlineFeatures",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 900000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Score the challenger on the frozen week"
+    },
+    {
+      "id": "e28",
+      "from": "evalSvc",
+      "to": "registry",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Challenger beats champion: promote 5%"
+    },
+    {
+      "id": "e29",
+      "from": "serving",
+      "to": "registry",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc",
+        "idempotent": true
+      },
+      "label": "Which model is promoted; refetched on deploy"
+    },
+    {
+      "id": "e30",
+      "from": "serving",
+      "to": "models",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Weights of the promoted model, fetched once before taking traffic"
+    },
+    {
+      "id": "e31",
+      "from": "serving",
+      "to": "onlineStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 15,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Features for this one person"
+    },
+    {
+      "id": "e32",
+      "from": "serving",
+      "to": "predCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Keep the last prediction for the fallback"
+    },
+    {
+      "id": "e33",
+      "from": "serving",
+      "to": "predLog",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Prediction, model version, features"
+    },
+    {
+      "id": "e34",
+      "from": "predLog",
+      "to": "monitor",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e35",
+      "from": "monitor",
+      "to": "monitorDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e36",
+      "from": "monitor",
+      "to": "registry",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Quality by day; drift flags"
+    },
+    {
+      "id": "e37",
+      "from": "monitor",
+      "to": "pager",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Page the on-call when quality falls; a retry can page twice"
+    }
+  ],
+  "layout": {
+    "ds": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "dsClient": {
+      "x": 40,
+      "y": 430,
+      "w": 260,
+      "h": 64
+    },
+    "platform": {
+      "x": 1020,
+      "y": 0,
+      "w": 710,
+      "h": 1184
+    },
+    "notebooks": {
+      "x": 380,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "ingestion": {
+      "x": 40,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "featureJobs": {
+      "x": 40,
+      "y": 170,
+      "w": 240,
+      "h": 64
+    },
+    "streamJobs": {
+      "x": 40,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "training": {
+      "x": 40,
+      "y": 430,
+      "w": 220,
+      "h": 64
+    },
+    "policySvc": {
+      "x": 40,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "pipelines": {
+      "x": 40,
+      "y": 950,
+      "w": 210,
+      "h": 64
+    },
+    "inferenceLb": {
+      "x": 380,
+      "y": 430,
+      "w": 220,
+      "h": 64
+    },
+    "serving": {
+      "x": 380,
+      "y": 560,
+      "w": 280,
+      "h": 64
+    },
+    "registry": {
+      "x": 380,
+      "y": 820,
+      "w": 280,
+      "h": 64
+    },
+    "evalSvc": {
+      "x": 380,
+      "y": 950,
+      "w": 280,
+      "h": 64
+    },
+    "monitor": {
+      "x": 380,
+      "y": 1080,
+      "w": 280,
+      "h": 64
+    },
+    "rawEvents": {
+      "x": 2080,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "offlineFeatures": {
+      "x": 2080,
+      "y": 170,
+      "w": 300,
+      "h": 64
+    },
+    "onlineStore": {
+      "x": 2080,
+      "y": 560,
+      "w": 230,
+      "h": 64
+    },
+    "policyDb": {
+      "x": 2080,
+      "y": 690,
+      "w": 230,
+      "h": 64
+    },
+    "registryDb": {
+      "x": 2080,
+      "y": 820,
+      "w": 240,
+      "h": 64
+    },
+    "predLog": {
+      "x": 2080,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "monitorDb": {
+      "x": 2080,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "predCache": {
+      "x": 2420,
+      "y": 560,
+      "w": 210,
+      "h": 64
+    },
+    "companyData": {
+      "x": 2760,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "models": {
+      "x": 2760,
+      "y": 300,
+      "w": 320,
+      "h": 82
+    },
+    "productServices": {
+      "x": 2760,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "pager": {
+      "x": 2760,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "notePrivacy": {
+      "x": 380,
+      "y": 300,
+      "w": 300,
+      "h": 126
+    },
+    "noteGpu": {
+      "x": 380,
+      "y": 560,
+      "w": 300,
+      "h": 92
+    },
+    "noteFresh": {
+      "x": 380,
+      "y": 820,
+      "w": 300,
+      "h": 109
+    },
+    "noteGate": {
+      "x": 380,
+      "y": 950,
+      "w": 300,
+      "h": 109
+    },
+    "noteAsk": {
+      "x": 40,
+      "y": 1470,
+      "w": 300,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}
