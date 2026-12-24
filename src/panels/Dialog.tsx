@@ -4,15 +4,18 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { IconButton } from './IconButton.tsx'
 import { keepFocusInCard, tabbablesIn, whereTabGoes } from './focusTrap.ts'
 
+export type DialogOpener = (focused: HTMLElement | null) => HTMLElement | null
+
 type DialogProps = {
   title: string
   onClose: () => void
   children: ReactNode
   wide?: boolean
+  opener?: DialogOpener
 }
 
 /** Trap Tab inside the card and restore the opener when the keyboard closes it. */
-export function Dialog({ title, onClose, children, wide = false }: DialogProps) {
+export function Dialog({ title, onClose, children, wide = false, opener }: DialogProps) {
   const card = useRef<HTMLDivElement>(null)
   // The effect that uses it is set up once, so it reads the latest through here.
   const close = useRef(onClose)
@@ -27,7 +30,10 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
   })
 
   useEffect(() => {
-    if (before.current === undefined) before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (before.current === undefined) {
+      const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      before.current = opener ? opener(focused) : focused
+    }
     // Read here: by the time the card is gone, the ref of it has been cleared.
     const element = card.current
     const first = element?.querySelector<HTMLElement>('[data-first]')
@@ -69,7 +75,7 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
       const back = before.current
       if ((closedWithTheKeys || closedWithItsButton.current) && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
     }
-  }, [])
+  }, [opener])
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation()

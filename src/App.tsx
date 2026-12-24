@@ -1,5 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { SkipNavigation } from './panels/ReviewNavigation.tsx'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
@@ -9,13 +9,14 @@ import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
 import { OnDemandSheets } from './panels/OnDemandSheets.tsx'
+import { lazyPart } from './panels/lazyPart.ts'
 import { MoveDialog } from './panels/MoveDialog.tsx'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { TimelineDialog } from './panels/TimelineDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
-const SystemOverview = lazy(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
+const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { TidySheet } from './panels/TidySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
@@ -226,8 +227,9 @@ export function App() {
         <MoveDialog />
         <StaleTabDialog />
         {!presenting && <TidySheet />}
-        {!presenting && <ShareDialog />}
         {!presenting && <Library />}
+        {/* Link settings can open over the Library from a link row. */}
+        {!presenting && <ShareDialog />}
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
         {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}

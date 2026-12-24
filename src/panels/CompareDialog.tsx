@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
 import { comparisonMarks, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'
@@ -9,10 +9,11 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import type { CompareMode } from '../state/uiSheets.ts'
 import { Dialog } from './Dialog.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { ComparisonResult } from './ComparisonResult.tsx'
 import { CompareDeployed } from './CompareDeployed.tsx'
 
-const CompareResources = lazy(() => import('./CompareResources.tsx').then((part) => ({ default: part.CompareResources })))
+const CompareResources = lazyPart(() => import('./CompareResources.tsx').then((part) => ({ default: part.CompareResources })))
 
 const COMPARE_TABS: readonly { mode: CompareMode; label: string }[] = [
   { mode: 'diagrams', label: 'Another diagram' },

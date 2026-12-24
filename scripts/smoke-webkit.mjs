@@ -48,6 +48,8 @@ import { checkPolicyEditor } from './smoke-policy-editor.mjs'
 import { checkTeamPolicy } from './smoke-team-policy.mjs'
 import { checkSheetLoading } from './smoke-sheet-loading.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
+import { checkLazyPart } from './smoke-lazy-part.mjs'
+import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
   CHILD_FIRST_ID,
@@ -437,6 +439,8 @@ if (PERF) {
       await checkPolicyRetry(browser, url)
       await checkPolicyDismiss(browser, url)
       await checkPolicyEditor(browser, url)
+      await checkLazyPart(browser, url)
+      await checkLinkAccessFailure(browser)
     }
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
