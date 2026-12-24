@@ -61,7 +61,11 @@ export async function checkEmptyCanvas(browser, url) {
         const see = button('See 9 questions')
         const place = await see.boundingBox()
         assert(place && place.height >= 44 && place.x >= 0 && place.x + place.width <= width && place.y + place.height <= height, `the way to the questions is not on show: ${JSON.stringify(place)}`)
-        const canvasHeight = () => page.locator('.canvas').evaluate(el => el.clientHeight)
+        // Reduced motion gives each change of style a very short transition, so the line takes its padding a frame after it is drawn.
+        const canvasHeight = () => page.locator('.canvas').evaluate(async el => {
+          await Promise.all(document.querySelector('.statusbar').getAnimations().map(one => one.finished))
+          return el.clientHeight
+        })
         const before = await canvasHeight()
         await see.tap()
         await page.locator('.finding').first().waitFor()

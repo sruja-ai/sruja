@@ -81,7 +81,7 @@ export function StatusBar() {
     <button
       type="button"
       id="review-trigger"
-      className={labelled ? 'button statusbar__see' : questions > 0 ? 'statusbar__count statusbar__questions' : 'statusbar__count'}
+      className={labelled ? 'button' : questions > 0 ? 'statusbar__count statusbar__questions' : 'statusbar__count'}
       title="The questions the review asks. Click to see them."
       onClick={toReview}
     >
@@ -90,7 +90,7 @@ export function StatusBar() {
   )
 
   return (
-    <footer className="statusbar" role="group" aria-label="Status">
+    <footer className={labelled ? 'statusbar statusbar--labelled' : 'statusbar'} role="group" aria-label="Status">
       <span className="statusbar__side">
         <span className="statusbar__counts">
           {count(tally.blocks, 'block')}

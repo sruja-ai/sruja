@@ -414,7 +414,7 @@
   }
 
   /* On a phone the way to the review is a button with an edge, which needs room around it. */
-  .statusbar:has(> .statusbar__see) {
+  .statusbar--labelled {
     row-gap: var(--space-4);
     padding-block: var(--space-6);
   }
