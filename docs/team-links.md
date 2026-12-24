@@ -1,15 +1,28 @@
-# Who can publish to a team link
+# Who can open a team link
 
-Anyone signed in to your Workspace with the link can open it and keep a copy, unless the owner has limited it to named readers.
+In **Share**, choose **My team**, then choose who can open the link.
 
-Once the owner stops a link, nobody can publish to it again. Every copy stays, and can be shared under a new link.
+- **Everyone in my Workspace** is the default. Anyone signed in to your Workspace can open the link.
+- **Only people I name** starts with you alone. In **Link settings**, add readers by their Workspace email. Accepted publishers can also open the link. Forwarding it gives nobody new access.
 
-- The **owner** can publish, choose the title and lifetime, list the link in the Workspace directory, manage channels and access, and stop the link.
-- A **publisher** can publish updates from their copy. Their updates renew the link for the lifetime the owner chose.
-- A **reader** can open the link and watch for new versions.
+The owner can change this choice under **Who can open it** in **Link settings**. Both choices keep the reader list. Opening the link to everyone asks for confirmation because they’ll see earlier versions too. Listing a link in the Workspace directory never changes who can open it.
 
-In **Link settings**, invite a teammate with their Workspace email. They can accept or decline in **Share** or **Link settings** when they open the link. Once they accept, they can publish from that copy. If another version is already out, they can open it beside their copy and choose what to bring over.
+Only the owner sees the reader list. You can name up to 20 readers. The first time someone uses their verified address to read the link, access stays with that account. A directory or watching result also counts as a read. If the address goes to someone else, remove it before adding it again. After a handover, two accounts may have the same address. Removing that address removes both as readers.
 
-To hand over a link, offer ownership in **Link settings**. You can withdraw the offer until your teammate answers. Once they accept, they manage the same link, with its versions, watchers and channels. You become a reader. Invitations and offers expire after 30 days.
+## Publishing and ownership
 
-Publishers can leave in **Share** or **Link settings**. Owners can remove a publisher there too. Either way, the teammate keeps their local copy. They can still open the link while signed in to your Workspace, unless it is limited to named readers and they are not one of them. If an owner has already left your Workspace, see how the service operator can [move a team link](sharing-deploy.md#when-the-owner-of-a-team-link-has-left).
+**Publish** shows who can open the link before you send an update. The owner sets the title and lifetime, manages access, listing and channels, and can stop the link. Channels stay saved but paused while the link is for named people. They resume on the next publish after you open the link to the Workspace.
+
+To invite a publisher or offer ownership, enter a teammate’s email in **Link settings**. If they can’t open the link yet, the same step also adds them as a reader. If it doesn’t go through, neither happens.
+
+Send your teammate the link. They can accept or decline in **Share** or **Link settings**. Invitations and offers expire after 30 days. An accepted publisher can publish from their copy. If another version is already out, they can open it beside their copy and choose what to bring over.
+
+You can withdraw an ownership offer until your teammate answers. Once they accept, they manage the same link, versions, watchers and channels. You become a named reader. If the owner has left your Workspace, see how the service operator can [move a team link](sharing-deploy.md#when-the-owner-of-a-team-link-has-left).
+
+## Removing access
+
+A publisher can leave, or the owner can remove them. On a restricted link, remove both publishing and reading rights if someone has both. Check **Recent access changes** to see who changed what and when. Earlier downloads, copies and messages can’t be taken back.
+
+Once the owner stops a link, nobody can open it or publish to it again. Every copy stays, and can be shared under a new link.
+
+If you can no longer open a link, ask its owner to add you. You can keep working on your own copy.

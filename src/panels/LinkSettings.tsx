@@ -41,38 +41,51 @@ const LinkAccess = lazyPart(() => import('./LinkAccessControl.tsx').then((module
    a channel is a secret the service keeps, so a channel is named by its host and last four alone. */
 export function HooksBlock({
   hooks,
+  paused,
   onUrl,
   onAdd,
   onTest,
   onRemove,
 }: {
   hooks: TeamHooks
+  paused?: boolean
   onUrl: (url: string) => void
   onAdd: () => void
   onTest: (n: number) => void
   onRemove: (n: number) => void
 }) {
+  const group = useRef<HTMLDivElement>(null)
   return (
-    <div className="share__hooks">
+    <div className="share__hooks" ref={group} tabIndex={-1}>
       <p className="share__note">
         <strong>Tell a channel</strong>
       </p>
-      <label className="field">
-        <span className="field__label">Incoming webhook URL</span>
-        <input id="settings-hook-url" className="text-input" value={hooks.url} onChange={(event) => onUrl(event.target.value)} />
-      </label>
-      <button type="button" className="button" disabled={hooks.adding === true} onClick={onAdd}>
-        {hooks.adding === true ? 'Adding…' : 'Add'}
-      </button>
-      {hooks.list.map((hook) => (
+      {paused ? <p className="share__note">Channels are paused while this link is for named people.</p> : (
+        <>
+          <label className="field">
+            <span className="field__label">Incoming webhook URL</span>
+            <input id="settings-hook-url" className="text-input" value={hooks.url} onChange={(event) => onUrl(event.target.value)} />
+          </label>
+          <button type="button" className="button" disabled={hooks.adding === true} onClick={onAdd}>
+            {hooks.adding === true ? 'Adding…' : 'Add'}
+          </button>
+        </>
+      )}
+      {hooks.list.map((hook, index) => (
         <div key={hook.n} className="share__hook">
           <span className="share__hook-name">
             {hook.host} ····{hook.last4}
           </span>
-          <button type="button" className="button" onClick={() => onTest(hook.n)}>
+          {!paused && <button type="button" className="button" onClick={() => onTest(hook.n)}>
             Send a test
-          </button>
-          <button type="button" className="button" onClick={() => onRemove(hook.n)}>
+          </button>}
+          <button type="button" className="button" onClick={() => {
+            const rows = group.current?.querySelectorAll('.share__hook')
+            const next = rows?.[index + 1] ?? rows?.[index - 1]
+            const target = next?.querySelector('button') ?? group.current?.querySelector('input') ?? group.current
+            target?.focus()
+            onRemove(hook.n)
+          }}>
             Remove
           </button>
           {hook.disabled && <p className="share__note is-warning">A hook that misses three times in a row is switched off.</p>}
@@ -116,10 +129,17 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
   // What the service says of a team link: how far it has come, and when it stops. Read where it can be.
   const [details, setDetails] = useState<{ id: string; uid: string; info?: { expiresAt: string; title: string; version?: number }; trouble?: string } | null>(null)
   const shownDetails = details?.id === row.id && details.uid === uid ? details : null
-  const info = shownDetails?.info ?? null
+  const info = access?.denied ? null : shownDetails?.info ?? null
   const [trouble, setTrouble] = useState<string | null>(null)
   const [channels, setChannels] = useState<{ id: string; uid: string | null; hooks: TeamHooks } | null>(null)
   const hooks = channels?.id === row.id && channels.uid === uid ? channels.hooks : null
+  const retryAccess = useRef(access?.retry)
+  useEffect(() => { retryAccess.current = access?.retry }, [access?.retry])
+  const onAccessLost = useCallback(() => {
+    setDetails(null)
+    setChannels(null)
+    retryAccess.current?.('access-lost')
+  }, [])
   // The stop asks first: it cannot be undone.
   const [stoppingFor, setStoppingFor] = useState<string | null>(null)
   const stopKey = isTeam ? uid : row.id
@@ -135,32 +155,37 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
   const askHooks = useCallback((run: (say: HooksSaid) => Promise<void>) => {
     const at = ++asks.current
     const forUid = uid
-    void run((said) => {
+    void run((said, refusal) => {
       if (at !== asks.current || forUid !== firebaseAuth().current()?.uid) return
+      if (refusal === 'restricted') {
+        onAccessLost()
+        return
+      }
       setChannels((previous) => {
         const current = previous?.uid === forUid && previous.id === row.id ? previous.hooks : null
         return { id: row.id, uid: forUid, hooks: current === null ? said : { ...said, url: said.url === '' && current.url !== '' ? current.url : said.url } }
       })
     })
-  }, [row.id, uid])
+  }, [onAccessLost, row.id, uid])
 
   const invalidateHooks = useCallback(() => { asks.current++ }, [])
 
   useEffect(() => {
     let live = true
-    if (isTeam && uid) {
+    if (isTeam && uid && !access?.denied) {
       void (async () => {
         const token = await firebaseAuth().idToken()
         if (!token || !live) return
         const heard = await fetchTeamShare(row.id, token)
         if (!live || uid !== firebaseAuth().current()?.uid) return
-        setDetails({ id: row.id, uid, ...(heard.ok ? { info: heard.value } : { trouble: shareRefusalReason(heard.reason, 'open') }) })
+        if (!heard.ok && heard.reason === 'restricted') onAccessLost()
+        else setDetails({ id: row.id, uid, ...(heard.ok ? { info: heard.value } : { trouble: shareRefusalReason(heard.reason, 'open') }) })
       })()
     }
     return () => {
       live = false
     }
-  }, [isTeam, row.id, uid])
+  }, [access?.denied, isTeam, onAccessLost, row.id, uid])
 
   useEffect(() => {
     if (owner) askHooks((say) => loadTeamHooks(row.id, say))
@@ -180,41 +205,27 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
     setEnding(true)
     setTrouble(null)
     const diagramId = useDiagrams.getState().id
-    if (isTeam && originOf(diagramId)?.share === row.id) {
-      // This diagram's own link goes the way the Share sheet stops it: the origin this browser kept goes too.
-      const token = await firebaseAuth().idToken()
-      if (!token) {
-        setEnding(false)
-        setTrouble('Sign in with a Google Workspace account to stop a team link.')
-        return
-      }
-      const ended = await endTeamShare(row.id, token)
-      if (!ended.ok) {
-        setEnding(false)
-        setTrouble(shareRefusalReason(ended.reason, 'stop'))
-        return
-      }
-      if (uid) forgetTeamLinkRecord(row.id, uid)
-      forgetOrigin(diagramId)
-      onClose()
-      return
-    }
+    const ownOrigin = isTeam && originOf(diagramId)?.share === row.id
     const token = await firebaseAuth().idToken()
     if (!token) {
       setEnding(false)
-      setTrouble('Sign in to stop this link.')
+      setTrouble(ownOrigin ? 'Sign in with a Google Workspace account to stop a team link.' : 'Sign in to stop this link.')
       return
     }
     const ended = isTeam ? await endTeamShare(row.id, token) : await endOwnedShare(row.id, token)
     if (!ended.ok) {
       setEnding(false)
-      setTrouble(shareRefusalReason(ended.reason, 'stop'))
+      if (isTeam && ended.status === 403 && uid === firebaseAuth().current()?.uid) {
+        setStoppingFor(null)
+        onAccessLost()
+      } else setTrouble(shareRefusalReason(ended.reason, 'stop'))
       return
     }
     // The note this browser kept of the link goes too, so neither the line under the name nor the
     // Share sheet can offer to bring back what was stopped.
     if (isTeam && uid) forgetTeamLinkRecord(row.id, uid)
-    forgetShareOfShare(row.id)
+    if (ownOrigin) forgetOrigin(diagramId)
+    else forgetShareOfShare(row.id)
     onClose()
   }
 
@@ -262,6 +273,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
             <p className="share__note">A change to the title or the lifetime takes effect on the next publish.</p>
             {hooks !== null && (
               <HooksBlock
+                paused={access?.access?.owned?.audience === 'named'}
                 hooks={hooks}
                 onUrl={(url) => setChannels((current) => current ? { ...current, hooks: { ...current.hooks, url } } : current)}
                 onAdd={() => hooks && askHooks((say) => addChannel({ id: row.id, hooks }, say))}
@@ -272,9 +284,9 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
           </>
         )}
 
-        {owner && <DirectoryListingControl key={`directory:${uid}`} id={row.id} />}
+        {owner && <DirectoryListingControl key={`directory:${uid}`} id={row.id} onAccessLost={onAccessLost} />}
 
-        {(trouble ?? shownDetails?.trouble) && (
+        {!access?.denied && (trouble ?? shownDetails?.trouble) && (
           <p className="share__note is-warning" role="status">
             {trouble ?? shownDetails?.trouble}
           </p>

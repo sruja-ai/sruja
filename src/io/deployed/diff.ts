@@ -9,6 +9,7 @@ import type { DeployedMemory, Model, ModelEdge, ModelNode } from '../../model/ty
 import { core } from '../../packs/core/manifest.ts'
 import { isKindOf } from '../../packs/resolve.ts'
 import type { PackManifest } from '../../packs/types.ts'
+import { normalizeResourceName } from './resourceName.ts'
 
 export type DeployedEdgeDiff = {
   /** Edge in the deployed model. */
@@ -37,11 +38,6 @@ export type DeployedDiff = {
   ambiguous: { deployed: ModelNode; options: ModelNode[] }[]
   /** Differences put aside on purpose, still here so they can be seen and brought back. */
   ignored: ModelNode[]
-}
-
-/** Normalizes a block name so `orders-db`, `orders_db`, and `Orders DB` match by name. */
-export function normalizeResourceName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
 /**

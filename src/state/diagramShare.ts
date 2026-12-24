@@ -11,7 +11,8 @@ import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { whileSharing } from './diagramLink.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
-import { useDiagrams } from './diagrams.ts'
+import { publishBundleOf, useDiagrams } from './diagrams.ts'
+import { useDiagram } from './store.ts'
 import { hasExternalLinks, withoutExternalLinks } from '../model/externalLinks.ts'
 import { needsConfirmation, withNormalizedEvidenceKeys } from '../model/evidence.ts'
 import { withReadableResourceMatches } from '../model/resourceMatches.ts'
@@ -78,7 +79,8 @@ function sharedBundle(ctx: DiagramsContext) {
     the share itself reports why it cannot go, so the sheet still opens. */
 function someSharedModel(ctx: DiagramsContext, holds: (model: Model) => boolean): boolean {
   try {
-    return sharedBundle(ctx).diagrams.some(({ model }) => holds(model))
+    // Previewing the share while React draws must not flush the diagram or notify other views.
+    return publishBundleOf(ctx.current().id, useDiagram.getState().model).some(({ model }) => holds(model))
   } catch {
     return false
   }
@@ -174,7 +176,13 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           useUi.getState().toast('error', 'Team links need a sign-in, and this build has no sign-in to give.', { stays: true })
           return
         }
-        const token = await firebaseAuth().idToken()
+        const auth = firebaseAuth()
+        const before = auth.current()?.uid
+        const token = await auth.idToken()
+        // The first token request can restore a saved session.
+        const uid = auth.current()?.uid
+        const current = () => uid === auth.current()?.uid
+        if (before && before !== uid) return
         if (!token) {
           // The link stays in the address: sign in, then the same open is tried again.
           useUi.getState().toast('error', 'Sign in to open this team link.', {
@@ -192,6 +200,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           return
         }
         const fetched = await fetchTeamShare(link.id, token)
+        if (!current()) return
         if (!fetched.ok) {
           useUi.getState().toast(
             'error',
@@ -202,12 +211,13 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           return
         }
         const result = await importDiagram(JSON.stringify(fetched.value.diagram), undefined, { keepExtraBlockTypes: true })
+        if (!current()) return
         if (!result.ok) {
           useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
           return
         }
         const title = result.name || UNTITLED_DIAGRAM
-        const opened = await ctx.importMany(result, title, ' from a shared link')
+        const opened = await ctx.importMany(result, title, ' from a shared link', () => !current())
         if (opened === null) return
         ctx.tellOpened(title, opened, result)
         // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
@@ -240,8 +250,11 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
     },
 
     openTeamVersion: async (share, n, text, isWanted) => {
+      // What one account may open is not saved or shown once another is signed in, nor once the sheet that asked has closed.
+      const uid = firebaseAuth().current()?.uid
+      const isStale = () => uid !== firebaseAuth().current()?.uid || isWanted?.() === false
       const result = await importDiagram(text, undefined, { keepExtraBlockTypes: true })
-      if (isWanted?.() === false) return false
+      if (isStale()) return false
       if (!result.ok) {
         useUi.getState().toast('error', 'That version is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
         return false
@@ -250,7 +263,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       // A version that carries no name of its own (a link of one diagram has none) is named after the copy it stands beside.
       const title = result.name || ctx.current().name || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
-      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isWanted)
+      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isStale, isWanted !== undefined)
       if (opened === null) return false
       ctx.tellOpened(named, opened, result)
       // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.

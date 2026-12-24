@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LinkSettingsBody } from './LinkSettings.tsx'
+import { HooksBlock, LinkSettingsBody } from './LinkSettings.tsx'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
@@ -55,4 +55,13 @@ describe('the settings of one link', () => {
     expect(line).toMatch(/void publishing[\s\S]{0,80}void settingsFor/)
     expect(versionbar).toMatch(/linkSettings/)
   })
+})
+
+it('keeps saved channels visible while named access pauses adding and testing', () => {
+  const hooks = { adding: false, trouble: null, url: '', list: [{ host: 'hooks.slack.com', n: 1, last4: 'abcd', disabled: false, failures: 0 }] }
+  const html = renderToStaticMarkup(<HooksBlock paused hooks={hooks} onUrl={vi.fn()} onAdd={vi.fn()} onTest={vi.fn()} onRemove={vi.fn()} />)
+  expect(html).toContain('Channels are paused')
+  expect(html).toContain('hooks.slack.com')
+  expect(html).toContain('Remove')
+  expect(html).not.toMatch(/Incoming webhook|Send a test/)
 })

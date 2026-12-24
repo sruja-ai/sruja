@@ -1,7 +1,7 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
+import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
-import { mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
@@ -31,6 +31,8 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, li
  *
  * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
  * reads and writes it, so two at the same time conflict and the second counts again.
+ *
+ * `cancelledPublishes/{id}:{account}` records a first publish given up before it arrived. Older markers use just the link id.
  *
  * Each version, watcher, thread and channel has `linkMadeAt`, the time its link was made. An id can be used again once its link
  * has stopped, by someone in another Workspace too, and nothing left from the earlier link counts for the new one.
@@ -95,6 +97,10 @@ export type ShareTransaction = {
 const COLLECTION = 'shares'
 /** One document per Workspace, written each time a link is listed in it or a listed link is published. */
 const DIRECTORIES = 'directories'
+/** One document per link and account whose first publish was cancelled before it arrived. */
+const CANCELLED = 'cancelledPublishes'
+/** Far longer than a request can stay on its way. */
+const CANCELLED_FOR = 24 * 60 * 60 * 1000
 /** The list fields only. The diagram body is never asked for. */
 const LIST_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
@@ -112,6 +118,12 @@ const isSameOwner = (kept: Record<string, unknown>, read: LinkIdentity): boolean
 
 export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()): ShareStore {
   const at = (id: string) => db.collection(COLLECTION).doc(id)
+  const cancelledAt = (id: string, uid: string) => {
+    const account = btoa(String.fromCharCode(...new TextEncoder().encode(uid))).replaceAll('/', '_')
+    return db.collection(CANCELLED).doc(`${id}:${account}`)
+  }
+  const wasCancelled = async (tx: ShareTransaction, id: string, uid: string): Promise<boolean> =>
+    (await tx.get(cancelledAt(id, uid))).exists || (await tx.get(db.collection(CANCELLED).doc(id))).data?.()?.uid === uid
   const versionsAt = (id: string) => db.collection(`${COLLECTION}/${id}/versions`)
   const watchersAt = (id: string) => db.collection(`${COLLECTION}/${id}/watchers`)
   const hooksAt = (id: string) => db.collection(`${COLLECTION}/${id}/hooks`)
@@ -222,7 +234,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       const asked = (await versionsAt(id).get()).docs.map((one) => one.data())
       return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.publishedAt)).map(fromVersionData).sort((a, b) => a.n - b.n)
     },
-    async publishVersion(id, record, previousN, keep, baseline) {
+    async publishVersion(id, record, previousN, keep, baseline, expectedAudience) {
       const feedback = feedbackRecords(db, id)
       const result = await db.runTransaction(async (tx) => {
         // The link is read through the transaction: only a read tx.get makes is checked against what else wrote
@@ -240,6 +252,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // read the same version both name it, and only the first to run finds it standing. A first make needs the
         // link to be nowhere at all.
         if (previousN === null ? kept.exists : live !== previousN) return 'stale'
+        if (previousN === null && await wasCancelled(tx, id, record.publisherUid)) return 'refused'
         // The version alone does not tell: a link stopped and made again under this id starts at version 1 too, and may
         // belong to someone else or to another Workspace.
         if (kept.exists && !isSameOwner(before, record)) return 'stale'
@@ -256,6 +269,8 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // Asked here for the same reason: the owner may have taken the publisher away, or the link may have expired, since
         // the request was let in.
         if (current && !mayPublish(current, record.publisherUid, now)) return 'refused'
+        // A change of audience leaves the version as it is, so the version alone would let this reach people the publisher was not told of.
+        if (current && !isAudienceShown(current, expectedAudience)) return 'audience'
         const isListed = wasListed && isLive(before, now)
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
@@ -273,6 +288,14 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       if (typeof result === 'string') return result
       await result.cleanup()
       return result.workspaceWide ? 'ok' : 'quiet'
+    },
+    async cancelFirstPublish(id, uid) {
+      return db.runTransaction(async (tx) => {
+        const kept = await tx.get(at(id))
+        if (kept.exists && kept.data?.()?.ownerUid === uid) return 'made'
+        await tx.set(cancelledAt(id, uid), { uid, expiresAt: new Date(clock().getTime() + CANCELLED_FOR) })
+        return 'not-made'
+      })
     },
     async list(id, link, limit, now) {
       return db.runTransaction(async (tx) => {

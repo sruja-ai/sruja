@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
-import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, normalizeResourceName, toggleIgnoredIdentity } from '../io/deployed/diff.ts'
+import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity } from '../io/deployed/diff.ts'
 import type { AcceptedDeployed } from '../io/deployed/diff.ts'
+import { normalizeResourceName } from '../io/deployed/resourceName.ts'
 import type { DeployedSource } from '../io/deployed/shared.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
