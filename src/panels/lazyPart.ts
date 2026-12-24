@@ -3,7 +3,7 @@ import type { ComponentType, ReactNode } from 'react'
 
 /** What a part that could not be fetched says in its own place. */
 export const PART_UNAVAILABLE_MSG =
-  'This part could not be loaded. Check the connection, then reload the page. Your diagrams are kept in this browser.'
+  'This part could not be loaded. Check the connection. Save or download any unsaved work before you reload the page.'
 
 type BoundaryProps = { children?: ReactNode; fallback?: (notice: ReactNode) => ReactNode }
 type BoundaryState = { unavailable: boolean }

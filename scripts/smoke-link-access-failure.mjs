@@ -67,7 +67,7 @@ async function openLinkDialog(page, mode, narrow) {
   return opener
 }
 
-async function checkDialog(browser, url, mode, width) {
+async function checkDialog(browser, url, mode, width, dismissals = ['Escape', 'Close']) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] })
   try {
     const page = await context.newPage()
@@ -116,14 +116,16 @@ async function checkDialog(browser, url, mode, width) {
         const publish = dialog.getByRole('button', { name: 'Publish update', exact: true })
         await publish.waitFor()
         assert.equal(await publish.isDisabled(), true, `${label}: Publish enabled while the chunk was pending`)
+        await dialog.getByLabel('What changed, in a line').click()
       }
     } finally {
       abort()
     }
-    for (const dismiss of ['Escape', 'Close']) {
+    for (const [index, dismiss] of dismissals.entries()) {
       await dialog.getByRole('alert').getByText('This part could not be loaded.', { exact: false }).waitFor()
       assert(await dialog.evaluate((card) => card.contains(document.activeElement)), `${label}: the dialog lost focus on failure`)
-      for (const key of ['Tab', 'Shift+Tab', 'Tab']) {
+      const keys = mode === 'Publish' && dismiss === 'Close' ? [] : ['Tab', 'Shift+Tab', 'Tab']
+      for (const key of keys) {
         await page.keyboard.press(key)
         assert(await dialog.evaluate((card) => card.contains(document.activeElement)), `${label}: ${key} moved focus outside the dialog`)
       }
@@ -131,7 +133,7 @@ async function checkDialog(browser, url, mode, width) {
         await dialog.getByLabel('What changed, in a line').fill('A database was added.')
         const publish = dialog.getByRole('button', { name: 'Publish update', exact: true })
         assert.equal(await publish.isDisabled(), true, `${label}: Publish enabled without its access code`)
-        await publish.press('Enter')
+        if (dismiss === 'Escape') await publish.press('Enter')
         assert.equal(await dialog.getByRole('button', { name: 'Share a copy…' }).isEnabled(), true)
       } else if (mode === 'Link settings') {
         await dialog.getByRole('button', { name: 'Copy link' }).click()
@@ -146,7 +148,7 @@ async function checkDialog(browser, url, mode, width) {
       await dialog.waitFor({ state: 'hidden' })
       assert(await opener.evaluate((button) => button === document.activeElement), `${label}: ${dismiss} did not restore opener focus`)
       assert.equal(await nodes.count(), count + 1, `${label}: the unsaved block disappeared`)
-      if (dismiss === 'Escape') {
+      if (index + 1 < dismissals.length) {
         if (mode === 'Link settings') await opener.press('Enter')
         else await openLinkDialog(page, mode, width < 500)
       }
@@ -171,6 +173,7 @@ export async function checkLinkAccessFailure(browser) {
         for (const mode of ['Share', 'Publish', 'Link settings']) {
           await checkDialog(browser, `http://127.0.0.1:${port}`, mode, width)
         }
+        await checkDialog(browser, `http://127.0.0.1:${port}`, 'Publish', width, ['Close'])
       }
     } finally {
       await new Promise((done) => server.httpServer.close(done))

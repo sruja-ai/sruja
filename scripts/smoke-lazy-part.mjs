@@ -5,7 +5,7 @@ const POLICY_EDITOR_CODE = /\/PolicyEditor-[^/]*\.js$/
 const SYSTEM_OVERVIEW_CODE = /\/SystemOverview-[^/]*\.js$/
 const GENERAL_BLOCK_CODE = /\/GeneralBlockNotice-[^/]*\.js$/
 const PART_UNAVAILABLE =
-  'This part could not be loaded. Check the connection, then reload the page. Your diagrams are kept in this browser.'
+  'This part could not be loaded. Check the connection. Save or download any unsaved work before you reload the page.'
 
 /** Opens the orders example, adds a block, and returns the drawing's node count so an unsaved change can be looked for. */
 async function openWithUnsavedBlock(page, url) {

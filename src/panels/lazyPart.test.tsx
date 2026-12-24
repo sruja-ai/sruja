@@ -29,7 +29,7 @@ describe('a part of the app that is loaded on first use', () => {
     expect(html).toContain('role="alert"')
     expect(html).toContain(PART_UNAVAILABLE_MSG)
     expect(PART_UNAVAILABLE_MSG).toContain('could not be loaded')
-    expect(PART_UNAVAILABLE_MSG).toContain('reload the page')
+    expect(PART_UNAVAILABLE_MSG).toContain('Save or download any unsaved work before you reload the page')
   })
 
   it('lets a caller show the notice within its own shell', () => {
