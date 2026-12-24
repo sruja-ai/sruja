@@ -40,12 +40,28 @@ it('does not set aside a failed diagram when there is no space to keep its copy'
   const before = new Map(bytes)
   vi.spyOn(useDiagram.getState(), 'open').mockRejectedValueOnce(new Error('out of memory'))
 
-  const result = await restore(storage).catch(() => null)
+  const result = await restore(storage)
 
+  expect(result).toMatchObject({ id: 'beta' })
+  expect(result.listing.map(({ id }) => id)).toEqual(['alpha', 'beta', 'gamma'])
+  expect(useUi.getState().toasts[0]?.message).toContain('left in storage')
   expect([...bytes.keys()]).toEqual([...before.keys()])
   expect(bytes.get(STORAGE_KEY) === before.get(STORAGE_KEY)).toBe(true)
   expect(bytes.get(PREVIOUS_KEY) === before.get(PREVIOUS_KEY)).toBe(true)
-  expect(result).toBeNull()
+})
+
+it('keeps a legacy list intact if neither the recovery stash nor the migration backup fits', async () => {
+  const saved = savedWith([alpha, beta])
+  const legacy = JSON.stringify({ ...saved, version: 2 })
+  const { bytes, storage } = kept(saved, legacy.length * 2)
+  bytes.set(STORAGE_KEY, legacy)
+  bytes.set(PREVIOUS_KEY, legacy)
+  const before = new Map(bytes)
+  vi.spyOn(useDiagram.getState(), 'open').mockRejectedValueOnce(new Error('out of memory'))
+
+  await expect(restore(storage)).rejects.toThrow('could not be gathered into systems')
+
+  expect(bytes).toEqual(before)
 })
 
 it('restores all three keys when the recovery stash fits but the previous save exceeds quota', async () => {
@@ -83,17 +99,34 @@ it('restores the previous save and removes a new stash when the primary write is
   expect(bytes).toEqual(before)
 })
 
-it('keeps a stash with blocks when a blank diagram fails validation', async () => {
+it('opens a blank workspace when unreadable primary text cannot replace an older stash with blocks', async () => {
+  const { bytes, storage } = kept(savedWith([gamma]))
+  const stash = serializeSaved(savedWith([alpha, beta]))
+  const previous = bytes.get(PREVIOUS_KEY)
+  bytes.set(STORAGE_KEY, '{not json')
+  bytes.set(UNREADABLE_KEY, stash)
+
+  await expect(restore(storage)).resolves.toMatchObject({ name: 'Untitled system overview' })
+
+  expect(parseSaved(bytes.get(STORAGE_KEY) ?? null).saved?.diagrams[0]?.model.nodes).toEqual([])
+  expect(bytes.get(UNREADABLE_KEY)).toBe(stash)
+  expect(bytes.get(PREVIOUS_KEY)).toBe(previous)
+  expect(useUi.getState().toasts[0]?.message).toContain('earlier unreadable copy is still kept')
+})
+
+it('opens a blank workspace without replacing a stash with blocks when an empty diagram is invalid', async () => {
   const empty = stored('empty', 'Empty', [])
-  const { raw, bytes, storage } = kept(savedWith([empty]))
+  const { raw, bytes, storage } = kept(savedWith([empty], { prefs: { theme: 'dark' } }))
   bytes.set(STORAGE_KEY, raw.replace('"model":{"version":1', '"model":{"version":99'))
   const stash = serializeSaved(savedWith([alpha, beta]))
   bytes.set(UNREADABLE_KEY, stash)
-  const before = new Map(bytes)
 
-  await restore(storage).catch(() => null)
+  await expect(restore(storage)).resolves.toMatchObject({ name: 'Untitled system overview', prefs: { theme: 'dark' } })
 
-  expect(bytes).toEqual(before)
+  expect(parseSaved(bytes.get(STORAGE_KEY) ?? null).saved?.diagrams[0]?.model.nodes).toEqual([])
+  expect(bytes.get(UNREADABLE_KEY)).toBe(stash)
+  expect(bytes.get(PREVIOUS_KEY)).toBe(raw)
+  expect(useUi.getState().toasts[0]?.message).toContain('empty diagram')
 })
 
 it('writes the surviving list once and keeps every original diagram in the earlier save', async () => {

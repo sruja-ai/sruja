@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+
+const asSystem = (id, name, model) => {
+  const layout = Object.fromEntries(model.nodes.map(({ id }) => [id, { x: 0, y: 0, w: 200, h: 64 }]))
+  const drawing = { ...model, layout, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] }
+  return {
+    diagram: { id, name, model: drawing, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: `system-${id}`, parent: null },
+    system: { id: `system-${id}`, name, rootDiagramId: id, createdAt: '', updatedAt: '' },
+  }
+}
+
+const healthy = asSystem('healthy', 'Healthy system', { version: 1, nodes: [{ id: 'a', type: 'service', name: 'Healthy API', props: {} }], edges: [] })
+const bad = asSystem('broken', 'Broken system', { version: 99, nodes: [{ id: 'b', type: 'service', name: 'Broken API', props: {} }], edges: [] })
+const empty = asSystem('empty', 'Broken empty system', { version: 99, nodes: [], edges: [] })
+
+const saved = (...list) => JSON.stringify({
+  version: 3,
+  open: list[0].diagram.id,
+  prefs: { theme: 'dark' },
+  diagrams: list.map(({ diagram }) => diagram),
+  systems: Object.fromEntries(list.map(({ system }) => [system.id, system])),
+})
+const stash = saved(asSystem('kept', 'Saved earlier', { version: 1, nodes: [{ id: 'c', type: 'service', name: 'Older API', props: {} }], edges: [] }))
+
+const cases = [
+  { primary: '{not json', notice: 'An earlier unreadable copy is still kept' },
+  { primary: saved(empty), notice: 'An empty diagram could not be opened', dark: true },
+  { primary: saved(bad, healthy), notice: 'It was left in storage', quota: true, dark: true },
+]
+
+async function checkRecovery(browser, url, width, scenario) {
+  const context = await browser.newContext({ viewport: { width, height: 680 }, hasTouch: width === 320 })
+  try {
+    const page = await context.newPage()
+    page.setDefaultTimeout(8_000)
+    const pageErrors = []
+    page.on('pageerror', (error) => pageErrors.push(error.message))
+    await page.goto(new URL('favicon.svg', url).href)
+    await page.evaluate(({ primary, earlier, quota }) => {
+      localStorage.setItem('sruja', primary)
+      localStorage.setItem('sruja:previous', quota ? primary : earlier)
+      localStorage.setItem('sruja:unreadable', earlier)
+      localStorage.setItem('sruja:tips', 'put away')
+    }, { primary: scenario.primary, earlier: stash, quota: scenario.quota })
+    if (scenario.quota) {
+      await page.addInitScript(() => {
+        const set = Storage.prototype.setItem
+        Storage.prototype.setItem = function setDuringRecovery(key, value) {
+          if (key === 'sruja:unreadable') throw new DOMException('Quota exceeded', 'QuotaExceededError')
+          set.call(this, key, value)
+        }
+      })
+    }
+
+    await page.goto(scenario.quota ? new URL('?system=system-broken&diagram=broken', url).href : url)
+    const canvas = scenario.quota ? page.locator('.react-flow__node').filter({ hasText: 'Healthy API' }) : page.locator('.canvas-empty')
+    const blocked = page.getByRole('alert').filter({ hasText: 'could not finish loading' })
+    await canvas.or(blocked).waitFor()
+    assert(await canvas.isVisible(), `startup stayed locked at ${width}px: ${scenario.notice}`)
+    const notice = page.getByRole('region', { name: 'Messages' }).locator('.toast').filter({ hasText: scenario.notice })
+    await notice.waitFor()
+    const box = await notice.boundingBox()
+    assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= 680, 'the recovery notice stands outside the viewport')
+    const dismiss = notice.getByRole('button', { name: 'Dismiss this message' })
+    if (width === 320) await dismiss.tap()
+    else {
+      await dismiss.focus()
+      await page.keyboard.press('Enter')
+    }
+    await notice.waitFor({ state: 'hidden' })
+    if (scenario.dark) assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark')
+
+    await page.reload()
+    await canvas.waitFor()
+    const recovery = await page.evaluate(() => ({
+      stash: localStorage.getItem('sruja:unreadable'),
+      diagrams: JSON.parse(localStorage.getItem('sruja')).diagrams,
+      open: JSON.parse(localStorage.getItem('sruja')).open,
+    }))
+    assert.equal(recovery.stash, stash, 'the older stash changed during recovery or reload')
+    if (scenario.quota) {
+      assert.equal(recovery.open, healthy.diagram.id, 'the old URL took startup back to the damaged diagram')
+      assert.deepEqual(recovery.diagrams.find(({ id }) => id === bad.diagram.id), bad.diagram, 'the damaged diagram was changed or removed')
+    } else {
+      assert.equal(recovery.diagrams.length, 1, 'the blank workspace was not saved')
+      assert.deepEqual(recovery.diagrams[0].model.nodes, [])
+    }
+    assert.deepEqual(pageErrors, [], 'recovery raised an uncaught browser error')
+  } finally {
+    await context.close()
+  }
+}
+
+export async function checkStartupRecovery(browser, url) {
+  for (const width of [1440, 320]) {
+    for (const scenario of cases) await checkRecovery(browser, url, width, scenario)
+  }
+  process.stdout.write('Startup recovery: all three lockouts recover at desktop and phone widths.\n')
+}

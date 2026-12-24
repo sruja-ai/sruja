@@ -128,12 +128,12 @@ export function App() {
       // come in, and the person may have made the window narrower or wider meanwhile. This effect runs once, so the
       // width it was given at first draw is not the one to go by.
       useUi.setState(uiPrefsOf(result.prefs, noRoomForPanels()))
-      const { prefs: _preferences, ...open } = result
+      const { prefs: _preferences, unavailableDiagramIds, ...open } = result
       useDiagrams.getState().adopt(open)
       const first = firstVisit()
       // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
-      const followed = await followPageLinks({ hash: window.location.hash, search: incomingSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
+      const followed = await followPageLinks({ hash: window.location.hash, search: incomingSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')), unavailableDiagramIds)
       useUi.getState().setTips(await welcome(first, followed.opened))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()

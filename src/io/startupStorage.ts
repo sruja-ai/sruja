@@ -55,7 +55,9 @@ export function readStartupSave(storage: StorageLike) {
 }
 
 /** Reverts completed recovery writes if any of the keys cannot be saved. */
-export function saveRecovery(saved: Saved, raw: string, storage: StorageLike): void {
+type RecoveryResult = 'saved' | 'protected' | 'unavailable'
+
+export function saveRecovery(saved: Saved, raw: string, storage: StorageLike): RecoveryResult {
   const written: { key: string; value: string; before: string | null }[] = []
   const recovery: StorageLike = {
     getItem: (key) => storage.getItem(key),
@@ -67,7 +69,9 @@ export function saveRecovery(saved: Saved, raw: string, storage: StorageLike): v
     },
   }
 
-  if (stashUnreadable(raw, recovery) && saveSaved(saved, recovery)) return
+  const stash = stashUnreadable(raw, recovery)
+  if (stash !== 'saved') return stash
+  if (saveSaved(saved, recovery)) return 'saved'
 
   // Reversing the writes retraces the storage sizes that already fit.
   for (const { key, value, before } of written.reverse()) {
@@ -82,14 +86,14 @@ export function saveRecovery(saved: Saved, raw: string, storage: StorageLike): v
   throw new Error('Recovery could not safely save the diagrams.')
 }
 
-export function stashUnreadable(raw: string, storage: StorageLike = pageStorage()): boolean {
+export function stashUnreadable(raw: string, storage: StorageLike = pageStorage()): RecoveryResult {
   try {
     const earlier = storage.getItem(UNREADABLE_KEY)
-    if (earlier === raw) return true
-    if (earlier !== null && blocksInText(earlier) > 0 && blocksInText(raw) === 0) return false
+    if (earlier === raw) return 'saved'
+    if (earlier !== null && blocksInText(earlier) > 0 && blocksInText(raw) === 0) return 'protected'
     storage.setItem(UNREADABLE_KEY, raw)
-    return true
+    return 'saved'
   } catch {
-    return false
+    return 'unavailable'
   }
 }

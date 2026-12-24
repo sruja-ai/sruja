@@ -30,7 +30,7 @@ import { adoptEarlierSave, readStartupSave, saveRecovery } from './startupStorag
 import { presentFromLink } from '../state/playback.ts'
 
 /** What the app starts from: the open diagram, where its view was left, the list of diagrams, and a few preferences. */
-export type Startup = Start & { prefs: Prefs }
+export type Startup = Start & { prefs: Prefs; unavailableDiagramIds?: readonly string[] }
 
 /**
  * Opens the diagram that a shared link in the page's address names, and then calls `clear`, which takes the link out of
@@ -60,7 +60,7 @@ export type Followed = {
  * in no history. A link that opened nothing stays in the address, to be seen. One that asked for a talk (`&present=1`)
  * says so, for the caller to start once the canvas is on screen.
  */
-export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void): Promise<Followed> {
+export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void, unavailableDiagramIds: readonly string[] = []): Promise<Followed> {
   // Read before anything changes the address.
   const talk = talkAskedIn(address.search)
   if (sharedLinkIn(address.hash)) {
@@ -79,7 +79,7 @@ export async function followPageLinks(address: { hash: string; search: string },
   const route = localRouteIn(address.search)
   if (route !== null) {
     const landing = landingFor(route, keptSave())
-    if (landing !== null) {
+    if (landing !== null && !unavailableDiagramIds.includes(landing.diagramId)) {
       const store = useDiagrams.getState()
       let landed = landing.diagramId === store.id
       if (!landed) {
@@ -168,12 +168,9 @@ export function welcome(first: boolean, linkOpenedDiagram: boolean, storage: Sto
   return true
 }
 
-const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage(), unreadable?: string): Startup => {
-  // The store is never empty: a fresh page mints a system of its own, so the first diagram is in one,
-  // and nothing saved later stands outside a system (the change, systems).
+function fresh(prefs: Prefs, keep: (saved: Saved) => void): Startup {
   const made = newSystem({ version: 3, open: null, prefs, diagrams: [], systems: {} }, emptyModel().packs)
-  if (unreadable === undefined) saveSaved(made.saved, where)
-  else saveRecovery(made.saved, unreadable, where)
+  keep(made.saved)
   return { id: made.diagram.id, name: made.diagram.name, viewport: null, listing: summariesOf(made.saved), prefs }
 }
 
@@ -192,22 +189,31 @@ export async function restore(storage: StorageLike = pageStorage(), registry: Re
 
 async function restoreSaved(storage: StorageLike, registry: Registry): Promise<Startup> {
   const snapshot = readStartupSave(storage)
-  const { saved, unreadable, error } = snapshot.unpacked
+  const { raw, unpacked: { saved, unreadable, error } } = snapshot
+  const keep = (next: Saved) => saveSaved(next, storage)
 
   if (unreadable) {
-    const start = fresh({}, storage, unreadable)
-    adoptEarlierSave(storage)
-    tell(error ?? 'What was saved could not be read, so you are starting fresh.')
-    return start
+    return fresh({}, (next) => {
+      const recovered = saveRecovery(next, unreadable, storage)
+      if (recovered === 'unavailable') throw new Error('The unreadable save could not be backed up.')
+      if (recovered === 'protected') {
+        const replaced = keep(next)
+        const detail = replaced ? 'The latest unreadable save was replaced without a backup.' : 'The latest unreadable save is still in storage.'
+        useUi.getState().toast('error', 'An earlier unreadable copy is still kept.', { detail, stays: true })
+      } else {
+        tell(error ?? 'What was saved could not be read, so you are starting fresh.')
+      }
+      adoptEarlierSave(storage)
+    })
   }
-  if (snapshot.raw === null || !saved) {
+  if (raw === null || !saved) {
     snapshot.finish()
-    return fresh({}, storage)
+    return fresh({}, keep)
   }
 
   let remaining = saved
   let start: Startup | undefined
-  const problems: { name: string; problem: OpenProblem }[] = []
+  const problems: { id: string; name: string; problem: OpenProblem }[] = []
   let unexpected: UnexpectedOpenProblem | undefined
 
   for (let pick = openOf(remaining); pick; pick = openOf(remaining)) {
@@ -218,7 +224,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
     }
 
     if ('cause' in opened) unexpected = opened
-    problems.push({ name: pick.name, problem: opened })
+    problems.push({ id: pick.id, name: pick.name, problem: opened })
     remaining = removeDiagram(remaining, pick.id).saved
     if (treeProblems(remaining).length > 0) {
       throw new Error('Setting aside the diagram would break the saved diagram tree.')
@@ -230,11 +236,25 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
   snapshot.confirm()
   if (problems.length === 0) {
     snapshot.finish()
-    return start ?? fresh(saved.prefs, storage)
+    return start ?? fresh(saved.prefs, keep)
   }
 
-  if (start) saveRecovery(remaining, snapshot.raw, storage)
-  const result = start ?? fresh(saved.prefs, storage, snapshot.raw)
+  if (start) {
+    if (saveRecovery(remaining, raw, storage) !== 'saved') {
+      // A legacy save still needs its migration backup before the app can write to it.
+      snapshot.finish()
+      noteLoaded(saved)
+      useUi.getState().toast('error', 'A diagram could not be opened or backed up. It was left in storage.', { stays: true })
+      return { ...start, listing: summariesOf(saved), unavailableDiagramIds: problems.map(({ id }) => id) }
+    }
+  } else if (blockCount({ saved }) === 0) {
+    useUi.getState().toast('error', 'An empty diagram could not be opened. A new blank diagram is open.', { stays: true })
+    return fresh(saved.prefs, keep)
+  }
+
+  const result = start ?? fresh(saved.prefs, (next) => {
+    if (saveRecovery(next, raw, storage) !== 'saved') throw new Error('The unreadable save could not be backed up.')
+  })
   adoptEarlierSave(storage)
   for (const { name, problem } of problems) tellSetAside(name, problem)
   return result
