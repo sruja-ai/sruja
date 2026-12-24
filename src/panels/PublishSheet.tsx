@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { Dialog } from './Dialog.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
@@ -12,7 +13,9 @@ import type { ShareActions, ShareSheet as Sheet } from './share.ts'
  * of the link — its title, its lifetime, its channels, its stopping — stand apart, in `LinkSettings`.
  */
 
-export function PublishSheet({ sheet, actions, owner = true, lifetime }: { sheet: Sheet; actions: ShareActions; owner?: boolean; lifetime?: 30 | 90 | 365 }) {
+export function PublishSheet({ sheet, actions, owner = true, lifetime, accessNotice }: {
+  sheet: Sheet; actions: ShareActions; owner?: boolean; lifetime?: 30 | 90 | 365; accessNotice?: ReactNode
+}) {
   // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
   // which is worth knowing before the version goes out. Read before the guard: hooks do not wait.
   const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
@@ -27,6 +30,7 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime }: { sheet
   return (
     <Dialog title={sheet.teamTitle?.trim() ? `Publish update to ${sheet.teamTitle.trim()}` : 'Publish update'} onClose={actions.close}>
       <div className="share">
+        {accessNotice}
         {own.version !== null && (
           <p className="share__note">
             This copy is based on version {own.version}.

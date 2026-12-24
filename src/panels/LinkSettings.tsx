@@ -91,7 +91,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
   if (row.mode !== 'team') return <LinkSettingsBody row={row} onClose={onClose} />
   return (
     <Suspense fallback={null}>
-      <LinkAccess id={row.id}>
+      <LinkAccess id={row.id} renderUnavailable={(notice) => <LinkSettingsBody row={row} onClose={onClose} controls={notice} />}>
         {(access, controls) => <LinkSettingsBody row={row} onClose={onClose} access={access} controls={controls} />}
       </LinkAccess>
     </Suspense>
@@ -242,7 +242,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
           <p className="share__note">Version {info.version} is what your team opens.</p>
         )}
 
-        {uid && controls}
+        {controls}
 
         {owner && (
           <>

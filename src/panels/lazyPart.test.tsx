@@ -31,4 +31,16 @@ describe('a part of the app that is loaded on first use', () => {
     expect(PART_UNAVAILABLE_MSG).toContain('could not be loaded')
     expect(PART_UNAVAILABLE_MSG).toContain('reload the page')
   })
+
+  it('lets a caller show the notice within its own shell', () => {
+    const boundary = new LazyPartBoundary({
+      children: null,
+      fallback: (notice) => <div role="dialog">{notice}<button type="button">Close</button></div>,
+    })
+    boundary.state = LazyPartBoundary.getDerivedStateFromError()
+
+    expect(renderToStaticMarkup(boundary.render())).toBe(
+      `<div role="dialog"><p class="form__notice is-warning" role="alert">${PART_UNAVAILABLE_MSG}</p><button type="button">Close</button></div>`,
+    )
+  })
 })

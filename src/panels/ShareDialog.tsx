@@ -375,7 +375,8 @@ function ShareForm() {
         <PublishSheet
           owner={owner}
           lifetime={prefs.days}
-          sheet={{ ...withPublishAccess(sheet, access, teamId !== null && ownedRecordOf(teamId) !== null), mode, teamTitle: prefs.title || (teamId && ownedRecordOf(teamId)?.title) || '', teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+          accessNotice={access === undefined ? controls : undefined}
+          sheet={{ ...withPublishAccess(sheet, access, teamId !== null && ownedRecordOf(teamId) !== null), mode, teamTitle: prefs.title || (teamId && ownedRecordOf(teamId)?.title) || '', teamDays, teamReady: access !== undefined && sheet.teamReady, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
           actions={{ ...actions, publishTeam: (note) => publish(note, prefs) }}
         />
       )
@@ -393,7 +394,9 @@ function ShareForm() {
   const id = sheet.copy?.share ?? (sheet.team ? teamId : null)
   return id ? (
     <Suspense fallback={renderSheet()}>
-      <LinkAccess id={id} prepareOnRead={!publishing} onManage={actions.linkSettings}>{renderSheet}</LinkAccess>
+      <LinkAccess id={id} prepareOnRead={!publishing} onManage={actions.linkSettings} renderUnavailable={(notice) => renderSheet(undefined, notice)}>
+        {renderSheet}
+      </LinkAccess>
     </Suspense>
   ) : renderSheet()
 }

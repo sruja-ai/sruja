@@ -5,7 +5,7 @@ import type { ComponentType, ReactNode } from 'react'
 export const PART_UNAVAILABLE_MSG =
   'This part could not be loaded. Check the connection, then reload the page. Your diagrams are kept in this browser.'
 
-type BoundaryProps = { children: ReactNode }
+type BoundaryProps = { children?: ReactNode; fallback?: (notice: ReactNode) => ReactNode }
 type BoundaryState = { unavailable: boolean }
 
 /** Catches the error of a part whose code could not be fetched, so the diagram and the rest of the app stay. */
@@ -18,15 +18,16 @@ export class LazyPartBoundary extends Component<BoundaryProps, BoundaryState> {
 
   override render(): ReactNode {
     if (!this.state.unavailable) return this.props.children
-    return createElement('p', { className: 'form__notice is-warning', role: 'alert' }, PART_UNAVAILABLE_MSG)
+    const notice = createElement('p', { className: 'form__notice is-warning', role: 'alert' }, PART_UNAVAILABLE_MSG)
+    return this.props.fallback ? this.props.fallback(notice) : notice
   }
 }
 
-/** Returns the part's own props type, which React's `lazy` would widen. */
-export function lazyPart<T extends ComponentType<never>>(load: () => Promise<{ default: T }>): T {
+/** Keeps the part's own props and lets a caller place the notice in its shell. */
+export function lazyPart<T extends ComponentType<never>>(load: () => Promise<{ default: T }>) {
+  type Props = T extends ComponentType<infer P> ? P : never
   const Part = lazy(load as unknown as Parameters<typeof lazy>[0])
-  function LoadedPart(props: never) {
-    return createElement(LazyPartBoundary, null, createElement(Part, props))
+  return function LoadedPart({ renderUnavailable, ...props }: Props & { renderUnavailable?: BoundaryProps['fallback'] }) {
+    return createElement(LazyPartBoundary, { fallback: renderUnavailable }, createElement(Part, props))
   }
-  return LoadedPart as unknown as T
 }

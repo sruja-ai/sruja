@@ -227,8 +227,9 @@ export function App() {
         <MoveDialog />
         <StaleTabDialog />
         {!presenting && <TidySheet />}
-        {!presenting && <ShareDialog />}
         {!presenting && <Library />}
+        {/* Link settings can open over the Library from a link row. */}
+        {!presenting && <ShareDialog />}
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
         {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
