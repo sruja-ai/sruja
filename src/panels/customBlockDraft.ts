@@ -155,7 +155,8 @@ export function entryOf(draft: BlockDraft, context: DraftContext): DraftResult {
   // Every other type the drawing can add. The active packs hold the drawing's own types too (the store makes a pack of
   // them), so the type being changed is left out by its id, wherever it is listed.
   const others = [...defined, ...packs.flatMap((pack) => pack.palette ?? [])].filter((one) => one.type !== draft.type)
-  const named = others.find((one) => nameKey(one.label) === nameKey(label))
+  // A kind that is only a base is not in the block picker, so a team's type can share its name and still be told apart.
+  const named = others.find((one) => !one.baseOnly && nameKey(one.label) === nameKey(label))
   if (label === '') problems.label = 'Give the block type a name.'
   else if ([...label].length > NAME_MAX_LENGTH) problems.label = `Use ${NAME_MAX_LENGTH} characters or fewer for the name.`
   else if (named) problems.label = `"${named.label}" is already the name of another block type. Choose a different name.`
