@@ -1,4 +1,5 @@
 import { withReadablePolicies } from '../model/appliedPolicies.ts'
+import { withReadableBlockShapes } from '../model/blockShapes.ts'
 import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
 import { withReadableResourceMatches } from '../model/resourceMatches.ts'
 import { isRecord } from '../model/guards.ts'
@@ -63,7 +64,7 @@ export function keptUndo(diagramId: string, opening?: Model): History {
   try {
     const parsed: unknown = JSON.parse(where.getItem(UNDO_KEY) ?? 'null')
     if (!isRecord(parsed) || parsed.diagramId !== diagramId || !Array.isArray(parsed.past) || !parsed.past.every(isDiagram)) return emptyHistory()
-    const past = stepsWithReadablePolicies(parsed.past as Model[]).map((step) => withReadableResourceMatches(step))
+    const past = stepsWithReadablePolicies(parsed.past as Model[]).map((step) => withReadableBlockShapes(withReadableResourceMatches(step)))
     return { past: opening ? stepsWithEveryBlockType(past, opening) : past, future: [] }
   } catch {
     return emptyHistory()

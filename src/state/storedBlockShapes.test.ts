@@ -7,7 +7,7 @@ import { model, node, savedWith, stored, systemRecord } from '../testing/fixture
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
-import { useUndoStorage } from './undoKeeper.ts'
+import { keepUndo, keptUndo, useUndoStorage } from './undoKeeper.ts'
 
 function memoryStorage(): StorageLike {
   const entries = new Map<string, string>()
@@ -45,4 +45,13 @@ it.each([
   expect(useDiagrams.getState().id).toBe('inside')
   expect(useDiagram.getState().model.blockShapes).toEqual(kept)
   expect(useUi.getState().toasts.some((toast) => JSON.stringify(toast).includes('blockShapes'))).toBe(told)
+})
+
+it('leaves shapes that are not a map out of the undo steps a tab kept, and keeps the steps', () => {
+  const drawn = { ...model([node('ledger', '0')]), blocks: [LEDGER] }
+  const unreadable = { ...drawn, blockShapes: ['pill'] as unknown as BlockShapes }
+  const readable = { ...drawn, blockShapes: { 0: { future: true } } }
+  keepUndo('main', { past: [unreadable, readable], future: [] })
+
+  expect(keptUndo('main', drawn).past).toEqual([drawn, readable])
 })
