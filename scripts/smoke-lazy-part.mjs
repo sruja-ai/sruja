@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { mapSaved } from './perf-seed.mjs'
 
 const POLICY_EDITOR_CODE = /\/PolicyEditor-[^/]*\.js$/
 const SYSTEM_OVERVIEW_CODE = /\/SystemOverview-[^/]*\.js$/
+const GENERAL_BLOCK_CODE = /\/GeneralBlockNotice-[^/]*\.js$/
 const PART_UNAVAILABLE =
   'This part could not be loaded. Check the connection, then reload the page. Your diagrams are kept in this browser.'
 
@@ -19,7 +21,7 @@ async function openWithUnsavedBlock(page, url) {
 /**
  * A part fetched on first use whose file cannot be fetched says in its own place that it could not be loaded and to
  * reload the page. The diagram and the unsaved change on it stay, and the rest of the app keeps working. The policy
- * editor and the system overview are the two parts looked at here, in Chromium.
+ * editor, system overview and General block notice are checked in Chromium.
  */
 export async function checkLazyPart(browser, url) {
   {
@@ -84,5 +86,50 @@ export async function checkLazyPart(browser, url) {
     } finally {
       await page.close()
     }
+  }
+
+  await checkGeneralBlockNotice(browser, url)
+}
+
+async function checkGeneralBlockNotice(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(8000)
+  const wrong = []
+  page.on('pageerror', (error) => wrong.push(error.message))
+  try {
+    const saved = mapSaved()
+    const [diagram] = saved.diagrams
+    const { id } = diagram.model.nodes[0]
+    diagram.model.nodes = [{ id, type: 'core.general', name: 'General test block', props: {} }]
+    diagram.model.layout = { [id]: diagram.model.layout[id] }
+    saved.diagrams = [diagram]
+    saved.systems = { [diagram.systemId]: saved.systems[diagram.systemId] }
+    await page.addInitScript((state) => {
+      localStorage.setItem('sruja', JSON.stringify(state))
+      localStorage.setItem('sruja:tips', 'put away')
+    }, saved)
+    await page.route(GENERAL_BLOCK_CODE, (route) => route.abort('failed'))
+    await page.goto(url)
+    const block = page.locator('.react-flow__node').filter({ hasText: 'General test block' })
+    await block.waitFor()
+    await page.locator('.palette__button[aria-label="Add Database"]').first().click()
+    await page.locator('.react-flow__node').nth(1).waitFor()
+    await block.press('Enter')
+    const properties = page.getByRole('tab', { name: 'Properties', exact: true })
+    if (!(await properties.isVisible())) await page.getByRole('button', { name: 'Review panel', exact: true }).click()
+    await properties.press('Enter')
+    const inspector = page.locator('#inspector-panel')
+    await inspector.getByRole('alert').getByText(PART_UNAVAILABLE, { exact: true }).waitFor()
+    assert(await properties.evaluate((tab) => tab === document.activeElement), 'the failed notice moved focus from Properties')
+    assert.equal(await inspector.getByLabel('Name', { exact: true }).inputValue(), 'General test block')
+
+    await block.press('Escape')
+    await inspector.getByRole('alert').waitFor({ state: 'hidden' })
+    assert(await block.evaluate((node) => node === document.activeElement && !node.classList.contains('selected')),
+      'Escape did not clear the selection and keep the block focused')
+    assert.equal(await page.locator('.react-flow__node').count(), 2, 'the failed notice took the unsaved block from the drawing')
+    assert.deepEqual(wrong, [], `the General block notice raised an uncaught error: ${wrong.join(' | ')}`)
+  } finally {
+    await page.close()
   }
 }
