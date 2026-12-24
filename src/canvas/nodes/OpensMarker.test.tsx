@@ -240,12 +240,11 @@ describe('the mark as it is drawn', () => {
   })
 
   it('the buttons on the block keep their own second press', () => {
-    const [block] = Object.values(import.meta.glob<string>(['./BlockNode.tsx'], { eager: true, query: '?raw', import: 'default' }))
+    const [block, dot] = Object.values(import.meta.glob<string>(['./BlockNode.tsx', './ConnectDot.tsx'], { eager: true, query: '?raw', import: 'default' }))
     // The count of questions and the dot that adds a block are buttons of their own; a double press
     // on them must not open the diagram the block opens.
     expect(block).toMatch(/onDoubleClick=\{\(event\) => \{\s*\/\/ The badge's own second press[\s\S]{0,120}?event\.stopPropagation\(\)/)
-    expect(block).toMatch(/const keepOwnDoublePress = \(event: MouseEvent<HTMLElement>\) => \{\s*event\.stopPropagation\(\)\s*\}/)
-    expect(block).toMatch(/onDoubleClick=\{keepOwnDoublePress\}/)
+    expect(dot).toMatch(/onDoubleClick=\{\(event\) => event\.stopPropagation\(\)\}/)
   })
 
   it('can be pressed at any zoom: the room round it is its own, in screen pixels (style pin)', () => {
