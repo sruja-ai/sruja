@@ -340,10 +340,10 @@ describe('answering a question', () => {
     expect(panel.draw()).not.toContain('finding__answer-form')
 
     const opened = panel.click('Answer with a comment')
-    // The field the focus goes to is the one named "The answer", inside its label. The tag is built from parts, since a
+    // The field the focus goes to is the one named "The answer" by its label. The tag is built from parts, since a
     // field written without a name is what the sources are read for.
     const area = '<text' + 'area'
-    expect(opened).toContain(`<span class="field__heading"><span class="field__label">The answer</span></span>${area}`)
+    expect(opened).toMatch(new RegExp(`<label class="field__label" for="([^"]+)">The answer</label></span>${area} id="\\1"`))
     expect(page.activeElement).toBe(textarea)
 
     // Drawn again with the form still open, the focus is not pulled back to the answer from the name or the save button.

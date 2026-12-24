@@ -68,16 +68,12 @@ function page(view: () => ReactElement) {
     if (!found) throw new Error(`Missing ${tag} “${name}”`)
     return found
   }
+  /** The input or text area a label names. */
   const input = (label: string) => {
-    for (const { children } of controls('label')) {
-      if (!Array.isArray(children)) continue
-      const elements = children.filter((child): child is ReactElement<Control> => isValidElement(child))
-      if (elements.some(({ props }) => props.label === label)) {
-        const found = elements.find(({ type }) => type === 'input' || type === 'textarea')
-        if (found) return found.props
-      }
-    }
-    throw new Error(`Missing field “${label}”`)
+    const id = controls('label').find(({ children }) => children === label)?.htmlFor
+    const found = [...controls('input'), ...controls('textarea')].find((props) => id !== undefined && props.id === id)
+    if (!found) throw new Error(`Missing field “${label}”`)
+    return found
   }
   const click = (name: string, currentTarget: unknown = { closest: () => null }) => {
     const button = control('button', name)

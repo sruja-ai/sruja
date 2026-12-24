@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { JsonValue } from '../model/types.ts'
 import type { Option, PropField } from '../packs/types.ts'
-import { changeAndFocusField } from './fieldFocus.ts'
+import { changeAndFocusField, focusFieldOf } from './fieldFocus.ts'
 import { numberProblem } from './numberField.ts'
 import type { NumberField } from './numberField.ts'
 import { useDraft } from './useDraft.ts'
@@ -24,16 +24,32 @@ export type FieldState = {
   onNumberDraftChange?: (pending: boolean) => void
 }
 
-/** The name of a property, and what is known about its value. */
-function FieldName({ label, state, htmlFor }: { label: string; state?: FieldState; htmlFor?: string }) {
+/** The ids of what describes a field: its "default" or "Mixed" mark, then its hint. */
+function describedBy(id: string, hint?: string, state?: FieldState): string | undefined {
+  return [(state?.mixed || state?.automatic) && `${id}-tag`, hint && `${id}-hint`].filter(Boolean).join(' ') || undefined
+}
+
+/** The hint under a field. */
+function FieldHint({ id, hint }: { id: string; hint?: string }) {
+  return hint ? <span className="field__hint" id={`${id}-hint`}>{hint}</span> : null
+}
+
+/**
+ * The name of the field `id`, and what is known about its value. The Reset button stands beside the label and not in it:
+ * a label belongs to the first control inside it, so a click on the name would press the button.
+ */
+function FieldName({ id, label, state, group = false }: { id: string; label: string; state?: FieldState; group?: boolean }) {
   const onReset = state?.onReset
+  // A click on a label also clicks its control, which would turn a switch over. The name only gives the focus.
+  const onClick = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault()
+    focusFieldOf(event.currentTarget)
+  }
   return (
     <span className="field__heading">
-      {htmlFor ? <label className="field__label" htmlFor={htmlFor}>{label}</label> : <span className="field__label">{label}</span>}
-      {state?.mixed ? (
-        <span className="field__tag">Mixed</span>
-      ) : state?.automatic ? (
-        <span className="field__tag">default</span>
+      {group ? <span className="field__label" id={id} onClick={onClick}>{label}</span> : <label className="field__label" htmlFor={id} onClick={onClick}>{label}</label>}
+      {state?.mixed || state?.automatic ? (
+        <span className="field__tag" id={`${id}-tag`}>{state.mixed ? 'Mixed' : 'default'}</span>
       ) : onReset ? (
         // The button is named for the field it resets, and for nothing more: its description is the label's own.
         <button type="button" className="field__reset" aria-label={`Reset ${label}`} onClick={(event) => changeAndFocusField(event.currentTarget, onReset)}>
@@ -51,13 +67,14 @@ export function TextField({ label, value, placeholder, hint, onChange, state }: 
   // A value that is only the default is shown quietly, so it can be told from one that was set.
   const quiet = state?.automatic === true && !changed ? ' text-input--automatic' : ''
   return (
-    <label className="field">
-      <FieldName label={label} state={state} />
+    <div className="field">
+      <FieldName id={id} label={label} state={state} />
       <input
         id={id}
         className={`text-input${quiet}`}
         value={draft}
         placeholder={placeholder}
+        aria-describedby={describedBy(id, hint, state)}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
           if (changed) onChange(draft)
@@ -69,8 +86,8 @@ export function TextField({ label, value, placeholder, hint, onChange, state }: 
           if (event.key === 'Escape') setDraft(value)
         }}
       />
-      {hint && <span className="field__hint">{hint}</span>}
-    </label>
+      <FieldHint id={id} hint={hint} />
+    </div>
   )
 }
 
@@ -79,14 +96,15 @@ export function TextAreaField({ label, value, placeholder, hint, onChange }: Fie
   const { draft, setDraft, changed } = useDraft(value)
   const id = useId()
   return (
-    <label className="field">
-      <FieldName label={label} />
+    <div className="field">
+      <FieldName id={id} label={label} />
       <textarea
         id={id}
         className="text-input text-area"
         rows={3}
         value={draft}
         placeholder={placeholder}
+        aria-describedby={describedBy(id, hint)}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
           if (changed) onChange(draft)
@@ -96,8 +114,8 @@ export function TextAreaField({ label, value, placeholder, hint, onChange }: Fie
           if (event.key === 'Escape') setDraft(value)
         }}
       />
-      {hint && <span className="field__hint">{hint}</span>}
-    </label>
+      <FieldHint id={id} hint={hint} />
+    </div>
   )
 }
 
@@ -122,35 +140,36 @@ export function PropertyField({
   onChange: (value: JsonValue) => void
   state?: FieldState
 }) {
-  const hint = field.hint && <span className="field__hint">{field.hint}</span>
   const mixed = state?.mixed === true
   const text = !mixed && typeof value === 'string' ? value : ''
   const id = useId()
+  const hint = <FieldHint id={id} hint={field.hint} />
+  const description = describedBy(id, field.hint, state)
 
   switch (field.type) {
     case 'boolean':
       return (
-        <label className="field field--switch">
+        <div className="field field--switch">
           <span className="field__text">
-            <FieldName label={field.label} state={state} />
+            <FieldName id={id} label={field.label} state={state} />
             {hint}
           </span>
-          <Switch checked={value === true} mixed={mixed} onChange={onChange} label={field.label} />
-        </label>
+          <Switch id={id} checked={value === true} mixed={mixed} onChange={onChange} label={field.label} describedBy={description} />
+        </div>
       )
     case 'enum':
       return field.options.length === 2 ? (
-        <fieldset className="field">
+        <fieldset className="field" aria-labelledby={id} aria-describedby={description}>
           <legend className="field__label">
-            <FieldName label={field.label} state={state} />
+            <FieldName id={id} label={field.label} state={state} group />
           </legend>
           <Segmented options={field.options} value={text} onChange={onChange} />
           {hint}
         </fieldset>
       ) : (
         <div className="field">
-          <FieldName htmlFor={id} label={field.label} state={state} />
-          <select id={id} className={state?.automatic && !mixed ? 'text-input text-input--automatic' : 'text-input'} value={text} onChange={(event) => onChange(event.target.value)}>
+          <FieldName id={id} label={field.label} state={state} />
+          <select id={id} aria-describedby={description} className={state?.automatic && !mixed ? 'text-input text-input--automatic' : 'text-input'} value={text} onChange={(event) => onChange(event.target.value)}>
             {mixed && (
               <option value="" disabled>
                 Mixed
@@ -171,9 +190,9 @@ export function PropertyField({
       )
     case 'multienum':
       return (
-        <fieldset className="field">
+        <fieldset className="field" aria-labelledby={id} aria-describedby={description}>
           <legend className="field__label">
-            <FieldName label={field.label} state={state} />
+            <FieldName id={id} label={field.label} state={state} group />
           </legend>
           <Chips options={field.options} value={Array.isArray(value) ? value.filter(isString) : []} onChange={onChange} />
           {hint}
@@ -183,11 +202,11 @@ export function PropertyField({
       return <TextField label={field.label} value={text} placeholder={mixed ? 'Mixed' : 'Not set'} hint={field.hint} onChange={onChange} state={state} />
     case 'number':
       return (
-        <label className="field">
-          <FieldName label={field.label} state={state} />
-          <NumberInput field={field} value={!mixed && typeof value === 'number' ? value : null} onChange={onChange} mixed={mixed} automatic={state?.automatic === true && !mixed} onDraftChange={state?.onNumberDraftChange} />
+        <div className="field">
+          <FieldName id={id} label={field.label} state={state} />
+          <NumberInput id={id} describedBy={description} field={field} value={!mixed && typeof value === 'number' ? value : null} onChange={onChange} mixed={mixed} automatic={state?.automatic === true && !mixed} onDraftChange={state?.onNumberDraftChange} />
           {hint}
-        </label>
+        </div>
       )
   }
 }
@@ -195,6 +214,8 @@ export function PropertyField({
 const isString = (item: JsonValue): item is string => typeof item === 'string'
 
 function NumberInput({
+  id,
+  describedBy,
   field,
   value,
   onChange,
@@ -202,6 +223,8 @@ function NumberInput({
   automatic = false,
   onDraftChange,
 }: {
+  id: string
+  describedBy?: string
   field: NumberField
   value: number | null
   onChange: (value: number | null) => void
@@ -221,7 +244,6 @@ function NumberInput({
   useLayoutEffect(() => {
     onDraftChange?.(pending)
   }, [onDraftChange, pending])
-  const id = useId()
   const message = useId()
 
   const commit = () => {
@@ -244,7 +266,7 @@ function NumberInput({
           placeholder={mixed ? 'Mixed' : field.nullable ? 'Not set' : undefined}
           aria-label={field.label}
           aria-invalid={problem !== null}
-          aria-describedby={problem === null ? undefined : message}
+          aria-describedby={problem === null ? describedBy : describedBy ? `${message} ${describedBy}` : message}
           onChange={(event) => {
             setDraft(event.target.value)
             if (attempted) setAttempted(false)
@@ -271,12 +293,16 @@ function NumberInput({
 }
 
 export function Switch({
+  id,
+  describedBy,
   checked,
   onChange,
   label,
   disabled = false,
   mixed = false,
 }: {
+  id?: string
+  describedBy?: string
   checked: boolean
   onChange: (value: boolean) => void
   label: string
@@ -288,6 +314,8 @@ export function Switch({
     <button
       type="button"
       role="switch"
+      id={id}
+      aria-describedby={describedBy}
       aria-checked={mixed ? 'mixed' : checked}
       aria-label={label}
       className={mixed ? 'switch is-mixed' : checked ? 'switch is-on' : 'switch'}
