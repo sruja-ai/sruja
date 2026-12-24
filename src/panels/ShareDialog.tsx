@@ -23,7 +23,6 @@ import type { LinkAccessState } from './useLinkAccess.ts'
 import type { TeamPublishPrefs } from './teamPublishPrefs.ts'
 import { teamPublishPrefs } from './teamPublishPrefs.ts'
 import { LinkSettings } from './LinkSettings.tsx'
-
 const LinkAccess = lazyPart(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
 
 /**
@@ -225,6 +224,7 @@ function ShareForm() {
   }
 
   const publishing = useUi((state) => state.publishing)
+
   if (empty) {
     return (
       <Dialog title="Share a link" onClose={close}>
