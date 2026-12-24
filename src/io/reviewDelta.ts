@@ -1,11 +1,12 @@
 import { ownershipOf } from './reviewOwnership.ts'
-import { diffDesigns, sameValue } from './compare.ts'
+import { diffDesigns, endsMoved, sameValue } from './compare.ts'
 import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
 import { keepPolicies, packsOfEachSide, policyChanges, readKeptPolicies } from './policyBaseline.ts'
 import type { BaselineModel, KeptPolicies } from './policyBaseline.ts'
 import type { Finding } from '../rules/types.ts'
+import { typeLabel } from '../packs/resolve.ts'
 
 /*
  * Changes since the last human review (roadmap #173). Marking a drawing as checked records a compact
@@ -158,6 +159,7 @@ const ruleDiff = (before: readonly string[] | undefined, after: readonly string[
 /** What changed between the baseline and the live drawing (roadmap #173). Pure; the words name blocks by name. */
 export function deltaBetween(before: BaselineModel, after: Model, packs: readonly PackManifest[]): ReviewDelta {
   const diff = diffDesigns(before, after)
+  const sides = packsOfEachSide(before, after, packs)
   const additions = diff.blocksAdded.map((node) => node.name)
   const removals = diff.blocksRemoved.map((node) => node.name)
   const renames = diff.blocksRenamed.map((pair) => ({ from: pair.before.name, to: pair.after.name }))
@@ -170,14 +172,15 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
       const to = nameOf(after, pair.after.to)
       const keys = new Set([...Object.keys(pair.before.props), ...Object.keys(pair.after.props)].filter((key) => !sameValue(pair.before.props[key], pair.after.props[key])))
       const label = pair.before.label !== pair.after.label ? (pair.after.label !== undefined ? ` now says “${pair.after.label}”` : ', its words taken away') : ''
-      return `${from} → ${to} changed${keys.size > 0 ? ` (${[...keys].join(', ')})` : ''}${label}`
+      const was = endsMoved(pair) ? `, it was ${nameOf(before, pair.before.from)} → ${nameOf(before, pair.before.to)}` : ''
+      return `${from} → ${to} changed${was}${keys.size > 0 ? ` (${[...keys].join(', ')})` : ''}${label}`
     }),
   ]
 
   // A change that only moves the owner is the ownership story; every other retyped thing is a property edit.
   const ownership = ownershipOf(before, after)
   const propertyEdits = diff.blocksChanged
-    .filter((pair) => !sameOwnerStory(pair.before, pair.after) && !isRenamed(diff, pair.after.id))
+    .filter((pair) => !sameOwnerStory(pair.before, pair.after))
     .map((pair) => {
       const keys = new Set([...Object.keys(pair.before.props ?? {}), ...Object.keys(pair.after.props ?? {})].filter((key) => !sameValue((pair.before.props ?? {})[key], (pair.after.props ?? {})[key])))
       if ((pair.before.notes ?? '') !== (pair.after.notes ?? '')) keys.add('notes')
@@ -185,7 +188,7 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
       // An About link that moved is a change a reviewer acts on, even though no owner did.
       const aboutKeys = new Set([...Object.keys(pair.before.about ?? {}), ...Object.keys(pair.after.about ?? {})] as (keyof NonNullable<ModelNode['about']>)[])
       for (const key of aboutKeys) if ((pair.before.about ?? {})[key] !== (pair.after.about ?? {})[key] && key !== 'owner') keys.add(key)
-      const words = [...keys]
+      const words = [...(pair.before.type === pair.after.type ? [] : [`type (${typeLabel(sides.before, pair.before.type)} → ${typeLabel(sides.after, pair.after.type)})`]), ...keys]
       if (words.length === 0) return `${pair.after.name} was edited`
       return `${pair.after.name}: ${words.join(', ')} changed`
     })
@@ -198,7 +201,6 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
   // no longer asked.
   const identityOf = (finding: Finding): string =>
     [finding.packId, finding.ruleId, finding.targetId, finding.severity, finding.kind ?? '', finding.propertyKey ?? ''].join(':')
-  const sides = packsOfEachSide(before, after, packs)
   const beforeFindings = runRules(before, sides.before)
   const afterFindings = runRules(after, sides.after)
   const had = new Set(beforeFindings.map(identityOf))
@@ -290,11 +292,7 @@ function sameOwnerStory(one: ModelNode, other: ModelNode): boolean {
   const ownerMoved = (one.about?.owner ?? '') !== (other.about?.owner ?? '')
   const otherAboutMoved = (Object.keys(one.about ?? {}) as (keyof NonNullable<ModelNode['about']>)[]).some((key) => key !== 'owner' && (one.about ?? {})[key] !== (other.about ?? {})[key])
     || (Object.keys(other.about ?? {}) as (keyof NonNullable<ModelNode['about']>)[]).some((key) => key !== 'owner' && (one.about ?? {})[key] !== (other.about ?? {})[key])
-  return !propsMoved && !notesMoved && !layerMoved && ownerMoved && !otherAboutMoved
-}
-
-function isRenamed(diff: ReturnType<typeof diffDesigns>, id: string): boolean {
-  return diff.blocksRenamed.some((pair) => pair.after.id === id)
+  return one.type === other.type && !propsMoved && !notesMoved && !layerMoved && ownerMoved && !otherAboutMoved
 }
 
 function emptyDelta(): ReviewDelta {

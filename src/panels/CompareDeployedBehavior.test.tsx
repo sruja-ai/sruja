@@ -125,6 +125,15 @@ const beforeChanges = () => model([
 ], [edge('cache', 'db')])
 
 describe('comparing a deployed snapshot', () => {
+  it('says so when the part of the app that reads the file cannot be fetched, and reads it once it can', async () => {
+    const panel = openPanel(model([node('api', 'service')]))
+    panel.draw()
+    vi.doMock('../io/deployed/readDeployed.ts', () => { throw new Error('offline') })
+    await panel.selectFile('compose.yaml', changedCompose, 'could not be loaded. Check the connection')
+    vi.doUnmock('../io/deployed/readDeployed.ts')
+    await panel.selectFile('compose.yaml', changedCompose, 'worker')
+  })
+
   it('opens the file picker, handles an empty selection, and recovers after an invalid replacement', async () => {
     const mine = model([node('api', 'service')])
     const panel = openPanel(mine)

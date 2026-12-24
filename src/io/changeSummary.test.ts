@@ -31,6 +31,16 @@ describe('changeSummaryOf (roadmap #175)', () => {
     expect(said).toContain('Checkout team')
   })
 
+  it('names the teams at both ends of a connection that moved', () => {
+    const before = base()
+    const after = { ...before, edges: before.edges.map((one) => (one.id === 'client->svc1' ? { ...one, to: 'db1' } : one)) }
+
+    const said = changeSummaryOf(before, after, [core])
+
+    expect(said).toContain('Storefront → Orders DB changed, it was Storefront → Orders API')
+    expect(said).toMatch(/Could affect .*Checkout team/)
+  })
+
   it('renders without gaps where nobody owns anything', () => {
     const bare = (): Model =>
       model([{ ...node('svc1', 'service'), name: 'Orders API' }, { ...node('db1', 'database'), name: 'Orders DB' }], [edge('svc1', 'db1', { interaction: 'read-write' })])
