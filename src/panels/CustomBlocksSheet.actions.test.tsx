@@ -92,6 +92,15 @@ const save = () => {
 }
 const valueOf = (id: string) => String(control('input', id).value)
 
+it('explains the limits of built-in questions when choosing General', () => {
+  panel.draw()
+  press('Add a block type')
+  const said = choose(fieldIdOf('extends'), 'core.general')
+  expect(said).toContain('<option value="core.general" selected="">General</option>')
+  expect(said).toContain('Built-in questions do not cover this kind. Your team’s policies can.')
+  expect(choose(fieldIdOf('extends'), 'service')).not.toContain('Built-in questions do not cover this kind')
+})
+
 /** Escape pressed inside the editor form, where it does not reach the dialog card. */
 function escapeForm() {
   const form = calls('form')[0]

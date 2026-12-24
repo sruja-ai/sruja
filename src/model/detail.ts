@@ -69,6 +69,7 @@ export function detailStart(parent: Model, blockId: string, parentId: string, pa
   placeInColumn(right, FRAME.x + FRAME.w + ROOM, layout)
 
   const model: Model = { version: 1, nodes: [frame, ...left.map((one) => one.node), ...right.map((one) => one.node)], edges: [], layout, dismissed: [], packs: parent.packs }
+  carryBlockTypes(model, parent)
   if (parent.layers) model.layers = parent.layers
   // The diagram of a block's parts is drawn at the level below the one this diagram is drawn at (spec 12).
   const level = belowOf(parent.level)
@@ -187,6 +188,7 @@ export function extract(
     }),
     packs: model.packs,
   }
+  carryBlockTypes(newDiagram, model)
   if (model.layers) newDiagram.layers = model.layers
   const matches = model.resourceMatches ?? []
   const movedMatches = matches.filter((match) => going.has(match.block))
@@ -326,4 +328,11 @@ function placeInColumn(column: readonly Placed[], x: number, layout: Record<stri
   column.forEach((one, index) => {
     layout[one.node.id] = { x, y: Math.round(moved[index]! - Math.min(0, above)), w: one.w, h: one.h }
   })
+}
+
+/** Child diagrams keep the types available where they were made, including the types of stand-ins. */
+function carryBlockTypes(child: Model, parent: Model): void {
+  if (parent.blocks) child.blocks = parent.blocks
+  if (parent.blockShapes) child.blockShapes = parent.blockShapes
+  if (parent.blockSources) child.blockSources = parent.blockSources
 }

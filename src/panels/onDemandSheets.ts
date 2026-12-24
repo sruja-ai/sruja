@@ -20,6 +20,7 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'Describe your system', load: () => import('./DescribeSheet.tsx').then((part) => part.DescribeSheet), isOpen: (ui) => ui.describing, close: (ui) => ui.setDescribing(false) },
   { name: 'Import from Backstage', load: () => import('./BackstageSheet.tsx').then((part) => part.BackstageSheet), isOpen: (ui) => ui.backstage, close: (ui) => ui.setBackstage(false) },
   { name: 'System dossier', load: () => import('./DossierSheet.tsx').then((part) => part.DossierSheet), isOpen: (ui) => ui.dossier, close: (ui) => ui.setDossier(false) },
+  { name: 'Needs attention', load: () => import('./NeedsAttention.tsx').then((part) => part.NeedsAttention), isOpen: (ui) => ui.needsAttention, close: (ui) => ui.setNeedsAttention(false) },
   { name: 'Change impact', load: () => import('./impactSheets.ts').then((part) => part.ImpactSheet), isOpen: (ui) => ui.impact !== null, close: (ui) => ui.setImpact(null) },
   { name: 'What this link touches', load: () => import('./impactSheets.ts').then((part) => part.LinkImpactSheet), isOpen: (ui) => ui.linkImpact !== null, close: (ui) => ui.setLinkImpact(null) },
   { name: 'Compare designs', load: () => import('./CompareDialog.tsx').then((part) => part.CompareDialog), isOpen: (ui) => ui.comparing, close: (ui) => ui.setComparing(false) },

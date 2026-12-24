@@ -1,7 +1,8 @@
 import type { InternalNode } from '@xyflow/react'
 import { useConnection } from '@xyflow/react'
+import { knownBlockShape } from '../../model/blockShapes.ts'
 import { linkInProgress } from '../routing.ts'
-import type { Box } from '../routing.ts'
+import type { Shape } from '../routing.ts'
 
 /**
  * The line that follows the pointer while a link is being drawn. It leaves its block the way a
@@ -20,6 +21,11 @@ export function FloatingConnectionLine() {
 }
 
 /** Where the block is on the canvas, in flow units. */
-function boxOf(node: InternalNode): Box {
-  return { x: node.internals.positionAbsolute.x, y: node.internals.positionAbsolute.y, w: node.measured.width ?? 0, h: node.measured.height ?? 0 }
+function boxOf(node: InternalNode): Omit<Shape, 'id'> {
+  return {
+    ...node.internals.positionAbsolute,
+    w: node.measured.width ?? 0,
+    h: node.measured.height ?? 0,
+    shape: knownBlockShape(node.data.shape) ? node.data.shape : undefined,
+  }
 }

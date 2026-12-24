@@ -34,6 +34,11 @@ again unchanged. This is its shape, key by key.
   Twenty at most: a file with more is refused whole, with which types are over and how to bring a copy
   within the limit. A diagram already saved in the browser, or opened from a link, keeps them all. A file opened
   where the types are not defined draws them as plain blocks, with the warning there already is.
+- `blockShapes` maps a custom type id to its outline, for example `{ "paymentLedger": "cylinder" }`.
+  The choices are `cylinder`, `hexagon`, `pill` and `document`. The default card and empty maps are
+  omitted. A type with no entry inherits the outline of the custom type it extends, if it has one.
+  An unknown value is kept, shown as a card and reported with a warning. Earlier versions open
+  the diagram, draw cards and keep the map when they save it.
 - `blockSources` says which [block library](block-library.md) a type in `blocks` came from, by the id of the
   type: `{ "library": id, "name": name, "version": version, "checksum": checksum }`. The types themselves are always in `blocks`,
   so the diagram opens without the library file. The checksum is of the type as it was added: a type

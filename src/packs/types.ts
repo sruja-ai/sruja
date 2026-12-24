@@ -36,6 +36,8 @@ export type PaletteEntry = {
   summary?: string
   colour: string
   category: string
+  /** A kind that can be extended but is left out of the block picker. */
+  baseOnly?: boolean
   /** The block this one is a special kind of, such as "database". It gets that block's properties and rules. */
   extends?: string
   /** What this kind of block does, such as "stores-data", so one rule can apply to every block that does it. */

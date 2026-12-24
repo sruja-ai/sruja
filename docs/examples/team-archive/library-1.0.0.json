@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "example.archives",
+  "name": "Example archives",
+  "version": "1.0.0",
+  "maintainer": "Records team",
+  "blocks": [
+    {
+      "type": "teamArchive",
+      "label": "Team archive",
+      "colour": "#0E9F8A",
+      "category": "Records",
+      "extends": "database",
+      "props": [
+        {
+          "key": "ownerReviewed",
+          "label": "Owner reviewed",
+          "type": "boolean"
+        }
+      ],
+      "shape": "cylinder"
+    }
+  ]
+}

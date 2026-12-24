@@ -5,6 +5,7 @@ import type { StoredDiagram } from './storage.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { isCheckedStale } from '../model/checked.ts'
 import { freshnessOf, freshnessWords } from './freshness.ts'
+import { reviewStampOf } from './reviewDelta.ts'
 import { childrenOf, hangOfBlock } from './systems.ts'
 import type { DiagramChecked, Model } from '../model/types.ts'
 
@@ -198,7 +199,7 @@ export function openCountOf(model: Model, packs: readonly PackManifest[], cacheK
 
 /** The facts a map row shows, worked out from one diagram. */
 export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[], live = false): RowFacts {
-  const checked = diagram.model.checked
+  const checked = reviewStampOf(diagram.model)
   return {
     name: diagram.name,
     level: diagram.model.level,

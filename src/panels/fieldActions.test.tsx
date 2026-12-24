@@ -11,7 +11,8 @@ import { model, node, savedWith, stored, systemRecord } from '../testing/fixture
 import { hookSlots } from '../testing/hookSlots.ts'
 import { BlockForm } from './BlockForm.tsx'
 import { DescribeSheet } from './DescribeSheet.tsx'
-import { FoldingSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { FoldingSection } from './FoldingSection.tsx'
+import { PropertyField, TextAreaField, TextField } from './fields.tsx'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react/jsx-dev-runtime', { spy: true })

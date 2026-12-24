@@ -2,21 +2,20 @@ import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
-import { fitWhole, fullyOnScreen, withFootRoom, fitWithoutZoomingIn, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { fitWhole, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
-import type { Clipboard } from '../model/clipboard.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
-import type { Point } from '../model/ops.ts'
 import { useDiagram } from '../state/store.ts'
-import { copiedInTab, forgetCut, markCut, takeReturningCut } from '../state/copied.ts'
+import { copiedInTab, forgetCut, markCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
 import { focusMapFilter } from '../panels/mapFilter.ts'
 import { deferToFocusedItem, focusBlock, keepItemFocus } from './focusedItem.ts'
 import { chooseTool, connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
+import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { TYPING_GAP, TOOL_KEYS, WAY_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
 import type { HeldTool, Way } from './toolKeys.ts'
@@ -235,7 +234,7 @@ export function useShortcuts(): void {
       if (!clipboard) return
 
       event.preventDefault()
-      pasteBlocks(flow, clipboard)
+      void pasteBlocks(flow, clipboard)
     }
 
     // Leaving the page means the system clipboard may hold something else since.
@@ -393,23 +392,6 @@ export function cutSelection(): void {
   copySelection()
   markCut(useDiagrams.getState().id)
   requestRemoval(nodes, edges, { cutting: true })
-}
-
-/**
- * Pastes and selects blocks, with the top-left corner at a point when one is given. A cut pasted back into its own
- * diagram keeps its ids, so what hangs from a block stays hanging from it.
- */
-export function pasteBlocks(flow: ReactFlowInstance, clipboard: Clipboard, at?: Point): void {
-  const keepIds = takeReturningCut(useDiagrams.getState().id, clipboard)
-  const result = useDiagram.getState().paste(clipboard, at, keepIds)
-  showPasted(flow, result.nodeIds, result.edgeIds)
-}
-
-/** Selects what was just pasted without leaving the open tab, and brings it into view when it is off screen. */
-export function showPasted(flow: ReactFlowInstance, nodeIds: readonly string[], edgeIds: readonly string[]): void {
-  useUi.getState().select({ nodes: [...nodeIds], edges: [...edgeIds] }, { keepTab: true })
-  if (nodeIds.length === 0 || fullyOnScreen(flow, nodeIds, 24)) return
-  fitWithoutZoomingIn(flow, 300, FIT_ROOM, nodeIds)
 }
 
 /** The moves of one held-down key are one step, closed a moment after the last repeat. */

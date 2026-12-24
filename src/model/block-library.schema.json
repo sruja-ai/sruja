@@ -85,7 +85,7 @@
           },
           "extends": {
             "type": "string",
-            "description": "The core kind of block this is: the rules read it as they read that kind."
+            "description": "The core kind this type extends. Use \"core.general\" for a concept that has no built-in questions about its type."
           },
           "defaults": {
             "type": "object",
@@ -146,6 +146,16 @@
               },
               "additionalProperties": false
             }
+          },
+          "shape": {
+            "enum": [
+              "card",
+              "cylinder",
+              "hexagon",
+              "pill",
+              "document"
+            ],
+            "description": "The outline of the block type. The default card is omitted."
           }
         },
         "additionalProperties": false

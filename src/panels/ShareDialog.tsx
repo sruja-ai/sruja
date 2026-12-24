@@ -216,7 +216,8 @@ function ShareForm() {
 
   const publishing = useUi((state) => state.publishing)
 
-  if (empty) {
+  // A link made before the diagram was emptied can still be stopped.
+  if (empty && sheet.link === null) {
     return (
       <Dialog title="Share a link" onClose={close}>
         <p className="panel-hint">There is nothing to share yet. Add a block first.</p>

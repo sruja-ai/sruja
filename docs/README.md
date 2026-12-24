@@ -7,6 +7,7 @@
 | [diagram-file.md](diagram-file.md) | The shape of a diagram file, key by key |
 | [block-library.md](block-library.md) | Define a team's services and resources once and use them in every diagram |
 | [resource-inventory.md](resource-inventory.md) | Compare an exported company inventory with a diagram |
+| [company-extensions.md](company-extensions.md) | One worked example of custom blocks, a resource mapping and team policies used together |
 | [cli.md](cli.md) | The headless review: `check`, `questions`, `diff` and the MCP server, their exit codes and what they may read |
 | [packs.md](packs.md) | How to write a pack, and the guidance-only note |
 | [design-system.md](design-system.md) | The look as a system: the tokens, the scales, and how to add to it without the look drifting |

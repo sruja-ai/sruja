@@ -195,6 +195,12 @@ describe('the name and the id', () => {
     expect(problemsOf(named('Payment service'), both).label).toContain('already the name of another block type')
   })
 
+  it('lets a type a team had already named General be changed under its own name', () => {
+    const teams: PaletteEntry = { type: 'general', label: 'General', extends: 'service', colour: '#4F6BED', category: 'Custom blocks' }
+    const at = context({ defined: [teams] })
+    expect(saved({ ...draftOf(teams), colour: '#D2557B' }, at)).toEqual({ ...teams, colour: '#D2557B' })
+  })
+
   it('refuses more properties than the file would keep', () => {
     const crowd = (size: number) => named('Crowded', { props: Array.from({ length: size }, (_, at) => property({ id: `p${at + 1}`, label: `Property ${at + 1}` })) })
     expect(PROPS_MAX).toBe(8)
@@ -362,8 +368,8 @@ describe('what the sheet offers', () => {
     }
   })
 
-  it('offers the ten core kinds, each with a category and one of the colours', () => {
-    expect(EXTENDABLE_KINDS.map((one) => one.type)).toEqual(['service', 'job', 'database', 'fileStore', 'cache', 'queue', 'loadBalancer', 'user', 'client', 'externalSystem'])
+  it('offers the original core kinds and General, each with the core category and colour', () => {
+    expect(EXTENDABLE_KINDS.map((one) => one.type)).toEqual(['service', 'job', 'database', 'fileStore', 'cache', 'queue', 'loadBalancer', 'user', 'client', 'externalSystem', 'core.general'])
     for (const kind of EXTENDABLE_KINDS) {
       const entry = core.palette.find((one) => one.type === kind.type)
       expect(entry?.label).toBe(kind.label)

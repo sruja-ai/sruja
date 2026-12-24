@@ -10,9 +10,10 @@ import type { DiagramLevel } from './levels.ts'
 import { CUSTOM_BLOCK_LIMIT, coreRef, freshBlockProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
+import { blockShapeValue, setBlockShape } from './blockShapes.ts'
 import { cleanBlockSources } from './blockSources.ts'
 import { evidenceAfterChange } from './evidence.ts'
-import type { BlockAbout, Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
+import type { BlockAbout, Comment, JsonValue, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
 
 // The block changes live in their own file to keep this one to the connections and the drawing as a whole.
 export { updateBlock, updateBlocks } from './blockOps.ts'
@@ -275,7 +276,7 @@ export function setPackActive(model: Model, pack: PackRef | string, active: bool
 
 /** A block type the drawing defines (spec 10). One that would share another's id is not added, and the
     sheet says so. */
-export function defineBlockType(model: Model, entry: PaletteEntry): { model: Model; warnings: string[] } {
+export function defineBlockType(model: Model, entry: PaletteEntry, shape?: JsonValue): { model: Model; warnings: string[] } {
   const defined = model.blocks ?? []
   if (defined.some((one) => one.type === entry.type)) {
     return { model, warnings: [`A block type called ${entry.type} is already defined, so the new one is not added.`] }
@@ -283,17 +284,19 @@ export function defineBlockType(model: Model, entry: PaletteEntry): { model: Mod
   if (defined.length >= CUSTOM_BLOCK_LIMIT) {
     return { model, warnings: [`This diagram has ${defined.length} custom block types. One can be added only when there are fewer than ${CUSTOM_BLOCK_LIMIT}, so remove ${defined.length - CUSTOM_BLOCK_LIMIT + 1} first.`] }
   }
-  return { model: { ...model, blocks: [...defined, entry] }, warnings: [] }
+  return { model: setBlockShape({ ...model, blocks: [...defined, entry] }, entry.type, shape), warnings: [] }
 }
 
 /** Changes a block type the drawing defines: the entry with the same id is replaced where it stood,
     so the blocks drawn with it keep their type and take the new name, icon, colour and fields. The
     same model when nothing changed or no type of that id is defined. */
-export function redefineBlockType(model: Model, entry: PaletteEntry): Model {
+export function redefineBlockType(model: Model, entry: PaletteEntry, shape = blockShapeValue(model.blockShapes, entry.type)): Model {
   const defined = model.blocks ?? []
   const current = defined.find((one) => one.type === entry.type)
-  if (current === undefined || JSON.stringify(current) === JSON.stringify(entry)) return model
-  return { ...model, blocks: defined.map((one) => (one.type === entry.type ? entry : one)) }
+  if (current === undefined) return model
+  const changed = JSON.stringify(current) !== JSON.stringify(entry)
+  const next = changed ? { ...model, blocks: defined.map((one) => one.type === entry.type ? entry : one) } : model
+  return setBlockShape(next, entry.type, shape)
 }
 
 /** A block type taken away: its blocks become plain blocks of the kind they extended, keeping their
@@ -302,7 +305,7 @@ export function removeBlockType(model: Model, type: string, withBlocks: 'plain' 
   const defined = (model.blocks ?? []).filter((one) => one.type !== type)
   const kind = model.blocks?.find((one) => one.type === type)?.extends
   if (kind === undefined) return model
-  const withoutType: Model = { ...model, blocks: defined }
+  const withoutType = setBlockShape({ ...model, blocks: defined }, type, undefined)
   if (defined.length === 0) delete withoutType.blocks
   // The source goes with the type, so one defined again under this id is not taken for the library's.
   const sources = cleanBlockSources(model.blockSources, defined)

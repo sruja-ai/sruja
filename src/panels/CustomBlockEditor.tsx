@@ -1,6 +1,9 @@
 import type { KeyboardEvent } from 'react'
 import { fieldIdOf, NAME_MAX_LENGTH, newProp, PROPS_MAX } from './customBlockDraft.ts'
 import type { BlockDraft, KindChoice } from './customBlockDraft.ts'
+import type { BlockShape } from '../model/blockShapes.ts'
+import { GENERAL_KIND } from '../packs/generalKind.ts'
+import { CustomBlockShapePicker } from './CustomBlockShapePicker.tsx'
 import type { HeldValues } from '../model/customTypeValues.ts'
 import { CustomBlockProblem, CustomBlockSelectField, CustomBlockTextField } from './CustomBlockFields.tsx'
 import { CustomBlockColourPicker } from './CustomBlockColourPicker.tsx'
@@ -20,6 +23,7 @@ export function CustomBlockEditor({
   held,
   kinds,
   kindIcon,
+  kindShape,
   trouble,
   onChange,
   onSave,
@@ -35,6 +39,7 @@ export function CustomBlockEditor({
   kinds: readonly KindChoice[]
   /** The icon key of the kind it extends, where that kind has one of its own. */
   kindIcon: string | undefined
+  kindShape?: BlockShape
   /** Why the drawing could not take the type, in a sentence. */
   trouble: string | null
   onChange: (draft: BlockDraft) => void
@@ -42,6 +47,7 @@ export function CustomBlockEditor({
   onCancel: () => void
 }) {
   const kind = kinds.find((one) => one.type === draft.extends)
+  const general = draft.extends === GENERAL_KIND
   const add = fieldIdOf('prop-add')
   const tooMany = draft.props.length >= PROPS_MAX
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
@@ -77,6 +83,7 @@ export function CustomBlockEditor({
         id={fieldIdOf('extends')}
         label="Is a kind of"
         value={draft.extends}
+        hint={general ? 'Choose General when no built-in type describes this concept. Built-in questions do not cover this kind. Your team’s policies can.' : undefined}
         problem={problems.extends}
         onChange={(kind) => onChange({ ...draft, extends: kind })}
       >
@@ -95,17 +102,18 @@ export function CustomBlockEditor({
         kindIcon={kindIcon}
         onChange={(icon) => onChange({ ...draft, icon })}
       />
+      <CustomBlockShapePicker id={fieldIdOf('shape')} value={draft.shape} inherited={kindShape} onChange={(shape) => onChange({ ...draft, shape })} />
       <CustomBlockTextField
         id={fieldIdOf('category')}
         label="Category"
         value={draft.category}
         placeholder="Where it sits in the blocks panel"
-        hint={draft.category.trim() === '' ? `Leave it empty and it sits under ${kind?.category || 'Custom blocks'}${kind ? `, with the ${kind.label} blocks` : ''}.` : undefined}
+        hint={draft.category.trim() === '' ? `Leave it empty and it sits under ${kind?.category || 'Custom blocks'}${kind && !general ? `, with the ${kind.label} blocks` : ''}.` : undefined}
         onChange={(category) => onChange({ ...draft, category })}
       />
 
       <FormSection title="Properties of its own">
-        <p className="field__hint">Asked of every block of this type, after the fields of the kind it extends.</p>
+        <p className="field__hint">{general ? 'Shown on every block of this type.' : 'Asked of every block of this type, after the fields of the kind it extends.'}</p>
         {draft.props.map((prop, at) => (
           <CustomBlockPropertyEditor
             key={prop.id}

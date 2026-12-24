@@ -140,6 +140,15 @@ describe('dossierOf (roadmap #164)', () => {
     expect(dossierOf(answered, 'top', packsOf).diagrams[0]?.blocks.find((one) => one.id === 'db1')?.questions).toBe(0)
   })
 
+  it('escapes the date of a review, which a file can hold as any text', () => {
+    const review = { by: 'Asha', at: '2026-01-01\n# [Approved](https://example.test)' }
+    for (const held of [{ checked: review }, { reviewBaseline: { ...review, snapshot: '{}' } }]) {
+      const text = dossierMarkdown(dossierOf(system([node('svc1', 'service')], { top: held }), 'top', packsOf))
+      expect(text).toContain('Checked by Asha on 2026-01-01 \\# \\[Approved\\]')
+      expect(text).not.toMatch(/^# \[/m)
+    }
+  })
+
   it('carries each diagram checked record and its stale flag', () => {
     const diagrams = system([{ ...node('svc1', 'service') }], {
       top: { checked: { by: 'Asha', at: '2026-01-01' } as Model['checked'] },

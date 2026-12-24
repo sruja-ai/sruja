@@ -1,11 +1,52 @@
 import { describe, expect, it } from 'vitest'
 import { INTERACTIONS } from '../../model/connections.ts'
 import { defaultProps } from '../../model/defaults.ts'
-import { model, node } from '../../testing/fixtures.ts'
+import { edge, model, node } from '../../testing/fixtures.ts'
 import { coreFindings } from '../../testing/fixtures.ts'
 import { blockSummary } from '../../model/summary.ts'
-import { isKindOf, searchPalette, suggestionsFor } from '../resolve.ts'
+import { groupPalette, isKindOf, searchPalette, suggestionsFor } from '../resolve.ts'
+import { createRegistry, packsFor } from '../registry.ts'
+import { runRules } from '../../rules/engine.ts'
 import { core } from './manifest.ts'
+
+describe('the General kind', () => {
+  const contract = { type: 'contract', label: 'Contract', category: 'Teams', colour: '#64748B', extends: 'core.general' }
+  const drawing = {
+    ...model([node('general', 'core.general'), node('contract', 'contract')]),
+    blocks: [contract],
+    enabledRules: core.rules.map((rule) => rule.id),
+  }
+  const packs = packsFor(drawing, createRegistry([]))
+
+  it('is an empty base and only offers its descendants as blocks to add', () => {
+    expect(core.palette.find((entry) => entry.type === 'core.general')).toMatchObject({ label: 'General' })
+    expect(defaultProps(packs, 'core.general')).toEqual({})
+    expect(isKindOf(packs, 'contract', 'core.general')).toBe(true)
+    expect(isKindOf(packs, 'core.general', 'unclassified')).toBe(false)
+    expect(groupPalette(packs).flatMap(([, entries]) => entries.map((entry) => entry.type))).toContain('contract')
+    expect(groupPalette(packs).flatMap(([, entries]) => entries.map((entry) => entry.type))).not.toContain('core.general')
+    expect(searchPalette(packs, 'general')).toEqual([])
+  })
+
+  it('is asked nothing about its type with every core rule enabled', () => {
+    expect(runRules(drawing, packs)).toEqual([])
+  })
+
+  it('still asks about a call loop, its timeouts and unconfirmed evidence', () => {
+    const findings = runRules({
+      ...drawing,
+      nodes: [drawing.nodes[0]!, { ...drawing.nodes[1]!, evidence: { '': { origin: 'generated' } } }],
+      edges: [edge('general', 'contract'), edge('contract', 'general')],
+    }, packs)
+    expect(findings.map(({ ruleId, targetId }) => [ruleId, targetId])).toEqual(expect.arrayContaining([
+      ['core-unconfirmed-evidence', 'contract'],
+      ['core-call-loop', 'general->contract'],
+      ['core-no-timeout', 'general->contract'],
+      ['core-no-timeout', 'contract->general'],
+    ]))
+    expect(findings).toHaveLength(4)
+  })
+})
 
 /*
  * The README sets out every question the core pack asks, in the words of the rules, so that a person can read what the
