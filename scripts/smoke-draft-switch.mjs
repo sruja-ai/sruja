@@ -1,0 +1,144 @@
+/*
+ * A check that going out of sight leaves the person where they were (#672). After a tab is switched away and back, the
+ * field still has the focus, typing goes on in it, Backspace edits the text and removes no block, and Escape still
+ * closes an open dialog. And two tabs on one diagram: the one held apart because the other saved newer work writes
+ * nothing over it, and the one that only looked is not held apart by going out of sight.
+ *
+ * A run cannot switch tabs for real: no engine hides a page under it. The two events are made on the page that stays.
+ *
+ * Run from smoke-draft-reload.mjs.
+ */
+import assert from 'node:assert/strict'
+import { BLOCK, KEPT, blocksOn, hasFocus, kept, libraryName, mapName, noteBox, opened, outOfSight, property, purpose, renameBox, reloaded, says, session, switchedAwayAndBack } from './smoke-draft-page.mjs'
+
+/**
+ * What must hold after a tab is switched away and back: the field still has the focus, typing goes on in it, and
+ * Backspace edits the text and removes no block. The block count is read once the field is left by `leave` (Tab, where
+ * nothing else is given) and the canvas is on show. `steps` is how many steps back the walk leaves in the diagram:
+ * one for the text typed, two for a note (it is added, then written), and none for a diagram's own name.
+ */
+async function keepsItsPlace(browser, url, phone, said, open, { steps = 1, leave } = {}) {
+  await session(browser, url, phone, async (s) => {
+    const before = (await kept(s.page)).steps
+    const field = await open(s)
+    // The blocks on show once the field is open: a note is added by opening its field. Where the overview stands in
+    // place of the drawing there are none, and the blocks kept are what the canvas must show on return.
+    const shown = await blocksOn(s.page)
+    const drawn = shown > 0 ? shown : (await kept(s.page)).nodes
+    await field.fill('Triage Desk')
+    await switchedAwayAndBack(s.page)
+    assert.equal(await hasFocus(field), true, `${s.size}: ${said} lost the focus across the switch`)
+    await s.page.keyboard.type('!')
+    assert.equal(await field.inputValue(), 'Triage Desk!', `${s.size}: typing did not go on in ${said} after the switch`)
+    await s.page.keyboard.press('Backspace')
+    assert.equal(await field.inputValue(), 'Triage Desk', `${s.size}: Backspace did not edit ${said} after the switch`)
+    if (await s.page.locator(BLOCK).count()) assert.equal(await blocksOn(s.page), drawn, `${s.size}: Backspace in ${said} removed a block after the switch`)
+    // Left for real after that: leaving the field adds no step of its own.
+    await (leave ? leave(s) : field.press('Tab'))
+    assert.equal(await blocksOn(s.page), drawn, `${s.size}: Backspace in ${said} removed a block after the switch`)
+    assert.equal((await kept(s.page)).steps, before + steps, `${s.size}: ${said} across the switch did not leave ${steps} step${steps === 1 ? '' : 's'} back and no more`)
+    assert((await kept(s.page)).text.includes('Triage Desk'), `${s.size}: what was typed in ${said} before the switch was not kept`)
+  })
+}
+
+/** Leaves the purpose sheet with Escape, which still closes it, and returns from the overview to the drawing. */
+async function leavePurpose(s) {
+  await s.page.keyboard.press('Escape')
+  assert.equal(await s.page.locator('[role="dialog"]').count(), 0, `${s.size}: Escape no longer closes the dialog after the switch`)
+  await s.activate(s.page.getByRole('button', { name: /Resume diagram/ }))
+}
+
+/** Every place a person is left after a tab is switched away and back, at both sizes where it can be reached. */
+async function backAfterSwitching(browser, url) {
+  for (const phone of [false, true]) {
+    await keepsItsPlace(browser, url, phone, 'the name in Properties', (s) => property(s, 'Name'))
+    await keepsItsPlace(browser, url, phone, "the system's purpose in the overview", purpose, { leave: leavePurpose })
+  }
+  for (const [said, open, steps] of [
+    ['the rename box of a block on the canvas', renameBox, 1],
+    ['a note on the canvas', noteBox(), 2],
+    ["the diagram's name in the Library", libraryName, 0],
+    ["the diagram's name in the map", mapName, 0],
+  ]) {
+    await keepsItsPlace(browser, url, false, said, open, { steps })
+  }
+}
+
+/** Waits until the page has written what it keeps, and written nothing more for longer than a save is due, so that no save of its own is still waiting to land. */
+const settledItsSaving = (page) =>
+  page.waitForFunction(() => {
+    const writes = window.__keptWrites ?? []
+    return writes.length > 0 && performance.now() - writes[writes.length - 1] > 700
+  }, null, { timeout: 10_000, polling: 100 })
+
+/**
+ * A second tab of the session, opened on the same diagram, with every save of its own already written. The first tab
+ * is reloaded after it: a second tab's first save of a diagram the first tab made can differ from what the first tab
+ * wrote in the order of its keys alone, and the check that holds a tab apart reads that as newer work.
+ */
+async function secondTab(s) {
+  const second = await s.context.newPage()
+  await second.addInitScript((key) => {
+    window.__keptWrites = []
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function notedSetItem(name, value) {
+      if (name === key) window.__keptWrites.push(performance.now())
+      set.call(this, name, value)
+    }
+  }, KEPT)
+  await opened(s, second)
+  await settledItsSaving(second)
+  await reloaded(s)
+  return second
+}
+
+/** The first tab renames the diagram, which is written at once, and `second` has it. */
+async function renamedByFirst(s, second, name) {
+  const rename = await libraryName(s)
+  await rename.fill(name)
+  await rename.press('Enter')
+  // Polled on a clock and not on animation frames: a tab that is not the selected one may draw no frames.
+  await second.waitForFunction(([key, name]) => (localStorage.getItem(key) ?? '').includes(name), [KEPT, name], { timeout: 10_000, polling: 200 })
+}
+
+/** Two tabs on one diagram: the second types a name, the first renames the diagram, and the second goes out of sight. Its save asks before it writes, the tab is held apart, and what it reloads to is the first tab's work. */
+async function heldApart(browser, url) {
+  await session(browser, url, false, async (s) => {
+    const second = await secondTab(s)
+    const theirs = { ...s, page: second }
+    await (await property(theirs, 'Name')).fill('Kept by the second tab')
+    await renamedByFirst(s, second, 'Kept by the first tab')
+    await outOfSight(second)
+    await second.getByText(/was saved in another tab while you were working on it/).waitFor({ timeout: 10_000 })
+    // The card's own way out puts it away, so the page behind it can be reloaded.
+    const offered = second.waitForEvent('download', { timeout: 10_000 })
+    await second.locator('.dialog').getByRole('button', { name: 'Download it' }).click()
+    await offered
+    await reloaded(theirs)
+
+    assert((await kept(second)).text.includes('Kept by the first tab'), 'the first tab\u2019s rename is not what is kept')
+    assert(!(await kept(second)).text.includes('Kept by the second tab'), 'the tab that fell behind wrote its typed name over what the first tab kept')
+    await says(second, 'Load balancer')
+  })
+}
+
+/** Two tabs on one diagram: the second only looked, the first renamed the diagram, and the second goes out of sight. It has nothing of its own to save, so it is not held apart and no card stands over it. */
+async function lookedAndLeftAlone(browser, url) {
+  await session(browser, url, false, async (s) => {
+    const second = await secondTab(s)
+    await renamedByFirst(s, second, 'Kept by the first tab')
+    // What the other tab saved is told as it happens, before the page goes out of sight.
+    await second.waitForTimeout(600)
+    await outOfSight(second)
+    await second.waitForTimeout(600)
+    assert.equal(await second.locator('.dialog').count(), 0, 'a tab that only looked was held apart by going out of sight')
+    assert((await kept(second)).text.includes('Kept by the first tab'), 'the first tab\u2019s rename is not what is kept')
+  })
+}
+
+/** Both walks, for smoke-draft-reload.mjs. */
+export async function checkDraftSwitch(browser, url) {
+  await backAfterSwitching(browser, url)
+  await heldApart(browser, url)
+  await lookedAndLeftAlone(browser, url)
+}

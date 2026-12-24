@@ -60,6 +60,29 @@ export function finishEditing(input: HTMLInputElement | HTMLTextAreaElement): vo
   block?.focus({ preventScroll: true })
 }
 
+/** The mark of the focusout a field is told with when the page goes away or out of sight, where the focus really stays. */
+const FOCUS_STAYS = 'srujaFocusStays'
+
+/**
+ * Ends the typing in a field so far without moving the focus. The field is told the focus left, as the browser tells
+ * it, so it writes what was typed, and the focus and the caret stay for when the page is back in sight. It is told
+ * rather than blurred because WebKit sends no focus events to a page that is not the focused one, as one going away
+ * or out of sight no longer is.
+ */
+export function endTyping(field: HTMLInputElement | HTMLTextAreaElement): void {
+  const told = new FocusEvent('focusout', { bubbles: true })
+  Object.defineProperty(told, FOCUS_STAYS, { value: true })
+  field.dispatchEvent(told)
+}
+
+/**
+ * Whether the blur a field was told is `endTyping`, where the focus really stays. A box that closes when it is left
+ * reads it to write what was typed and stay open.
+ */
+export function focusStays(event: { nativeEvent: Event }): boolean {
+  return FOCUS_STAYS in event.nativeEvent
+}
+
 /** Gives a drawn block the keyboard focus, without the page scrolling to it. */
 export function focusBlock(id: string): void {
   document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })

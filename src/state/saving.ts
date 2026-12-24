@@ -1,6 +1,6 @@
 import type { Viewport } from '@xyflow/react'
 import { useCallback, useEffect, useRef } from 'react'
-import { finishEditing } from '../canvas/focusedItem.ts'
+import { endTyping } from '../canvas/focusedItem.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import { storedDiagram, upsertDiagram } from '../io/diagrams.ts'
 import { guardTree } from './diagrams.ts'
@@ -95,38 +95,41 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   })
 }
 
+/** The field still being typed in, if one has the focus. */
+function typedIn(): HTMLInputElement | HTMLTextAreaElement | null {
+  const field = document.activeElement
+  return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field : null
+}
+
 /**
- * Saves on the way out, when the page is reloaded or closed or put out of sight. The field still being typed in is
- * ended first, through its own blur, so its text goes into the diagram the way it does when the field is left: Escape
- * and a number that does not read are still not saved. The diagram that is saved is the one the store holds at that
- * moment, and not the one of the last drawing, which was made before that text went in.
+ * Saves on the way out, when the page is reloaded or closed. The field still being typed in is ended first, so its
+ * text goes into the diagram the way it does when the field is left: Escape and a number that does not read are still
+ * not saved. The diagram that is saved is the one the store holds at that moment, and not the one of the last drawing,
+ * which was made before that text went in.
  */
 export function saveOnExit(view: { viewport: Viewport | null; prefs: Prefs }, storage: StorageLike = pageStorage()): void {
-  const field = document.activeElement
-  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) leaveField(field)
+  const field = typedIn()
+  if (field) endTyping(field)
   saveOpen({ ...view, model: useDiagram.getState().model }, storage)
 }
 
 /**
- * Ends the field through its own blur. A page that is going away or out of sight is no longer the focused one, and a
- * browser then moves the focus on without telling the field: WebKit sends no focus events to a page that is not
- * focused. The field is told with the event it would have had, so its own handler still writes.
+ * Saves what was typed in when the page goes out of sight, as a phone's tab is in the background, and nothing else.
+ * The focus, the caret and anything open stay as they were. A tab that typed nothing saves nothing here, so one that
+ * is only behind another tab's work is not held apart by a save it did not need.
  */
-function leaveField(field: HTMLInputElement | HTMLTextAreaElement): void {
-  let told = false
-  const whenTold = () => {
-    told = true
-  }
-  field.addEventListener('focusout', whenTold)
-  finishEditing(field)
-  field.removeEventListener('focusout', whenTold)
-  if (!told) field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+export function saveTypedWhenHidden(view: { viewport: Viewport | null; prefs: Prefs }, storage: StorageLike = pageStorage()): void {
+  const field = typedIn()
+  if (field === null) return
+  const before = useDiagram.getState().model
+  endTyping(field)
+  if (useDiagram.getState().model !== before) saveOpen({ ...view, model: useDiagram.getState().model }, storage)
 }
 
 /**
  * Saves the open diagram, its view and the preferences shortly after each change, and once more when the page goes
- * away or out of sight, after the field still being typed in is finished. The steps back are kept with the tab, so a
- * reload does not take away the last edit's undo. Nothing is saved before the saved diagrams have been read (`ready`):
+ * away or out of sight, after the field still being typed in has written its text. The steps back are kept with the
+ * tab, so a reload does not take away the last edit's undo. Nothing is saved before the saved diagrams have been read (`ready`):
  * if that read goes wrong the app starts fresh, and writing an empty diagram over them would destroy them.
  */
 export function useSaving(ready: boolean, model: Model, viewport: Viewport | null, prefs: Prefs): void {
@@ -151,13 +154,15 @@ export function useSaving(ready: boolean, model: Model, viewport: Viewport | nul
     return () => clearTimeout(timer)
   }, [ready, model, viewport, prefs, save])
 
-  // A reload or a close is told with pagehide. A tab put out of sight, as a phone's is in the background, is told with
-  // the page going hidden, which some browsers tell without a pagehide.
+  // A reload or a close is told with pagehide, and everything is saved. A tab put out of sight, as a phone's is in the
+  // background, is told with the page going hidden, and then only what was typed in is saved, with the focus left
+  // where it is.
   const onExit = useCallback(() => saveOnExit(latest.current), [])
+  const onHidden = useCallback(() => saveTypedWhenHidden(latest.current), [])
   useEffect(() => {
     if (!ready) return
     const whenHidden = () => {
-      if (document.visibilityState === 'hidden') onExit()
+      if (document.visibilityState === 'hidden') onHidden()
     }
     window.addEventListener('pagehide', onExit)
     document.addEventListener('visibilitychange', whenHidden)
@@ -165,7 +170,7 @@ export function useSaving(ready: boolean, model: Model, viewport: Viewport | nul
       window.removeEventListener('pagehide', onExit)
       document.removeEventListener('visibilitychange', whenHidden)
     }
-  }, [ready, onExit])
+  }, [ready, onExit, onHidden])
 
   // What another tab saves is told to this one by the browser as it happens: the kept views read it
   // again, and where this tab is holding work the kept save does not have, the tab is held apart

@@ -5,7 +5,7 @@ import { NOT_KEPT, STORAGE_KEY, parseSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams } from './diagrams.ts'
-import { saveOnExit, saveOpen } from './saving.ts'
+import { saveOnExit, saveTypedWhenHidden, saveOpen } from './saving.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { markStale, resetForTests } from './staleTab.ts'
 import { useUi } from './ui.ts'
@@ -185,27 +185,25 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
   })
 
   /**
-   * The page as the saving asks what has the focus: what has it answers to the input globals. A field writes when the
-   * browser tells it the focus went elsewhere, and `blur` is what tells it so, or does not: one that no longer tells
-   * anything stands for a page that is closing, which the browser no longer gives the focus to.
+   * The page as the saving asks what has the focus: what has it answers to the input globals. A field writes when it
+   * is told the focus left, as React tells it from the browser's own event, and `blur` is the browser's way of moving
+   * the focus on. What is told reaches the field; nothing moves the focus unless `blur` is called.
    */
-  function focused(activeElement: unknown, writes?: () => void, blurTells = true) {
-    const listeners = new Map<string, Set<() => void>>()
+  function focused(activeElement: unknown, writes?: () => void) {
+    const listeners = new Map<string, Set<(event: { type: string }) => void>>()
     class Field {
-      blur = vi.fn(() => {
-        if (blurTells) for (const listener of listeners.get('focusout') ?? []) listener()
-      })
+      blur = vi.fn()
       closest() {
         return null
       }
-      addEventListener(type: string, listener: () => void) {
+      addEventListener(type: string, listener: (event: { type: string }) => void) {
         listeners.set(type, new Set(listeners.get(type)).add(listener))
       }
-      removeEventListener(type: string, listener: () => void) {
+      removeEventListener(type: string, listener: (event: { type: string }) => void) {
         listeners.get(type)?.delete(listener)
       }
       dispatchEvent(event: { type: string }) {
-        for (const listener of listeners.get(event.type) ?? []) listener()
+        for (const listener of listeners.get(event.type) ?? []) listener(event)
         return true
       }
     }
@@ -213,18 +211,13 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
     if (writes) listeners.set('focusout', new Set([writes]))
     vi.stubGlobal('HTMLInputElement', Field)
     vi.stubGlobal('HTMLTextAreaElement', class {})
-    vi.stubGlobal('FocusEvent', class {
-      type: string
-      constructor(type: string) {
-        this.type = type
-      }
-    })
+    vi.stubGlobal('FocusEvent', class extends Event {})
     vi.stubGlobal('document', { activeElement: writes ? field : activeElement })
     return field
   }
 
-  /** A field being typed in, as the page holds one: it has the focus, and its own blur is what writes its text to the diagram. */
-  const typing = (writes: () => void, blurTells = true) => focused(null, writes, blurTells)
+  /** A field being typed in, as the page holds one: it has the focus, and being told the focus left is what writes its text to the diagram. */
+  const typing = (writes: () => void) => focused(null, writes)
 
   /** The tab's own storage, where the steps back are kept. */
   const tab = () => {
@@ -282,14 +275,14 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
     expect(keptUndo('d1').past.map((step) => step.nodes[0]?.name)).toEqual([before])
   })
 
-  it('tells the field itself when the browser moves the focus on without telling it, as one does to a page that is closing', () => {
+  it('tells the field the focus left and leaves the focus where it is, so the person goes on from where they were', () => {
     const where = keeping()
-    const writes = vi.fn(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
-    typing(writes, false)
+    const field = typing(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
 
     saveOnExit({ viewport: null, prefs: {} }, where)
 
-    expect(writes).toHaveBeenCalledOnce()
+    // Told once, as a browser tells a field the focus left, and never blurred: the focus and the caret stay.
+    expect(field.blur).not.toHaveBeenCalled()
     expect(nameKept(where)).toBe('Triage Desk')
   })
 
@@ -307,6 +300,51 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
     expect(where.getItem(STORAGE_KEY)).toBe(asItWas)
     expect(useDiagram.getState().model.nodes.map((one) => one.name)).toEqual(['Triage Desk'])
     expect(useUi.getState().staleTab).toEqual({ name: 'Orders', deleted: false })
+  })
+
+  describe('and the page only goes out of sight, as a phone\u2019s tab is put in the background', () => {
+    it('saves what was typed in, once, and the field being left for real after that adds no step', () => {
+      const where = keeping()
+      const field = typing(() => useDiagram.getState().updateBlock('svc1', { name: 'Triage Desk' }))
+
+      saveTypedWhenHidden({ viewport: null, prefs: {} }, where)
+      // The person comes back and leaves the field: what it writes then leaves the diagram as it is.
+      field.dispatchEvent({ type: 'focusout' })
+
+      expect(field.blur).not.toHaveBeenCalled()
+      expect(useDiagram.getState().history.past).toHaveLength(1)
+      expect(nameKept(where)).toBe('Triage Desk')
+    })
+
+    it('saves nothing when no field is being typed in, so a tab that is only behind another is not held apart', () => {
+      const where = keeping()
+      // This tab's own save sets down what it knows of the diagram, and another tab then saves it again.
+      saveOpen(onScreen(), where)
+      const kept = parseSaved(where.getItem(STORAGE_KEY)).saved!
+      foreignSaveOf(where, [storedDiagram(model([node('theirs', 'service')]), null, { id: 'd1', name: 'Orders', systemId: kept.diagrams[0]?.systemId, parent: null })])
+      const asItWas = where.getItem(STORAGE_KEY)
+      focused(null)
+
+      saveTypedWhenHidden({ viewport: null, prefs: {} }, where)
+
+      expect(where.getItem(STORAGE_KEY)).toBe(asItWas)
+      expect(useUi.getState().staleTab).toBeNull()
+    })
+
+    it('saves nothing when the field being typed in typed nothing', () => {
+      const where = keeping()
+      saveOpen(onScreen(), where)
+      const kept = parseSaved(where.getItem(STORAGE_KEY)).saved!
+      foreignSaveOf(where, [storedDiagram(model([node('theirs', 'service')]), null, { id: 'd1', name: 'Orders', systemId: kept.diagrams[0]?.systemId, parent: null })])
+      const asItWas = where.getItem(STORAGE_KEY)
+      const field = typing(() => undefined)
+
+      saveTypedWhenHidden({ viewport: null, prefs: {} }, where)
+
+      expect(field.blur).not.toHaveBeenCalled()
+      expect(where.getItem(STORAGE_KEY)).toBe(asItWas)
+      expect(useUi.getState().staleTab).toBeNull()
+    })
   })
 
   it('keeps the typed text on screen to download when the browser could not keep it', () => {

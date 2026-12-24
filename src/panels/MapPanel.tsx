@@ -120,8 +120,8 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     useUi.getState().setMapFolded(shown, [...now])
   }
 
-  const renameRow = (id: string, name: string | null) => {
-    setRenamingId(null)
+  const renameRow = (id: string, name: string | null, staysOpen = false) => {
+    if (!staysOpen) setRenamingId(null)
     if (name !== null) useDiagrams.getState().rename(name, id)
   }
 
@@ -285,7 +285,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
                 onOpen={() => openRow(row.id)}
                 onFocusRow={() => setCursor(row.id)}
                 onMenu={(command) => rowMenu(row.id, command)}
-                onRename={(name) => renameRow(row.id, name)}
+                onRename={(name, staysOpen) => renameRow(row.id, name, staysOpen)}
                 onRenameDone={renameDone}
               />
             )
