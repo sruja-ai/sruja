@@ -413,6 +413,12 @@
     padding-block: 0;
   }
 
+  /* On a phone the way to the review is a button with an edge, which needs room around it. */
+  .statusbar--labelled {
+    row-gap: var(--space-4);
+    padding-block: var(--space-6);
+  }
+
   /* The buttons and links of the line are as tall as a target, and at least as wide. None is made to be shown here: the way to
      the source stays left out where the line is short, as it is without a finger. */
   .statusbar__link,

@@ -55,8 +55,21 @@ export async function checkEmptyCanvas(browser, url) {
 
       if (width === 375) {
         await button('Try a review').tap()
-        await page.locator('.finding').first().waitFor()
         await page.locator('.react-flow__node').nth(6).waitFor()
+        // The diagram is shown first, with its marks, and one labelled press leads to the questions they count.
+        assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'the review covers the diagram it is about')
+        const see = button('See 9 questions')
+        const place = await see.boundingBox()
+        assert(place && place.height >= 44 && place.x >= 0 && place.x + place.width <= width && place.y + place.height <= height, `the way to the questions is not on show: ${JSON.stringify(place)}`)
+        // Reduced motion gives each change of style a very short transition, so the line takes its padding a frame after it is drawn.
+        const canvasHeight = () => page.locator('.canvas').evaluate(async el => {
+          await Promise.all(document.querySelector('.statusbar').getAnimations().map(one => one.finished))
+          return el.clientHeight
+        })
+        const before = await canvasHeight()
+        await see.tap()
+        await page.locator('.finding').first().waitFor()
+        assert.equal(await page.locator('.finding[data-question]').count(), 9, 'the button counts other questions than the review shows')
         assert.equal(await page.locator('.canvas-empty').count(), 0)
         const question = page.locator('.finding').filter({ hasText: 'Notification service' }).filter({ hasText: 'downstream hangs' })
         const target = question.locator('.finding__target')
@@ -67,6 +80,8 @@ export async function checkEmptyCanvas(browser, url) {
         await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
         const connection = page.locator('.react-flow__edge.selected')
         await connection.waitFor()
+        await see.waitFor()
+        assert.equal(await canvasHeight(), before, 'selecting something changed the height of the canvas')
         const shown = await connection.boundingBox()
         assert(shown && shown.x >= -0.5 && shown.y >= -0.5 && shown.x + shown.width <= width + 0.5 && shown.y + shown.height <= height + 0.5, `the connection is not on show: ${JSON.stringify(shown)}`)
         // The bar brings the review back, on the same card and with the connection still picked, so its way to the properties is there.

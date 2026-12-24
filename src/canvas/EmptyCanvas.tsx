@@ -6,6 +6,7 @@ import { focusReview } from '../panels/reviewFocus.ts'
 import { hasDiagramLink } from '../state/diagramLink.ts'
 import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES, bundledExamples, openExample, type Sample } from '../state/examples.ts'
+import { phoneWindow } from '../state/layout.ts'
 import { dropIn } from '../state/starters.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -50,6 +51,11 @@ export function EmptyCanvas() {
     if (!orders) return
     const opened = await openExample(orders)
     if (opened === 'refused') return
+    // The review covers the canvas on a phone, so the diagram is shown first and the status line leads to its questions.
+    if (phoneWindow()) {
+      if (keyboard) requestAnimationFrame(() => document.getElementById('review-trigger')?.focus())
+      return
+    }
     useUi.getState().showReview()
     if (keyboard) focusReview()
   }
