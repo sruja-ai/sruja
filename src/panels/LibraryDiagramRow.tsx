@@ -1,6 +1,7 @@
 import { Check, Copy, Ellipsis, Pencil, Trash } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { DiagramSummary } from '../io/storage.ts'
+import { focusStays } from '../canvas/focusedItem.ts'
 import { indentOf } from '../io/mapTree.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { IconButton } from './IconButton.tsx'
@@ -27,11 +28,14 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
     menu.root.current?.querySelector<HTMLButtonElement>('.icon-button')?.focus()
   }, [renaming, menu.root])
 
+  const renameTo = (rawValue: string) => {
+    const name = rawValue.trim()
+    if (name !== '' && name !== row.name) rename(name, row.id)
+  }
   const finishRename = (rawValue: string, save: boolean, restoreFocus: boolean) => {
     if (renameFinished.current) return
     renameFinished.current = true
-    const name = rawValue.trim()
-    if (save && name !== '' && name !== row.name) rename(name, row.id)
+    if (save) renameTo(rawValue)
     if (restoreFocus) restoreActionsFocus.current = true
     setRenaming(false)
   }
@@ -57,7 +61,8 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
           aria-label={`New name for ${row.name}`}
           // The whole name is selected, so typing replaces it.
           onFocus={(event) => event.currentTarget.select()}
-          onBlur={(event) => finishRename(event.target.value, true, false)}
+          // Told that the focus left because the page is going away or out of sight, the name is written and the box stays.
+          onBlur={(event) => (focusStays(event) ? renameTo(event.target.value) : finishRename(event.target.value, true, false))}
           onKeyDown={(event) => {
             // Enter and Escape are this box's alone: the sheet stays open either way. Calling
             // preventDefault keeps Enter from triggering a synthetic click on the Library opener.

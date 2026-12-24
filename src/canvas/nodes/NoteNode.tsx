@@ -1,4 +1,4 @@
-import { finishEditing } from '../focusedItem.ts'
+import { finishEditing, focusStays } from '../focusedItem.ts'
 import { ResizeGesture } from './ResizeGesture.tsx'
 import type { NodeProps } from '@xyflow/react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -88,8 +88,11 @@ function NoteEditor({ id, text }: { id: string; text: string }) {
     box.style.height = `${Math.max(box.scrollHeight, draft.split('\n').length * NOTE_TEXT.line)}px`
   }, [draft])
 
-  const close = () => {
+  const save = () => {
     if (!discarded.current && draft !== text) useDiagram.getState().updateBlock(id, { name: draft })
+  }
+  const close = () => {
+    save()
     useUi.getState().setRenaming(null)
   }
 
@@ -103,7 +106,8 @@ function NoteEditor({ id, text }: { id: string; text: string }) {
       placeholder="Write here…"
       rows={1}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={close}
+      // Told that the focus left because the page is going away or out of sight, the note is written and the box stays.
+      onBlur={(event) => (focusStays(event) ? save() : close())}
       onKeyDown={(event) => {
         event.stopPropagation()
         if (event.key === 'Escape') {

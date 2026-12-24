@@ -1,0 +1,1615 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "customer",
+      "type": "user",
+      "name": "Customer",
+      "props": {}
+    },
+    {
+      "id": "seller",
+      "type": "user",
+      "name": "Seller",
+      "props": {}
+    },
+    {
+      "id": "webapp",
+      "type": "client",
+      "name": "Storefront web app",
+      "props": {},
+      "notes": "The shop in the browser and in the phone app; one copy per device, outside the system."
+    },
+    {
+      "id": "sellerApp",
+      "type": "client",
+      "name": "Seller portal app",
+      "props": {}
+    },
+    {
+      "id": "edge",
+      "type": "group",
+      "name": "Edge",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "cluster",
+      "type": "group",
+      "name": "Marketplace services",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "sweeper",
+      "type": "job",
+      "name": "Reservation sweeper",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Runs every minute from the scheduler. Releasing an already-released reservation does nothing, so a stopped run starts again from the top; the scheduler pages when a run fails or does not start."
+    },
+    {
+      "id": "reindex",
+      "type": "job",
+      "name": "Nightly index rebuild",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Rebuilds the whole search index from the catalogue each night, so the index can be thrown away even if the per-change indexing drifts."
+    },
+    {
+      "id": "renditionJob",
+      "type": "job",
+      "name": "Picture preparing",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Triggered by a new upload; makes the renditions in every size, then ends."
+    },
+    {
+      "id": "catalogueDb",
+      "type": "database",
+      "name": "Catalogue records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "searchIndex",
+      "type": "database",
+      "name": "Search index",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": false
+      },
+      "notes": "A search index (like OpenSearch), rebuilt from the catalogue per change and nightly by the re-index job. Nothing original lives here, so it can be thrown away and made again."
+    },
+    {
+      "id": "reviewsDb",
+      "type": "database",
+      "name": "Review records",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "orderDb",
+      "type": "database",
+      "name": "Order records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "inventoryDb",
+      "type": "database",
+      "name": "Stock records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "promoDb",
+      "type": "database",
+      "name": "Promotions and gift cards",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "shipmentsDb",
+      "type": "database",
+      "name": "Shipment records",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "paymentDb",
+      "type": "database",
+      "name": "Payment records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Card attempts and results, in the payment scope. The payment service reads them back for status and reconciliation."
+    },
+    {
+      "id": "mediaOriginals",
+      "type": "fileStore",
+      "name": "Picture originals",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "What sellers uploaded. The source of truth for pictures; if these are lost they are lost for good."
+    },
+    {
+      "id": "mediaRenditions",
+      "type": "fileStore",
+      "name": "Picture renditions",
+      "props": {
+        "copies": 2,
+        "rebuildable": true
+      },
+      "notes": "Every size the pages need, made from the originals by the preparing job. Made again from an original if lost."
+    },
+    {
+      "id": "cartStore",
+      "type": "cache",
+      "name": "Basket store",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 2592000
+      },
+      "notes": "A basket outlives the session and must survive a restart, so it is kept in a persistent store; there is no block between cache and database, so it is drawn as a cache."
+    },
+    {
+      "id": "idemStore",
+      "type": "cache",
+      "name": "Idempotency keys",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 172800
+      }
+    },
+    {
+      "id": "velocityCache",
+      "type": "cache",
+      "name": "Velocity counters",
+      "props": {
+        "instances": 2,
+        "ttlSeconds": 7200
+      },
+      "notes": "Cards, addresses and devices seen in the last hours, for the fraud score."
+    },
+    {
+      "id": "recCache",
+      "type": "cache",
+      "name": "Recommendation shelf",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 86400
+      },
+      "notes": "Ready-made rails per customer; the home page reads from here."
+    },
+    {
+      "id": "activityEvents",
+      "type": "queue",
+      "name": "Activity events",
+      "props": {
+        "consumers": 2,
+        "deadLetter": true
+      },
+      "notes": "Views, searches, baskets, purchases."
+    },
+    {
+      "id": "orderEvents",
+      "type": "queue",
+      "name": "Order events",
+      "props": {
+        "consumers": 3,
+        "deadLetter": true
+      },
+      "notes": "OrderPlaced, OrderPaid, OrderShipped, OrderDelivered, OrderCancelled, OrderRefunded. Three consumer groups take it: inventory, notification, delivery."
+    },
+    {
+      "id": "psp",
+      "type": "externalSystem",
+      "name": "Payment provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "carriers",
+      "type": "externalSystem",
+      "name": "Parcel carriers",
+      "props": {
+        "owned": false
+      },
+      "notes": "Two carriers, each with its own booking API and its own tracking webhooks."
+    },
+    {
+      "id": "email",
+      "type": "externalSystem",
+      "name": "Email provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "push",
+      "type": "externalSystem",
+      "name": "Push service",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "noteIdem",
+      "type": "note",
+      "name": "Payment is taken at most once: checkout makes an idempotency key per attempt and reuses it on every retry; the payment service answers a repeated key with the first answer and refuses a second capture. Keys live 48 hours.",
+      "props": {}
+    },
+    {
+      "id": "noteReserve",
+      "type": "note",
+      "name": "Stock: reserving decrements the seller count and writes a reservation that lapses after 20 minutes. The sweeper job releases lapsed reservations every minute.",
+      "props": {}
+    },
+    {
+      "id": "noteFraud",
+      "type": "note",
+      "name": "Fraud must answer inside the 2-second budget of the checkout call. A late or missing score means \"send to review\", never a block on the buyer.",
+      "props": {}
+    },
+    {
+      "id": "noteAsk",
+      "type": "note",
+      "name": "Question for the review: if the payment provider is slow at peak, do we queue the payment and confirm by email later, or refuse the checkout?",
+      "props": {}
+    },
+    {
+      "id": "cdn",
+      "type": "externalSystem",
+      "name": "CDN",
+      "props": {
+        "owned": false
+      },
+      "notes": "Pictures of products, scripts, styles. Run by a provider; fetches from the renditions store at the origin.",
+      "parent": "edge"
+    },
+    {
+      "id": "apiLb",
+      "type": "loadBalancer",
+      "name": "API load balancer",
+      "props": {
+        "instances": 2
+      },
+      "parent": "edge"
+    },
+    {
+      "id": "storefront",
+      "type": "service",
+      "name": "Storefront API",
+      "props": {
+        "instances": 24,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "sellerPortal",
+      "type": "service",
+      "name": "Seller portal",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "catalogue",
+      "type": "service",
+      "name": "Catalogue service",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "search",
+      "type": "service",
+      "name": "Search service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "basket",
+      "type": "service",
+      "name": "Basket service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "checkout",
+      "type": "service",
+      "name": "Checkout service",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Address, delivery choices, gift card and promotion code, then payment.",
+      "parent": "cluster"
+    },
+    {
+      "id": "payment",
+      "type": "service",
+      "name": "Payment service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "fraud",
+      "type": "service",
+      "name": "Fraud service",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "notification",
+      "type": "service",
+      "name": "Notification service",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "review",
+      "type": "service",
+      "name": "Review service",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "order",
+      "type": "service",
+      "name": "Order service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "The order and its life: placed, paid, packed, shipped, delivered, cancelled, refunded.",
+      "parent": "cluster"
+    },
+    {
+      "id": "inventory",
+      "type": "service",
+      "name": "Inventory service",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Stock per seller per warehouse. Holds a reservation while the order is open.",
+      "parent": "cluster"
+    },
+    {
+      "id": "promotions",
+      "type": "service",
+      "name": "Promotions service",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Promotion codes and gift-card balances. A gift-card balance is money.",
+      "parent": "cluster"
+    },
+    {
+      "id": "delivery",
+      "type": "service",
+      "name": "Delivery service",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "returns",
+      "type": "service",
+      "name": "Returns service",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    },
+    {
+      "id": "recs",
+      "type": "service",
+      "name": "Recommendation service",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "cluster"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "customer",
+      "to": "webapp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "seller",
+      "to": "sellerApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "webapp",
+      "to": "apiLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Shop, basket, checkout"
+    },
+    {
+      "id": "e4",
+      "from": "webapp",
+      "to": "cdn",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Pictures, scripts"
+    },
+    {
+      "id": "e5",
+      "from": "sellerApp",
+      "to": "apiLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e6",
+      "from": "apiLb",
+      "to": "storefront",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e7",
+      "from": "apiLb",
+      "to": "sellerPortal",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e8",
+      "from": "storefront",
+      "to": "catalogue",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Product details and listings"
+    },
+    {
+      "id": "e9",
+      "from": "storefront",
+      "to": "search",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 800,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Results as the customer types"
+    },
+    {
+      "id": "e10",
+      "from": "storefront",
+      "to": "basket",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e11",
+      "from": "storefront",
+      "to": "recs",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Home page rails; an empty shelf if it fails"
+    },
+    {
+      "id": "e12",
+      "from": "storefront",
+      "to": "review",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Read and write reviews"
+    },
+    {
+      "id": "e13",
+      "from": "storefront",
+      "to": "returns",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Start a return"
+    },
+    {
+      "id": "e14",
+      "from": "storefront",
+      "to": "activityEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Views, searches, basket changes"
+    },
+    {
+      "id": "e15",
+      "from": "basket",
+      "to": "cartStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e16",
+      "from": "checkout",
+      "to": "basket",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Read the basket, empty it"
+    },
+    {
+      "id": "e17",
+      "from": "checkout",
+      "to": "promotions",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Validate the code, spend the gift card"
+    },
+    {
+      "id": "e18",
+      "from": "checkout",
+      "to": "inventory",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Reserve stock while the order opens"
+    },
+    {
+      "id": "e19",
+      "from": "checkout",
+      "to": "fraud",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Score before payment"
+    },
+    {
+      "id": "e20",
+      "from": "checkout",
+      "to": "payment",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Take payment once, with the idempotency key"
+    },
+    {
+      "id": "e21",
+      "from": "checkout",
+      "to": "order",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Create the order"
+    },
+    {
+      "id": "e22",
+      "from": "payment",
+      "to": "psp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 15000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Authorise, then capture. A repeated key gets the first answer."
+    },
+    {
+      "id": "e23",
+      "from": "payment",
+      "to": "idemStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e24",
+      "from": "payment",
+      "to": "paymentDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e25",
+      "from": "order",
+      "to": "orderDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e26",
+      "from": "order",
+      "to": "orderEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Placed, paid, shipped, delivered, cancelled, refunded"
+    },
+    {
+      "id": "e27",
+      "from": "orderEvents",
+      "to": "inventory",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Confirm the reservation, or release it"
+    },
+    {
+      "id": "e28",
+      "from": "orderEvents",
+      "to": "notification",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "What to tell the customer next"
+    },
+    {
+      "id": "e29",
+      "from": "orderEvents",
+      "to": "delivery",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Paid orders to ship"
+    },
+    {
+      "id": "e30",
+      "from": "delivery",
+      "to": "carriers",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Book the shipment, print the label"
+    },
+    {
+      "id": "e31",
+      "from": "carriers",
+      "to": "delivery",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Tracking webhooks"
+    },
+    {
+      "id": "e32",
+      "from": "delivery",
+      "to": "shipmentsDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e33",
+      "from": "delivery",
+      "to": "orderEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Shipped, out for delivery, delivered"
+    },
+    {
+      "id": "e34",
+      "from": "notification",
+      "to": "email",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e35",
+      "from": "notification",
+      "to": "push",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e36",
+      "from": "inventory",
+      "to": "inventoryDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e37",
+      "from": "fraud",
+      "to": "orderDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 800,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "History of this buyer and this address"
+    },
+    {
+      "id": "e38",
+      "from": "fraud",
+      "to": "velocityCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e39",
+      "from": "catalogue",
+      "to": "catalogueDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e40",
+      "from": "catalogue",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "idempotent": true
+      },
+      "label": "Index the changed product; a repeat writes the same document"
+    },
+    {
+      "id": "e41",
+      "from": "search",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e42",
+      "from": "promotions",
+      "to": "promoDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e43",
+      "from": "sellerPortal",
+      "to": "catalogue",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Create and edit listings"
+    },
+    {
+      "id": "e44",
+      "from": "sellerPortal",
+      "to": "orderDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "The seller sees only its own orders"
+    },
+    {
+      "id": "e45",
+      "from": "sellerPortal",
+      "to": "returns",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Approve or refuse a return"
+    },
+    {
+      "id": "e46",
+      "from": "returns",
+      "to": "orderDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "The order and how it was paid"
+    },
+    {
+      "id": "e47",
+      "from": "returns",
+      "to": "payment",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Refund to the original method"
+    },
+    {
+      "id": "e48",
+      "from": "returns",
+      "to": "carriers",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Return label"
+    },
+    {
+      "id": "e49",
+      "from": "review",
+      "to": "reviewsDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e50",
+      "from": "recs",
+      "to": "activityEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e51",
+      "from": "recs",
+      "to": "recCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "e52",
+      "from": "recs",
+      "to": "catalogueDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Product facts for the rails"
+    },
+    {
+      "id": "e53",
+      "from": "sweeper",
+      "to": "inventoryDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Release lapsed reservations"
+    },
+    {
+      "id": "e54",
+      "from": "reindex",
+      "to": "catalogueDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Everything, to rebuild the index"
+    },
+    {
+      "id": "e55",
+      "from": "reindex",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "idempotent": true
+      },
+      "label": "Nightly full rebuild; a repeat writes the same documents"
+    },
+    {
+      "id": "e56",
+      "from": "catalogue",
+      "to": "mediaOriginals",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Seller uploads of pictures"
+    },
+    {
+      "id": "e57",
+      "from": "catalogue",
+      "to": "renditionJob",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "A new picture arrived"
+    },
+    {
+      "id": "e58",
+      "from": "renditionJob",
+      "to": "mediaOriginals",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "The originals to resize"
+    },
+    {
+      "id": "e59",
+      "from": "renditionJob",
+      "to": "mediaRenditions",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Renditions in every size"
+    },
+    {
+      "id": "e60",
+      "from": "cdn",
+      "to": "mediaRenditions",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Fetch a picture to serve"
+    }
+  ],
+  "layout": {
+    "customer": {
+      "x": 40,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "seller": {
+      "x": 40,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "webapp": {
+      "x": 380,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "sellerApp": {
+      "x": 380,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "edge": {
+      "x": 680,
+      "y": 260,
+      "w": 280,
+      "h": 274
+    },
+    "cdn": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "apiLb": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "cluster": {
+      "x": 1020,
+      "y": 0,
+      "w": 1050,
+      "h": 1184
+    },
+    "storefront": {
+      "x": 40,
+      "y": 430,
+      "w": 290,
+      "h": 64
+    },
+    "sellerPortal": {
+      "x": 40,
+      "y": 1080,
+      "w": 280,
+      "h": 64
+    },
+    "catalogue": {
+      "x": 380,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "search": {
+      "x": 380,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "basket": {
+      "x": 380,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "checkout": {
+      "x": 380,
+      "y": 430,
+      "w": 290,
+      "h": 64
+    },
+    "payment": {
+      "x": 380,
+      "y": 560,
+      "w": 280,
+      "h": 64
+    },
+    "fraud": {
+      "x": 380,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "notification": {
+      "x": 380,
+      "y": 820,
+      "w": 280,
+      "h": 64
+    },
+    "review": {
+      "x": 720,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "order": {
+      "x": 720,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "inventory": {
+      "x": 720,
+      "y": 560,
+      "w": 290,
+      "h": 64
+    },
+    "promotions": {
+      "x": 720,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "delivery": {
+      "x": 720,
+      "y": 820,
+      "w": 280,
+      "h": 64
+    },
+    "returns": {
+      "x": 720,
+      "y": 950,
+      "w": 280,
+      "h": 64
+    },
+    "recs": {
+      "x": 720,
+      "y": 1080,
+      "w": 280,
+      "h": 64
+    },
+    "sweeper": {
+      "x": 2760,
+      "y": 560,
+      "w": 220,
+      "h": 64
+    },
+    "reindex": {
+      "x": 2760,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "renditionJob": {
+      "x": 3100,
+      "y": 430,
+      "w": 220,
+      "h": 64
+    },
+    "catalogueDb": {
+      "x": 2420,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "searchIndex": {
+      "x": 2420,
+      "y": 170,
+      "w": 300,
+      "h": 64
+    },
+    "reviewsDb": {
+      "x": 2420,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "orderDb": {
+      "x": 2420,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "inventoryDb": {
+      "x": 2420,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "promoDb": {
+      "x": 2420,
+      "y": 690,
+      "w": 240,
+      "h": 64
+    },
+    "shipmentsDb": {
+      "x": 2420,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "paymentDb": {
+      "x": 2420,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "mediaOriginals": {
+      "x": 3100,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "mediaRenditions": {
+      "x": 3100,
+      "y": 300,
+      "w": 240,
+      "h": 64
+    },
+    "cartStore": {
+      "x": 2760,
+      "y": 300,
+      "w": 240,
+      "h": 64
+    },
+    "idemStore": {
+      "x": 2760,
+      "y": 430,
+      "w": 230,
+      "h": 64
+    },
+    "velocityCache": {
+      "x": 2760,
+      "y": 690,
+      "w": 210,
+      "h": 64
+    },
+    "recCache": {
+      "x": 2760,
+      "y": 1080,
+      "w": 220,
+      "h": 64
+    },
+    "activityEvents": {
+      "x": 1740,
+      "y": 1340,
+      "w": 200,
+      "h": 64
+    },
+    "orderEvents": {
+      "x": 1740,
+      "y": 1470,
+      "w": 200,
+      "h": 64
+    },
+    "psp": {
+      "x": 3100,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "carriers": {
+      "x": 3100,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "email": {
+      "x": 3100,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "push": {
+      "x": 3100,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "noteIdem": {
+      "x": 380,
+      "y": 690,
+      "w": 300,
+      "h": 126
+    },
+    "noteReserve": {
+      "x": 380,
+      "y": 950,
+      "w": 300,
+      "h": 109
+    },
+    "noteFraud": {
+      "x": 40,
+      "y": 820,
+      "w": 300,
+      "h": 92
+    },
+    "noteAsk": {
+      "x": 40,
+      "y": 1470,
+      "w": 300,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

@@ -1,0 +1,767 @@
+{
+  "diagrams": [
+    {
+      "id": "pay-top",
+      "name": "Payments platform",
+      "model": {
+        "version": 1,
+        "level": "system-context",
+      "overview": {
+        "purpose": "Takes a shopper's payment from a shop's checkout and sees it through to a confirmation email.",
+        "journeys": [{ "diagram": "pay-top", "flow": "flow-tap-email" }]
+      },
+        "checked": { "by": "Asha", "at": "2026-12-08" },
+        "nodes": [
+          {
+            "id": "merchantStore",
+            "type": "externalSystem",
+            "name": "Merchant's online store",
+            "props": { "owned": false },
+            "notes": "The shop the shopper buys from. It calls the platform on the shopper's behalf and never touches card data."
+          },
+          {
+            "id": "shopper",
+            "type": "user",
+            "name": "Shopper",
+            "props": {}
+          },
+          {
+            "id": "platform",
+            "type": "softwareSystem",
+            "name": "Payments platform",
+            "props": {},
+            "notes": "Drawn as one whole here: what it is made of opens from its marker.",
+            "opens": "pay-containers"
+          },
+          {
+            "id": "cardNetwork",
+            "type": "externalSystem",
+            "name": "Card network",
+            "props": { "owned": false },
+            "notes": "The rails a charge travels: authorise, capture, refund."
+          },
+          {
+            "id": "issuingBank",
+            "type": "externalSystem",
+            "name": "Issuer (the shopper's bank)",
+            "props": { "owned": false }
+          },
+          {
+            "id": "emailProvider",
+            "type": "externalSystem",
+            "name": "Email provider",
+            "props": { "owned": false }
+          },
+          {
+            "id": "smsProvider",
+            "type": "externalSystem",
+            "name": "SMS provider",
+            "props": { "owned": false }
+          },
+          {
+            "id": "n1",
+            "type": "note",
+            "name": "Two ways in: a merchant calls the public API from its own store, or a shopper pays on the platform's hosted page. Both reach the same payment service.",
+            "props": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-t1",
+            "from": "shopper",
+            "to": "merchantStore",
+            "props": { "call": "sync", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "uses" }
+          },
+          {
+            "id": "e-t2",
+            "from": "merchantStore",
+            "to": "platform",
+            "props": { "call": "sync", "timeoutMs": 3000, "retries": 0, "circuitBreaker": true, "interaction": "call", "protocol": "http" },
+            "label": "Take a payment"
+          },
+          {
+            "id": "e-t3",
+            "from": "platform",
+            "to": "cardNetwork",
+            "props": { "call": "sync", "timeoutMs": 15000, "retries": 1, "circuitBreaker": true, "interaction": "call", "protocol": "http", "idempotent": true },
+            "label": "Authorise, capture, refund"
+          },
+          {
+            "id": "e-t4",
+            "from": "cardNetwork",
+            "to": "issuingBank",
+            "props": { "call": "sync", "timeoutMs": 10000, "retries": 0, "circuitBreaker": false, "interaction": "call", "protocol": "http" },
+            "label": "Authorise the card"
+          },
+          {
+            "id": "e-t5",
+            "from": "platform",
+            "to": "merchantStore",
+            "props": { "call": "async", "timeoutMs": null, "retries": 3, "circuitBreaker": false, "interaction": "sends", "protocol": "http" },
+            "label": "Payment result webhook (can arrive twice)"
+          },
+          {
+            "id": "e-t6",
+            "from": "platform",
+            "to": "emailProvider",
+            "props": { "call": "sync", "timeoutMs": 4000, "retries": 3, "circuitBreaker": true, "interaction": "call", "protocol": "http" },
+            "label": "Receipt and confirmation email"
+          },
+          {
+            "id": "e-t7",
+            "from": "platform",
+            "to": "smsProvider",
+            "props": { "call": "sync", "timeoutMs": 4000, "retries": 3, "circuitBreaker": true, "interaction": "call", "protocol": "http" },
+            "label": "One-time passcodes"
+          }
+        ],
+        "layout": {
+          "merchantStore": { "x": 40, "y": 160, "w": 240, "h": 64 },
+          "shopper": { "x": 40, "y": 360, "w": 200, "h": 64 },
+          "platform": { "x": 560, "y": 300, "w": 320, "h": 90 },
+          "cardNetwork": { "x": 1180, "y": 300, "w": 200, "h": 64 },
+          "issuingBank": { "x": 1560, "y": 300, "w": 260, "h": 64 },
+          "emailProvider": { "x": 1180, "y": 120, "w": 200, "h": 64 },
+          "smsProvider": { "x": 1180, "y": 480, "w": 200, "h": 64 },
+          "n1": { "x": 560, "y": 540, "w": 320, "h": 110 }
+        },
+        "dismissed": [],
+        "packs": [{ "id": "core", "version": "1.0.0" }],
+        "flows": [
+          {
+            "id": "flow-tap-email",
+            "name": "A tap to a confirmation email",
+            "steps": [
+              {
+                "id": "pt1",
+                "type": "intro",
+                "caption": "A shopper taps Buy now on the merchant's online store.",
+                "nodes": ["shopper", "merchantStore"]
+              },
+              {
+                "id": "pt2",
+                "type": "message",
+                "caption": "The store asks the Payments platform to take the payment.",
+                "actor": "Shopper",
+                "edge": "e-t2"
+              },
+              {
+                "id": "pt3",
+                "type": "process",
+                "caption": "Inside the Payments platform, at the containers.",
+                "nodes": ["platform"],
+                "into": true
+              },
+              {
+                "id": "pt4",
+                "type": "message",
+                "caption": "The store's request arrives at the edge load balancer.",
+                "diagram": "pay-containers",
+                "edge": "e-c2"
+              },
+              {
+                "id": "pt5",
+                "type": "message",
+                "caption": "The load balancer hands it to the public API, which opens a checkout session for the basket.",
+                "diagram": "pay-containers",
+                "edge": "e-c3"
+              },
+              {
+                "id": "pt6",
+                "type": "message",
+                "caption": "The shopper taps Pay on the hosted payment page.",
+                "actor": "Shopper",
+                "diagram": "pay-containers",
+                "edge": "e-c1"
+              },
+              {
+                "id": "pt7",
+                "type": "message",
+                "caption": "Checkout asks the payment service to charge the session.",
+                "diagram": "pay-containers",
+                "edge": "e-c8"
+              },
+              {
+                "id": "pt8",
+                "type": "process",
+                "caption": "Inside the payment service.",
+                "diagram": "pay-containers",
+                "nodes": ["svc-payments"],
+                "into": true
+              },
+              {
+                "id": "pt9",
+                "type": "message",
+                "caption": "The charge API hands the command to the payment state machine, with the idempotency key from the session.",
+                "diagram": "pay-components",
+                "edge": "ce1"
+              },
+              {
+                "id": "pt10",
+                "type": "message",
+                "caption": "The state machine asks the card network adapter to authorise, and waits for the answer.",
+                "diagram": "pay-components",
+                "edge": "ce4"
+              },
+              {
+                "id": "pt11",
+                "type": "message",
+                "caption": "Authorised: the attempt is written, and an event goes onto Payment events. From here nothing waits for the email.",
+                "diagram": "pay-components",
+                "edge": "ce6"
+              },
+              {
+                "id": "pt12",
+                "type": "process",
+                "caption": "Back up a level, to the containers.",
+                "diagram": "pay-components",
+                "out": true
+              },
+              {
+                "id": "pt13",
+                "type": "message",
+                "caption": "The notification worker takes the payment-authorised event off the queue — also without waiting.",
+                "diagram": "pay-containers",
+                "edge": "e-c15"
+              },
+              {
+                "id": "pt14",
+                "type": "message",
+                "caption": "The worker asks the email provider to send the confirmation.",
+                "diagram": "pay-containers",
+                "edge": "e-c17"
+              },
+              {
+                "id": "pt15",
+                "type": "process",
+                "caption": "Back up to the whole platform.",
+                "diagram": "pay-containers",
+                "out": true
+              },
+              {
+                "id": "pt16",
+                "type": "conclusion",
+                "caption": "Paid in a second or two; the receipt follows from the queue at its own pace."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pay-containers",
+      "name": "Payments platform, the containers",
+      "model": {
+        "version": 1,
+        "level": "containers",
+        "checked": { "by": "Ravi", "at": "2026-09-14" },
+        "nodes": [
+          {
+            "id": "browser",
+            "type": "client",
+            "name": "Shopper's browser",
+            "props": {},
+            "notes": "One copy per shopper; the hosted payment page opens in it."
+          },
+          {
+            "id": "lb",
+            "type": "loadBalancer",
+            "name": "Edge load balancer",
+            "props": { "instances": 2 }
+          },
+          {
+            "id": "api",
+            "type": "service",
+            "name": "Public API",
+            "props": { "instances": 4, "stateless": true, "autoscaling": true },
+            "notes": "The API merchants call: sessions, charges, refunds, webhook set-up."
+          },
+          {
+            "id": "checkout",
+            "type": "service",
+            "name": "Checkout",
+            "props": { "instances": 3, "stateless": true, "autoscaling": true },
+            "notes": "The hosted payment page. Takes the shopper's card details, then hands one charge command to the payment service.",
+            "about": { "owner": "Sofia Almeida", "runbook": "https://wiki.payments.example/runbooks/checkout" }
+          },
+          {
+            "id": "sessionsDb",
+            "type": "database",
+            "name": "Checkout sessions DB",
+            "props": { "replicas": 3, "backups": true, "stateful": true },
+            "notes": "One row per session: what the store sold, how much, and how long the page stays open (an hour)."
+          },
+          {
+            "id": "core",
+            "type": "group",
+            "name": "Payment core",
+            "props": { "kind": "zone" }
+          },
+          {
+            "id": "svc-payments",
+            "type": "service",
+            "name": "Payment service",
+            "props": { "instances": 3, "stateless": true, "autoscaling": true },
+            "notes": "Authorise, capture, refund, and the payouts behind them.",
+            "opens": "pay-components",
+            "about": {
+              "owner": "Priya Raman",
+              "repository": "https://github.com/payments-example/payment-service",
+              "runbook": "https://wiki.payments.example/runbooks/payment-service",
+              "dashboard": "https://grafana.payments.example/d/payment-service"
+            },
+            "parent": "core"
+          },
+          {
+            "id": "db-payments",
+            "type": "database",
+            "name": "Payments DB",
+            "props": { "replicas": 3, "backups": true, "stateful": true },
+            "notes": "Every attempt and where its state machine stands. Written before the network is called.",
+            "parent": "core"
+          },
+          {
+            "id": "vault",
+            "type": "database",
+            "name": "Card vault",
+            "props": { "replicas": 3, "backups": true, "stateful": true },
+            "notes": "Tokenised cards. Only the payment service reads it, and it answers only with a token's one card.",
+            "parent": "core"
+          },
+          {
+            "id": "queue-events",
+            "type": "queue",
+            "name": "Payment events",
+            "props": { "consumers": 3, "deadLetter": true },
+            "notes": "Authorised, captured, refunded, payout sent. At least once: every consumer dedupes on the event id."
+          },
+          {
+            "id": "ledger",
+            "type": "service",
+            "name": "Ledger service",
+            "props": { "instances": 2, "stateless": true, "autoscaling": false },
+            "notes": "Double-entry: every payment becomes two entries, money in and money out.",
+            "about": { "owner": "Marta Kowalska" }
+          },
+          {
+            "id": "ledgerDb",
+            "type": "database",
+            "name": "Ledger DB",
+            "props": { "replicas": 3, "backups": true, "stateful": true }
+          },
+          {
+            "id": "notify",
+            "type": "service",
+            "name": "Notification worker",
+            "props": { "instances": 2, "stateless": true, "autoscaling": false },
+            "about": { "owner": "Dev Batra" }
+          },
+          {
+            "id": "hooks",
+            "type": "service",
+            "name": "Webhook sender",
+            "props": { "instances": 2, "stateless": true, "autoscaling": false },
+            "notes": "Delivers payment results to merchants' URLs. A delivery that fails retries with a backoff for a day."
+          },
+          {
+            "id": "ext-network",
+            "type": "externalSystem",
+            "name": "Card network",
+            "props": { "owned": false }
+          },
+          {
+            "id": "ext-store",
+            "type": "externalSystem",
+            "name": "Merchant's online store",
+            "props": { "owned": false }
+          },
+          {
+            "id": "ext-email",
+            "type": "externalSystem",
+            "name": "Email provider",
+            "props": { "owned": false }
+          },
+          {
+            "id": "ext-sms",
+            "type": "externalSystem",
+            "name": "SMS provider",
+            "props": { "owned": false }
+          },
+          {
+            "id": "n1",
+            "type": "note",
+            "name": "Both ways in land on the same payment service: the merchants' public API and the hosted page share one state machine, so a payment charged twice is one bug, not two.",
+            "props": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-c1",
+            "from": "browser",
+            "to": "checkout",
+            "props": { "call": "sync", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "uses" },
+            "label": "The hosted payment page"
+          },
+          {
+            "id": "e-c2",
+            "from": "ext-store",
+            "to": "lb",
+            "props": { "call": "sync", "timeoutMs": 5000, "retries": 2, "circuitBreaker": false, "interaction": "call", "protocol": "http" },
+            "label": "Open a session, take a payment"
+          },
+          {
+            "id": "e-c3",
+            "from": "lb",
+            "to": "api",
+            "props": { "call": "sync", "timeoutMs": 3000, "retries": 0, "circuitBreaker": false, "interaction": "call", "protocol": "http" }
+          },
+          {
+            "id": "e-c4",
+            "from": "lb",
+            "to": "checkout",
+            "props": { "call": "sync", "timeoutMs": 3000, "retries": 0, "circuitBreaker": false, "interaction": "call", "protocol": "http" },
+            "label": "Serve the page"
+          },
+          {
+            "id": "e-c5",
+            "from": "api",
+            "to": "sessionsDb",
+            "props": { "call": "sync", "timeoutMs": 500, "retries": 0, "circuitBreaker": false, "interaction": "read-write", "protocol": "sql" }
+          },
+          {
+            "id": "e-c6",
+            "from": "checkout",
+            "to": "sessionsDb",
+            "props": { "call": "sync", "timeoutMs": 500, "retries": 0, "circuitBreaker": false, "interaction": "read-write", "protocol": "sql" },
+            "label": "The session, kept while the page is open"
+          },
+          {
+            "id": "e-c7",
+            "from": "api",
+            "to": "svc-payments",
+            "props": { "call": "sync", "timeoutMs": 8000, "retries": 2, "circuitBreaker": true, "interaction": "call", "protocol": "grpc", "idempotent": true },
+            "label": "Charge, refund (idempotency key: session)"
+          },
+          {
+            "id": "e-c8",
+            "from": "checkout",
+            "to": "svc-payments",
+            "props": { "call": "sync", "timeoutMs": 8000, "retries": 2, "circuitBreaker": true, "interaction": "call", "protocol": "grpc", "idempotent": true },
+            "label": "Charge the session"
+          },
+          {
+            "id": "e-c9",
+            "from": "svc-payments",
+            "to": "db-payments",
+            "props": { "call": "sync", "timeoutMs": 500, "retries": 0, "circuitBreaker": false, "interaction": "read-write", "protocol": "sql" },
+            "label": "Written before the network is called"
+          },
+          {
+            "id": "e-c10",
+            "from": "svc-payments",
+            "to": "vault",
+            "props": { "call": "sync", "timeoutMs": 200, "retries": 0, "circuitBreaker": true, "interaction": "reads", "protocol": "http" },
+            "label": "Swap the token for the card"
+          },
+          {
+            "id": "e-c11",
+            "from": "svc-payments",
+            "to": "ext-network",
+            "props": { "call": "sync", "timeoutMs": 15000, "retries": 1, "circuitBreaker": true, "interaction": "call", "protocol": "http", "idempotent": true },
+            "label": "Authorise, capture, refund"
+          },
+          {
+            "id": "e-c12",
+            "from": "svc-payments",
+            "to": "queue-events",
+            "props": { "call": "async", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "sends" },
+            "label": "Authorised, captured, refunded"
+          },
+          {
+            "id": "e-c13",
+            "from": "queue-events",
+            "to": "ledger",
+            "props": { "call": "async", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "takes" }
+          },
+          {
+            "id": "e-c14",
+            "from": "ledger",
+            "to": "ledgerDb",
+            "props": { "call": "sync", "timeoutMs": 500, "retries": 0, "circuitBreaker": false, "interaction": "read-write", "protocol": "sql" }
+          },
+          {
+            "id": "e-c15",
+            "from": "queue-events",
+            "to": "notify",
+            "props": { "call": "async", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "takes" }
+          },
+          {
+            "id": "e-c16",
+            "from": "queue-events",
+            "to": "hooks",
+            "props": { "call": "async", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "takes" }
+          },
+          {
+            "id": "e-c17",
+            "from": "notify",
+            "to": "ext-email",
+            "props": { "call": "sync", "timeoutMs": 4000, "retries": 3, "circuitBreaker": true, "interaction": "call", "protocol": "http" }
+          },
+          {
+            "id": "e-c18",
+            "from": "notify",
+            "to": "ext-sms",
+            "props": { "call": "sync", "timeoutMs": 4000, "retries": 3, "circuitBreaker": true, "interaction": "call", "protocol": "http" }
+          },
+          {
+            "id": "e-c19",
+            "from": "hooks",
+            "to": "ext-store",
+            "props": { "call": "sync", "timeoutMs": 10000, "retries": 5, "circuitBreaker": false, "interaction": "sends", "protocol": "http" },
+            "label": "Payment result webhook (can arrive twice)"
+          },
+          {
+            "id": "e-c20",
+            "from": "ext-network",
+            "to": "svc-payments",
+            "props": { "call": "async", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "sends", "protocol": "http" },
+            "label": "Callback (can arrive twice)"
+          }
+        ],
+        "layout": {
+          "browser": { "x": 400, "y": 560, "w": 220, "h": 64 },
+          "lb": { "x": 400, "y": 300, "w": 220, "h": 64 },
+          "api": { "x": 740, "y": 180, "w": 180, "h": 64 },
+          "checkout": { "x": 740, "y": 420, "w": 220, "h": 64 },
+          "sessionsDb": { "x": 740, "y": 560, "w": 240, "h": 64 },
+          "core": { "x": 1060, "y": 60, "w": 520, "h": 320 },
+          "svc-payments": { "x": 40, "y": 60, "w": 280, "h": 64 },
+          "db-payments": { "x": 40, "y": 200, "w": 200, "h": 64 },
+          "vault": { "x": 300, "y": 200, "w": 180, "h": 64 },
+          "queue-events": { "x": 1060, "y": 560, "w": 220, "h": 64 },
+          "ledger": { "x": 1400, "y": 560, "w": 220, "h": 64 },
+          "ledgerDb": { "x": 1400, "y": 700, "w": 180, "h": 64 },
+          "notify": { "x": 740, "y": 820, "w": 260, "h": 64 },
+          "hooks": { "x": 400, "y": 820, "w": 230, "h": 64 },
+          "ext-network": { "x": 1700, "y": 120, "w": 200, "h": 64 },
+          "ext-store": { "x": 40, "y": 300, "w": 240, "h": 64 },
+          "ext-email": { "x": 740, "y": 1000, "w": 200, "h": 64 },
+          "ext-sms": { "x": 400, "y": 1000, "w": 180, "h": 64 },
+          "n1": { "x": 40, "y": 700, "w": 320, "h": 110 }
+        },
+        "dismissed": [],
+        "packs": [{ "id": "core", "version": "1.0.0" }]
+      }
+    },
+    {
+      "id": "pay-components",
+      "name": "Payment service, inside",
+      "model": {
+        "version": 1,
+        "level": "components",
+        "checked": { "by": "Asha", "at": "2026-11-21" },
+        "nodes": [
+          {
+            "id": "chargeApi",
+            "type": "service",
+            "name": "Charge API",
+            "props": { "instances": 2, "stateless": true, "autoscaling": false },
+            "notes": "The gRPC front door: one method per command, and every request carries an idempotency key."
+          },
+          {
+            "id": "sm",
+            "type": "service",
+            "name": "Payment state machine",
+            "props": { "instances": 3, "stateless": true, "autoscaling": true },
+            "notes": "One row per payment, one state at a time: asked, authorised, captured, refunded. Every change is written before the next command runs."
+          },
+          {
+            "id": "risk",
+            "type": "service",
+            "name": "Risk rules",
+            "props": { "instances": 2, "stateless": true, "autoscaling": false },
+            "notes": "Velocity and amount checks in memory; the slower ones were left to the network's own screens."
+          },
+          {
+            "id": "psp",
+            "type": "service",
+            "name": "Card network adapter",
+            "props": { "instances": 2, "stateless": true, "autoscaling": false },
+            "notes": "The only place that speaks the card network's dialect.",
+            "opens": "pay-psp",
+            "about": { "owner": "Priya Raman" }
+          },
+          {
+            "id": "idem",
+            "type": "cache",
+            "name": "Idempotency keys",
+            "props": { "instances": 3, "ttlSeconds": 86400 },
+            "notes": "A key seen in the last day is answered from here, so a retry cannot charge twice."
+          },
+          {
+            "id": "db-si",
+            "type": "database",
+            "name": "Payments DB",
+            "props": { "replicas": 3, "backups": true, "stateful": true },
+            "opens": "pay-containers",
+            "standIn": { "diagram": "pay-containers", "block": "db-payments" }
+          },
+          {
+            "id": "queue-si",
+            "type": "queue",
+            "name": "Payment events",
+            "props": { "consumers": 3, "deadLetter": true },
+            "opens": "pay-containers",
+            "standIn": { "diagram": "pay-containers", "block": "queue-events" }
+          }
+        ],
+        "edges": [
+          {
+            "id": "ce1",
+            "from": "chargeApi",
+            "to": "sm",
+            "props": { "call": "sync", "timeoutMs": 3000, "retries": 0, "circuitBreaker": false, "interaction": "call", "protocol": "grpc" }
+          },
+          {
+            "id": "ce2",
+            "from": "sm",
+            "to": "idem",
+            "props": { "call": "sync", "timeoutMs": 100, "retries": 1, "circuitBreaker": false, "interaction": "read-write" },
+            "label": "Seen this key already?"
+          },
+          {
+            "id": "ce3",
+            "from": "sm",
+            "to": "risk",
+            "props": { "call": "sync", "timeoutMs": 800, "retries": 0, "circuitBreaker": true, "interaction": "call", "protocol": "grpc" },
+            "label": "Worth allowing?"
+          },
+          {
+            "id": "ce4",
+            "from": "sm",
+            "to": "psp",
+            "props": { "call": "sync", "timeoutMs": 15000, "retries": 1, "circuitBreaker": true, "interaction": "call", "protocol": "grpc", "idempotent": true },
+            "label": "Authorise on the network"
+          },
+          {
+            "id": "ce5",
+            "from": "sm",
+            "to": "db-si",
+            "props": { "call": "sync", "timeoutMs": 500, "retries": 0, "circuitBreaker": false, "interaction": "read-write", "protocol": "sql" },
+            "label": "The attempt, written first"
+          },
+          {
+            "id": "ce6",
+            "from": "sm",
+            "to": "queue-si",
+            "props": { "call": "async", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "sends" },
+            "label": "Authorised, captured, refunded"
+          }
+        ],
+        "layout": {
+          "chargeApi": { "x": 40, "y": 160, "w": 220, "h": 64 },
+          "sm": { "x": 360, "y": 160, "w": 300, "h": 64 },
+          "risk": { "x": 740, "y": 40, "w": 180, "h": 64 },
+          "psp": { "x": 740, "y": 280, "w": 260, "h": 64 },
+          "idem": { "x": 360, "y": 360, "w": 220, "h": 64 },
+          "db-si": { "x": 740, "y": 440, "w": 200, "h": 64 },
+          "queue-si": { "x": 40, "y": 360, "w": 220, "h": 64 }
+        },
+        "dismissed": [],
+        "packs": [{ "id": "core", "version": "1.0.0" }]
+      }
+    },
+    {
+      "id": "pay-psp",
+      "name": "Card network adapter, inside",
+      "model": {
+        "version": 1,
+        "level": "components",
+        "checked": { "by": "Priya Raman", "at": "2026-10-30" },
+        "nodes": [
+          {
+            "id": "builder",
+            "type": "service",
+            "name": "Request builder",
+            "props": { "instances": 1, "stateless": true, "autoscaling": false },
+            "notes": "One shape per command, signed with the platform's key; the network refuses anything unsigned."
+          },
+          {
+            "id": "threeds",
+            "type": "service",
+            "name": "3-D Secure handler",
+            "props": { "instances": 2, "stateless": true, "autoscaling": false },
+            "notes": "Starts and finishes the shopper's challenge when the network asks for one."
+          },
+          {
+            "id": "net-si",
+            "type": "externalSystem",
+            "name": "Card network",
+            "props": { "owned": false },
+            "opens": "pay-containers",
+            "standIn": { "diagram": "pay-containers", "block": "ext-network" }
+          },
+          {
+            "id": "buffer",
+            "type": "queue",
+            "name": "Retry buffer",
+            "props": { "consumers": 1, "deadLetter": true },
+            "notes": "The callbacks the network sends twice, and the calls worth trying again."
+          },
+          {
+            "id": "mapper",
+            "type": "service",
+            "name": "Response mapper",
+            "props": { "instances": 1, "stateless": true, "autoscaling": false },
+            "notes": "Turns the network's codes into the state machine's states, so no other part of the service sees the dialect."
+          }
+        ],
+        "edges": [
+          {
+            "id": "pe1",
+            "from": "builder",
+            "to": "net-si",
+            "props": { "call": "sync", "timeoutMs": 15000, "retries": 1, "circuitBreaker": true, "interaction": "call", "protocol": "http", "idempotent": true },
+            "label": "Signed authorise, capture, refund"
+          },
+          {
+            "id": "pe2",
+            "from": "builder",
+            "to": "threeds",
+            "props": { "call": "sync", "timeoutMs": 3000, "retries": 0, "circuitBreaker": false, "interaction": "call", "protocol": "grpc" },
+            "label": "Is a challenge needed?"
+          },
+          {
+            "id": "pe3",
+            "from": "threeds",
+            "to": "net-si",
+            "props": { "call": "sync", "timeoutMs": 15000, "retries": 0, "circuitBreaker": false, "interaction": "call", "protocol": "http" },
+            "label": "Challenge started, finished"
+          },
+          {
+            "id": "pe4",
+            "from": "net-si",
+            "to": "buffer",
+            "props": { "call": "async", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "sends", "protocol": "http" },
+            "label": "Callbacks (can arrive twice)"
+          },
+          {
+            "id": "pe5",
+            "from": "buffer",
+            "to": "mapper",
+            "props": { "call": "async", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "takes" }
+          }
+        ],
+        "layout": {
+          "builder": { "x": 40, "y": 160, "w": 220, "h": 64 },
+          "threeds": { "x": 360, "y": 40, "w": 240, "h": 64 },
+          "net-si": { "x": 740, "y": 160, "w": 200, "h": 64 },
+          "buffer": { "x": 360, "y": 300, "w": 200, "h": 64 },
+          "mapper": { "x": 660, "y": 440, "w": 220, "h": 64 }
+        },
+        "dismissed": [],
+        "packs": [{ "id": "core", "version": "1.0.0" }]
+      }
+    }
+  ]
+}
