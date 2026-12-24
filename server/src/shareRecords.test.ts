@@ -271,7 +271,7 @@ describe('share records against a fake db', () => {
     const store = shareRecords(aFakeDb(gotInTx))
     const id = 'team-1'
     await store.put(id, LINK)
-    await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
     await store.setLastSeen(id, 'user-2', 4, LINK)
 
@@ -320,8 +320,8 @@ describe('share records against a fake db', () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     await store.put(id, LINK)
-    await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
-    await store.watch(id, LINK, { uid: 'user-3', email: 'reader@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch(id, LINK, { uid: 'user-3', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
     await store.deleteTeam(id, LINK)
 
@@ -350,19 +350,19 @@ describe('share records against a fake db', () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     await store.put(id, LINK)
-    await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
-    await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: new Date(MADE.getTime() + 5000), lastSeenVersion: 3, expiresAt: LINK_EXPIRES })
+    await store.watch(id, LINK, { uid: 'user-2', since: new Date(MADE.getTime() + 5000), lastSeenVersion: 3, expiresAt: LINK_EXPIRES })
     const kept = await store.watchers(id)
 
-    expect(kept).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 3, expiresAt: LINK_EXPIRES }])
+    expect(kept).toEqual([{ uid: 'user-2', since: MADE, lastSeenVersion: 3, expiresAt: LINK_EXPIRES }])
   })
 
   it('unwatch takes the watcher away, and says nothing when they were already gone', async () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     await store.put(id, LINK)
-    await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
     await store.unwatch(id, 'user-2', LINK)
     expect(await store.watchers(id)).toEqual([])
@@ -375,24 +375,24 @@ describe('share records against a fake db', () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     await store.put(id, LINK)
-    await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
     // Someone who does not watch the link leaves nothing behind and changes nothing.
     await store.setLastSeen(id, 'user-9', 9, LINK)
-    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }])
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }])
 
     // Moving the last seen leaves the expiry alone: a publish extends the link, not the watcher docs already kept.
     await store.setLastSeen(id, 'user-2', 4, LINK)
-    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 4, expiresAt: LINK_EXPIRES }])
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', since: MADE, lastSeenVersion: 4, expiresAt: LINK_EXPIRES }])
   })
 
   it('watchingFor finds the watches of one person, each with its share\u2019s id', async () => {
     const store = shareRecords(aFakeDb())
     await store.put('team-1', LINK)
     await store.put('team-2', LINK)
-    await store.watch('team-1', LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
-    await store.watch('team-2', LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 2, expiresAt: LINK_EXPIRES })
-    await store.watch('team-1', LINK, { uid: 'user-9', email: 'other@example.com', since: MADE, lastSeenVersion: 5, expiresAt: LINK_EXPIRES })
+    await store.watch('team-1', LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch('team-2', LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 2, expiresAt: LINK_EXPIRES })
+    await store.watch('team-1', LINK, { uid: 'user-9', since: MADE, lastSeenVersion: 5, expiresAt: LINK_EXPIRES })
 
     const mine = await store.watchingFor('user-2')
 
@@ -405,7 +405,7 @@ describe('share records against a fake db', () => {
     const id = 'team-1'
     await store.put(id, LINK)
 
-    await store.watch(id, LINK, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch(id, LINK, { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
     const kept = await store.watchers(id)
 
     expect(kept[0]?.expiresAt).toEqual(LINK_EXPIRES)
@@ -450,7 +450,7 @@ describe('share records against a fake db', () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     await store.put(id, LINK)
-    const watcher = { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
+    const watcher = { uid: 'user-2', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
     await store.watch(id, LINK, watcher)
 
     // A watcher who stopped while the ask was on its way is not written back.

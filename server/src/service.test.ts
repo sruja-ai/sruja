@@ -991,7 +991,7 @@ describe('a team link', () => {
       expiresAt: new Date(made + 90 * DAY),
     })
     // A teammate who opened the link before it had versions has seen it as version 1 all along.
-    watcherDocs.set(`${id}/user-2`, { uid: 'user-2', email: 'mate@example.com', since: new Date(made - DAY), lastSeenVersion: 1, expiresAt: new Date(made + 90 * DAY) })
+    watcherDocs.set(`${id}/user-2`, { uid: 'user-2', since: new Date(made - DAY), lastSeenVersion: 1, expiresAt: new Date(made + 90 * DAY) })
 
     const back = await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
 
@@ -1187,7 +1187,6 @@ describe('a team link', () => {
     // The watcher doc carries the expiry of the link at the moment they watched, so it goes when the link goes.
     expect((await store.watchers(id)).find((one) => one.uid === 'user-2')).toEqual({
       uid: 'user-2',
-      email: 'mate@example.com',
       since: new Date(made),
       lastSeenVersion: 1,
       expiresAt: new Date(made + 90 * DAY),
@@ -1223,7 +1222,7 @@ describe('a team link', () => {
     const id = 'teamownwatch0001'
     await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
 
-    expect(await store.watchers(id)).toEqual([{ uid: 'user-1', email: 'maker@example.com', since: new Date(made), lastSeenVersion: 1, expiresAt: new Date(made + 90 * DAY) }])
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-1', since: new Date(made), lastSeenVersion: 1, expiresAt: new Date(made + 90 * DAY) }])
 
     const stop = await teamPut(null, as(), 'DELETE', `${id}/watch`)
     expect(stop.status).toBe(204)
@@ -1392,6 +1391,22 @@ describe('a team link', () => {
     const failed = await teamPut(null, as(undefined, async () => false), 'POST', `${id}/hooks/1`)
     expect(failed.status).toBe(502)
     expect(await failed.json()).toEqual({ error: 'hook' })
+  })
+
+  it('a test message counts against how often one person may act', async () => {
+    const id = 'teamhooklimit001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    clearTold()
+    const limit = vi.fn(async () => ({ success: false }))
+
+    const refused = await teamPut(null, { ...as(), UPLOADS: { limit } }, 'POST', `${id}/hooks/1`)
+
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: 'often' })
+    expect(limit).toHaveBeenCalledWith({ key: 'hook-test:user-1' })
+    // Nothing was sent to the channel.
+    expect(told).toEqual([])
   })
 
   it('a hook that fails three times in a row is switched off', async () => {

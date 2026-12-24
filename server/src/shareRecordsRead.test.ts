@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { aFakeDb } from '../test/shareDb.ts'
 import { shareRecords } from './shareRecords.ts'
+import { fromWatcherData, toWatcherData } from './shareDocs.ts'
+import type { Watcher } from './records.ts'
 
 const epoch = new Date(0)
 const made = new Date('2026-01-01T00:00:00Z')
@@ -16,6 +18,17 @@ describe('reading stored share documents', () => {
     expect(await store.get('old')).toStrictEqual({
       id: 'old', mode: 'link', ownerUid: '', title: '', createdAt: made, updatedAt: made, expiresAt: epoch,
     })
+  })
+
+  it('keeps the account of a watcher and not an address, and reads a doc that still has one', () => {
+    const watcher: Watcher = { uid: 'user-2', since: made, lastSeenVersion: 3, expiresAt: expires }
+
+    // Written today: the doc has the account, and no address.
+    expect(Object.keys(toWatcherData(watcher)).sort()).toEqual(['expiresAt', 'lastSeenVersion', 'since', 'uid'])
+    // Written before this: the address that was kept is not given back.
+    const read = fromWatcherData({ ...toWatcherData(watcher), email: 'mate@example.com' })
+    expect(read).toEqual(watcher)
+    expect(read).not.toHaveProperty('email')
   })
 
   it.each(['broken', {}, { toDate: false }])('treats invalid expiry %j as expired', async expiresAt => {

@@ -11,6 +11,7 @@ import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
 import { meSession, meShares, meWatching } from './routes/session.ts'
 import { shareRecords } from './shareRecords.ts'
 import { sessionDeps } from './firebaseSession.ts'
+import { chatPoster } from './notify.ts'
 
 /*
  * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
@@ -43,23 +44,8 @@ if (!hashKey && !onlyThisMachine) {
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
 const session = googleClientId ? sessionDeps(googleClientId) : null
 
-// The poster the chat channels are told with: one JSON post per webhook, five seconds to answer, true on any 2xx.
-// A hang is cut off by the timeout so a dead channel cannot hold a publish's tell — or anything else — up.
-const NOTIFY = {
-  async post(url: string, text: string): Promise<boolean> {
-    try {
-      const back = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
-        signal: AbortSignal.timeout(5000),
-      })
-      return back.ok
-    } catch {
-      return false
-    }
-  },
-}
+// The poster the chat channels are told with, which `notify.ts` keeps apart from the server so it can be tried.
+const NOTIFY = chatPoster()
 
 const port = Number(process.env.PORT ?? 8080)
 const env: Omit<Env, 'clientAddress'> = {
