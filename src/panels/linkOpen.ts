@@ -26,12 +26,16 @@ export async function openWatched(one: Watching): Promise<void> {
  * row) names a landing, goes to the changed diagram and selects the changed block.
  */
 export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<string | null> {
+  // What one account may open is not shown once another is signed in, even while the first one's token is on its way.
+  const uid = firebaseAuth().current()?.uid
   const token = await firebaseAuth().idToken()
+  if (uid !== firebaseAuth().current()?.uid) return null
   if (!token) {
     useUi.getState().toast('error', 'Sign in to open a version of this team link.')
     return null
   }
   const fetched = await fetchTeamVersion(share, n, token)
+  if (uid !== firebaseAuth().current()?.uid) return null
   if (!fetched.ok) {
     useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
     return null

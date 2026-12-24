@@ -15,6 +15,10 @@ export type AccessChange = { at: string; by: string; kind: AccessChangeKind; who
 
 export type LinkAccess = {
   part: LinkPart
+  /** Changes with every change of access. Missing from a service older than it. */
+  revision?: string
+  /** For teammates. The owner receives this with the reader list in owned. */
+  audience?: Audience
   /** Who invited the person asking, while that invitation is open. */
   invitedBy?: string
   /** Who offers the ownership to the person asking, while that offer is open. */
@@ -29,7 +33,10 @@ export type LinkAccess = {
   }
 }
 
-/** What can be asked of a link's access. The owner manages the audience, invitations and offers. */
+/**
+ * What can be asked of a link's access. The owner manages the audience, invitations and offers. `settle` changes nothing
+ * but the revision, so a change asked for on an earlier revision can no longer be made.
+ */
 export type AccessRequest =
   | { action: 'set-audience'; audience: Audience }
   | { action: 'add-reader'; email: string }
@@ -43,3 +50,10 @@ export type AccessRequest =
   | { action: 'leave' }
   | { action: 'accept-ownership' }
   | { action: 'decline-ownership' }
+  | { action: 'settle' }
+
+/** What a person can ask for on the screen. */
+export type LinkAccessChange = Exclude<AccessRequest, { action: 'settle' }>
+
+/** A change on the access the person was shown. A service older than this form refuses it. */
+export type AccessRequestOn = { change: AccessRequest; revision?: string }

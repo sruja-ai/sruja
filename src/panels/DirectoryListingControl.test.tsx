@@ -81,7 +81,7 @@ it('shows the owner what would be listed, then lists and unlists the link', asyn
 
   expect(click('List in directory')).toContain('Saving…')
   await settle()
-  expect(draw()).toContain('Listed. Anyone in your Workspace')
+  expect(draw()).toContain('Listed. Teammates with access')
   expect(await listedTitles()).toEqual(['Checkout'])
 
   click('Remove from directory')

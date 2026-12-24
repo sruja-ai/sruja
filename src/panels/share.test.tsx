@@ -26,7 +26,7 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, setIncludeEvidence: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamAudience: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, setIncludeEvidence: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
@@ -110,8 +110,10 @@ describe('the sheet for sharing a diagram', () => {
 
       // Where a value came from is only worth asking about when the copy that would be sent records any.
       await useDiagrams.getState().importModel(model([{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred', confidence: 0.6 } } }]), 'Recorded')
+      const write = vi.spyOn(storage, 'setItem')
       expect(useDiagrams.getState().shareHasEvidence()).toBe(true)
       const html = draw({ includeEvidence: true })
+      expect(write).not.toHaveBeenCalled()
       expect(words(html)).toContain('Include where values came from')
       expect(html).toMatch(/type="checkbox"[^>]*checked=""/)
     } finally {
@@ -373,6 +375,29 @@ describe('the owner\u2019s publish of the next version', () => {
     expect(inTeamMode({ teamTitle: 'Orders platform' })).toBe('')
   })
 
+  it('offers a Workspace default and explains the first restricted version', () => {
+    expect(draw({ mode: 'team' })).toMatch(/name="share-access"[^>]*checked=""[^>]*>Everyone in my Workspace/)
+    const restricted = draw({ mode: 'team', teamAudience: 'named' })
+    expect(restricted).toMatch(/name="share-access"[^>]*checked=""[^>]*>Only people I name/)
+    expect(restricted).toContain('Only you can open it at first')
+  })
+
+  it('shows who can open a link before publishing and hides the title after access is lost', () => {
+    const sheet = { ...standing, teamTitle: 'Orders', team: TEAM_LINK }
+    const state = { uid: 'ben', busy: false, trouble: null, retryable: false, retry: vi.fn(), change: vi.fn() }
+    const publish = (access: import('../io/linkAccess.ts').LinkAccess | null, denied = false) =>
+      renderToStaticMarkup(<PublishSheet sheet={sheet} actions={actions} access={{ ...state, access, denied }} />)
+    expect(publish({ part: 'owner', owned: { readers: [], publishers: [], changes: [], audience: 'workspace' } })).toContain('Everyone in your Workspace')
+    expect(publish({ part: 'publisher', audience: 'named' })).toContain('named readers')
+    expect(publish({ part: 'publisher' })).toContain('couldn’t check who can open')
+    expect(publish({ part: 'reader', audience: 'named' })).toContain('You can no longer publish')
+    expect(publish(null, true)).not.toContain('Orders')
+    expect(publish(null, true)).not.toContain('What changed')
+    expect(publish(null, true)).toContain('Share a copy')
+    const typed = renderToStaticMarkup(<PublishSheet sheet={{ ...sheet, team: { ...TEAM_LINK, note: 'My note' } }} actions={actions} access={{ ...state, access: null, denied: true }} />)
+    expect(typed).toMatch(/id="share-note"[^>]*readOnly=""[^>]*value="My note"/)
+  })
+
   it('asks what changed, in a line, and holds the note to 140 letters', () => {
     const html = inTeamMode({ team: TEAM_LINK })
 
@@ -495,9 +520,8 @@ describe('the watch under the link of a copy', () => {
     expect(words(draw())).not.toContain('Watch')
   })
 
-  // The press turns the label at once and the ask of the service follows it, the way the bar's Watch does.
   // That happens in a page, which a server that draws one once has none of, so the wiring is read from the source.
-  it('turns at once, and the ask of the service follows it', () => {
+  it('asks the service before changing the watch label', () => {
     const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(dialog).toMatch(/next \? await watchTeam\(copy\.share, token\) : await unwatchTeam\(copy\.share, token\)/)
@@ -878,7 +902,7 @@ describe('the publish flow', () => {
     expect(dialog).toMatch(/restoredTeamState\(own\)/)
     // The lifetime is the service's to say: the record's publish time is not one, and the reopened
     // settings keep quiet until the service answers.
-    expect(dialog).toMatch(/until: '', version: home\.version/)
+    expect(dialog).toMatch(/idleTeamPublish\(.*, '', home\.version\)/)
     expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
     // What a publish that went out says, and what it keeps, is the flow's to say.
     const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))

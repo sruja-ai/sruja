@@ -317,9 +317,8 @@ describe('feedback lifetime and privacy', () => {
   it('works on a link made before history and audience fields existed', async () => {
     const { db, open, threads, publish } = await world()
     const doc = db.collection('shares').doc(ID)
-    const { version, access, ...legacy } = (await doc.get()).data!()!
+    const { version, access: _access, ...legacy } = (await doc.get()).data!()!
     expect(version).toBe(1)
-    expect(access).toBeUndefined()
     await doc.set(legacy)
     await db.collection('shares/' + ID + '/versions').doc('1').delete()
     await open()

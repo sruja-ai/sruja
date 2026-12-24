@@ -82,7 +82,7 @@ export type DiagramsContext = {
   goBack(saved: Saved, at: number, keepRecording?: boolean, history?: HistoryPolicy, stale?: () => boolean): Promise<boolean>
   followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[]
   importText(text: string, source: string): Promise<string | null>
-  importMany(result: ImportOk, filename: string, from?: string, isWanted?: () => boolean): Promise<string | null>
+  importMany(result: ImportOk, filename: string, from?: string, stale?: () => boolean, keepsSheet?: boolean): Promise<string | null>
   tellOpened(source: string, opened: string, result: ImportOk): void
 }
 

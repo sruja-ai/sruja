@@ -1,25 +1,35 @@
-import type { AccessRequest } from '../../../src/io/linkAccess.ts'
+import type { AccessRequest, AccessRequestOn } from '../../../src/io/linkAccess.ts'
 import { readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
-import { accessFor, changeAccess, mayRead, type AccessOutcome } from '../accessRules.ts'
+import { accessFor, changeAccess, changeShownAccess, mayPublish, mayRead, workspaceWide, type AccessOutcome } from '../accessRules.ts'
 import { verifiedPerson } from './reader.ts'
-import { admitWithoutTelling } from './team.ts'
+import { admitWithoutTelling, signInForTeam } from './team.ts'
 
 /* Who may read, publish or take ownership of a team link: `GET` and `POST /s/{id}/access`. */
 
 const WITH_EMAIL = ['invite', 'remove', 'offer', 'add-reader', 'remove-reader']
 const WITHOUT_EMAIL = ['withdraw', 'accept-invitation', 'decline-invitation', 'leave', 'accept-ownership', 'decline-ownership']
 
-async function readRequest(request: Request): Promise<AccessRequest | null> {
+function readChange(value: unknown): AccessRequest | null {
+  const { action, email, audience } = value as { action?: unknown; email?: unknown; audience?: unknown }
+  if (typeof action !== 'string') return null
+  if (action === 'set-audience') return audience === 'workspace' || audience === 'named' ? { action, audience } : null
+  if (WITH_EMAIL.includes(action)) return typeof email === 'string' ? ({ action, email } as AccessRequest) : null
+  return WITHOUT_EMAIL.includes(action) ? ({ action } as AccessRequest) : null
+}
+
+/** Reads a change, or one on the access the person was shown. A page from before revisions sends the change alone. */
+async function readRequest(request: Request): Promise<AccessRequest | AccessRequestOn | null> {
   const body = await readToLimit(request, 1024)
   if (!body.ok) return null
   try {
-    const { action, email, audience } = JSON.parse(new TextDecoder().decode(body.bytes)) as { action?: unknown; email?: unknown; audience?: unknown }
-    if (typeof action !== 'string') return null
-    if (action === 'set-audience') return audience === 'workspace' || audience === 'named' ? { action, audience } : null
-    if (WITH_EMAIL.includes(action)) return typeof email === 'string' ? ({ action, email } as AccessRequest) : null
-    return WITHOUT_EMAIL.includes(action) ? ({ action } as AccessRequest) : null
+    const asked = JSON.parse(new TextDecoder().decode(body.bytes)) as { change?: unknown; revision?: unknown }
+    if (asked.change === undefined) return readChange(asked)
+    const { revision } = asked
+    if ((asked.change as { action?: unknown }).action === 'settle') return { change: { action: 'settle' } }
+    const change = readChange(asked.change)
+    return change !== null && typeof revision === 'string' ? { change, revision } : null
   } catch {
     return null
   }
@@ -29,13 +39,27 @@ const REFUSALS: Record<Extract<AccessOutcome, { ok: false }>['reason'], [number,
   'not-allowed': [403, 'word'],
   // The invitation or offer was withdrawn, answered or has lapsed.
   'nothing-open': [409, 'none'],
-  'bad-request': [400, 'word'],
+  // The access is no longer the one this person was shown.
+  changed: [409, 'changed'],
+  'bad-request': [400, 'address'],
   full: [400, 'full'],
   'readers-full': [400, 'readers-full'],
 }
 
+/** Returns only the audience that the current owner may confirm to renew an expired link. */
+async function renewalAccess(request: Request, env: Env, record: ShareRecord | null, allowed: Allowed, at: number): Promise<Response> {
+  const who = await signInForTeam(request, env, at)
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (!who.hd || !record || record.mode !== 'team' || record.teamDomain !== who.hd ||
+    record.ownerUid !== who.uid || !mayPublish(record, who.uid, new Date(at))) return reply(404, allowed, { error: 'none' })
+  return reply(200, allowed, { part: 'owner', audience: workspaceWide(record) ? 'workspace' : 'named' })
+}
+
 /** Tells a teammate their part in a link, or makes one change to who may do what. Returns null for any other method. */
 export async function teamAccess(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response | null> {
+  if (gone && request.method === 'GET' && new URL(request.url).searchParams.get('for') === 'renewal') {
+    return renewalAccess(request, env, record, allowed, now())
+  }
   const access = await admitWithoutTelling(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
   // An invitation or an offer is for whoever holds the address, so one that is not verified counts as none.
@@ -47,7 +71,8 @@ export async function teamAccess(request: Request, env: Env, name: string, recor
   // Every change is recorded with an address, so an account without a verified one can only read.
   const asked = person.email === '' ? null : await readRequest(request)
   if (asked === null) return reply(400, allowed, { error: 'word' })
-  const outcome = await env.RECORDS!.changeAccess(name, access.record, (link) => changeAccess(link, person, asked, now()))
+  const outcome = await env.RECORDS!.changeAccess(name, access.record, (link) =>
+    'change' in asked ? changeShownAccess(link, person, asked, now()) : changeAccess(link, person, asked, now()))
   if (outcome === 'gone') return reply(404, allowed, { error: 'none' })
   // Leaving as publisher can end the caller's last right to see even an outstanding offer.
   if (outcome.ok) return mayRead(outcome, person.uid) ? reply(200, allowed, accessFor(outcome, person, now())) : reply(204, allowed)

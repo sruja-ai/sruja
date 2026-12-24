@@ -1,7 +1,7 @@
 import type { Model, ModelNode, ResourceMatch } from '../../model/types.ts'
 import { isStandIn } from '../../model/standIn.ts'
 import type { PackManifest } from '../../packs/types.ts'
-import { normalizeResourceName } from '../deployed/diff.ts'
+import { normalizeResourceName } from '../deployed/resourceName.ts'
 import { parseIsoDate } from '../../model/isoDate.ts'
 import type { ResourceMatchConflict } from '../../model/resourceMatches.ts'
 import type { InventoryResource, ResourceInventory } from './resourceInventory.ts'

@@ -21,8 +21,8 @@ import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
  * that a person is here, drawn where the service asks for it.
  */
 
-export function ShareSheet({ sheet, actions, linkAccess, children, opener }: {
-  sheet: Sheet; actions: ShareActions; linkAccess?: ReactNode; children?: ReactNode; opener?: DialogOpener
+export function ShareSheet({ sheet, actions, linkAccess, children, denied, opener }: {
+  sheet: Sheet; actions: ShareActions; linkAccess?: ReactNode; children?: ReactNode; denied?: boolean; opener?: DialogOpener
 }) {
   const { link } = sheet
   const name = useDiagrams((state) => state.name)
@@ -45,7 +45,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, opener }: {
   const choose = !nothingToMake && sheet.canTeam && link === null && !sheet.copy && !hasTeam
 
   return (
-    <Dialog title={`Share “${name}”`} onClose={actions.close} opener={opener}>
+    <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close} opener={opener}>
       <div className="share">
         {!nothingToMake && sheet.canTeam && choose && (
           <div className="share__modes" role="radiogroup" aria-label="Who can open the link">
@@ -73,7 +73,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, opener }: {
               />
               <span className="share__mode-words">
                 <strong>My team</strong>
-                <span>Teammates signed in to your Workspace open it. Each publish is a new version; teammates can watch it. We can read it.</span>
+                <span>Choose who in your Workspace can open it. Teammates can watch for new versions. We can read it.</span>
                 {!sheet.teamReady && sheet.workspaceUnsure && (
                   <span className="share__note">We signed you in, but could not confirm your Workspace just now, so team links stay off. Try signing in again below.</span>
                 )}
@@ -89,6 +89,20 @@ export function ShareSheet({ sheet, actions, linkAccess, children, opener }: {
         )}
         {!nothingToMake && sheet.canTeam && choose && sheet.mode === 'team' && (
           <div className="share__team">
+            <div className="field" role="radiogroup" aria-labelledby="share-access-label">
+              <span id="share-access-label" className="field__label">Who can open it</span>
+              <label className="share__option">
+                <input type="radio" name="share-access" value="workspace" disabled={busy}
+                  checked={sheet.teamAudience !== 'named'} onChange={() => actions.setTeamAudience('workspace')} />
+                Everyone in my Workspace
+              </label>
+              <label className="share__option">
+                <input type="radio" name="share-access" value="named" disabled={busy}
+                  checked={sheet.teamAudience === 'named'} onChange={() => actions.setTeamAudience('named')} />
+                Only people I name
+              </label>
+            </div>
+            {sheet.teamAudience === 'named' && <p className="share__note" role="status">Only you can open it at first. Add readers in Link settings after you make the link.</p>}
             <label className="field">
               <span className="field__label">Title</span>
               <input
@@ -121,12 +135,12 @@ export function ShareSheet({ sheet, actions, linkAccess, children, opener }: {
           <div className="share__team">
             <label className="field">
               <span className="field__label">The team link</span>
-              <input id="share-team-link" className="text-input share__link" readOnly value={teamLink.url} onFocus={(event) => event.currentTarget.select()} />
+              <input data-first={sheet.madeTeamHere || undefined} id="share-team-link" className="text-input share__link" readOnly value={teamLink.url} onFocus={(event) => event.currentTarget.select()} />
             </label>
             <p className="share__note">
               {sheet.madeTeamHere
-                ? 'The link is made. Publish, on the bar, sends the next version to your team.'
-                : 'Publish, on the bar, sends the next version of this link to your team.'}
+                ? 'The link is ready. Use Publish to send an update.'
+                : 'Use Publish to send an update to this link.'}
             </p>
           </div>
         )}
@@ -142,13 +156,14 @@ export function ShareSheet({ sheet, actions, linkAccess, children, opener }: {
             <button
               type="button"
               className={sheet.copy.watching ? 'button is-on' : 'button'}
+              aria-disabled={sheet.copy.saving || denied}
               aria-pressed={sheet.copy.watching}
-              onClick={actions.toggleCopyWatch}
+              onClick={() => { if (!denied) actions.toggleCopyWatch() }}
             >
               {sheet.copy.watching ? <BellRing size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
               {sheet.copy.watching ? 'Watching' : 'Watch'}
             </button>
-            {sheet.copy.trouble !== null && (
+            {!denied && sheet.copy.trouble !== null && (
               <p className="share__note is-warning" role="status">
                 {sheet.copy.trouble}
               </p>
@@ -156,7 +171,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, opener }: {
           </>
         )}
         {linkAccess}
-        {!nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
+        {!denied && !nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />
         {!nothingToMake && commentCount > 0 && (

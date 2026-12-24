@@ -1,9 +1,10 @@
 import { VERSION_HEADER, SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
+import type { Audience } from '../../../src/io/linkAccess.ts'
 import { DAY, counted, readToLimit, reply, signedIn, type Allowed, type Who } from '../http.ts'
 import { hookHostOk, hookMessage, hostOf, landingOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
-import { changeAccess, mayPublish, workspaceWide } from '../accessRules.ts'
+import { changeAccess, initialWorkspaceAccess, mayPublish, workspaceWide } from '../accessRules.ts'
 import { mayOpen, signInIsFresh, verifiedPerson } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
 
@@ -11,6 +12,8 @@ import { belongsTo } from '../shareDocs.ts'
  * The team routes: the head, the version history, one version, watching, the chat channels, the open link and the
  * publish behind one team link. Every route admits a caller the same way before its own work.
  */
+
+const isAudience = (value: unknown): value is Audience => value === 'workspace' || value === 'named'
 
 /** How many chat channels one team link may be told on. */
 const HOOK_LIMIT = 3
@@ -312,8 +315,9 @@ export async function putTeam(
   } catch {
     return reply(400, allowed, { error: 'word' })
   }
-  // A first publish can be private from the outset. Later changes go through the owner's access route.
-  if (!body || (body.audience !== undefined && (existing || (body.audience !== 'workspace' && body.audience !== 'named')))) return reply(400, allowed, { error: 'word' })
+  // A first publish chooses the audience. An update changes nothing about it: it says which one its publisher was shown.
+  // Services before that refused an audience on an update, so one of them never publishes to people the page did not name.
+  if (!body || (body.audience !== undefined && !isAudience(body.audience))) return reply(400, allowed, { error: 'word' })
   const diagramJson = JSON.stringify(body.diagram ?? null)
   if (diagramJson.length > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
@@ -364,20 +368,23 @@ export async function putTeam(
     publishedBy: who.email ?? '',
     publisherUid: who.uid,
   }
-  if (body.audience === 'named') {
+  if (!existing && body.audience === 'named') {
     const person = verifiedPerson(who)
     if (!person.email) return reply(400, allowed, { error: 'word' })
     const initial = changeAccess(record, person, { action: 'set-audience', audience: 'named' }, at)
     if (!initial.ok) return reply(400, allowed, { error: 'word' })
     record.access = initial.access
+  } else if (!existing) {
+    record.access = initialWorkspaceAccess()
   }
   // The link doc, its version doc and the one prune land in one transaction, which re-reads the link inside itself:
   // two publishes standing on the same version cannot both go through, and the one that finds the version moved is
   // answered 409, the same as the cheap If-Match check above says.
-  const published = await env.RECORDS.publishVersion(name, record, previousN, 20, baseline)
+  const published = await env.RECORDS.publishVersion(name, record, previousN, 20, baseline, existing ? body.audience : undefined)
   if (published === 'refused') return reply(403, allowed, { error: 'word' })
   if (published === 'stale') return reply(409, allowed, { error: 'version' })
   if (published === 'gone') return reply(404, allowed, { error: 'none' })
+  if (published === 'audience') return reply(409, allowed, { error: 'audience' })
   // The maker watches their own link from the first publish, and every publish of their own counts as seen at once.
   // After they stop watching, the last-seen write says nothing, so a publish does not put them back.
   if (!existing) {

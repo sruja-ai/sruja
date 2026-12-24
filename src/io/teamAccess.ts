@@ -1,5 +1,5 @@
 import { isRecord, isText } from '../model/guards.ts'
-import type { AccessChange, AccessChangeKind, AccessRequest, LinkAccess } from './linkAccess.ts'
+import type { AccessChange, AccessChangeKind, AccessRequest, AccessRequestOn, LinkAccess } from './linkAccess.ts'
 import { sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK } from './shareRequest.ts'
 import type { Reply } from './shareRequest.ts'
@@ -21,27 +21,30 @@ function isReader(value: unknown): value is { email: string; bound: boolean } {
 
 function readAccess(value: unknown): LinkAccess | null {
   if (!isRecord(value)) return null
-  const { part, invitedBy, offeredBy, owned } = value
+  const { part, audience, invitedBy, offeredBy, owned } = value
+  const revision = isText(value.revision) ? { revision: value.revision } : {}
   if (part === 'owner') {
     if (!isRecord(owned) || (owned.audience !== 'workspace' && owned.audience !== 'named') ||
       !Array.isArray(owned.readers) || !owned.readers.every(isReader) ||
       !Array.isArray(owned.publishers) || !owned.publishers.every(isPublisher) ||
       !Array.isArray(owned.changes) || !owned.changes.every(isChange)) return null
     const { publishers, offeredTo, changes } = owned
-    return { part, owned: { audience: owned.audience, readers: owned.readers, publishers, changes, ...(isText(offeredTo) ? { offeredTo } : {}) } }
+    return { part, ...revision, owned: { audience: owned.audience, readers: owned.readers, publishers, changes, ...(isText(offeredTo) ? { offeredTo } : {}) } }
   }
   if (part !== 'publisher' && part !== 'invited' && part !== 'reader') return null
   return {
     part,
+    ...revision,
+    ...(audience === 'workspace' || audience === 'named' ? { audience } : {}),
     ...(part === 'invited' && isText(invitedBy) ? { invitedBy } : {}),
     ...(isText(offeredBy) ? { offeredBy } : {}),
   }
 }
 
-function askTeamAccess(id: string, token: string): Promise<Reply<LinkAccess>>
-function askTeamAccess(id: string, token: string, change: AccessRequest): Promise<Reply<LinkAccess | null>>
-async function askTeamAccess(id: string, token: string, change?: AccessRequest): Promise<Reply<LinkAccess | null>> {
-  const response = await askShareServiceFor(`${sharePath(id)}/access`, {
+function askTeamAccess(id: string, token: string, change?: undefined, forRenewal?: boolean): Promise<Reply<LinkAccess>>
+function askTeamAccess(id: string, token: string, change: AccessRequest | AccessRequestOn): Promise<Reply<LinkAccess | null>>
+async function askTeamAccess(id: string, token: string, change?: AccessRequest | AccessRequestOn, forRenewal = false): Promise<Reply<LinkAccess | null>> {
+  const response = await askShareServiceFor(`${sharePath(id)}/access${forRenewal ? '?for=renewal' : ''}`, {
     method: change ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${token}`, ...(change ? { 'Content-Type': 'application/json' } : {}) },
     ...(change ? { body: JSON.stringify(change) } : {}),
@@ -49,8 +52,12 @@ async function askTeamAccess(id: string, token: string, change?: AccessRequest):
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await readRefusal(response), status: response.status }
   // Leaving can end the right to read. The service then confirms it with an empty 204 and says nothing about the link.
-  if (response.status === 204 && change?.action === 'leave') return { ok: true, value: null }
-  const value = readAccess(await response.json().catch(() => null))
+  if (response.status === 204) return { ok: true, value: null }
+  const body: unknown = await response.json().catch(() => null)
+  if (forRenewal && isRecord(body) && body.part === 'owner' && (body.audience === 'workspace' || body.audience === 'named')) {
+    return { ok: true, value: { part: 'owner', audience: body.audience } }
+  }
+  const value = readAccess(body)
   return value ? { ok: true, value } : { ok: false, reason: 'bad-answer' }
 }
 
@@ -59,7 +66,15 @@ export function fetchLinkAccess(id: string, token: string): Promise<Reply<LinkAc
   return askTeamAccess(id, token)
 }
 
-/** Changes access once and returns what the signed-in teammate may know afterward, or null when they left and may no longer open the link. */
-export function changeLinkAccess(id: string, change: AccessRequest, token: string): Promise<Reply<LinkAccess | null>> {
-  return askTeamAccess(id, token, change)
+/** Reads the audience an owner may confirm to renew a link that has expired. */
+export function fetchRenewalAccess(id: string, token: string): Promise<Reply<LinkAccess>> {
+  return askTeamAccess(id, token, undefined, true)
+}
+
+/**
+ * Changes access once and returns what the signed-in teammate may know afterward, or null when they left and may no longer
+ * open the link. With the `revision` they were shown, it is refused with `changed` when the access is another one by now.
+ */
+export function changeLinkAccess(id: string, change: AccessRequest, token: string, revision?: string): Promise<Reply<LinkAccess | null>> {
+  return askTeamAccess(id, token, revision === undefined && change.action !== 'settle' ? change : { change, revision })
 }
