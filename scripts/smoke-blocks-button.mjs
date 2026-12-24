@@ -22,8 +22,20 @@ export async function checkBlocksButton(browser, url) {
         await activate(button('Review panel'))
         await page.locator('.canvas-play').waitFor()
         assert.equal(await show.count(), 0, `${at}: a diagram that is only looked at offers its blocks`)
+        // The panel can still be opened from More, for its map. Its blocks wait until the diagram is edited.
         await activate(button('More'))
-        await activate(button('Edit diagram'))
+        const showFromMore = page.locator('.popover').getByText('Show the blocks panel', { exact: true })
+        if (!(await showFromMore.isVisible())) await activate(page.locator('.popover').getByText('View', { exact: true }))
+        await activate(showFromMore)
+        await page.keyboard.press('Escape')
+        await page.locator('.popover').waitFor({ state: 'detached' })
+        const panel = page.locator('.palette')
+        await panel.getByText('This diagram is view-only, so no block can be added.').waitFor()
+        assert.equal(await button('Add Database').count(), 0, `${at}: a view-only diagram offers a block to add`)
+        await activate(panel.getByRole('button', { name: 'Edit diagram', exact: true }))
+        await page.locator('#palette-tab-blocks:focus').waitFor()
+        await button('Add Database').waitFor()
+        await activate(button('Hide the blocks panel'))
       }
       await show.waitFor()
       const [box, play] = [await show.boundingBox(), await page.locator('.canvas-play').boundingBox()]

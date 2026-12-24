@@ -866,6 +866,10 @@ kbd {
   color: var(--ink-500);
 }
 
+.palette__empty .button {
+  margin-bottom: var(--space-16);
+}
+
 /* Collapsed to its icons: the canvas gets the room. */
 .palette--compact {
   width: 60px;

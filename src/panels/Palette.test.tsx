@@ -39,7 +39,23 @@ describe('the blocks panel', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(model([node('svc', 'service')]))
-    useUi.setState({ paletteOpen: true, paletteCompact: false, selected: { nodes: [], edges: [] }, recent: [] })
+    useUi.setState({ paletteOpen: true, paletteCompact: false, selected: { nodes: [], edges: [] }, recent: [], viewOnly: false })
+  })
+
+  it.each([false, true])('offers no block while the diagram is view-only, says why, and leaves the map as it is (icons only: %s)', (paletteCompact) => {
+    useUi.setState({ viewOnly: true, paletteCompact, selected: { nodes: ['svc'], edges: [] }, recent: ['service'] })
+    const html = draw()
+    expect(groups(html)).toEqual([])
+    expect(offered(html).filter((name) => name?.startsWith('Add'))).toEqual([])
+    expect(html).not.toContain('draggable')
+    expect(html).not.toContain('Find a block')
+    expect(html).toContain('Edit diagram')
+    if (!paletteCompact) expect(html).toContain('This diagram is view-only, so no block can be added.')
+
+    useUi.setState({ paletteTab: 'map' })
+    const map = draw()
+    useUi.setState({ paletteTab: 'blocks' })
+    expect(map).not.toContain('Edit diagram')
   })
 
   it('keeps every category where it is when a block is selected and others have been used', () => {

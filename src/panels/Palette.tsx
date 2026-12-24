@@ -22,6 +22,7 @@ import { hideBlocksPanel } from './blocksPanel.ts'
 import { IconButton } from './IconButton.tsx'
 import { MapPanel } from './MapPanel.tsx'
 import { MapRail } from './MapRail.tsx'
+import { PaletteViewOnly } from './PaletteViewOnly.tsx'
 
 /**
  * The block types of the active packs. Drag one onto the canvas, or click to add it in the middle
@@ -46,6 +47,7 @@ export function Palette() {
   const narrow = useNarrowWindow()
   const tight = useTightWindow()
   const noRoom = useNoRoomForPanels()
+  const viewOnly = useUi((state) => state.viewOnly)
   // The ask for the whole map in a narrow window is the Map tab's own: the whole tree shows there,
   // while the Blocks tab keeps following the window, whatever was asked of the map. The rail in a
   // narrow window is the header's own ask, for the visit alone.
@@ -218,7 +220,7 @@ export function Palette() {
           )}
         </div>
 
-        {paletteTab === 'blocks' && !iconsOnly && (
+        {paletteTab === 'blocks' && !iconsOnly && !viewOnly && (
           <Fragment key={openId}>
             <p className="panel-hint palette__hint">
               {next.length > 0 ? (
@@ -244,6 +246,8 @@ export function Palette() {
         ) : (
           <MapPanel />
         )
+      ) : viewOnly ? (
+        <PaletteViewOnly iconsOnly={iconsOnly} />
       ) : (
         <Fragment key={openId}>
           {searching ? (
