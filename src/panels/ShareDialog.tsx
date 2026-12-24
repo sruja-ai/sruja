@@ -225,7 +225,6 @@ function ShareForm() {
   }
 
   const publishing = useUi((state) => state.publishing)
-
   if (empty) {
     return (
       <Dialog title="Share a link" onClose={close}>
@@ -366,7 +365,6 @@ function ShareForm() {
     },
     close,
   }
-
   const renderSheet = (access?: LinkAccessState, controls?: ReactNode) => {
     const owner = access?.access?.part === 'owner'
     const prefs = access?.uid && owner && teamId ? teamPublishPrefs(teamId, access.uid) : {}
