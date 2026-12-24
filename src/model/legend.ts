@@ -1,3 +1,5 @@
+import { shapeOf } from './blockShapes.ts'
+import type { BlockShape } from './blockShapes.ts'
 import { callOf } from './connections.ts'
 import { isNote } from './notes.ts'
 import { GROUP_KINDS, groupKind, isGroup } from './groups.ts'
@@ -19,6 +21,7 @@ export type LegendBlock = {
   /** The colour of its type, as on the canvas. Nothing for a type no active pack defines, which is drawn grey. */
   colour?: string
   icon?: string
+  shape?: BlockShape
 }
 
 export type Legend = {
@@ -51,7 +54,10 @@ export function legendOf(model: Model, packs: readonly PackManifest[]): Legend {
     // A group is in the key by its kind, not as a block, and a note stands for nothing but its words. Each kind is in the key once.
     if (isGroup(node) || isNote(node) || blocks.has(node.type)) continue
     const entry = paletteEntry(packs, node.type)
-    blocks.set(node.type, { type: node.type, label: typeLabel(packs, node.type), ...(entry?.colour ? { colour: entry.colour } : {}), icon: iconOf(packs, node.type) })
+    const shape = shapeOf(model, node.type)
+    blocks.set(node.type, { ...(shape === 'card' ? {} : { shape }), type: node.type, label: typeLabel(packs, node.type),
+      ...(entry?.colour ? { colour: entry.colour } : {}), icon: iconOf(packs, node.type),
+    })
   }
   return {
     blocks: [...blocks.values()],

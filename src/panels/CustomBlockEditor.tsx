@@ -1,6 +1,8 @@
 import type { KeyboardEvent } from 'react'
 import { fieldIdOf, NAME_MAX_LENGTH, newProp, PROPS_MAX } from './customBlockDraft.ts'
 import type { BlockDraft, KindChoice } from './customBlockDraft.ts'
+import type { BlockShape } from '../model/blockShapes.ts'
+import { CustomBlockShapePicker } from './CustomBlockShapePicker.tsx'
 import type { HeldValues } from '../model/customTypeValues.ts'
 import { CustomBlockProblem, CustomBlockSelectField, CustomBlockTextField } from './CustomBlockFields.tsx'
 import { CustomBlockColourPicker } from './CustomBlockColourPicker.tsx'
@@ -20,6 +22,7 @@ export function CustomBlockEditor({
   held,
   kinds,
   kindIcon,
+  kindShape,
   trouble,
   onChange,
   onSave,
@@ -35,6 +38,7 @@ export function CustomBlockEditor({
   kinds: readonly KindChoice[]
   /** The icon key of the kind it extends, where that kind has one of its own. */
   kindIcon: string | undefined
+  kindShape?: BlockShape
   /** Why the drawing could not take the type, in a sentence. */
   trouble: string | null
   onChange: (draft: BlockDraft) => void
@@ -95,6 +99,7 @@ export function CustomBlockEditor({
         kindIcon={kindIcon}
         onChange={(icon) => onChange({ ...draft, icon })}
       />
+      <CustomBlockShapePicker id={fieldIdOf('shape')} value={draft.shape} inherited={kindShape} onChange={(shape) => onChange({ ...draft, shape })} />
       <CustomBlockTextField
         id={fieldIdOf('category')}
         label="Category"

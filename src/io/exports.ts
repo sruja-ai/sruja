@@ -14,7 +14,7 @@ import { textWidth, wrapText } from '../model/text.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { iconOf, isKindOf, paletteEntry } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { escapeSvgText, opensMark, shapedSvg, svgNumber } from './exportSvgBlocks.ts'
+import { escapeSvgText, opensMark, shapedSvg, shapeSwatchSvg, svgNumber } from './exportSvgBlocks.ts'
 
 /*
  * The diagram as text: a Mermaid flowchart for wikis and chat tools, and an SVG picture for
@@ -254,7 +254,10 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
       // As on the canvas: a tile in the colour of the type, with its icon on it. A type no pack defines is grey.
       const colour = block.colour ?? colours.link
       const icon = iconMarkup(block.icon, 14)?.replaceAll('currentColor', colour)
-      return `<g class="legend-block"><rect x="${svgNumber(at.x)}" y="${svgNumber(at.y - 9)}" width="18" height="18" rx="4" fill="${colour}" fill-opacity="0.13"/>${
+      const swatch = block.shape
+        ? shapeSwatchSvg(block.shape, at.x, at.y - 9, colour)
+        : `<rect x="${svgNumber(at.x)}" y="${svgNumber(at.y - 9)}" width="18" height="18" rx="4" fill="${colour}" fill-opacity="0.13"/>`
+      return `<g class="legend-block">${swatch}${
         icon ? `<g transform="translate(${svgNumber(at.x + 2)} ${svgNumber(at.y - 7)})">${icon}</g>` : ''
       }${words(at, block.label)}</g>`
     })

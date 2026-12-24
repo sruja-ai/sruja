@@ -1,5 +1,6 @@
 import type { PackManifest, PaletteEntry, PropField } from '../packs/types.ts'
-import type { BlockLibrary } from './blockLibrary.ts'
+import type { BlockLibrary, LibraryBlock } from './blockLibrary.ts'
+import { blockShapeValue, setBlockShape } from './blockShapes.ts'
 import { findMisfit } from './customTypeValues.ts'
 import { CUSTOM_BLOCK_LIMIT } from './defaults.ts'
 import { contentChecksum, stableText } from './stableText.ts'
@@ -67,14 +68,14 @@ const recordedSource = (model: Model, type: string): BlockSource | undefined =>
  */
 export function sourceOf(model: Model, entry: PaletteEntry): BlockSource | undefined {
   const source = recordedSource(model, entry.type)
-  return source?.checksum === contentChecksum(entry) ? source : undefined
+  return source?.checksum === contentChecksum(libraryBlockOf(model, entry)) ? source : undefined
 }
 
 /** Whether a type now gets this library as its source. One with the same content from another library keeps its own. */
 const takesSource = (source: BlockSource | undefined, library: BlockLibrary): boolean =>
   source === undefined || (source.library === library.id && (source.version !== library.version || source.name !== library.name))
 
-function changeOf(model: Model, library: BlockLibrary, entry: PaletteEntry, definitions: readonly PaletteEntry[], packs: readonly PackManifest[]): BlockTypeChange {
+function changeOf(model: Model, library: BlockLibrary, entry: LibraryBlock, definitions: readonly PaletteEntry[], packs: readonly PackManifest[]): BlockTypeChange {
   const change = { type: entry.type, label: entry.label, usedBy: model.nodes.filter((node) => node.type === entry.type).length }
   const [existing] = definitions
   if (existing === undefined) {
@@ -83,7 +84,7 @@ function changeOf(model: Model, library: BlockLibrary, entry: PaletteEntry, defi
   }
   // Which of them the diagram means is not known, so neither is replaced.
   if (definitions.length > 1) return { ...change, status: 'conflict', details: [`"${entry.type}" is defined ${definitions.length} times in this diagram`] }
-  const details = differences(existing, entry)
+  const details = differences(libraryBlockOf(model, existing), entry)
   if (details.length === 0) return { ...change, status: 'unchanged', details }
   const source = sourceOf(model, existing)
   if (source?.library === library.id) {
@@ -95,11 +96,14 @@ function changeOf(model: Model, library: BlockLibrary, entry: PaletteEntry, defi
   return { ...change, status: 'conflict', details: [`"${entry.type}" ${origin} and is different here`, ...details] }
 }
 
-const FIELDS = [['label', 'name'], ['extends', 'kind'], ['category', 'category'], ['colour', 'colour'], ['icon', 'icon']] as const
+const FIELDS = [['label', 'name'], ['extends', 'kind'], ['category', 'category'], ['colour', 'colour'], ['icon', 'icon'], ['shape', 'shape']] as const
 
 /** Returns a line for each difference between the type a diagram has and the one a library has. */
-function differences(before: PaletteEntry, after: PaletteEntry): string[] {
-  const fields = FIELDS.flatMap(([key, name]) => (before[key] === after[key] ? [] : [`${name}: ${before[key] ?? 'none'} → ${after[key] ?? 'none'}`]))
+function differences(before: LibraryBlock, after: LibraryBlock): string[] {
+  const fields = FIELDS.flatMap(([key, name]) => {
+    const fallback = key === 'shape' ? 'card' : 'none'
+    return before[key] === after[key] ? [] : [`${name}: ${before[key] ?? fallback} → ${after[key] ?? fallback}`]
+  })
   const lines = [...fields, ...defaultDifferences(before, after), ...propertyDifferences(before.props ?? [], after.props ?? [])]
   // The order of the properties is the order of the form.
   if (lines.length === 0 && stableText(before.props ?? []) !== stableText(after.props ?? [])) lines.push('the order of the properties is different')
@@ -152,7 +156,12 @@ export function blockLibraryPlanLines(plan: BlockLibraryPlan): string[] {
 export function applyBlockLibrary(model: Model, plan: BlockLibraryPlan): Model {
   if (plan.problem !== null || plan.upToDate) return model
   const { library } = plan
-  const incoming = new Map(library.blocks.map((entry) => [entry.type, entry]))
+  const incoming = new Map<string, PaletteEntry>()
+  let changed = model
+  for (const { shape, ...entry } of library.blocks) {
+    incoming.set(entry.type, entry)
+    changed = setBlockShape(changed, entry.type, shape)
+  }
   const defined = model.blocks ?? []
   const known = new Map(defined.map((entry) => [entry.type, entry]))
   const taken = library.blocks.filter((entry) => {
@@ -160,11 +169,21 @@ export function applyBlockLibrary(model: Model, plan: BlockLibraryPlan): Model {
     const source = existing && sourceOf(model, existing)
     return source === undefined || source.library === library.id
   })
-  const sourceFor = (entry: PaletteEntry): BlockSource => ({ library: library.id, name: library.name, version: library.version, checksum: contentChecksum(entry) })
+  const sourceFor = (entry: LibraryBlock): BlockSource => ({ library: library.id, name: library.name, version: library.version, checksum: contentChecksum(entry) })
 
   return {
-    ...model,
-    blocks: [...defined.map((entry) => incoming.get(entry.type) ?? entry), ...library.blocks.filter((entry) => !known.has(entry.type))],
+    ...changed,
+    blocks: [...defined.map((entry) => incoming.get(entry.type) ?? entry), ...[...incoming.values()].filter((entry) => !known.has(entry.type))],
     blockSources: { ...model.blockSources, ...Object.fromEntries(taken.map((entry) => [entry.type, sourceFor(entry)])) },
   }
+}
+
+/**
+ * Returns a type as a library file has it: with the shape the diagram gives it, when it has one.
+ * A shape from a newer version can be any JSON. It is given as text, because a deeply nested one
+ * would overflow the stack in contentChecksum. A library refuses it either way.
+ */
+export function libraryBlockOf(model: Model, entry: PaletteEntry): LibraryBlock {
+  const shape = blockShapeValue(model.blockShapes, entry.type)
+  return shape === undefined ? entry : { ...entry, shape: typeof shape === 'string' ? shape : JSON.stringify(shape) }
 }

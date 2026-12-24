@@ -132,3 +132,12 @@ it('puts the mark of a card that opens another diagram where it was before shape
   // 99.025 + 157 - 1 and 99.025 + (157 - 1) round to different hundredths.
   expect(svg(inside)).toContain('<g class="opens" transform="translate(255.02 ')
 })
+
+it.each(['cylinder', 'hexagon', 'pill', 'document'])('scales the outline of a %s with the picture, as a card border does, and not the lines of its key', (shape) => {
+  const shaped = { ...drawing, blocks: [ledger], blockShapes: { ledger: shape } }
+  const packs = packsFor(shaped, registry)
+  expect(svgOf(shaped, packs, { look: 'light', scale: 2 }, colours)).not.toContain('vector-effect')
+  const [picture, key] = svgOf(shaped, packs, { look: 'light', scale: 2, legend: true }, colours).split('class="legend-block"')
+  expect(picture).not.toContain('vector-effect')
+  expect(key).toContain('vector-effect')
+})

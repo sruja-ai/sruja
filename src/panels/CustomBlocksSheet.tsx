@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
+import { blockShapeValue, shapeOf } from '../model/blockShapes.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { iconOf, isKindOf, paletteEntry } from '../packs/resolve.ts'
 import { useDiagram } from '../state/store.ts'
@@ -96,13 +97,14 @@ function CustomBlocksDialog() {
       return
     }
     // A type not saved yet is added; one that is saved is changed in its place. Only adding can be refused, at the limit.
+    const shape = editing.draft.shape === undefined ? 'card' : editing.draft.shape
     if (editing.draft.type === '') {
-      const warnings = defineBlockType(result.entry)
+      const warnings = defineBlockType(result.entry, shape)
       if (warnings.length > 0) {
         setTrouble(warnings[0] ?? null)
         return
       }
-    } else redefineBlockType(result.entry)
+    } else redefineBlockType(result.entry, shape)
     setTrouble(null)
     setAsking(null)
     setScreen({ at: 'list' })
@@ -165,7 +167,7 @@ function CustomBlocksDialog() {
           packs={packs}
           asking={asking}
           onAdd={() => openEditor(freshDraft())}
-          onChange={(entry) => openEditor(draftOf(entry))}
+          onChange={(entry) => openEditor(draftOf(entry, blockShapeValue(model.blockShapes, entry.type)))}
           onRemove={askRemove}
           onKeep={keepType}
           onRemoveWith={removeWith}
@@ -200,6 +202,7 @@ function CustomBlocksDialog() {
         held={heldValuesOf(model, packs, defined.find((one) => one.type === screen.draft.type))}
         kinds={kinds}
         kindIcon={iconOf(packs, screen.draft.extends)}
+        kindShape={shapeOf(model, screen.draft.extends)}
         trouble={trouble}
         onChange={(draft) => setScreen({ ...screen, draft })}
         onSave={() => save(screen)}

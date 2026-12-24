@@ -1,4 +1,5 @@
 import type { SchemaObject } from 'ajv/dist/2020.js'
+import { BLOCK_SHAPES } from './blockShapes.ts'
 import { blockTypeSchema } from './blockTypeSchema.ts'
 import { CUSTOM_BLOCK_LIMIT } from './defaults.ts'
 
@@ -37,6 +38,7 @@ export function buildBlockLibrarySchema(): SchemaObject {
           required: ['type', 'label', 'colour', 'category', 'extends'],
           properties: {
             ...properties,
+            shape: { enum: BLOCK_SHAPES, description: 'The outline of the block type. The default card is omitted.' },
             type: { ...properties.type, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$' },
             label: { ...properties.label, pattern: FILLED },
             // The colour is written into a style, so only a plain colour is taken and never an address to fetch.

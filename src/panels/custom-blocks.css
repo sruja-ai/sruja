@@ -312,3 +312,15 @@
   }
 
 }
+
+.custom-block-shapes {
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-48) + var(--space-8)), 1fr));
+}
+
+.custom-block-shapes .custom-block-choice__tile {
+  width: var(--space-44);
+  height: var(--space-44);
+}
+
+.custom-block-shapes .custom-block-choice { position: relative; }
+.custom-block-shapes input { top: 50%; left: 50%; }
