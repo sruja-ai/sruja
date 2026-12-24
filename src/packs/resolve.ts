@@ -134,13 +134,17 @@ function inWords(type: string): string {
 
 type PaletteGroup = [category: string, entries: PaletteEntry[]]
 
+function placeableBlocks(packs: readonly PackManifest[]): PaletteEntry[] {
+  return packs.flatMap((pack) => pack.palette?.filter((entry) => !entry.baseOnly) ?? [])
+}
+
 /**
  * The blocks of the active packs grouped by category, in the order each category first appears.
  * The blocks used lately, most recent first, get a group of their own at the end, so that the categories above it stay where
  * they are.
  */
 export function groupPalette(packs: readonly PackManifest[], recent: readonly string[] = []): PaletteGroup[] {
-  const entries = packs.flatMap((pack) => pack.palette ?? [])
+  const entries = placeableBlocks(packs)
   const groups = new Map<string, PaletteEntry[]>()
   for (const entry of entries) {
     const group = groups.get(entry.category)
@@ -186,7 +190,7 @@ function bySuit(a: readonly number[], b: readonly number[]): number {
  * The best matches come first, and of matches as good as each other the palette's order stands.
  */
 export function searchPalette(packs: readonly PackManifest[], query: string): PaletteEntry[] {
-  const entries = packs.flatMap((pack) => pack.palette ?? [])
+  const entries = placeableBlocks(packs)
   const words = query.trim().toLowerCase().split(/\s+/).filter((word) => word !== '')
   if (words.length === 0) return entries
 
