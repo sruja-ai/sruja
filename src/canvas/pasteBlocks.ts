@@ -14,18 +14,20 @@ import { fitWithoutZoomingIn, FIT_ROOM, fullyOnScreen } from './focus.ts'
  */
 export async function pasteBlocks(flow: ReactFlowInstance, clipboard: Clipboard, at?: Point): Promise<void> {
   const { id } = useDiagrams.getState()
+  let checked = clipboard
   if (clipboard.uncheckedTypes) {
     const { packs } = useDiagram.getState()
     try {
       const { checkedClipboard } = await import('../io/clipboardDefinitions.ts')
-      clipboard = await checkedClipboard(clipboard, packs)
+      checked = await checkedClipboard(clipboard, packs)
     } catch {
       useUi.getState().toast('info', 'The blocks were pasted without their custom types, because part of the app could not be loaded. Check the connection, then reload the page.')
     }
     const { viewOnly, overview } = useUi.getState()
     if (viewOnly || overview || useDiagrams.getState().id !== id) return
   }
-  const result = useDiagram.getState().paste(clipboard, at, takeReturningCut(id, clipboard))
+  // A cut is recognised by its blocks as they were read, before their types were checked and added.
+  const result = useDiagram.getState().paste(checked, at, takeReturningCut(id, clipboard))
   showPasted(flow, result.nodeIds, result.edgeIds)
 }
 

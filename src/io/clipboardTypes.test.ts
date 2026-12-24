@@ -27,6 +27,13 @@ it('leaves existing type meanings alone when pasting', async () => {
   expect(pasted(clipboard, drawing, [core]).model.blocks).toBeUndefined()
 })
 
+it('adds the custom type a copied one extends, but not when the diagram has its own meaning for the copied one', () => {
+  const base = { ...ledger, type: 'store', label: 'Store' }
+  const clipboard = copyOf({ ...drawing, blocks: [{ ...ledger, extends: 'store' }, base] }, ['ledger'])
+  expect(pasted(clipboard, blank, [core]).model.blocks?.map((entry) => entry.type)).toEqual(['ledger', 'store'])
+  expect(pasted(clipboard, { ...blank, blocks: [ledger] }, [core]).model.blocks).toEqual([ledger])
+})
+
 it('leaves out unused definitions and colours that cannot be drawn safely from the clipboard', async () => {
   const incoming = {
     ...copyOf(drawing, ['ledger']),

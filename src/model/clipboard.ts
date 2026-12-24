@@ -147,16 +147,17 @@ function typesForNodes(definitions: readonly PaletteEntry[], nodes: readonly Mod
   return definitions.filter((entry) => needed.has(entry.type))
 }
 
-/** Adds missing definitions without changing what a type already means in the destination. */
+/** Returns the definitions to add for pasted blocks. A type the destination already has keeps its meaning there, so neither it nor what the copied one extends is added. */
 function copiedTypes(incoming: readonly PaletteEntry[] | undefined, nodes: readonly ModelNode[], model: Model, packs: readonly PackManifest[]): PaletteEntry[] {
   if (!incoming?.length) return []
   const defined = model.blocks ?? []
   const taken = new Set([...model.nodes, ...defined, ...packs.flatMap((pack) => pack.palette ?? [])].map((entry) => entry.type))
-  return typesForNodes(incoming, nodes).filter((entry) => {
+  const missing = incoming.filter((entry) => {
     if (taken.has(entry.type)) return false
     taken.add(entry.type)
     return true
-  }).slice(0, Math.max(0, CUSTOM_BLOCK_LIMIT - defined.length))
+  })
+  return typesForNodes(missing, nodes).slice(0, Math.max(0, CUSTOM_BLOCK_LIMIT - defined.length))
 }
 
 /** Groups first, then what is inside them, so the canvas list can be read from the top down. */
