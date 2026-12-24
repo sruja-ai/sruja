@@ -252,7 +252,6 @@ function ShareForm() {
     setSheet((sheet) => ({ ...sheet, doing: 'nothing', trouble: made.trouble }))
   }
 
-  // The flow says each step as it happens, and the sheet follows: trouble is replaced only where the flow says one.
   const onTeam = (next: TeamPublish, trouble?: string | null) => {
     setSheet((current) => ({ ...current, team: next, ...(trouble === undefined ? {} : { trouble }) }))
   }
