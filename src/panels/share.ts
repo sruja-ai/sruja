@@ -57,6 +57,8 @@ export type TeamPublish = {
   version: number | null
   /** Whether a publish is on its way. */
   publishing: boolean
+  /** Whether the latest version is being fetched and opened. */
+  reloading?: boolean
   /** Whether the last publish was beaten by a newer one, so the latest is wanted before the next. */
   conflict: boolean
   /** The service took away this account’s right to publish. */

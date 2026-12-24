@@ -261,6 +261,21 @@ export function publishRefusalReason(reason: Refusal, isUpdate: boolean): string
 }
 
 /**
+ * Returns a function that runs one request at a time and ignores another until the first has ended. Each request
+ * reports from the state it started with, so one that ends late would put the sheet back on an older version.
+ */
+export function oneAtATime(): (request: () => Promise<void>) => void {
+  let running = false
+  return (request) => {
+    if (running) return
+    running = true
+    void request().finally(() => {
+      running = false
+    })
+  }
+}
+
+/**
  * Brings the sheet back onto the latest published version, where a publish was beaten by one: the link is fetched
  * again with the version it has come to, the record this browser stands on moves to it, and the fetched latest is
  * opened beside the drawing on the canvas — which is still the older one, and a next publish said from it alone
@@ -286,8 +301,9 @@ export async function reloadLatestTeam(
     return
   }
   const record = ownedRecordOf(what.id, storage)
-  const version = fetched.value.version ?? record?.version ?? what.team.version ?? null
-  if (version === null || !(await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted))) {
+  // A reply that does not say its version is not opened: a guess could let the next publish replace a newer one.
+  const { version } = fetched.value
+  if (version === undefined || !(await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted))) {
     // The next publish stands on the latest only once the person has it in front of them, so the conflict stays.
     if (isWanted()) say({ ...what.team }, LATEST_NOT_OPENED)
     return

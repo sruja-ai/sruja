@@ -169,35 +169,15 @@ describe('recovering from a team version conflict', () => {
   })
 })
 
-describe('reloading an older team response without a version', () => {
-  it('uses the sheet version and restores defaults if local storage was cleared', async () => {
-    request.mockResolvedValueOnce(Response.json({ expiresAt: later, diagram: withDb }))
-    const open = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
-    const say = vi.fn()
-    await reloadLatestTeam({ id, team }, say, storage)
-    expect(open).toHaveBeenCalledExactlyOnceWith(id, 2, JSON.stringify(withDb), expect.any(Function))
-    expect(teamLinkRecordOf(id, storage)).toMatchObject({
-      version: 2, note: '', summary: '', title: '', days: 90, diagramJson: JSON.stringify(withDb),
-    })
-    expect(say).toHaveBeenCalledExactlyOnceWith({ ...team, until: later }, expect.stringContaining('beside this one'))
-  })
-
-  it('prefers the stored version and title to stale sheet metadata', async () => {
-    setTeamLinkRecord(id, recordAt(4, JSON.stringify(withDb)), storage)
-    request.mockResolvedValueOnce(Response.json({ expiresAt: later, diagram: withCache }))
-    const open = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
-    await reloadLatestTeam({ id, team }, vi.fn(), storage)
-    expect(open).toHaveBeenCalledExactlyOnceWith(id, 4, JSON.stringify(withCache), expect.any(Function))
-    expect(teamLinkRecordOf(id, storage)).toMatchObject({ title: 'Orders', version: 4 })
-  })
-
-  it('does not invent a version when neither local nor remote state has one', async () => {
-    request.mockResolvedValueOnce(Response.json({ expiresAt: later, diagram: withDb }))
-    const open = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
-    const say = vi.fn()
-    await reloadLatestTeam({ id, team: { ...team, version: null } }, say, storage)
-    expect(open).not.toHaveBeenCalled()
-    expect(teamLinkRecordOf(id, storage)).toBeNull()
-    expect(say).toHaveBeenCalledExactlyOnceWith({ ...team, version: null }, expect.stringContaining('could not be opened'))
-  })
+it('opens and records nothing when the reply does not say its version, so a newer one is not replaced', async () => {
+  // Another tab has published version 4 since this sheet last heard.
+  setTeamLinkRecord(id, recordAt(4, JSON.stringify(withDb)), storage)
+  request.mockResolvedValueOnce(Response.json({ expiresAt: later, diagram: withCache }))
+  const open = vi.spyOn(useDiagrams.getState(), 'openTeamVersion').mockResolvedValue(true)
+  const say = vi.fn()
+  const conflicted: TeamPublish = { ...team, conflict: true }
+  await reloadLatestTeam({ id, team: conflicted }, say, storage)
+  expect(open).not.toHaveBeenCalled()
+  expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 4, diagramJson: JSON.stringify(withDb) })
+  expect(say).toHaveBeenCalledExactlyOnceWith(conflicted, expect.stringContaining('could not be opened'))
 })
