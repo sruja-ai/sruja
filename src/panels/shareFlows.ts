@@ -50,6 +50,9 @@ const RECORD_UNREADABLE = 'What this browser kept of the last publish could not 
 /** What is said where the reload brought the latest back: it opens beside this drawing, and choosing what to keep is left to the person. */
 const THE_LATEST_BESIDE = 'The latest opens beside this one; bring over what you want to keep.'
 
+/** Shown when the latest version was fetched but could not be opened. */
+const LATEST_NOT_OPENED = 'The latest version could not be opened here, so nothing was changed. Publish stays on the version you last published. Try again, or ask the person who published it.'
+
 /** The drawings a link bundle carries, read without being trusted: each one's id, name, place and drawing, the model alone standing for the whole where the record holds one. */
 const bundleDiagramsOf = (parsed: unknown, fallbackId: string): PublishedEntry[] => {
   if (isRecord(parsed) && Array.isArray(parsed.nodes)) return [{ id: fallbackId, model: parsed }]
@@ -258,11 +261,26 @@ export function publishRefusalReason(reason: Refusal, isUpdate: boolean): string
 }
 
 /**
+ * Returns a function that runs one request at a time and ignores another until the first has ended. Each request
+ * reports from the state it started with, so one that ends late would put the sheet back on an older version.
+ */
+export function oneAtATime(): (request: () => Promise<void>) => void {
+  let running = false
+  return (request) => {
+    if (running) return
+    running = true
+    void request().finally(() => {
+      running = false
+    })
+  }
+}
+
+/**
  * Brings the sheet back onto the latest published version, where a publish was beaten by one: the link is fetched
  * again with the version it has come to, the record this browser stands on moves to it, and the fetched latest is
  * opened beside the drawing on the canvas — which is still the older one, and a next publish said from it alone
  * would quietly undo the publish that got there first. What to keep over is the person's to choose. A fetch that
- * comes to nothing leaves the conflict standing, so the way back is offered again.
+ * comes to nothing, or a version that cannot be opened, leaves the conflict standing, so the way back is offered again.
  */
 export async function reloadLatestTeam(
   what: { id: string; team: TeamPublish; /** False once the sheet that asked has closed. Nothing is then recorded or opened. */ isWanted?: () => boolean },
@@ -283,31 +301,29 @@ export async function reloadLatestTeam(
     return
   }
   const record = ownedRecordOf(what.id, storage)
-  const version = fetched.value.version ?? record?.version ?? what.team.version ?? null
-  const opened = version !== null ? await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted) : false
-  // The next publish stands on the latest only once the person has it in front of them.
-  if (!opened && !isWanted()) return
-  if (version !== null) {
-    setTeamLinkRecord(
-      what.id,
-      {
-        version,
-        note: record?.note ?? '',
-        summary: record?.summary ?? '',
-        diagramJson: JSON.stringify(fetched.value.diagram),
-        publishedAt: record?.publishedAt ?? new Date().toISOString(),
-        // The link's own answer carries its title; the lifetime is not in the answer, so what the record kept stands.
-        title: fetched.value.title || record?.title || '',
-        days: record?.days ?? 90,
-        publisherUid: uid,
-      },
-      storage,
-    )
+  // A reply that does not say its version is not opened: a guess could let the next publish replace a newer one.
+  const { version } = fetched.value
+  if (version === undefined || !(await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted))) {
+    // The next publish stands on the latest only once the person has it in front of them, so the conflict stays.
+    if (isWanted()) say({ ...what.team }, LATEST_NOT_OPENED)
+    return
   }
-  say(
-    { ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null },
-    opened ? THE_LATEST_BESIDE : undefined,
+  setTeamLinkRecord(
+    what.id,
+    {
+      version,
+      note: record?.note ?? '',
+      summary: record?.summary ?? '',
+      diagramJson: JSON.stringify(fetched.value.diagram),
+      publishedAt: record?.publishedAt ?? new Date().toISOString(),
+      // The link's own answer carries its title; the lifetime is not in the answer, so what the record kept stands.
+      title: fetched.value.title || record?.title || '',
+      days: record?.days ?? 90,
+      publisherUid: uid,
+    },
+    storage,
   )
+  say({ ...what.team, until: fetched.value.expiresAt, version, conflict: false, summary: null }, THE_LATEST_BESIDE)
 }
 
 /** The URL Copy link puts on the clipboard for the active mode, or null when that mode has no link yet. */

@@ -13,7 +13,7 @@ import { PersonCheck } from './PersonCheck.tsx'
 import { makeTeamLink } from './makeTeamLink.ts'
 import { NOTHING_ASKED } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
-import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
+import { COPIED_FOR, asksPerson, madeTeamSheet, oneAtATime, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
 import { ShareSheet } from './ShareSheet.tsx'
 import { PublishSheet } from './PublishSheet.tsx'
 import { withPublishAccess } from './publishAccess.ts'
@@ -54,6 +54,7 @@ function ShareForm() {
   const [teamDays, setTeamDays] = useState<30 | 90 | 365>(90)
   // The name of this diagram's own team link, kept beside the sheet so a publish names it without reading it out of the link again.
   const [teamId, setTeamId] = useState<string | null>(null)
+  const [runTeamRequest] = useState(oneAtATime)
   // The proof that a person is here, where the service asks for one. It is good for one ask of the service.
   const [proof, setProof] = useState<string | null>(null)
   // What the service said a link may hold, kept so that a choice made after it was heard (evidence in or out) is weighed against it too.
@@ -250,11 +251,7 @@ function ShareForm() {
       const own: TeamPublish = {
         url: linkTo(window.location.href, { id, key: null }),
         until: made.expiresAt,
-        version,
-        publishing: false,
-        conflict: false,
-        note: '',
-        summary: null,
+        version, publishing: false, conflict: false, note: '', summary: null,
       }
       setSheet((sheet) => madeTeamSheet(sheet, own))
       // The channels block shows with the link: what channels it has is heard now, once.
@@ -270,19 +267,25 @@ function ShareForm() {
   }
 
   const publish = (note: string, prefs: TeamPublishPrefs = {}) => {
-    if (!sheet.team || teamId === null || !isStillOpen()) return
-    void publishTeamUpdate(
-      { id: teamId, diagramId: diagram.current, title: prefs.title?.trim() ?? '', days: prefs.days, note, team: sheet.team, includeEvidence: sheet.includeEvidence },
-      onTeam,
-    )
+    const { team, includeEvidence } = sheet
+    if (!team || teamId === null || !isStillOpen()) return
+    runTeamRequest(() => publishTeamUpdate({ id: teamId, diagramId: diagram.current, title: prefs.title?.trim() ?? '', days: prefs.days, note, team, includeEvidence }, onTeam))
   }
 
   const reloadLatest = () => {
-    if (!sheet.team || teamId === null) return
-    void reloadLatestTeam({ id: teamId, team: sheet.team, isWanted: () => isStillOpen() && useUi.getState().publishing }, (next, trouble) => {
-      // The latest is open now, and the next publish is of that copy.
-      if (mounted.current) diagram.current = useDiagrams.getState().id
-      onTeam(next, trouble)
+    const { team } = sheet
+    if (!team || teamId === null) return
+    const setReloading = (reloading: boolean) => setSheet((current) => (current.team ? { ...current, team: { ...current.team, reloading } } : current))
+    runTeamRequest(async () => {
+      setReloading(true)
+      await reloadLatestTeam({ id: teamId, team, isWanted: () => isStillOpen() && useUi.getState().publishing }, (next, trouble) => {
+        // The latest is open now, and the next publish is of that copy. The anonymous link shown was the other diagram's.
+        if (mounted.current && !isStillOpen()) {
+          diagram.current = useDiagrams.getState().id
+          setSheet((current) => ({ ...current, link: null }))
+        }
+        onTeam(next, trouble)
+      }).finally(() => setReloading(false))
     })
   }
 
