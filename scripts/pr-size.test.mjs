@@ -26,7 +26,8 @@ test('tests, browser walks, test helpers and generated files do not count', () =
     'scripts/phase4-seed.mjs', 'scripts/perf-seed.mjs', 'server/scripts/smoke.ts', 'src/challenges/solutions.testing.ts',
   ]) assert.equal(total(`900\t1\t${path}\0`), 0, path)
   for (const path of ['src/latest.ts', 'src/testing.ts', 'scripts/task.mjs', 'docs/CHANGELOG.md', 'src/model/block-library.schema.json',
-    'src/challenges/solutions.ts', 'scripts/testRunnerExcludes.ts', 'server/scripts/other.ts']) {
+    'src/challenges/solutions.ts', 'scripts/testRunnerExcludes.ts', 'server/scripts/other.ts',
+    'src/panels/load.testing.ts', 'scripts/phase6-acceptance.mjs']) {
     assert.equal(total(`900\t1\t${path}\0`), 901, path)
   }
 })
@@ -105,6 +106,19 @@ test('the script counts only what the branch changed since it left main', () => 
     assert.match(failed.stdout, /^::error title=Pull request size::450 changed lines/m)
     assert.equal(run(base, large, [SIZE_ALLOWED_LABEL]).status, 0)
     assert.notEqual(run(base, 'f'.repeat(40)).status, 0, 'a commit that is not there fails')
+
+    // At the limit, a line in an acceptance walk changes nothing and one more product line fails.
+    git('switch', '-qc', 'edge', small)
+    writeFileSync(join(repo, 'src/b.ts'), lines(350, 'more'))
+    mkdirSync(join(repo, 'scripts'))
+    writeFileSync(join(repo, 'scripts/phase4-acceptance.mjs'), lines(1, 'asserted'))
+    const atLimit = run(base, commit())
+    assert.equal(atLimit.status, 0)
+    assert.match(atLimit.stdout, /^::warning title=Pull request size::400 changed lines/m)
+    writeFileSync(join(repo, 'src/b.ts'), lines(351, 'more'))
+    const overLimit = run(base, commit())
+    assert.equal(overLimit.status, 1)
+    assert.match(overLimit.stdout, /^::error title=Pull request size::401 changed lines/m)
   } finally {
     rmSync(repo, { recursive: true, force: true })
   }

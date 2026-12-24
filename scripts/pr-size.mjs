@@ -13,12 +13,20 @@ export const ENFORCED_FROM = '2026-12-24T09:00:00Z'
 const TESTS = [
   /\.test\.(ts|tsx|mjs)$/,
   /^scripts\/smoke-[^/]+\.mjs$/,
-  /^scripts\/(phase\d+-(acceptance|seed)|perf-seed)\.mjs$/,
-  /^server\/scripts\/smoke\.ts$/,
-  /\.testing\.ts$/,
   /^server\/test\//,
   /^(src|cli\/src|server\/src)\/testing\//,
 ]
+// Browser walks, their seed data and test helpers whose names no pattern above covers. Exact paths, so that
+// a product file with a similar name still counts.
+const TEST_FILES = new Set([
+  'scripts/phase3-acceptance.mjs',
+  'scripts/phase4-acceptance.mjs',
+  'scripts/phase5-acceptance.mjs',
+  'scripts/phase4-seed.mjs',
+  'scripts/perf-seed.mjs',
+  'server/scripts/smoke.ts',
+  'src/challenges/solutions.testing.ts',
+])
 const GENERATED = new Set([
   'package-lock.json',
   'server/package-lock.json',
@@ -27,7 +35,8 @@ const GENERATED = new Set([
   'src/model/schema.json',
 ])
 
-const isCounted = (path) => !GENERATED.has(path) && !TESTS.some((pattern) => pattern.test(path))
+const isCounted = (path) =>
+  !GENERATED.has(path) && !TEST_FILES.has(path) && !TESTS.some((pattern) => pattern.test(path))
 
 /**
  * Returns the counted files of `git diff --numstat -z -M`, largest first. A rename counts only the
