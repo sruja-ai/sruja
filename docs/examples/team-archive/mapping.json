@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "sruja.resource-mapping/1",
+  "id": "example.archives",
+  "name": "Example archives",
+  "version": "1.0.0",
+  "resources": [
+    {
+      "resource": "example/archive",
+      "block": "teamArchive",
+      "fields": [
+        {
+          "from": "copies",
+          "to": "replicas"
+        },
+        {
+          "from": "ownerSignOff",
+          "to": "ownerReviewed",
+          "values": {
+            "done": true,
+            "open": false
+          }
+        }
+      ]
+    }
+  ]
+}

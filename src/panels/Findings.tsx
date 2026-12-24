@@ -392,7 +392,7 @@ export function Findings() {
         </section>
       )}
 
-      <ReviewLimits />
+      <ReviewLimits nodes={model.nodes} packs={packs} />
       <ReviewStats />
     </div>
   )

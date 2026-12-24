@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "records-service",
+      "type": "service",
+      "name": "Records service",
+      "props": {
+        "instances": 2
+      }
+    },
+    {
+      "id": "orders-archive",
+      "type": "teamArchive",
+      "name": "Orders archive",
+      "props": {
+        "replicas": 1,
+        "backups": true,
+        "ownerReviewed": false
+      },
+      "about": {
+        "owner": "Records team",
+        "runbook": "https://example.com/runbooks/orders-archive"
+      }
+    },
+    {
+      "id": "audit-archive",
+      "type": "teamArchive",
+      "name": "Audit archive",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "ownerReviewed": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "service-orders",
+      "from": "records-service",
+      "to": "orders-archive",
+      "props": {
+        "interaction": "writes",
+        "timeoutMs": 500
+      }
+    },
+    {
+      "id": "service-audit",
+      "from": "records-service",
+      "to": "audit-archive",
+      "props": {
+        "interaction": "writes",
+        "timeoutMs": 500
+      }
+    }
+  ],
+  "layout": {
+    "records-service": {
+      "x": 0,
+      "y": 120,
+      "w": 200,
+      "h": 64
+    },
+    "orders-archive": {
+      "x": 360,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "audit-archive": {
+      "x": 360,
+      "y": 200,
+      "w": 200,
+      "h": 64
+    }
+  },
+  "dismissed": [],
+  "resourceMatches": [
+    {
+      "source": "example-registry",
+      "environment": "production",
+      "resourceId": "archive/001",
+      "block": "orders-archive",
+      "name": "Orders archive",
+      "observedAt": "2026-12-14T08:00:00Z",
+      "revision": "export-11"
+    }
+  ],
+  "blockShapes": {
+    "teamArchive": "cylinder"
+  },
+  "blocks": [
+    {
+      "type": "teamArchive",
+      "label": "Team archive",
+      "colour": "#0E9F8A",
+      "category": "Records",
+      "extends": "database",
+      "props": [
+        {
+          "key": "ownerReviewed",
+          "label": "Owner reviewed",
+          "type": "boolean"
+        }
+      ]
+    }
+  ],
+  "blockSources": {
+    "teamArchive": {
+      "library": "example.archives",
+      "name": "Example archives",
+      "version": "1.0.0",
+      "checksum": "96ea3125-201"
+    }
+  },
+  "policies": [
+    {
+      "schemaVersion": 1,
+      "id": "example-access-review",
+      "name": "Example access review",
+      "version": "1.0.0",
+      "maintainer": "Security team",
+      "description": "Who may read an archive, and who decided it.",
+      "rules": [
+        {
+          "id": "archive-owner-review",
+          "severity": "warn",
+          "appliesTo": [
+            "teamArchive"
+          ],
+          "when": {
+            "prop": "ownerReviewed",
+            "ne": true
+          },
+          "question": "Has the owner reviewed who can read this archive?",
+          "why": "People change teams, and an archive keeps the access they had.",
+          "suggestion": "Ask the owner to read the access list, then set Owner reviewed.",
+          "control": {
+            "source": "Example access standard, section 2",
+            "sourceVersion": "1.0",
+            "scope": "Every team archive",
+            "owner": "Security team",
+            "evidence": "The access list, and the date the owner read it",
+            "reviewBy": "2027-06-30"
+          }
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "example-recovery-readiness",
+      "name": "Example recovery readiness",
+      "version": "1.0.0",
+      "maintainer": "Platform team",
+      "description": "Whether an archive has been brought back from a backup.",
+      "rules": [
+        {
+          "id": "archive-restore-test",
+          "severity": "warn",
+          "appliesTo": [
+            "teamArchive"
+          ],
+          "when": {
+            "prop": "restoreTested",
+            "ne": true
+          },
+          "question": "Has this archive been restored from a backup?",
+          "why": "A backup that is switched on has not shown that it can be restored.",
+          "suggestion": "Restore a copy, then set Restore tested.",
+          "control": {
+            "source": "Example recovery runbook",
+            "sourceVersion": "3",
+            "scope": "Every team archive",
+            "owner": "Platform team",
+            "evidence": "The record of the last restore test",
+            "reviewBy": "2027-03-31"
+          }
+        }
+      ]
+    }
+  ]
+}

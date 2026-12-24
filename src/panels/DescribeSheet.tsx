@@ -25,7 +25,7 @@ const STARTER = ['Load balancer', '  Orders API', '    Orders DB', '    Session 
 const MERMAID_STARTER = ['flowchart LR', '  app[Mobile app]', '  gate[API gateway]', '  app --> gate', '  api[Orders API]', '  gate --> api', '  db[Orders DB]', '  api --> db'].join('\n')
 
 /** The kinds a thing can be said to be: the core's own, without the annotations. */
-const KINDS = core.palette.filter((entry) => entry.type !== 'note' && entry.type !== 'group')
+const KINDS = core.palette.filter((entry) => !entry.baseOnly && entry.type !== 'note' && entry.type !== 'group')
 
 /** The mark that shows how deep a line sits, said once for each step. */
 const KIND_MARK = '· '

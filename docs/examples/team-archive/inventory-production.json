@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "sruja.resource-inventory/1",
+  "source": "example-registry",
+  "environment": "production",
+  "observedAt": "2026-12-21T08:00:00Z",
+  "revision": "export-12",
+  "complete": true,
+  "resources": [
+    {
+      "id": "archive/001",
+      "type": "example/archive",
+      "name": "Orders archive",
+      "attributes": {
+        "copies": 3,
+        "ownerSignOff": "done",
+        "adminToken": "example-value-never-shown"
+      },
+      "sensitive": [
+        "adminToken"
+      ]
+    }
+  ]
+}
