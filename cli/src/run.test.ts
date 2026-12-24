@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { structuralSnapshot } from '../../src/io/reviewDelta.ts'
 import { parseModel } from '../../src/model/validate.ts'
 import { core } from '../../src/packs/core/manifest.ts'
+import { edge, model, node } from '../../src/testing/fixtures.ts'
 import { runCli } from './run.ts'
 import type { Io } from './run.ts'
 import { CUSTOM } from './testing/custom.ts'
@@ -352,6 +353,20 @@ describe('sruja on the command line', () => {
     const { io, out } = recorder()
     expect(await runCli(['diff', join(dir, 'advisory.json'), join(dir, 'advisory.json')], io)).toBe(0)
     expect(out.join('\n')).toContain('nothing changed')
+  })
+
+  it('names a block that became another type and a connection that was reversed', async () => {
+    const before = model([node('api', 'service'), node('store', 'database')], [edge('api', 'store', {}, 'e1')])
+    const after = { ...before, nodes: [before.nodes[0]!, { ...before.nodes[1]!, type: 'cache' }], edges: [edge('store', 'api', {}, 'e1')] }
+    const [one, two] = [join(dir, 'type-before.json'), join(dir, 'type-after.json')]
+    await writeFile(one, JSON.stringify(before))
+    await writeFile(two, JSON.stringify(after))
+
+    const { io, out } = recorder()
+    expect(await runCli(['diff', one, two], io)).toBe(0)
+    const said = out.join('\n')
+    expect(said).toContain('type database → cache')
+    expect(said).toContain(`${after.nodes[1]!.name} → ${after.nodes[0]!.name}: was ${after.nodes[0]!.name} → ${after.nodes[1]!.name}`)
   })
 
   it('names what a change adds', async () => {
