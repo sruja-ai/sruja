@@ -61,7 +61,9 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
         // of it. A blur from a press elsewhere keeps its own course, and steals no focus. Told
         // that the focus left because the page is going away or out of sight, the box writes
         // the name and stays.
-        onRename(resolved.current ? null : saidName(event.target.value), focusStays(event))
+        const name = resolved.current ? null : saidName(event.target.value)
+        if (focusStays(event)) onRename(name, true)
+        else onRename(name)
       }}
       onClick={(event) => {
         // Placing the cursor in the box is not a click on the row.

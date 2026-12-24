@@ -25,7 +25,7 @@ describe("the keys of a row's own controls", () => {
     expect(source).toMatch(/if \(event\.key === 'Enter'\) \{\s*resolved\.current = true\s*onRename\(saidName\(event\.currentTarget\.value\)\)\s*onRenameDone\(row\.id\)/)
     expect(source).toMatch(/if \(event\.key === 'Escape'\) \{\s*resolved\.current = true\s*onRename\(null\)\s*onRenameDone\(row\.id\)/)
     // Told that the focus left because the page is going away or out of sight, the box writes the name and stays.
-    expect(source).toMatch(/onBlur=\{\(event\) => \{[\s\S]{0,600}?onRename\(resolved\.current \? null : saidName\(event\.target\.value\), focusStays\(event\)\)/)
+    expect(source).toMatch(/if \(focusStays\(event\)\) onRename\(name, true\)\s*else onRename\(name\)/)
   })
 })
 

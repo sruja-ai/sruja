@@ -80,7 +80,7 @@ export function endTyping(field: HTMLInputElement | HTMLTextAreaElement): void {
  * reads it to write what was typed and stay open.
  */
 export function focusStays(event: { nativeEvent: Event }): boolean {
-  return FOCUS_STAYS in event.nativeEvent
+  return event.nativeEvent !== undefined && FOCUS_STAYS in event.nativeEvent
 }
 
 /** Gives a drawn block the keyboard focus, without the page scrolling to it. */
