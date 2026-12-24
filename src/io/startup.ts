@@ -22,7 +22,7 @@ import type { Landing } from './compare.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
-import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, readStartupSave, saveRecovered, saveSaved } from './storage.ts'
+import { adoptEarlierSave, blockCount, blocksInText, loadSaved, pageStorage, previousSaved, readStartupSave, saveSaved } from './storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
@@ -239,8 +239,44 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
   return result
 }
 
+/** Reverts completed recovery writes if any of the keys cannot be saved. */
 function saveRecovery(saved: Saved, raw: string, storage: StorageLike): void {
-  if (!saveRecovered(saved, raw, storage)) throw new Error('Recovery could not safely save the diagrams.')
+  const written: { key: string; value: string; before: string | null }[] = []
+  const recovery: StorageLike = {
+    getItem: (key) => storage.getItem(key),
+    removeItem: (key) => storage.removeItem(key),
+    setItem: (key, value) => {
+      const before = storage.getItem(key)
+      storage.setItem(key, value)
+      written.push({ key, value, before })
+    },
+  }
+
+  if (stashUnreadable(raw, recovery) && saveSaved(saved, recovery)) return
+
+  // Reversing the writes retraces the storage sizes that already fit.
+  for (const { key, value, before } of written.reverse()) {
+    try {
+      if (storage.getItem(key) !== value) continue
+      if (before === null) storage.removeItem(key)
+      else storage.setItem(key, before)
+    } catch {
+      // Attempt to restore the other keys even if the browser refuses this write.
+    }
+  }
+  throw new Error('Recovery could not safely save the diagrams.')
+}
+
+export function stashUnreadable(raw: string, storage: StorageLike = pageStorage()): boolean {
+  try {
+    const earlier = storage.getItem(UNREADABLE_KEY)
+    if (earlier === raw) return true
+    if (earlier !== null && blocksInText(earlier) > 0 && blocksInText(raw) === 0) return false
+    storage.setItem(UNREADABLE_KEY, raw)
+    return true
+  } catch {
+    return false
+  }
 }
 
 type InvalidDiagram = { ok: false; reason: 'no longer holds together'; detail: string | undefined }

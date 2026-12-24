@@ -15,9 +15,9 @@ import {
   previousSaved,
   saveSaved,
   serializeSaved,
-  stashUnreadable,
 } from './storage.ts'
 import type { Saved, StorageLike } from './storage.ts'
+import { stashUnreadable } from './startup.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage, one that can also say which keys it holds. */
