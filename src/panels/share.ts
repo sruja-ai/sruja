@@ -109,6 +109,11 @@ export type ShareActions = {
   close: () => void
 }
 
+/** Returns the state of a team link with no publish on its way and nothing typed yet. */
+export function idleTeamPublish(url: string, until: string, version: number | null): TeamPublish {
+  return { url, until, version, publishing: false, conflict: false, note: '', summary: null }
+}
+
 /** The sheet as it is before anything is known. */
 export const NOTHING_ASKED: ShareSheet = {
   check: 'asking',

@@ -1,5 +1,5 @@
 import { parseYamlDocuments } from './deployed/yaml.ts'
-import { normalizeResourceName } from './deployed/diff.ts'
+import { normalizeResourceName } from './deployed/resourceName.ts'
 import { safeHref } from '../model/about.ts'
 import type { BlockAbout, Model, ModelNode } from '../model/types.ts'
 

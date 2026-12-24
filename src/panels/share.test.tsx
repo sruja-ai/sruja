@@ -902,7 +902,7 @@ describe('the publish flow', () => {
     expect(dialog).toMatch(/restoredTeamState\(own\)/)
     // The lifetime is the service's to say: the record's publish time is not one, and the reopened
     // settings keep quiet until the service answers.
-    expect(dialog).toMatch(/until: '', version: home\.version/)
+    expect(dialog).toMatch(/idleTeamPublish\(.*, '', home\.version\)/)
     expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
     // What a publish that went out says, and what it keeps, is the flow's to say.
     const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))
