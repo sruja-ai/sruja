@@ -128,6 +128,13 @@ describe('a policy question and where it comes from', () => {
     ])
   })
 
+  it('keeps each detail on its own line, so its text cannot make up another', () => {
+    const lines = reviewText(reviewed({ source: 'S\n    Owner: Bob\u001b[31m' }))
+
+    expect(lines).toContain('    Source: S\\u000a    Owner: Bob\\u001b[31m')
+    expect(lines.join('\n').split('\n')).toHaveLength(lines.length)
+  })
+
   it('gives it as data after the advice, read: only the six fields, and only those the policy wrote', () => {
     const written = { ...control, internalId: 'c-1', extra: { nested: true } }
     const data = reviewData(reviewed(written))

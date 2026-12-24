@@ -1,9 +1,9 @@
 import { freshLinkText } from '../io/shareCrypto.ts'
 import { idProblem } from '../model/appliedPolicies.ts'
-import { isRecord, isText } from '../model/guards.ts'
+import { isRecord } from '../model/guards.ts'
 import type { Condition } from '../rules/conditions.ts'
 import { parsePolicy, type Policy } from '../rules/policyFormat.ts'
-import { controlFields, controlProblems } from '../rules/policyControl.ts'
+import { controlProblems } from '../rules/policyControl.ts'
 import type { CheckControl, ControlField } from '../rules/policyControl.ts'
 import type { ConditionRule } from '../rules/types.ts'
 
@@ -49,30 +49,6 @@ function checkOf(rule: ConditionRule): CheckDraft {
   return { rule, mode: 'kept', parts: [] }
 }
 
-/** The names of the six fields of a control, to tell them from whatever else a control holds. */
-const controlFieldNames: ReadonlySet<string> = new Set(controlFields.map(([field]) => field))
-
-/** Returns a value written where text belongs as text the editor can show: `4.2` for a number, JSON for a list. Empty for null or blank text. */
-function textOfWritten(written: unknown): string {
-  if (written === undefined || written === null) return ''
-  const text = isText(written) ? written : JSON.stringify(written)
-  return text.trim() === '' ? '' : text
-}
-
-/**
- * Returns the control the editor shows of one written in a file, with its six fields as text and whatever else it
- * holds unchanged, in the order of the file. Undefined when that is nothing. Nothing written wrong is dropped: it is
- * shown at its field, where `readDraft` says what is wrong with it. A control that is not an object is shown as its source.
- */
-export function editableControlOf(control: unknown): CheckControl | undefined {
-  const shown: Record<string, unknown> = {}
-  for (const [key, written] of Object.entries(isRecord(control) ? control : { source: control })) {
-    const value = controlFieldNames.has(key) ? textOfWritten(written) : written
-    if (value !== '' || !controlFieldNames.has(key)) shown[key] = value
-  }
-  return Object.keys(shown).length === 0 ? undefined : (shown as CheckControl)
-}
-
 /** Returns the check with one field of its control set to `text`: a field left empty is left out, and so is a control with nothing left in it. Whatever else the control holds is kept as the draft has it, a date half written included. */
 export function withControlField({ control: before, ...rest }: ConditionRule, field: ControlField, text: string): ConditionRule {
   const next: Record<string, unknown> = isRecord(before) ? { ...before } : {}
@@ -81,14 +57,17 @@ export function withControlField({ control: before, ...rest }: ConditionRule, fi
   return { ...rest, ...(Object.keys(next).length === 0 ? {} : { control: next as CheckControl }) }
 }
 
+/** Returns the check without its control. */
+export function withoutControl(rule: ConditionRule): ConditionRule {
+  const next = { ...rule }
+  delete next.control
+  return next
+}
+
 export function draftOf(id: string, policy?: Policy): PolicyDraft {
-  if (!policy) return { schemaVersion: 1, id, name: '', version: '1.0.0', maintainer: '', description: '', rules: [newCheck()] }
-  const rules = policy.rules.map((rule) => {
-    const control = editableControlOf(rule.control)
-    const { control: _written, ...rest } = rule
-    return checkOf(control === undefined ? rest : { ...rule, control })
-  })
-  return { ...policy, id, rules }
+  return policy ? { ...policy, id, rules: policy.rules.map(checkOf) } : {
+    schemaVersion: 1, id, name: '', version: '1.0.0', maintainer: '', description: '', rules: [newCheck()],
+  }
 }
 
 function ruleOf({ rule, mode, parts }: CheckDraft, base: string, problems: Problems): ConditionRule {

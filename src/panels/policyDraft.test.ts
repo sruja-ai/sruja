@@ -66,30 +66,28 @@ describe('the control of a check in the editor', () => {
     expect(JSON.parse(JSON.stringify(readDraft(draft, []).policy))).toEqual(written)
   })
 
-  it('shows what a control written wrong says, at its fields, and drops none of it', () => {
+  it('keeps a control written wrong as it is, and says each problem, until it is put right', () => {
     // A diagram may hold a policy whose control was written wrong: the file reader does not check it there.
-    const written = { owner: 'x'.repeat(501), sourceVersion: 4.2, reviewBy: '2027-02-30', scope: ['ledger'], evidence: null, internalId: 'c-1' }
+    const written = { owner: 42, scope: ['ledger'], evidence: null, reviewBy: '2027-02-30', source: ' ', internalId: 'c-1' }
     const draft = draftOf('team', { ...original, rules: [{ ...rule, control: written }] } as unknown as Policy)
 
-    expect(draft.rules[0]?.rule.control).toStrictEqual({ owner: 'x'.repeat(501), sourceVersion: '4.2', reviewBy: '2027-02-30', scope: '["ledger"]', internalId: 'c-1' })
+    expect(draft.rules[0]?.rule.control).toStrictEqual(written)
     const { policy, problems } = readDraft(draft, [])
     expect(policy).toBeUndefined()
     expect(problems).toEqual({
-      'rules[0].control.owner': 'must be at most 500 characters',
+      'rules[0].control.owner': 'must be text',
+      'rules[0].control.scope': 'must be text',
+      'rules[0].control.evidence': 'must be text',
       'rules[0].control.reviewBy': 'must be a calendar date written YYYY-MM-DD',
     })
-    expect(draftOf('team').rules[0]?.rule).not.toHaveProperty('control')
   })
 
-  it.each([
-    ['Internal access standard', { source: 'Internal access standard' }],
-    [['a', 'b'], { source: '["a","b"]' }],
-    [null, undefined],
-    [' ', undefined],
-  ])('shows a control that is not an object, %j, as its source', (written, shown) => {
-    const draft = draftOf('team', { ...original, rules: [{ ...rule, control: written }] } as unknown as Policy)
-    expect(draft.rules[0]?.rule.control).toStrictEqual(shown)
-    expect(readDraft(draft, []).problems).toEqual({})
+  it('keeps every key a control holds, one named __proto__ included, through the editor and a change', () => {
+    const control = JSON.parse('{"__proto__":{"owner":"Ada"},"source":"S"}') as CheckControl
+    const draft = draftOf('team', { ...original, rules: [{ ...rule, control }] })
+
+    expect(JSON.stringify(readDraft(draft, []).policy?.rules[0]?.control)).toBe('{"__proto__":{"owner":"Ada"},"source":"S"}')
+    expect(JSON.stringify(withControlField(draft.rules[0]!.rule, 'source', 'T').control)).toBe('{"__proto__":{"owner":"Ada"},"source":"T"}')
   })
 
   it('sets one field, leaves the others, and leaves nothing behind once the last is emptied', () => {
@@ -111,16 +109,18 @@ describe('the control of a check in the editor', () => {
     expect(withControlField(noted, 'evidence', '')).toStrictEqual({ ...bare, control: { internalId: 'c-1' } })
   })
 
-  it('says a date that is not one, and text too long, at their fields', () => {
+  it('says a date that is not one, and text too long, at their fields, and a control that is not an object at its part', () => {
     const draft = draftOf('team')
     const first = draft.rules[0]!
     first.rule = withControlField(withControlField(first.rule, 'reviewBy', '2027-02-30'), 'owner', 'x'.repeat(501))
+    draft.rules.push({ ...newCheck(), rule: { ...rule, id: 'restore', control: 'none' } as unknown as ConditionRule })
 
     const { policy, problems } = readDraft(draft, [])
     expect(policy).toBeUndefined()
     expect(problems).toMatchObject({
       'rules[0].control.reviewBy': 'must be a calendar date written YYYY-MM-DD',
       'rules[0].control.owner': 'must be at most 500 characters',
+      'rules[1].control': 'must be an object',
     })
   })
 })

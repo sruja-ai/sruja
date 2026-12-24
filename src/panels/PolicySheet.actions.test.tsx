@@ -220,6 +220,12 @@ it('draws each problem with the control of an imported file on a line of its own
   expect(report).toContain('<strong>Could not import policy.</strong>')
   expect(report).toContain('File: wrong.json — rules[0].control.owner: must be text\nrules[0].control.reviewBy: must be a calendar date written YYYY-MM-DD')
   expect(useUi.getState().importedPolicies).toBe(before.importedPolicies)
+
+  // A control's problems are said beside the file's others, not after they are put right.
+  const { why: _left, ...unexplained } = policy.rules[0]!
+  change('policy-file', { files: [new File([JSON.stringify({ ...policy, rules: [{ ...unexplained, control: { owner: 42 } }] })], 'both.json')] })
+  await vi.waitFor(() => expect(panel.draw()).toContain('both.json'))
+  expect(panel.draw()).toMatch(/both\.json — rules\[0\]\.why: [^\n]*\nrules\[0\]\.control\.owner: must be text/)
   const [sheet] = Object.values(import.meta.glob<string>('./inspector.css', { eager: true, query: '?raw', import: 'default' }))
   expect(sheet).toMatch(/\.policy__said\s*\{[^}]*white-space:\s*pre-line;/)
 })

@@ -11,6 +11,7 @@ import { draftOf } from './policyDraft.ts'
 import { FindingCard } from './FindingCard.tsx'
 import { PolicyCheckEditor } from './PolicyCheckEditor.tsx'
 import { PolicyControl } from './PolicyControl.tsx'
+import { PolicyControlEditor } from './PolicyControlEditor.tsx'
 import type { CheckControl } from '../rules/policyControl.ts'
 
 /*
@@ -34,10 +35,10 @@ describe('where a policy question comes from', () => {
   })
 
   it('names all six, each for what it holds', () => {
-    const control: CheckControl = { source: 'a', sourceVersion: 'b', scope: 'c', owner: 'd', evidence: 'e', reviewBy: '2027-02-28' }
+    const control: CheckControl = { source: 'a', sourceVersion: 'b', scope: 'c', owner: 'd', evidence: 'e', reviewBy: '2999-02-28' }
 
     expect(renderToStaticMarkup(<PolicyControl control={control} />)).toContain(
-      row('Source', 'a') + row('Source version', 'b') + row('Scope', 'c') + row('Owner', 'd') + row('Evidence', 'e') + row('Review by', '2027-02-28'),
+      row('Source', 'a') + row('Source version', 'b') + row('Scope', 'c') + row('Owner', 'd') + row('Evidence', 'e') + row('Review by', '2999-02-28'),
     )
   })
 
@@ -133,7 +134,7 @@ describe('where a check comes from, in the editor', () => {
   it('is a closed part of each check, with the six fields, each named and showing what the policy wrote', () => {
     const part = partOf(drawn())
 
-    expect(part).toMatch(/^<details class="policy-editor__control"><summary>Where this comes from<\/summary>/)
+    expect(part).toMatch(/^<details class="policy-editor__control"><summary id="rules\[0\]\.control">Where this comes from<\/summary>/)
     expect(part).not.toMatch(/<details[^>]*\sopen/)
     expect([...part.matchAll(/<label class="field__label" for="(rules\[0\]\.control\.[a-zA-Z]+)">([^<]+)<\/label>/g)].map((match) => [match[1], match[2]])).toEqual([
       ['rules[0].control.source', 'Source'],
@@ -143,9 +144,9 @@ describe('where a check comes from, in the editor', () => {
       ['rules[0].control.evidence', 'Evidence'],
       ['rules[0].control.reviewBy', 'Review by'],
     ])
-    expect(part).toMatch(/<input id="rules\[0\]\.control\.owner"[^>]*value="Security team"/)
+    expect(part).toMatch(/<textarea id="rules\[0\]\.control\.owner"[^>]*>Security team<\/textarea>/)
     expect(part).toMatch(/<input id="rules\[0\]\.control\.reviewBy"[^>]*value="2027-02-28"/)
-    expect(part).toMatch(/<input id="rules\[0\]\.control\.source"[^>]*value=""/)
+    expect(part).toMatch(/<textarea id="rules\[0\]\.control\.source"[^>]*><\/textarea>/)
     // Each field says what it holds, and the date how to write one.
     expect(part).toContain('A calendar date, written YYYY-MM-DD, by which to look at this control again.')
     expect(part).toContain('What a reviewer should ask to see.')
@@ -158,5 +159,36 @@ describe('where a check comes from, in the editor', () => {
 
     expect(part).toMatch(/<input id="rules\[0\]\.control\.reviewBy"[^>]*aria-invalid="true"[^>]*aria-describedby="rules\[0\]\.control\.reviewBy-note"/)
     expect(part).toContain('<span id="rules[0].control.reviewBy-note" class="field__problem" role="alert">must be a calendar date written YYYY-MM-DD</span>')
+  })
+
+  const editorOf = (control: unknown, problems: Record<string, string>) => {
+    const check = draftOf('access').rules[0]!
+    check.rule = { ...check.rule, control } as typeof check.rule
+    return renderToStaticMarkup(<PolicyControlEditor check={check} index={0} problems={problems} change={() => undefined} />)
+  }
+
+  it('shows a value that is not text as the file has it, with how to put it right', () => {
+    const html = editorOf({ owner: 42, evidence: null }, { 'rules[0].control.owner': 'must be text', 'rules[0].control.evidence': 'must be text' })
+
+    expect(html).toMatch(/<textarea id="rules\[0\]\.control\.owner"[^>]*>42<\/textarea>/)
+    expect(html).toMatch(/<textarea id="rules\[0\]\.control\.evidence"[^>]*>null<\/textarea>/)
+    expect(html).toContain('must be text: write it again, or clear the field')
+  })
+
+  it('writes each free text in a text area, which keeps the line breaks a policy wrote, and the date on one line', () => {
+    const html = editorOf({ evidence: 'Access list\nApproval date' }, {})
+
+    expect(html).toMatch(/<textarea id="rules\[0\]\.control\.evidence"[^>]*>Access list\nApproval date<\/textarea>/)
+    expect(html.match(/<\/textarea>/g)).toHaveLength(5)
+    expect(html).toMatch(/id="rules\[0\]\.control\.reviewBy"[^>]*type="text"/)
+  })
+
+  it('shows a control that is not an object at its heading, with a way to remove it, and no field to write over it', () => {
+    const html = editorOf('none', { 'rules[0].control': 'must be an object' })
+
+    expect(html).toContain('<summary id="rules[0].control" aria-invalid="true" aria-describedby="rules[0].control-note">Where this comes from</summary>')
+    expect(html).toContain('This must be an object with the fields of a control. The policy has &quot;none&quot; here.')
+    expect(html).toContain('Remove it and start again</button>')
+    expect(html).not.toContain('field__label')
   })
 })

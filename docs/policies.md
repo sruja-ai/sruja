@@ -95,14 +95,15 @@ traced to the standard it comes from and to the person who owns it:
   stays in `why`. Fields this app does not know are kept, and the schema version stays 1.
 - **In the editor**, each check has a closed **Where this comes from** part with the six fields. A
   field left empty is left out of the file. Other details a control holds are kept as the
-  policy wrote them. A field written wrong is shown with its problem, so it can be put right.
+  policy wrote them. What is written wrong is shown as it is, with its problem,
+  and stays unchanged until it is put right.
 - **A file or an address** whose `control` is written wrong is refused, with one line for each
   problem: a field that is not text or is over 500 characters, a `reviewBy` that is not a calendar
   date (`2027-02-30` is not one), or a `control` that is not an object.
 - **A diagram that already holds such a policy** keeps it as it is, with its questions. Only the
   fields that can be read are shown.
 - **Shown the same way everywhere**: in the review under **Why this question** and in the policy
-  sheet, as **Where this comes from**, and in `sruja review` as text and as JSON and in the MCP
+  sheet, as **Where this comes from**, and in `sruja questions` as text and as JSON and in the MCP
   review, a line or a field for each one the policy wrote. A `reviewBy` that has gone by is said in
   the browser as "Was due for review on …"; the command line gives the date alone.
 - `source` is shown as text. It is never made a link, and nothing is fetched from it.

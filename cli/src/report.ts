@@ -1,3 +1,4 @@
+import { resourceLineText } from '../../src/io/resources/resourceMatchLines.ts'
 import { namesOfTargets } from '../../src/io/targetName.ts'
 import type { Question } from '../../src/rules/engine.ts'
 import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
@@ -24,10 +25,10 @@ function questionLines(review: Review, question: Question): string[] {
   ]
   const policy = review.packs.find((pack) => pack.id === question.packId && isPolicyPack(pack))
   if (policy !== undefined) lines.push(`    From: ${policy.name}`)
-  // Where a policy check comes from, whom it belongs to and what would answer it: the text as written, and a date as a date.
+  // Where a policy check comes from, whom it belongs to and what would answer it. Control characters are escaped, so the text of one cannot make up another line.
   for (const [field, label] of controlFields) {
     const written = question.control?.[field]
-    if (written !== undefined) lines.push(`    ${label}: ${written}`)
+    if (written !== undefined) lines.push(`    ${label}: ${resourceLineText(written)}`)
   }
   if (question.suggestion !== undefined) lines.push(`    Try: ${question.suggestion}`)
   return lines
