@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
@@ -9,6 +9,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { PersonCheck } from './PersonCheck.tsx'
 import { makeTeamLink } from './makeTeamLink.ts'
 import { NOTHING_ASKED } from './share.ts'
@@ -23,7 +24,7 @@ import type { TeamPublishPrefs } from './teamPublishPrefs.ts'
 import { teamPublishPrefs } from './teamPublishPrefs.ts'
 import { LinkSettings } from './LinkSettings.tsx'
 
-const LinkAccess = lazy(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
+const LinkAccess = lazyPart(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
 
 /**
  * The sheets for telling others: Share asks who a new link is for; Publish sends the next version of

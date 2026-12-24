@@ -1,5 +1,5 @@
 import { Check, Copy } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { fetchTeamShare, linkTo, shareRefusalReason, endOwnedShare, endTeamShare } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { copyText } from '../io/systemClipboard.ts'
@@ -7,6 +7,7 @@ import { forgetShareOfShare } from '../io/shareRecords.ts'
 import { forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
+import { lazyPart } from './lazyPart.ts'
 import type { ReactNode } from 'react'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import { teamPublishPrefs, setTeamPublishPrefs } from './teamPublishPrefs.ts'
@@ -34,7 +35,7 @@ export type LinkSettingsRow = {
 }
 
 const COPIED_FOR = 2000
-const LinkAccess = lazy(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
+const LinkAccess = lazyPart(() => import('./LinkAccessControl.tsx').then((module) => ({ default: module.LinkAccess })))
 
 /** The channels a publish is told on (W.4). The owner sets them, on their own link only; the url of
    a channel is a secret the service keeps, so a channel is named by its host and last four alone. */
