@@ -77,8 +77,14 @@ type Opened = Extract<ImportResult, { ok: true }>
 
 const textOf = (release: string, path: string): string => archiveTexts[`${ARCHIVE}${release}/${path}`]!
 const knownOf = (file: string): readonly KnownDifference[] => KNOWN_DIFFERENCES.filter((one) => one.file === file)
-/** The release a frozen file is kept under. A path is in one release only, since a changed file is a new path here. */
+/** The release a frozen file is kept under: the first listed for its path, which is kept the earliest release that has it. */
 const releaseOf = (path: string): string => FROZEN_FILES.find((one) => one.path === path)!.release
+
+/** Files the deliberate cases read. */
+const STORE = 'examples/online-store.json'
+const PLATFORM = 'examples/payments-platform.json'
+/** The one file that holds custom block types, policies and confirmed resource matches. */
+const RECORDS = 'docs/examples/team-archive/diagram.json'
 
 /** A known difference as the comparison reports it. Its full order is asserted apart, on the reading itself. */
 const asDifference = (one: KnownDifference): Difference => ({ path: `diagrams[${one.diagram}].model.nodes`, kind: 'order', detail: expect.any(String) })
@@ -132,7 +138,7 @@ describe('the files the releases shipped', () => {
     const known = knownOf(`${release}/${path}`)
 
     const first = await open(textOf(release, path))
-    // Nothing of a shipped file is left out or moved on the way in, and nothing differs beyond what is known.
+    // Nothing of a shipped file is left out, moved or added on the way in, and nothing differs beyond what is known.
     expect(first.warnings).toEqual([])
     expect(first.leftOut).toEqual([])
     expect(differences(original, first)).toEqual(known.map(asDifference))
@@ -159,10 +165,6 @@ describe('the files the releases shipped', () => {
 })
 
 describe('a field lost on the first read', () => {
-  const STORE = 'examples/online-store.json'
-  const PLATFORM = 'examples/payments-platform.json'
-  // The one file that holds custom block types, policies and confirmed resource matches.
-  const RECORDS = 'docs/examples/team-archive/diagram.json'
   const store = textOf(releaseOf(STORE), STORE)
   const putAside = JSON.stringify({ ...JSON.parse(store), dismissed: ['core-no-timeout:e1'] })
   /** The one difference the reader is known to make in the file of several diagrams, as the comparison reports it. */
@@ -293,5 +295,50 @@ describe('a field lost on the first read', () => {
     expect(reopened.warnings).toEqual([])
     expect(differences(original, first)).toEqual(lost)
     expect(differences(original, reopened)).toEqual(after ?? lost)
+  })
+})
+
+describe('something added on the first read', () => {
+  /** Each puts one thing into a real reading that the file never held, as a reader or a writer that invented it would. */
+  const ADDED: { name: string; path: string; add: (read: Opened) => void; added: Difference[] }[] = [
+    {
+      name: 'a connection',
+      path: STORE,
+      add: (read) => void read.model.edges.push({ id: 'phantom', from: 'customer', to: 'webapp', props: {} }),
+      added: [{ path: 'edges[phantom]', kind: 'added', detail: '{"id":"phantom","from":"customer","to":"webapp","props":{}}' }],
+    },
+    {
+      name: 'a property of a block',
+      path: STORE,
+      add: (read) => void (block(read, 'webapp').props.replicas = 3),
+      added: [{ path: 'nodes[webapp].props.replicas', kind: 'added', detail: '3' }],
+    },
+    {
+      name: 'a copy of a connection under a new id',
+      path: STORE,
+      add: (read) => void read.model.edges.push({ ...read.model.edges.at(-1)!, id: 'copy' }),
+      added: [{ path: 'edges[copy]', kind: 'added', detail: expect.any(String) }],
+    },
+  ]
+
+  it.each(ADDED)('$name is reported on the first read, and again after the file is saved and reopened', async ({ path, add, added }) => {
+    const original: unknown = JSON.parse(textOf(releaseOf(path), path))
+    const first = await open(textOf(releaseOf(path), path))
+    add(first)
+    const reopened = await open(bundleText(keptOf(first), first.systems))
+
+    // The addition is kept without a word said, so only the file itself can show that it was never there.
+    expect(reopened.warnings).toEqual([])
+    expect(differences(original, first)).toEqual(added)
+    expect(differences(original, reopened)).toEqual(added)
+  })
+
+  it('an item repeated under the id of another is reported as one more than the file holds', async () => {
+    const original: unknown = JSON.parse(textOf(releaseOf(STORE), STORE))
+    const first = await open(textOf(releaseOf(STORE), STORE))
+    const [firstEdge] = first.model.edges
+    first.model.edges.push({ ...firstEdge! })
+
+    expect(differences(original, first)).toEqual([{ path: `edges[${firstEdge!.id}]`, kind: 'added', detail: expect.any(String) }])
   })
 })

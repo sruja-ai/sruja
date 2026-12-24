@@ -1,10 +1,16 @@
 import type { ImportResult } from '../io/importExport.ts'
 import { isRecord, isText } from '../model/guards.ts'
 
-/** How a reading differs from the file in one field: it has no value for it, it has another value for it, or it holds the items of a list in another order. */
-export type DifferenceKind = 'missing' | 'changed' | 'order'
+/**
+ * How a reading differs from the file in one field: it has no value for it, it has another value for it, it holds the
+ * items of a list in another order, or it has a field or a list item where the file has none.
+ */
+export type DifferenceKind = 'missing' | 'changed' | 'order' | 'added'
 
-/** One field of a diagram file that a reading of it does not bring back as the file has it: where it is in the file, how it differs, and what the file holds there. */
+/**
+ * One field of a diagram file that a reading of it does not bring back as the file has it: where it is in the file,
+ * how it differs, and what the file holds there, or what the reading holds where the file has nothing.
+ */
 export type Difference = { path: string; kind: DifferenceKind; detail: string }
 
 type Opened = Extract<ImportResult, { ok: true }>
@@ -23,10 +29,10 @@ const shown = (value: unknown): string => {
 const under = (path: string, key: string): string => (path === '' ? key : `${path}.${key}`)
 
 /**
- * Every way `read` differs from the diagram file `original`. `original` is the file as plain JSON,
- * so what is expected comes from the file and from nothing the reader made. A field the reading has
- * no value for, has another value for, or holds in another order is listed. A field the reading adds,
- * such as a default, is not a difference and is not listed.
+ * Every way `read` differs from the diagram file `original`. `original` is the file as plain JSON, so what is
+ * expected comes from the file and from nothing the reader made. A field the reading has no value for, has another
+ * value for, or holds in another order is listed. So is a field or a list item the reading has where the file has
+ * none, because a reading may invent nothing. A key whose value is `undefined` counts as absent.
  */
 export function differences(original: unknown, read: Opened): Difference[] {
   const found: Difference[] = []
@@ -77,28 +83,46 @@ function walk(expected: unknown, actual: unknown, path: string, found: Differenc
       if (actual[key] === undefined) found.push({ path: under(path, key), kind: 'missing', detail: shown(value) })
       else walk(value, actual[key], under(path, key), found)
     }
+    for (const [key, value] of Object.entries(actual)) {
+      if (!(key in expected) && value !== undefined) found.push({ path: under(path, key), kind: 'added', detail: shown(value) })
+    }
     return
   }
   found.push({ path, kind: 'changed', detail: `${shown(expected)} became ${shown(actual)}` })
 }
 
-/** A list followed by place: the first with the first. One the reading no longer has is named by its place. */
+/** A list followed by place: the first with the first. Past the end of the shorter list, an item is missing or added by its place. */
 function byPlace(expected: unknown[], actual: unknown[], path: string, found: Difference[]): void {
-  expected.forEach((item, at) => {
-    if (at < actual.length) walk(item, actual[at], `${path}[${at}]`, found)
-    else found.push({ path: `${path}[${at}]`, kind: 'missing', detail: shown(item) })
-  })
+  for (let at = 0; at < Math.max(expected.length, actual.length); at++) {
+    if (at >= actual.length) found.push({ path: `${path}[${at}]`, kind: 'missing', detail: shown(expected[at]) })
+    else if (at >= expected.length) found.push({ path: `${path}[${at}]`, kind: 'added', detail: shown(actual[at]) })
+    else walk(expected[at], actual[at], `${path}[${at}]`, found)
+  }
 }
 
-/** A list followed by the names of its items, so an item is found again wherever it moved to. Where each of the items the file and the reading both hold sits is a field of the list. */
+/**
+ * A list followed by the names of its items, so an item is found again wherever it moved to. An item of a name the
+ * file does not have, or a second item of a name, is one more than the file holds. Where each of the items the file
+ * and the reading both hold sits is a field of the list.
+ */
 function byId(expected: unknown[], actual: unknown[], path: string, found: Difference[]): void {
   const id = (item: unknown): string => idOf(item)!
-  const held = new Map(actual.map((item) => [id(item), item]))
+  const named = new Set(expected.map(id))
+  // Of several items with one name, the first is the one the file is held to.
+  const held = new Map<string, unknown>()
+  for (const item of actual) {
+    if (named.has(id(item)) && !held.has(id(item))) held.set(id(item), item)
+  }
   for (const item of expected) {
     if (held.has(id(item))) walk(item, held.get(id(item)), `${path}[${id(item)}]`, found)
     else found.push({ path: `${path}[${id(item)}]`, kind: 'missing', detail: shown(item) })
   }
-  const both = new Set(expected.map(id).filter((name) => held.has(name)))
-  const places = (items: unknown[]): string => items.map(id).filter((name) => both.has(name)).join(', ')
-  if (places(expected) !== places(actual)) found.push({ path, kind: 'order', detail: `${places(expected)} came back as ${places(actual)}` })
+  const counted = new Set<string>()
+  for (const item of actual) {
+    if (!named.has(id(item)) || counted.has(id(item))) found.push({ path: `${path}[${id(item)}]`, kind: 'added', detail: shown(item) })
+    counted.add(id(item))
+  }
+  const places = (names: readonly string[]): string => names.filter((name) => held.has(name)).join(', ')
+  const [before, after] = [places(expected.map(id)), places([...held.keys()])]
+  if (before !== after) found.push({ path, kind: 'order', detail: `${before} came back as ${after}` })
 }
