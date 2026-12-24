@@ -326,6 +326,22 @@ describe('tidying from the More sheet', () => {
   })
 })
 
+describe('a row that opens a sheet', () => {
+  it.each(['save-drive', 'export', 'describe', 'tidy', 'compare', 'timeline', 'compare-deployed', 'dossier', 'backstage', 'policy', 'custom-blocks'] as const)('gives More the focus before %s opens, so the sheet gives it back there', (action) => {
+    useUi.setState({ morePage: 'main' })
+    const before = useUi.getState()
+    const focus = vi.fn(() => expect(useUi.getState()).toBe(before))
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === 'button[aria-label="More"]' ? { focus } : null) })
+
+    carryOut(action)
+
+    vi.unstubAllGlobals()
+    expect(focus).toHaveBeenCalledOnce()
+    expect(useUi.getState().morePage).toBeNull()
+    useUi.setState(before, true)
+  })
+})
+
 describe('describing a system from the More sheet', () => {
   it('opens the describe sheet, and closes the More sheet', () => {
     useUi.setState({ describing: false, morePage: 'main' })

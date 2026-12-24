@@ -50,7 +50,7 @@ import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkPolicyRetry } from './smoke-policy-retry.mjs'
 import { checkPolicyEditor } from './smoke-policy-editor.mjs'
 import { checkTeamPolicy } from './smoke-team-policy.mjs'
-import { checkSheetLoading } from './smoke-sheet-loading.mjs'
+import { checkSheetFocus, checkSheetLoading } from './smoke-sheet-loading.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
@@ -476,6 +476,7 @@ if (PERF) {
     await checkPresentClear(browser, url)
     await checkEmptyCanvas(browser, url)
     await checkSheetLoading(browser, url)
+    await checkSheetFocus(browser, url)
     await checkTeamPolicy(browser, url)
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
