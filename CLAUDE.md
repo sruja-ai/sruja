@@ -27,7 +27,8 @@ Sruja lets a team draw, review and maintain its software architecture together.
    reload, lost access and two people at once where they apply.
 5. **Get it reviewed.** One full review, then one check of the fixes. The
    [review rules](docs/reviewer-rules.md) cover high-risk changes and what happens if a serious
-   problem remains. Never review your own work.
+   problem remains. The coordinator, never the writer, can record a small wording or styling
+   change as CI-only, which needs no reviewer. Never review your own work.
 6. **Merge and check.** Merge when you are allowed to, the review is clear, required CI is green
    on the exact commit and no thread is open. Then check main, and fix or revert it if it broke.
 
