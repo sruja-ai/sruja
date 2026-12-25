@@ -93,112 +93,15 @@ Draw a small system and see what the review asks about it. Everything else the a
 
 ## Everything you can do
 
-| To | Do this |
-| --- | --- |
-| Count what the review has asked | **What the review has asked, counted**, at the foot of the review. For every diagram kept in this browser: how many questions were asked, how many were put aside, and how many a change settled. The counts are made in the browser and sent nowhere; a button downloads them as a JSON file, to send to whoever collects them by hand. |
-| Change a connection's ends or look | Click it. Under Joins pick another block or swap the two ends; under Appearance choose how the line runs and give it a label. |
-| Say a connection is safe to repeat | Click it and switch on Safe to repeat where arriving twice does the same as once. A connection that retries is asked what happens if it goes through twice until you do, unless it only reads or takes. |
-| Say how long a call waits | Click the connection. Under Timeout (ms), leave it empty until you have decided: the question about the call hanging is then a gentle one. Enter `0` if the call has no timeout at all, and the question is a firm one. On a stream, the timeout says how long it may send nothing, and the question is about the stream stalling. |
-| Draw who uses the system, work that starts from a clock, or a store of files | **User** is a person and **Client app** the program on their device, joined by a line that says the person uses it. Nothing is asked about the two blocks themselves: they are outside the system. A line of theirs that retries is asked about like any other. **Job** is work that starts from a clock or a trigger and ends. **File store** keeps files, not rows. |
-| Rename a block | Double-click it, or press Enter with it selected. |
-| Add a note | "Note" in the left panel, under Annotations, or type "note" on the canvas. It opens for writing at once: Enter starts a new line, Ctrl/Cmd+Enter or a click elsewhere finishes, and Escape puts back what was there. A note is drawn in the picture and left out of Mermaid. Nothing joins to it, and the rules ask nothing about it. |
-| Resize a block | Select it, then drag a corner or an edge. |
-| Select several | Hold Shift and drag on the canvas, Shift-click, or press `Shift+B` and drag a box on empty canvas. Ctrl/Cmd+A, or Select everything under **More** (top right), selects everything. |
-| Line blocks up | With several selected, use the bar under them to align or spread them out. Right-click for more: order, lock, copy. |
-| Put blocks in a group | Select them and press Ctrl/Cmd+G, or choose Group in the right-click menu. Or drag "Group" from the left panel onto the canvas. |
-| Move a block into or out of a group | Drag the block until its middle is inside the group, or outside it, and let go. The group lights up while the block is over it. |
-| Say what a group stands for | Click it and pick a Kind: Region, Zone, Project, Network, Team or Group. Each has its own colour and line. |
-| Show stages as bands behind the diagram | **Layers** in the diagram's own Properties (with nothing selected): add a layer, name it, choose whether its band runs down or across. Drag a block onto a band to put it in that layer, or pick the layer in the block's properties. Under **More** (top right), "Hide the layer bands" shows or hides them. |
-| Highlight one layer | Its eye button in Layers. Everything else is dimmed until the eye is pressed again, or Escape. |
-| Take a group away | Select it and press Ctrl/Cmd+Shift+G. What is inside stays where it is. Deleting it asks whether the blocks inside go too. |
-| Find blocks that sit on top of each other | They get a dashed amber outline, and the status line says how many ("3 blocks overlap"). Click it to see them. The Review tab offers Move apart: each one goes down below what it covers, in one step that can be undone. |
-| Move around | Hold Space and drag, press `Shift+H` for the hand tool, or drag with the middle button. Press `1` to fit the diagram, or use the buttons at the foot of the canvas. While the whole diagram is on show it stays on show as panels open and close and the window changes size, until you move or zoom the view yourself; `1` or the fit button brings that back. |
-| Put a question aside | The card's × button, which puts the whole question aside in one step; or the × beside one block in its list, which puts that one alone aside. "Show N put aside" at the end of the list brings them back. |
-| Keep several diagrams | The diagram's name at the top opens the **Library**: every diagram in one list — the ones on this device, most recently used first, with your links, the ones you watch and the examples. New and Open a file stand at its head, and each device row carries open, rename, duplicate and delete in its own menu. Each diagram keeps its own view. A new diagram starts with the core blocks alone; "New with the same packs" (under New's small arrow) starts one with the packs that are on. |
-| Find systems that need attention | Open **Needs attention** from the Library to see which systems kept in this browser have review, ownership, deployment comparison or link expiry work. Filter by owner or reason and open the relevant part of the diagram, or its Share sheet to update or stop the link. |
-| Open another diagram from a block | Click the marker on a block's corner, or select the block and press `Shift+O`. That diagram opens, and the header shows the way back: click a name there to return, landing on the block. |
-| Begin a diagram for a block | Click the block and, under Another diagram, choose "Start a new diagram for this block…", or right-click it. The new diagram opens with what feeds the block on the left, what it feeds on the right, and an empty frame for its parts. Lay it out by hand. |
-| Move a busy area to a diagram of its own | Select the blocks, then the last button in the bar under them, or "Move to a new diagram…" in the right-click menu. One group takes their place and opens the new diagram, and every connection to the rest is kept. Scenarios go on playing here: their steps light the group in place of the blocks. |
-| Keep a file, open a file | Download under **More** (top right), beside Save to Google Drive… where Drive is set up. Open a file… stands at the head of the **Library**. A file dropped anywhere on the page opens as a new diagram, and Ctrl/Cmd+S saves the open one as a file. The line under the diagram's name says where the open diagram lives — only in this browser, saved to its file, its link and how far your changes have gone out — and a click on it goes there: the Library, the save, the download, Share, or the newer version beside this one. A save that could not be kept is said first, with the download beside it. When blocks open other diagrams, the file holds them all, and opens whole. |
-| Share a link, or publish to your team | The labelled button on the top bar — **Publish** where this diagram's team link is your own, **Share** for anyone else. Share asks one thing: who is the link for? Anyone with the link opens an encrypted copy (the key is in the link; the server that keeps it cannot read it); My team makes a link your Workspace opens, each publish a new version. A link made here is copied from the sheet, brought up to date after the diagram changes, and stopped. A link works for a year from the last time it was made. |
-| Keep a picture, or Mermaid text | Export under **More** (top right), or in that list. SVG, PNG or Mermaid, with a choice of background and scale for the pictures, and of whether a picture carries a legend under it. The sheet shows what comes out before it is saved, and the Mermaid text can be copied from it. |
-| Show what the colours mean | "Legend" in the status line. It is off until you ask for it, and it stays on in a presentation. It is worked out from what is in the diagram, so it never disagrees with the drawing. |
-| Add blocks and questions for a domain | **Packs** in the diagram's own Properties (with nothing selected) — reached too from the foot of the blocks panel and the head of the review, where the packs that ask are named. |
-| Show or hide the panels, the layer bands or the mini-map | **More** (top right), under Show and hide. The mini-map is off until you switch it on, and the app remembers that. In a window under 1100 wide both panels start put away, so the canvas has room, and they follow the window until you show or hide one yourself. At 1440 wide and narrower the blocks panel is a rail of icons while the review panel is open, so the diagram has room; its header button brings the names back for that visit. The app remembers only what you show or hide yourself. The empty canvas offers to show the blocks panel, and the count of questions in the status line opens the review: it is a button whenever the review is not on show, and works from the keyboard too. **Review panel** in the top bar shows and hides the review panel, and is lit while it is on show. |
-| Change the theme | **More** (top right), under Theme: match the computer, light, dark or projector. |
-| Find what the top bar keeps | Seven controls at most stay on it: the diagram's name — the button that opens the Library, with a dot when watched links have news — Undo, Redo, Share or Publish, Present, the review panel and **More**. Everything else is under More, with its key beside it. Present is there only when the diagram has a scenario to play, and Share/Publish only where a share service is set up. |
-| Find the documentation or the source code | **Documentation** and **Source code** in the status line, at the foot of the window. Each opens on GitHub in a new tab: the guide in the README, and the repository. Under 900 wide only Documentation stands, and the source is beside the guide. |
-| See what comes after a block | Select it. The blocks panel lists **Likely next** at the end of its list, after the categories, which stay where they are; its header says so, and takes you there when pressed. Each comes with its reason. Click one to add it beside the selected block, joined to it, in a clear spot. The new line says what it does from the first moment: a line to a queue sends, one from a queue is taken, and one from a person to their app is a use. The box that opens from a block's dot puts them first too. |
-| Start from a piece | Under "Start from a piece" in the blocks panel, or on an empty canvas. The piece lands in the middle of the view. |
-| Send someone straight to an example | A link. `https://sruja.ai/?example=orders` opens the order example. `?example=order-saga` opens any of the twenty drawings of [the evaluation](docs/evaluation/SUMMARY.md), each by the name of its file in `examples/`. It opens beside what the person has kept, never over it, and the link then leaves the address, so a reload opens no second copy. A name that is no example gets a short message, and the normal start. |
-| Send someone straight into a talk | Add `&present=1` to a link to an example, or to a shared link, before its `#`. The talk starts at the first step, in the window: a page that has just loaded is never given the whole screen. The bar has the button that fills it. |
-| Learn by fixing a design | Challenges under **More** (top right). Change the diagram until every goal says Done, then read why it matters. |
-| Walk an audience through the diagram | The Flows tab on the right: Record a scenario, then click blocks on the canvas in the order things happen. Each click becomes a step with a line to edit. Hold Shift for a step that happens at the same time as the last. |
-| Show what happens when a step goes wrong | Choose a step and press "What if something goes wrong from here?". The new scenario plays the same steps up to there, then its own: record them, or start from "The call times out" or "The block it reaches is down". |
-| Present | The play button in the top bar, the one on the canvas, or Ctrl/Cmd+Enter. The screen fills with the diagram and a caption bar: click, Space or → goes on, ← goes back, the marks along the bottom jump to a step, and Esc leaves. F stops the view following each step. While presenting, no message and no question count is on show; what was unread is there again afterwards, and the view is as it was before the talk. |
-| Go into another diagram while presenting | In the Flows tab, a step that lights a block with a marker has "Go into “…”" under it: the talk closes in on the block, shows that diagram, and comes back on the next step (up to three levels deep). While recording, click a block's marker to record steps inside its diagram, and press **Back up** in the Flows tab to end the visit. Or click a marker during the talk; use Next or Back, the bar's button, or the marker of a block that opens the diagram you came from to return. |
-| Navigate the whole system | Open the **Map** tab (`Shift+M`) in the left panel to see the system as a tree, filter by owner, or spot diagrams unchecked for 90+ days in amber. Press `Ctrl/Cmd+K` to search blocks across every diagram, use the browser's Back/Forward (`Alt+←/→`) or `Shift+U` to move between levels, rest on a marker to peek beneath, or choose **Copy link to here** from a block's right-click menu. |
-| Record ownership and operational links | Select any block and open **About** in the inspector for Owner, Repository, Docs, API, Dashboard and Runbook. Empty fields store nothing, links open in a new tab, and none appear in exported pictures. Switch on "Who owns this service?" under **Packs** if you want the review to ask about missing owners. |
-| Link to a record in another tool | Select a block or a connection, or nothing for the diagram itself, and press **Add a link** under **Links** in the inspector. A scenario open in the **Flows** tab has the same section. Any HTTP or HTTPS address works, including an internal one, and its host is always shown. Sruja never opens or reads the address by itself. When the same address is linked from other places in the diagram, they are listed under it: press one to go there, or **Show all on the diagram** to select the blocks and connections together. **What this link touches** lists every place in the system with that link, in any of its diagrams, and apart from them what depends on those blocks and connections. Links stay in your own files and are left out of shared copies. |
-| Mark a diagram as checked | In the inspector, with nothing selected, press **Mark as checked** to record who checked the diagram and when. |
-| See how two designs differ | Choose **More → Compare designs**, pick the other diagram, then **Show on the diagram**. Solid outlines are only in this design, dashed ones are set differently, and the rest is dimmed. |
-| Compare or start from what is deployed | Choose **More → Compare with what is deployed…** (or the **From deployed file** tab in **Describe a system**) and pick a `docker-compose.yml`, Kubernetes manifest, or `terraform show -json` file. Everything is read in the browser and nothing changes until you accept a difference. |
-| Use the layers a pack brings | Layers offers them in one click while that pack is on and the diagram lacks them, such as "Add 6 layers from GCP data lake". |
-
-Everything is saved in the browser as you work. A reload brings back the open diagram, its view, the
-theme, whether the mini-map is on, its undo steps, and the way back to it when a block led there. A
-browser set to block what sites keep gives the app nowhere to save. The app still runs, the status
-line reads **Not saved**, and a message offers the diagram as a file. If that message is dismissed,
-the next change brings it back.
-
-Messages belong to the diagram they are about. One that says something went wrong stays until it is
-read, and goes when another diagram is opened or a new one is started. The same message is never
-shown twice over: the one that came later takes the first one's place.
+Group blocks, play scenarios, compare designs, present and export. The [user guide](docs/guide.md#everything-you-can-do) lists every task with its steps and keys.
 
 ## Share links
 
-Opening a shared diagram creates a local copy. Editing it leaves the published version unchanged.
-For team links, Sruja tells you when a newer version is available.
-
-- **Anonymous links** let anyone with the full link open a copy. The browser encrypts the diagram
-  before uploading it. The key follows the `#` in the link. Treat the full link as private.
-- **Team links** let signed-in teammates in the same Workspace open published versions.
-  The [share service](server/README.md) can read these diagrams.
-- **Keep a backup.** Download a JSON file so you can reopen it if the link expires or is revoked.
-- **What is shared is what a downloaded file holds**: the open diagram, and every diagram its blocks open, each
-  with its name. It opens the way a file opens.
-- **This browser remembers each link it made**, so the sheet can show it again, bring it up to date under the
-  same link, or stop it. A link works for a year from the last time it was made or brought up to date.
-- **A diagram larger than 512 kB cannot be shared.** Download it and send the file.
-- **A link can open straight into a talk.** Put `?present=1` in it, before the `#`.
-- **A team link is a line of versions.** The first make publishes version 1, from Share's My team choice. After that the bar says **Publish**: its sheet asks what changed, in a line, shows you what your team will be told before it goes — the blocks and connections that came, went or changed, and the questions the change settles — and sends the next version under the same link. If someone published while you were drawing, your publish is stopped and the sheet offers to reload the latest, so nothing is quietly written over. **Share a copy…** still makes an encrypted link for anyone, and **Link settings…** holds the title, the lifetime, the channels and the stop.
-- **A team link keeps its last twenty versions.** **History** on the bar lists them: when each was published, by whom, the note, and what changed, in full. Any version opens beside your own diagrams as a new diagram of its own.
-- **A copy of a team link knows where it came from.** When the link moves on, a bar above the status line says so — "A newer version, 4, was published on 15 December: the new worker" — with **Open it beside this one**, **Watch** and **History**. Opening the link says how far you have seen.
-- **Watch a team link.** Watch stands on the bar, in the history, and under the link of a copy in the Share sheet. My links keeps a second list, **Watching**: each row shows how far the link has come, and a dot with the summary of what changed where there is a version you have not seen. Opening the link takes the dot away. A dot on the diagram's name at the top counts the watched links that have one. The owner of a link watches it from the first publish, and may stop like anyone else — every row carries a **Stop**.
-- **Tell a channel.** The owner of a team link can tell its publishes to chat channels, from **Link settings** (on the Publish sheet, and on every link's row in the Library): incoming webhooks of Google Chat, Slack, Teams and Logic Apps, and no other host. **Send a test** posts one straight away. Every publish is told on every channel that is on, once your save is done. A channel that misses three publishes in a row is switched off; the only way back is to remove it and add it again. The address of a channel stays on the server; the sheet shows its host and its last four characters.
-
-The site offers Share only where a share service is set up for it. Someone running their own copy of the app can
-put out their own: [sharing-deploy.md](docs/sharing-deploy.md) is the checklist of the owner-only steps and every key, beside [`server/README.md`](server/README.md). While no service is named, Share is hidden and a diagram is kept in this browser only.
+Send an encrypted copy to anyone with the link, or publish versions to your team. See [how sharing works](docs/guide.md#share-links), what the server can read and how long links last.
 
 ## Google Drive
 
-A diagram stays in this browser first. When Google Drive is configured, the **Library** also offers **Open from
-Google Drive…** and **Save to Google Drive…**, and `Ctrl/Cmd+S` saves back to the linked Drive file. Access tokens
-are kept in memory only and never written to browser storage.
-
-A page without the three Google variables set shows no Google Drive buttons. To turn it on for your own deployment
-or local copy:
-
-1. Create a Google Cloud project.
-2. Turn on the **Google Drive API** and the **Google Picker API**.
-3. Set up the OAuth consent screen: **External**, with only the `https://www.googleapis.com/auth/drive.file` scope,
-   and links to a privacy policy and home page.
-4. Create a **Web** OAuth client whose authorised JavaScript origins are the app's addresses and
-   `http://localhost:5173`.
-5. Create an API key restricted to the **Google Picker API** and to the app's HTTP referrers.
-6. Note the project number — that is the Picker app id.
-7. Put `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` in the repository's Actions
-   variables (`vars`), or in `.env.local` to try it locally.
+Where it is configured, open and save diagrams in Google Drive. See [how to set it up](docs/guide.md#google-drive).
 
 ## Packs
 
