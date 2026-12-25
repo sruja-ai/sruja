@@ -76,11 +76,21 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('two people review one version in 
     expect((await publish(2)).status).toBe(200)
     expect(await state('ben')).toMatchObject({ version: 3, approved: { version: 2 } })
 
+    // A reviewer decides at the moment someone else is put in their place: one of the two lands, never both.
+    expect((await ask(3, ['ben@example.org'])).status).toBe(201)
+    const [replaced, landed] = await Promise.all([
+      call('ana', 'POST', '/review', { action: 'replace', linkMadeAt: new Date(START).toISOString(), version: 3, reviewer: 'ben@example.org', by: 'cat@example.org' }),
+      decide('ben', 3, 'approve'),
+    ])
+    expect([[200, 403], [409, 200]]).toContainEqual([replaced.status, landed.status])
+    const wasReplaced = replaced.status === 200
+    expect((await state()).reviews[0]).toMatchObject({ version: 3, outcome: wasReplaced ? 'waiting' : 'approved', reviewers: [{ by: wasReplaced ? 'cat@example.org' : 'ben@example.org' }] })
+
     // A reviewer who is removed can neither read nor decide; their decision stays.
     expect((await call('ana', 'POST', '/access', { action: 'remove-reader', email: 'ben@example.org' })).status).toBe(200)
     expect(await call('ben', 'GET', '/review')).toEqual(denied)
     expect(await decide('ben', 2, 'changes', 'Too late')).toEqual(denied)
-    expect((await state()).reviews[0].reviewers).toMatchObject([{ by: 'ben@example.org', canOpen: false, decision: { outcome: 'approve' } }, { by: 'cat@example.org', canOpen: true }])
+    expect((await state()).reviews[1].reviewers).toMatchObject([{ by: 'ben@example.org', canOpen: false, decision: { outcome: 'approve' } }, { by: 'cat@example.org', canOpen: true }])
     // Another Workspace is not even told that there is a link.
     expect(await call('eve', 'GET', '/review')).toEqual(gone)
     expect(await call('eve', 'POST', '/review', { action: 'approve', linkMadeAt: new Date(START).toISOString(), version: 2, reason: '' })).toEqual(gone)
@@ -98,6 +108,10 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('two people review one version in 
     expect((await call('ana', 'POST', '/review', { action: 'request', linkMadeAt: made, version: 1, reviewers: ['ben@example.org'] })).status).toBe(201)
     now += 31 * DAY
     expect(await call('ana', 'GET', '/review')).toEqual(gone)
+    // Published again before the TTL took the old review: the link starts with none, also after the next renewal.
+    expect((await publish(1)).status).toBe(200)
+    expect((await publish(2)).status).toBe(200)
+    expect(await state()).toMatchObject({ version: 3, approved: null, reviews: [] })
   } finally {
     await db.recursiveDelete(db.collection('shares').doc(link.slice(3)))
     await db.terminate()

@@ -288,7 +288,8 @@ export function stepActions(
         systemId: home?.systemId ?? '',
         parent: group === null ? null : { diagramId: from.id, blockId: group },
       })
-      await show(moved.detail, made, upsertDiagram(saved, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: group }], whole: true })
+      const shown = await show(moved.detail, made, upsertDiagram(saved, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: group }], whole: true })
+      if (shown) pushStep({ label: `move to "${made.name}"`, diagrams: [], systemsBefore: {}, systemsAfter: {}, openBefore: null, openAfter: null, movedOut: { from: from.id, to: id } })
     },
 
     deleteDiagrams: async (ids) => {

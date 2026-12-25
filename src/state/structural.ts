@@ -55,6 +55,11 @@ export type StructuralStep = {
    * found back, and taking it back does what it did.
    */
   reversed?: boolean
+  /**
+   * Blocks moved out of the diagram `from` into the new diagram `to`. Undo says why this cannot be taken back: either
+   * diagram may have changed since, so putting the old drawing back could lose edits or leave two copies of the blocks.
+   */
+  movedOut?: { from: string; to: string }
 }
 
 let past: StructuralStep[] = []
@@ -225,11 +230,26 @@ export function stepForward(): Promise<boolean> {
   return queued(stepForwardNow)
 }
 
+function sayMoveStays({ from, to }: { from: string; to: string }): void {
+  const nameOf = (id: string) => keptSave().diagrams.find((diagram) => diagram.id === id)?.name
+  const [home, inside] = [nameOf(from), nameOf(to)]
+  if (home === undefined || inside === undefined) return
+  useUi.getState().toast('info', `Moving blocks to "${inside}" cannot be undone, because either diagram may have changed since.`, {
+    detail: `To bring them back, open "${inside}", cut the blocks and paste them into "${home}". Then draw their connections to other blocks again.`,
+  })
+}
+
 /** The step-back body, unqueued: the queued wrapper is the only caller, so piles and history are
  *  touched by one run at a time. */
 async function stepBackNow(): Promise<boolean> {
   const step = past.at(-1)
   if (step === undefined) return false
+  if (step.movedOut !== undefined) {
+    sayMoveStays(step.movedOut)
+    // An older step can still be taken back by asking again. With none, the answer stays the same.
+    if (past.length > 1) past = past.slice(0, -1)
+    return false
+  }
   // The step leaves its pile only once it has landed: a refused save leaves it tryable again.
   if (!(await applyStep(step, 'back'))) return false
   past = past.slice(0, -1)
