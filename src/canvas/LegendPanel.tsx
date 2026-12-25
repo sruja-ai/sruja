@@ -93,7 +93,7 @@ export function LegendPanel() {
       {legend.blocks.length > 0 && (
         <Part title="Blocks">
           {legend.blocks.map((block) => (
-            <li key={block.type} className="legend__item">
+            <li key={JSON.stringify([block.type, block.shape])} className="legend__item">
               <span className="legend__sample legend__swatch" style={block.colour ? ({ '--sample': block.colour } as CSSProperties) : undefined}>
                 {block.shape && <ShapeGlyph shape={block.shape} />}
                 <BlockIcon icon={block.icon} size={14} />

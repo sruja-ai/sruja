@@ -1,6 +1,6 @@
 import { MarkerType } from '@xyflow/react'
 import type { Edge, Node } from '@xyflow/react'
-import { shapeOf } from '../model/blockShapes.ts'
+import { outlineOf } from '../model/blockShapes.ts'
 import type { BlockShape } from '../model/blockShapes.ts'
 import { callOf, describeConnection, wordsOf } from '../model/connections.ts'
 import { depthOf, kindOf, parentsFirst, storedOf } from '../model/groups.ts'
@@ -119,7 +119,7 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
     const marked = shade ? { className: shade } : {}
     if (kind === 'block') {
       const badgeReaches = reaches.get(node.id)
-      const shape = shapeOf(model, node.type)
+      const shape = outlineOf(model, node)
       return {
         ...common,
         ...marked,

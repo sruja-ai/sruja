@@ -23,6 +23,7 @@ import { useUi } from '../state/ui.ts'
 import { FoldingSection } from './FoldingSection.tsx'
 import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
 import { BlockProperties } from './BlockProperties.tsx'
+import { BLOCK_SHAPES, knownBlockShape, shapeOf } from '../model/blockShapes.ts'
 import { ChangeBlockType } from './ChangeBlockType.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
@@ -37,6 +38,7 @@ import { DeleteButton } from './DeleteButton.tsx'
 export function BlockForm({ id, insideMenuShown = false }: { id: string; insideMenuShown?: boolean }) {
   const reviewField = useUi(state => state.reviewField)
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
+  const defaultShape = useDiagram(state => node ? shapeOf(state.model, node.type) : 'card')
   const packs = useDiagram((state) => state.packs)
   const inside = useDiagram((state) => blocksInside(state.model, id))
   const storedLayers = useDiagram((state) => state.model.layers)
@@ -101,6 +103,17 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       )}
 
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
+      {!group && node.type !== 'note' && (
+        <div className="field">
+          <label className="field__label" htmlFor="block-outline">Shape of this block</label>
+          <select id="block-outline" className="text-input" aria-describedby="block-outline-hint" value={node.outline ?? ''}
+            onChange={event => updateBlock(id, { outline: knownBlockShape(event.target.value) ? event.target.value : null })}>
+            <option value="">Default ({defaultShape})</option>
+            {BLOCK_SHAPES.map(shape => <option key={shape} value={shape}>{shape[0]!.toUpperCase() + shape.slice(1)}</option>)}
+          </select>
+          <span className="field__hint" id="block-outline-hint">Review questions still follow the block type.</span>
+        </div>
+      )}
       <OpenQuestions targetId={id} />
       {/* Change impact (roadmap #170): who depends on this block, and what it leans on, with the path behind each answer. */}
       <button type="button" className="button" onClick={() => useUi.getState().setImpact({ diagramId: openId, blockId: id })}>

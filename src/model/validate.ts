@@ -123,7 +123,7 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   return validate
 }
 
-type LooseNode = { concerns?: Concern[]; id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; views?: unknown; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown; evidence?: EvidenceRecord; externalLinks?: unknown }
+type LooseNode = { concerns?: Concern[]; id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; outline?: ModelNode['outline']; opens?: string; views?: unknown; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown; evidence?: EvidenceRecord; externalLinks?: unknown }
 type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string; evidence?: EvidenceRecord; externalLinks?: unknown }
 type LooseLayer = { id: string; name: string; order?: number; orientation?: unknown }
 type LooseDiagram = {
@@ -240,6 +240,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     // A group that is not there, is not a group, or loops, is left out: the block stays at the top level.
     if (inside !== undefined) block.parent = inside
     if (layer !== undefined) block.layer = layer
+    if (node.outline !== undefined) block.outline = node.outline
     if (locked !== undefined) block.locked = locked
     // Which diagram it opens cannot be checked here: that diagram is a file of its own.
     if (opens !== undefined) block.opens = opens
