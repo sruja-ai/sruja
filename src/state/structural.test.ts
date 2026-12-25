@@ -6,6 +6,7 @@ import { model, node, savedWith, stored, systemRecord } from '../testing/fixture
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { forgetContentSeqs } from './editClock.ts'
+import { useUi } from './ui.ts'
 import { childOfBlock } from '../io/systems.ts'
 import { forgetSteps, pushStep, stepBack, stepBackAny, stepForward, stepForwardAny, structuralIsNewest } from './structural.ts'
 
@@ -347,5 +348,63 @@ describe('the visitor comes back to a diagram that kept its steps', () => {
     await stepBackAny()
     expect(savedNow().diagrams.some((diagram) => diagram.id === childId)).toBe(false)
     expect(savedNow().diagrams.find((diagram) => diagram.id === 'top')?.model.nodes.find((one) => one.id === 'api')?.opens).toBeUndefined()
+  })
+})
+
+describe('undo after blocks were moved to a diagram of their own', () => {
+  const messages = () => useUi.getState().toasts.map((toast) => toast.message)
+  const blocksKept = () => savedNow().diagrams.map((diagram) => diagram.model.nodes.map((block) => block.id))
+
+  beforeEach(async () => {
+    useUi.setState({ toasts: [] })
+    await now().importModel(model([node('api', 'service'), node('db', 'database')]), 'Orders')
+  })
+
+  it('says why the move stays and how to bring the blocks back, and changes neither diagram', async () => {
+    const home = now().id
+    await now().move(['db'], 'Storage')
+    const added = useDiagram.getState().addBlock('cache', { x: 400, y: 0 })
+    await now().open(home)
+    const before = blocksKept()
+
+    await stepBackAny()
+
+    expect(messages()).toEqual(['Moving blocks to "Storage" cannot be undone, because either diagram may have changed since.'])
+    expect(useUi.getState().toasts[0]?.detail).toContain('open "Storage", cut the blocks and paste them into "Orders"')
+    expect(blocksKept()).toEqual(before)
+    expect(before.flat()).toContain(added)
+    expect(before.flat().filter((id) => id === 'db')).toHaveLength(1)
+
+    // Asked again, it answers the same rather than doing nothing.
+    useUi.setState({ toasts: [] })
+    await stepBackAny()
+    expect(messages()).toHaveLength(1)
+  })
+
+  it('takes back what was drawn after the move first', async () => {
+    const home = now().id
+    await now().move(['db'], 'Storage')
+    await now().open(home)
+    const added = useDiagram.getState().addBlock('cache', { x: 400, y: 0 })
+
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === added)).toBe(false)
+    expect(messages()).toEqual([])
+
+    await stepBackAny()
+    expect(messages()).toHaveLength(1)
+  })
+
+  it('still lets a diagram deleted before the move be brought back', async () => {
+    const doomed = now().id
+    await now().importModel(model([node('api', 'service'), node('db', 'database')]), 'Stock')
+    await now().remove(doomed)
+    await now().move(['db'], 'Storage')
+
+    await stepBackAny()
+    expect(messages()).toHaveLength(1)
+    await stepBackAny()
+
+    expect(savedNow().diagrams.some((diagram) => diagram.id === doomed)).toBe(true)
   })
 })
