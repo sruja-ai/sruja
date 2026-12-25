@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline'
 import { freshnessOf, freshnessWords } from '../../src/io/freshness.ts'
+import { handoff } from './handoff.ts'
 import { systemContext } from './context.ts'
 import { parseContextCommand } from './contextArgs.ts'
 import { architectureCheck } from './architectureCheck.ts'
@@ -39,6 +40,7 @@ Usage:
   sruja diff --base <ref> [--json] [--gate] [<old-path>] <file>  Compare a local Git revision with a working file
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
+  sruja handoff [--json] <base> <task> <current>  Check proposal progress without applying it
   sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID]
                 [--links all|URL] [--offset N --revision SHA]  Read system context as JSON
   sruja library [--json] <library> [<diagram>]  Check a block library, or preview adding it to a
@@ -76,6 +78,7 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo, today:
       io.out(HELP)
       return 0
     }
+    if (command === 'handoff') return await handoff(rest, io)
     if (command === 'context') {
       io.out(JSON.stringify(await systemContext(parseContextCommand(rest), nodeRegistry())))
       return 0
