@@ -75,7 +75,7 @@ async function measure(browser, url, viewport, id, position, long) {
     await page.goto(url)
     await press(page.locator(`.react-flow__node[data-id="${id}"]`), { position })
     const properties = page.getByRole('tab', { name: 'Properties', exact: true })
-    if (!(await properties.isVisible())) await press(page.getByRole('button', { name: /review panel/i }).first())
+    await properties.waitFor()
     await press(properties)
     await page.getByRole('button', { name: long, exact: true }).waitFor()
     const usual = await measured(page)

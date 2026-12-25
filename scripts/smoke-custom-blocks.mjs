@@ -95,12 +95,13 @@ async function addProperty(page, phone, sheet, at, label, kind, options = []) {
 /** Selects the block and opens the Properties tab of the inspector, where its properties are edited. */
 async function openPropertiesOf(page, phone, id) {
   const node = page.locator(`.react-flow__node[data-id="${id}"]`)
+  const properties = page.getByRole('tab', { name: 'Properties', exact: true })
   // A block that is chosen already is left as it is: on a phone the review stands over the canvas.
   if (!(await node.evaluate((one) => one.classList.contains('selected')))) {
     if (!phone) await node.focus()
     await act(phone, node)
+    await properties.waitFor()
   }
-  const properties = page.getByRole('tab', { name: 'Properties', exact: true })
   if (!(await properties.isVisible())) await act(phone, page.getByRole('button', { name: /review panel/i }).first())
   await act(phone, properties)
 }

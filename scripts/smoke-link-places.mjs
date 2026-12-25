@@ -13,7 +13,7 @@ async function openProperties(page, phone, id) {
   if (!phone) await node.focus()
   await act(page, phone, node)
   const properties = page.getByRole('tab', { name: 'Properties' })
-  if (!(await properties.isVisible())) await act(page, phone, page.getByRole('button', { name: /review panel/i }).first())
+  await properties.waitFor()
   await act(page, phone, properties)
 }
 

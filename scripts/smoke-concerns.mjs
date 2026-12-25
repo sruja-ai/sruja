@@ -19,7 +19,6 @@ export async function checkConcerns(browser, url) {
       await page.getByRole('textbox', { name: 'Search for a block to add' }).fill('Service')
       await page.keyboard.press('Enter')
       await page.locator('.react-flow__node').first().click()
-      if (width === 390) await act(button('Review panel'))
       await act(page.getByRole('tab', { name: 'Properties' }))
       await act(button('Team concerns'))
       for (const [category, status, impact] of [
