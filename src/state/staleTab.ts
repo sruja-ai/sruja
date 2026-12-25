@@ -51,13 +51,29 @@ function noteChangedElsewhere(fresh: Saved | undefined): void {
   const known = new Map(baseline.diagrams.map((diagram) => [diagram.id, diagram]))
   const kept = new Map(fresh.diagrams.map((diagram) => [diagram.id, diagram]))
   for (const id of new Set([...known.keys(), ...kept.keys()])) {
-    if (carriesWork(known.get(id), kept.get(id))) changedElsewhere.set(id, at)
+    const [one, other] = [known.get(id), kept.get(id)]
+    if (carriesWork(one && other ? withGrownHeights(one, other) : one, other)) changedElsewhere.set(id, at)
   }
   for (const id of new Set([...Object.keys(baseline.systems), ...Object.keys(fresh.systems)])) {
     const [one, other] = [baseline.systems[id], fresh.systems[id]]
     // The other fields of a system change when it is only looked at.
     if (one?.name !== other?.name || one?.rootDiagramId !== other?.rootDiagramId) changedElsewhere.set(id, at)
   }
+}
+
+/**
+ * Returns `diagram` with the greater height of each block that `kept` has at the same place and width. A block grows to
+ * fit its words when a tab first shows it, so a tab that only looks saves such heights. A block made taller by hand reads
+ * the same, so whoever writes a diagram over `kept` must carry these heights along.
+ */
+export function withGrownHeights(diagram: StoredDiagram, kept: StoredDiagram): StoredDiagram {
+  const layout = Object.fromEntries(
+    Object.entries(diagram.model.layout).map(([id, box]) => {
+      const grown = kept.model.layout[id]
+      return [id, grown && grown.x === box.x && grown.y === box.y && grown.w === box.w && grown.h > box.h ? { ...box, h: grown.h } : box]
+    }),
+  )
+  return { ...diagram, model: { ...diagram.model, layout } }
 }
 
 /**

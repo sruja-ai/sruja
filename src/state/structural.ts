@@ -1,15 +1,14 @@
-import type { Viewport } from '@xyflow/react'
 import { isBlank } from '../model/defaults.ts'
-import type { Model } from '../model/types.ts'
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { storedDiagram } from '../io/diagrams.ts'
-import type { Stop, StoredDiagram, SystemRecord, Saved } from '../io/storage.ts'
+import type { Saved, StoredDiagram } from '../io/storage.ts'
 import { upsertDiagram as upsert, removeDiagram as without } from '../io/diagrams.ts'
 import { descendantIds } from '../io/systems.ts'
 import { undo } from './history.ts'
 import { diagramsWithLive, keptSave, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
-import { changedElsewhereSince } from './staleTab.ts'
+import { changedElsewhereSince, withGrownHeights } from './staleTab.ts'
+import type { StructuralStep } from './structuralStep.ts'
 import { useUi } from './ui.ts'
 import { lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, holdContentSeq, releaseContentSeq, takeBackRedoSeq } from './editClock.ts'
 
@@ -25,45 +24,13 @@ import { lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, ho
  * move at once, so nothing is skipped and nothing is taken twice.
  */
 
-/** Where the visitor stood when the step found them or left them. */
-export type OpenSpot = { id: string; trail: Stop[]; viewport: Viewport | null }
-
-/** One diagram the step touched: what was there before, what was there after, either of them none. */
-export type DiagramChange = { id: string; before: StoredDiagram | null; after: StoredDiagram | null }
-
-export type StructuralStep = {
-  /** The order the step came in, against the diagrams' own changes. */
-  seq: number
-  /** What the step did, in a few words, for the tests and the console. */
-  label: string
-  diagrams: DiagramChange[]
-  systemsBefore: Record<string, SystemRecord>
-  systemsAfter: Record<string, SystemRecord>
-  /** Where to put the visitor back. None when the step did not move them. */
-  openBefore: OpenSpot | null
-  openAfter: OpenSpot | null
-  /** A zoom-in's child: its step back takes the child only while nothing has been drawn in it. */
-  blankChild?: string
-  /**
-   * Taking back the making of a block that has an inside: the content entry the undo spent, held
-   * here so redo puts it back where the diagram's own history expects it.
-   */
-  content?: { diagramId: string; entry: Model; seq?: number }
-  /**
-   * A step that stands for a taking-back — the compound that removes a block together with the
-   * inside it had gained. It enters the forward pile, not the back one: doing it again puts what it
-   * found back, and taking it back does what it did.
-   */
-  reversed?: boolean
-  /**
-   * Blocks moved out of the diagram `from` into the new diagram `to`. Undo says why this cannot be taken back: either
-   * diagram may have changed since, so putting the old drawing back could lose edits or leave two copies of the blocks.
-   */
-  movedOut?: { from: string; to: string }
-}
-
 let past: StructuralStep[] = []
 let future: StructuralStep[] = []
+/**
+ * For each diagram and system of a step that Undo skipped: the number of that step. Older steps hold the diagram as
+ * it was before the step, so putting them back would undo a part of it.
+ */
+const skippedSteps = new Map<string, number>()
 
 // A content change forgets the steps that could be done again, the way it forgets the content that could be.
 onContentChange(() => {
@@ -86,6 +53,7 @@ export function pushUndoingStep(step: Omit<StructuralStep, 'seq'>): void {
 
 /** The page is fresh: nothing is held. What is kept stands. */
 export function forgetSteps(): void {
+  skippedSteps.clear()
   past = []
   future = []
 }
@@ -112,18 +80,47 @@ const sideOf = (step: StructuralStep, direction: 'back' | 'forward'): 'before' |
       ? 'before'
       : 'after'
 
-/**
- * Whether another tab changed one of these diagrams or systems since the edit numbered `seq`. Putting back what stood
- * then would replace that newer work, so the person is told, and the caller must write nothing.
- */
-function stoppedByAnotherTab(seq: number, replaced: readonly { id: string; name: string | undefined }[], saved: Saved, cannot: 'undone' | 'done again'): boolean {
-  const changed = changedElsewhereSince(seq, replaced.map((one) => one.id), saved)
-  if (changed === undefined) return false
-  const kept = saved.diagrams.find((diagram) => diagram.id === changed) ?? saved.systems[changed]
-  const name = kept?.name ?? replaced.find((one) => one.id === changed)?.name ?? UNTITLED_DIAGRAM
-  useUi.getState().toast('info', `This step cannot be ${cannot}, because "${name}" was ${kept === undefined ? 'deleted' : 'changed'} in another tab since.`, {
-    detail: 'Nothing was changed, so the newer work is kept.',
+/** What Undo would answer with next: the newest structural step, or the newest change drawn on the open diagram. */
+type UndoPile = 'step' | 'drawing'
+
+/** Says why Undo stops at what it would answer with next, and skips it when there is something older to reach. */
+function sayUndoStopped(because: string, ids: readonly string[], pile: UndoPile): void {
+  const { history } = useDiagram.getState()
+  const { id } = useDiagrams.getState()
+  const hasOlder = pile === 'step' ? past.length > 1 || history.past.length > 0 : past.length > 0
+  useUi.getState().toast('info', `This step cannot be undone, because ${because}.`, {
+    detail: `Nothing was changed, so the newer work is kept. ${hasOlder ? 'Undo again to go on to the step before it.' : 'You can still change it back by hand.'}`,
   })
+  if (!hasOlder) return
+  const seq = pile === 'step' ? past.at(-1)!.seq : lastContentSeq(id)
+  for (const one of pile === 'step' ? ids : [id, ...ids]) skippedSteps.set(one, Math.max(seq, skippedSteps.get(one) ?? 0))
+  if (pile === 'step') {
+    past = past.slice(0, -1)
+    return
+  }
+  // The older changes of this diagram hold the whole drawing as it was, so none of them can go back either.
+  useDiagram.setState({ history: { ...history, past: [] } })
+  history.past.forEach(() => releaseContentSeq(id))
+}
+
+/**
+ * Whether newer work stands where the edit numbered `seq` would be undone or done again: another tab changed one of these
+ * diagrams or systems since, or Undo skipped a later step on one. The person is told, and the caller must write nothing.
+ */
+function stoppedByNewerWork(seq: number, replaced: readonly { id: string; name: string | undefined }[], saved: Saved, direction: 'back' | 'forward', pile: UndoPile): boolean {
+  const ids = replaced.map((one) => one.id)
+  const keptOf = (id: string) => saved.diagrams.find((diagram) => diagram.id === id) ?? saved.systems[id]
+  const nameOf = (id: string) => keptOf(id)?.name ?? replaced.find((one) => one.id === id)?.name ?? UNTITLED_DIAGRAM
+  const changed = changedElsewhereSince(seq, ids, saved)
+  if (changed !== undefined) {
+    const because = `"${nameOf(changed)}" was ${keptOf(changed) === undefined ? 'deleted' : 'changed'} in another tab since`
+    if (direction === 'back') sayUndoStopped(because, ids, pile)
+    else useUi.getState().toast('info', `This step cannot be done again, because ${because}.`, { detail: 'Nothing was changed, so the newer work is kept. You can still make the change by hand.' })
+    return true
+  }
+  const skippedId = direction === 'back' ? ids.find((id) => (skippedSteps.get(id) ?? 0) > seq) : undefined
+  if (skippedId === undefined) return false
+  sayUndoStopped(`a later step on "${nameOf(skippedId)}" could not be undone`, ids, pile)
   return true
 }
 
@@ -152,7 +149,8 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
   let next: Saved = saved
   for (const change of changes) {
     const want = side === 'before' ? change.before : change.after
-    next = want === null ? without(next, change.id).saved : upsert(next, want)
+    const kept = saved.diagrams.find((one) => one.id === change.id)
+    next = want === null ? without(next, change.id).saved : upsert(next, kept ? withGrownHeights(want, kept) : want)
   }
   // Only the systems the step touched are put back or taken away: a system made or named since the
   // step is not the step's to answer for, and it stands exactly as it was left.
@@ -164,7 +162,7 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
     ...changes.map(({ id, before, after }) => ({ id, name: (before ?? after)?.name })),
     ...touched.map((id) => ({ id, name: (step.systemsBefore[id] ?? step.systemsAfter[id])?.name })),
   ]
-  if (stoppedByAnotherTab(step.seq, replaced, saved, direction === 'back' ? 'undone' : 'done again')) return false
+  if (stoppedByNewerWork(step.seq, replaced, saved, direction, 'step')) return false
   if (touched.length > 0) {
     const systems = { ...next.systems }
     for (const id of touched) {
@@ -177,6 +175,12 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
   // Kept first: a browser that refuses the save leaves every pile exactly where it stands, so the
   // step can be taken again — and the screen, the history entry and the visitor's move wait for it.
   if (!useDiagrams.getState().applySaved(next)) return false
+  // What the step takes away comes back with the heights it had.
+  const left = side === 'before' ? 'after' : 'before'
+  for (const change of changes) {
+    const [had, kept] = [change[left], saved.diagrams.find((one) => one.id === change.id)]
+    if (had && kept) change[left] = withGrownHeights(had, kept)
+  }
   // The diagram on screen may be one the step took away. While it is still named as open, the next
   // save would put its empty canvas back where the step removed it — so the name goes first, and
   // the visitor's move below names the diagram that survives.
@@ -247,7 +251,10 @@ async function stepBackNow(): Promise<boolean> {
   if (step.movedOut !== undefined) {
     sayMoveStays(step.movedOut)
     // An older step can still be taken back by asking again. With none, the answer stays the same.
-    if (past.length > 1) past = past.slice(0, -1)
+    if (past.length > 1) {
+      skippedSteps.set(step.movedOut.from, step.seq)
+      past = past.slice(0, -1)
+    }
     return false
   }
   // The step leaves its pile only once it has landed: a refused save leaves it tryable again.
@@ -270,10 +277,9 @@ async function stepForwardNow(): Promise<boolean> {
 /**
  * The one key: the newer history answers. A plain content undo that would leave a diagram hanging
  * from a block that is gone — the making of that block being undone — takes the block and everything
- * beneath it back as one step instead.
+ * beneath it back as one step instead. Whole dispatch — history choice included — runs inside the
+ * queue, so an overlapping ask never reads a stale pile or a stale history.
  */
-/** The one key: the newer history answers. Whole dispatch — history choice included — runs inside
- *  the queue, so an overlapping ask never reads a stale pile or a stale history. */
 export function stepBackAny(): Promise<void> {
   // Nothing changes in what is only looked at, and nothing in a talk — taking a step back is a
   // change like any other, whoever's history answers.
@@ -302,6 +308,10 @@ async function stepBackAnyNow(): Promise<void> {
   )
   // Nothing hangs from the blocks that go: the drawing's own step back answers on its own, in memory.
   if (direct.length === 0) {
+    if ((skippedSteps.get(id) ?? 0) > lastContentSeq(id)) {
+      sayUndoStopped(`a later step on "${useDiagrams.getState().name}" could not be undone`, [id], 'drawing')
+      return
+    }
     useDiagram.getState().undo()
     return
   }
@@ -310,7 +320,7 @@ async function stepBackAnyNow(): Promise<void> {
   // landed save is followed by the drawing's own step back and the compound step itself. A refused
   // save leaves the block on the canvas and the history exactly as it was — tryable again.
   const saved = keptSave()
-  if (stoppedByAnotherTab(lastContentSeq(id), orphans, saved, 'undone')) return
+  if (stoppedByNewerWork(lastContentSeq(id), orphans, saved, 'back', 'drawing')) return
   const stored = saved.diagrams.find((diagram) => diagram.id === id)
   const before =
     stored ??

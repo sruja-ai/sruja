@@ -85,6 +85,8 @@ async function checkWay(browser, url, { width, height, linked }) {
       const detail = message.getByRole('group', { name: 'What went wrong' })
       if (!phone) {
         await detail.focus()
+        // Firefox scrolls nothing for a key that comes before the message has been drawn, which no person is quick enough to press.
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
         await page.keyboard.press('End')
         await page.waitForFunction((box) => box.scrollTop + box.clientHeight >= box.scrollHeight - 1, await detail.elementHandle())
       }
