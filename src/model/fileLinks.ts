@@ -31,3 +31,11 @@ export function withFileLinks(diagram: string, model: Model, selected: ReadonlyS
   }
   return copy
 }
+
+export function fileChoices(bundle: readonly { id: string; name: string; model: Model }[]) {
+  const names = bundle.map(item => item.name)
+  return bundle.flatMap(({ id, name, model }) => {
+    const diagram = names.indexOf(name) === names.lastIndexOf(name) ? name : name + ' (' + id + ')'
+    return fileLinks(id, model).map(choice => ({ ...choice, diagram }))
+  })
+}

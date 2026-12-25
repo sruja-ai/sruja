@@ -11,6 +11,7 @@ import { usePublishOffer } from '../state/publishOffer.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
+import { choicesOf } from '../state/fileChoices.ts'
 import { FileLinks } from './FileLinks.tsx'
 import { HelpSheet } from './HelpSheet.tsx'
 import { ChallengeList } from './ChallengeList.tsx'
@@ -65,7 +66,7 @@ function MoreRows() {
   const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   const sections = moreItems({
     hasLayers,
-    hasFileLinks: useDiagrams.getState().omittedExternalUrls().length > 0,
+    hasFileLinks: Boolean(choicesOf(openId)?.length),
     layersShown: useUi((state) => state.layersShown),
     paletteOpen: useUi((state) => state.paletteOpen),
     panelOpen: useUi((state) => state.panelOpen),

@@ -1,17 +1,7 @@
 import { useState } from 'react'
-import { fileLinks } from '../model/fileLinks.ts'
-import { publishBundleOf, useDiagrams } from '../state/diagrams.ts'
-import { useDiagram } from '../state/store.ts'
+import { choicesOf } from '../state/fileChoices.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
-
-function choicesOf(open: string) {
-  try {
-    return publishBundleOf(open, useDiagram.getState().model).flatMap(({ id, name, model }) =>
-      fileLinks(id, model).map(choice => ({ ...choice, diagram: name })))
-  } catch {
-    return null
-  }
-}
 
 export function FileLinks() {
   const setPage = useUi(state => state.setMorePage)
@@ -30,7 +20,7 @@ export function FileLinks() {
   return (
     <>
       <button type="button" className="more__back" onClick={() => setPage('main')}>Back to more</button>
-      <p className="popover__text">Choose outside addresses and labels for one JSON download. Online sharing still omits them. Check comments and notes for private text.</p>
+      <p className="popover__text">Choose outside addresses and labels for one JSON download. Online sharing still omits them. Check names, owners, comments and notes for private text.</p>
       {!preview.choices || changed || open !== preview.id ? (
         <p role="alert">Cannot verify these links. Reopen the list to try again.</p>
       ) : !preview.choices.length ? (
