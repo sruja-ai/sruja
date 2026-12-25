@@ -45,8 +45,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
     items: [
       { chords: [['Alt', '↑']], action: 'Open the diagram above' },
       { chords: [['Alt', '←'], ['Alt', '→']], action: 'Back and forward through the diagrams visited' },
-      { chords: [['Enter']], action: 'With a block chosen: go into the diagram it opens, and name one that has none' },
-      { chords: [['F2']], action: 'Name the block chosen' },
+      { chords: [['Enter']], action: 'With a block selected: open the diagram inside, or rename a block that has nothing inside' },
     ],
   },
   {
@@ -81,7 +80,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
       { chords: [['Shift', 'drag']], action: 'Select several with a box' },
       { chords: [['Shift', 'click']], action: 'Add to the selection, or take out of it' },
       { chords: [['Drag']], action: 'Drop a block on a group to put it inside, or off the group to take it out' },
-      { chords: [['Enter'], ['F2']], action: 'Rename the block that is selected, or write in a note' },
+      { chords: [['F2']], action: 'Rename the block that is selected, or write in a note' },
       { chords: [[CMD, 'K']], action: 'Search the whole system for a block' },
       { chords: [['Shift', 'O']], action: 'Open the diagram the selected block opens, when it has a marker' },
       { chords: [['Shift', 'U']], action: 'Go up one level, to the diagram this one was opened from' },
