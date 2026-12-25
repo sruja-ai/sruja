@@ -65,7 +65,7 @@ describe('the status line', () => {
     // Both are the one repository: its README is the guide, and the source is beside it.
     expect(drawn).toEqual([
       { href: 'https://github.com/sruja-ai/sruja#getting-started', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Documentation (opens in a new tab)' },
-      { href: 'https://github.com/sruja-ai/sruja', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Source code (opens in a new tab)' },
+      { href: 'https://github.com/sruja-ai/sruja', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Star on GitHub (opens in a new tab)' },
     ])
   })
 

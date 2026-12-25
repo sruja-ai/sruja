@@ -1,6 +1,6 @@
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink, Star } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
-import type { MouseEvent } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { counted } from '../model/notes.ts'
 import { toolShortcut } from '../canvas/toolKeys.ts'
 import { overlappingIds } from '../model/overlaps.ts'
@@ -146,7 +146,8 @@ export function StatusBar() {
             whose sheet is taller than a laptop's window and keeps its last rows out of sight. */}
         <WayOut to={REPOSITORY.documentation}>Documentation</WayOut>
         <WayOut to={REPOSITORY.source} spare>
-          Source code
+          <Star size={12} aria-hidden="true" />
+          Star on GitHub
         </WayOut>
         {/* Beside the labelled button it would need a third row, and the canvas would shrink with each press on a block. */}
         {selected > 0 && !labelled && <span className="statusbar__selection">{count(selected, 'selected', 'selected')}</span>}
@@ -176,7 +177,7 @@ export function StatusBar() {
  * and it opens in a tab of its own: the diagram, its view and its undo steps stay as they are here. One that is spare is
  * the first to go when the line is short.
  */
-function WayOut({ to, spare = false, children }: { to: string; spare?: boolean; children: string }) {
+function WayOut({ to, spare = false, children }: { to: string; spare?: boolean; children: ReactNode }) {
   return (
     <a className={spare ? 'statusbar__link statusbar__link--spare' : 'statusbar__link'} href={to} target="_blank" rel="noopener noreferrer">
       {children}
