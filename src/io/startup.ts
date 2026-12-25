@@ -2,10 +2,11 @@ import { plural } from '../model/summary.ts'
 import { CheckerUnavailableError, parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
-import { besidesCore, describeLeftOut } from '../packs/registry.ts'
+import { besidesCore } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
 import { keptSave, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
+import { tellPackLeftOut } from '../state/packRetry.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { noteLoaded } from '../state/staleTab.ts'
@@ -290,7 +291,7 @@ async function openSaved(pick: StoredDiagram, saved: Saved, registry: Registry):
     const tell = () => {
       // A challenge opens on its goals; any other diagram on the review.
       useUi.getState().setTab(checked.model.challenge ? 'challenge' : 'review')
-      for (const leftOut of checked.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
+      for (const leftOut of checked.leftOut) tellPackLeftOut(leftOut)
       tellLeftOut(pick.name, checked.warnings)
       tellOverBlockLimit(pick.name, checked.model)
       tellOverlapping(checked.model)

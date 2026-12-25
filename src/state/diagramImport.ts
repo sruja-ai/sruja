@@ -3,12 +3,12 @@ import { importDiagram, tellLeftOut, tellOverBlockLimit } from '../io/importExpo
 import type { ImportResult } from '../io/importExport.ts'
 import type { ImportedDiagram } from '../io/parseDrawing.ts'
 import { resolveOpens } from '../io/migrate.ts'
-import { describeLeftOut } from '../packs/registry.ts'
 import { DEFAULT_VIEWPORT, newDiagramId } from '../io/storage.ts'
 import { uniqueNameInSystem } from '../io/systems.ts'
 import type { Saved, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import { plural } from '../model/summary.ts'
 import { hasDiagramLink } from './diagramLink.ts'
+import { tellPackLeftOut } from './packRetry.ts'
 import { tellOverlapping } from './overlaps.ts'
 import { useResourceMatchConflicts } from './resourceMatchConflicts.ts'
 import { useDiagram } from './store.ts'
@@ -259,7 +259,7 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
   const tellOpened = (source: string, opened: string, result: Extract<ImportResult, { ok: true }>): void => {
     useUi.getState().toast('success', opened)
     // A pack it lists that this copy of the app cannot run is named, so its blocks are not a surprise.
-    for (const leftOut of result.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
+    for (const leftOut of result.leftOut) tellPackLeftOut(leftOut)
     tellLeftOut(source, result.warnings)
     tellOverBlockLimit(source, result.model)
     tellOverlapping(useDiagram.getState().model)

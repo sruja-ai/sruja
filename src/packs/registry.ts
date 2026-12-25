@@ -13,17 +13,19 @@ type PackStatus =
   | { state: 'broken'; problems: string[] }
   | { state: 'missing' }
 
-/** One bundled pack in the packs menu: loaded, or described by what is wrong with it. */
-export type BundledPack = { id: string; pack?: PackManifest; problems: string[] }
+/** One bundled pack in the packs menu: loaded, or described by what is wrong with it. `canRetry` marks one whose file was not fetched. */
+export type BundledPack = { id: string; pack?: PackManifest; problems: string[]; canRetry?: true }
 
 /** A pack a diagram lists that is not running, and why, as the end of the sentence 'The pack "x" …'. */
-export type LeftOut = { id: string; reason: string }
+export type LeftOut = { id: string; reason: string; canRetry?: true }
 
 type ActivePacks = { packs: PackManifest[]; leftOut: LeftOut[] }
 
 export type Registry = {
   /** Loads every bundled pack, once. Nothing else can say which packs exist before this. */
   whenLoaded: () => Promise<void>
+  /** Loads the packs again where a file was not fetched. Returns whether every pack's file is here now. */
+  retry: () => Promise<boolean>
   /** The bundled packs, core first. */
   list: () => Promise<BundledPack[]>
   status: (id: string) => PackStatus
@@ -78,9 +80,21 @@ export function createRegistry(folders: readonly Bundled[]): Registry {
     return loading
   }
   const entry = (id: string) => entries?.find((candidate) => candidate.id === id)
+  const isAllFetched = () => !entries?.some((candidate) => candidate.canRetry)
 
   return {
     whenLoaded,
+
+    retry: async () => {
+      await whenLoaded()
+      // What is known stays readable while the files are on their way, and two presses share one load.
+      if (!isAllFetched()) {
+        entries?.forEach((candidate) => delete candidate.canRetry)
+        loading = undefined
+      }
+      await whenLoaded()
+      return isAllFetched()
+    },
 
     list: async () => {
       await whenLoaded()
@@ -107,7 +121,8 @@ export function createRegistry(folders: readonly Bundled[]): Registry {
           continue
         }
         if (!found.pack) {
-          leftOut.push({ id, reason: `could not be loaded: ${found.problems[0]}. Its blocks are shown as generic blocks and its questions are not asked.` })
+          const reason = `could not be loaded: ${found.problems[0]}. Its blocks are shown as generic blocks and its questions are not asked.`
+          leftOut.push({ id, reason, ...(found.canRetry ? { canRetry: true } : {}) })
           continue
         }
         // A question is put aside by rule id, so two rules cannot share one.
@@ -135,7 +150,7 @@ async function loadAll(folders: readonly Bundled[]): Promise<BundledPack[]> {
 
     // The folder is all that can be named when the pack has no usable id of its own.
     if (manifest === undefined) {
-      loaded.push({ id, problems: ['its files could not be loaded'] })
+      loaded.push({ id, problems: ['its files could not be loaded'], canRetry: true })
       continue
     }
     const check = validateManifest(manifest)

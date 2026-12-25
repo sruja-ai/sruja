@@ -63,6 +63,39 @@ describe('the pack registry', () => {
   })
 })
 
+describe('trying again after a pack’s file did not arrive', () => {
+  /** A pack whose file arrives only once `arrive` is called. */
+  const late = () => {
+    let isThere = false
+    let loads = 0
+    const folder: Bundled = { folder: 'privacy', load: () => (loads++, isThere ? Promise.resolve(privacy) : Promise.reject(new Error('offline'))) }
+    return { folder, arrive: () => (isThere = true), loads: () => loads }
+  }
+
+  it('marks the pack, stays so while the file is away, and loads it once the file is there', async () => {
+    const pack = late()
+    const registry = createRegistry([pack.folder])
+    await registry.whenLoaded()
+    expect(registry.activeFor([{ id: 'privacy' }]).leftOut[0]?.canRetry).toBe(true)
+
+    expect(await registry.retry()).toBe(false)
+    expect(registry.activeFor([{ id: 'privacy' }]).leftOut[0]?.canRetry).toBe(true)
+
+    pack.arrive()
+    expect(await Promise.all([registry.retry(), registry.retry()])).toEqual([true, true])
+    expect(registry.status('privacy')).toEqual({ state: 'ready', pack: privacy })
+    expect(pack.loads()).toBe(3)
+  })
+
+  it('loads nothing again where every file arrived', async () => {
+    let loads = 0
+    const registry = createRegistry([{ folder: 'broken', load: () => (loads++, Promise.resolve({ id: 'broken' })) }])
+
+    expect(await registry.retry()).toBe(true)
+    expect(loads).toBe(1)
+  })
+})
+
 describe('which packs a diagram runs with', () => {
   const ref = { id: 'privacy', version: '1.0.0' }
 
