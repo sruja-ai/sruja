@@ -85,9 +85,9 @@ jobs:
           fetch-depth: 2
       - name: Keep released examples append-only
         if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: git diff --exit-code --no-renames --diff-filter=a --name-status "$BASE" HEAD -- src/testing/corpus/releases src/testing/corpus/releaseInputs
+        # The checkout is GitHub's test merge. Its first parent is the actual base, even when
+        # main advanced after the PR opened and the event still names an older commit.
+        run: git diff --exit-code --no-renames --diff-filter=a --name-status HEAD^1 HEAD -- src/testing/corpus/releases src/testing/corpus/releaseInputs
       - uses: actions/setup-node@v7
         with:
           # The one place the version of Node is written. `package.json` asks for the same.
