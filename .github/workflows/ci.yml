@@ -114,6 +114,8 @@ jobs:
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
           # Shows Team discussion where it is 1. The share service must accept feedback first (server/README.md).
           VITE_TEAM_DISCUSSION: ${{ vars.VITE_TEAM_DISCUSSION }}
+          # Shows the discussions that wait for a person where it is 1. It needs the switch above, and notices on in the share service.
+          VITE_DISCUSSION_NOTICES: ${{ vars.VITE_DISCUSSION_NOTICES }}
       - if: env.DOCS_ONLY != 'true'
         name: Verify the MCP client against source and a clean CLI install
         run: |

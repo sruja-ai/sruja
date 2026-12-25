@@ -18,7 +18,7 @@ export function WaitingReviews() {
     <section className="library__section" aria-label="Waiting for your review">
       <h3 className="help__heading">Waiting for your review</h3>
       <p className={refusal === null ? 'share__note' : 'share__note is-warning'} role="status">
-        {refusal !== null ? queueRefusalWords(refusal) : heard === null ? 'Looking…' : heard.waiting.length === 0 ? 'Nothing waits for you.' : ''}
+        {refusal !== null ? queueRefusalWords(refusal) : heard === null ? 'Looking…' : heard.waiting.length === 0 ? 'No version waits for your review.' : ''}
       </p>
       {refusal === 'word' ? <SignInWithGoogle then={refresh} /> : refusal !== null && <button type="button" className="button" onClick={refresh}>Try again</button>}
       {heard !== null && heard.waiting.length > 0 && (

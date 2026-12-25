@@ -23,23 +23,30 @@ import { useWhereItLives } from './whereItLives.ts'
 
 /*
  * The Library: the one list of every diagram, opened from the name on the bar. Starting and opening
- * live at the head — New, Open a file, Drive — and the sections follow: the diagrams kept on this
- * device, most recently used first; My links and Watching, moved here from Share; the examples.
+ * live at the head — New, Open a file, Drive — and the sections follow: the discussions and the
+ * versions that wait for this person; the diagrams kept on this device, most recently used first; My links
+ * and Watching, moved here from Share; the examples.
  * Saving and exporting the open diagram are More's to offer, and marking one as checked is the
  * diagram's Properties: none of them are copied here.
  */
 
 const NeedsAttentionCount = lazy<() => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
 
+// Read directly, so a build with notices off drops the import. A part that cannot be fetched is left out of the Library.
+const WaitingDiscussions = import.meta.env.VITE_DISCUSSION_NOTICES === '1' ? lazy<() => React.ReactNode>(() => import('./WaitingDiscussions.tsx').then((part) => ({ default: part.WaitingDiscussions }), () => ({ default: () => null }))) : null
 // The build switch of the version reviews (onDemandSheets.ts). Fetched with the Library, not at startup.
 const WaitingReviews = import.meta.env.VITE_VERSION_REVIEW === '1' ? lazyPart(() => import('./WaitingReviews.tsx').then((part) => ({ default: part.WaitingReviews }))) : null
 
 /** The Library sheet. App draws it, as it draws the other sheets. */
 export function Library() {
-  const open = useUi((state) => state.library && !state.needsAttention)
+  const open = useUi((state) => state.library && !state.needsAttention && state.discussionThread === null)
   if (!open) return null
   return <LibrarySheet />
 }
+
+/** A sheet opened from the Library and closed again leaves the focus on nothing. It then goes back to the button on the bar. */
+const openerOf = (focused: HTMLElement | null): HTMLElement | null =>
+  focused === null || focused === document.body ? document.querySelector<HTMLElement>('.topbar__home, button.topbar__diagram') : focused
 
 function LibrarySheet() {
   const close = () => useUi.getState().setLibrary(false)
@@ -68,7 +75,7 @@ function LibrarySheet() {
   }
 
   return (
-    <Dialog title="Library" onClose={close}>
+    <Dialog title="Library" onClose={close} opener={openerOf}>
       <div className="library">
         <div className="library__head">
           <NewActions create={create} />
@@ -86,11 +93,12 @@ function LibrarySheet() {
           </div>
         </div>
 
+        {WaitingDiscussions && <Suspense fallback={null}><WaitingDiscussions /></Suspense>}
+        {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
+
         <button id="library-needs-attention" type="button" className="button" onClick={() => useUi.getState().setNeedsAttention(true)}>
           Needs attention<Suspense fallback={null}><NeedsAttentionCount /></Suspense>
         </button>
-
-        {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
 
         <OnThisDevice onDone={close} />
 

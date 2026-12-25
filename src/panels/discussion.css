@@ -29,6 +29,9 @@
   border-radius: var(--radius-m);
   overflow-wrap: anywhere;
 }
+.discussion__thread.is-chosen {
+  border-color: var(--accent);
+}
 .discussion__about {
   margin: 0;
   font-size: var(--text-m);

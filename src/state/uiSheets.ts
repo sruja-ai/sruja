@@ -30,6 +30,9 @@ export type MorePage = 'main' | 'challenges' | 'shortcuts'
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
 export type DetailRequest = { kind: 'move'; blocks: string[] }
 
+/** One thread of the discussion of a team link, which can be another link than that of the open diagram. */
+export type DiscussionThreadPlace = { share: string; title: string; thread: string }
+
 export type CompareMode = 'diagrams' | 'deployed' | 'resources'
 
 /** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
@@ -53,6 +56,8 @@ export type SheetsSlice = {
   timelineVisits: Record<string, TimelinePresent>
   /** Whether the discussion of the open diagram's team link is open. */
   discussion: boolean
+  /** The thread the discussion was opened at from the Library, with its link, or null when it is that of the open diagram. */
+  discussionThread: DiscussionThreadPlace | null
   /** Whether the reviews of the versions of the open diagram's team link are open. */
   versionReview: boolean
   /** Which tab CompareDialog opens on. */
@@ -124,7 +129,8 @@ export type SheetsSlice = {
   setComparing: (open: boolean, mode?: CompareMode) => void
   setTimeline: (open: boolean) => void
   setTimelineVisit: (copyId: string, present: TimelinePresent | null) => void
-  setDiscussion: (open: boolean) => void
+  /** Opens or closes the discussion: of the open diagram's link, or of the link of `thread`, at that thread. */
+  setDiscussion: (open: boolean, thread?: DiscussionThreadPlace) => void
   setVersionReview: (open: boolean) => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
@@ -169,6 +175,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   timeline: false,
   timelineVisits: {},
   discussion: false,
+  discussionThread: null,
   versionReview: false,
   compareMode: 'diagrams',
   tidying: false,
@@ -215,7 +222,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
       else next[copyId] = present
       return { timelineVisits: next }
     }),
-  setDiscussion: (discussion) => set({ discussion }),
+  setDiscussion: (discussion, thread) => set({ discussion, discussionThread: discussion ? thread ?? null : null }),
   setVersionReview: (versionReview) => set({ versionReview }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
