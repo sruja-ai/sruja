@@ -6,6 +6,7 @@ import { createServer } from 'vite'
 import { fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
 
 process.env.VITE_TEAM_DISCUSSION = '1'
+process.env.VITE_DISCUSSION_NOTICES = '1'
 let service
 
 /** Answers the share service's requests, and the two addresses that take Ben's access away and give it back. */
@@ -41,6 +42,6 @@ service = await startService(vite)
 const [at] = vite.resolvedUrls.local
 console.log(`Ana, the owner:  ${at}?as=ana#s=${LINK}
 Ben, a reader:   ${at}?as=ben#s=${LINK}   (use a private window)
-Then choose More, Team discussion.
+Then choose More, Team discussion. What one says waits for the other in the Library, once their page is loaded again.
 Take Ben's access away: ${at}try/remove-ben   Give it back: ${at}try/add-ben
 Lose the network: set the browser's developer tools to Offline. Stop with Ctrl+C.`)

@@ -22,7 +22,7 @@ import { useWhereItLives } from './whereItLives.ts'
 
 /*
  * The Library: the one list of every diagram, opened from the name on the bar. Starting and opening
- * live at the head — New, Open a file, Drive — and the sections follow: the diagrams kept on this
+ * live at the head — New, Open a file, Drive — and the sections follow: the discussions that wait for this person; the diagrams kept on this
  * device, most recently used first; My links and Watching, moved here from Share; the examples.
  * Saving and exporting the open diagram are More's to offer, and marking one as checked is the
  * diagram's Properties: none of them are copied here.
@@ -30,9 +30,12 @@ import { useWhereItLives } from './whereItLives.ts'
 
 const NeedsAttentionCount = lazy<() => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
 
+// Read directly, so a build with notices off drops the import. A part that cannot be fetched is left out of the Library.
+const ForYou = import.meta.env.VITE_DISCUSSION_NOTICES === '1' ? lazy<() => React.ReactNode>(() => import('./ForYou.tsx').then((part) => ({ default: part.ForYou }), () => ({ default: () => null }))) : null
+
 /** The Library sheet. App draws it, as it draws the other sheets. */
 export function Library() {
-  const open = useUi((state) => state.library && !state.needsAttention)
+  const open = useUi((state) => state.library && !state.needsAttention && state.discussionThread === null)
   if (!open) return null
   return <LibrarySheet />
 }
@@ -81,6 +84,8 @@ function LibrarySheet() {
             ))}
           </div>
         </div>
+
+        {ForYou && <Suspense fallback={null}><ForYou /></Suspense>}
 
         <button id="library-needs-attention" type="button" className="button" onClick={() => useUi.getState().setNeedsAttention(true)}>
           Needs attention<Suspense fallback={null}><NeedsAttentionCount /></Suspense>

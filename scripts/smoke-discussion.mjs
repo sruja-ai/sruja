@@ -70,7 +70,7 @@ export async function startService(vite) {
   const access = async (action) => assert.equal((await changeLinkAccess(LINK, { action, email: `ben@${DOMAIN}` }, 'ana')).ok, true)
   await publish(bundle(FIRST), null)
   await access('add-reader')
-  return { request: service.request, publish, access }
+  return { request: service.request, publish, access, load }
 }
 
 /** Opens the copy of version 1 as this person, in a window of their own. */

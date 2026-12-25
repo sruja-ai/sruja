@@ -13,7 +13,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { pageTitle } from './documentTitle.ts'
-import { nameButtonLabel } from './nameButtonLabel.ts'
+import { brandButtonLabel, nameButtonLabel } from './nameButtonLabel.ts'
 import { whereItLives } from './whereItLives.ts'
 import { Library } from './Library.tsx'
 
@@ -247,6 +247,8 @@ describe('the Library', () => {
     expect(nameButtonLabel('Orders system', 0)).toBe('Library — Orders system')
     expect(nameButtonLabel('Orders system', 2)).toBe('Library — Orders system — 2 watched links with news')
     expect(nameButtonLabel('Orders system', 1)).toBe('Library — Orders system — 1 watched link with news')
+    expect(nameButtonLabel('Orders system', 0, 1)).toBe('Library — Orders system — 1 discussion waiting for you')
+    expect(brandButtonLabel(1, 2)).toBe('Sruja — Library — 1 watched link with news — 2 discussions waiting for you')
     expect(renderToStaticMarkup(<Library />)).not.toContain('topbar__level')
   })
 

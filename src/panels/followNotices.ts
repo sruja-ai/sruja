@@ -1,0 +1,83 @@
+import { fetchNotices, sendNoticesRead } from '../io/discussionNotices.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import type { FeedbackThread } from '../io/linkFeedback.ts'
+import { NOTICE_LIMIT } from '../io/linkNotices.ts'
+import type { Refusal } from '../io/shareRequest.ts'
+import { withToken } from '../io/withToken.ts'
+import { useNotices } from '../state/notices.ts'
+import { useUi } from '../state/ui.ts'
+
+/** Each ask costs the service several reads, so coming back to the tab does not ask every time. */
+const ASK_AGAIN_AFTER = 5 * 60_000
+/** These say nothing of the right to read, so what was heard before still stands. */
+const PASSING: readonly Refusal[] = ['no-answer', 'bad-answer', 'often', 'setup', 'unknown']
+
+/**
+ * Keeps the discussions that wait for the signed-in account up to date: asked for as the account becomes known, and when
+ * the person comes back to the tab or opens the Library, 5 minutes apart at least. Returns a function that stops it.
+ */
+export function followNotices(): () => void {
+  const auth = firebaseAuth()
+  let uid: string | null = null
+  let latestAsk = 0
+  let askedAt = 0
+
+  const ask = async () => {
+    const thisAsk = ++latestAsk
+    askedAt = Date.now()
+    const reply = await withToken(fetchNotices)
+    // Dropped when another account, or a newer ask, has taken its place.
+    if (thisAsk !== latestAsk || reply === null) return
+    if (reply.ok) useNotices.getState().show(reply.value.notices)
+    else if (!PASSING.includes(reply.reason)) useNotices.getState().show([])
+  }
+  const askIfDue = () => {
+    if (uid !== null && Date.now() - askedAt >= ASK_AGAIN_AFTER) void ask()
+  }
+  const onReturn = () => {
+    if (document.visibilityState === 'visible') askIfDue()
+  }
+
+  const stopAuth = auth.whenChanged((who) => {
+    const next = who?.uid ?? null
+    if (next === uid) return
+    uid = next
+    latestAsk++
+    useNotices.getState().clear()
+    if (uid !== null) void ask()
+  })
+  const stopUi = useUi.subscribe((ui, before) => {
+    if (ui.library && !before.library) askIfDue()
+  })
+  document.addEventListener('visibilitychange', onReturn)
+  return () => {
+    latestAsk++
+    stopAuth()
+    stopUi()
+    document.removeEventListener('visibilitychange', onReturn)
+  }
+}
+
+/** The threads being marked now, so that one shown again meanwhile is not sent twice. */
+const sending = new Set<string>()
+
+/**
+ * Marks the threads that were just shown as read, where they were waiting. A reply newer than the messages shown stays. One
+ * that could not be marked keeps waiting, and is tried again when it is next shown.
+ */
+export async function markThreadsRead(shown: readonly FeedbackThread[]): Promise<void> {
+  const waiting = new Map(useNotices.getState().notices.map((one) => [one.thread, one.messages]))
+  const threads = shown
+    .filter((one) => (waiting.get(one.id) ?? Infinity) <= one.messages.length && !sending.has(one.id))
+    .slice(0, NOTICE_LIMIT)
+    .map((one) => ({ id: one.id, messages: one.messages.length }))
+  if (threads.length === 0) return
+  const uid = firebaseAuth().current()?.uid
+  for (const { id } of threads) sending.add(id)
+  try {
+    const reply = await withToken(async (token) => (firebaseAuth().current()?.uid === uid ? await sendNoticesRead({ threads }, token) : null))
+    if (reply?.ok && firebaseAuth().current()?.uid === uid) useNotices.getState().markRead(threads)
+  } finally {
+    for (const { id } of threads) sending.delete(id)
+  }
+}

@@ -168,3 +168,37 @@ describe('the way to the discussion', () => {
     expect(useUi.getState()).toMatchObject({ discussion: true, morePage: null })
   })
 })
+
+describe('a thread opened from the Library', () => {
+  const openAt = (threadId: string) => useUi.getState().setDiscussion(true, { share: 'ponmlkjihgfedcba', title: 'Payments', thread: threadId })
+  afterEach(() => useUi.getState().setDiscussion(false))
+
+  it('opens at that thread, resolved or not, and names its link', () => {
+    hear('ready', [thread('orders'), thread('done', { resolved: true, changed: { by: 'Ben', at: AT } })])
+    openAt('done')
+    expect(words(panel.draw())).toContain('About the team link Payments')
+    expect(words(panel.draw())).toContain('Asked in done')
+    expect(words(panel.draw())).not.toContain('Asked in orders')
+  })
+
+  it('stays on the list it opened at when the thread is resolved there', () => {
+    hear('ready', [thread('orders'), thread('billing')])
+    openAt('orders')
+    expect(words(panel.draw())).toContain('Asked in orders')
+    hear('ready', [thread('orders', { resolved: true, changed: { by: 'Ben', at: AT } }), thread('billing')])
+    expect(words(panel.draw())).toContain('Asked in billing')
+    expect(words(panel.draw())).not.toContain('Asked in orders')
+  })
+
+  it('offers no new question, which would be about the diagram on screen', () => {
+    hear('ready', [thread('orders')])
+    openAt('orders')
+    expect(words(panel.draw())).not.toContain('Ask a question')
+  })
+
+  it('says so when the thread is gone', () => {
+    hear('ready', [thread('orders')])
+    openAt('gone')
+    expect(words(panel.draw())).toContain('The thread you chose is no longer in this discussion.')
+  })
+})

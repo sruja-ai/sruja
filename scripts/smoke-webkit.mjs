@@ -56,6 +56,7 @@ import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkDiscussion } from './smoke-discussion.mjs'
+import { checkNotices } from './smoke-notices.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkStartupScript } from './smoke-startup-script.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
@@ -458,6 +459,7 @@ if (PERF) {
       await checkLazyPart(browser, url)
       await checkLinkAccessFailure(browser)
       await checkDiscussion(browser)
+      await checkNotices(browser)
     }
     await checkStartupOffline(browser, url)
     await checkStartupScript(browser, url)
