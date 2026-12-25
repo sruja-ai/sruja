@@ -6,6 +6,7 @@
 import type { DirectoryEntry } from '../../src/io/directoryEntry.ts'
 import type { AccessChange, Audience } from '../../src/io/linkAccess.ts'
 import type { FeedbackReceipt, FeedbackRequest, LinkFeedback } from '../../src/io/linkFeedback.ts'
+import type { Notice, NoticesRead } from '../../src/io/linkNotices.ts'
 import type { LinkReview, ReviewReceipt, ReviewRequest } from '../../src/io/linkReview.ts'
 import type { AccessOutcome, Person } from './accessRules.ts'
 
@@ -90,7 +91,15 @@ export type FeedbackResult = LinkFeedback | FeedbackReceipt | { error: 'feedback
 export type ReviewResult = LinkReview | ReviewReceipt | { error: 'review-missing' | 'review-role' | 'review-exists' | 'reviewers' | 'reviews-full' }
 
 export type ShareStore = {
-  feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest): Promise<FeedbackResult | false>
+  /** `tellPeople` adds a new message to the notices of the people it is for. */
+  feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest, tellPeople?: boolean): Promise<FeedbackResult | false>
+  /**
+   * What waits for this person, the newest first, each with its link as it was read together with the thread. Links that
+   * are gone, or closed to them, are left out. The caller still checks the sign-in with `mayOpen` before showing any of it.
+   */
+  noticesFor(person: Person): Promise<{ link: ShareSummary; notice: Notice }[]>
+  /** Removes the threads this person has read. One with more messages than they were shown stays. */
+  markNoticesRead(uid: string, read: NoticesRead): Promise<void>
   /**
    * Reads the reviews of a link, or makes the one change `asked` names. Called only after the caller was let in: the link is read
    * again in the transaction, so a link that stopped, was made again under its id, or closed to the caller since answers `false`.

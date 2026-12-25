@@ -80,6 +80,10 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   downloads, anonymous links, chat notices and the directory. The original words stay with a thread
   even after its version leaves history. Renewing a live link keeps its threads. Stopping it deletes
   them. Expiry hides them at once, even if Firestore removes them later. They never come back on a new link.
+- **Notices of a discussion.** The service keeps, for each person, which threads they have not read, by id, and how
+  many messages there were. It keeps no names, titles or message text there. Each read checks access again, so
+  a person who lost access sees no entry and no count. The ids stay until they are read, 50 newer threads push them out,
+  or 90 days pass after the last entry was added.
 - **Chat channels.** A restricted link sends no publish notices or test messages. The owner can remove
   saved channels. Widening access to the Workspace resumes notices for future publishes.
 - **How old the sign-in is.** Team create, open, update and stop need a sign-in newer than seven days. A refresh

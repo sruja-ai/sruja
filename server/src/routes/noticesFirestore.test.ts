@@ -1,0 +1,47 @@
+import { Firestore, Timestamp } from '@google-cloud/firestore'
+import { expect, it } from 'vitest'
+import { firestoreShareDb } from '../firestoreShareDb.ts'
+import { DAY } from '../http.ts'
+import { shareRecords } from '../shareRecords.ts'
+
+const person = (uid: string) => ({ uid, email: `${uid}@example.org` })
+
+it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('saves every message and notice when many people write to one person at once in Firestore', async () => {
+  const db = new Firestore({ projectId: 'sruja-share-test' })
+  try {
+    const records = shareRecords(firestoreShareDb(db))
+    const owner = person(`owner-${crypto.randomUUID()}`)
+    const createdAt = new Date()
+    const links = await Promise.all(Array.from({ length: 10 }, async () => {
+      const id = crypto.randomUUID()
+      await records.publishVersion(id, {
+        mode: 'team', teamDomain: 'example.org', title: 'Shop', diagramJson: '{}', version: 1,
+        ownerUid: owner.uid, publisherUid: owner.uid, publishedBy: owner.email,
+        createdAt, updatedAt: createdAt, expiresAt: new Date(Date.now() + DAY),
+      }, null, 20)
+      return (await records.get(id))!
+    }))
+    const question = { action: 'start' as const, linkMadeAt: createdAt.toISOString(), version: 1, anchor: { kind: 'link' as const }, text: 'Why?' }
+    const asked = await Promise.all(links.map((link, n) => records.feedback(link, person(`asker-${n}`), question, true)))
+    const ids = asked.map((one) => (one as { id: string }).id)
+    const doc = db.collection('notices').doc(owner.uid)
+    expect((await doc.get()).get('expiresAt')).toBeInstanceOf(Timestamp)
+    const waiting = await records.noticesFor(owner)
+    expect(waiting.map(({ notice }) => notice.thread).sort()).toEqual([...ids].sort())
+    expect(waiting[0]).toMatchObject({ link: { title: 'Shop', ownerUid: owner.uid }, notice: { kind: 'question', words: 'Whole link', messages: 1 } })
+
+    // Eight people reply in one thread at once, while the owner marks what they had seen as read.
+    const reply = { action: 'reply' as const, id: ids[0]!, text: 'Because' }
+    const [, ...replied] = await Promise.all([
+      records.markNoticesRead(owner.uid, { threads: ids.map((id) => ({ id, messages: 1 })) }),
+      ...Array.from({ length: 8 }, (_, n) => records.feedback(links[0]!, person(`peer-${n}`), reply, true)),
+    ])
+    expect(replied).toEqual(Array(8).fill({ id: ids[0] }))
+    // Only the asker wrote in that thread, so the owner is not told of the replies.
+    expect(await records.noticesFor(owner)).toEqual([])
+    expect((await records.noticesFor(person('asker-0'))).filter(({ notice }) => notice.thread === ids[0])).toMatchObject([{ notice: { kind: 'reply', messages: 9 } }])
+    expect((await doc.get()).exists).toBe(false)
+  } finally {
+    await db.terminate()
+  }
+}, 60_000)

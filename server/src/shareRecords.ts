@@ -1,5 +1,6 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
+import { noticeRecords } from './noticeRecords.ts'
 import { reviewRecords } from './reviewRecords.ts'
 import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
@@ -199,9 +200,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return true
     })
   return {
-    feedback(link, person, asked) {
+    ...noticeRecords(db, clock),
+    feedback(link, person, asked, tellPeople) {
       return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
-        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked))
+        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked, tellPeople))
     },
     review(link, person, asked) {
       return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
