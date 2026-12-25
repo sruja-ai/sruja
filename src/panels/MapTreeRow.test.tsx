@@ -22,10 +22,10 @@ describe("the keys of a row's own controls", () => {
     // is still mounted, so the focus never falls to the page for the canvas to read. The blur that
     // follows the box away reads none of it — the rename resolves once, on the key that resolved it.
     // A blur from a press elsewhere keeps its own course: it commits, and steals no focus.
-    expect(source).toMatch(/if \(event\.key === 'Enter'\) \{\s*resolved\.current = true\s*onRename\(saidName\(event\.currentTarget\.value\)\)\s*onRenameDone\(row\.id\)/)
+    expect(source).toMatch(/if \(event\.key === 'Enter'\) \{\s*resolved\.current = true\s*saveName\(event\.currentTarget\.value, false\)\s*onRenameDone\(row\.id\)/)
     expect(source).toMatch(/if \(event\.key === 'Escape'\) \{\s*resolved\.current = true\s*onRename\(null\)\s*onRenameDone\(row\.id\)/)
     // Told that the focus left because the page is going away or out of sight, the box writes the name and stays.
-    expect(source).toMatch(/if \(focusStays\(event\)\) onRename\(name, true\)\s*else onRename\(name\)/)
+    expect(source).toMatch(/saveName\(resolved\.current \? '' : event\.target\.value, focusStays\(event\)\)/)
   })
 })
 
@@ -58,7 +58,7 @@ describe('the freshness of a row', () => {
         onOpen={noop}
         onFocusRow={noop}
         onMenu={noop}
-        onRename={noop}
+        onRename={() => true}
       />,
     )
 
@@ -128,7 +128,7 @@ describe('the freshness words on touch (PR review)', () => {
         onOpen={noop}
         onFocusRow={noop}
         onMenu={noop}
-        onRename={noop}
+        onRename={() => true}
         menuOpen={menuOpen}
       />,
     )
@@ -176,7 +176,7 @@ describe('the count of a row', () => {
         onOpen={noop}
         onFocusRow={noop}
         onMenu={noop}
-        onRename={noop}
+        onRename={() => true}
       />,
     )
 

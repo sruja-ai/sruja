@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { emptyModel } from '../model/defaults.ts'
@@ -1137,6 +1137,73 @@ describe('the steps kept with the tab', () => {
     await now().open('d1')
 
     expect(useDiagram.getState().history.past).toHaveLength(1)
+  })
+})
+
+describe('a name the browser had no room for', () => {
+  let id = ''
+  let stored = true
+  const disk = { full: true }
+  const saveOpenDiagram = () => saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+
+  // "Orders", which is not open, is renamed while the storage refuses every write.
+  beforeEach(async () => {
+    disk.full = true
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    await now().importModel(model([]), 'Lake')
+    useUi.setState({ toasts: [], saved: 'idle' })
+    useDiagramStorage({
+      getItem: (key) => storage.getItem(key),
+      setItem: (key, value) => {
+        if (disk.full) throw new Error('The storage is full.')
+        storage.setItem(key, value)
+      },
+      removeItem: (key) => storage.removeItem(key),
+    })
+    id = now().listing.find((summary) => summary.name === 'Orders')!.id
+    stored = now().rename('Checkout', id)
+    useDiagrams.setState({ flush: saveOpenDiagram })
+  })
+  afterEach(() => useDiagrams.setState({ flush: () => undefined, refusedRename: null }))
+  const storedName = (id: string) => savedNow().diagrams.find((diagram) => diagram.id === id)?.name
+  const listedName = (id: string) => now().listing.find((summary) => summary.id === id)?.name
+  const messages = () => useUi.getState().toasts.map((toast) => toast.message)
+
+  it('is not shown in the list', () => {
+    expect(stored).toBe(false)
+    expect([listedName(id), storedName(id)]).toEqual(['Orders', 'Orders'])
+    expect(messages()).toEqual([NOT_KEPT])
+  })
+
+  it('keeps its message after a good save of the open diagram, until the name is stored', () => {
+    disk.full = false
+    saveOpenDiagram()
+    expect(messages()).toEqual([NOT_KEPT])
+
+    expect(now().rename('Checkout', id)).toBe(true)
+
+    expect([listedName(id), storedName(id)]).toEqual(['Checkout', 'Checkout'])
+    expect(messages()).toEqual([])
+  })
+
+  it('does not replace a name another tab gave the diagram since', () => {
+    const kept = savedNow()
+    saveSaved({ ...kept, diagrams: kept.diagrams.map((diagram) => (diagram.id === id ? { ...diagram, name: 'From the other tab' } : diagram)) }, storage)
+    disk.full = false
+
+    expect(now().rename('Checkout', id)).toBe(true)
+
+    expect([listedName(id), storedName(id)]).toEqual(['From the other tab', 'From the other tab'])
+    expect(messages()).toEqual([])
+  })
+
+  it('leaves the name of the open diagram on the page, and stores it with the next save', () => {
+    expect(now().rename('Lake two')).toBe(true)
+    expect([now().name, storedName(now().id)]).toEqual(['Lake two', 'Lake'])
+    disk.full = false
+    saveOpenDiagram()
+
+    expect(storedName(now().id)).toBe('Lake two')
   })
 })
 

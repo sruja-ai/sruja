@@ -122,7 +122,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
 
   const renameRow = (id: string, name: string | null, staysOpen = false) => {
     if (!staysOpen) setRenamingId(null)
-    if (name !== null) useDiagrams.getState().rename(name, id)
+    return name === null || useDiagrams.getState().rename(name, id)
   }
 
   // The rename done from the keys hands them back to the row, the way the menu's put-away does.
