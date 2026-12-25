@@ -1,8 +1,10 @@
+import { policiesOf } from './appliedPolicies.ts'
 import { freshId, GROUP_PREFIX, idPrefix, nextId, recordTargets, takenIds, targetOf } from './defaults.ts'
 import { forget, repointBlocks, repointEdges } from './flows.ts'
 import { belowOf } from './levels.ts'
 import { absoluteOf, boundsOf, descendants, isGroup, rectOf, storedOf } from './groups.ts'
 import type { Rect } from './groups.ts'
+import { isRecord } from './guards.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from './types.ts'
 import type { PackManifest } from '../packs/types.ts'
 
@@ -198,6 +200,10 @@ export function extract(
   const [movedRecords, keptRecords]: [unknown[], unknown[]] = [[], []]
   for (const { record, target } of recordTargets(model)) (going.has(target as string) || movedConnections.has(target as string) ? movedRecords : keptRecords).push(record)
   if (movedRecords.length > 0) newDiagram.policyRecords = movedRecords
+  // Each policy a moved record names goes along and stays here too, or the record would say that its policy was removed.
+  const namedPolicies = new Set(movedRecords.map((record) => (isRecord(record) ? record.policy : undefined)))
+  const movedPolicies = policiesOf(model).filter((policy) => namedPolicies.has(policy.id))
+  if (movedPolicies.length > 0) newDiagram.policies = movedPolicies
 
   /* ---- The diagram they came from ---- */
 

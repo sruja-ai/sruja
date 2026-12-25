@@ -4,6 +4,8 @@ import type { Model } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { model, node } from '../testing/fixtures.ts'
+import { EvidenceOption } from './EvidenceOption.tsx'
+import type { ShareActions, ShareSheet } from './share.ts'
 import { SharedNames } from './SharedNames.tsx'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -39,4 +41,16 @@ it('names those in the records of policy checks only when evidence goes too', as
   expect(said(true)).toContain('The names of owners, those responsible and people in the evidence and decisions about policy checks go with the link.')
   useDiagram.setState({ model: drawing({ policyRecords: [] }) })
   expect(said(true)).toBe('')
+})
+
+it('says that evidence and decisions are left out only when there are some and evidence is not included', async () => {
+  await useDiagrams.getState().importModel(drawing(), 'Orders')
+  const said = (includeEvidence: boolean) => renderToStaticMarkup(<EvidenceOption sheet={{ includeEvidence, doing: 'nothing' } as ShareSheet} actions={{} as ShareActions} />)
+  const LEFT_OUT = 'They are left out, so people who open the link will not see them.'
+  useDiagram.setState({ model: drawing({ policyRecords: ['one that does not read'] }) })
+  expect(said(false)).toContain(LEFT_OUT)
+  expect(said(true)).not.toContain(LEFT_OUT)
+  useDiagram.setState({ model: drawing({ nodes: [{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred' } } }] }) })
+  expect(said(false)).toContain('Include evidence')
+  expect(said(false)).not.toContain(LEFT_OUT)
 })
