@@ -59,10 +59,11 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
   // The list to begin with is chosen once. The thread can be resolved while it is on show, and must not take the list with it.
   if (feedback && chosen === null) setChosen(shown)
   const isAnyWaiting = useNotices((state) => state.notices.length > 0)
-  // Only what is on show counts as read: a reply in a thread under Resolved still waits while Open is chosen. Runs after
-  // every draw, since the answer, the list on show and what waits can each come last.
+  // From the Library only the thread that was chosen counts as read, so the others are not missed below it. Otherwise what
+  // is on show does: a reply in a thread under Resolved still waits while Open is chosen. Runs after every draw, since the
+  // answer, the list on show and what waits can each come last.
   useEffect(() => {
-    if (status === 'ready' && isAnyWaiting) void markThreadsRead(threads)
+    if (status === 'ready' && isAnyWaiting) void markThreadsRead(threadId === undefined ? threads : threads.filter((thread) => thread.id === threadId))
   })
   // Once only, so that going between Open and Resolved leaves the focus where the person put it.
   const hasLanded = useRef(false)

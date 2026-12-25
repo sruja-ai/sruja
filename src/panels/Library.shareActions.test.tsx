@@ -59,7 +59,7 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { clipboard: { writeText } })
   vi.stubGlobal('window', { location: { href: 'https://sruja.test/?diagram=private&system=local&view=compact' } })
   vi.stubGlobal('HTMLElement', class {})
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null }))
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null, querySelector: () => null }))
 })
 
 afterEach(() => {

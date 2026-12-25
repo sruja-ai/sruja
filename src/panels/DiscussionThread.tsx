@@ -27,7 +27,7 @@ export function DiscussionThread({ share, thread, onAnswer, onMoved, onOpenPlace
   const hasDraft = discussionDraft(replyPlace(share, thread.id)) !== ''
   const isOpening = openingId === thread.id
   return (
-    <li ref={itemRef} tabIndex={itemRef ? -1 : undefined} className="discussion__thread">
+    <li ref={itemRef} tabIndex={itemRef ? -1 : undefined} className={itemRef ? 'discussion__thread is-chosen' : 'discussion__thread'}>
       <h3 className="discussion__about">{thread.words}</h3>
       <p className="discussion__place">{placeOf(thread, packs)}</p>
       <div className="discussion__buttons">

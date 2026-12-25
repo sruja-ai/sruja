@@ -44,6 +44,7 @@ async function questionAndReply(browser, url, service) {
   }
   const { value: { linkMadeAt } } = await fetchLinkFeedback(LINK, 'ben')
   const anchor = { kind: 'block', diagram: 'orders', id: 'ledger' }
+  await say('ben', { action: 'start', linkMadeAt, version: 1, anchor: { kind: 'link' }, text: 'Who is on call?' })
   const id = await say('ben', { action: 'start', linkMadeAt, version: 1, anchor, text: 'Who owns the ledger?' })
 
   const ana = await join(browser, url, service, 'ana', false)
@@ -51,7 +52,7 @@ async function questionAndReply(browser, url, service) {
   try {
     // The owner is told of the question while another diagram is open, and one press opens it.
     await ana.reload()
-    await ana.act(ana.home(/1 discussion waiting for you$/))
+    await ana.act(ana.home(/2 discussions waiting for you$/))
     const row = ana.library.getByRole('button', { name: /^ben@acme\.example asked a question about Ledger/ })
     await ana.act(row)
     const thread = ana.discussion.locator('.discussion__thread').filter({ hasText: 'Who owns the ledger?' })
@@ -59,13 +60,19 @@ async function questionAndReply(browser, url, service) {
     assert(await thread.evaluate((item) => item === document.activeElement), 'The thread asked for was not brought into view')
     assert.equal(await ana.discussion.getByRole('button', { name: 'Ask a question' }).count(), 0, 'A question could be asked about another diagram')
 
-    // Reading it takes it off the list, also after a reload, and closing it goes back to the Library.
-    await ana.home(/Library$/).waitFor({ state: 'attached' })
+    // Reading it takes that one off the list, also after a reload, and closing it goes back to the Library.
+    await row.waitFor({ state: 'detached' })
     await ana.page.keyboard.press('Escape')
-    await ana.library.waitFor()
-    assert.equal(await ana.library.getByText('For you').count(), 0, 'A thread that was read still waited')
+    await ana.library.getByRole('button', { name: /^ben@acme\.example asked a question about Whole link/ }).waitFor()
+    assert.equal(await row.count(), 0, 'A thread that was read still waited')
     await ana.page.keyboard.press('Escape')
     await ana.library.waitFor({ state: 'detached' })
+    assert(await ana.home(/1 discussion waiting for you$/).evaluate((button) => button === document.activeElement), 'Closing the Library lost the focus')
+    await ana.reload()
+    await ana.act(ana.home(/1 discussion waiting for you$/))
+    await ana.act(ana.library.getByRole('button', { name: /about Whole link/ }))
+    await ana.discussion.locator('.discussion__thread').filter({ hasText: 'Who is on call?' }).waitFor()
+    await ana.home(/Library$/).waitFor({ state: 'attached' })
     await ana.reload()
     await ana.home(/Library$/).waitFor()
 

@@ -237,6 +237,10 @@ saved. The two routes above work either way. Turn it on in a later change, once 
 No index has to be made. The list is filtered and sorted by `expiresAt` alone, inside one person’s collection, and Firestore
 indexes every single field that way by itself. It would fail if someone exempted `waiting.expiresAt` from indexing.
 
+The app has its own switch: the dot on the Library button and the **For you** list are only in a build made with
+`VITE_DISCUSSION_NOTICES=1`, together with `VITE_TEAM_DISCUSSION=1`. Turn writing on in the service first, then make that build.
+`node scripts/try-discussion.mjs` has both switched on.
+
 Rolling back to an earlier version is safe: it leaves the documents alone, and the TTL removes each one 90 days after
 its last message.
 

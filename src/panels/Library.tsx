@@ -22,8 +22,9 @@ import { useWhereItLives } from './whereItLives.ts'
 
 /*
  * The Library: the one list of every diagram, opened from the name on the bar. Starting and opening
- * live at the head — New, Open a file, Drive — and the sections follow: the discussions that wait for this person; the diagrams kept on this
- * device, most recently used first; My links and Watching, moved here from Share; the examples.
+ * live at the head — New, Open a file, Drive — and the sections follow: the discussions that wait for
+ * this person; the diagrams kept on this device, most recently used first; My links and Watching,
+ * moved here from Share; the examples.
  * Saving and exporting the open diagram are More's to offer, and marking one as checked is the
  * diagram's Properties: none of them are copied here.
  */
@@ -39,6 +40,10 @@ export function Library() {
   if (!open) return null
   return <LibrarySheet />
 }
+
+/** A sheet opened from the Library and closed again leaves the focus on nothing. It then goes back to the button on the bar. */
+const openerOf = (focused: HTMLElement | null): HTMLElement | null =>
+  focused === null || focused === document.body ? document.querySelector<HTMLElement>('.topbar__home, button.topbar__diagram') : focused
 
 function LibrarySheet() {
   const close = () => useUi.getState().setLibrary(false)
@@ -67,7 +72,7 @@ function LibrarySheet() {
   }
 
   return (
-    <Dialog title="Library" onClose={close}>
+    <Dialog title="Library" onClose={close} opener={openerOf}>
       <div className="library">
         <div className="library__head">
           <NewActions create={create} />

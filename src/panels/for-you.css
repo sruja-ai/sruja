@@ -2,7 +2,7 @@
 .for-you {
   display: grid;
   gap: var(--space-6);
-  margin: 0;
+  margin: 0 0 var(--space-16);
   padding: 0;
   list-style: none;
 }
