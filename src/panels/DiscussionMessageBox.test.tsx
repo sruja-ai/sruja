@@ -84,6 +84,30 @@ describe('writing a message', () => {
     expect(discussionDraft(PLACE)).toBe('')
   })
 
+  it('still warns when a send had no clear answer while the form was closed, until the draft is cancelled', async () => {
+    const gate = promiseGate()
+    send.mockImplementation(async () => {
+      await gate.promise
+      return { ok: false, reason: 'no-answer' }
+    })
+    const reopen = () => {
+      panel.dispose()
+      panel.reset()
+      return panel.draw()
+    }
+    panel.draw()
+    type('Which team?')
+    await submit()
+    panel.dispose()
+    gate.resolve()
+    await new Promise((done) => setTimeout(done, 0))
+    const html = reopen()
+    expect(html).toContain('may not have been sent')
+    expect(html).toContain('>Which team?</textarea>')
+    panel.click('Cancel')
+    expect(reopen()).not.toContain('may not have been sent')
+  })
+
   it.each<[string, Refusal, number | undefined, string]>([
     ['the service is not reached', 'no-answer', undefined, 'may not have been sent'],
     ['the service could not keep it for certain', 'unknown', 503, 'may not have been sent'],

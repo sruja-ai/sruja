@@ -30,9 +30,12 @@ export function fitsMessage(text: string): boolean {
   return length > 0 && length <= MESSAGE_LIMIT
 }
 
+/** Whether the service may have kept a change it gave no clear answer to. */
+export const mayHaveBeenSent = (reason: Refusal): boolean => MAY_HAVE_BEEN_SENT.includes(reason)
+
 /** Why a message was not sent, or may not have been, and what to do next. */
 export function sendRefusalWords(reason: Refusal, status?: number): string {
-  if (MAY_HAVE_BEEN_SENT.includes(reason)) return 'There was no clear answer, so this may not have been sent. Look for it in the discussion before you send it again.'
+  if (mayHaveBeenSent(reason)) return 'There was no clear answer, so this may not have been sent. Look for it in the discussion before you send it again.'
   if (reason === 'setup') return 'Writing in discussions is switched off for now. Nothing was sent.'
   if (reason === 'often') return 'That is many messages in a minute. Nothing was sent. Wait a moment, then send it again.'
   if (status === 409) return 'This link, or what you are writing about, has changed, so nothing was sent. Check who can open the link before you send it again.'
@@ -45,4 +48,4 @@ export const unreadableVersionWords = (version: number): string => `Version ${ve
 
 /** Why a thread was not resolved or reopened, or may not have been. */
 export const stateRefusalWords = (reason: Refusal, status?: number): string =>
-  MAY_HAVE_BEEN_SENT.includes(reason) ? 'There was no clear answer, so this may not have been done. Check again to see.' : sendRefusalWords(reason, status)
+  mayHaveBeenSent(reason) ? 'There was no clear answer, so this may not have been done. Check again to see.' : sendRefusalWords(reason, status)

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import { discussionDraft, keepDiscussionDraft } from './discussionDrafts.ts'
-import { runningSend, sendDraft } from './discussionSends.ts'
+import { forgetUnclearSend, runningSend, sendDraft, unclearSend } from './discussionSends.ts'
 import type { SendReply } from './discussionSends.ts'
 import { fitsMessage, sendRefusalWords } from './discussionWords.ts'
 
@@ -25,7 +25,10 @@ export function DiscussionMessageBox({ label, place, sendLabel, send, onSent, on
   // Also the send a form closed since then began, so the same text cannot be sent twice.
   const [running, setRunning] = useState(() => runningSend(place))
   const sending = running !== null
-  const [trouble, setTrouble] = useState<string | null>(null)
+  const [trouble, setTrouble] = useState<string | null>(() => {
+    const unclear = unclearSend(place)
+    return unclear === null ? null : sendRefusalWords(unclear)
+  })
 
   useEffect(() => box.current?.focus(), [])
   useEffect(() => {
@@ -91,6 +94,7 @@ export function DiscussionMessageBox({ label, place, sendLabel, send, onSent, on
           onClick={() => {
             if (sending) return
             keepDiscussionDraft(place, '')
+            forgetUnclearSend(place)
             onCancel()
           }}
         >

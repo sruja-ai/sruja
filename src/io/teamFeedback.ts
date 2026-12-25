@@ -4,9 +4,6 @@ import { sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK, WAIT_READ } from './shareRequest.ts'
 import type { Reply } from './shareRequest.ts'
 
-/** Whether this build offers the discussion of a team link. The share service has its own switch for writing. */
-export const DISCUSSION_ON = import.meta.env.VITE_TEAM_DISCUSSION === '1'
-
 const isTime = (value: unknown): value is string => isText(value) && Number.isFinite(Date.parse(value))
 
 function isActor(value: unknown): value is FeedbackActor {

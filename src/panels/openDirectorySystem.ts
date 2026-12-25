@@ -1,5 +1,5 @@
 import type { DirectoryBlock } from '../io/directoryEntry.ts'
-import { landAt } from '../io/startup.ts'
+import { landAt } from '../io/landAt.ts'
 import type { DirectorySystem } from '../io/workspaceDirectory.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDirectorySearch } from '../state/directorySearch.ts'

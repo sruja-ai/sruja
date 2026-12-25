@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react'
 import { challengeSample } from '../challenges/open.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
-import { DISCUSSION_ON } from '../io/teamFeedback.ts'
 import { openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
@@ -77,7 +76,7 @@ function MoreRows() {
     overviewOpen: useUi((state) => state.overview),
     sharing: sharingOn(),
     publishOffer: usePublishOffer(openId),
-    discussion: DISCUSSION_ON && teamOriginOf(openId) !== null,
+    discussion: import.meta.env.VITE_TEAM_DISCUSSION === '1' && teamOriginOf(openId) !== null,
   })
   // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
   const [folded, setFolded] = useState<string | null>('View')

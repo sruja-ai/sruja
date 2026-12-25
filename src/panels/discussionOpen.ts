@@ -1,5 +1,5 @@
 import type { FeedbackAnchor, FeedbackThread } from '../io/linkFeedback.ts'
-import { landAt } from '../io/startup.ts'
+import { landAt } from '../io/landAt.ts'
 import { localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'

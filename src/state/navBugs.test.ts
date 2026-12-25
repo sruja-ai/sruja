@@ -1,6 +1,6 @@
 import { linkTargetIn } from '../io/share.ts'
 import { noteShare } from '../io/shareRecords.ts'
-import { landAt } from '../io/startup.ts'
+import { landAt } from '../io/landAt.ts'
 import { copyLinkToHere } from './linkToHere.ts'
 import { useUi } from './ui.ts'
 import { describe, expect, it, vi } from 'vitest'
