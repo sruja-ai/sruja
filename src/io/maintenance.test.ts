@@ -166,3 +166,16 @@ describe('the copies of team links on this device', () => {
     expect(copies(9).get('link-a')?.reasons).toEqual(copies(1).get('link-a')?.reasons)
   })
 })
+
+it('identifies the deployment snapshot and keeps a partial comparison distinct from a review', () => {
+  const deployed = { scope: 'compose:prod', mappings: {}, ignored: [], last: { at: stamp(-day), unresolved: 2, partial: true } }
+  const [system] = attentionOf([diagram('store', { ...reviewed(), deployed })], packs, noLinks, now)
+  const reason = system!.reasons.find(item => item.kind === 'deployment')!
+  expect(reasonWords(reason, new Date(now))).toBe('2 unresolved deployment differences in compose:prod. Partial snapshot from 23 Dec. Compare a complete snapshot before removing anything.')
+})
+
+it('keeps unresolved additions visible before any blocks are drawn, even without a readable snapshot date', () => {
+  const deployed = { scope: 'kubernetes:test', mappings: {}, ignored: [], last: { at: 'unknown', unresolved: 1, partial: false } }
+  const [system] = attentionOf([diagram('blank', { ...model([]), deployed })], packs, noLinks, now)
+  expect(system?.reasons.map(reason => reasonWords(reason))).toEqual(['1 unresolved deployment difference in kubernetes:test. Snapshot date unknown.'])
+})
