@@ -36,6 +36,12 @@ export async function checkCompare(browser, url) {
   await first.locator('.react-flow__node').nth(6).waitFor()
   await first.waitForFunction(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').diagrams?.some((diagram) => diagram.model.nodes.length === 7))
   const prepared = withProposal(await first.evaluate(() => localStorage.getItem('sruja')))
+  // The example alone holds only its own inside, which is no other design, so the sheet says how to get one.
+  await first.getByRole('button', { name: 'More', exact: true }).click()
+  await first.getByRole('button', { name: /^Compare designs/ }).click()
+  const alone = first.getByRole('dialog', { name: 'Compare designs' })
+  await alone.getByText(/duplicate this diagram and change the copy/).waitFor()
+  assert.equal(await alone.locator('.compare__choice').count(), 0, 'the inside of a block is offered as another design')
   await first.close()
   for (const [width, height] of [[1440, 900], [390, 844]]) {
     const at = `${width}px`

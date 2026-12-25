@@ -57,9 +57,10 @@ export function Findings() {
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
   // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
-  // review groups it into, which is the key an answer is kept under. How many block a check is counted here too, as the
-  // CLI counts them in `blocking`: every invariant, put aside or answered or not, since neither keeps a violation out of the gate.
-  const { putAside, answered, blocking } = useMemo(() => {
+  // review groups it into, which is the key an answer is kept under. The invariants are counted here too, put aside or
+  // answered or not, since neither keeps one out of the CLI's `blocking`. Proven breaks are counted apart from the ones that
+  // rest on an unconfirmed value: those ask a person to confirm it, and a new sketch is full of them.
+  const { putAside, answered, broken, toConfirm } = useMemo(() => {
     const dismissed = new Set(model.dismissed)
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
     const included = runRules(model, packs, { includeDismissed: true })
@@ -71,7 +72,8 @@ export function Findings() {
     return {
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
       answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
-      blocking: included.filter((finding) => finding.kind === 'invariant').length,
+      broken: included.filter((finding) => finding.kind === 'invariant' && finding.outcome !== 'unverified').length,
+      toConfirm: included.filter((finding) => finding.kind === 'invariant' && finding.outcome === 'unverified').length,
     }
   }, [model, packs])
   // A card put aside or answered is still on screen: one the review left from is landed on where it is, and not said to be gone.
@@ -195,11 +197,12 @@ export function Findings() {
         )}
         {/* Said while there is anything to count. One that blocks is counted though it is put aside or answered: the check
             still blocks on it, which the list below no longer says. */}
-        {scope === 'diagram' && (open.length > 0 || blocking > 0) && (
+        {scope === 'diagram' && (open.length > 0 || broken + toConfirm > 0) && (
           <ReviewSummary
             findings={displayedOpen}
             deploymentCount={view === 'conceptual' ? deploymentOpen.length : 0}
-            blocking={blocking}
+            broken={broken}
+            toConfirm={toConfirm}
           />
         )}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}

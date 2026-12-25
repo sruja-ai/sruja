@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { loadSaved, pageStorage } from '../io/storage.ts'
 import { comparisonMarks, markedBlocks } from '../canvas/comparisonMarks.ts'
 import type { DiagramSummary } from '../io/storage.ts'
@@ -12,6 +12,7 @@ import { Dialog } from './Dialog.tsx'
 import { lazyPart } from './lazyPart.ts'
 import { ComparisonResult } from './ComparisonResult.tsx'
 import { CompareDeployed } from './CompareDeployed.tsx'
+import { comparableDiagrams } from './compareChoices.ts'
 
 const CompareResources = lazyPart(() => import('./CompareResources.tsx').then((part) => ({ default: part.CompareResources })))
 
@@ -45,10 +46,12 @@ function CompareForm() {
   const openId = useDiagrams((state) => state.id)
   const listing = useDiagrams((state) => state.listing)
   const mode = useUi((state) => state.compareMode)
-  const others = listing.filter((diagram) => diagram.id !== openId)
+  const viewOnly = useUi((state) => state.viewOnly)
+  const markedId = useUi((state) => state.comparisonShown?.otherId)
+  const others = useMemo(() => comparableDiagrams(listing, loadSaved(pageStorage()).saved, openId, markedId), [listing, openId, markedId])
   // The design picked to compare against: its summary while it is only a name, its drawing once read back.
   // It opens on the design marked on the canvas, if there is one, so the banner leads back to the same comparison.
-  const [picked, setPicked] = useState<DiagramSummary | null>(() => others.find((diagram) => diagram.id === useUi.getState().comparisonShown?.otherId) ?? null)
+  const [picked, setPicked] = useState<DiagramSummary | null>(() => others.find((diagram) => diagram.id === markedId) ?? null)
   const [other, setOther] = useState<Model | null>(() => (picked ? modelOf(picked.id) : null))
 
   const pick = (summary: DiagramSummary) => {
@@ -80,7 +83,10 @@ function CompareForm() {
             <CompareDeployed mine={mine} packs={packs} />
           ) : others.length === 0 ? (
             <p className="dialog__text">
-              There is no other diagram here yet. Draw the proposed design as its own diagram, and compare against it from here.
+              There is no other version of this design to compare with yet.{' '}
+              {/* A copy cannot be made while the diagram is only looked at, which is how a phone opens it. */}
+              {viewOnly && 'You are only viewing now, so first choose Edit diagram under More. '}
+              Open the Library, duplicate this diagram and change the copy. Then come back here to compare the two.
             </p>
           ) : (
             <>
