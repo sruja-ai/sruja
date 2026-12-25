@@ -169,7 +169,7 @@ describe('the copies of team links on this device', () => {
 
 it('identifies the deployment snapshot and keeps a partial comparison distinct from a review', () => {
   const deployed = { scope: 'compose:prod', mappings: {}, ignored: [], last: { at: stamp(-day), unresolved: 2, partial: true } }
-  const [system] = attentionOf([diagram('store', { ...reviewed(), deployed })], packs, noLinks, now)
+  const [system] = attentionOf([diagram('store', { ...reviewed(stamp(-7 * day)), deployed })], packs, noLinks, now)
   const reason = system!.reasons.find(item => item.kind === 'deployment')!
   expect(reasonWords(reason, new Date(now))).toBe('2 unresolved deployment differences in compose:prod. Partial snapshot from 23 Dec. Compare a complete snapshot before removing anything.')
 })
