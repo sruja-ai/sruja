@@ -1,15 +1,14 @@
-import type { Viewport } from '@xyflow/react'
 import { isBlank } from '../model/defaults.ts'
-import type { Model } from '../model/types.ts'
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { storedDiagram } from '../io/diagrams.ts'
-import type { Stop, StoredDiagram, SystemRecord, Saved } from '../io/storage.ts'
+import type { Saved, StoredDiagram } from '../io/storage.ts'
 import { upsertDiagram as upsert, removeDiagram as without } from '../io/diagrams.ts'
 import { descendantIds } from '../io/systems.ts'
 import { undo } from './history.ts'
 import { diagramsWithLive, keptSave, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { changedElsewhereSince, withGrownHeights } from './staleTab.ts'
+import type { StructuralStep } from './structuralStep.ts'
 import { useUi } from './ui.ts'
 import { lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, holdContentSeq, releaseContentSeq, takeBackRedoSeq } from './editClock.ts'
 
@@ -24,43 +23,6 @@ import { lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, ho
  * the one that answers; otherwise the diagram on screen takes its own step back. The two never both
  * move at once, so nothing is skipped and nothing is taken twice.
  */
-
-/** Where the visitor stood when the step found them or left them. */
-export type OpenSpot = { id: string; trail: Stop[]; viewport: Viewport | null }
-
-/** One diagram the step touched: what was there before, what was there after, either of them none. */
-export type DiagramChange = { id: string; before: StoredDiagram | null; after: StoredDiagram | null }
-
-export type StructuralStep = {
-  /** The order the step came in, against the diagrams' own changes. */
-  seq: number
-  /** What the step did, in a few words, for the tests and the console. */
-  label: string
-  diagrams: DiagramChange[]
-  systemsBefore: Record<string, SystemRecord>
-  systemsAfter: Record<string, SystemRecord>
-  /** Where to put the visitor back. None when the step did not move them. */
-  openBefore: OpenSpot | null
-  openAfter: OpenSpot | null
-  /** A zoom-in's child: its step back takes the child only while nothing has been drawn in it. */
-  blankChild?: string
-  /**
-   * Taking back the making of a block that has an inside: the content entry the undo spent, held
-   * here so redo puts it back where the diagram's own history expects it.
-   */
-  content?: { diagramId: string; entry: Model; seq?: number }
-  /**
-   * A step that stands for a taking-back — the compound that removes a block together with the
-   * inside it had gained. It enters the forward pile, not the back one: doing it again puts what it
-   * found back, and taking it back does what it did.
-   */
-  reversed?: boolean
-  /**
-   * Blocks moved out of the diagram `from` into the new diagram `to`. Undo says why this cannot be taken back: either
-   * diagram may have changed since, so putting the old drawing back could lose edits or leave two copies of the blocks.
-   */
-  movedOut?: { from: string; to: string }
-}
 
 let past: StructuralStep[] = []
 let future: StructuralStep[] = []
