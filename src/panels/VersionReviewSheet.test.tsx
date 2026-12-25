@@ -93,10 +93,23 @@ describe('the version review of a team link', () => {
     expect(show(1, [review(1, { replaced: [{ by: 'ana@acme.example', at: AT, from: CAT, to: BEN }] })])).toContain(`ana@acme.example asked ${BEN} instead of ${CAT}`)
   })
 
+  it('offers discussion only for retained versions when team discussion is enabled', () => {
+    try {
+      vi.stubEnv('VITE_TEAM_DISCUSSION', '0')
+      expect(show(3, [review(2)])).not.toContain('Discuss version')
+      vi.stubEnv('VITE_TEAM_DISCUSSION', '1')
+      expect(show(3, [review(2), review(1, { inHistory: false })])).not.toContain('Discuss version 1')
+      panel.click('Discuss version 2')
+      expect(openReviewedVersion).toHaveBeenCalledExactlyOnceWith(LINK, 2, 'discuss')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('opens one version at a time', () => {
     show(2, [review(2), review(1)])
     expect(panel.click('Open version 2')).toContain('Opening version 2…')
     panel.click('Open version 1')
-    expect(openReviewedVersion).toHaveBeenCalledExactlyOnceWith(LINK, 2, false)
+    expect(openReviewedVersion).toHaveBeenCalledExactlyOnceWith(LINK, 2, 'view')
   })
 })

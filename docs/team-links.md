@@ -27,6 +27,8 @@ Version review is not switched on yet. When it is, a team can agree on one exact
 2. **Decide.** Each reviewer finds it in the **Library**, under **Waiting for your review**. They open that version, see what changed since the last approved one, and approve it or ask for changes with a reason. Sruja sends no email.
 3. **See.** Everyone who can open the link sees which version is approved, by whom and when, and whether the latest one is newer. They also see each decision and its reason.
 
+When team discussion is enabled, choose **Discuss version** in a review to open that version and ask a question. A question leaves the decision unchanged.
+
 A version is approved once every reviewer has approved it. A new version needs its own review. Reviewers can change their mind. Earlier decisions stay on show.
 
 If you named the wrong person, choose **Ask someone else** beside them. This works until they have decided, and everyone who can open the link sees the change. The owner and the person who asked can do this, unless they are a reviewer of that version. If neither can, publish again and ask for a review of the new version.
