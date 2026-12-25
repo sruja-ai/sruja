@@ -1,5 +1,6 @@
 import { parseSaved, watchSaved } from '../io/storage.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
+import { stableText } from '../model/stableText.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -49,6 +50,9 @@ export function takenOverBy(id: string, fresh: Saved | null | undefined, pending
   return carriesWork(known, kept, pending) ? 'changed' : 'clean'
 }
 
+/** Whether two values hold the same content. A file and a check at startup can write the same diagram with its keys in another order. */
+const sameContent = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other) || stableText(one) === stableText(other)
+
 /**
  * Both canvases may independently measure the same text height on startup. Ignore a
  * changed height only if the pending write preserves it. A manual resize also changes
@@ -56,15 +60,15 @@ export function takenOverBy(id: string, fresh: Saved | null | undefined, pending
  */
 export function carriesWork(known: StoredDiagram | undefined, kept: StoredDiagram | undefined, pending?: Model): boolean {
   if (known === undefined || kept === undefined) return known !== kept
-  if (known.name !== kept.name || known.systemId !== kept.systemId || JSON.stringify(known.parent) !== JSON.stringify(kept.parent)) return true
-  if (JSON.stringify(known.model) === JSON.stringify(kept.model)) return false
+  if (known.name !== kept.name || known.systemId !== kept.systemId || !sameContent(known.parent, kept.parent)) return true
+  if (sameContent(known.model, kept.model)) return false
   if (!pending) return true
   const layout = { ...known.model.layout }
   for (const [id, box] of Object.entries(layout)) {
     const height = kept.model.layout[id]?.h
     if (height !== undefined && height === pending.layout[id]?.h) layout[id] = { ...box, h: height }
   }
-  return JSON.stringify({ ...known.model, layout }) !== JSON.stringify(kept.model)
+  return !sameContent({ ...known.model, layout }, kept.model)
 }
 
 /** Whether the open diagram holds work this tab has not read or written back yet. */
@@ -82,9 +86,9 @@ export function sameRecord(one: StoredDiagram | undefined, other: StoredDiagram 
   return (
     one.name === other.name &&
     one.systemId === other.systemId &&
-    JSON.stringify(one.parent) === JSON.stringify(other.parent) &&
-    JSON.stringify(one.model) === JSON.stringify(other.model) &&
-    JSON.stringify(one.viewport) === JSON.stringify(other.viewport)
+    sameContent(one.parent, other.parent) &&
+    sameContent(one.model, other.model) &&
+    sameContent(one.viewport, other.viewport)
   )
 }
 

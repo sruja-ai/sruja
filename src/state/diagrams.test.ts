@@ -1133,7 +1133,7 @@ describe('the steps kept with the tab', () => {
     expect(useDiagram.getState().history.past).toEqual([])
 
     // What was kept for the first one, as the saving does before the tab goes away.
-    keepUndo('d1', { past: [model()], future: [] })
+    keepUndo('d1', { past: [model()], future: [] }, model([node('svc1', 'service')]))
     await now().open('d1')
 
     expect(useDiagram.getState().history.past).toHaveLength(1)

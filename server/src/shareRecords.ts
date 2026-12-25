@@ -274,7 +274,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         const access = current ? before.access : JSON.stringify(record.access)
         const renewed = feedback.renew(tx, threads, current, now, record.expiresAt)
         // Only now, after every refusal: a publish that is not made moves nothing.
-        if (toMove) renewKept(tx, toMove, record.expiresAt, db.deleteField)
+        if (toMove) renewKept(tx, toMove, now, record.expiresAt, db.deleteField)
         const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, { ...toVersionData(versionDataOf(record)), publisherUid: record.publisherUid }))

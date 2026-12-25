@@ -246,6 +246,20 @@ it('opens the newer save another tab wrote while startup was checking a diagram'
   expect(bytes.get(STORAGE_KEY)).toBe(newer)
 })
 
+it('shows no warning of an older save that another tab replaced while it opened', async () => {
+  const unreadable = { ...alpha, model: { ...alpha.model, blockShapes: 'not a map' } } as unknown as typeof alpha
+  const warned = kept(savedWith([unreadable]))
+  await restore(warned.storage)
+  expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['"Alpha" opened with 1 warning.'])
+  useUi.setState({ toasts: [] })
+  const { bytes, storage } = kept(savedWith([unreadable]))
+  saveDuringCheck(bytes, [serializeSaved(savedWith([alpha]))])
+
+  await expect(restore(storage)).resolves.toMatchObject({ id: 'alpha' })
+
+  expect(useUi.getState().toasts).toEqual([])
+})
+
 it('opens the newer save without setting aside a diagram that failed to open from the older one', async () => {
   const { bytes, storage } = kept(savedWith([alpha, beta]))
   const newer = serializeSaved(savedWith([alpha, beta, gamma], { open: 'gamma' }))
