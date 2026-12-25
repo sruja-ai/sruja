@@ -12,6 +12,7 @@
 | [cli.md](cli.md) | The headless review: `check`, `questions`, `diff` and the MCP server, their exit codes and what they may read |
 | [core-pack-questions.md](core-pack-questions.md) | Every question the core pack asks, how strongly, and when |
 | [packs.md](packs.md) | How to write a pack, and the guidance-only note |
+| [development.md](development.md) | How the code is arranged, and why each package is here |
 | [design-system.md](design-system.md) | The look as a system: the tokens, the scales, and how to add to it without the look drifting |
 | [decisions.md](decisions.md) | Every choice made where the specification was silent, by area |
 | [build-status.md](build-status.md) | Which of the specification's stories are done, and what is not built |

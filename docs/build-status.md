@@ -182,4 +182,4 @@ healthcare pack, which need legal and compliance colleagues.
 ## Design notes
 
 Why the code is as it is is in [the decisions](decisions.md), by area, and how it is arranged is in
-[the README](../README.md#how-the-code-is-arranged).
+[the developer notes](development.md#how-the-code-is-arranged).

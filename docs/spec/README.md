@@ -50,7 +50,7 @@ Where a document refers to a section by name, the last column says which file ho
 - Work story by story. Run build and tests after each story and write a short note.
 - Keep model and rule code free of React imports.
 - Prefer small, readable code over abstraction, and keep every rule independent.
-- Never add a dependency without a one-line reason in the README.
+- Never add a dependency without a one-line reason in the [developer notes](../development.md#packages).
 - Check the latest stable version of every dependency before installing.
 - If a task is unclear, choose the simplest option, record it, then continue.
 
