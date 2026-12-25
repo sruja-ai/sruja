@@ -43,13 +43,13 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   // stays as it is, with the way out on show. The ask is made again on the way out, since the page
   // hides through this same save, and a reload must take nothing that is kept away.
   if (isStale()) {
-    holdRefusedVersion(kept !== undefined && known === undefined)
+    holdRefusedVersion(kept !== undefined && known === undefined, known)
     return
   }
   const verdict = takenOverBy(id, kept, current.model)
   if (verdict !== 'clean') {
     markStale(kept?.diagrams.find((diagram) => diagram.id === id)?.name ?? name, verdict === 'deleted')
-    holdRefusedVersion(verdict === 'deleted')
+    holdRefusedVersion(verdict === 'deleted', known)
     return
   }
   // The UI's preferences never carry the recent list or the diagrams seen: those are kept with the

@@ -197,7 +197,7 @@ async function undoAfterNewerSave(browser, url) {
   })
 }
 
-/** The second tab is reloaded while a name is still being typed, after the first saved a block. The first tab's work stands, and the second says after the reload that its change was not kept, and hands it over as a file until it is answered. A tab that only looked is told nothing. */
+/** The second tab is reloaded while a name is still being typed, after the first saved a block. The first tab's work stands, and the second says after the reload that its change was not kept, and hands it over as a file until it is answered. A later version does not take its place. A tab that only looked is told nothing. */
 async function typedWhenReloaded(browser, url, phone) {
   await session(browser, url, phone, async (s) => {
     const second = await secondTab(s)
@@ -222,16 +222,23 @@ async function typedWhenReloaded(browser, url, phone) {
     assert.equal((await kept(second)).nodes, saved, `${s.size}: the first tab's block is not what is kept`)
     assert(!(await kept(second)).text.includes('Typed in the second tab'), `${s.size}: the second tab wrote over what the first saved`)
 
-    const offered = second.waitForEvent('download', { timeout: 10_000 })
-    await s.activate(offer.getByRole('button', { name: 'Download it' }))
-    const file = await readFile(await (await offered).path(), 'utf8')
-    assert(file.includes('Typed in the second tab'), `${s.size}: the download does not carry what was typed`)
-    assert.equal(JSON.parse(file).nodes.length, before, `${s.size}: the download is not the second tab's version`)
+    // A second change is refused before the first message is answered. Both are offered, the newest first.
+    await (await property(theirs, 'Name')).fill('Typed again')
+    await firstAddsBlock(saved)
+    const savedAgain = (await kept(s.page)).nodes
+    await reloaded(theirs)
+    for (const [typed, nodes] of [['Typed again', saved], ['Typed in the second tab', before]]) {
+      const offered = second.waitForEvent('download', { timeout: 10_000 })
+      await s.activate(offer.getByRole('button', { name: 'Download it' }))
+      const file = await readFile(await (await offered).path(), 'utf8')
+      assert(file.includes(typed), `${s.size}: the download does not carry "${typed}"`)
+      assert.equal(JSON.parse(file).nodes.length, nodes, `${s.size}: the download is not the version with "${typed}"`)
+    }
     await reloaded(theirs)
     await second.waitForTimeout(500)
     assert.equal(await offer.count(), 0, `${s.size}: the version was offered again after it was downloaded`)
 
-    await firstAddsBlock(saved)
+    await firstAddsBlock(savedAgain)
     await reloaded(theirs)
     await second.waitForTimeout(500)
     assert.equal(await offer.count(), 0, `${s.size}: a tab that only looked was told its change was not kept`)
