@@ -1,7 +1,7 @@
 {
   "name": "sruja",
   "private": true,
-  "version": "0.11.0",
+  "version": "0.11.1",
   "type": "module",
   "description": "Draw a cloud backend system from building blocks and get the design-review questions worth answering before the design meeting.",
   "license": "MIT OR Apache-2.0",
