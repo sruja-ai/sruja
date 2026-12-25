@@ -16,7 +16,6 @@
     "node": ">=26"
   },
   "scripts": {
-    "task": "node scripts/task.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

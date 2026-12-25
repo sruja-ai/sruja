@@ -1,5 +1,5 @@
 # PRs limited to contributor guidance run document checks. Main always builds.
-# Scheduled and manual runs keep full checks. Only a successful main push can publish or release.
+# Browser tests run on main, scheduled and manual runs. Only a successful main push can publish or release.
 name: Check
 
 on:
@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A run on main always finishes, so quick merges cannot keep the site from being published.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   scope:
@@ -210,7 +211,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           parallel-finished: true
 
-  # Keep check as the visible gate. Guidance-only runs skip server and chromium.
+  # Keep check as the visible gate. Guidance-only runs skip server.
   server:
     needs: scope
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
@@ -229,9 +230,10 @@ jobs:
           npm ci --prefer-offline --no-audit --no-fund
           npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
 
+  # Runs after the merge, not on pull requests, where it was most of the wait. Publish and release
+  # need it, so a failure here keeps the site as it was. GitHub counts the skipped job as passed.
   chromium:
-    needs: scope
-    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # apt-get for Playwright's system packages took 9 to 10 minutes on slow mirrors (#565); every
     # other step here stays under about 3.5 minutes.
@@ -281,8 +283,7 @@ jobs:
       # margins on a development build (minify off) at 300 blocks. It builds into dist-perf, its own.
       # The rendering margin cannot hold on a shared runner (no GPU); CI records the numbers, the
       # gate itself is `npm run smoke:perf` on a development machine.
-      - if: github.event_name != 'pull_request'
-        run: SMOKE_PERF_REPORT=1 npm run smoke:perf
+      - run: SMOKE_PERF_REPORT=1 npm run smoke:perf
 
   publish:
     needs: [check, server, chromium]

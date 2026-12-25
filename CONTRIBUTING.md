@@ -15,7 +15,7 @@ You need Node 26 or newer. You can run the editor in your browser without signin
 
 ## Where to start
 
-- Pick a [ready task](docs/team-workflow.md), claim it and open one pull request against `main`.
+- Pick an open issue, say on it that you are working on it, and open a pull request against `main`. [How we work](CLAUDE.md#how-we-work) has the steps.
 - Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
 - Read [the code map](docs/development.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
 - Browse [the open issues](https://github.com/sruja-ai/sruja/issues). Work ready for someone new is labelled `good first issue`; if none is open, a small documentation or test gap is a good start, and it is worth saying on an issue what you plan before a large change.
@@ -30,9 +30,7 @@ You need Node 26 or newer. You can run the editor in your browser without signin
 - For a bounded code change, add or update a regression test, run the affected tests and lint the changed files. Exercise the changed command or UI flow. For CI edits, lint the workflow and test its triggers and gates.
 - For shared contracts, storage, authorization, publishing, broad changes or uncertain impact, run `npm run check` and relevant integration checks. Run `npm run budget` after building when bundle size could change.
 
-Record the tested commit, results and gaps once. Reuse passing evidence for unchanged inputs. Let CI handle the remaining checks before merge.
-
-Open a PR for CI feedback. Feature branch pushes alone do not trigger Check. PRs that only add or edit `docs/agent-start.md`, `docs/team-workflow.md`, `docs/reviewer-rules.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks when CI can verify the range. Other PRs run the build, both coverage gates, Firestore tests and Chromium smoke tests. Main, scheduled and manual runs also collect performance numbers.
+Open a PR for CI feedback. PRs run the build, both coverage gates and the Firestore tests. The Chromium browser tests run after the merge, and the site is only published when they pass. PRs that only edit `docs/testing-tips.md`, `CLAUDE.md` or `CONTRIBUTING.md` get lighter checks.
 
 ```sh
 npm run check      # lint, type-check, tests, the share service type-check, and build

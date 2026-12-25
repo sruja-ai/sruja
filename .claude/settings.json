@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "superpowers@anthropic-plugin-directory": false,
+    "claude-for-nonprofits@synced": false
+  }
+}

@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# The coordinator requests independent review under docs/reviewer-rules.md.
+# Reviews are requested by hand, for risky changes only (CLAUDE.md).
 reviews:
   auto_review:
     enabled: false

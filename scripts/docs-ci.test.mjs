@@ -17,30 +17,30 @@ function classify(diff) {
     return diff
   })
 }
-const docs = 'M\0docs/agent-start.md\0M\0docs/team-workflow.md\0A\0docs/reviewer-rules.md\0M\0CLAUDE.md\0M\0CONTRIBUTING.md\0'
+const docs = 'A\0docs/testing-tips.md\0M\0CLAUDE.md\0M\0CONTRIBUTING.md\0'
 
 test('PR guidance selection retains unusual file names', () => {
   assert.equal(classify(docs), before + '..' + after)
   for (const path of [
     'README.md', 'src/main.ts', '.github/workflows/ci.yml', '.release-please-manifest.json',
-    'package.json', 'scripts/write-schema.ts', 'docs/fixture.md', 'docs/team-workflow.md\n', 'docs/agent-start.md\n',
+    'package.json', 'scripts/write-schema.ts', 'docs/fixture.md', 'docs/testing-tips.md\n',
   ]) {
     assert.equal(classify(docs + 'M\0' + path + '\0'), '', path)
   }
 })
 
-test('the agent starting guide alone or with other guidance uses lighter checks', () => {
+test('the testing tips alone or with other guidance uses lighter checks', () => {
   for (const diff of [
-    'M\0docs/agent-start.md\0',
-    'A\0docs/agent-start.md\0M\0docs/team-workflow.md\0',
+    'M\0docs/testing-tips.md\0',
+    'A\0docs/testing-tips.md\0M\0CLAUDE.md\0',
     docs,
   ]) {
     assert.equal(classify(diff), before + '..' + after)
   }
   for (const diff of [
-    'M\0docs/agent-start.md\0M\0src/main.ts\0',
-    'D\0docs/agent-start.md\0',
-    'R100\0docs/agent-start.md\0docs/fixture.md\0',
+    'M\0docs/testing-tips.md\0M\0src/main.ts\0',
+    'D\0docs/testing-tips.md\0',
+    'R100\0docs/testing-tips.md\0docs/fixture.md\0',
   ]) {
     assert.equal(classify(diff), '')
   }
@@ -93,7 +93,7 @@ test('retargeting a guidance edit to a base that renamed the guide changes the m
     git('init', '-q')
     git('config', 'user.name', 'CI test')
     git('config', 'user.email', 'ci@example.invalid')
-    const guide = 'docs/team-workflow.md'
+    const guide = 'docs/testing-tips.md'
     const fixture = 'docs/fixture.md'
     mkdirSync(join(cwd, 'docs'))
     writeFileSync(join(cwd, guide), 'original guidance\n')
@@ -148,6 +148,7 @@ function checkStep(fragment) {
 test('only main gets push checks and PRs retain all paths', () => {
   assert.match(workflow, /on:\n  push:\n    branches: \[main\]\n  pull_request:\n    types: [^\n]+\n  workflow_dispatch:/)
   assert.ok(workflow.includes('group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}'))
+  assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"))
 })
 
 test('coverage runs the root tests once and local check still runs tests', () => {
@@ -226,9 +227,7 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
   assert.ok(job('check').startsWith('    needs: scope\n    if: ${{ !cancelled() }}\n'))
   assert.ok(job('check').includes("DOCS_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.range != '' }}"))
   assert.ok(job('check').includes("if: env.DOCS_ONLY == 'true'\n        run: test"))
-  for (const name of ['server', 'chromium']) {
-    assert.ok(job(name).startsWith('    needs: scope\n    if: ${{ !cancelled() && ' + full + ' }}\n'), name)
-  }
+  assert.ok(job('server').startsWith('    needs: scope\n    if: ${{ !cancelled() && ' + full + ' }}\n'))
   assert.ok(job('coveralls').includes("    if: ${{ !cancelled() && needs.check.result == 'success' && " + full +
     " && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"))
   for (const step of ['run: npm ci ', 'run: npm ci --prefix server', 'run: npm run check:build',
@@ -238,7 +237,9 @@ test('a failed or timed-out scope cannot skip verification even if it emitted a 
 })
 
 test('full verification preserves smoke tests, emulator tests and main dependencies', () => {
-  assert.match(job('chromium'), /if: github.event_name != 'pull_request'\n        run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
+  assert.ok(job('chromium').startsWith("    if: github.event_name != 'pull_request'\n"))
+  assert.match(job('chromium'), /run: npm run smoke:chromium\n/)
+  assert.match(job('chromium'), /run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
   assert.match(job('server'), /emulators:exec/)
   for (const name of ['publish', 'release']) {
     assert.ok(job(name).startsWith("    needs: [check, server, chromium]\n    if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
