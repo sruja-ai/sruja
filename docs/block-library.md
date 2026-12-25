@@ -6,7 +6,15 @@ It is a JSON file you keep wherever your team keeps shared files, such as a repo
 ## Choose a kind and a shape
 
 In **More → Custom blocks → Add a block type**, choose **Is a kind of** for the review rules
-and **Shape** for the outline. All blocks of this type share the outline.
+and **Shape** for the outline. This is the default for every block of this type.
+
+To draw a single block differently, select it and choose **Properties → Shape of this block**.
+The same control works for built-in types. **Card** keeps a rectangular outline even if the
+type changes. **Default** restores the outline from the type. The legend shows each combination
+you used. The drawing, SVG and PNG keep these choices. Mermaid uses its own shapes by kind.
+
+Older editors reject files with individual outlines. Choose **Default** on each changed block
+before exporting JSON for someone using an older version.
 
 - On a system diagram, a team might draw its payment service as a cylinder. Choose **Service**
   if it runs the payment logic. Drawing a cylinder does not give it database checks.

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { updateBlock } from '../model/blockOps.ts'
+import { defineBlockType } from '../model/ops.ts'
+import { legendOf } from '../model/legend.ts'
+import { parseModel } from '../model/validate.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { LINE_MEANING, OPENS_MEANING } from '../model/legend.ts'
@@ -542,4 +546,24 @@ describe('the kinds of group in the picture', () => {
     expect(mmd).not.toContain('SecretPaymentsTeam')
     expect(mmd).not.toContain('payments-runbook')
   })
+})
+
+it('exports a card override beside a cylinder of the same kind and restores the default after reopening', async () => {
+  const custom = { type: 'ledger', label: 'Ledger', colour: '#0e9f8a', category: 'Data', extends: 'database' }
+  const base = defineBlockType(model([node('one', 'ledger'), node('two', 'ledger')]), custom, 'cylinder').model
+  const parse = async (drawing: typeof base) => {
+    const parsed = await parseModel(JSON.parse(JSON.stringify(drawing)), packs)
+    if (!parsed.ok) throw new Error(parsed.errors.join())
+    return parsed.model
+  }
+  const exported = (drawing: typeof base) => svgOf(drawing, packs, { look: 'light', scale: 1 }, colours)
+  const mixed = await parse(updateBlock(base, 'one', { outline: 'card' }))
+  expect(mixed.nodes[0]?.outline).toBe('card')
+  expect(exported(mixed).match(/<path class="block"/g)).toHaveLength(1)
+  expect(exported(mixed).match(/<rect class="block"/g)).toHaveLength(1)
+  expect(legendOf(mixed, packs).blocks.map(item => item.shape)).toEqual([undefined, 'cylinder'])
+  const reset = await parse(updateBlock(mixed, 'one', { outline: null }))
+  expect(reset.nodes[0]).not.toHaveProperty('outline')
+  expect(exported(reset).match(/<path class="block"/g)).toHaveLength(2)
+  expect(legendOf(reset, packs).blocks.map(item => item.shape)).toEqual(['cylinder'])
 })
