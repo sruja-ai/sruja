@@ -56,6 +56,7 @@ function LinkedSystem({ block, link }: { block: string; link: string }) {
           <p className="linked-system__name">
             {title}
             <span className="linked-system__team">{team}</span>
+            <span className="linked-system__team">Declared dependency · Version {state.names[link]?.version}</span>
           </p>
         )}
         <div role="status">

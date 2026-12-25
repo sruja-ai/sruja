@@ -1,3 +1,4 @@
+import { useUi } from '../state/ui.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { shareFetchIs } from '../io/share.ts'
@@ -141,4 +142,25 @@ it('asks nothing for a system without a team link', async () => {
   rootId = 'd3'
   useDiagrams.setState({ id: 'd3' })
   expect(panel.draw()).toBe('')
+})
+
+it('identifies the source version and opens review for this system only', async () => {
+  vi.stubEnv('VITE_VERSION_REVIEW', '1')
+  try {
+    answers[CHECKOUT] = list({ ...system(1), version: 7 })
+    panel.draw()
+    const html = await settled()
+    expect(html).toContain('Version 7')
+    expect(html).toContain('Declared')
+    panel.click('Review this system with affected teams')
+    expect(useUi.getState().versionReview).toBe(true)
+    expect(openTeamSystem).not.toHaveBeenCalled()
+    rootId = 'd2'
+    answers[LEDGER] = list(system(2))
+    panel.draw()
+    expect(await settled()).not.toContain('Review this system with affected teams')
+  } finally {
+    vi.unstubAllEnvs()
+    useUi.getState().setVersionReview(false)
+  }
 })

@@ -16,7 +16,7 @@ import { useDiagram } from './store.ts'
  * one sign-in and never written anywhere.
  */
 
-export type LinkedSystemName = Pick<DirectorySystem, 'title' | 'team'>
+export type LinkedSystemName = Pick<DirectorySystem, 'title' | 'team' | 'version'>
 
 /** Whether a system the directory does not have opens for this person: yes, or why not. */
 export type LinkedSystemAccess = 'opens' | Refusal
@@ -88,7 +88,7 @@ export const useLinkedSystemNames = create<LinkedSystemNamesState>((set, get) =>
         if (!read.ok) return read
         if (isStale()) break
         const { names } = get()
-        set({ names: { ...names, ...Object.fromEntries(read.value.systems.map(({ id, title, team }) => [id, { title, team }])) } })
+        set({ names: { ...names, ...Object.fromEntries(read.value.systems.map(({ id, title, team, version }) => [id, { title, team, version }])) } })
         cursor = read.value.cursor ?? null
         if (cursor === null || missing().length === 0) break
       }
@@ -124,8 +124,8 @@ export const useLinkedSystemNames = create<LinkedSystemNamesState>((set, get) =>
       set({ refusal: null, unlisted: {} })
       await get().lookUp()
     },
-    remember: ({ id, title, team }) =>
-      set(({ names, unlisted: { [id]: _found, ...unlisted } }) => ({ names: { ...names, [id]: { title, team } }, unlisted })),
+    remember: ({ id, title, team, version }) =>
+      set(({ names, unlisted: { [id]: _found, ...unlisted } }) => ({ names: { ...names, [id]: { title, team, version } }, unlisted })),
     forget: async (link) => {
       set(({ names: { [link]: _name, ...names }, unlisted: { [link]: _access, ...unlisted } }) => ({ names, unlisted }))
       await get().lookUp()

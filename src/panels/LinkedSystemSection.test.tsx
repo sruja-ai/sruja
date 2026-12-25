@@ -72,6 +72,7 @@ it('links a block to a system picked from the directory, then removes the link',
   // The name is there at once, without asking the directory for it again.
   const html = show(() => <LinkedSystemSection node={block()} />)
   expect(html).toMatch(/Checkout<span[^>]*>Payments/)
+  expect(html).toContain('Declared dependency · Version 1')
   expect(html).toContain('Open system')
   panel.click('Remove link')
   expect(linkOf()).toBeUndefined()
