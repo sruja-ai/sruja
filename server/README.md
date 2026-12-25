@@ -221,8 +221,12 @@ Firestore keeps one document for each thread that waits for a person, `notices/<
 the link, the kind and the number of messages. It has no names, titles or message text. Those are read from the link and the
 thread on each GET, after the same access check as opening the link. A link that was stopped, has expired, was made again
 under the same id or is closed to the person now is left out, and is not counted. So is an entry that cannot be read.
-Each GET counts against 20 per account per minute. It reads up to 50 entries, and one document for each of their links and
-threads.
+Each GET counts against 20 per account per minute. It reads up to 250 entries, the newest first, and at most one document for
+each of their links and threads.
+
+An entry whose link was stopped, has expired or was made again is deleted when a GET finds it, because that thread never
+comes back. An entry of a link that is only closed to the person is kept, because access can come back. More than 250 of
+those, all newer, would hide an older thread until they expire.
 
 A notice is written in the same transaction as its message, so both are saved or neither is. It is written without being read
 first, and each thread has its own document. So messages to one person at the same moment do not wait for each other,

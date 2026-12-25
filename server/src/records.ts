@@ -94,10 +94,10 @@ export type ShareStore = {
   /** `tellPeople` adds a new message to the notices of the people it is for. */
   feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest, tellPeople?: boolean): Promise<FeedbackResult | false>
   /**
-   * The newest 50 threads that wait for this person, each with its link as it was read just before the thread. Links that
-   * are gone, or closed to them, are left out. The caller still checks the sign-in with `mayOpen` before showing any of it.
+   * The newest 50 threads that wait for this account, on the links `mayOpen` lets it read. It asks once for each link, before
+   * it reads any thread of that link. Entries whose link or thread has ended are deleted.
    */
-  noticesFor(person: Person): Promise<{ link: ShareSummary; notice: Notice }[]>
+  noticesFor(uid: string, mayOpen: (link: ShareSummary) => Promise<boolean>): Promise<Notice[]>
   /** Removes the threads this person has read. One with more messages than they were shown stays. */
   markNoticesRead(uid: string, read: NoticesRead): Promise<void>
   /**
