@@ -47,6 +47,20 @@ function progress(base: Model, planned: Model, current: Model) {
   return changes
 }
 
+function pendingPatch(changes: Change[], planned: Model) {
+  const operations = changes.filter(item => item.status === 'pending').map(({ target, id, field }) => {
+    const entity = planned[target === 'block' ? 'nodes' : 'edges'].find(item => item.id === id)
+    if (field === 'remove') return { op: 'remove', target, id }
+    if (field === 'add') return { op: 'add', target, value: entity }
+    const value = fieldValue(entity!, field)
+    const update = { op: 'update', target, id }
+    if (!field.startsWith('props.')) return { ...update, changes: { [field]: value } }
+    const key = field.slice(6)
+    return value === undefined ? { ...update, removeProps: [key] } : { ...update, changes: { props: { [key]: value } } }
+  })
+  return { patchVersion: 1, operations }
+}
+
 async function summarize(paths: string[]) {
   const roots = await allowedRoots([process.cwd()])
   const load = async (index: number) => {
@@ -66,6 +80,14 @@ async function summarize(paths: string[]) {
     throw new InputError('Expected a version 1 task with intent, decision and up to 100 patch operations.')
   }
   if (data.baseRevision !== base.revision) throw new InputError('Wrong base revision. Restore the exact file used for the proposal.')
+  // Replacing an ID could change metadata outside the patch field vocabulary.
+  const touched = new Set<string>()
+  for (const operation of data.proposal.operations) {
+    if (!isRecord(operation)) throw new InputError('Expected a patch operation.')
+    const id = operation.op === 'add' && isRecord(operation.value) ? operation.value.id : operation.id
+    if (typeof id !== 'string' || touched.has(id)) throw new InputError('Use one operation per entity ID.')
+    touched.add(id)
+  }
   const registry = nodeRegistry()
   const read = async (file: typeof base) => {
     const raw = JSON.parse(textOf(file))
@@ -89,11 +111,24 @@ async function summarize(paths: string[]) {
   const stale = current.revision !== base.revision
   const conflict = changes.some(change => change.status === 'conflict')
   const remaining = changes.some(change => change.status === 'pending')
+  let invalid = false
+  if (!conflict && remaining) {
+    try {
+      const result = applyPatch(latest.review.model, pendingPatch(changes, planned))
+      await reviewSource({ ...current, bytes: Buffer.from(JSON.stringify(result)) }, registry)
+    } catch {
+      invalid = true
+    }
+  }
   const next = data.decision === 'declined' ? 'Stop. The recorded decision declined this proposal.' :
     conflict ? 'Resolve conflicts with the owner before preparing a new preview.' :
+    invalid ? 'Pending changes no longer validate. Check dependencies and revise the proposal before preview.' :
+    data.decision === 'changes-requested' ? 'Reconcile requested changes with the reviewer before continuing.' :
     remaining ? 'Preview only pending fields against the current revision and request review.' :
     'All listed effects are present. Verify the checks and request review without replaying the patch.'
   return {
+    blocked: conflict || invalid || data.decision === 'declined' || data.decision === 'changes-requested',
+    identity: start.id === undefined ? 'No document ID. Confirm these files share an origin.' : 'Matching document IDs.',
     version: 1, intent: data.intent, recordedDecision: data.decision, baseRevision: base.revision,
     taskRevision: task.revision, currentRevision: current.revision, stale, reviewRequired: true,
     decisionScope: 'Reported for the base only. No approval is inferred.',
