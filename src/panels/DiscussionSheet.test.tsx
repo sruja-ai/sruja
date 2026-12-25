@@ -21,7 +21,7 @@ import { DiscussionSheet } from './DiscussionSheet.tsx'
 
 const LINK = 'abcdefghijklmnop'
 const AT = '2026-12-20T10:00:00.000Z'
-const panel = panelTest(() => renderToStaticMarkup(<DiscussionSheet />), { nameOf: (props) => renderToStaticMarkup(<>{props.children}</>).replace(/<[^>]+>/g, '').trim() })
+const panel = panelTest(() => renderToStaticMarkup(<DiscussionSheet />), { nameOf: (props) => renderToStaticMarkup(<>{props.children}</>).split(/<[^>]+>/).join('').trim() })
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
 const thread = (id: string, more: Partial<FeedbackThread> = {}): FeedbackThread => ({
