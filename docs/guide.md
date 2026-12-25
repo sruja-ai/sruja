@@ -76,6 +76,13 @@ Check the diagram and its linked children before discarding a backup.
 If the browser says it could not save, choose **Download it** while the edit
 is still visible. Reloading can lose the change.
 
+**Before sending a file to someone else**, check which download you have.
+A normal download keeps links to outside records. For a copy without those
+links, choose **Download a copy to share** in the download notice. This
+second file also omits links to other teams’ systems and strips evidence
+details by default. Check any free text and comments for private information.
+The original download still has the links.
+
 **Another tab saved or deleted this diagram.** Choose **Download it** first.
 Then **Reload** to return to what the other tab kept. If the diagram still
 exists, compare it with your download and reapply the changes you want.
