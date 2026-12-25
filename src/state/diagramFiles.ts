@@ -10,6 +10,7 @@ import { fileWriteConfirmed, forgetFileWrite, noteFileWrite } from './fileWrites
 import type { StorageLike } from '../io/storage.ts'
 import { pageStorage } from '../io/storage.ts'
 import { useUi } from './ui.ts'
+import { withInputWatched } from './watchForInput.ts'
 
 /*
  * The open diagram's linked file on a provider: saving to it, saving to a new one, opening from one.
@@ -108,7 +109,7 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       downloadDiagrams(bundle.diagrams, ctx.current().name, bundle.systems)
     },
 
-    openRemote: async (providerId) => {
+    openRemote: (providerId) => withInputWatched(async (isHeard) => {
       const provider = providerOf(providerId)
       if (!provider) return false
       const opened = await provider.open()
@@ -116,14 +117,14 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
         tellProblem(ctx, opened.problem, provider, 'open')
         return false
       }
-      const mainId = await ctx.importText(opened.text, opened.ref.name)
+      const mainId = await ctx.importText(opened.text, opened.ref.name, isHeard)
       if (mainId === null) return false
       noteFile(mainId, opened.ref, ctx.storage())
       // What was opened is what the file carries, so the write stands confirmed until a change moves it.
       noteFileWrite(mainId, linkedDiagrams(keptSave(), mainId), ctx.storage())
       if (ctx.current().id === mainId) useDiagrams.setState({ file: opened.ref })
       return true
-    },
+    }),
 
     saveRemoteAs: async (providerId, options) => {
       const provider = providerOf(providerId)

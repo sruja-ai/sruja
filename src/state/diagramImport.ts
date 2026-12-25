@@ -13,6 +13,7 @@ import { tellOverlapping } from './overlaps.ts'
 import { useResourceMatchConflicts } from './resourceMatchConflicts.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
+import { tellNotOpened } from './watchForInput.ts'
 import { read, write } from './diagrams.ts'
 import type { DiagramsContext } from './diagrams.ts'
 
@@ -133,9 +134,9 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
 export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled' | 'show' | 'followedDiagrams'>) {
   const { current, settled, show, followedDiagrams } = deps
   // A file of one diagram: it is named after the file, without the file's ending.
-  async function importOne(result: Extract<ImportResult, { ok: true }>, source: string): Promise<string | null> {
+  async function importOne(result: Extract<ImportResult, { ok: true }>, source: string, stale: () => boolean): Promise<string | null> {
     const { model, id: fileId, resourceMatchConflicts } = result
-    if (!(await current().importModel(model, source.replace(/\.[^.]+$/, '')))) return null
+    if (!(await current().importModel(model, source.replace(/\.[^.]+$/, ''), stale))) return null
     const localId = current().id
     useResourceMatchConflicts.getState().rememberConflicts(localId, resourceMatchConflicts)
     if (fileId) {
@@ -264,7 +265,8 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     tellOverlapping(useDiagram.getState().model)
   }
 
-  async function importText(text: string, source: string): Promise<string | null> {
+  // Once `isHeard` returns true nothing is opened, since text still in a field would be lost, and a toast says so.
+  async function importText(text: string, source: string, isHeard: () => boolean): Promise<string | null> {
     const result = await importDiagram(text)
     if (!result.ok) {
       useUi.getState().toast('error', `"${source}" is not a diagram this app can open. Nothing was changed.`, { detail: result.errors.slice(0, 4).join('\n'), returnFocusTo: LIBRARY_BUTTON })
@@ -272,8 +274,11 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
     }
     // A file that carries a system goes the bundle's way, so the system it named is remembered here
     // under the name a link to it will use, however few diagrams it holds.
-    const opened = result.others.length === 0 && !result.systems?.length ? await importOne(result, source) : await importMany(result, source)
-    if (opened === null) return null
+    const opened = result.others.length === 0 && !result.systems?.length ? await importOne(result, source, isHeard) : await importMany(result, source, '', isHeard)
+    if (opened === null) {
+      if (isHeard()) tellNotOpened(`"${source}"`)
+      return null
+    }
     tellOpened(source, opened, result)
     return current().id
   }

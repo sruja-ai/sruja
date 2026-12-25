@@ -58,6 +58,7 @@ import { navActions } from './diagramNav.ts'
 import { shareActions } from './diagramShare.ts'
 import { fileActions } from './diagramFiles.ts'
 import { useUi } from './ui.ts'
+import { withInputWatched } from './watchForInput.ts'
 import { stepActions } from './diagramSteps.ts'
 import { adoptFileIds, importPlumbing } from './diagramImport.ts'
 
@@ -81,7 +82,7 @@ export type DiagramsContext = {
   show(model: Model, diagram: StoredDiagram, saved: Saved, arrival?: Arrival): Promise<boolean>
   goBack(saved: Saved, at: number, keepRecording?: boolean, history?: HistoryPolicy, stale?: () => boolean): Promise<boolean>
   followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[]
-  importText(text: string, source: string): Promise<string | null>
+  importText(text: string, source: string, isHeard: () => boolean): Promise<string | null>
   importMany(result: ImportOk, filename: string, from?: string, stale?: () => boolean, keepsSheet?: boolean): Promise<string | null>
   tellOpened(source: string, opened: string, result: ImportOk): void
 }
@@ -222,12 +223,12 @@ export type DiagramsState = Start & {
   file: FileRef | null
   /** Updates the stored model of a diagram kept in this browser (such as the home diagram while recording inside a child). */
   updateStoredModel: (id: string, model: Model) => void
-  /** Opens a diagram as a new one among the saved ones. */
-  importModel: (model: Model, name: string) => Promise<boolean>
+  /** Opens a diagram as a new one among the saved ones. Nothing is saved or shown where `stale` returns true just before the save. */
+  importModel: (model: Model, name: string, stale?: () => boolean) => Promise<boolean>
   /** Opens a multi-diagram bundle (such as a multi-level example), optionally replacing an empty untitled diagram in place. A bundle written with systems carries them and each diagram's place. */
   openBundle: (
     entries: readonly { id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null }[],
-    options?: { replaceId?: string; systems?: readonly SystemRecord[] },
+    options?: { replaceId?: string; systems?: readonly SystemRecord[]; stale?: () => boolean },
   ) => Promise<boolean>
   /** Reads a .json file as a diagram, or as several when blocks in one open another. Says whether they could be opened. */
   importFile: (file: File) => Promise<boolean>
@@ -1034,19 +1035,19 @@ export function createDiagramsState(): DiagramsState {
 
     ...shareActions(ctx),
 
-    importModel: async (model, name) => {
+    importModel: async (model, name, stale) => {
       // A model that comes in alone becomes a system of its own, so nothing is ever kept outside one (the change,
       // systems). It keeps the name it came with, the way a bundle's diagrams do; the system takes that name too.
       const made = newSystem(settled(), model.packs, name)
       const diagram = { ...made.diagram, model, ...(name.trim() === '' ? {} : { name }) }
-      return await show(model, diagram, upsertDiagram(made.saved, diagram), { history: 'replace' })
+      return await show(model, diagram, upsertDiagram(made.saved, diagram), { history: 'replace', stale })
     },
 
     openBundle: async (entries, options) => (await importBundle(entries, options)) !== null,
 
     ...fileActions(ctx),
 
-    importFile: async (file) => {
+    importFile: (file) => withInputWatched(async (isHeard) => {
       let text: string
       try {
         text = await file.text()
@@ -1054,8 +1055,8 @@ export function createDiagramsState(): DiagramsState {
         useUi.getState().toast('error', `"${file.name}" could not be read.`, { detail: 'The file could not be opened in this browser.' })
         return false
       }
-      return (await importText(text, file.name)) !== null
-    },
+      return (await importText(text, file.name, isHeard)) !== null
+    }),
 
     // The same packing as an anonymous link: one or more diagrams in a bundle with their ids, so deep links always find the main diagram.
   }
