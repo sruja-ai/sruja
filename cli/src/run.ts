@@ -12,7 +12,7 @@ import { InputError, readSourceFile } from './readInput.ts'
 import { blockingText, reviewText } from './report.ts'
 import { reviewData } from './reviewData.ts'
 import { resourcesCommand } from './resources.ts'
-import { reviewSource } from './review.ts'
+import { reviewsForDiff, reviewSource } from './review.ts'
 import type { Review } from './review.ts'
 import { calendarToday } from './today.ts'
 import type { Finding } from '../../src/rules/types.ts'
@@ -143,40 +143,79 @@ const identityOf = (finding: Finding): string => JSON.stringify([finding.ruleId,
 const saidInvariant = (finding: Finding): string =>
   `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}`
 
+function newInvariants(before: Review | undefined, after: Review): string[] {
+  // The gate reads only what the change made worse: an invariant the later drawing has and the
+  // earlier one did not. One that was already there, or one the change settles, does not fail it.
+  const had = new Set(before?.blocking.map(identityOf))
+  return [...new Map(after.blocking.filter((finding) => !had.has(identityOf(finding))).map((finding) => [identityOf(finding), finding] as const)).values()].sort(
+    (one, other) => saidInvariant(one).localeCompare(saidInvariant(other)),
+  ).map(saidInvariant)
+}
+
+function compareFiles(oldReviews: Review[], newReviews: Review[]) {
+  const [first] = oldReviews
+  const [last] = newReviews
+  if (first && last && oldReviews.length === 1 && newReviews.length === 1) {
+    return { ...diffData(first, last), addedInvariants: newInvariants(first, last) }
+  }
+
+  const before = new Map(oldReviews.map((review) => [review.name, review]))
+  const after = new Map(newReviews.map((review) => [review.name, review]))
+  const result: ReturnType<typeof diffData> & { addedInvariants: string[] } = {
+    lines: [], settled: [], added: [], kept: [], addedInvariants: [],
+  }
+  for (const name of new Set([...before.keys(), ...after.keys()])) {
+    const previous = before.get(name)
+    const current = after.get(name)
+    const label = name === undefined ? '(unnamed)' : JSON.stringify(name)
+    const qualify = (line: string) => `${label}: ${line}`
+    if (!current) {
+      result.lines.push(`removed diagram ${label}`)
+      continue
+    }
+    result.addedInvariants.push(...newInvariants(previous, current).map(qualify))
+    if (!previous) {
+      result.lines.push(`added diagram ${label}`)
+      continue
+    }
+    const changes = diffData(previous, current)
+    for (const key of ['lines', 'settled', 'added', 'kept'] as const) {
+      for (const line of changes[key]) result[key].push(qualify(line))
+    }
+  }
+  return result
+}
+
 async function diff(args: readonly string[], io: Io): Promise<number> {
   const { json, gate, files } = parseArgs(args, 'diff', { gate: true })
   if (files.length !== 2) throw new InputError('diff: name exactly two diagram files, before and after')
   const [beforePath, afterPath] = files as [string, string]
-  const [before, after] = await reviewsOf([beforePath, afterPath]) as [Review, Review]
-
-  const diff = diffData(before, after)
-  // The gate reads only what the change made worse: an invariant the later drawing has and the
-  // earlier one did not. One that was already there, or one the change settles, does not fail it.
-  const had = new Set(before.blocking.map(identityOf))
-  const added = [...new Map(after.blocking.filter((finding) => !had.has(identityOf(finding))).map((finding) => [identityOf(finding), finding] as const)).values()].sort(
-    (one, other) => saidInvariant(one).localeCompare(saidInvariant(other)),
-  )
+  const registry = nodeRegistry()
+  const before = await readSourceFile(beforePath)
+  const oldReviews = await reviewsForDiff(before, registry)
+  const after = await readSourceFile(afterPath)
+  const { addedInvariants: added, ...diff } = compareFiles(oldReviews, await reviewsForDiff(after, registry))
 
   if (json) {
     io.out(
       JSON.stringify(
         {
-          before: { file: before.file.path, revision: before.file.revision },
-          after: { file: after.file.path, revision: after.file.revision },
+          before: { file: before.path, revision: before.revision },
+          after: { file: after.path, revision: after.revision },
           ...diff,
-          ...(gate ? { addedInvariants: added.map(saidInvariant) } : {}),
+          ...(gate ? { addedInvariants: added } : {}),
         },
         null,
         2,
       ),
     )
   } else {
-    io.out(`${before.file.path} → ${after.file.path}`)
+    io.out(`${before.path} → ${after.path}`)
     if (diff.lines.length === 0) io.out('  nothing changed')
     for (const line of diff.lines) io.out(`  ${line}`)
     if (gate) {
       if (added.length === 0) io.out('  no invariant was added')
-      for (const finding of added) io.out(`  new invariant: ${saidInvariant(finding)}`)
+      for (const finding of added) io.out(`  new invariant: ${finding}`)
     }
   }
   return gate && added.length > 0 ? 1 : 0

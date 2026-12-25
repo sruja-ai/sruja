@@ -163,6 +163,30 @@ describe('sruja on the command line', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
+  it('matches diagrams by name across reordering and gates new diagrams independently', async () => {
+    const before = join(dir, 'before-bundle.json')
+    const after = join(dir, 'after-bundle.json')
+    const same = { name: 'Unchanged', model: BLOCKING }
+    const api = { name: 'API', model: ADVISORY }
+    const changed = { ...ADVISORY, nodes: ADVISORY.nodes.map((node) => ({ ...node, name: node.name + ' v2' })) }
+    await writeFile(before, JSON.stringify({ diagrams: [same, api, { name: 'Old', model: ADVISORY }] }))
+    await writeFile(after, JSON.stringify({ diagrams: [{ ...api, model: changed }, same, { name: 'New', model: BLOCKING }] }))
+    const result = recorder()
+    expect(await runCli(['diff', before, after], result.io)).toBe(0)
+    expect(result.out.join('\n')).toContain('"API": Service → Service v2')
+    expect(result.out.join('\n')).not.toContain('Unchanged')
+    const gated = recorder()
+    expect(await runCli(['diff', '--gate', '--json', before, after], gated.io)).toBe(1)
+    const report = JSON.parse(gated.out.join(''))
+    expect(report.lines).toEqual(expect.arrayContaining(['removed diagram "Old"', 'added diagram "New"']))
+    expect(report.addedInvariants).toEqual([expect.stringContaining('"New": core-timeout-budget')])
+
+    await writeFile(after, JSON.stringify({ diagrams: [api, api] }))
+    const duplicate = recorder()
+    expect(await runCli(['diff', before, after], duplicate.io)).toBe(2)
+    expect(duplicate.err.join('')).toContain('duplicate name')
+  })
+
   it('exits 1 when an invariant is violated, and shows which one', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'blocking.json')], io)).toBe(1)
