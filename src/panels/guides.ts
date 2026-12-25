@@ -17,6 +17,7 @@ export const GUIDES: readonly Guide[] = [
   { title: 'Reopen a diagram or recover a conflicting edit', path: 'docs/guide.md#recover-an-edit', words: 'save storage full backup download restore conflict another tab publish newer version' },
   { title: 'Follow a block into another file', path: 'docs/guide.md#browse-a-local-project', words: 'folder local project navigation back linked diagrams' },
   { title: 'Request or approve a version review', path: 'docs/team-links.md#version-review', words: 'team decision reviewer changes compare discussion approval history' },
+  { title: 'Review cost, performance and technical debt', path: 'docs/guide.md#review-cost-performance-and-technical-debt', words: 'team concerns impact overview evidence stale owner assessment' },
   { title: 'Look up what the app can do', path: 'docs/guide.md#everything-you-can-do', words: 'group layer flow scenario present export note library timeline' },
   { title: 'Share a copy or publish a version', path: 'docs/guide.md#share-links', words: 'link send team workspace update stop expire' },
   { title: 'Decide who can publish a team link', path: 'docs/team-links.md', words: 'share invite owner ownership handover access workspace' },

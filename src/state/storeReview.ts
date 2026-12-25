@@ -1,4 +1,5 @@
 import { structuralSnapshot } from '../io/reviewDelta.ts'
+import { cleanConcerns, type Concern } from '../model/concerns.ts'
 import * as decisions from '../model/decisions.ts'
 import * as externalLinks from '../model/externalLinks.ts'
 import type { ExternalLinkTarget } from '../model/externalLinks.ts'
@@ -17,6 +18,7 @@ import type { DiagramCore } from './store.ts'
  */
 
 export type ReviewSlice = {
+  setConcerns: (block: string | null, items: Concern[]) => void
   /** Sets one of the diagram's About defaults (roadmap #166). A field emptied is taken away. */
   setDiagramAbout: (patch: Partial<BlockAbout>) => void
   /** Replaces the list of who is responsible for each aspect. */
@@ -49,6 +51,16 @@ export type ReviewSlice = {
 export function createReviewSlice(core: DiagramCore): ReviewSlice {
   const change = core.change
   return {
+    setConcerns: (block, items) => change(model => {
+      const concerns = cleanConcerns(items, [])
+      const update = <T extends { concerns?: Concern[] }>(target: T): T => {
+        const next = { ...target }
+        if (concerns) next.concerns = concerns
+        else delete next.concerns
+        return next
+      }
+      return block === null ? update(model) : { ...model, nodes: model.nodes.map(node => node.id === block ? update(node) : node) }
+    }),
     setDiagramAbout: (patch) => change((model) => ops.setDiagramAbout(model, patch)),
     setResponsibilities: (list) => change((model) => setResponsibilities(model, list)),
     setOverviewWords: (meta) => change((model) => overview.setOverviewMeta(model, meta)),

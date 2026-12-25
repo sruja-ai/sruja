@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "s1",
+      "type": "service",
+      "name": "Checkout",
+      "props": {
+        "instances": 2
+      }
+    },
+    {
+      "id": "s2",
+      "type": "service",
+      "name": "Orders",
+      "props": {
+        "instances": 2
+      },
+      "concerns": [
+        {
+          "category": "Performance",
+          "status": "Observed",
+          "impact": "In a load test, retries delayed order confirmation.",
+          "assessed": "2025-03-01",
+          "source": "https://reports.example/test/checkout",
+          "owner": "Orders team"
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "type": "service",
+      "name": "Payments",
+      "props": {
+        "instances": 2
+      },
+      "concerns": [
+        {
+          "category": "Technical debt",
+          "status": "Open question",
+          "impact": "Will the old payment client delay the next API upgrade?",
+          "owner": "Payments team"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "s1",
+      "to": "s2",
+      "props": {
+        "call": "sync",
+        "retries": 2,
+        "timeoutMs": 4000,
+        "idempotent": true,
+        "circuitBreaker": true
+      }
+    },
+    {
+      "id": "e2",
+      "from": "s2",
+      "to": "s3",
+      "props": {
+        "call": "sync",
+        "retries": 2,
+        "timeoutMs": 1000,
+        "idempotent": true,
+        "circuitBreaker": true
+      }
+    }
+  ],
+  "layout": {
+    "s1": {
+      "x": 50,
+      "y": 100,
+      "w": 195,
+      "h": 78
+    },
+    "s2": {
+      "x": 390,
+      "y": 100,
+      "w": 195,
+      "h": 78
+    },
+    "s3": {
+      "x": 390,
+      "y": 360,
+      "w": 195,
+      "h": 78
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ],
+  "concerns": [
+    {
+      "category": "Cost",
+      "status": "Hypothesis",
+      "impact": "Duplicate attempts may increase processing fees.",
+      "owner": "Finance engineering"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d1",
+      "target": "s2",
+      "statement": "Measure duplicate requests before changing the retry policy.",
+      "status": "accepted"
+    }
+  ],
+  "flows": [
+    {
+      "id": "checkout",
+      "name": "Place an order",
+      "steps": [
+        {
+          "id": "step1",
+          "type": "message",
+          "edge": "e1",
+          "caption": "Submit order"
+        },
+        {
+          "id": "step2",
+          "type": "message",
+          "edge": "e2",
+          "caption": "Request payment"
+        }
+      ]
+    }
+  ]
+}

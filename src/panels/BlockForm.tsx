@@ -26,6 +26,7 @@ import { BlockProperties } from './BlockProperties.tsx'
 import { ChangeBlockType } from './ChangeBlockType.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
+import { ConcernsSection } from './ConcernsSection.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { LinkedSystemSection } from './LinkedSystemSection.tsx'
@@ -152,6 +153,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       <LinkedSystemSection node={node} />
       <AppearsIn blockId={id} diagramId={openId} />
       <AboutSection id={id} about={node.about} reviewField={reviewField} />
+      <ConcernsSection key={JSON.stringify([openId, id])} block={id} />
       <DecisionsSection target={id} />
       <ExternalLinksSection target={{ kind: 'block', id }} />
 

@@ -47,6 +47,7 @@ export type Layout = { x: number; y: number; w: number; h: number }
 export type NamedView = { label: string; diagram: string }
 
 export type ModelNode = {
+  concerns?: import('./concerns.ts').Concern[]
   id: string
   /** Resolved against the palettes of the active packs. A `group` is a container for other blocks. */
   type: string
@@ -216,6 +217,7 @@ export type Responsibility = { aspect: string; responsible: string }
 export type LinkedSystem = { block: string; link: string }
 
 export type Model = {
+  concerns?: import('./concerns.ts').Concern[]
   version: 1
   nodes: ModelNode[]
   edges: ModelEdge[]

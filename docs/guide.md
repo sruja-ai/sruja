@@ -68,6 +68,29 @@ Messages belong to the diagram they are about. One that says something went wron
 read, and goes when another diagram is opened or a new one is started. The same message is never
 shown twice over: the one that came later takes the first one's place.
 
+## Review cost, performance and technical debt
+
+Open the [checkout example](examples/checkout-concerns.json) from the Library.
+Choose **Overview** and expand the performance concern. The load test is
+old. Check its date before using it to guide a change. The source address
+is a placeholder. Open **Orders** or the **Place an order** flow, then use
+the browser’s Back button to return to the expanded item.
+
+In **Properties**, choose **Team concerns → Add concern** on a block or
+with nothing selected for the whole diagram. Record the impact, owner,
+assessment date and evidence URL. Choose **Open question** for an unknown,
+**Hypothesis** for a suspected impact, **Observed** for a result someone
+saw, or **Resolved** when the team has addressed it. Edit an item when
+new evidence changes the assessment.
+
+The date belongs to this assessment. Marking the diagram checked leaves it
+alone. A date at least 90 days old is stale. No dashboard is polled.
+These notes do not affect automated review counts or the CI gate.
+
+The private JSON keeps the evidence address. Shared copies omit it even
+when other evidence is included. The owner, impact, assessment and date
+travel with the drawing. Keep confidential details out of these fields.
+
 ## Recover an edit
 
 **Keep a file you can reopen.** Choose **More → Download** and keep the JSON.

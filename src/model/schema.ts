@@ -9,6 +9,7 @@ import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { blockTypeSchema } from './blockTypeSchema.ts'
 import { propsSchema } from './propSchema.ts'
+import { categories, statuses } from './concerns.ts'
 import { evidenceSchema, externalLinksSchema } from './schemaElementMetadata.ts'
 import { namedViewsSchema } from './schemaViews.ts'
 
@@ -202,6 +203,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           },
         },
       },
+      concerns: { $ref: '#/$defs/concerns' },
       externalLinks: { $ref: '#/$defs/externalLinks' },
       enabledRules: {
         type: 'array',
@@ -349,6 +351,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
             },
           },
           evidence: { $ref: '#/$defs/evidence' },
+          concerns: { $ref: '#/$defs/concerns' },
           externalLinks: { $ref: '#/$defs/externalLinks' },
         },
         allOf: palette.map((entry) => ({
@@ -372,6 +375,16 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
         },
       },
       evidence: evidenceSchema,
+      concerns: {
+        type: 'array',
+        items: {
+          type: 'object', additionalProperties: false, required: ['category', 'status', 'impact'],
+          properties: {
+            category: { enum: categories }, status: { enum: statuses }, impact: { type: 'string', pattern: '\\S' },
+            owner: { type: 'string' }, assessed: { type: 'string' }, source: { type: 'string' },
+          },
+        },
+      },
       externalLinks: externalLinksSchema,
       position: {
         type: 'object',

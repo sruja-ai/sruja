@@ -38,6 +38,7 @@ import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
 import { checkMapNames } from './smoke-map-names.mjs'
+import { checkConcerns } from './smoke-concerns.mjs'
 import { checkProjectLinks } from './smoke-project-links.mjs'
 import { checkLibraryActions } from './smoke-library-actions.mjs'
 import { checkPreview } from './smoke-preview.mjs'
@@ -475,6 +476,7 @@ if (PERF) {
     await checkMobileDialogs(browser, url)
     await checkLibraryActions(browser, url)
     await checkProjectLinks(browser, url)
+    await checkConcerns(browser, url)
     await checkCompare(browser, url)
     await checkLinkPlaces(browser, url)
     await checkBlockLibrary(browser, url)

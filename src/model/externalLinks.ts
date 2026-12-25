@@ -167,22 +167,32 @@ function holding<T extends { externalLinks?: ExternalLink[] }>(holder: T, links:
 }
 
 /** Every place in a model that can hold links. */
-const holdersOf = (model: Model): { externalLinks?: ExternalLink[] }[] => [model, ...model.nodes, ...model.edges, ...(model.flows ?? [])]
+type LinkHolder = { externalLinks?: ExternalLink[]; concerns?: import('./concerns.ts').Concern[] }
+const holdersOf = (model: Model): LinkHolder[] => [model, ...model.nodes, ...model.edges, ...(model.flows ?? [])]
 
 /** Addresses on all four kinds of target, in drawing order. */
 export const externalUrlsOf = (model: Model): string[] =>
-  holdersOf(model).flatMap(holder => holder.externalLinks?.map(link => link.url) ?? [])
+  holdersOf(model).flatMap(holder => [
+    ...(holder.externalLinks?.map(link => link.url) ?? []),
+    ...(holder.concerns?.flatMap(item => item.source ? [item.source] : []) ?? []),
+  ])
 
 /** Whether the model holds a link anywhere. */
-export const hasExternalLinks = (model: Model): boolean => holdersOf(model).some((holder) => holder.externalLinks !== undefined)
+export const hasExternalLinks = (model: Model): boolean => holdersOf(model).some((holder) => holder.externalLinks !== undefined || holder.concerns?.some(item => item.source !== undefined))
+
+function stripSources<T extends LinkHolder>(holder: T): T {
+  const next = holding(holder, [])
+  if (holder.concerns) next.concerns = holder.concerns.map(({ source: _private, ...rest }) => rest)
+  return next
+}
 
 /** The model without any links, for a copy that leaves this browser: an address can name a private system. */
 export function withoutExternalLinks(model: Model): Model {
   if (!hasExternalLinks(model)) return model
-  const bare = holding(model, [])
+  const bare = stripSources(model)
   return {
     ...bare,
-    nodes: model.nodes.map((node) => holding(node, [])),
+    nodes: model.nodes.map(stripSources),
     edges: model.edges.map((edge) => holding(edge, [])),
     ...(model.flows ? { flows: model.flows.map((flow) => holding(flow, [])) } : {}),
   }
