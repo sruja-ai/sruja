@@ -29,8 +29,7 @@ import { DriveSaveDialog } from './panels/DriveSaveDialog.tsx'
 import { SearchDialog } from './panels/SearchDialog.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
-import { StatusBar } from './panels/StatusBar.tsx'
-import { VersionBarFor } from './panels/VersionBar.tsx'
+import { AppFoot } from './panels/AppFoot.tsx'
 import { WalkthroughBar } from './panels/WalkthroughBar.tsx'
 import { TourBar } from './panels/TourBar.tsx'
 import { offerTourIfNew } from './state/tour.ts'
@@ -224,16 +223,10 @@ export function App() {
           </main>
           {!presenting && <Inspector />}
         </div>
-        {/* What a copy of a team link is told of a newer version, stacked directly over the line of status inside the
-            shell's footer track so the canvas body always shrinks above both. */}
-        {!presenting && (
-          <div className="app__foot">
-            <VersionBarFor key={openId} />
-            <StatusBar />
-          </div>
-        )}
           </>
         )}
+        {/* In the shell's footer track, so the canvas body and the overview always shrink above it. */}
+        <AppFoot />
         {presenting && <PresentBar />}
         <Shortcuts />
         {dialogProbe && <DialogProbe />}

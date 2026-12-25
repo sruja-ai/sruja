@@ -41,6 +41,7 @@ const TABS = [
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
+
 /** The one reading of the system the overview shows, shared by every part of it. */
 export function SystemOverview() {
   const openId = useDiagrams((state) => state.id)

@@ -4,7 +4,7 @@ import { fixture, SERVICE, startService } from './smoke-discussion.mjs'
 
 const SYSTEM = 'checkoutsystem01'
 
-/** Publishes Checkout, a system of the Payments team, and lists it in the directory. Returns a function that stops its link. */
+/** Publishes Checkout, a system of the Payments team, and lists it in the directory. Returns a function that publishes its next version, and one that stops its link. */
 export async function listCheckout(vite, service) {
   const { sendTeamShare } = await vite.ssrLoadModule('/src/io/share.ts')
   const { setDirectoryListed } = await vite.ssrLoadModule('/src/io/workspaceDirectory.ts')
@@ -13,23 +13,29 @@ export async function listCheckout(vite, service) {
     layout: { cart: { x: 0, y: 0, w: 200, h: 64 } }, about: { owner: 'Payments' }, overview: { purpose: 'Takes the order and the payment.' },
   }
   const diagram = { version: 2, systems: [{ id: 's', name: 'Checkout', rootDiagramId: 'main' }], diagrams: [{ id: 'main', name: 'Checkout', systemId: 's', parent: null, model }] }
-  const sent = await sendTeamShare(SYSTEM, { title: 'Checkout', days: 30, note: '', summary: '', lastSeen: null, diagram }, 'ana')
-  assert.equal(sent.ok, true)
+  let version = null
+  const publish = async () => {
+    const sent = await sendTeamShare(SYSTEM, { title: 'Checkout', days: 30, note: '', summary: '', lastSeen: version, diagram }, 'ana')
+    assert.equal(sent.ok, true)
+    return version = (version ?? 0) + 1
+  }
+  await publish()
   assert.equal((await setDirectoryListed(SYSTEM, true, 'ana')).ok, true)
-  return () => service.request(`${SERVICE}/s/${SYSTEM}`, { method: 'DELETE', headers: { Authorization: 'Bearer ana' } })
+  return { publish, stop: () => service.request(`${SERVICE}/s/${SYSTEM}`, { method: 'DELETE', headers: { Authorization: 'Bearer ana' } }) }
 }
 
 /** Links a block to Checkout, opens it from the block, and loses the network, the sign-in and the link itself. */
-export async function linkedSystemWalk(browser, url, service, stopCheckout, phone, shot = async () => undefined) {
+export async function linkedSystemWalk(browser, url, service, checkout, stopsLink, phone, shot = async () => undefined) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
   page.setDefaultTimeout(10_000)
   const errors = []
-  const net = { offline: false, delay: 0 }
+  const net = { offline: false, delay: 0, headAsks: 0 }
   page.on('pageerror', (error) => errors.push(error.message))
   await page.route('**/test-share/**', async (route) => {
     const asked = route.request()
     if (net.offline) return route.abort('failed')
+    if (asked.url().endsWith('/head')) net.headAsks++
     if (net.delay) await new Promise((done) => setTimeout(done, net.delay))
     const isWrite = asked.method() !== 'GET'
     const answer = await service.request(SERVICE + asked.url().split('/test-share')[1], {
@@ -111,17 +117,46 @@ export async function linkedSystemWalk(browser, url, service, stopCheckout, phon
     await signIn('ben')
     await section.getByText('Payments').waitFor()
 
-    // The owner stops the link. The copy opened before is still here, and no other is made.
-    if (stopCheckout) {
-      await stopCheckout()
-      const copies = await page.evaluate(() => window.discussionSmoke.countCopies())
+    // The copy opened before is still here, and no other is made. Its Overview says that a newer version was published.
+    const newest = await checkout.publish()
+    const copies = await page.evaluate(() => window.discussionSmoke.countCopies())
+    const notice = page.getByRole('region', { name: 'Newer version' })
+    const openCopy = async () => {
       await press(section.getByRole('button', { name: 'Open system' }))
       await page.getByText('This is the copy of “Checkout” you already have').waitFor()
       assert.equal(await page.evaluate(() => window.discussionSmoke.countCopies()), copies)
+    }
+    const goBack = async () => {
       await press(page.getByRole('button', { name: /^Back to “/ }))
       // The way back picks the block again, so its properties are one tab away.
       await mark.getByText('Payments').waitFor()
-      await press(page.getByRole('tab', { name: 'Properties' }))
+      const properties = page.getByRole('tab', { name: 'Properties' })
+      if (!(await properties.isVisible())) await press(page.getByRole('button', { name: /review panel/i }).first())
+      await press(properties)
+    }
+    await openCopy()
+    await page.locator('.ovpage').waitFor()
+    await notice.getByText(`A newer version, ${newest}, was published`).waitFor()
+    await shot('9-newer-version')
+    // Going to the diagram and back draws the same notice, once, and asks the service nothing.
+    const asks = net.headAsks
+    await press(page.getByRole('button', { name: /^Resume diagram/ }))
+    await page.locator('.ovpage').waitFor({ state: 'detached' })
+    assert.equal(await notice.count(), 1)
+    await page.goBack()
+    await page.locator('.ovpage').waitFor()
+    assert.equal(await notice.count(), 1)
+    assert.equal(net.headAsks, asks)
+    await goBack()
+
+    // Once the owner has stopped the link, the copy still opens and no version is named.
+    if (stopsLink) {
+      await checkout.stop()
+      const refused = page.waitForResponse((response) => response.url().endsWith('/head'))
+      await openCopy()
+      assert.equal((await refused).status(), 404)
+      assert.equal(await notice.count(), 0)
+      await goBack()
     }
     await press(section.getByRole('button', { name: 'Remove link' }))
     await section.getByRole('button', { name: 'Link to a published system' }).waitFor()
@@ -142,10 +177,10 @@ export async function checkLinkedSystem(browser) {
   try {
     await vite.listen()
     const service = await startService(vite)
-    const stopCheckout = await listCheckout(vite, service)
+    const checkout = await listCheckout(vite, service)
     const [url] = vite.resolvedUrls.local
-    await linkedSystemWalk(browser, url, service, null, true)
-    await linkedSystemWalk(browser, url, service, stopCheckout, false)
+    await linkedSystemWalk(browser, url, service, checkout, false, true)
+    await linkedSystemWalk(browser, url, service, checkout, true, false)
   } finally {
     await vite.close()
   }
