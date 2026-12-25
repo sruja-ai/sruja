@@ -272,7 +272,7 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
 
     expect(useDiagram.getState().history.past).toHaveLength(1)
     // The one step kept is the diagram as it was before the text went in.
-    expect(keptUndo('d1').past.map((step) => step.nodes[0]?.name)).toEqual([before])
+    expect(keptUndo('d1', useDiagram.getState().model).past.map((step) => step.nodes[0]?.name)).toEqual([before])
   })
 
   it('tells the field the focus left and leaves the focus where it is, so the person goes on from where they were', () => {

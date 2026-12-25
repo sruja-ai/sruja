@@ -331,7 +331,7 @@ describe('the visitor comes back to a diagram that kept its steps', () => {
     const added = useDiagram.getState().addBlock('service', { x: 500, y: 0 })
     // The tab saves the drawing beside the diagram, the way the app's own save does.
     now().updateStoredModel('top', useDiagram.getState().model)
-    keepUndo('top', useDiagram.getState().history)
+    keepUndo('top', useDiagram.getState().history, useDiagram.getState().model)
     // Away, and back: the drawing is on screen again.
     await now().open(childId)
     await now().open('top')
