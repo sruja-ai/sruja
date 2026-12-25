@@ -5,21 +5,21 @@
   <img src="docs/brand/sruja-logo.svg" alt="Sruja" width="240">
 </picture>
 
+**Draw your system, spot design risks, and review changes with your team.**
+
+[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Documentation](docs/README.md)
+
+![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
+
+Choose **Try a review** on an empty canvas or paste a Mermaid flowchart. Select a question in **Review**
+to find the block or connection it concerns. Change a setting and the review updates as you draw.
+
 [![Check](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml)
 [![Coverage Status](https://coveralls.io/repos/github/sruja-ai/sruja/badge.svg?branch=main)](https://coveralls.io/github/sruja-ai/sruja?branch=main)
 [![Latest release](https://img.shields.io/github/v/release/sruja-ai/sruja)](https://github.com/sruja-ai/sruja/releases/latest)
 [![CodeQL](https://github.com/sruja-ai/sruja/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/github-code-scanning/codeql)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18413/badge)](https://www.bestpractices.dev/projects/18413)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licence)
-
-**Draw your system, spot design risks, and review changes with your team.**
-
-[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Documentation](docs/README.md)
-
-Choose **Try a review** on an empty canvas or paste a Mermaid flowchart. Select a question in **Review**
-to find the block or connection it concerns. Change a setting and the review updates as you draw.
-
-![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
 **Why can one checkout reach Payments nine times?** In the [checkout example](docs/examples/checkout-retries.json),
 both connections allow two retries. That gives Checkout up to three attempts, each of which
@@ -36,6 +36,12 @@ can trigger three more calls from Orders to Payments.
   Anonymous links carry the decryption key. Workspace team links require sign-in and the service can read the diagram.
 - **Reviewing a pull request?** Run `npm run cli -- diff --gate before.json after.json`
   to [fail CI on new invariant violations](docs/cli.md). Advisory questions stay available for discussion.
+
+## Why not just Mermaid or Excalidraw?
+
+Use them when a picture is all you need. Sruja also knows what each block and connection is, so it
+can ask what happens when one fails, and stop a pull request that adds a new serious problem.
+Already have a Mermaid flowchart? Paste it in to start.
 
 ## Run it
 
@@ -56,22 +62,6 @@ npm run dev        # opens http://localhost:5173
 | `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
 | `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
 | `npm run budget` | Hold the build in `dist/` to the byte budgets in `scripts/bundle-budget.json` — today's entry-chunk sizes plus ~15% headroom, and over it the run fails. Lazy-loaded elkjs sits under a warn-only budget: reported, never failed. CI runs it on the build its check made. |
-
-Every package is here for one reason:
-
-| Package | Why |
-| --- | --- |
-| `react`, `react-dom` | The interface. |
-| `@xyflow/react` (React Flow) | The canvas: pan, zoom, dragging, selection. Used as it is, not forked. |
-| `zustand` | The model as one plain object in a store, which makes undo a matter of keeping earlier copies. |
-| `ajv` | Checks an opened file against the schema built from the packs. Fetched only when a file is opened. |
-| `elkjs` | Lays a drawing out when the person asks for it ("Tidy diagram", spec 09). Chosen over dagre because it lays out blocks inside groups, gives each line a route and a place for its words, and crosses 39% fewer lines on the twenty examples; 467 KB gzipped, fetched the first time Tidy is used and never with the first page. |
-| `lucide-react` | One set of icons (ISC licence) for the toolbar, the blocks and the questions. |
-| `vite`, `vitest`, `@vitejs/plugin-react` | Build, tests and hot reload. |
-| `typescript` | The native compiler, 7.0.2. |
-| `oxlint` | Linting. [Tooling](docs/decisions.md#tooling) says why. |
-| `@resvg/resvg-js` | Renders the icons from the drawings. A development dependency: none of it is in the app. |
-| `npm` (in `server/`, installed separately) | Runs the share service from here, and its tests. |
 
 ## Getting started
 
@@ -155,39 +145,7 @@ showed, what was changed because of it, and what the app still cannot say.
 
 ## How the code is arranged
 
-```
-src/
-  model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
-  rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
-  packs/     Everything that can differ between domains.
-    core/             The built-in pack: the common blocks of a system, the software system, the group, the note, their properties, and its thirty-eight rules, one file each.
-    aws/              The AWS pack: sixteen services, each named as Amazon's documentation names it, with the page beside it, and a sample diagram.
-    azure/            The Azure pack: sixteen services, each named as Microsoft's documentation names it, with the page beside it, and a sample diagram.
-    healthcareIndia/  The healthcare pack, and its tests.
-    gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
-    componentDesign/ The Component design pack: its blocks, layers, suggestions, six questions and sample diagram.
-  state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.
-  canvas/    React Flow: the surface, the block, the connection, the menu, and the translation to and from the model.
-  panels/    The blocks panel, the properties and questions panel, the toolbar, messages.
-  io/        Saving to the browser, download, upload, the example diagram, start-up and recovery; sealing a diagram for a link.
-  styles/    The tokens, the style sheets, and the tests that hold the sheets to the tokens.
-examples/   Real systems drawn with the app, each as the file it keeps. A test opens every one.
-server/     The share service: one Cloud Run service in front of one private bucket. Its own README says how it is run and put out.
-```
-
-- The store holds the model, and the canvas is a view of it. Flow nodes and connections are derived
-  from the model on every change.
-- The look comes from one file, `src/styles/tokens.css`: every colour, space, weight and size in a
-  style sheet is a token from it, and a test finds one written by hand.
-  [docs/design-system.md](docs/design-system.md) says what goes where.
-- Every lasting change goes through one `commit`, which keeps the previous model for undo and asks
-  the rules again. So the questions are always about what is on screen.
-- A drag or a resize is one undo step. It is recorded when the gesture ends, and not at all if
-  nothing moved.
-- What is on screen but not in the diagram (the selection, the open tab, the theme, messages) lives
-  in a second store. It is never saved in the file and never in the history.
-- `model/`, `rules/` and `packs/` import nothing from React. They are plain TypeScript and pure
-  functions, tested in a node environment, and ready for an export format or an assistant later.
+The model, rules and packs are plain TypeScript, kept separate from the React interface. The [developer notes](docs/development.md) have the code map and the reason for each package.
 
 ## Contributing
 

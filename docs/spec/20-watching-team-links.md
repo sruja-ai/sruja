@@ -278,8 +278,8 @@ DKIM passing. The unsubscribe link works without signing in.
 | 11 | W.5: unsubscribe, bounce and complaint webhook |
 | 12 | W.5 docs: the owner's checklist in sharing-deploy.md; privacy and security pages |
 
-Each pull request runs `npm run check` (and the server's own tests in `server/`), updates the
-README's "Share links" section, adds a dated row to [build-status.md](../build-status.md), and says
+Each pull request runs `npm run check` (and the server's own tests in `server/`), updates
+"Share links" in the [user guide](../guide.md#share-links), adds a dated row to [build-status.md](../build-status.md), and says
 why in [decisions.md](../decisions.md).
 
 ## How we know it works

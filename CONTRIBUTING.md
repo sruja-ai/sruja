@@ -17,7 +17,7 @@ You need Node 26 or newer. You can run the editor in your browser without signin
 
 - Pick a [ready task](docs/team-workflow.md), claim it and open one pull request against `main`.
 - Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
-- Read [the code map](README.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
+- Read [the code map](docs/development.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
 - Browse [the open issues](https://github.com/sruja-ai/sruja/issues). Work ready for someone new is labelled `good first issue`; if none is open, a small documentation or test gap is a good start, and it is worth saying on an issue what you plan before a large change.
 - Ask a question by opening an issue.
 - Everyone taking part is held to the [Code of Conduct](CODE_OF_CONDUCT.md). Report a security problem privately as [the security policy](SECURITY.md) says, never in a public issue.
@@ -57,7 +57,7 @@ A few things every change is held to:
 - **One undo step per change.** Every lasting change goes through one `commit` in `src/state/store.ts`.
 - **No verdict words.** Nothing on screen or in an export may call a design compliant, or say it passes or fails. A test reads the sources for these words.
 - **The look comes from the tokens.** Every colour, space, weight, line spacing and size in a style sheet is a token from `src/styles/tokens.css`, and a test fails on one written by hand. [docs/design-system.md](docs/design-system.md) says what goes where, and where to write down a reason for a number.
-- **A new dependency earns its place.** Say in the README why it is there.
+- **A new dependency earns its place.** Say in the [developer notes](docs/development.md#packages) why it is there.
 
 A change to what is on screen also answers these five, in its pull request:
 
@@ -71,7 +71,7 @@ A change to what is on screen also answers these five, in its pull request:
 
 ## Where things are
 
-[The README](README.md#how-the-code-is-arranged) describes the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, `src/canvas` and `src/panels` are the interface, `src/io` is what is kept and sent, and `server` is the share service. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).
+[The developer notes](docs/development.md#how-the-code-is-arranged) describe the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, `src/canvas` and `src/panels` are the interface, `src/io` is what is kept and sent, and `server` is the share service. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).
 
 ## Adding a pack
 
