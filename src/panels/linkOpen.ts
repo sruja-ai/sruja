@@ -10,7 +10,7 @@ import type { Watching } from '../io/share.ts'
 import { landAt } from '../io/landAt.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
-import { watchForInput } from './watchForInput.ts'
+import { tellNotOpened, watchForInput } from '../state/watchForInput.ts'
 
 type OpenOptions = { land?: () => Promise<void>; isWanted?: () => boolean }
 
@@ -37,9 +37,7 @@ export async function openVersionAt(share: string, n: number, fallbackLanding?: 
   const input = watchForInput()
   try {
     const opened = await fetchAndOpenVersion(share, n, fallbackLanding, { land, isWanted: () => !input.isHeard(), keepsSheet: false })
-    if (opened === null && input.isHeard()) {
-      useUi.getState().toast('info', `Version ${n} was not opened, because you made a change while it was loading. Open it again when you are done.`)
-    }
+    if (opened === null && input.isHeard()) tellNotOpened(`Version ${n}`)
     return opened
   } finally {
     input.stop()
