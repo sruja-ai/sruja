@@ -1,20 +1,20 @@
 {
-  "_comment": "Sizes measured with node:zlib's gzipSync (its default level, what a server's on-the-fly gzip does). The app's own code at startup is two chunks: the entry (485,571 B raw, 142,558 B gzipped) and what it shares with the sheets fetched later (312,881 B raw, 98,181 B gzipped), measured when those sheets left the entry. Both load at startup, so both have a budget, about 6% over the measured size: together less than the entry and packs chunks could take before. elkjs - lazy-loaded from src/model/tidy.ts, so not a startup cost - has round, warn-only budgets (issue #162). The check that reads this is scripts/bundle-budget.mjs, run in CI on the build the check step already made. A chunk over a budget whose warnOnly is true is reported but never fails the run.",
+  "_comment": "Sizes measured with node:zlib's gzipSync (its default level, what a server's on-the-fly gzip does). The app's own code at startup is two chunks: the entry (501,730 B raw, 151,039 B gzipped) and what it shares with the sheets fetched later (327,284 B raw, 104,524 B gzipped), measured on 25 December 2026 with team discussions and responsibilities in; the gzipped sizes include the 250 B a Linux build adds. Both load at startup, so both have a budget, about 6% over the measured size. A new feature should load when it is opened, not at startup. elkjs - lazy-loaded from src/model/tidy.ts, so not a startup cost - has round, warn-only budgets (issue #162). The check that reads this is scripts/bundle-budget.mjs, run in CI on the build the check step already made. A chunk over a budget whose warnOnly is true is reported but never fails the run.",
   "chunks": [
     {
       "name": "entry",
       "pattern": "^index-.+\\.js$",
       "loadedByIndexHtml": true,
-      "maxRawBytes": 515000,
-      "maxGzipBytes": 151500,
+      "maxRawBytes": 531000,
+      "maxGzipBytes": 160000,
       "warnOnly": false
     },
     {
       "name": "shared (loaded at startup with the entry)",
       "pattern": "^shared-.+\\.js$",
       "loadedByIndexHtml": true,
-      "maxRawBytes": 332000,
-      "maxGzipBytes": 104500,
+      "maxRawBytes": 347000,
+      "maxGzipBytes": 110700,
       "warnOnly": false
     },
     {
