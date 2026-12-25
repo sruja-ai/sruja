@@ -7,15 +7,20 @@ import { openVersionAt } from './linkOpen.ts'
 
 /**
  * Opens the version a thread was asked on, at what it asks about. It never looks in the copy already open: a block
- * removed there, or another block given the same id, is not what the thread is about. The discussion is closed first,
- * since it would cover the toast that says why a version cannot be opened.
+ * removed there, or another block given the same id, is not what the thread is about. The discussion stays open
+ * until the version is on show, so that nothing is picked in the diagram it replaces. Closing it first cancels the opening.
  */
 export async function openThreadPlace(share: string, { version, anchor }: FeedbackThread): Promise<void> {
-  useUi.getState().setDiscussion(false)
+  let isWanted = true
+  const stopWatching = useUi.subscribe((ui) => { if (!ui.discussion) isWanted = false })
   try {
-    await openVersionAt(share, version, undefined, () => landOnAnchor(anchor))
+    await openVersionAt(share, version, undefined, { land: () => landOnAnchor(anchor), isWanted: () => isWanted })
   } catch {
-    useUi.getState().toast('error', 'Could not open that published version. Try again later.')
+    if (isWanted) useUi.getState().toast('error', 'Could not open that published version. Try again later.')
+  } finally {
+    stopWatching()
+    // Also where the version was refused: the discussion would cover the toast that says why.
+    if (isWanted) useUi.getState().setDiscussion(false)
   }
 }
 

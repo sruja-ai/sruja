@@ -10,6 +10,7 @@ import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { DiscussionAsk } from './DiscussionAsk.tsx'
 import { discussionDraft, replyPlace } from './discussionDrafts.ts'
+import { openThreadPlace } from './discussionOpen.ts'
 import { DiscussionThread } from './DiscussionThread.tsx'
 import { Segmented } from './fields.tsx'
 import { keepDialogFocus } from './keepDialogFocus.ts'
@@ -33,6 +34,7 @@ function Discussion({ origin }: { origin: Origin }) {
   const { status, feedback, trouble, needsSignIn, refresh } = useLinkFeedback(share)
   const [shown, setShown] = useState('open')
   const [moved, setMoved] = useState('')
+  const [opening, setOpening] = useState<FeedbackThread | null>(null)
   const filters = useRef<HTMLDivElement>(null)
 
   if (status === 'signed-out') {
@@ -42,6 +44,12 @@ function Discussion({ origin }: { origin: Origin }) {
         <SignInWithGoogle then={refresh} />
       </div>
     )
+  }
+  const onOpenPlace = (thread: FeedbackThread) => {
+    if (opening !== null) return
+    setOpening(thread)
+    setMoved(`Opening version ${thread.version}…`)
+    void openThreadPlace(share, thread)
   }
   // The thread leaves the list on show, and its button with it, so the focus goes to the list it was in.
   const threadLeft = (words: string) => {
@@ -82,7 +90,7 @@ function Discussion({ origin }: { origin: Origin }) {
       {needsSignIn && <div ref={keepDialogFocus}><SignInWithGoogle then={refresh} /></div>}
       <p className="visually-hidden" role="status">{moved}</p>
       {feedback && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setShown('open')} />}
-      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} onLateReplyClosed={onLateReplyClosed} threads={shown === 'open' ? openOrDrafted : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={shown === 'open' ? openOrDrafted : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }

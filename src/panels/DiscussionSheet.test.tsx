@@ -19,6 +19,9 @@ vi.mock('react', async (original) => ({ ...(await original<typeof import('react'
 vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: ReactNode }) => <div role="dialog" aria-label={title}>{children}</div> }))
 vi.mock('./useLinkFeedback.ts', () => ({ useLinkFeedback: () => ({ ...(heard.state as LinkFeedbackState), refresh }) }))
 
+const openThreadPlace = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('./discussionOpen.ts', () => ({ openThreadPlace }))
+
 import { DiscussionSheet } from './DiscussionSheet.tsx'
 
 const ORIGINAL = firebaseAuth()
@@ -74,6 +77,15 @@ describe('the discussion of a team link', () => {
     expect(panel.button('Show in version 2: About orders')).toBeDefined()
     expect(panel.button('Open version 1: About whole')).toBeDefined()
     expect(() => panel.button(/version.*About old/)).toThrow()
+  })
+
+  it('says that a version is being opened, and opens one at a time', () => {
+    hear('ready', [thread('orders'), thread('billing')])
+    panel.draw()
+    const html = panel.click('Show in version 2: About orders')
+    expect(html).toContain('>Opening version 2…</button>')
+    panel.click('Show in version 2: About billing')
+    expect(openThreadPlace).toHaveBeenCalledOnce()
   })
 
   it('shows what people wrote as text, never as markup', () => {

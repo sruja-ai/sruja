@@ -86,6 +86,8 @@ async function join(browser, url, service, uid, phone) {
     const path = asked.url().split('/test-share')[1]
     const isWrite = asked.method() !== 'GET'
     if (isWrite) person.writes.push(path)
+    // Slow enough that a block could be clicked before the version is on show.
+    if (path.includes('/versions/')) await new Promise((done) => setTimeout(done, 300))
     const answer = await service.request(SERVICE + path, {
       method: asked.method(), headers: { Authorization: asked.headers().authorization ?? '' }, ...(isWrite ? { body: asked.postData() } : {}),
     })
