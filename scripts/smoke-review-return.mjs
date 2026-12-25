@@ -10,6 +10,12 @@ export const cardOf = (page, question, about) =>
     .filter({ has: page.locator('.finding__question', { hasText: question }) })
     .filter({ has: page.locator('.finding__target', { hasText: about }) })
 
+/** Opens the order example with its review on show. A phone shows the diagram first, and its button leads to the questions. */
+export async function openExampleReview(page, activate) {
+  await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
+  if (page.viewportSize().width < 600) await activate(page.getByRole('button', { name: 'See 9 questions', exact: true }))
+}
+
 /** The markup of a status in the review: what is said of the question the review left from. */
 const saidIn = (page) => page.locator('.review__account[role="status"]')
 
@@ -68,7 +74,7 @@ export async function checkReviewReturn(browser, url) {
     /** Opens the example as a first visit does, says which cards are open in the order they are read, lets `before` act on the review, then follows `card` to the properties. */
     const follow = async (page, card, before) => {
       await page.goto(url)
-      await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
+      await openExampleReview(page, activate)
       await card.waitFor()
       const order = await keysOf(page)
       await before?.(order)
@@ -78,7 +84,7 @@ export async function checkReviewReturn(browser, url) {
     /** Clears the Email provider call's timeout from the High question about it, and comes back: asked gently now, of it and of the database's call, in one card. Says that card's key. */
     const toCombined = async (page) => {
       await page.goto(url)
-      await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
+      await openExampleReview(page, activate)
       const email = cardOf(page, HANGS, EMAIL)
       await email.waitFor()
       const firm = await email.getAttribute('data-question')
@@ -281,7 +287,7 @@ export async function checkReviewReturn(browser, url) {
       const page = await open()
       try {
         await page.goto(url)
-        await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
+        await openExampleReview(page, activate)
         const database = cardOf(page, HANGS, DATABASE)
         await activate(database.getByRole('button', { name: 'Answer with a comment', exact: true }))
         const answer = database.getByRole('textbox', { name: 'The answer', exact: true })

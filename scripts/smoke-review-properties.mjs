@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkReviewNames } from './smoke-review-names.mjs'
-import { cardOf } from './smoke-review-return.mjs'
+import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** "change packs" goes away with the review, so the focus goes to the tab of the properties it opens, with nothing selected. */
 async function checkChangePacks(browser, url) {
@@ -10,8 +10,7 @@ async function checkChangePacks(browser, url) {
     page.setDefaultTimeout(5000)
     try {
       await page.goto(url)
-      const start = page.getByRole('button', { name: 'Try a review', exact: true })
-      await (touch ? start.tap() : start.click())
+      await openExampleReview(page, start => touch ? start.tap() : start.click())
       const change = page.getByRole('button', { name: 'change packs', exact: true })
       const ways = { Enter: () => change.press('Enter'), Space: () => change.press('Space'), pointer: () => touch ? change.tap() : change.click() }
       for (const [way, press] of Object.entries(ways)) {
@@ -44,7 +43,7 @@ export async function checkReviewProperties(browser, url) {
     const activate = locator => touch ? locator.tap() : locator.click()
     try {
       await page.goto(url)
-      await activate(page.getByRole('button', { name: 'Try a review', exact: true }))
+      await openExampleReview(page, activate)
       const finding = cardOf(page, 'What happens when this instance dies?', 'Orders API')
       await activate(finding.locator('.finding__why-toggle'))
       await activate(finding.locator('.finding__main'))

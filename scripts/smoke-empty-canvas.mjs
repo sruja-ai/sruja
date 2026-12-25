@@ -55,8 +55,17 @@ export async function checkEmptyCanvas(browser, url) {
 
       if (width === 375) {
         await button('Try a review').tap()
-        await page.locator('.finding').first().waitFor()
         await page.locator('.react-flow__node').nth(6).waitFor()
+        // The diagram is shown first, with its marks, and one labelled press leads to the questions they count.
+        assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'the review covers the diagram it is about')
+        const see = button('See 9 questions')
+        const place = await see.boundingBox()
+        assert(place && place.height >= 44 && place.x >= 0 && place.x + place.width <= width && place.y + place.height <= height, `the way to the questions is not on show: ${JSON.stringify(place)}`)
+        const canvasHeight = () => page.locator('.canvas').evaluate(element => element.clientHeight)
+        const before = await canvasHeight()
+        await see.tap()
+        await page.locator('.finding').first().waitFor()
+        assert.equal(await page.locator('.finding[data-question]').count(), 9, 'the button counts other questions than the review shows')
         assert.equal(await page.locator('.canvas-empty').count(), 0)
         const question = page.locator('.finding').filter({ hasText: 'Notification service' }).filter({ hasText: 'downstream hangs' })
         const target = question.locator('.finding__target')
@@ -67,6 +76,8 @@ export async function checkEmptyCanvas(browser, url) {
         await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
         const connection = page.locator('.react-flow__edge.selected')
         await connection.waitFor()
+        await see.waitFor()
+        assert.equal(await canvasHeight(), before, 'selecting something changed the height of the canvas')
         const shown = await connection.boundingBox()
         assert(shown && shown.x >= -0.5 && shown.y >= -0.5 && shown.x + shown.width <= width + 0.5 && shown.y + shown.height <= height + 0.5, `the connection is not on show: ${JSON.stringify(shown)}`)
         // The bar brings the review back, on the same card and with the connection still picked, so its way to the properties is there.
@@ -173,12 +184,22 @@ async function checkFirstExample(browser, url) {
           if (way !== 'Try a review') await page.locator('.canvas-empty summary').click()
           // The view is settled as soon as the example is drawn: a tap that comes at once must not find it still sliding there.
           const view = () => page.locator('.react-flow__viewport').evaluate(element => element.style.transform)
+          await page.evaluate(() => {
+            const heights = (window.canvasHeights = [])
+            const record = () => {
+              if (document.querySelector('.react-flow__node')) heights.push(document.querySelector('.canvas').clientHeight)
+              requestAnimationFrame(record)
+            }
+            record()
+          })
           await button.click()
           await drawn()
           await page.waitForTimeout(150)
           const opened = await view()
           await page.waitForTimeout(600)
           assert.equal(await view(), opened, `${at}: the view was still moving after the example opened`)
+          const heights = await page.evaluate(() => [...new Set(window.canvasHeights)])
+          assert.equal(heights.length, 1, `${at}: the canvas changed height after the example was drawn: ${heights.join(', ')}`)
           if (viewport.width < 600) {
             // A phone opens on the whole diagram. A wider window keeps the names readable, so a large one can reach past it.
             const offScreen = await page.evaluate(() => {

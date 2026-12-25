@@ -31,9 +31,149 @@
     <meta name="twitter:image" content="https://sruja.ai/og-image.png" />
     <meta name="twitter:image:alt" content="Sruja" />
     <title>Sruja</title>
+    <style>
+      /* The card for a start that could not finish, shown by the script under this sheet. The style sheets of the app
+         may not have arrived when one of its files has not, so it carries a copy of the few tokens it uses, as 404.html
+         does. A test holds its words to StartupFailed's (src/io/startupScript.test.ts). */
+      #startup-failed {
+        --ink: #15181e;
+        --ink-soft: #3b4250;
+        --line: #e6e9ef;
+        --raised: #ffffff;
+        --accent: #4f6bed;
+        --accent-strong: #3d5ad8;
+        --on-accent: #ffffff;
+        --shadow: 0 14px 36px rgba(21, 24, 30, 0.18), 0 0 0 1px rgba(21, 24, 30, 0.05);
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        place-items: center;
+        padding: 24px;
+        background: rgba(21, 24, 30, 0.4);
+        color: var(--ink);
+        color-scheme: light;
+        font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        #startup-failed {
+          --ink: #eceef3;
+          --ink-soft: #c3c8d3;
+          --line: #2a2f39;
+          --raised: #252a33;
+          --accent: #7d95f4;
+          --accent-strong: #9aabf7;
+          --on-accent: #0f1218;
+          --shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+          color-scheme: dark;
+        }
+      }
+
+      #startup-failed[hidden] {
+        display: none;
+      }
+
+      #startup-failed > div {
+        box-sizing: border-box;
+        width: 440px;
+        max-width: 100%;
+        max-height: calc(100dvh - 48px);
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 18px 20px 16px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--raised);
+        box-shadow: var(--shadow);
+      }
+
+      #startup-failed h1 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      #startup-failed p {
+        margin: 0;
+        color: var(--ink-soft);
+        overflow-wrap: anywhere;
+      }
+
+      /* One button is all there is to press, so it is a finger's reach everywhere. */
+      #startup-failed button {
+        box-sizing: border-box;
+        align-self: flex-end;
+        min-height: 44px;
+        padding: 0 14px;
+        border: 1px solid var(--accent);
+        border-radius: 8px;
+        background: var(--accent);
+        color: var(--on-accent);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+
+      #startup-failed button:hover {
+        border-color: var(--accent-strong);
+        background: var(--accent-strong);
+      }
+
+      #startup-failed button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+    </style>
+    <script>
+      // When the first file of the app, or one of the files it needs before it can start, does not arrive, none of its
+      // own code runs, so nothing of it can say so. The page watches for that itself and shows the message waiting in the
+      // body. It listens for the error the browser reports on the script, and to no clock: a slow load shows nothing until
+      // a file has really failed.
+      window.addEventListener(
+        'error',
+        function (event) {
+          if (!event.target || event.target.tagName !== 'SCRIPT') return
+          var show = function () {
+            var failed = document.getElementById('startup-failed')
+            // Gone: the app has started, and its first render cleared the page of it.
+            if (!failed || !failed.hidden) return
+            failed.hidden = false
+            var reload = failed.getElementsByTagName('button')[0]
+            reload.addEventListener('click', function () {
+              window.location.reload()
+            })
+            reload.focus()
+          }
+          // The body may not be read in yet when the failure comes: the message is in it.
+          if (document.getElementById('startup-failed')) show()
+          else document.addEventListener('DOMContentLoaded', show)
+        },
+        // The error of a file that did not load does not bubble: only a listener that hears everything gets it.
+        true
+      )
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Waiting for the script in the head. Inside the root, so the first render of the app clears it. -->
+      <div id="startup-failed" role="alert" hidden>
+        <div>
+          <h1>Sruja could not finish loading</h1>
+          <p>
+            Part of the app did not arrive. Check your connection, then reload. The diagrams saved in this browser are
+            still here.
+          </p>
+          <button type="button">Reload</button>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
