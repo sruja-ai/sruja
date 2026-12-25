@@ -59,10 +59,17 @@ export async function checkProjectLinks(browser, url) {
     assert.match(await dialog.innerText(), /125%/)
     assert.equal(await canvas.evaluate(view => view.scrollLeft), offset)
     assert(await button('Select Payments').evaluate(element => element === document.activeElement), 'Back to the overview lost focus to the canvas')
-    await button('Open Payments').click()
-    await button('Select Card processor').waitFor()
-    await button('Back').click()
-    await button('Select Payments').waitFor()
+    // Both teams use the same ledger. Back must restore the branch the reader came from.
+    for (const [service, caller] of [['Payments', 'Card processor'], ['Orders', 'Checkout']]) {
+      await button('Open ' + service).click()
+      await button('Select ' + caller).waitFor()
+      await button('Open Ledger').click()
+      await button('Select Ledger writer').waitFor()
+      await button('Back').click()
+      await button('Select ' + caller).waitFor()
+      await button('Back').click()
+      await button('Select ' + service).waitFor()
+    }
     await button('Back').click()
     await button('system.json').waitFor()
     assert(await button('system.json').evaluate(element => element === document.activeElement), 'Back to the chooser lost focus to the dialog')

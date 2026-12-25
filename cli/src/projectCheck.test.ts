@@ -45,7 +45,8 @@ it('rejects unsafe paths before consulting storage', async () => {
 it('checks the standalone to bundle example', async () => {
   const result = await check('examples/project-links', 'system.json')
   expect(result.status, result.text).toBe(0)
-  expect(result.text).toContain('payments-overview')
+  expect(result.text).toContain('services/payments.json#payments-overview/ledger → ../ledger.json#root')
+  expect(result.text).toContain('services/orders.json#root/ledger → ../ledger.json#root')
 })
 
 it('allows a cycle, then detects a replacement and an escaping symlink without guessing by name', async () => {

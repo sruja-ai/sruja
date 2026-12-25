@@ -90,12 +90,22 @@ includes both changes. Sruja does not merge them automatically.
 ## Browse a local project
 
 Try the [project example](../examples/project-links) from a local checkout. In **Library → Browse a project…**,
-choose the **project-links** folder and open **system.json**. Follow **Payments** to see **Card processor**
-in a second file. Use **Back** to return to the overview. Close the viewer to resume editing your original drawing.
+choose the **project-links** folder and open **system.json**. Try both paths to the same ledger.
+
+1. Open **Payments**, then **Ledger**. The ledger writer stores entries.
+2. Choose **Back**. Check that you see **Card processor**. Go back again.
+3. Open **Orders**, then **Ledger**. This time **Back** returns to **Checkout**.
+
+The two teams keep separate files in `services/`. Both reference the same
+`ledger.json` one level up. To change how entries are stored, edit that
+file alone in the checkout. Close the viewer to resume editing your original drawing.
 
 The viewer reads only the selected files, loading linked drawings when you open them. Selecting files individually
 works for drawings in one directory. For links into subfolders, select their common folder and keep the relative
-paths intact. If a file moves or access changes, choose the folder again. The viewer does not save the selection,
+paths intact. If your browser cannot select folders, use the CLI check below
+or open individual diagrams as ordinary files without cross-file navigation.
+If a file moved, restore its path or correct the referring link in the checkout.
+If access changed, restore permission. Then choose the folder again. The viewer does not save the selection,
 import the drawings into your Library or edit their contents.
 
 Use [the project format and CLI checks](cli.md#checking-links-across-files-experimental) to prepare a project.

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "checkout",
+      "name": "Checkout",
+      "type": "service",
+      "props": {}
+    },
+    {
+      "id": "ledger",
+      "name": "Ledger",
+      "type": "service",
+      "props": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "call",
+      "from": "checkout",
+      "to": "ledger",
+      "props": {
+        "call": "sync"
+      }
+    }
+  ],
+  "layout": {
+    "checkout": {
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 72
+    },
+    "ledger": {
+      "x": 300,
+      "y": 0,
+      "w": 200,
+      "h": 72
+    }
+  },
+  "documentId": "doc-orders",
+  "projectLinks": [
+    {
+      "diagram": "root",
+      "block": "ledger",
+      "document": "../ledger.json",
+      "documentId": "doc-ledger",
+      "diagramId": "root"
+    }
+  ]
+}
