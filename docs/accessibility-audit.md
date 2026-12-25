@@ -1,9 +1,8 @@
 # Accessibility audit: the interactive components against WCAG 2.2 AA
 
 The systematic check issue #160 asks for: every interactive component of `src/panels` and
-`src/canvas` inventoried, an automated pass first, then by hand what automation cannot. Nothing
-here is fixed in this audit; each confirmed failure is named in [Follow-ups](#follow-ups) with the
-suggested issue title, and the human decides on filing.
+`src/canvas` inventoried, an automated pass first, then by hand what automation cannot. The audit
+itself fixed nothing. [Follow-ups](#follow-ups) says which findings are fixed since and which are open.
 
 - Audited at: 2026-12-17, branch `a11y/audit`, at `origin/main` (`90f7e13`).
 - Automated pass: axe-core 4.14.1 driven by Playwright (Chromium, headless) against the built app,
@@ -249,26 +248,28 @@ Each was re-checked at main before it was written as fixed.
 
 ## Follow-ups
 
-Confirmed failures, each with the suggested issue title. None filed by this audit; nothing fixed.
+Where each finding stands. The sections above describe the app as it was on the day of the audit.
 
-| Suggested issue title | Findings | Severity |
+| Finding | Severity | Status |
 | --- | --- | --- |
-| `a11y(present): move the keys into the present bar when a talk starts` | F1 | Moderate |
-| `a11y(map): give the tree row menu a keyboard way in` | F6 | Moderate |
-| `a11y(switcher): the compact initials must be part of the name (2.5.3)` | F4 | Serious |
-| `a11y(fields): name the segmented radio groups` | F12 | Moderate |
-| `a11y(tabs): follow the tabs pattern in the palette and describe tablists` | F5 | Moderate |
-| `a11y(toasts): announce error toasts assertively` | F8 | Moderate |
-| `a11y(groups): the team colour does not read on the light canvas` | F2 | Serious |
-| `a11y(theme): raise the ink-400 icons to the 3:1 minimum in the light theme` | F3 | Moderate |
-| `a11y(dialog): keep the card header from adding a second banner landmark` | A3 | Moderate |
-| `a11y(app): put the hidden h1 and the app foot inside landmarks` | A1 | Moderate |
-| `a11y(review): the why-toggle is under the 24px target floor` | A2/F11 | Serious |
-| `a11y(present): the end tick rides the spacing exception — give it a real size` | T1-adjacent | Moderate |
-| `a11y(topbar): show the focus on the copy-link icon` | F7 | Moderate |
-| `a11y(properties): give the diagram page an unbroken heading order` | A5 | Moderate |
-| `a11y(design): decide the fine-pointer control size — 32px now against the 44px aim` | T1 | Decision |
-| `a11y(testing): a forced-colours pass on a real high-contrast setup` | Forced colours | Method |
+| F1 | Moderate | Fixed (#711). The bar takes the focus when a talk starts, and Space still goes to the next step. |
+| F6 | Moderate | Fixed (#711). Shift+F10 or the menu key opens the menu, Tab reaches the row's `…` button, and the arrow keys move in the menu. |
+| F4 | Serious | Fixed before #711, as that issue records. |
+| F12 | Moderate | Fixed for the review's controls. The other radio groups were not checked again. |
+| F5 | Moderate | Fixed. The palette was fixed in #526, and "Describe your system" in #711. |
+| F8 | Moderate | Fixed (#711). An error is announced at once and starts with "Error:". Not yet heard with a real screen reader. |
+| F2 | Serious | Fixed before #711, as that issue records. |
+| F3 | Moderate | Fixed (#711). `--ink-400` is at least 3:1 on every surface: 3.22 light, 3.34 dark, 4.48 projector. |
+| A3 | Moderate | Open. Not checked again. |
+| A1 | Moderate | Open. Not checked again. |
+| A2/F11 | Serious | Fixed before #711, as that issue records. |
+| End mark (T1-adjacent) | Moderate | Fixed (#711). It is 24px wide with a mouse, like a step. |
+| F7 | Moderate | Fixed (#711). The icon shows the usual focus outline, also in forced colours. |
+| A5 | Moderate | Open. Not checked again. |
+| T1 | Decision | Open. A design decision. |
+| Forced colours | Method | Open. Not yet done on a real high-contrast setup. |
+
+The audit said that the arrow keys move in the map's row menu. They did not. That is fixed with F6.
 
 ## Method notes
 

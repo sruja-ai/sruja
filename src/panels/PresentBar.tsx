@@ -38,6 +38,13 @@ export function PresentBar() {
   const index = stage?.index ?? 0
   const frame = stage?.frame
   const captionRef = useRef<HTMLDivElement>(null)
+  const barRef = useRef<HTMLElement>(null)
+  // The control that started the talk leaves the page with the rest of the editor. The bar takes the focus as a whole, not one
+  // of its buttons, so Space and Enter still go to the next step.
+  const talk = presenting?.generation
+  useEffect(() => {
+    if (talk !== undefined) barRef.current?.focus({ preventScroll: true })
+  }, [talk])
   const textRef = useRef<HTMLParagraphElement>(null)
   // Keep the live region mounted, but start each new caption at its first line.
   useLayoutEffect(() => {
@@ -76,7 +83,7 @@ export function PresentBar() {
   }, [caption, context, frame?.actor])
 
   return (
-    <section className="present" aria-label="Presenting">
+    <section className="present" aria-label="Presenting" aria-describedby="present-caption" ref={barRef} tabIndex={-1}>
       <div className="present__row">
         {presenting?.away ? (
           // The scenario belongs to a diagram that is not on screen, so its other scenarios are not on offer here.
@@ -131,6 +138,7 @@ export function PresentBar() {
 
       {/* Read out by screen readers as each step comes up. */}
       <div
+        id="present-caption"
         className="present__caption"
         aria-live="polite"
         ref={captionRef}

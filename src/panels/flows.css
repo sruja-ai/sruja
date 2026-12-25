@@ -369,6 +369,8 @@
   border-radius: var(--radius-l);
   background: var(--panel);
   box-shadow: var(--shadow-l);
+  /* The bar takes the focus as a whole when a talk starts, as a dialog does. Its controls show the focus themselves. */
+  outline: none;
 }
 
 /* With the legend at the foot of a presentation, the caption bar stands to the right of it: its whole width where there is room for it, and narrower where there is not. */
@@ -526,9 +528,8 @@
 }
 
 /* The mark of the end is not a step: a dot, set a little apart from the marks of the steps, so the row does not read as
-   one step more than the count beside it says. */
+   one step more than the count beside it says. Its target is as wide as that of a step. */
 .present__tick--end {
-  width: var(--space-12);
   margin-left: var(--space-6);
 }
 
@@ -594,11 +595,7 @@
 
   .present__tick--end {
     flex: none;
-    width: var(--space-12);
-  }
-
-  .present__tick--end.is-here {
-    width: var(--space-12);
+    width: var(--control-s);
   }
 }
 

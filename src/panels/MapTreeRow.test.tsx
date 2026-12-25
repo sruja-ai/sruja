@@ -12,7 +12,7 @@ describe("the keys of a row's own controls", () => {
     const [source] = Object.values(import.meta.glob<string>('./MapTreeRow.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     // The menu keeps every key that bubbles into it, Escape among them.
-    expect(source).toMatch(/event\.stopPropagation\(\)\s*\n\s*if \(event\.key === 'Escape'\) onMenu\('close'\)/)
+    expect(source).toMatch(/event\.stopPropagation\(\)\s*\n[^\n]*\n\s*if \(event\.key === 'Escape' \|\| event\.key === 'Tab'\) return onMenu\('close'\)/)
   })
 
   it('hands the keys back to the row when its rename is done from the keys, and resolves it once', () => {
