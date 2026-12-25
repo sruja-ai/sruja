@@ -92,7 +92,7 @@ describe('team link review', () => {
     const decided = { by: reader.email, at: MADE, outcome: 'changes', reason: 'Orders needs a backup' }
     expect(await review(1, peer)).toMatchObject({
       version: 1, inHistory: true, askedBy: owner.email, askedAt: MADE, publishedBy: owner.email, outcome: 'changes',
-      reviewers: [{ by: reader.email, canOpen: true, decision: decided }, { by: peer.email, canOpen: true, decision: null }],
+      reviewers: [{ by: reader.email, decision: decided }, { by: peer.email, decision: null }],
       decisions: [decided], mine: null, canDecide: true,
     })
     expect((await state()).approved).toBeNull()
@@ -256,9 +256,12 @@ describe('team link review', () => {
     advance(31)
     expect(await call(fresh)).toEqual(gone)
     expect(await change(request(1, [reader.email]), fresh)).toEqual(gone)
-    // The owner brings the link back: what was decided before is still there.
+    // The owner brings the link back before the TTL took the old review. It stays away, at a later renewal too.
     expect((await publish(1, next, fresh)).status).toBe(200)
-    expect((await state(fresh)).reviews).toHaveLength(1)
+    expect((await state(fresh)).reviews).toEqual([])
+    expect((await publish(2, next, fresh)).status).toBe(200)
+    expect((await state(fresh)).reviews).toEqual([])
+    expect((await change({ ...request(1, [reader.email]), linkMadeAt: (await state(fresh)).linkMadeAt }, fresh)).status).toBe(201)
   })
 
   it('says when the version decided on left the history, keeps its decisions, and decides nothing more on it', async () => {
@@ -301,13 +304,75 @@ describe('team link review', () => {
     expect(await review()).toMatchObject({ outcome: 'waiting', decisions: [{ at: MADE }, { at: MADE }, { at: new Date(NOW + DAY).toISOString() }] })
   })
 
-  it('refuses the hundred-and-first decision on a version rather than drop one', async () => {
+  it('lets each reviewer decide ten times on a version, and never use up what another needs', async () => {
     const { change, ask, review, readers } = await world('named')
-    await readers(reader)
-    await ask(1, [reader.email])
-    for (let n = 1; n <= 100; n++) expect((await change(approve(1), reader)).status).toBe(200)
-    expect(await change(approve(1), reader)).toEqual({ status: 400, body: { error: 'reviews-full' } })
-    expect((await review()).decisions).toHaveLength(100)
+    await readers(reader, peer)
+    await ask()
+    for (let n = 1; n <= 10; n++) expect((await change(approve(1), reader)).status).toBe(200)
+    expect(await change(changes(1), reader)).toEqual({ status: 400, body: { error: 'reviews-full' } })
+    expect(await review(1, reader)).toMatchObject({ canDecide: false, mine: { outcome: 'approve' } })
+    expect((await review(1, peer)).canDecide).toBe(true)
+    expect(await change(approve(1), peer)).toEqual({ status: 200, body: { version: 1, outcome: 'approved' } })
+    expect((await review()).decisions).toHaveLength(11)
+  })
+
+  it('takes the owner of a restricted link as a reviewer, before and after a handover', async () => {
+    const { access, change, publish, ask, review, state, readers } = await world('named')
+    await readers(reader, publisher)
+    await access('invite', publisher.email)
+    await access('accept-invitation', undefined, publisher)
+    await publish(1, next, publisher)
+    await ask(2, [owner.email, reader.email], publisher)
+    expect((await review(2, publisher)).reviewers.map((one) => one.canOpen)).toEqual([true, true])
+    await access('offer', reader.email)
+    expect((await access('accept-ownership', undefined, reader)).status).toBe(200)
+    // A plain reader is not told who can open the link. The new owner and the publisher are.
+    expect((await review(2, reader)).reviewers.map((one) => one.canOpen)).toEqual([true, true])
+    expect((await review(2, owner)).reviewers).toEqual([{ by: owner.email, decision: null }, { by: reader.email, decision: null }])
+    for (const who of [owner, reader]) expect((await change(approve(2), who)).status).toBe(200)
+    expect((await state(owner)).approved.version).toBe(2)
+  })
+
+  it('lets an account named under two addresses decide in one place only', async () => {
+    const { change, ask, review } = await world('workspace')
+    const renamed = { ...reader, email: 'ben2@example.org' }
+    await ask(1, [renamed.email, reader.email])
+    expect(await change(approve(1), reader)).toEqual({ status: 200, body: { version: 1, outcome: 'waiting' } })
+    expect(await change(approve(1), renamed)).toEqual({ status: 200, body: { version: 1, outcome: 'waiting' } })
+    expect((await review()).reviewers.map((one) => one.decision === null)).toEqual([true, false])
+    // The place nobody else can fill is given to another person.
+    expect(await change({ action: 'replace', linkMadeAt: MADE, version: 1, reviewer: renamed.email, by: peer.email })).toEqual({ status: 200, body: { version: 1, outcome: 'waiting' } })
+    expect(await change(approve(1), peer)).toEqual({ status: 200, body: { version: 1, outcome: 'approved' } })
+  })
+
+  it('lets the owner or the person who asked replace a reviewer who has not decided, and nobody else', async () => {
+    const { access, change, publish, ask, review, db } = await world('workspace')
+    await access('invite', publisher.email)
+    await access('accept-invitation', undefined, publisher)
+    await access('invite', peer.email)
+    await access('accept-invitation', undefined, peer)
+    await publish(1, next, publisher)
+    await ask(2, ['bne@example.org', colleague.email], publisher)
+    const replace = (by: string, who: Who = publisher, was = 'bne@example.org', version = 2) => change({ action: 'replace', linkMadeAt: MADE, version, reviewer: was, by }, who)
+    // Another publisher, a plain reader, and a reviewer of the version.
+    for (const who of [peer, reader, colleague]) expect(await replace(reader.email, who)).toEqual(notYours)
+    expect((await review(2, peer)).canReplace).toBe(false)
+    expect((await review(2, owner)).canReplace).toBe(true)
+    // Nobody who could not have been asked, and nobody twice.
+    for (const by of [publisher.email, colleague.email, 'ben@elsewhere.org', 'ben', '']) expect(await replace(by), by).toEqual(notAReviewer)
+    for (const by of [owner.email, publisher.email]) expect(await replace(by, owner), by).toEqual(notAReviewer)
+    expect(await replace(reader.email, publisher, 'nobody@example.org')).toEqual(unavailable)
+    expect(await replace(reader.email, publisher, 'bne@example.org', 1)).toEqual(unavailable)
+    expect(await change({ action: 'replace', linkMadeAt: new Date(NOW - 1).toISOString(), version: 2, reviewer: 'bne@example.org', by: reader.email }, publisher)).toEqual(unavailable)
+    expect(await replace(' Ben@Example.org ', owner, 'BNE@example.org')).toEqual({ status: 200, body: { version: 2, outcome: 'waiting' } })
+    expect((await waiting({ ...reader, uid: 'typo', email: 'bne@example.org' }, db)).body.waiting).toEqual([])
+    expect((await waiting(reader, db)).body.waiting).toHaveLength(1)
+    expect((await change(approve(2), reader)).status).toBe(200)
+    // What was decided is never taken away.
+    expect(await replace(peer.email, publisher, reader.email)).toEqual(unavailable)
+    expect((await review(2)).decisions).toHaveLength(1)
+    await access('remove', publisher.email)
+    expect(await replace(peer.email, publisher, colleague.email)).toEqual(notYours)
   })
 
   it('refuses malformed requests, and the second of two requests for one version asked at once', async () => {
@@ -318,7 +383,7 @@ describe('team link review', () => {
       { ...request(), linkMadeAt: undefined }, { ...request(), reviewers: 'ben@example.org' }, { ...request(), reviewers: [1] }, { ...request(), note: 1 },
       { ...request(), note: 'x'.repeat(501) }, { ...approve(1), reason: 1 }, { ...approve(1), reason: 'x'.repeat(1001) },
       { action: 'changes', linkMadeAt: MADE, version: 1, reason: ' ' }, { action: 'changes', linkMadeAt: MADE, version: 1 },
-      { action: 'sign-off', linkMadeAt: MADE, version: 1 },
+      { action: 'sign-off', linkMadeAt: MADE, version: 1 }, { action: 'replace', linkMadeAt: MADE, version: 1, reviewer: reader.email },
     ]) expect((await change(body)).status, JSON.stringify(body)).toBe(400)
     expect(await change('{')).toEqual({ status: 400, body: { error: 'word' } })
     expect(await change(request(1, [reader.email, 'ben'.repeat(60) + '@example.org']))).toEqual(notAReviewer)
