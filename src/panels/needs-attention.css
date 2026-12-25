@@ -56,3 +56,11 @@
     flex-direction: column;
   }
 }
+
+.attention__weekly {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 44px;
+  cursor: pointer;
+}

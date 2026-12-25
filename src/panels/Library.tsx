@@ -32,7 +32,7 @@ import { useWhereItLives } from './whereItLives.ts'
 
 const ProjectBrowser = lazyPart(() => import('./ProjectBrowser.tsx').then(part => ({ default: part.ProjectBrowser })))
 
-const NeedsAttentionCount = lazy<() => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
+const NeedsAttentionCount = lazy<(props: { onSummary: (summary: string) => void }) => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
 
 // Read directly, so a build with notices off drops the import. A part that cannot be fetched is left out of the Library.
 const WaitingDiscussions = import.meta.env.VITE_DISCUSSION_NOTICES === '1' ? lazy<() => React.ReactNode>(() => import('./WaitingDiscussions.tsx').then((part) => ({ default: part.WaitingDiscussions }), () => ({ default: () => null }))) : null
@@ -52,6 +52,7 @@ const openerOf = (focused: HTMLElement | null): HTMLElement | null =>
 
 function LibrarySheet() {
   const close = () => useUi.getState().setLibrary(false)
+  const [summary, setSummary] = useState('')
   const [browse, setBrowse] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const linkedFile = useDiagrams((state) => state.file)
@@ -113,8 +114,9 @@ function LibrarySheet() {
         {WaitingDiscussions && <Suspense fallback={null}><WaitingDiscussions /></Suspense>}
         {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
 
+        {summary && <p role="status" className="dialog__text">{summary}</p>}
         <button id="library-needs-attention" type="button" className="button" onClick={() => useUi.getState().setNeedsAttention(true)}>
-          Needs attention<Suspense fallback={null}><NeedsAttentionCount /></Suspense>
+          Needs attention<Suspense fallback={null}><NeedsAttentionCount onSummary={setSummary} /></Suspense>
         </button>
 
         <OnThisDevice onDone={close} />
