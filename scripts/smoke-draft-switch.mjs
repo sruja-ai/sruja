@@ -223,7 +223,9 @@ async function typedWhenReloaded(browser, url, phone) {
     assert(!(await kept(second)).text.includes('Typed in the second tab'), `${s.size}: the second tab wrote over what the first saved`)
 
     // A second change is refused before the first message is answered. Both are offered, the newest first.
-    await (await property(theirs, 'Name')).fill('Typed again')
+    // The first tab's copy lies over the block, so it is picked with the keys.
+    const withKeys = { ...theirs, activate: (locator) => locator.press('Enter') }
+    await (await property(withKeys, 'Name')).fill('Typed again')
     await firstAddsBlock(saved)
     const savedAgain = (await kept(s.page)).nodes
     await reloaded(theirs)
