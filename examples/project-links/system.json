@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "documentId": "doc-store",
+  "nodes": [{ "id": "payments", "type": "service", "name": "Payments", "props": {} }],
+  "edges": [],
+  "projectLinks": [
+    {
+      "diagram": "root",
+      "block": "payments",
+      "document": "./services/payments.json",
+      "documentId": "doc-payments",
+      "diagramId": "payments-overview"
+    }
+  ]
+}
