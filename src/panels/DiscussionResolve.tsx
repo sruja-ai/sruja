@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
-import { sendLinkFeedback } from '../io/teamFeedback.ts'
-import { withToken } from '../io/withToken.ts'
+import { sendDiscussionChange } from './discussionSends.ts'
 import { stateRefusalWords } from './discussionWords.ts'
 
 type Props = {
@@ -23,7 +22,7 @@ export function DiscussionResolve({ share, thread, onAnswer, onMoved }: Props) {
     if (sending) return
     setSending(true)
     setTrouble(null)
-    const reply = await withToken((token) => sendLinkFeedback(share, { action, id: thread.id }, token))
+    const reply = await sendDiscussionChange(share, { action, id: thread.id })
     setSending(false)
     if (reply?.ok) onMoved(!thread.resolved)
     else setTrouble(reply === null ? 'Sign in again to change this.' : stateRefusalWords(reply.reason, reply.status))

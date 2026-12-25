@@ -100,6 +100,15 @@ describe('following the discussion of a team link', () => {
     expect(state).toEqual({ status: 'refused', feedback: null, trouble: 'Ask the owner to add you as a reader of this team link.' })
   })
 
+  it('asks for a new sign-in when the service finds this one too old', async () => {
+    follow()
+    await settled('ready')
+    shareFetchIs(async () => Response.json({ error: 'word' }, { status: 401 }))
+    follower!.refresh()
+    await settled('refused')
+    expect(state).toMatchObject({ feedback: null, needsSignIn: true })
+  })
+
   it('takes the threads away once the link has stopped', async () => {
     await start('ana', 'Before the end')
     follow()

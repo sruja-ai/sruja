@@ -11,6 +11,8 @@ export type LinkFeedbackState = {
   feedback: LinkFeedback | null
   /** Why the last ask was refused, in words for the person. What was heard before may still stand beside it. */
   trouble: string | null
+  /** Whether the service asks for a newer sign-in, which another try alone cannot give. */
+  needsSignIn?: boolean
 }
 
 export const FEEDBACK_LOADING: LinkFeedbackState = { status: 'loading', feedback: null, trouble: null }
@@ -41,7 +43,7 @@ export function followLinkFeedback(share: string, tell: (state: LinkFeedbackStat
       tell({ status: 'ready', feedback: heard, trouble: null })
     } else {
       if (!PASSING.includes(reply.reason)) heard = null
-      tell({ status: 'refused', feedback: heard, trouble: shareRefusalReason(reply.reason, 'open') })
+      tell({ status: 'refused', feedback: heard, trouble: shareRefusalReason(reply.reason, 'open'), ...(reply.reason === 'word' && { needsSignIn: true }) })
     }
   }
 

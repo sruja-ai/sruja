@@ -1,5 +1,6 @@
 import { RefreshCw } from 'lucide-react'
 import { useRef, useState } from 'react'
+import type { ComponentProps } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -8,8 +9,10 @@ import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { DiscussionAsk } from './DiscussionAsk.tsx'
+import { discussionDraft, replyPlace } from './discussionDrafts.ts'
 import { DiscussionThread } from './DiscussionThread.tsx'
 import { Segmented } from './fields.tsx'
+import { keepDialogFocus } from './keepDialogFocus.ts'
 import { SignInWithGoogle } from './MyLinks.tsx'
 import { useLinkFeedback } from './useLinkFeedback.ts'
 import './discussion.css'
@@ -27,7 +30,7 @@ export function DiscussionSheet() {
 
 function Discussion({ origin }: { origin: Origin }) {
   const { share } = origin
-  const { status, feedback, trouble, refresh } = useLinkFeedback(share)
+  const { status, feedback, trouble, needsSignIn, refresh } = useLinkFeedback(share)
   const [shown, setShown] = useState('open')
   const [moved, setMoved] = useState('')
   const filters = useRef<HTMLDivElement>(null)
@@ -41,13 +44,17 @@ function Discussion({ origin }: { origin: Origin }) {
     )
   }
   // The thread leaves the list on show, and its button with it, so the focus goes to the list it was in.
-  const onMoved = (isResolved: boolean) => {
-    setMoved(isResolved ? 'Thread resolved. It is now under Resolved.' : 'Thread reopened. It is now under Open.')
+  const threadLeft = (words: string) => {
+    setMoved(words)
     filters.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
   }
+  const onMoved = (isResolved: boolean) => threadLeft(isResolved ? 'Thread resolved. It is now under Resolved.' : 'Thread reopened. It is now under Open.')
+  const onLateReplyClosed = (wasSent: boolean) => threadLeft(wasSent ? 'Reply sent. The thread is under Resolved.' : 'Reply cancelled. The thread is under Resolved.')
   const uid = firebaseAuth().current()?.uid
   const open = feedback?.threads.filter((thread) => !thread.resolved) ?? []
   const resolved = feedback?.threads.filter((thread) => thread.resolved) ?? []
+  // Someone else can resolve a thread while this person writes a reply to it. It stays here until they send or cancel it.
+  const openOrDrafted = feedback?.threads.filter((thread) => !thread.resolved || discussionDraft(replyPlace(share, thread.id)) !== '') ?? []
   return (
     <div className="discussion">
       <p className="share__note">
@@ -62,27 +69,32 @@ function Discussion({ origin }: { origin: Origin }) {
             onChange={setShown}
           />
         )}
-        <button type="button" className="button" aria-disabled={status === 'loading'} onClick={() => status !== 'loading' && refresh()}>
-          <RefreshCw size={14} aria-hidden="true" />
-          {status === 'refused' ? 'Try again' : 'Check again'}
-        </button>
+        {!needsSignIn && (
+          <button ref={keepDialogFocus} type="button" className="button" aria-disabled={status === 'loading'} onClick={() => status !== 'loading' && refresh()}>
+            <RefreshCw size={14} aria-hidden="true" />
+            {status === 'refused' ? 'Try again' : 'Check again'}
+          </button>
+        )}
       </div>
       <p className={trouble === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the discussion…' : trouble}
       </p>
+      {needsSignIn && <div ref={keepDialogFocus}><SignInWithGoogle then={refresh} /></div>}
       <p className="visually-hidden" role="status">{moved}</p>
-      {feedback && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onAnswer={refresh} onSent={() => setShown('open')} />}
-      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} threads={shown === 'open' ? open : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setShown('open')} />}
+      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} onLateReplyClosed={onLateReplyClosed} threads={shown === 'open' ? openOrDrafted : resolved} nothing={shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }
 
-function Threads({ share, onAnswer, onMoved, threads, nothing }: { share: string; onAnswer: () => void; onMoved: (resolved: boolean) => void; threads: readonly FeedbackThread[]; nothing: string }) {
+type ThreadsProps = Omit<ComponentProps<typeof DiscussionThread>, 'thread'> & { threads: readonly FeedbackThread[]; nothing: string }
+
+function Threads({ threads, nothing, ...shared }: ThreadsProps) {
   if (threads.length === 0) return <p className="dialog__text">{nothing}</p>
   return (
     <ul className="discussion__threads">
       {threads.map((thread) => (
-        <DiscussionThread key={thread.id} share={share} thread={thread} onAnswer={onAnswer} onMoved={onMoved} />
+        <DiscussionThread key={thread.id} thread={thread} {...shared} />
       ))}
     </ul>
   )

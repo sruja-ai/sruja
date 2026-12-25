@@ -6,7 +6,7 @@ import { keepDiscussionDraft } from './discussionDrafts.ts'
 
 const ORIGINAL = firebaseAuth()
 const FIRST = '2026-12-01T00:00:00.000Z'
-const draw = (linkMadeAt: string) => renderToStaticMarkup(<DiscussionAsk origin={{ share: 'link', version: 2 }} linkMadeAt={linkMadeAt} onAnswer={() => {}} onSent={() => {}} />)
+const draw = (linkMadeAt: string) => renderToStaticMarkup(<DiscussionAsk origin={{ share: 'link', version: 2 }} linkMadeAt={linkMadeAt} onSent={() => {}} />)
 
 beforeEach(() => {
   const kept = new Map<string, string>()

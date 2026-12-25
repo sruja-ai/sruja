@@ -163,6 +163,24 @@ async function twoPeople(browser, url, service) {
     await ana.act(ana.button('Reopen: Whole link'))
     await ana.thread('Who is on call?').waitFor({ state: 'detached' })
 
+    // A reply being written stays in view when someone else resolves its thread, and can still be sent.
+    await ana.act(ana.button('Check again'))
+    await ana.dialog.getByRole('radio', { name: /^Open/ }).click()
+    await ben.act(ben.button('Check again'))
+    await ben.act(ben.button('Reply: Orders API'))
+    await ben.dialog.getByLabel('Your reply').fill('Half a thought')
+    await ana.act(ana.button('Resolve: Orders API'))
+    await ana.thread('Does this keep names?').waitFor({ state: 'detached' })
+    await ben.act(ben.button('Check again'))
+    await ben.dialog.getByText('This thread has been resolved.').waitFor()
+    assert.equal(await ben.dialog.getByLabel('Your reply').inputValue(), 'Half a thought')
+    await ben.act(ben.button('Send reply'))
+    await ben.thread('Does this keep names?').waitFor({ state: 'detached' })
+    assert(await ben.dialog.getByRole('radio', { name: /^Open/ }).evaluate((radio) => radio === document.activeElement), 'Sending a late reply lost the focus')
+    await ben.dialog.getByRole('radio', { name: /^Resolved/ }).click()
+    await ben.thread('Does this keep names?').getByText('Half a thought').waitFor()
+    await ben.dialog.getByRole('radio', { name: /^Open/ }).click()
+
     // A reply that finds no service is kept through a reload, and is not said to be sent.
     await ben.act(ben.button('Check again'))
     await ben.act(ben.button('Reply: Whole link'))

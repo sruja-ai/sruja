@@ -1,15 +1,14 @@
 import { useEffect, useId, useState } from 'react'
-import { sendLinkFeedback } from '../io/teamFeedback.ts'
-import { withToken } from '../io/withToken.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import type { Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { DiscussionMessageBox } from './DiscussionMessageBox.tsx'
 import { askPlaces } from './discussionPlaces.ts'
 import type { AskPlace } from './discussionPlaces.ts'
+import { sendDiscussionChange } from './discussionSends.ts'
 import { DiscussionWriter } from './DiscussionWriter.tsx'
 
-type Props = { origin: Origin; linkMadeAt: string; onAnswer: () => void; onSent: () => void }
+type Props = { origin: Origin; linkMadeAt: string; onSent: () => void }
 
 /** The button that starts a thread about the version the reader has open, and the form it opens. */
 export function DiscussionAsk(props: Props) {
@@ -22,7 +21,7 @@ export function DiscussionAsk(props: Props) {
   )
 }
 
-function Question({ origin: { share, version }, linkMadeAt, place, onAnswer, onSent, onCancel }: Props & { place: string; onCancel: () => void }) {
+function Question({ origin: { share, version }, linkMadeAt, place, onSent, onCancel }: Props & { place: string; onCancel: () => void }) {
   const group = useId()
   const [places, setPlaces] = useState<AskPlace[] | string | null>(null)
   const [chosen, setChosen] = useState(0)
@@ -63,11 +62,10 @@ function Question({ origin: { share, version }, linkMadeAt, place, onAnswer, onS
         place={place}
         sendLabel="Send question"
         send={async (text) => {
-          const reply = await withToken((token) => sendLinkFeedback(share, { action: 'start', linkMadeAt: begunFor ?? linkMadeAt, version, anchor: places[chosen]!.anchor, text }, token))
+          const reply = await sendDiscussionChange(share, { action: 'start', linkMadeAt: begunFor ?? linkMadeAt, version, anchor: places[chosen]!.anchor, text })
           if (reply?.ok === false && reply.status === 409) setBegunFor(null)
           return reply
         }}
-        onAnswer={onAnswer}
         onSent={onSent}
         onCancel={onCancel}
       />

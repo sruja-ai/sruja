@@ -18,6 +18,9 @@ function draftsOf(uid: string): Record<string, unknown> {
   }
 }
 
+/** Where the draft of a reply to this thread is kept. */
+export const replyPlace = (share: string, threadId: string): string => `${share}:${threadId}`
+
 /** The draft kept for this place by the signed-in account, or an empty text. */
 export function discussionDraft(place: string): string {
   const uid = firebaseAuth().current()?.uid
@@ -30,8 +33,18 @@ export function keepDiscussionDraft(place: string, text: string): void {
   const uid = firebaseAuth().current()?.uid
   if (uid === undefined) return
   const { [place]: _before, ...others } = draftsOf(uid)
+  storeDrafts(uid, text === '' ? others : { ...others, [place]: text })
+}
+
+/** Forgets the draft this account sent. Text written since, or by another account, stays. */
+export function forgetSentDraft(uid: string, place: string, sent: string): void {
+  const { [place]: kept, ...others } = draftsOf(uid)
+  if (kept === sent) storeDrafts(uid, others)
+}
+
+function storeDrafts(uid: string, drafts: Record<string, unknown>): void {
   try {
-    tabStorage()?.setItem(DRAFTS_KEY, JSON.stringify({ uid, drafts: text === '' ? others : { ...others, [place]: text } }))
+    tabStorage()?.setItem(DRAFTS_KEY, JSON.stringify({ uid, drafts }))
   } catch {
     // Full or closed storage: the text stays in its box while the discussion is open.
   }

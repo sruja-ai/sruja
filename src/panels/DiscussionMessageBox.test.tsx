@@ -16,8 +16,8 @@ import { DiscussionMessageBox } from './DiscussionMessageBox.tsx'
 const ORIGINAL = firebaseAuth()
 const PLACE = 'link:thread'
 const send = vi.fn<(text: string) => Promise<Reply<FeedbackReceipt> | null>>()
-const [onAnswer, onSent, onCancel] = [vi.fn(), vi.fn(), vi.fn()]
-const panel = panelTest(() => renderToStaticMarkup(<DiscussionMessageBox label="Your reply" place={PLACE} sendLabel="Send reply" send={send} onAnswer={onAnswer} onSent={onSent} onCancel={onCancel} />))
+const [onSent, onCancel] = [vi.fn(), vi.fn()]
+const panel = panelTest(() => renderToStaticMarkup(<DiscussionMessageBox label="Your reply" place={PLACE} sendLabel="Send reply" send={send} onSent={onSent} onCancel={onCancel} />))
 
 /** The latest props a tag was drawn with. */
 const propsOf = (tag: string) => vi.mocked(jsxDEV).mock.calls.findLast(([drawn]) => drawn === tag)![1] as Record<string, (event: unknown) => void>
@@ -27,6 +27,7 @@ const type = (text: string) => {
 }
 const submit = async () => {
   propsOf('form').onSubmit!({ preventDefault: () => {} })
+  panel.draw()
   await new Promise((done) => setTimeout(done, 0))
   return panel.draw()
 }
@@ -35,7 +36,7 @@ beforeEach(() => {
   const kept = new Map<string, string>()
   vi.stubGlobal('sessionStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) })
   firebaseAuthIs({ ...ORIGINAL, current: () => ({ uid: 'ana', email: null, hd: null }) })
-  for (const mock of [send, onAnswer, onSent, onCancel]) mock.mockReset()
+  for (const mock of [send, onSent, onCancel]) mock.mockReset()
   panel.reset()
 })
 afterEach(() => {
@@ -44,7 +45,7 @@ afterEach(() => {
 })
 
 describe('writing a message', () => {
-  it('sends the text once, forgets the draft and has the discussion read again', async () => {
+  it('sends the text once and forgets the draft', async () => {
     const gate = promiseGate()
     send.mockImplementation(async () => {
       await gate.promise
@@ -59,7 +60,27 @@ describe('writing a message', () => {
     gate.resolve()
     await submit()
     expect(onSent).toHaveBeenCalledOnce()
-    expect(onAnswer).toHaveBeenCalledOnce()
+    expect(discussionDraft(PLACE)).toBe('')
+  })
+
+  it('waits for the send in progress when the form is closed and opened again', async () => {
+    const gate = promiseGate()
+    send.mockImplementation(async () => {
+      await gate.promise
+      return { ok: true, value: { id: 't' } }
+    })
+    panel.draw()
+    type('Only once')
+    await submit()
+    panel.dispose()
+    panel.reset()
+    expect(panel.draw()).toContain('Sending…')
+    await submit()
+    expect(send).toHaveBeenCalledOnce()
+    gate.resolve()
+    await new Promise((done) => setTimeout(done, 0))
+    expect(panel.draw()).not.toContain('Sending…')
+    expect(onSent).toHaveBeenCalledOnce()
     expect(discussionDraft(PLACE)).toBe('')
   })
 
@@ -79,7 +100,6 @@ describe('writing a message', () => {
     expect(html).toContain(words)
     expect(html).toContain('>Which team?</textarea>')
     expect(onSent).not.toHaveBeenCalled()
-    expect(onAnswer).toHaveBeenCalledOnce()
     expect(discussionDraft(PLACE)).toBe('Which team?')
   })
 

@@ -2,11 +2,13 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { FeedbackThread, LinkFeedback } from '../io/linkFeedback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { forgetOrigin, setOrigin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import type { LinkFeedbackState } from './followLinkFeedback.ts'
+import { keepDiscussionDraft, replyPlace } from './discussionDrafts.ts'
 import { carryOut, moreItems } from './more.ts'
 
 const refresh = vi.hoisted(() => vi.fn())
@@ -19,6 +21,7 @@ vi.mock('./useLinkFeedback.ts', () => ({ useLinkFeedback: () => ({ ...(heard.sta
 
 import { DiscussionSheet } from './DiscussionSheet.tsx'
 
+const ORIGINAL = firebaseAuth()
 const LINK = 'abcdefghijklmnop'
 const AT = '2026-12-20T10:00:00.000Z'
 const panel = panelTest(() => renderToStaticMarkup(<DiscussionSheet />), { nameOf: (props) => renderToStaticMarkup(<>{props.children}</>).split(/<[^>]+>/).join('').trim() })
@@ -40,7 +43,10 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) })
   setOrigin(useDiagrams.getState().id, { share: LINK, version: 1 })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  firebaseAuthIs(ORIGINAL)
+})
 
 describe('the discussion of a team link', () => {
   it('shows the open threads first, with what each is about and its version, and the resolved ones when asked', () => {
@@ -75,6 +81,28 @@ describe('the discussion of a team link', () => {
     const html = panel.draw()
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
     expect(html).not.toMatch(/<img|<b>|<i>/)
+  })
+
+  it('keeps a reply being written in view when someone else resolves the thread', () => {
+    const kept = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) })
+    firebaseAuthIs({ ...ORIGINAL, current: () => ({ uid: 'ben', email: null, hd: null }) })
+    keepDiscussionDraft(replyPlace(LINK, 'done'), 'Half a thought')
+    hear('ready', [thread('done', { resolved: true }), thread('other', { resolved: true })])
+    const html = panel.draw()
+    expect(html).toContain('>Half a thought</textarea>')
+    expect(html).toContain('This thread has been resolved. You can still send your reply.')
+    expect(panel.button('Send reply')).toBeDefined()
+    expect(html).not.toContain('About other')
+    expect(panel.click('Cancel')).toContain('No open threads.')
+  })
+
+  it('offers a new sign-in, and not another try, when the sign-in is too old', () => {
+    hear('refused', null, 'Your sign-in is too old for this team link.')
+    heard.state = { ...(heard.state as LinkFeedbackState), needsSignIn: true }
+    const html = panel.draw()
+    expect(html).toContain('Sign in with Google')
+    expect(html).not.toContain('Try again')
   })
 
   it('says there is nothing only after an answer', () => {
