@@ -216,7 +216,10 @@ again unchanged. This is its shape, key by key.
   text before sending the file. Omitted when there are none.
 - `linkedSystems` lists the blocks that stand for a system another team published:
   `[{ "block": "payments", "link": "abcdefghijklmnop" }]`. `link` is the 16-character id of that system's team
-  link. It opens nothing without a sign-in and access, and the name and team of the system are never saved. A
+  link. An optional `"target": { "diagram": "inside", "block": "api" }` names a block in the published file.
+  Omit `diagram` for a standalone drawing. Both IDs use 1–100 letters, digits, underscores or hyphens.
+  Older readers may drop the target and open the system instead. A new download requires sign-in and access.
+  The link saves no directory names. A
   block has one link at most, and a group or a note has none. An entry that does not fit is left out when the
   file is read, with a warning. A file you download or save and a team link keep the list. A share link, the file
   offered while sharing and an exported picture leave it out. App versions from before this list keep it.

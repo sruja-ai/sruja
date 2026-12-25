@@ -103,3 +103,14 @@ it('names the team on the block only for someone who may see it, and does not op
   useUi.setState({ presenting: {} as never })
   expect(panel.draw()).not.toContain('<button')
 })
+
+it('can link directly to a matching service inside the publication without recording names', async () => {
+  useUi.getState().setLinkingSystem('svc1')
+  show(() => <LinkSystemSheet />)
+  panel.draw()
+  await settled()
+  await useDirectorySearch.getState().search({ words: 'Ledger', team: '' })
+  expect(panel.draw()).toContain('Link to Ledger')
+  panel.click(/Link to Ledger/)
+  expect(useDiagram.getState().model.linkedSystems).toEqual([{ block: 'svc1', link: LINK, target: { diagram: 'in', block: 'b0' } }])
+})

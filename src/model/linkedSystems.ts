@@ -17,7 +17,12 @@ export const canLinkSystem = (node: Pick<ModelNode, 'type'>): boolean => !isGrou
 /** The entry of one saved item, or undefined when it names no block or its link id is not one the share service gives. */
 function readEntry(raw: unknown): LinkedSystem | undefined {
   if (!isRecord(raw) || !isText(raw.block) || !isText(raw.link) || !SHARE_ID.test(raw.link)) return undefined
-  return { block: raw.block, link: raw.link }
+  if (raw.target === undefined) return { block: raw.block, link: raw.link }
+  const valid = (id: unknown): id is string => isText(id) && /^[A-Za-z0-9_-]{1,100}$/.test(id)
+  if (!isRecord(raw.target) || !valid(raw.target.block)) return undefined
+  const { diagram, block } = raw.target
+  if (diagram !== undefined && !valid(diagram)) return undefined
+  return { block: raw.block, link: raw.link, target: { ...(diagram && { diagram }), block } }
 }
 
 /** Reads the saved list: one link for each block that is in the diagram. Warnings say the place and never quote the entry. */
@@ -75,9 +80,12 @@ export function forgetLinkedSystems(model: Model, blocks: ReadonlySet<string>): 
  * Links a block to a published system, in place of the one it had. A `link` of null removes it. Returns the same model
  * when nothing would change, when the id is not one the share service gives, or when the block is gone or cannot have a link.
  */
-export function setLinkedSystem(model: Model, block: string, link: string | null): Model {
+export function setLinkedSystem(model: Model, block: string, link: string | null, target?: LinkedSystem['target']): Model {
   if (link === null) return forgetLinkedSystems(model, new Set([block]))
   const node = model.nodes.find((one) => one.id === block)
-  if (!node || !canLinkSystem(node) || !SHARE_ID.test(link) || linkedSystemOf(model, block) === link) return model
-  return withLinkedSystems(model, [...linkedSystemEntries(model).filter((entry) => entry.block !== block), { block, link }])
+  const entry = readEntry({ block, link, target })
+  if (!node || !canLinkSystem(node) || !entry) return model
+  const previous = linkedSystemEntries(model).find(item => item.block === block)
+  if (JSON.stringify(previous) === JSON.stringify(entry)) return model
+  return withLinkedSystems(model, [...linkedSystemEntries(model).filter((entry) => entry.block !== block), entry])
 }

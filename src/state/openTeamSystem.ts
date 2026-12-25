@@ -1,4 +1,6 @@
-import { diagramsKept, useDiagrams } from './diagrams.ts'
+import { linkedDiagrams } from '../io/diagramLinks.ts'
+import type { LinkedSystem } from '../model/types.ts'
+import { diagramsKept, fileIdOf, keptSave, useDiagrams } from './diagrams.ts'
 import { useLinkedSystemNames } from './linkedSystemNames.ts'
 import { visitOverview } from './overviewNavigation.ts'
 import { useTeamHead } from './teamHead.ts'
@@ -6,6 +8,13 @@ import { originOf } from './teamLinks.ts'
 import { teamOriginOf } from './teamOrigin.ts'
 import { useUi } from './ui.ts'
 import type { Toast } from './uiToasts.ts'
+
+/** Where a matched block is in a copy on this device, or undefined when it is not there any more. */
+export function spotInCopy(copyId: string, block: NonNullable<LinkedSystem['target']>): { id: string; block: string } | undefined {
+  // The result names a diagram by its id in the published file. A file of one diagram names none.
+  const diagram = linkedDiagrams(keptSave(), copyId).find((one) => (block.diagram === undefined ? one.id === copyId : fileIdOf(one.id) === block.diagram))
+  return diagram?.model.nodes.some((node) => node.id === block.block) ? { id: diagram.id, block: block.block } : undefined
+}
 
 /** The diagram on this device that came from a team link: the newest version of it, and of those the one saved last. */
 function copyOfLink(link: string): { id: string; version: number; isTop: boolean } | undefined {
@@ -31,6 +40,7 @@ export async function openKeptCopy({ link, title, back, spotIn }: {
   const copy = copyOfLink(link)
   if (!copy) return null
   const spot = spotIn?.(copy.id)
+  if (spotIn && !spot) useUi.getState().toast('info', 'The linked block is missing from this copy. Check the target with its owner.')
   const id = spot?.id ?? copy.id
   const wasOnLink = teamOriginOf(useDiagrams.getState().id)?.share === link
   await useDiagrams.getState().open(id, { pick: spot?.block })
@@ -52,7 +62,7 @@ export async function openKeptCopy({ link, title, back, spotIn }: {
  * that one (`openKeptCopy`). Otherwise the latest published version is opened as a new copy.
  * Returns whether a system was opened. When none was, `openShared` says why and the open diagram stays as it is.
  */
-export async function openTeamSystem({ link, title, goBack }: { link: string; title?: string; goBack: (id: string) => Promise<void> }): Promise<boolean> {
+export async function openTeamSystem({ link, title, target, goBack }: { link: string; target?: LinkedSystem['target']; title?: string; goBack: (id: string) => Promise<void> }): Promise<boolean> {
   const { opening, setOpening } = useLinkedSystemNames.getState()
   // One press opens one copy, however long the answer takes.
   if (opening !== null) return false
@@ -61,14 +71,21 @@ export async function openTeamSystem({ link, title, goBack }: { link: string; ti
   let isOpen = false
   setOpening(link)
   try {
-    const wasKept = await openKeptCopy({ link, title, back })
+    const spotIn = target && ((id: string) => spotInCopy(id, target))
+    const wasKept = await openKeptCopy({ link, title, back, spotIn })
     if (wasKept !== null) return wasKept
     // Run by the open itself, since someone who is signed out signs in from its message and the open goes on after that.
-    await useDiagrams.getState().openShared({ id: link, key: null }, () => {
+    let landing: Promise<void> | undefined
+    await useDiagrams.getState().openShared({ id: link, key: null }, (published) => {
       isOpen = true
-      visitOverview()
-      useUi.getState().toast('info', `This is a copy of ${title ? `the published “${title}”` : 'the published system'}. Changes you make stay on this device until you share them.`, { action: back })
+      const spot = !target?.diagram || published.includes(target.diagram) ? spotIn?.(useDiagrams.getState().id) : undefined
+      if (target && !spot) useUi.getState().toast('info', 'The linked block is missing from this publication. Check the target with its owner.')
+      if (!spot) visitOverview()
+      const report = () => useUi.getState().toast('info', `This is a copy of ${title ? `the published “${title}”` : 'the published system'}. Changes you make stay on this device until you share them.`, { action: back })
+      if (spot) landing = useDiagrams.getState().open(spot.id, { pick: spot.block, history: 'replace' }).then(report)
+      else report()
     })
+    await landing
   } finally {
     setOpening(null)
   }

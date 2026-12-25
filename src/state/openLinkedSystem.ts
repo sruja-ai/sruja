@@ -1,3 +1,5 @@
+import { linkedSystemEntries } from '../model/linkedSystems.ts'
+import { useDiagram } from './store.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { useDiagrams } from './diagrams.ts'
 import { useLinkedSystemNames } from './linkedSystemNames.ts'
@@ -10,6 +12,7 @@ export async function openLinkedSystem(link: string, block: string): Promise<voi
   const isOpen = await openTeamSystem({
     link,
     title: names[link]?.title,
+    target: linkedSystemEntries(useDiagram.getState().model).find(entry => entry.block === block && entry.link === link)?.target,
     goBack: (id) => useDiagrams.getState().open(id, { selected: { nodes: [block], edges: [] } }),
   })
   // The name is looked up again, since access may have been taken away after it was read.

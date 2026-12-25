@@ -214,7 +214,7 @@ export type BlockSource = { library: string; name: string; version: string; chec
 export type Responsibility = { aspect: string; responsible: string }
 
 /** A block that stands for a published system, by the id of its team link. The id alone opens nothing: the reader needs access. */
-export type LinkedSystem = { block: string; link: string }
+export type LinkedSystem = { block: string; link: string; target?: { diagram?: string; block: string } }
 
 export type Model = {
   concerns?: import('./concerns.ts').Concern[]

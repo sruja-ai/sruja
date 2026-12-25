@@ -1,23 +1,15 @@
 import type { DirectoryBlock } from '../io/directoryEntry.ts'
-import { linkedDiagrams } from '../io/diagramLinks.ts'
 import { landAt } from '../io/landAt.ts'
 import type { DirectorySystem } from '../io/workspaceDirectory.ts'
-import { fileIdOf, keptSave, useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { useDirectorySearch } from '../state/directorySearch.ts'
-import { openKeptCopy } from '../state/openTeamSystem.ts'
+import { openKeptCopy, spotInCopy } from '../state/openTeamSystem.ts'
 import { visitOverview } from '../state/overviewNavigation.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 
 /** The id of the button that opens a result of the directory. */
 export const resultIdOf = (id: string): string => `directory-${id}`
-
-/** Where a matched block is in a copy on this device, or undefined when it is not there any more. */
-function spotInCopy(copyId: string, block: DirectoryBlock): { id: string; block: string } | undefined {
-  // The result names a diagram by its id in the published file. A file of one diagram names none.
-  const diagram = linkedDiagrams(keptSave(), copyId).find((one) => (block.diagram === undefined ? one.id === copyId : fileIdOf(one.id) === block.diagram))
-  return diagram?.model.nodes.some((node) => node.id === block.block) ? { id: diagram.id, block: block.block } : undefined
-}
 
 /**
  * Opens a system of the directory at the block given, or at its Overview. Someone who has a copy on this device gets

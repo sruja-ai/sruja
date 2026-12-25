@@ -149,6 +149,16 @@ export async function linkedSystemWalk(browser, url, service, checkout, stopsLin
     assert.equal(net.headAsks, asks)
     await goBack()
 
+    // Narrow the same link to a service in the saved copy.
+    await press(section.getByRole('button', { name: 'Change', exact: true }))
+    await sheet.getByRole('searchbox').fill('Cart API')
+    await press(sheet.getByRole('button', { name: 'Search', exact: true }))
+    await press(sheet.getByRole('button', { name: /Link to Cart API/ }))
+    await sheet.waitFor({ state: 'detached' })
+    await openCopy()
+    await page.locator('.react-flow__node.selected').filter({ hasText: 'Cart API' }).waitFor()
+    await goBack()
+
     // Once the owner has stopped the link, the copy still opens and no version is named.
     if (stopsLink) {
       await checkout.stop()

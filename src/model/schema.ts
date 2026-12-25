@@ -178,7 +178,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
       },
       // Checked by `cleanLinkedSystems`, so a wrong entry is left out with a warning and does not refuse the diagram.
       linkedSystems: {
-        description: 'Blocks that stand for a system another team published: a list of { "block": the id of the block, "link": the 16-character id of the team link }. One link for each block, and none for a group or a note. Never the name or the team of that system. A share link and the file offered while sharing leave the list out. An entry that does not fit is left out with a warning.',
+        description: 'Blocks that stand for a system another team published: a list of { "block": the id of the block, "link": the 16-character id of the team link }. An optional target names a block by block ID and, for a bundle, diagram ID. One link for each block, and none for a group or a note. Never the name or the team of that system. A share link and the file offered while sharing leave the list out. An entry that does not fit is left out with a warning.',
         examples: [[{ block: 'payments', link: 'abcdefghijklmnop' }]],
       },
       decisions: {
