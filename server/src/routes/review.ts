@@ -1,0 +1,88 @@
+import { readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import type { ReviewQueue, WaitingReview } from '../../../src/io/linkReview.ts'
+import type { ShareRecord } from '../records.ts'
+import { readReview } from '../reviewRules.ts'
+import type { Env } from '../service.ts'
+import { mayOpen, verifiedPerson } from './reader.ts'
+import { admitWithoutTelling, signInForTeam } from './team.ts'
+
+/*
+ * Who reviews a version of a team link, and how it stands: `GET` and `POST /s/{id}/review`. `GET /reviews` lists what
+ * waits for the caller on every link of their Workspace.
+ */
+
+/** The most waiting reviews one answer lists. Each one is checked against its link as it is now. */
+const QUEUE_LIMIT = 50
+
+async function readChange(request: Request) {
+  try {
+    const body = await readToLimit(request, 8 * 1024)
+    if (body.ok) return readReview(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body.bytes)))
+  } catch {
+    // A partial body or decoder error can contain private words.
+  }
+  return 'word' as const
+}
+
+export async function teamReview(request: Request, env: Env, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: number): Promise<Response> {
+  const access = await admitWithoutTelling(request, env, record, gone, now, allowed)
+  if (access instanceof Response) return access
+  const person = verifiedPerson(access.who)
+  if (request.method === 'POST') {
+    if (!env.REVIEW_WRITES) return reply(503, allowed, { error: 'setup' })
+    if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `review:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
+    // Every request and every decision is recorded with an address.
+    if (!person.email) return reply(403, allowed, { error: 'word' })
+  } else if (request.method !== 'GET') return reply(404, allowed, { error: 'unknown' })
+
+  const asked = request.method === 'POST' ? await readChange(request) : undefined
+  if (typeof asked === 'string') return reply(400, allowed, { error: asked })
+  // Keep errors from the store, including fragments of unreadable review data, out of request logs.
+  const result = await env.RECORDS!.review(access.record, person, asked).catch(() => null)
+  if (result === null) return reply(503, allowed, { error: 'unknown' })
+  if (!result) return reply(403, allowed, { error: 'restricted' })
+  if ('error' in result) {
+    if (result.error === 'review-role') return reply(403, allowed, { error: 'word' })
+    // A version that is not kept, a link made again under the id, or content that is not what was asked about: the link itself stays open.
+    if (result.error === 'review-missing') return reply(409, allowed, { error: 'none' })
+    if (result.error === 'review-exists') return reply(409, allowed, { error: 'review-exists' })
+    return reply(400, allowed, result)
+  }
+  return reply(asked?.action === 'request' ? 201 : 200, allowed, result)
+}
+
+/**
+ * Lists the versions that wait for the caller's decision, the newest request first. Each link is opened as the caller
+ * would open it, so one that stopped, was made again, or is closed to them now is left out. A wait that cannot be read
+ * fails the whole answer rather than look like an empty list.
+ */
+export async function reviewsWaiting(request: Request, env: Env, allowed: Allowed, now: number): Promise<Response> {
+  const who = env.RECORDS ? await signInForTeam(request, env, now) : null
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (!who.hd) return reply(403, allowed, { error: 'team' })
+  const records = env.RECORDS!
+  const person = verifiedPerson(who)
+  if (!person.email) return reply(403, allowed, { error: 'word' })
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `reviews:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
+
+  async function waitingOn(id: string, versions: ReadonlySet<number>): Promise<WaitingReview[]> {
+    const record = await records.get(id)
+    if (!record || !(await mayOpen(records, record, who as Who, now))) return []
+    const state = await records.review(record, person)
+    if (!state || !('reviews' in state)) return []
+    return state.reviews.flatMap((one) => (versions.has(one.version) && one.canDecide && one.mine === null
+      ? [{ id, title: record.title, version: one.version, latestVersion: state.version, askedBy: one.askedBy, askedAt: one.askedAt, note: one.note }] : []))
+  }
+  try {
+    const byLink = new Map<string, Set<number>>()
+    for (const { id, version } of await records.reviewsWaitingFor(person.email)) byLink.set(id, (byLink.get(id) ?? new Set()).add(version))
+    const waiting: WaitingReview[] = []
+    for (const [id, versions] of byLink) waiting.push(...(await waitingOn(id, versions)))
+    waiting.sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+    const queue: ReviewQueue = { waiting: waiting.slice(0, QUEUE_LIMIT), more: waiting.length > QUEUE_LIMIT }
+    return reply(200, allowed, queue)
+  } catch {
+    // The error of the store can hold private words, and names the index a project was not given yet.
+    return reply(503, allowed, { error: 'unknown' })
+  }
+}

@@ -3,9 +3,9 @@ import type { ShareDb, ShareDoc, ShareTransaction } from './shareRecords.ts'
 import { belongsTo } from './shareDocs.ts'
 
 /*
- * What a team link keeps under it: its versions, its watchers and its chat channels. Each carries the expiry its link
- * had when it was written, and the TTL policy takes it when that time passes. A publish moves the link's expiry, so
- * the publish moves theirs too, in its own transaction: a link that is still open keeps them. Threads are moved the
+ * What a team link keeps under it: its versions, its watchers, its chat channels and its reviews. Each carries the expiry its
+ * link had when it was written, and the TTL policy takes it when that time passes. A publish moves the link's expiry, so
+ * the publish moves theirs too, in its own transaction: a link that is still open keeps what is under it. Threads are moved the
  * same way, in `feedbackRecords.ts`.
  *
  * Nothing here says who may publish. `publishVersion` has settled that by the time anything is written, and the link
@@ -23,10 +23,10 @@ export function keptVersions(previousN: number, keep: number, baseline: number |
     .map(String)
 }
 
-type KeptUnder = { versions: ShareDoc[]; watchers: ShareDoc[]; channels: ShareDoc[] }
+type KeptUnder = { versions: ShareDoc[]; watchers: ShareDoc[]; channels: ShareDoc[]; reviews: ShareDoc[] }
 
 /**
- * Reads the versions, watchers and channels that a publish may move: only those that belong to the link as it is in
+ * Reads the versions, watchers, channels and reviews that a publish may move: only those that belong to the link as it is in
  * the transaction, never one left by an earlier link under the same id. Each is read through the transaction, so one
  * that changes while the publish runs makes the publish run again instead of writing over the change. Call it before
  * the transaction's first write.
@@ -46,17 +46,18 @@ export async function keptUnder(tx: ShareTransaction, db: ShareDb, id: string, l
     const asked = await tx.get(collection.select('linkMadeAt', writtenAt))
     return asked.docs.flatMap((row) => (mine(row.data(), writtenAt) ? [collection.doc(row.id)] : []))
   }
-  const [keptVersions, watchers, channels] = await Promise.all([
+  const [keptVersions, watchers, channels, reviews] = await Promise.all([
     ofThisLink(`shares/${id}/versions`, versions, 'publishedAt'),
     listed('watchers', 'since'),
     listed('hooks', 'createdAt'),
+    listed('reviews', 'askedAt'),
   ])
-  return { versions: keptVersions, watchers, channels }
+  return { versions: keptVersions, watchers, channels, reviews }
 }
 
 /** Moves what `keptUnder` read to the link's new expiry. Call it after every refusal, so a publish that is not made moves nothing. */
 export function renewKept(tx: ShareTransaction, kept: KeptUnder, expiresAt: Date, deleteField: unknown): void {
-  for (const doc of [...kept.versions, ...kept.channels]) tx.update(doc, { expiresAt })
+  for (const doc of [...kept.versions, ...kept.channels, ...kept.reviews]) tx.update(doc, { expiresAt })
   // Remove the legacy watcher address in the same update, without reading it or replacing other fields.
   for (const doc of kept.watchers) tx.update(doc, { expiresAt, email: deleteField })
 }
