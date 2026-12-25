@@ -293,6 +293,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -310,6 +311,19 @@ jobs:
         with:
           path: dist
           name: github-pages-${{ github.run_attempt }}
+      # GitHub can take a few seconds to list a finished upload, and deploy-pages asks once and fails when it is missing.
+      - name: Wait until the upload is listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: github-pages-${{ github.run_attempt }}
+        run: |
+          for _ in $(seq 1 30); do
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[].name' || true)
+            if grep -qxF "$ARTIFACT" <<< "$names"; then exit 0; fi
+            sleep 3
+          done
+          echo "::error::GitHub did not list $ARTIFACT within 90 seconds. Re-run the failed job to publish."
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v5
         with:
