@@ -271,7 +271,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
               </select>
             </label>
             <p className="share__note">A change to the title or the lifetime takes effect on the next publish.</p>
-            {hooks !== null && (
+            {!access?.access?.owned?.personalTeam && hooks !== null && (
               <HooksBlock
                 paused={access?.access?.owned?.audience === 'named'}
                 hooks={hooks}
@@ -284,7 +284,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
           </>
         )}
 
-        {owner && <DirectoryListingControl key={`directory:${uid}`} id={row.id} onAccessLost={onAccessLost} />}
+        {owner && !access?.access?.owned?.personalTeam && <DirectoryListingControl key={`directory:${uid}`} id={row.id} onAccessLost={onAccessLost} />}
 
         {!access?.denied && (trouble ?? shownDetails?.trouble) && (
           <p className="share__note is-warning" role="status">

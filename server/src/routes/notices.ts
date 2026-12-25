@@ -1,3 +1,4 @@
+import { signInIsFresh } from './reader.ts'
 import { NOTICE_LIMIT, type NoticeList, type NoticesRead } from '../../../src/io/linkNotices.ts'
 import { isThreadId } from '../feedbackRules.ts'
 import { readToLimit, reply, type Allowed, type Who } from '../http.ts'
@@ -11,7 +12,7 @@ import { signInForTeam } from './team.ts'
 async function signedInCaller(request: Request, env: Env, allowed: Allowed, now: number): Promise<Who | Response> {
   const who = env.RECORDS ? await signInForTeam(request, env, now) : null
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  return who.hd ? who : reply(403, allowed, { error: 'team' })
+  return who.hd || (who.personalGoogle && signInIsFresh(who, now)) ? who : reply(403, allowed, { error: 'team' })
 }
 
 /** Lists what the caller may open now. What is left out is not counted either, so a lost link does not show even as a number. */

@@ -25,6 +25,7 @@ export type LinkAccess = {
   offeredBy?: string
   /** What only the owner is told. */
   owned?: {
+    personalTeam?: true
     audience: Audience
     readers: { email: string; bound: boolean }[]
     publishers: { email: string; accepted: boolean }[]

@@ -17,5 +17,5 @@ export function usePublishOffer(openId: string): boolean {
   const [who, setWho] = useState(() => firebaseAuth().current())
   useEffect(() => firebaseAuth().whenChanged(setWho), [])
   useTeamLinkRevision()
-  return Boolean(who?.hd) && hasPublishBase(openId)
+  return Boolean(who?.hd || who?.personalGoogle) && hasPublishBase(openId)
 }

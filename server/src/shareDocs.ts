@@ -57,7 +57,7 @@ export const isLive = (data: Record<string, unknown>, now: Date): boolean => whe
 
 /** Whether the link kept now is still the one the caller read, and not another made under the same id since. Its owner can have changed. */
 export const isSameLink = (kept: Record<string, unknown>, read: LinkIdentity): boolean =>
-  kept.mode === read.mode && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
+  kept.mode === read.mode && kept.personalTeam === read.personalTeam && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
 
 export const isSameOwner = (kept: Record<string, unknown>, read: LinkIdentity): boolean => isSameLink(kept, read) && kept.ownerUid === read.ownerUid
 
@@ -67,6 +67,7 @@ export function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown>
     ownerUid: record.ownerUid,
     mode: record.mode,
     title: record.title,
+    ...(record.personalTeam ? { personalTeam: true } : {}),
     ...(record.teamDomain ? { teamDomain: record.teamDomain } : {}),
     ...(record.days ? { days: record.days } : {}),
     ...(record.wordDigest ? { wordDigest: record.wordDigest } : {}),
@@ -91,6 +92,7 @@ export function fromData(id: string, data: Record<string, unknown>): ShareRecord
     ownerUid: String(data.ownerUid ?? ''),
     mode: data.mode === 'team' ? 'team' : 'link',
     title: String(data.title ?? ''),
+    ...(data.personalTeam === true ? { personalTeam: true } : {}),
     ...(typeof data.teamDomain === 'string' ? { teamDomain: data.teamDomain } : {}),
     ...(typeof data.days === 'number' ? { days: data.days } : {}),
     ...(typeof data.wordDigest === 'string' ? { wordDigest: data.wordDigest } : {}),
@@ -206,7 +208,7 @@ export function fromHookData(data: Record<string, unknown>): Hook {
 }
 
 /** What `summaryOf` reads of a link. The diagram body is never asked for. */
-export const SUMMARY_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
+export const SUMMARY_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'personalTeam', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
 export function summaryOf(id: string, data: Record<string, unknown>): ShareSummary {
   const full = fromData(id, data)
@@ -216,6 +218,7 @@ export function summaryOf(id: string, data: Record<string, unknown>): ShareSumma
     ...(full.access === undefined ? {} : { access: full.access }),
     mode: full.mode,
     title: full.title,
+    ...(full.personalTeam ? { personalTeam: true } : {}),
     ...(full.teamDomain ? { teamDomain: full.teamDomain } : {}),
     ...(full.days ? { days: full.days } : {}),
     createdAt: full.createdAt,

@@ -27,7 +27,7 @@ export type SessionDeps = {
   setCustomClaims(uid: string, claims: Record<string, unknown>): Promise<void>
 }
 
-export async function startSession(request: SessionRequest, deps: SessionDeps): Promise<SessionReply> {
+export async function startSession(request: SessionRequest, deps: SessionDeps, personalTeams = false): Promise<SessionReply> {
   const bearer = request.bearer
   const googleIdToken = request.googleIdToken
   if (!bearer || !googleIdToken) return no()
@@ -46,6 +46,8 @@ export async function startSession(request: SessionRequest, deps: SessionDeps): 
   const hd = typeof google.hd === 'string' && google.hd !== '' ? google.hd : undefined
   // `setCustomUserClaims` replaces the whole map, so keep any claim added later and only move `hd`.
   const kept = { ...(user.customClaims ?? {}) }
+  delete kept.personalGoogle
+  if (personalTeams && google.hd === undefined) kept.personalGoogle = true
   if (hd) kept.hd = hd
   else delete kept.hd
   await deps.setCustomClaims(caller.uid, kept)

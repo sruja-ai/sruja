@@ -281,6 +281,17 @@ describe('the two modes', () => {
     expect(without).not.toContain('My team')
   })
 
+  it('offers only named access for a confirmed personal account and never widens it on account change', () => {
+    const personal = withAuth({ ...standing, mode: 'team', teamAudience: 'workspace' }, { hd: null, personalGoogle: true }, true)
+    expect(personal.teamReady).toBe(true)
+    expect(personal.teamAudience).toBe('named')
+    const markup = draw(personal)
+    expect(markup).toContain('Only you can open it at first')
+    expect(markup).not.toContain('Workspace')
+    expect(withAuth(personal, { hd: 'example.com' }, true).teamAudience).toBe('named')
+    expect(withAuth(personal, { hd: null, personalGoogle: true, sessionFailed: true }, true).teamReady).toBe(false)
+  })
+
   it('turn team mode off for a personal account, and say why', () => {
     const personal = draw({ canTeam: true, teamReady: false })
     expect(personal).toContain('share-mode-team')

@@ -35,7 +35,7 @@ export async function teamListing(request: Request, env: Env, name: string, reco
   const access = await admitWithoutTelling(request, env, record, gone, now(), allowed)
   if (access instanceof Response) return access
   const { record: link, who } = access
-  if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
+  if (link.personalTeam || who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
   const records = env.RECORDS!
   const isListed = link.listedDomain === link.teamDomain
 

@@ -174,7 +174,7 @@ export async function meSession(request: Request, res: MeRes, env: MeEnv, sessio
     return
   }
   const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
-  const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session)
+  const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session, env.PERSONAL_TEAMS)
   if (!back.ok) {
     // A token that does not verify is 401; the word is the same one the share routes use.
     reply(401, { error: back.error })

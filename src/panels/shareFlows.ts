@@ -37,8 +37,9 @@ export const COPIED_FOR = 2000
  * said differently under the choice: not as if the account were personal. The sheet is followed like this wherever
  * the sign-in changes under it — the person may sign in from inside this very sheet, in My links.
  */
-export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed'> | null, available: boolean): Sheet {
-  return { ...sheet, canTeam: available, teamReady: Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
+export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle'> | null, available: boolean): Sheet {
+  const personalTeam = !!who?.personalGoogle && !who.hd && !who.sessionFailed
+  return { ...sheet, personalTeam, ...(personalTeam ? { teamAudience: 'named' } : {}), canTeam: available, teamReady: personalTeam || Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
 }
 
 /** Whether the service asks for the proof of a person before it keeps a share. */

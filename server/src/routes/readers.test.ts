@@ -474,3 +474,50 @@ describe('changes in flight', () => {
     expect(post).toHaveBeenCalledOnce()
   })
 })
+
+describe('personal team links', () => {
+  const path = '/s/personalteam0001'
+  const maker = { ...owner, hd: undefined, personalGoogle: true }
+  const first = { ...content, audience: 'personal' }
+  it('requires explicit creation, a confirmed Google account and a named-only audience', async () => {
+    const { call, env, records } = await world()
+    expect((await call(maker, 'PUT', path, first)).status).toBe(403)
+    env.PERSONAL_TEAMS = true
+    for (const who of [personal, { ...maker, emailVerified: false }, { ...maker, authTime: 0 }, owner]) {
+      expect((await call(who, 'PUT', path, first)).status).toBeGreaterThanOrEqual(400)
+    }
+    for (const audience of [undefined, 'named', 'workspace']) {
+      expect((await call(maker, 'PUT', path, { ...content, audience })).status).toBeGreaterThanOrEqual(400)
+    }
+    expect((await call(maker, 'PUT', path, first)).status).toBe(201)
+    const link = await records.get(path.slice(3))
+    expect(link).toMatchObject({ personalTeam: true, access: { audience: 'named' } })
+    expect(link?.teamDomain).toBeUndefined()
+    expect((await call(maker, 'GET', path + '/access')).body.owned).toMatchObject({ personalTeam: true, audience: 'named' })
+    expect((await call(maker, 'POST', '/s/unusedpersonal01/cancel')).status).toBe(200)
+    expect((await call(maker, 'GET', '/me/shares')).body.shares).toHaveLength(1)
+    expect((await call(maker, 'PUT', path + '/listing')).status).toBe(403)
+    expect((await call(maker, 'POST', path + '/access', { action: 'set-audience', audience: 'workspace' })).status).toBe(403)
+  })
+
+  it('binds a verified address, supports publishing, and revokes across versions and watching', async () => {
+    const { call, env } = await world()
+    env.PERSONAL_TEAMS = true
+    const change = (action: string, who: Who = maker) => call(who, 'POST', path + '/access', { action, email: reader.email })
+    expect((await call(maker, 'PUT', path, first)).status).toBe(201)
+    expect((await call(personal, 'GET', path)).status).toBeGreaterThanOrEqual(400)
+    expect((await change('add-reader')).status).toBe(200)
+    expect((await call({ ...personal, emailVerified: false }, 'GET', path)).status).toBeGreaterThanOrEqual(400)
+    expect((await call(personal, 'GET', path)).status).toBe(200)
+    expect((await call({ ...personal, uid: 'reassigned' }, 'GET', path)).status).toBeGreaterThanOrEqual(400)
+    expect((await call(personal, 'PUT', path + '/watch')).status).toBe(200)
+    expect((await call(personal, 'PUT', path, { ...content, audience: 'named' }, 1)).status).toBe(403)
+    expect((await change('invite')).status).toBe(200)
+    expect((await change('accept-invitation', personal)).status).toBe(200)
+    expect((await call(personal, 'PUT', path, { ...content, audience: 'named' }, 1)).status).toBe(200)
+    expect((await change('remove')).status).toBe(200)
+    expect((await change('remove-reader')).status).toBe(200)
+    for (const part of ['', '/head', '/versions/1', '/access']) expect((await call(personal, 'GET', path + part)).status).toBeGreaterThanOrEqual(400)
+    expect((await call(personal, 'GET', '/me/watching')).body.watching).toEqual([])
+  })
+})

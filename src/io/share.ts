@@ -160,7 +160,7 @@ function readLanding(raw: unknown): Landing | undefined {
  */
 export async function sendTeamShare(
   id: string,
-  share: TeamShare & { audience?: Audience; expectedAudience?: Audience; note: string; summary: string; lastSeen: number | null; landing?: Landing },
+  share: TeamShare & { audience?: Audience | 'personal'; expectedAudience?: Audience; note: string; summary: string; lastSeen: number | null; landing?: Landing },
   idToken: string,
 ): Promise<Reply<TeamLink & { version?: number; publishedAt?: string }> | { ok: false; reason: 'publish-access' }> {
   const response = await askShareServiceFor(

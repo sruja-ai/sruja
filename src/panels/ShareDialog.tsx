@@ -113,7 +113,7 @@ function ShareForm() {
       setTeamDays(again.days)
       const restored = home && own ? idleTeamPublish(linkTo(window.location.href, { id: home.share, key: null }), '', home.version) : null
       if (restored && home) setTeamId(home.share)
-      setSheet({
+      setSheet(withAuth({
         check: asked.value.turnstile ?? 'none',
         link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: holds === 'out-of-date' } : null,
         tooLarge: useDiagrams.getState().toShare(includeEvidence).size > asked.value.maxBytes,
@@ -132,7 +132,7 @@ function ShareForm() {
         // The channels block comes up beside the link, before anything is heard back: the field takes typing from
         // the first moment, and the fetch that follows only fills the list or says why it could not.
         hooks: restored ? emptyHooks() : undefined,
-      })
+      }, firebaseAuth().current(), firebaseAuth().available))
       // A copy of someone else's link says where it came from, with the Watch under it. Whether this person watches
       // is learned once, from the watching list, so it starts where they left it.
       if (home && !own && firebaseAuth().available) {
@@ -232,7 +232,7 @@ function ShareForm() {
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
     const uid = firebaseAuth().current()?.uid
     const isCurrent = () => uid === firebaseAuth().current()?.uid && diagramId === useDiagrams.getState().id
-    const made = await makeTeamLink({ diagramId, diagramJson, includesEvidence: sheet.includeEvidence, audience: sheet.teamAudience ?? 'workspace', previousShare: previousShare.current, ...what })
+    const made = await makeTeamLink({ diagramId, diagramJson, includesEvidence: sheet.includeEvidence, audience: sheet.personalTeam ? 'personal' : sheet.teamAudience ?? 'workspace', previousShare: previousShare.current, ...what })
     if (!isCurrent()) return
     if (made.ok) {
       const { id, version } = made

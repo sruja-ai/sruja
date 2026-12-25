@@ -22,6 +22,7 @@ export function sessionDeps(googleClientId: string): SessionDeps {
         return {
           uid: decoded.uid,
           hd: typeof decoded.hd === 'string' ? decoded.hd : undefined,
+          ...(decoded.personalGoogle === true ? { personalGoogle: true } : {}),
           authTime: decoded.auth_time,
           signInProvider: decoded.firebase?.sign_in_provider,
           email: decoded.email,

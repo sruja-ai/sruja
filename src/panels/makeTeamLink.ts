@@ -8,7 +8,7 @@ import { whileSharing } from '../state/diagramLink.ts'
 import { awaitPendingLink, endPendingWait, forgetPendingLink, lostLinksOf } from '../state/pendingLinks.ts'
 import { originOf, ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 
-type NewLink = { audience?: Audience; diagramId: string; diagramJson: string; includesEvidence?: boolean; title: string; days: 30 | 90 | 365; previousShare?: string | null }
+type NewLink = { audience?: Audience | 'personal'; diagramId: string; diagramJson: string; includesEvidence?: boolean; title: string; days: 30 | 90 | 365; previousShare?: string | null }
 type MadeLink = { ok: true; id: string; version: number; expiresAt: string } | { ok: false; trouble: string }
 
 const ACCOUNT_CHANGED = { ok: false, trouble: 'Your account changed, so no link was made.' } as const
