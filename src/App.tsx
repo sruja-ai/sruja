@@ -240,7 +240,6 @@ export function App() {
         {!presenting && <TimelineDialog />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
-        <StaleTabDialog />
         {!presenting && <TidySheet />}
         {!presenting && <Library />}
         {/* Link settings can open over the Library from a link row. */}
@@ -248,6 +247,8 @@ export function App() {
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
         {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
+        {/* Last, so it is drawn over any open dialog and takes the focus from it. */}
+        <StaleTabDialog />
         <Toasts />
       </div>
       {fileOver && (

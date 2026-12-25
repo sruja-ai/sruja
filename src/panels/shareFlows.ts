@@ -226,6 +226,7 @@ export async function publishTeamUpdate(
           summary,
           ...(landing !== undefined ? { landing } : {}),
           diagramJson: teamJson,
+          includesEvidence: what.includeEvidence ?? false,
           publishedAt: made.value.publishedAt ?? new Date().toISOString(),
           title: made.value.title ?? (what.title || record?.title || ''),
           days: what.days ?? record?.days ?? 90,

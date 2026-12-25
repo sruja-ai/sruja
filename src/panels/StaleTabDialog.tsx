@@ -24,7 +24,8 @@ export function StaleTabDialog() {
     })
   }
   const download = () => {
-    downloadDiagram(useDiagram.getState().model, staleTab.name)
+    // The name on this tab's screen: one typed here and not stored is kept nowhere else.
+    downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name)
     close()
   }
   return (
