@@ -123,15 +123,15 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
       return
     }
     const title = result.name || UNTITLED_DIAGRAM
-    const opened = await ctx.importMany(result, title, ' from a shared link', () => !current() || isHeard())
+    // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
+    // apart from what this browser has. Recorded before the copy is on screen, where the newer version bar reads it.
+    const recordOrigin = (id: string) => setOrigin(id, { share: link.id, version: fetched.value.version ?? 1 }, ctx.storage())
+    const opened = await ctx.importMany(result, title, ' from a shared link', () => !current() || isHeard(), false, recordOrigin)
     if (opened === null) {
       if (current() && isHeard()) tellNotOpened('The link')
       return
     }
     ctx.tellOpened(title, opened, result)
-    // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
-    // apart from what this browser has.
-    setOrigin(ctx.current().id, { share: link.id, version: fetched.value.version ?? 1 }, ctx.storage())
     clear(diagramIdsIn(result))
     return
   }
@@ -247,11 +247,11 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       // "Orders (version 1)" and "Orders (version 1) (2)" both give "Orders (version 2)".
       const title = result.name || ctx.current().name.replace(/( \(version \d+\)( \(\d+\))?)+$/, '') || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
-      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isStale, keepsSheet)
+      // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
+      const recordOrigin = (id: string) => setOrigin(id, { share, version: n }, ctx.storage())
+      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isStale, keepsSheet, recordOrigin)
       if (opened === null) return false
       ctx.tellOpened(named, opened, result)
-      // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
-      setOrigin(ctx.current().id, { share, version: n }, ctx.storage())
       return true
     },
 

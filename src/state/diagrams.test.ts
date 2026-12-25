@@ -9,6 +9,7 @@ import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { originOf } from './teamLinks.ts'
+import type { Origin } from './teamLinks.ts'
 import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { childOfBlock, descendantIds, treeProblems } from '../io/systems.ts'
 import { guardTree } from './diagrams.ts'
@@ -1478,6 +1479,20 @@ describe('a copy opened from a team link', () => {
     expect(now().name).toBe('Orders (version 3)')
     expect(now().listing).toHaveLength(2)
     expect(originOf(now().id, storage)).toEqual({ share: LINK, version: 3 })
+  })
+
+  // The newer version bar reads the link as soon as the open diagram changes, and does not ask again.
+  it('has the link of a version recorded by the time the copy is the open diagram', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const seen: (Origin | null)[] = []
+    const stop = useDiagrams.subscribe((state, before) => {
+      if (state.id !== before.id) seen.push(originOf(state.id, storage))
+    })
+
+    await now().openTeamVersion(LINK, 3, JSON.stringify(model([node('db1', 'database')])))
+    stop()
+
+    expect(seen).toEqual([{ share: LINK, version: 3 }])
   })
 
   it('names a version opened from a copy of another version with its own number only', async () => {
