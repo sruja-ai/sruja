@@ -293,3 +293,17 @@ it('opens the selected nested service by ID on first visit and in the kept copy'
     await vi.waitFor(() => expect(useDiagrams.getState().id).toBe(mine))
   }
 })
+
+it('reports a missing service after opening either a fresh or a kept copy', async () => {
+  vi.stubGlobal('localStorage', storage)
+  await team.list({ id: LINK, title: TITLE })
+  useDiagram.getState().setLinkedSystem('svc1', LINK, { diagram: 'removed', block: 'b0' })
+  const mine = useDiagrams.getState().id
+  for (const where of ['publication', 'copy']) {
+    await openLinkedSystem(LINK, 'svc1')
+    expect(useUi.getState().overview).toBe(true)
+    expect(useUi.getState().toasts.some(item => item.message.includes('missing from this ' + where))).toBe(true)
+    lastToast()?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().id).toBe(mine))
+  }
+})

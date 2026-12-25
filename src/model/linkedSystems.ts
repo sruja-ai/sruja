@@ -1,3 +1,4 @@
+import { isServiceTarget } from '../io/directoryEntry.ts'
 import { SHARE_ID } from '../io/shareProtocol.ts'
 import { isGroup } from './groups.ts'
 import { isRecord, isText } from './guards.ts'
@@ -18,10 +19,8 @@ export const canLinkSystem = (node: Pick<ModelNode, 'type'>): boolean => !isGrou
 function readEntry(raw: unknown): LinkedSystem | undefined {
   if (!isRecord(raw) || !isText(raw.block) || !isText(raw.link) || !SHARE_ID.test(raw.link)) return undefined
   if (raw.target === undefined) return { block: raw.block, link: raw.link }
-  const valid = (id: unknown): id is string => isText(id) && /^[A-Za-z0-9_-]{1,100}$/.test(id)
-  if (!isRecord(raw.target) || !valid(raw.target.block)) return undefined
+  if (!isServiceTarget(raw.target)) return undefined
   const { diagram, block } = raw.target
-  if (diagram !== undefined && !valid(diagram)) return undefined
   return { block: raw.block, link: raw.link, target: { ...(diagram && { diagram }), block } }
 }
 

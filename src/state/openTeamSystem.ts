@@ -12,7 +12,8 @@ import type { Toast } from './uiToasts.ts'
 /** Where a matched block is in a copy on this device, or undefined when it is not there any more. */
 export function spotInCopy(copyId: string, block: NonNullable<LinkedSystem['target']>): { id: string; block: string } | undefined {
   // The result names a diagram by its id in the published file. A file of one diagram names none.
-  const diagram = linkedDiagrams(keptSave(), copyId).find((one) => (block.diagram === undefined ? one.id === copyId : fileIdOf(one.id) === block.diagram))
+  const matches = linkedDiagrams(keptSave(), copyId).filter((one) => (block.diagram === undefined ? one.id === copyId : fileIdOf(one.id) === block.diagram))
+  const diagram = matches.length === 1 ? matches[0] : undefined
   return diagram?.model.nodes.some((node) => node.id === block.block) ? { id: diagram.id, block: block.block } : undefined
 }
 
@@ -40,7 +41,6 @@ export async function openKeptCopy({ link, title, back, spotIn }: {
   const copy = copyOfLink(link)
   if (!copy) return null
   const spot = spotIn?.(copy.id)
-  if (spotIn && !spot) useUi.getState().toast('info', 'The linked block is missing from this copy. Check the target with its owner.')
   const id = spot?.id ?? copy.id
   const wasOnLink = teamOriginOf(useDiagrams.getState().id)?.share === link
   await useDiagrams.getState().open(id, { pick: spot?.block })
@@ -48,6 +48,7 @@ export async function openKeptCopy({ link, title, back, spotIn }: {
   useUi.getState().setLibrary(false)
   // The Overview of a copy that was moved inside another system would be about that other one.
   if (!spot && copy.isTop) visitOverview()
+  if (spotIn && !spot) useUi.getState().toast('info', 'The linked block is missing from this copy. Check the target with its owner.')
   // The newer version bar asks as the link changes. Coming from a diagram of the same link, it is asked again here.
   if (wasOnLink) {
     useTeamHead.getState().clear()

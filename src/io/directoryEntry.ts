@@ -28,6 +28,12 @@ export const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {
 export const listOf = (value: unknown): Fields[] => (Array.isArray(value) ? value.filter(isFields) : [])
 const idOf = (value: unknown): string | undefined => (typeof value === 'string' && ID.test(value) ? value : undefined)
 
+/** The editor and reverse index must agree on which link first claims a block. */
+export function isServiceTarget(value: unknown): value is { block: string; diagram?: string } {
+  return isFields(value) && idOf(value.block) !== undefined && (value.diagram === undefined || idOf(value.diagram) !== undefined)
+}
+
+
 /** Returns the diagrams of a published file. A diagram published on its own is one without an id or a name. */
 export function modelsOf(published: unknown): Fields[] {
   const file = fieldsOf(published)
