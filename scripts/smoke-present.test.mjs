@@ -36,11 +36,14 @@ function fakePage(mode = 'instant') {
     getBoundingClientRect: () => box(10, 300, 280, 40),
     children: [{ getBoundingClientRect: () => box(0, 0, 280, 16) }, { getBoundingClientRect: () => box(0, 0, 280, 12) }],
   }
+  const scenario = { clientWidth: 188, selectedOptions: [{ text: 'Place an order' }] }
   const style = (el, at) => (at === '::before'
     ? { height: '6px' }
     : el === caption
       ? { rowGap: '4px', paddingTop: '4px', paddingBottom: '4px' }
-      : { transform: `matrix(${state.zoom}, 0, 0, 1, 10, 20)` })
+      : el === scenario
+        ? { fontWeight: '600', fontSize: '16px', fontFamily: 'sans-serif', paddingLeft: '8px', paddingRight: '24px' }
+        : { transform: `matrix(${state.zoom}, 0, 0, 1, 10, 20)` })
   const countEl = { get textContent() { return count() } }
   const documentEl = {
     get activeElement() { return state.present ? { matches: (selector) => selector === '.present' } : null },
@@ -83,7 +86,7 @@ function fakePage(mode = 'instant') {
       getAttribute: async (name) => (name === 'aria-label' ? 'the end of the talk' : null),
       innerText: async () => count(),
       boundingBox: async () => ({ x: 0, y: 10, width: 1440, height: 60 }),
-      evaluate: async (read) => read(selector === '.present__caption' ? caption : ticks),
+      evaluate: async (read) => read({ '.present__caption': caption, '#present-scenario': scenario }[selector] ?? ticks),
     }),
     getByRole: (kind, { name }) => ({
       isVisible: async () => false,
@@ -122,6 +125,7 @@ beforeEach(() => {
   vi.stubGlobal('document', {
     get activeElement() { return current()?.document?.activeElement ?? null },
     querySelector: (selector) => current()?.document?.querySelector(selector) ?? null,
+    createElement: () => ({ getContext: () => ({ measureText: (words) => ({ width: words.length * 8 }) }) }),
   })
   vi.stubGlobal('HTMLElement', class HTMLElement {})
   vi.stubGlobal('DOMMatrix', class { constructor(transform) { this.a = Number(transform.match(/matrix\(([-\d.]+)/)[1]) } })
