@@ -742,6 +742,10 @@ describe('a team link', () => {
     async review() {
       return false as const
     },
+    async noticesFor() {
+      return []
+    },
+    async markNoticesRead() {},
     async reviewsWaitingFor() {
       return []
     },

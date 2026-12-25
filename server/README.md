@@ -52,6 +52,8 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `GET /s/<name>/review` | The reviews of this link for the reader: which version is approved and by whom, every version a review was asked for, and what the reader themself may do. |
 | `POST /s/<name>/review` | Ask for the review of one published version (201), or approve it or ask for changes (200). Each is checked against the link as it is at that moment. |
 | `GET /reviews` | What waits for the caller’s decision on every link of their Workspace that they can open now, the newest request first. |
+| `GET /me/notices` | The discussions that wait for the caller, on every link they can open now, the newest first. See below. |
+| `POST /me/notices/read` | Mark discussions as read. Returns `{"ok":true}` whether or not they were waiting. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
@@ -198,8 +200,45 @@ After that, do not roll back past the version that added feedback. Turn writing 
 Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
-`threads.expiresAt` and `reviews.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
+`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
 the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. Run `server/infra/setup.sh` again for an existing project.
+
+### Notices of a discussion
+
+A reply is told to everyone who wrote in the thread, except the person replying. A new question is told to the owner of
+the link, unless they asked it. Someone who can no longer open the link is not told. Resolving a thread tells nobody, and
+nothing is sent by email or chat.
+
+`GET /me/notices` returns `{notices}`, at most 50, with one entry for each thread:
+`{link, title, thread, kind, words, by, at, messages}`. `kind` is `question` or `reply`. `by` and `at` are of the message
+the person was told of last, and `messages` is how many the thread held with it.
+See the [request and response types](../src/io/linkNotices.ts).
+
+`POST /me/notices/read` takes `{"threads":[{"id":"…","messages":3}]}`, 1 to 50 threads, with how many messages of each the
+person has been shown. A reply that arrived after those stays unread. It counts against 20 changes per account per minute.
+
+Firestore keeps one document for each thread that waits for a person, `notices/<account>/waiting/<thread>`, with the id of
+the link, the kind and the number of messages. It has no names, titles or message text. Those are read from the link and the
+thread on each GET, after the same access check as opening the link. A link that was stopped, has expired, was made again
+under the same id or is closed to the person now is left out, and is not counted. So is an entry that cannot be read.
+Each GET counts against 20 per account per minute. It reads up to 50 entries, and one document for each of their links and
+threads.
+
+A notice is written in the same transaction as its message, so both are saved or neither is. It is written without being read
+first, and each thread has its own document. So messages to one person at the same moment do not wait for each other,
+and marking a thread as read does not hold up a reply.
+
+#### Turning notices on
+
+Writing is off until `NOTICE_WRITES` in `src/main.ts` is `true`. Nothing is written for notices while a message is
+saved. The two routes above work either way. Turn it on in a later change, once `server/infra/setup.sh` has run and the TTL on
+`waiting.expiresAt` is active. No migration is needed. Messages from before that are not told.
+
+No index has to be made. The list is filtered and sorted by `expiresAt` alone, inside one person’s collection, and Firestore
+indexes every single field that way by itself. It would fail if someone exempted `waiting.expiresAt` from indexing.
+
+Rolling back to an earlier version is safe: it leaves the documents alone, and the TTL removes each one 90 days after
+its last message.
 
 ### Review of a version
 
