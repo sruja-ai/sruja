@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, symlinkSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -127,7 +127,7 @@ runTest('the example architecture check compares changed diagrams in another rep
       commitAll(dir)
       const result = run(dir)
       assert.equal(result.status, 0, result.log)
-      assert.match(result.summary, /- `package\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `package\.json` holds no diagram this version can read; skipped\./)
       assert.match(result.summary, /No diagram files changed; nothing to compare\./)
     }
     // Added, removed and renamed diagrams keep their lines; hostile names stay on one safe code span.
@@ -174,17 +174,16 @@ runTest('the example architecture check compares changed diagrams in another rep
       write(dir, 'changed.json', diagram('Orders API v2'))
       write(dir, 'plain.json', '{"name":"app","version":"2"}\n')
       write(dir, 'bytes.json', Buffer.concat([Buffer.from('{"nodes":[],"note":"'), Buffer.from([0xff]), Buffer.from('"}')]))
-      write(dir, 'locked.json', diagram('Locked v2'))
+      rmSync(join(dir, 'locked.json'))
+      symlinkSync('changed.json', join(dir, 'locked.json'))
       commitAll(dir)
-      chmodSync(join(dir, 'locked.json'), 0o000)
       const result = run(dir)
-      chmodSync(join(dir, 'locked.json'), 0o644)
       assert.equal(result.status, 1, result.log)
       assert.match(result.summary, /Error: `invalid\.json` held a diagram on the base branch but is not valid JSON; it could not be compared\./)
       assert.match(result.summary, /Error: `stripped\.json` held a diagram on the base branch but no longer reads as one; it could not be compared\./)
       assert.match(result.summary, /Error: `locked\.json` held a diagram on the base branch but could not be read; it could not be compared\./)
       assert.match(result.summary, /Error: `bytes\.json` held a diagram on the base branch but could not be read; it could not be compared\./)
-      assert.match(result.summary, /- `plain\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `plain\.json` holds no diagram this version can read; skipped\./)
       assert.match(result.summary, /## `changed\.json`/)
       assert.match(result.summary, /  Orders API → Orders API v2/)
       assert.ok(!result.summary.includes('No diagram files changed'), 'errors are not nothing-to-compare')
@@ -216,8 +215,8 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.match(result.summary, /- `tsconfig\.json` is not valid JSON; skipped\./)
       assert.match(result.summary, /- `added-commented\.json` is not valid JSON; skipped\./)
       assert.match(result.summary, /- `plain-to-broken\.json` is not valid JSON; skipped\./)
-      assert.match(result.summary, /- `added-plain\.json` holds no diagram; skipped\./)
-      assert.match(result.summary, /- `removed\.json` held no diagram; skipped\./)
+      assert.match(result.summary, /- `added-plain\.json` holds no diagram this version can read; skipped\./)
+      assert.match(result.summary, /- `removed\.json` held no diagram this version can read; skipped\./)
       assert.match(result.summary, /- `repaired\.json` has a diagram now, but there is no readable earlier version on the base branch to compare with\./)
       assert.match(result.summary, /- `become-diagram\.json` is new as a diagram on this branch; nothing to compare it against yet\./)
       assert.match(result.summary, /- `new-diagram\.json` is new on this branch; nothing to compare it against yet\./)
@@ -242,9 +241,9 @@ runTest('the example architecture check compares changed diagrams in another rep
       const result = run(dir)
       assert.equal(result.status, 0, result.log)
       assert.ok(!result.summary.includes('Error:'), 'files from other tools and a repaired bad shape do not fail the check')
-      assert.match(result.summary, /- `cluster\.json` holds no diagram; skipped\./)
-      assert.match(result.summary, /- `workflow\.json` holds no diagram; skipped\./)
-      assert.match(result.summary, /- `flow\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `cluster\.json` holds no diagram this version can read; skipped\./)
+      assert.match(result.summary, /- `workflow\.json` holds no diagram this version can read; skipped\./)
+      assert.match(result.summary, /- `flow\.json` holds no diagram this version can read; skipped\./)
       assert.match(result.summary, /- `bad-shape\.json` is new as a diagram on this branch; nothing to compare it against yet\./)
       assert.match(result.summary, /  Orders API → Orders API v2/)
     }
@@ -298,7 +297,7 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.match(result.summary, /Error: `empty-bundle\.json` held a diagram on the base branch but no longer reads as one; it could not be compared\./)
       assert.match(result.summary, /Error: `bytes\.json` held a diagram on the base branch but could not be read; it could not be compared\./)
       assert.match(result.summary, /Error: `one-to-list\.json` held a diagram on the base branch but no longer reads as one; it could not be compared\./)
-      assert.match(result.summary, /- `other-list\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `other-list\.json` holds no diagram this version can read; skipped\./)
       assert.match(result.summary, /## `changed\.json`/)
       assert.match(result.summary, /  Orders API → Orders API v2/)
       assert.ok(!result.summary.includes('not compared'), 'a broken file is not listed as several diagrams')
@@ -316,14 +315,15 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.match(result.log, /simulated npm failure/)
       assert.ok(!result.summary.includes('No diagram files changed'))
     }
-    // An install that reports success but leaves the tool unable to run fails the step, not skipped.
+    // Even metadata-only changes must detect an incomplete runtime install.
     {
-      const dir = newRepo({ 'diagram.json': diagram('Orders API') })
-      write(dir, 'diagram.json', diagram('Orders API v2'))
+      const dir = newRepo({ 'package.json': '{"version":1}' })
+      write(dir, 'package.json', '{"version":2}')
       commitAll(dir)
       const result = run(dir, fakeTool('npm', '#!/bin/sh\nexit 0\n'))
       assert.equal(result.status, 1, result.log)
       assert.match(result.summary, /Error: the comparison tool could not run after it was installed; no diagram was compared\./)
+      assert.match(result.log, /ajv/i)
       assert.ok(!result.summary.includes('skipped'), 'a tool that cannot run is not a skipped diagram')
       assert.ok(!result.summary.includes('## `diagram.json`'))
       assert.ok(!result.summary.includes('No diagram files changed'))
@@ -340,40 +340,16 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.match(result.log, /simulated fetch failure/)
       assert.ok(!result.summary.includes('No diagram files changed'))
     }
-    // A classifier crash fails the check instead of passing as skipped.
+    // A crash before the command produces a summary must fail and preserve stderr.
     {
       const dir = newRepo({ 'diagram.json': diagram('Orders API') })
       write(dir, 'diagram.json', diagram('Orders API v2'))
       commitAll(dir)
-      const fakeNode = `#!/bin/sh\ncase "$*" in\n  *"main.ts questions"*diagram.json*) printf 'simulated classifier crash\\n' >&2; exit 134 ;;\nesac\nexec ${quote(realNode)} "$@"\n`
+      const fakeNode = `#!/bin/sh\ncase "$*" in\n  *"main.ts architecture-check"*) echo "simulated CLI crash" >&2; exit 134 ;;\nesac\nexec ${quote(realNode)} "$@"\n`
       const result = run(dir, fakeTool('node', fakeNode))
       assert.equal(result.status, 1, result.log)
-      assert.match(result.summary, /Error: `diagram\.json` could not be classified; the comparison tool could not be run\./)
-      assert.ok(!result.summary.includes('skipped'), 'a classifier crash is not skipped')
-    }
-    // A failure while comparing cannot put a workflow command from the tool's message into the log.
-    {
-      const dir = newRepo({ 'diagram.json': diagram('Orders API') })
-      write(dir, 'diagram.json', diagram('Orders API v2'))
-      commitAll(dir)
-      const fakeNode = `#!/bin/sh\ncase "$*" in\n  *"main.ts diff"*) printf 'first line\\n::error::fake command\\nsecond line\\n' >&2; exit 7 ;;\nesac\nexec ${quote(realNode)} "$@"\n`
-      const result = run(dir, fakeTool('node', fakeNode))
-      assert.equal(result.status, 1, result.log)
-      assert.match(result.summary, /Error: `diagram\.json` could not be compared; the comparison tool message is in the job log\./)
-      assert.ok(!result.log.includes('::error::'), 'the tool message is escaped before it reaches the log')
-      assert.match(result.log, /first line/)
-      assert.ok(!result.summary.includes('No diagram files changed'))
-    }
-    // The fence length is computed in linear time, so a long run of backticks stays fast.
-    {
-      const fence = compare.match(/^backticks_in\(\) \{\n[\s\S]*?^\}/m)
-      assert.ok(fence, 'the compare step defines backticks_in')
-      const started = Date.now()
-      const done = spawnSync('bash', ['-c', `${fence[0]}\nbackticks_in "$1"; printf ' '; backticks_in "$2"; printf ' '; backticks_in "$3"`, '_', '`'.repeat(90000), '``a```b', 'plain'], { encoding: 'utf8' })
-      const elapsed = Date.now() - started
-      assert.equal(done.status, 0, done.stderr)
-      assert.equal(done.stdout, '90000 3 0')
-      assert.ok(elapsed < 1000, `a 90,000-character run took ${elapsed} ms`)
+      assert.match(result.summary, /Error: the comparison tool could not run/)
+      assert.match(result.log, /simulated CLI crash/)
     }
   } finally {
     rmSync(workspace, { recursive: true, force: true })

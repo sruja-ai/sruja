@@ -13,6 +13,7 @@ This is the first slice of #198. What it does not do yet is listed at the end.
 npm run cli -- check examples/order-saga.json
 npm run cli -- questions --json examples/order-saga.json
 npm run cli -- diff examples/order-saga.json examples/payments-api.json
+npm run cli -- architecture-check origin/main
 npm run cli -- freshness examples/order-saga.json
 npm run cli -- mcp --allow examples
 ```
@@ -30,7 +31,20 @@ and an addition. An unnamed standalone drawing is separate from every named diag
 labels changes by diagram, and `--gate` counts all blocking findings in a newly added diagram as new.
 Comparing two single drawings still compares them directly, even if their names differ.
 
-The optional pull-request check in [architecture-check.example.yml](architecture-check.example.yml) runs this `diff` over changed diagrams. The workflow fetches the tool from the public repository at the pinned commit, installs its runtime dependencies in the runner's temporary directory, and lets the tool decide which changed files hold a diagram it can read. A changed diagram is shown in the summary, and a difference between diagrams never fails the step. A file that held no diagram on the base branch, including invalid JSON, a commented `tsconfig.json` or JSON from another tool, is listed as skipped with the reason. A file that held a diagram on the base branch and is now invalid JSON, unreadable or no longer a diagram is an error; the step fails after the remaining files are compared. A failed fetch, a failed install and a file the tool cannot classify also fail the step. A diagram whose base version could not be read is noted as having no readable earlier version to compare with. To move to a newer release, change the pinned commit in the workflow to the commit its release tag names. The example needs only read permission and installs nothing in the adopting repository.
+`architecture-check <base>` writes a Markdown report of JSON files changed between the merge base
+of the given branch or commit and `HEAD`, and sends diagnostics to stderr. Run it from the repository
+root with both revisions available locally. It reads committed Git objects, ignores uncommitted edits,
+and never follows symbolic links. It compares drawings with the same logic as `diff`, including bundles.
+
+- Exit 0 means the comparison completed. Differences, additions and removals are reported.
+  Unrelated files are skipped with a reason. A repaired drawing with no readable base is listed separately.
+- Exit 1 means a previously readable drawing became unreadable. The report still covers the other files.
+- Exit 2 means the command could not run, for example because Git could not find the base revision.
+
+The [example pull-request workflow](architecture-check.example.yml) fetches a pinned CLI commit,
+installs its runtime dependencies in the runner’s temporary directory and publishes the report in
+the job summary. It needs only read access. To upgrade, set `TOOL_COMMIT` to the full commit ID of
+a release that includes `architecture-check`.
 
 ### Checking links across files (experimental)
 
