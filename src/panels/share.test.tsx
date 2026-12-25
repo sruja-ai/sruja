@@ -182,7 +182,19 @@ describe('the sheet for sharing a diagram', () => {
     const html = draw({ check: '0x4AAA', ready: false, trouble: 'The check that a person asked did not hold. Try once more.' })
 
     expect(words(html)).toContain('The check that a person asked did not hold. Try once more.')
-    expect(html).toMatch(/role="status"[^>]*>The check that a person asked/)
+    expect(html).toMatch(/role="status"><p[^>]*>The check that a person asked/)
+  })
+
+  it.each([
+    ['a link this browser could not keep', { changed: false }, 'This browser could not keep a note of the link, so it cannot show it again. Copy it now.'],
+    ['an update that did not go out', { changed: true }, 'The share service did not answer. Nothing was sent.'],
+    ['a link that could not be stopped', { changed: false }, 'The share service did not answer. The link may still work.'],
+  ])('says what went wrong with a link on show: %s', (_, { changed }, trouble) => {
+    const link = { url: LINK, until: UNTIL, changed }
+
+    expect(draw({ link, trouble })).toContain(`role="status"><p class="share__note is-warning">${trouble}</p>`)
+    // The region stands empty until then, so that a screen reader hears what is put in it.
+    expect(draw({ link })).toContain('role="status"></div>')
   })
 
   it('says when the diagram is larger than a link can hold, and offers the file instead', () => {
@@ -195,7 +207,7 @@ describe('the sheet for sharing a diagram', () => {
   it('says when the service could not be asked at all, and offers nothing else', () => {
     const html = draw({ check: 'no-answer', trouble: 'The share service did not answer. Nothing was sent.' })
 
-    expect(words(html)).toContain('The share service did not answer. Nothing was sent.')
+    expect(words(html).split('The share service did not answer. Nothing was sent.')).toHaveLength(2)
     expect(says(html)).toEqual(['Close'])
   })
 

@@ -186,10 +186,6 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
           <p className="share__note is-warning" role="status">
             This diagram is larger than a link can hold. Download it and send the file instead.
           </p>
-        ) : sheet.check === 'no-answer' ? (
-          <p className="share__note is-warning" role="status">
-            {sheet.trouble}
-          </p>
         ) : link !== null ? (
           <>
             <label className="field">
@@ -211,16 +207,13 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
             )}
           </>
         ) : (
-          <>
-            {/* Before a first link, where the service asks for it, the check stands under the choice. */}
-            {asksPerson(sheet.check) && children}
-            {sheet.trouble && (
-              <p className="share__note is-warning" role="status">
-                {sheet.trouble}
-              </p>
-            )}
-          </>
+          // Before a first link, where the service asks for it, the check stands under the choice.
+          asksPerson(sheet.check) && children
         )}
+        {/* Always on the page, so a screen reader announces the text when it appears. */}
+        <div className="share__trouble" role="status">
+          {sheet.trouble && <p className="share__note is-warning">{sheet.trouble}</p>}
+        </div>
         <div className="dialog__actions">
           {sheet.stopping ? (
             <>
