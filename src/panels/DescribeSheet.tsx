@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { INTERACTIONS, interactionOf, type Interaction } from '../model/connections.ts'
@@ -141,9 +141,23 @@ function DescribeForm() {
   const [own, setOwn] = useState(STARTER)
   const [example, setExample] = useState<string | null>(null)
   const [side, setSide] = useState<'own' | 'example'>('own')
-  // The text the hint was last read from: after a pause in typing, or at once when the box is left or the other text is put in it.
+  // The text the hint was last read from: after a pause in typing or after the box is left, or at once when the other text is put in it.
   const [judged, setJudged] = useState(STARTER)
   const [pause] = useState(() => afterPause(setJudged))
+  // Nothing is read while a pointer is down, wherever it is pressed: the hint moves what stands under it, and a press
+  // begun inside the pause would be lost.
+  useEffect(() => {
+    const down = () => pause.hold()
+    const up = () => pause.release()
+    document.addEventListener('pointerdown', down, true)
+    document.addEventListener('pointerup', up, true)
+    document.addEventListener('pointercancel', up, true)
+    return () => {
+      document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('pointerup', up, true)
+      document.removeEventListener('pointercancel', up, true)
+    }
+  }, [pause])
   const [mermaid, setMermaid] = useState(MERMAID_STARTER)
   const [deployedText, setDeployedText] = useState('')
   const [deployedFile, setDeployedFile] = useState('')
@@ -272,7 +286,7 @@ function DescribeForm() {
             aria-label="Your system, one thing a line"
             value={outline}
             onChange={(event) => write(event.target.value)}
-            onBlur={() => pause.now(outline)}
+            onBlur={() => pause.typed(outline)}
           />
         ) : source === 'mermaid' ? (
           <textarea

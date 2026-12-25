@@ -35,10 +35,14 @@ const wordOf = (raw: string): string => raw.replace(/’/g, "'").replace(/^[^\p{
 /**
  * Whether a line of the outline reads as a sentence, which would be drawn as one block named after the whole line.
  *
- * A line reads as a sentence only when it ends as one does, in a full stop, a question mark or an exclamation mark.
- * Then it reads as one when it holds a strong word after its first, or begins with an opening word. A strong word right
- * after a describing word is not heard. Small words are enough only when three or more stand in a line written in lower
- * case after its first word, a capital only where a new sentence starts: "Department of Health of the Republic of the
+ * Only the sentences a line has finished are read, up to its last closing mark, so that what is typed after a finished
+ * sentence does not hide it. A mark inside a name ("St. John's Hospital", "Node.js API") finishes nothing that reads
+ * as a sentence.
+ *
+ * The finished part reads as a sentence when it ends as one does, in a full stop, a question mark or an exclamation
+ * mark, and holds a strong word after its first, or begins with an opening word. A strong word right after a
+ * describing word is not heard. Small words are enough only when three or more stand in a part written in lower case
+ * after its first word, a capital only where a new sentence starts: "Department of Health of the Republic of the
  * Philippines" has two, and is a name.
  *
  * Anything in brackets is left out. A sentence that is not known costs nothing, since the text is drawn as it was
@@ -47,8 +51,9 @@ const wordOf = (raw: string): string => raw.replace(/’/g, "'").replace(/^[^\p{
 export function holdsSentence(outline: string): boolean {
   return outlineKinds(outline).some(({ name }) => {
     const said = name.replace(/\([^)]*\)/g, ' ').trim()
-    if (!/[.!?]["'”’)\]]*$/.test(said)) return false
-    const [first = '', ...rest] = said.split(/\s+/).filter(Boolean)
+    const finished = said.match(/^.*[.!?]["'”’)\]]*(?=\s|$)/)?.[0]
+    if (!finished) return false
+    const [first = '', ...rest] = finished.split(/\s+/).filter(Boolean)
     const words = rest.map(wordOf)
     const strong = words.filter((word, at) => STRONG_WORDS.includes(word) && !DESCRIBING_WORDS.includes(words[at - 1] ?? ''))
     if (strong.length > 0 || OPENING_WORDS.includes(wordOf(first).toLowerCase())) return true
@@ -64,11 +69,17 @@ export function holdsSentence(outline: string): boolean {
 export const SENTENCE_PAUSE = 700
 
 /**
- * Reads the outline after a pause in typing, so that a hint does not come and go while a sentence is typed, and at once
- * when the person leaves the box or another text is put in it. Each key starts the pause again.
+ * Reads the outline after a pause in typing, so that a hint does not come and go while a sentence is typed, and at
+ * once when another text is put in the box. Each key starts the pause again.
+ *
+ * Nothing is read while a pointer is down: the hint moves what stands under it, and a press begun inside the pause
+ * would be lost. What the pause ended with is read a moment after the pointer is up, once the press has landed.
  */
 export function afterPause(read: (text: string) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
+  // What is to be read when the pointer is up, when the pause ended while it was down.
+  let due: string | null = null
+  let held = false
   const stop = () => {
     clearTimeout(timer)
     timer = undefined
@@ -76,10 +87,25 @@ export function afterPause(read: (text: string) => void) {
   return {
     typed(text: string) {
       stop()
-      timer = setTimeout(() => read(text), SENTENCE_PAUSE)
+      due = null
+      timer = setTimeout(() => {
+        if (held) due = text
+        else read(text)
+      }, SENTENCE_PAUSE)
+    },
+    hold() {
+      held = true
+    },
+    release() {
+      held = false
+      if (due === null) return
+      const text = due
+      due = null
+      timer = setTimeout(() => read(text), 0)
     },
     now(text: string) {
       stop()
+      due = null
       read(text)
     },
   }

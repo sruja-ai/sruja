@@ -144,6 +144,10 @@ describe('a line that reads as a sentence', () => {
       "The system doesn't share the address with the lab.",
       'We send an invoice, but the customer has not paid.',
       'Field workers visit villages and they record readings.',
+      `${SENTENCE} The nurse`,
+      `${SENTENCE} The nurse calls the patient if the pressure is high.`,
+      'Payment is taken. An email ',
+      'Is the lab open? The nurse ',
     ]) {
       expect(holdsSentence(line), line).toBe(true)
     }
@@ -191,6 +195,18 @@ describe('a line that reads as a sentence', () => {
     }
   })
 
+  it('is not started by a full stop inside a name, with or without more words after it', () => {
+    const names = [
+      'St. John’s Hospital', 'Dr. Smith’s clinic', 'No. 4 Main Street', 'Node.js API', 'Acme Inc. Billing of the North',
+      'St. John’s Hospital for the children of the north', 'Dr. Smith’s clinic at the corner of the high street',
+      'No. 4 Main Street, the north entrance', 'Node.js API for the orders of the clinic', 'Acme Inc. Billing of the North and the East',
+      'U.S. Department of State', 'Mr. and Mrs. Smith', 'Version 2.0 of the API', 'Example 3.5 percent of the total',
+    ]
+    for (const name of names) {
+      for (const line of [name, `${name}.`, `  ${name}.`, `- ${name}.`]) expect(holdsSentence(line), line).toBe(false)
+    }
+  })
+
   it('hears words in lower case only, and nothing in a script without capitals', () => {
     expect(holdsSentence('THE DOCTOR REVIEWS THE RESULTS THE NEXT DAY.')).toBe(false)
     expect(holdsSentence('IT Helpdesk Is The First Port Of Call.')).toBe(false)
@@ -202,6 +218,29 @@ describe('a line that reads as a sentence', () => {
 })
 
 describe('the pause before the outline is read again', () => {
+  it('reads nothing while a pointer is down, and what was due once it is up, in a moment and not under the press', () => {
+    vi.useFakeTimers()
+    try {
+      const read = vi.fn()
+      const pause = afterPause(read)
+      pause.typed('A field')
+      pause.hold()
+      vi.advanceTimersByTime(SENTENCE_PAUSE * 2)
+      expect(read).not.toHaveBeenCalled()
+      pause.release()
+      expect(read).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(read.mock.calls).toEqual([['A field']])
+      pause.typed('A field worker')
+      pause.hold()
+      pause.release()
+      vi.advanceTimersByTime(SENTENCE_PAUSE)
+      expect(read.mock.calls).toEqual([['A field'], ['A field worker']])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('waits for a pause in typing that starts again with each key, and reads at once when the box is left or switched', () => {
     vi.useFakeTimers()
     try {
@@ -351,6 +390,22 @@ describe('the hint for a sentence in the outline', () => {
     expect(said(rest(view))).toBe(hint)
   })
 
+  it('is said once while more is typed on the same line after the finished sentence, with a pause after each part', () => {
+    const view = sheet()
+    const heard: (string | undefined)[] = []
+    const after = (html: string) => {
+      heard.push(said(html))
+      return html
+    }
+    after(view.keys(SENTENCE))
+    after(rest(view))
+    after(view.write(`${SENTENCE} The nurse`))
+    after(rest(view))
+    after(view.write(`${SENTENCE} The nurse calls the patient if the pressure is high.`))
+    after(rest(view))
+    expect(heard).toEqual(['', hint, hint, hint, hint, hint])
+  })
+
   it('says nothing for a name that grows an article on its way', () => {
     const view = sheet()
     for (const typed of ['Front of', 'Front of the a', 'Front of the app']) {
@@ -361,11 +416,11 @@ describe('the hint for a sentence in the outline', () => {
     expect(view.draw()).not.toContain('Use the example')
   })
 
-  it('is decided at once when the box is left', () => {
+  it('is read after the pause when the box is left, and not in the moment of leaving it', () => {
     const view = sheet()
     view.keys(SENTENCE)
-    expect(said(view.draw())).toBe('')
-    expect(said(view.leave())).toBe(hint)
+    expect(said(view.leave())).toBe('')
+    expect(said(rest(view))).toBe(hint)
   })
 
   it('keeps the person’s own text and the example side by side, each with its latest words, however often the press is used', () => {

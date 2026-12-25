@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 
 const SENTENCE = 'A field worker visits a village, records blood pressure on a tablet, and the clinic doctor reviews the results the next day.'
+/** Typed on the same line after the sentence, then paused over, as the second review did. */
+const AFTER = [' The nurse', ' calls the patient if the pressure is high.']
 /** Typed a key at a time, with a pause after its first full stop. */
 const TYPED = 'A nurse opens the app. The doctor sees the results on a screen.'
 /** A name that holds an article for a moment while it is typed. */
@@ -115,9 +117,16 @@ export async function checkDescribeSentence(browser, url) {
       await watch()
       await typeTo(SENTENCE)
       await hinted()
-      assert.equal(await changes(), 1, `${at}: the status line changed ${await changes()} times while the sentence was typed`)
+      // More on the same line after the finished sentence, a pause after each part: the hint stays, and is not said again.
+      for (const [part, typed] of AFTER.map((part, index) => [part, SENTENCE + AFTER.slice(0, index + 1).join('')])) {
+        await typeTo(typed)
+        await page.waitForTimeout(SETTLE)
+        assert.equal(await said(), HINT, `${at}: the hint went while the line still held its finished sentence, after “${part}”`)
+      }
+      assert.equal(await changes(), 1, `${at}: the status line changed ${await changes()} times, and a screen reader would have heard each one`)
       assert.deepEqual(await dialog.getByRole('list', { name: 'Example outline' }).getByRole('listitem').allInnerTexts(), ['Load balancer', '· Orders API', '· · Orders DB'], `${at}: the example is not three lines with their depth`)
       assert.equal(await reachable(button('Use the example')), true, `${at}: Use the example cannot be used where it stands`)
+      await box.fill(SENTENCE)
       await act(button('Show types and connections'))
       assert.equal(await dialog.locator('select#describe-kind-0').getAttribute('aria-label'), `Kind of ${SENTENCE}`, `${at}: the sentence cannot be shown and drawn as it was typed`)
 
@@ -159,5 +168,102 @@ export async function checkDescribeSentence(browser, url) {
       await context.close()
     }
   }
-  console.log('Describe your system: a sentence in the outline brings a hint said once, after a pause in typing, and an example one press puts in and one press takes back, with both texts kept through every tab; long official names bring no hint; by keyboard at 1440 by 900 and by touch at 390 by 844.')
+  await checkPressInsideThePause(browser, url)
+  console.log('Describe your system: a sentence in the outline brings a hint said once, after a pause in typing, and it stays while more is typed after it; an example is one press in and one press back, with both texts kept through every tab; long official names bring no hint; a press made inside the pause lands. By keyboard at 1440 by 900, by touch at 390 by 844 and 320 by 568.')
+}
+
+/**
+ * A press made inside the pause after typing lands, because nothing is read while a pointer is down: the hint does
+ * not move the button under it. The sheet leaves no empty place for the hint.
+ */
+async function checkPressInsideThePause(browser, url) {
+  const main = 'Show types and connections'
+  for (const [width, height, way] of [[1440, 900, 'mouse'], [1440, 900, 'keyboard'], [390, 844, 'touch'], [320, 568, 'touch']]) {
+    const touch = way === 'touch'
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, reducedMotion: 'reduce' })
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    const open = async () => {
+      await page.goto(url)
+      const more = page.locator('.canvas-empty summary')
+      const describe = page.getByRole('button', { name: 'Describe your system', exact: true })
+      if (touch) {
+        await more.tap()
+        await describe.tap()
+      } else {
+        await more.click()
+        await describe.click()
+      }
+      const dialog = page.getByRole('dialog', { name: 'Describe your system' })
+      await dialog.locator('textarea[name="outline"]').waitFor()
+      return dialog
+    }
+    // The sentence from an empty box: a key at a time where there are keys.
+    const type = async (box, text) => {
+      await box.fill('')
+      if (touch) await box.fill(text)
+      else await box.pressSequentially(text)
+    }
+    // The press is made at once, inside the pause after typing. Where a pointer can be held, it is held past the pause and then let go.
+    const press = async (control) => {
+      if (way === 'mouse') {
+        await control.hover()
+        await page.mouse.down()
+        await page.waitForTimeout(SETTLE)
+        await page.mouse.up()
+      } else if (touch) await control.tap()
+      else await control.press('Enter')
+    }
+    const at = `${way} at ${width}×${height}`
+    try {
+      // Nothing stands empty between the box and its button where the hint will come.
+      const first = await open()
+      const room = await first.evaluate((element) => {
+        const below = element.querySelector('textarea').getBoundingClientRect().bottom
+        const main = [...element.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Show types and connections')
+        return Math.round(main.getBoundingClientRect().top - below)
+      })
+      assert(room >= 0 && room <= 12, `${at}: ${room} pixels stand empty between the box and its button`)
+
+      // The sentence, then the button at once, held past the pause: the types are shown.
+      const typed = await open()
+      await type(typed.locator('textarea[name="outline"]'), SENTENCE)
+      await press(typed.getByRole('button', { name: main, exact: true }))
+      await typed.locator('select#describe-kind-0').waitFor()
+      assert.equal(await typed.locator('select#describe-kind-0').getAttribute('aria-label'), `Kind of ${SENTENCE}`, `${at}: the press inside the pause did not land on ${main}`)
+
+      // The sentence, then Close at once: the sheet closes.
+      const closed = await open()
+      await type(closed.locator('textarea[name="outline"]'), SENTENCE)
+      await press(closed.getByRole('button', { name: 'Close', exact: true }))
+      await closed.waitFor({ state: 'hidden' })
+
+      // The hint is on show; the text is changed to an outline of names and the button is pressed at once: the press lands, and the hint goes.
+      const changed = await open()
+      const box = changed.locator('textarea[name="outline"]')
+      await type(box, SENTENCE)
+      await changed.getByRole('status').filter({ hasText: HINT }).waitFor()
+      await box.fill(OUTLINE)
+      await press(changed.getByRole('button', { name: main, exact: true }))
+      await changed.locator('select#describe-kind-0').waitFor()
+      assert.equal(await changed.locator('select#describe-kind-0').getAttribute('aria-label'), 'Kind of Department of Health of the Republic of the Philippines', `${at}: the press did not land after the edit that ended the sentence`)
+      await page.waitForTimeout(SETTLE)
+      assert.equal(await changed.getByRole('status').innerText(), '', `${at}: the hint stayed after the edit that ended the sentence`)
+
+      // The hint is on show; the text is changed and Use the example is pressed at once: the example is put in the box.
+      const used = await open()
+      const own = used.locator('textarea[name="outline"]')
+      await type(own, SENTENCE)
+      await used.getByRole('status').filter({ hasText: HINT }).waitFor()
+      await own.fill(OUTLINE)
+      await press(used.getByRole('button', { name: 'Use the example', exact: true }))
+      assert.equal(await own.inputValue(), EXAMPLE.join('\n'), `${at}: Use the example did not land after the edit that ended the sentence`)
+
+      assert.deepEqual(wrong, [], `${at}: the page went wrong: ${wrong.join(' | ')}`)
+    } finally {
+      await context.close()
+    }
+  }
 }
