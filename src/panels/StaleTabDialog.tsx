@@ -1,6 +1,4 @@
-import { downloadDiagram } from '../io/importExport.ts'
-import { useDiagrams } from '../state/diagrams.ts'
-import { useDiagram } from '../state/store.ts'
+import { downloadThisTabsVersion } from '../state/refusedVersion.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { staleTabWords } from './staleTabWords.ts'
@@ -18,14 +16,13 @@ export function StaleTabDialog() {
   const close = () => {
     useUi.getState().setStaleTab(null)
     useUi.getState().toast('error', staleTabWords(staleTab.name, staleTab.deleted), {
-      action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
+      action: { label: 'Download it', run: downloadThisTabsVersion },
       // About another tab and not about a diagram: opening another diagram does not take it away.
       stays: true,
     })
   }
   const download = () => {
-    // The name on this tab's screen: one typed here and not stored is kept nowhere else.
-    downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name)
+    downloadThisTabsVersion()
     close()
   }
   return (

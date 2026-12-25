@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import { discussionDraft, keepDiscussionDraft } from './discussionDrafts.ts'
-import { forgetUnclearSend, runningSend, sendDraft, unclearSend } from './discussionSends.ts'
+import { forgetUnclearSend } from './discussionSends.ts'
 import type { SendReply } from './discussionSends.ts'
 import { fitsMessage, sendRefusalWords } from './discussionWords.ts'
+import { useDraftSend } from './useDraftSend.ts'
 
 type Props = {
   label: string
@@ -21,31 +22,9 @@ export function DiscussionMessageBox({ label, place, sendLabel, send, onSent, on
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState(() => discussionDraft(place))
-  const warning = useRef<HTMLParagraphElement>(null)
-  // Also the send a form closed since then began, so the same text cannot be sent twice.
-  const [running, setRunning] = useState(() => runningSend(place))
-  const sending = running !== null
-  const [trouble, setTrouble] = useState<string | null>(() => {
-    const unclear = unclearSend(place)
-    return unclear === null ? null : sendRefusalWords(unclear)
-  })
+  const { sending, trouble, setTrouble, start, warning } = useDraftSend<HTMLParagraphElement>(place, sendRefusalWords, onSent)
 
   useEffect(() => box.current?.focus(), [])
-  useEffect(() => {
-    if (running === null) return
-    let isOpen = true
-    void running.then((reply) => {
-      if (!isOpen) return
-      setRunning(null)
-      if (reply?.ok) onSent()
-      else setTrouble(reply === null ? 'Sign in again to send this.' : sendRefusalWords(reply.reason, reply.status))
-    })
-    return () => { isOpen = false }
-  }, [running, onSent])
-  // On a phone the form can fill the dialog, with its warning below the part on show.
-  useEffect(() => {
-    if (trouble !== null) warning.current?.scrollIntoView({ block: 'center' })
-  }, [trouble])
 
   const write = (next: string) => {
     setText(next)
@@ -58,8 +37,7 @@ export function DiscussionMessageBox({ label, place, sendLabel, send, onSent, on
       box.current?.focus()
       return
     }
-    setTrouble(null)
-    setRunning(sendDraft(place, text, send))
+    start(text, send)
   }
 
   return (

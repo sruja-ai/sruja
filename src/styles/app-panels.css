@@ -1404,6 +1404,10 @@ button.topbar__line:focus-visible {
   margin-top: var(--space-16);
 }
 
+/* The Needs attention button has no heading to keep it apart from a list above it. */
+.library__section + .button {
+  margin-top: var(--space-16);
+}
 .library__section .help__heading {
   margin: 0 0 var(--space-8);
 }

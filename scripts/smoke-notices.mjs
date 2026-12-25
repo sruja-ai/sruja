@@ -97,7 +97,7 @@ async function questionAndReply(browser, url, service) {
     await ben.reload()
     await ben.act(ben.home(/^Library — [^—]*$/))
     await ben.library.waitFor()
-    assert.equal(await ben.library.getByText('For you').count(), 0, 'A removed reader was still told of the discussion')
+    assert.equal(await ben.library.getByText('Discussions waiting for you').count(), 0, 'A removed reader was still told of the discussion')
     for (const { errors } of [ana, ben]) assert.deepEqual(errors, [])
   } finally {
     await ana.context.close()

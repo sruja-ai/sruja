@@ -1,5 +1,6 @@
 import { Bell, BellRing, History } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Landing } from '../io/compare.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { fetchTeamVersions, listWatching, unwatchTeam, watchTeam, shareRefusalReason } from '../io/share.ts'
@@ -10,7 +11,11 @@ import { originOf } from '../state/teamLinks.ts'
 import type { Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { openVersionAt } from './linkOpen.ts'
+
+// The build switch of the version reviews (onDemandSheets.ts). Fetched when the history is opened.
+const ApprovedVersion = import.meta.env.VITE_VERSION_REVIEW === '1' ? lazyPart(() => import('./ApprovedVersion.tsx').then((part) => ({ default: part.ApprovedVersion }))) : null
 
 /*
  * The strip a copy of a team link stands under, and the list of the link's versions. A copy remembers the link it was
@@ -37,6 +42,8 @@ export type VersionBarProps = {
   watching: boolean
   /** The versions of the link, while the history is on show. Null while it is put away. */
   versions: TeamVersionInfo[] | null
+  /** Which version is approved, for the head of the history. */
+  approval?: ReactNode
   openLatest: () => void
   showHistory: () => void
   toggleWatch: () => void
@@ -49,7 +56,7 @@ export type VersionBarProps = {
  * the copy is the latest. Behind, it says so and offers the latest beside this one, a Watch of the link, and the
  * link's history — which, once open, stays open while the copy itself is caught up.
  */
-export function VersionBar({ head, origin, watching, versions, openLatest, showHistory, toggleWatch, openVersion, closeHistory }: VersionBarProps) {
+export function VersionBar({ head, origin, watching, versions, approval, openLatest, showHistory, toggleWatch, openVersion, closeHistory }: VersionBarProps) {
   const behind = origin !== null && head !== null && head.version > origin.version
   if (!behind && versions === null) return null
   return (
@@ -78,6 +85,7 @@ export function VersionBar({ head, origin, watching, versions, openLatest, showH
       )}
       {versions !== null && (
         <Dialog title="Version history" onClose={closeHistory}>
+          {approval}
           {versions.length === 0 ? (
             <p className="panel-hint">No versions of this link yet. The first publish makes one.</p>
           ) : (
@@ -243,6 +251,7 @@ export function VersionBarFor() {
       origin={origin}
       watching={watching}
       versions={versions}
+      approval={origin !== null && ApprovedVersion && <Suspense fallback={null}><ApprovedVersion share={origin.share} /></Suspense>}
       openLatest={() => {
         if (head !== null) openAt(head.version, head.landing)
       }}

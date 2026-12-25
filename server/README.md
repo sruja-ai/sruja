@@ -237,7 +237,7 @@ saved. The two routes above work either way. Turn it on in a later change, once 
 No index has to be made. The list is filtered and sorted by `expiresAt` alone, inside one person’s collection, and Firestore
 indexes every single field that way by itself. It would fail if someone exempted `waiting.expiresAt` from indexing.
 
-The app has its own switch: the dot on the Library button and the **For you** list are only in a build made with
+The app has its own switch: the dot on the Library button and the **Discussions waiting for you** list are only in a build made with
 `VITE_DISCUSSION_NOTICES=1`, together with `VITE_TEAM_DISCUSSION=1`. Turn writing on in the service first, then make that build.
 `node scripts/try-discussion.mjs` has both switched on.
 
@@ -291,6 +291,11 @@ its review stays and the GET says `inHistory` is false. `waitingFor` on the docu
 decided yet, for `GET /reviews`. A version’s own document keeps the account that published it, so that person cannot
 review it under another address. A version that does not say who published it cannot be sent for review. No answer carries an account id, only the verified
 address at the time of each action.
+
+The app has its own switch: **Version review** is in its More menu, and **Waiting for your review** in its Library, only in
+a build made with `VITE_VERSION_REVIEW=1`. Turn writing on in the service first, then make that build.
+`scripts/smoke-version-review.mjs` tries both together with two people. To try it by hand, run
+`node scripts/try-discussion.mjs` from the root. It needs no account.
 
 #### Turning reviews on
 

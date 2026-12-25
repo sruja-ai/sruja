@@ -1,12 +1,12 @@
 /* The discussions that wait for a person, at the head of the Library. */
-.for-you {
+.waiting-discussions {
   display: grid;
   gap: var(--space-6);
-  margin: 0 0 var(--space-16);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
-.for-you__row {
+.waiting-discussions__row {
   display: grid;
   gap: var(--space-4);
   width: 100%;
@@ -21,10 +21,10 @@
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-.for-you__row:hover {
+.waiting-discussions__row:hover {
   background: var(--panel-quiet);
 }
-.for-you__place {
+.waiting-discussions__place {
   color: var(--ink-500);
   font-size: var(--text-s);
 }

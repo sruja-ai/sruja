@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import type { ComponentProps, FormEvent, ReactNode } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
+import type { LinkCopy } from '../io/maintenance.ts'
 import { plural } from '../model/summary.ts'
 import { ownerOf, useDirectorySearch } from '../state/directorySearch.ts'
 import { DirectoryResult } from './DirectoryResult.tsx'
@@ -12,6 +13,9 @@ import { SignInWithGoogle } from './MyLinks.tsx'
 import { resultIdOf } from './openDirectorySystem.ts'
 import { useWatchedLinks } from './useWatchedLinks.ts'
 import './workspace-directory.css'
+
+type ReadLinkCopiesProps = ComponentProps<typeof import('./NeedsAttention.tsx').ReadLinkCopies>
+const ReadLinkCopies = lazy<(props: ReadLinkCopiesProps) => ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.ReadLinkCopies }), () => ({ default: () => null })))
 
 /**
  * The systems a person's Workspace has listed, in the Library. Each is the latest published version of a team link, kept
@@ -42,6 +46,8 @@ export function WorkspaceDirectory({ watchingChanges, onWatchingChanged }: { wat
 function DirectorySearch({ watchingChanges, onWatchingChanged }: { watchingChanges: number; onWatchingChanged: () => void }) {
   const { query, found, foundFor, isSearching, refusal, search, refresh, searchNextPage, returnTo } = useDirectorySearch()
   const [words, setWords] = useState(query.words)
+  // Null until the diagrams on this device have been read.
+  const [copies, setCopies] = useState<ReadonlyMap<string, LinkCopy> | null>(null)
   // Read once, as the sheet opens: the row that takes the focus when the person comes back to the results.
   const [returnToId] = useState(() => useDirectorySearch.getState().returnToId)
   const { watchedIds, isUnread, readAgain, toggleWatch, trouble } = useWatchedLinks(watchingChanges, onWatchingChanged)
@@ -110,10 +116,17 @@ function DirectorySearch({ watchingChanges, onWatchingChanged }: { watchingChang
         </p>
       )}
 
+      <Suspense fallback={null}>
+        <ReadLinkCopies onRead={setCopies} />
+      </Suspense>
+      {copies !== null && found?.systems.some(({ id }) => !copies.has(id)) && (
+        <p className="share__note">Whether a system needs attention is known only when you have a copy on this device.</p>
+      )}
+
       {found !== null && found.systems.length > 0 && (
         <ul className="directory__results">
           {found.systems.map((system) => (
-            <DirectoryResult key={system.id} system={system} isWatched={watchedIds?.has(system.id) ?? null} takesFocus={system.id === returnToId} onToggleWatch={() => toggleWatch(system.id)} />
+            <DirectoryResult key={system.id} system={system} copy={copies?.get(system.id)} isWatched={watchedIds?.has(system.id) ?? null} takesFocus={system.id === returnToId} onToggleWatch={() => toggleWatch(system.id)} />
           ))}
         </ul>
       )}

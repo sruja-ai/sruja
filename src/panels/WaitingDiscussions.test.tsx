@@ -9,10 +9,10 @@ vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
 
-import { ForYou } from './ForYou.tsx'
+import { WaitingDiscussions } from './WaitingDiscussions.tsx'
 
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
-const panel = panelTest(() => renderToStaticMarkup(<ForYou />), { nameOf: (props) => words(renderToStaticMarkup(<>{props.children}</>)).trim() })
+const panel = panelTest(() => renderToStaticMarkup(<WaitingDiscussions />), { nameOf: (props) => words(renderToStaticMarkup(<>{props.children}</>)).trim() })
 const notice = (more: Partial<Notice>): Notice => ({ link: 'abcdefghijklmnop', title: 'Shop', thread: 't1', kind: 'reply', words: 'Orders database', by: 'ana@acme.example', at: '2026-12-20T10:00:00.000Z', messages: 2, ...more })
 
 afterEach(() => {

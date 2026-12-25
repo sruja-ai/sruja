@@ -14,6 +14,7 @@ import { systemsOf } from '../io/systemMap.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { WorkspaceDirectory } from './WorkspaceDirectory.tsx'
 import { SampleList } from './SampleList.tsx'
 import { DiagramRow } from './LibraryDiagramRow.tsx'
@@ -22,9 +23,9 @@ import { useWhereItLives } from './whereItLives.ts'
 
 /*
  * The Library: the one list of every diagram, opened from the name on the bar. Starting and opening
- * live at the head — New, Open a file, Drive — and the sections follow: the discussions that wait for
- * this person; the diagrams kept on this device, most recently used first; My links and Watching,
- * moved here from Share; the examples.
+ * live at the head — New, Open a file, Drive — and the sections follow: the discussions and the
+ * versions that wait for this person; the diagrams kept on this device, most recently used first; My links
+ * and Watching, moved here from Share; the examples.
  * Saving and exporting the open diagram are More's to offer, and marking one as checked is the
  * diagram's Properties: none of them are copied here.
  */
@@ -32,7 +33,9 @@ import { useWhereItLives } from './whereItLives.ts'
 const NeedsAttentionCount = lazy<() => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
 
 // Read directly, so a build with notices off drops the import. A part that cannot be fetched is left out of the Library.
-const ForYou = import.meta.env.VITE_DISCUSSION_NOTICES === '1' ? lazy<() => React.ReactNode>(() => import('./ForYou.tsx').then((part) => ({ default: part.ForYou }), () => ({ default: () => null }))) : null
+const WaitingDiscussions = import.meta.env.VITE_DISCUSSION_NOTICES === '1' ? lazy<() => React.ReactNode>(() => import('./WaitingDiscussions.tsx').then((part) => ({ default: part.WaitingDiscussions }), () => ({ default: () => null }))) : null
+// The build switch of the version reviews (onDemandSheets.ts). Fetched with the Library, not at startup.
+const WaitingReviews = import.meta.env.VITE_VERSION_REVIEW === '1' ? lazyPart(() => import('./WaitingReviews.tsx').then((part) => ({ default: part.WaitingReviews }))) : null
 
 /** The Library sheet. App draws it, as it draws the other sheets. */
 export function Library() {
@@ -90,7 +93,8 @@ function LibrarySheet() {
           </div>
         </div>
 
-        {ForYou && <Suspense fallback={null}><ForYou /></Suspense>}
+        {WaitingDiscussions && <Suspense fallback={null}><WaitingDiscussions /></Suspense>}
+        {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
 
         <button id="library-needs-attention" type="button" className="button" onClick={() => useUi.getState().setNeedsAttention(true)}>
           Needs attention<Suspense fallback={null}><NeedsAttentionCount /></Suspense>

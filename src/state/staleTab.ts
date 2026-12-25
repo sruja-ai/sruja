@@ -2,6 +2,7 @@ import { parseSaved, watchSaved } from '../io/storage.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
 import { stableText } from '../model/stableText.ts'
 import type { Model } from '../model/types.ts'
+import { nextSeq } from './editClock.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -20,14 +21,52 @@ let baseline: Saved | null = null
 /** Set once this tab has fallen behind: nothing here writes again until the page is reloaded. */
 let stale = false
 
+/** The text of the last save this tab wrote, or null before the first. Storage that holds any other text was written by another tab. */
+let lastWritten: string | null = null
+
+/** For each diagram and system that another tab changed, made or deleted: when this tab found out, in the order of its own edits (editClock.ts). */
+const changedElsewhere = new Map<string, number>()
+
 /** The save the page just read back, at boot: what this tab knows from here on. */
 export function noteLoaded(saved: Saved | null): void {
   baseline = saved
+  lastWritten = null
+  changedElsewhere.clear()
 }
 
-/** The save this tab has just written: what it knows from here on. */
-export function noteAuthored(saved: Saved): void {
+/**
+ * The save this tab has just written: what it knows from here on. Such a save carries what other tabs saved in the
+ * diagrams that are not open here, so what they changed is noted first: the new baseline no longer shows it.
+ */
+export function noteAuthored(saved: Saved, written: string | null = null, replaced: string | null = null): void {
+  if (replaced !== null && replaced !== lastWritten) noteChangedElsewhere(parseSaved(replaced).saved)
+  lastWritten = written
   baseline = saved
+}
+
+/** Marks every diagram and system of `fresh` that differs from what this tab last knew. */
+function noteChangedElsewhere(fresh: Saved | undefined): void {
+  if (baseline === null || fresh === undefined || fresh === baseline) return
+  const at = nextSeq()
+  const known = new Map(baseline.diagrams.map((diagram) => [diagram.id, diagram]))
+  const kept = new Map(fresh.diagrams.map((diagram) => [diagram.id, diagram]))
+  for (const id of new Set([...known.keys(), ...kept.keys()])) {
+    if (carriesWork(known.get(id), kept.get(id))) changedElsewhere.set(id, at)
+  }
+  for (const id of new Set([...Object.keys(baseline.systems), ...Object.keys(fresh.systems)])) {
+    const [one, other] = [baseline.systems[id], fresh.systems[id]]
+    // The other fields of a system change when it is only looked at.
+    if (one?.name !== other?.name || one?.rootDiagramId !== other?.rootDiagramId) changedElsewhere.set(id, at)
+  }
+}
+
+/**
+ * Returns the first of these diagrams and systems that another tab changed, made or deleted after the edit numbered
+ * `seq`, or undefined when there is none. `fresh` is the save as it is kept now.
+ */
+export function changedElsewhereSince(seq: number, ids: readonly string[], fresh: Saved): string | undefined {
+  noteChangedElsewhere(fresh)
+  return ids.find((id) => (changedElsewhere.get(id) ?? 0) > seq)
 }
 
 /** Whether this tab has fallen behind and is holding its version apart until the page is reloaded. */
@@ -140,9 +179,9 @@ export function foreignSave(raw: string | null, open: { id: string; name: string
 
 /** Lets go of what this tab knew, for a test that sets up its own. */
 export function resetForTests(): void {
-  baseline = null
+  noteLoaded(null)
   stale = false
 }
 
 // Every save this page writes is what it knows from then on, wherever in the page it was written from.
-watchSaved((saved) => noteAuthored(saved))
+watchSaved(noteAuthored)
