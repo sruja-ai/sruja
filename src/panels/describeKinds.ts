@@ -32,36 +32,46 @@ const DESCRIBING_WORDS: readonly string[] = ['who', 'whom', 'whose', 'which', 't
 /** The word with the marks around it taken off. A phone writes the apostrophe of "don’t" curved, so it is made straight, as the list holds it. */
 const wordOf = (raw: string): string => raw.replace(/’/g, "'").replace(/^[^\p{L}\p{N}]+/u, '').replace(/[^\p{L}\p{N}]+$/u, '')
 
-/**
- * Whether a line of the outline reads as a sentence, which would be drawn as one block named after the whole line.
- *
- * Only the sentences a line has finished are read, up to its last closing mark, so that what is typed after a finished
- * sentence does not hide it. A mark inside a name ("St. John's Hospital", "Node.js API") finishes nothing that reads
- * as a sentence.
- *
- * The finished part reads as a sentence when it ends as one does, in a full stop, a question mark or an exclamation
- * mark, and holds a strong word after its first, or begins with an opening word. A strong word right after a
- * describing word is not heard. Small words are enough only when three or more stand in a part written in lower case
- * after its first word, a capital only where a new sentence starts: "Department of Health of the Republic of the
- * Philippines" has two, and is a name.
- *
- * Anything in brackets is left out. A sentence that is not known costs nothing, since the text is drawn as it was
- * typed. A hint on a good outline would say a name is wrong.
- */
+// A period in a title or an initialism does not finish the surrounding phrase.
+const ABBREVIATION = /^(?:(?:[a-z]\.){2,}|(?:st|dept|mr|mrs|dr|no|inc|etc)\.)$/i
+
+/** Stop at the first match so later words cannot undo a finished sentence. */
 export function holdsSentence(outline: string): boolean {
   return outlineKinds(outline).some(({ name }) => {
-    const said = name.replace(/\([^)]*\)/g, ' ').trim()
-    const finished = said.match(/^.*[.!?]["'”’)\]]*(?=\s|$)/)?.[0]
-    if (!finished) return false
-    const [first = '', ...rest] = finished.split(/\s+/).filter(Boolean)
-    const words = rest.map(wordOf)
-    const strong = words.filter((word, at) => STRONG_WORDS.includes(word) && !DESCRIBING_WORDS.includes(words[at - 1] ?? ''))
-    if (strong.length > 0 || OPENING_WORDS.includes(wordOf(first).toLowerCase())) return true
-    const capitalNotStartingASentence = words.filter((word, at) => {
-      const previous = rest[at - 1]
-      return /^\p{Lu}/u.test(word) && !(previous !== undefined && /[.!?]$/.test(previous))
-    })
-    return capitalNotStartingASentence.length === 0 && words.filter((word) => SMALL_WORDS.includes(word)).length >= SMALL_WORDS_ENOUGH
+    const tokens = name.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/)
+    // Two short sentences together can have enough articles to read as prose.
+    let small = 0
+    let start = 0
+    for (const [at, token] of tokens.entries()) {
+      if (!/[.!?]["'”’)\]]*$/.test(token) || ABBREVIATION.test(token)) continue
+      const sentence = tokens.slice(start, at + 1)
+      const [first = '', ...rest] = sentence.map(wordOf)
+      start = at + 1
+      if (first !== first.toUpperCase() && OPENING_WORDS.includes(first.toLowerCase()) && rest.some((word) => /^\p{Ll}/u.test(word))) return true
+
+      // Ignore chains such as "that must be signed" in a descriptive name.
+      let describing = DESCRIBING_WORDS.includes(first.toLowerCase())
+      for (const word of rest) {
+        if (STRONG_WORDS.includes(word)) {
+          if (!describing) return true
+        } else {
+          describing = DESCRIBING_WORDS.includes(word)
+        }
+      }
+
+      // Allow a fresh start after an introductory phrase ("Every week, A field worker ...").
+      const hasCapital = rest.some((word, i) => {
+        if (sentence[i]?.endsWith(',') && SMALL_WORDS.includes(word.toLowerCase())) return false
+        return /^\p{Lu}/u.test(word)
+      })
+      if (hasCapital) {
+        small = 0
+        continue
+      }
+      small += rest.filter((word) => SMALL_WORDS.includes(word)).length
+      if (small >= SMALL_WORDS_ENOUGH) return true
+    }
+    return false
   })
 }
 
@@ -109,6 +119,17 @@ export function afterPause(read: (text: string) => void) {
       read(text)
     },
   }
+}
+
+/** A key resumes reading even if the browser missed a pointer release outside the window. */
+export function watchOutlineInput(target: EventTarget, pause: ReturnType<typeof afterPause>) {
+  const controller = new AbortController()
+  const options = { capture: true, signal: controller.signal }
+  target.addEventListener('pointerdown', pause.hold, options)
+  for (const event of ['pointerup', 'pointercancel', 'keydown']) {
+    target.addEventListener(event, pause.release, options)
+  }
+  return () => controller.abort()
 }
 
 /** Draws the described system and closes the dialog only once persistence succeeded. */

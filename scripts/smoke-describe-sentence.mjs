@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 const SENTENCE = 'A field worker visits a village, records blood pressure on a tablet, and the clinic doctor reviews the results the next day.'
 /** Typed on the same line after the sentence, then paused over, as the second review did. */
-const AFTER = [' The nurse', ' calls the patient if the pressure is high.']
+const AFTER = [' The nurse', ' uses an Android tablet.']
 /** Typed a key at a time, with a pause after its first full stop. */
 const TYPED = 'A nurse opens the app. The doctor sees the results on a screen.'
 /** A name that holds an article for a moment while it is typed. */
