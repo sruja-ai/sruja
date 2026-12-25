@@ -28,7 +28,7 @@ function entryNow(record: ShareRecord): DirectoryEntry {
 }
 
 /** Counts a request against how often one person may use the directory. Returns whether it may go on. */
-const mayAsk = async (env: Env, uid: string): Promise<boolean> => env.UPLOADS === undefined || (await env.UPLOADS.limit({ key: `directory:${uid}` })).success
+export const mayAsk = async (env: Env, uid: string): Promise<boolean> => env.UPLOADS === undefined || (await env.UPLOADS.limit({ key: `directory:${uid}` })).success
 
 /** Shows, makes or ends the listing of a link, for its owner alone. Returns null for any other method. */
 export async function teamListing(request: Request, env: Env, name: string, record: ShareRecord | null, gone: boolean, allowed: Allowed, now: () => number): Promise<Response | null> {
@@ -49,7 +49,7 @@ export async function teamListing(request: Request, env: Env, name: string, reco
   }
   if (request.method === 'PUT') {
     if (!(await mayAsk(env, who.uid))) return reply(429, allowed, { error: 'often' })
-    const listed = await records.list(name, link, DIRECTORY_LIMIT, new Date(now()))
+    const listed = await records.list(name, link, DIRECTORY_LIMIT, new Date(now()), env.DEPENDANTS)
     if (listed === 'full') return reply(400, allowed, { error: 'full' })
     return listed === 'ok' ? reply(200, allowed, { listed: true }) : reply(404, allowed, { error: 'none' })
   }
@@ -59,8 +59,8 @@ export async function teamListing(request: Request, env: Env, name: string, reco
 const folded = (text: string): string => text.normalize('NFKC').toLowerCase()
 
 /** The place of an entry in the list: by title, then by id, since titles repeat. */
-const placeOf = (share: ListedShare): [string, string] => [folded(share.title), share.id]
-const isAfter = ([title, id]: [string, string], [lastTitle, lastId]: [string, string]): boolean => title > lastTitle || (title === lastTitle && id > lastId)
+export const placeOf = (share: Pick<ListedShare, 'id' | 'title'>): [string, string] => [folded(share.title), share.id]
+export const isAfter = ([title, id]: [string, string], [lastTitle, lastId]: [string, string]): boolean => title > lastTitle || (title === lastTitle && id > lastId)
 
 /** Reads the cursor of a page. Returns undefined when it is not one this service made. */
 function readCursor(text: string): [string, string] | undefined {

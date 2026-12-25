@@ -24,9 +24,15 @@ const ID = /^[A-Za-z0-9_-]{1,100}$/
 
 type Fields = Record<string, unknown>
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
-const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
-const listOf = (value: unknown): Fields[] => (Array.isArray(value) ? value.filter(isFields) : [])
+export const fieldsOf = (value: unknown): Fields => (isFields(value) ? value : {})
+export const listOf = (value: unknown): Fields[] => (Array.isArray(value) ? value.filter(isFields) : [])
 const idOf = (value: unknown): string | undefined => (typeof value === 'string' && ID.test(value) ? value : undefined)
+
+/** Returns the diagrams of a published file. A diagram published on its own is one without an id or a name. */
+export function modelsOf(published: unknown): Fields[] {
+  const file = fieldsOf(published)
+  return Array.isArray(file.diagrams) ? listOf(file.diagrams) : [{ model: file }]
+}
 
 /** Whether a word has an @ with something on both sides of it. A search folds a full-width ＠ to @, so it counts as one. */
 const isAddress = (word: string): boolean => {
@@ -47,8 +53,7 @@ export function directoryText(value: unknown, limit: number): string {
  * the name of every block. Groups, notes and stand-ins are left out, and so is everything else in the file.
  */
 export function directoryEntryOf(published: unknown): DirectoryEntry {
-  const file = fieldsOf(published)
-  const diagrams = Array.isArray(file.diagrams) ? listOf(file.diagrams) : [{ model: file }]
+  const diagrams = modelsOf(published)
   const main = fieldsOf(diagrams[0]?.model)
   const blocks = diagrams.flatMap(({ id, name, model }: Fields) => {
     const place = { diagram: idOf(id), diagramName: directoryText(name, LIMITS.name) }
