@@ -1,8 +1,8 @@
-import { NOTICE_LIMIT, type Notice, type NoticeList, type NoticesRead } from '../../../src/io/linkNotices.ts'
+import { NOTICE_LIMIT, type NoticeList, type NoticesRead } from '../../../src/io/linkNotices.ts'
 import { isThreadId } from '../feedbackRules.ts'
 import { readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import type { Env } from '../service.ts'
-import { mayOpen, verifiedPerson } from './reader.ts'
+import { mayOpen } from './reader.ts'
 import { signInForTeam } from './team.ts'
 
 /* The discussions that wait for the caller, on every link: `GET /me/notices`, and `POST /me/notices/read` once they are read. */
@@ -21,12 +21,7 @@ export async function myNotices(request: Request, env: Env, allowed: Allowed, no
   const records = env.RECORDS!
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `notices:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
   try {
-    const opened = new Map<string, boolean>()
-    const notices: Notice[] = []
-    for (const { link, notice } of await records.noticesFor(verifiedPerson(who))) {
-      if (!opened.has(link.id)) opened.set(link.id, await mayOpen(records, link, who, now))
-      if (opened.get(link.id)) notices.push(notice)
-    }
+    const notices = await records.noticesFor(who.uid, (link) => mayOpen(records, link, who, now))
     return reply(200, allowed, { notices } satisfies NoticeList)
   } catch {
     // An error of the store can hold private words, which must stay out of request logs.

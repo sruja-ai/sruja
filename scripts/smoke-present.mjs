@@ -112,6 +112,9 @@ export async function checkPresent(browser, url) {
       if (await play.isVisible().catch(() => false)) await play.click()
       else await page.getByRole('button', { name: 'Present a scenario' }).click()
       await page.locator('.present').waitFor()
+      await page.waitForFunction(() => document.activeElement?.matches('.present')).catch(() => {
+        throw new Error(`On a ${label}, starting a talk did not move the focus to its bar.`)
+      })
 
       // Every step and the end on one row, all of them inside it, each painted as a slim mark and not as its whole target.
       const marks = await page.locator('.present__ticks').evaluate((ticks) => {
@@ -135,11 +138,9 @@ export async function checkPresent(browser, url) {
         assert(mark.left >= marks.left - 0.5 && mark.right <= marks.right + 0.5, 'a progress mark stands outside its row')
         assert(mark.height <= 8, `a progress mark is painted ${mark.height}px tall: the whole target, not a mark`)
       }
-      // A finger reaches the end as it reaches the step on screen.
-      if (touch) {
-        const end = marks.marks.find((mark) => mark.end)
-        assert(end && end.width >= 43.5, `the end's target is ${end?.width}px wide: too small for a finger`)
-      }
+      // The end is as easy to press as a step: a finger's width by touch, and 24px with a mouse.
+      const end = marks.marks.find((mark) => mark.end)
+      assert(end && end.width >= (touch ? 43.5 : 23.5), `the end's target is ${end?.width}px wide: too small to press`)
       // The end is a mark of the row like the others, and named for what it is.
       assert.equal(await page.locator('.present__ticks .present__tick--end').count(), 1, 'the end has no mark')
       assert.match(await page.locator('.present__tick--end').getAttribute('aria-label'), /end/i)

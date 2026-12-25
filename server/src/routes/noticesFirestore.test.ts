@@ -27,9 +27,10 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('saves every message and notice wh
     const ids = asked.map((one) => (one as { id: string }).id)
     const kept = db.collection(`notices/${owner.uid}/waiting`)
     expect((await kept.get()).docs[0]!.get('expiresAt')).toBeInstanceOf(Timestamp)
-    const waiting = await records.noticesFor(owner)
-    expect(waiting.map(({ notice }) => notice.thread).sort()).toEqual([...ids].sort())
-    expect(waiting[0]).toMatchObject({ link: { title: 'Shop', ownerUid: owner.uid }, notice: { kind: 'question', words: 'Whole link', messages: 1 } })
+    const listed = (uid: string) => records.noticesFor(uid, async () => true)
+    const waiting = await listed(owner.uid)
+    expect(waiting.map((notice) => notice.thread).sort()).toEqual([...ids].sort())
+    expect(waiting[0]).toMatchObject({ title: 'Shop', kind: 'question', words: 'Whole link', messages: 1 })
 
     // Eight people reply in one thread at once, while the owner marks what they had seen as read.
     const reply = { action: 'reply' as const, id: ids[0]!, text: 'Because' }
@@ -39,9 +40,15 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('saves every message and notice wh
     ])
     expect(replied).toEqual(Array(8).fill({ id: ids[0] }))
     // Only the asker wrote in that thread, so the owner is not told of the replies.
-    expect(await records.noticesFor(owner)).toEqual([])
-    expect((await records.noticesFor(person(`asker-0-${owner.uid}`))).filter(({ notice }) => notice.thread === ids[0])).toMatchObject([{ notice: { kind: 'reply', messages: 9 } }])
+    expect(await listed(owner.uid)).toEqual([])
+    expect((await listed(`asker-0-${owner.uid}`)).filter((notice) => notice.thread === ids[0])).toMatchObject([{ kind: 'reply', messages: 9 }])
     expect((await kept.get()).empty).toBe(true)
+
+    // Links the owner stops leave entries behind. The list deletes them and still shows the one on a live link.
+    const again = await Promise.all(links.slice(0, 11).map((link) => records.feedback(link, person('asker'), question, true)))
+    await Promise.all(links.slice(1, 11).map((link) => records.deleteTeam(link.id, link)))
+    expect(await listed(owner.uid)).toMatchObject([{ thread: (again[0] as { id: string }).id }])
+    expect((await kept.get()).size).toBe(1)
   } finally {
     await db.terminate()
   }

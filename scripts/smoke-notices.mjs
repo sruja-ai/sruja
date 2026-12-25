@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import { fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
+
+const SWITCHES = ['VITE_TEAM_DISCUSSION', 'VITE_DISCUSSION_NOTICES']
+
+/** Opens the app as this person, on an example that did not come from the link. */
+async function join(browser, url, service, uid, phone) {
+  const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  page.setDefaultTimeout(10_000)
+  const person = { page, context, errors: [] }
+  page.on('pageerror', (error) => person.errors.push(error.message))
+  await page.route('**/test-share/**', async (route) => {
+    const asked = route.request()
+    const isWrite = asked.method() !== 'GET'
+    const answer = await service.request(SERVICE + asked.url().split('/test-share')[1], {
+      method: asked.method(), headers: { Authorization: asked.headers().authorization ?? '' }, ...(isWrite ? { body: asked.postData() } : {}),
+    })
+    return route.fulfill({ status: answer.status, contentType: 'application/json', body: await answer.text() })
+  })
+  person.act = (control) => phone ? control.tap() : control.press('Enter')
+  person.home = (name) => page.locator(phone ? 'button.topbar__diagram' : '.topbar__home').and(page.getByRole('button', { name }))
+  person.library = page.getByRole('dialog', { name: 'Library' })
+  person.discussion = page.getByRole('dialog', { name: 'Team discussion' })
+  /** Loads the page again and waits until the service has said what waits. */
+  person.reload = async () => {
+    const heard = page.waitForResponse((response) => response.url().endsWith('/me/notices'))
+    await page.goto(`${url}?example=orders`)
+    await page.locator('.react-flow__node').first().waitFor()
+    await heard
+  }
+  await page.goto(`${url}?example=orders`)
+  await page.evaluate((who) => window.discussionSmoke.signIn(who), uid)
+  return person
+}
+
+async function questionAndReply(browser, url, service) {
+  const { fetchLinkFeedback, sendLinkFeedback } = await service.load('/src/io/teamFeedback.ts')
+  const say = async (uid, change) => {
+    const sent = await sendLinkFeedback(LINK, change, uid)
+    assert.equal(sent.ok, true)
+    return sent.value.id
+  }
+  const { value: { linkMadeAt } } = await fetchLinkFeedback(LINK, 'ben')
+  const anchor = { kind: 'block', diagram: 'orders', id: 'ledger' }
+  await say('ben', { action: 'start', linkMadeAt, version: 1, anchor: { kind: 'link' }, text: 'Who is on call?' })
+  const id = await say('ben', { action: 'start', linkMadeAt, version: 1, anchor, text: 'Who owns the ledger?' })
+
+  const ana = await join(browser, url, service, 'ana', false)
+  const ben = await join(browser, url, service, 'ben', true)
+  try {
+    // The owner is told of the question while another diagram is open, and one press opens it.
+    await ana.reload()
+    await ana.act(ana.home(/2 discussions waiting for you$/))
+    const row = ana.library.getByRole('button', { name: /^ben@acme\.example asked a question about Ledger/ })
+    await ana.act(row)
+    const thread = ana.discussion.locator('.discussion__thread').filter({ hasText: 'Who owns the ledger?' })
+    await thread.waitFor()
+    assert(await thread.evaluate((item) => item === document.activeElement), 'The thread asked for was not brought into view')
+    assert.equal(await ana.discussion.getByRole('button', { name: 'Ask a question' }).count(), 0, 'A question could be asked about another diagram')
+
+    // Reading it takes that one off the list, also after a reload, and closing it goes back to the Library.
+    await row.waitFor({ state: 'detached' })
+    await ana.page.keyboard.press('Escape')
+    await ana.library.getByRole('button', { name: /^ben@acme\.example asked a question about Whole link/ }).waitFor()
+    assert.equal(await row.count(), 0, 'A thread that was read still waited')
+    await ana.page.keyboard.press('Escape')
+    await ana.library.waitFor({ state: 'detached' })
+    assert(await ana.home(/1 discussion waiting for you$/).evaluate((button) => button === document.activeElement), 'Closing the Library lost the focus')
+    await ana.reload()
+    await ana.act(ana.home(/1 discussion waiting for you$/))
+    await ana.act(ana.library.getByRole('button', { name: /about Whole link/ }))
+    await ana.discussion.locator('.discussion__thread').filter({ hasText: 'Who is on call?' }).waitFor()
+    await ana.home(/Library$/).waitFor({ state: 'attached' })
+    await ana.reload()
+    await ana.home(/Library$/).waitFor()
+
+    // The asker, on a phone, is told of the reply even though the thread was resolved, and can go to the block.
+    await say('ana', { action: 'reply', id, text: 'The payments team.' })
+    await say('ana', { action: 'resolve', id })
+    await ben.reload()
+    await ben.act(ben.home(/1 discussion waiting for you$/))
+    const reply = ben.library.getByRole('button', { name: /^ana@acme\.example replied about Ledger/ })
+    const { height } = await reply.boundingBox()
+    assert(height >= 44, `The row is ${height} high, too low to press`)
+    await ben.act(reply)
+    await ben.discussion.getByText('The payments team.').waitFor()
+    await ben.act(ben.discussion.getByRole('button', { name: 'Show in version 1: Ledger' }))
+    await ben.discussion.waitFor({ state: 'detached' })
+    await ben.page.locator('.react-flow__node.selected').filter({ hasText: 'Ledger' }).waitFor()
+    assert.equal(await ben.library.count(), 0, 'The Library covered the version that was opened')
+
+    // Someone who lost access is shown nothing, not even a number.
+    await say('ana', { action: 'reply', id, text: 'And the platform team.' })
+    await service.access('remove-reader')
+    await ben.reload()
+    await ben.act(ben.home(/^Library — [^—]*$/))
+    await ben.library.waitFor()
+    assert.equal(await ben.library.getByText('Discussions waiting for you').count(), 0, 'A removed reader was still told of the discussion')
+    for (const { errors } of [ana, ben]) assert.deepEqual(errors, [])
+  } finally {
+    await ana.context.close()
+    await ben.context.close()
+  }
+}
+
+/** The owner of a link and a reader on a phone are told of a question and a reply, against the real service code. */
+export async function checkNotices(browser) {
+  const before = SWITCHES.map((name) => process.env[name])
+  for (const name of SWITCHES) process.env[name] = '1'
+  const vite = await createServer({ plugins: [fixture], server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+  try {
+    await vite.listen()
+    await questionAndReply(browser, vite.resolvedUrls.local[0], await startService(vite))
+  } finally {
+    await vite.close()
+    SWITCHES.forEach((name, at) => {
+      if (before[at] === undefined) delete process.env[name]
+      else process.env[name] = before[at]
+    })
+  }
+}

@@ -4,7 +4,7 @@ import { STALE_AFTER_MS } from '../model/checked.ts'
 import { core } from '../packs/core/manifest.ts'
 import { model, node, stored } from '../testing/fixtures.ts'
 import { dossierOf } from './dossier.ts'
-import { attentionOf, reasonWords } from './maintenance.ts'
+import { attentionOf, linkCopiesOf, reasonWords } from './maintenance.ts'
 import { structuralSnapshot } from './reviewDelta.ts'
 import { factsOf } from './systemMap.ts'
 
@@ -126,5 +126,43 @@ describe('attention in this browser', () => {
       ['blank', ['expiring-link']],
     ])
     expect(attentionOf([blank], packs, () => link(14 * day + 1), now)).toEqual([])
+  })
+
+  it('says that a review date is not known when it cannot be read, instead of taking the review as current', () => {
+    const [system] = attentionOf([diagram('system', reviewed('last spring'))], packs, noLinks, now)
+    expect(system?.reasons.map(({ kind }) => kind)).toEqual(['unknown-review-date'])
+    expect(reasonWords(system!.reasons[0]!)).toBe('The date of the last review, by Asha, is not known.')
+  })
+
+  it('lists a team link that ends within fourteen days beside a link made in this browser', () => {
+    const kept = [diagram('system', reviewed())]
+    const team = (offset: number) => attentionOf(kept, packs, noLinks, now, () => stamp(offset))
+    expect(reasonWords(team(3 * day)[0]!.reasons[0]!, new Date(now))).toBe('The team link ends on 27 Dec. Publish again to keep it open.')
+    for (const offset of [0, 14 * day + 1]) expect(team(offset)).toEqual([])
+    expect(attentionOf(kept, packs, () => link(day), now, () => stamp(day))[0]?.reasons).toHaveLength(2)
+  })
+})
+
+describe('the copies of team links on this device', () => {
+  const versions: Record<string, number> = { old: 1, inside: 3, quiet: 2 }
+  const originOfDiagram = (id: string) => id in versions ? { share: id === 'quiet' ? 'link-b' : 'link-a', version: versions[id]! } : null
+
+  it('takes the newest copy, found by any of its diagrams, and names each reason once for the whole system', () => {
+    const old = diagram('old', reviewed(stamp(-STALE_AFTER_MS)))
+    const top = diagram('top', model([service]))
+    const inside = { ...diagram('inside', model([service])), parent: { diagramId: 'top', blockId: 'api' } }
+    const diagrams = [old, top, inside, diagram('quiet', reviewed()), diagram('own', model([service]))]
+    const copies = linkCopiesOf(diagrams, attentionOf(diagrams, packs, noLinks, now), originOfDiagram)
+    expect([...copies]).toEqual([
+      ['link-a', { systemId: 'top', version: 3, reasons: ['No system owner', 'Never reviewed'] }],
+      ['link-b', { systemId: 'quiet', version: 2, reasons: [] }],
+    ])
+  })
+
+  it('does not take a publish as a review', () => {
+    const drawn = diagram('old', reviewed(stamp(-STALE_AFTER_MS)))
+    const copies = (version: number) => linkCopiesOf([drawn], attentionOf([drawn], packs, noLinks, now), () => ({ share: 'link-a', version }))
+    expect(copies(9).get('link-a')?.reasons).toEqual(['Overdue review'])
+    expect(copies(9).get('link-a')?.reasons).toEqual(copies(1).get('link-a')?.reasons)
   })
 })

@@ -161,8 +161,16 @@ describe('the themes', () => {
 })
 
 describe('the two lightest greys', () => {
+  it('leave an icon drawn in the darker one visible on every surface', () => {
+    for (const [name, theme] of Object.entries(themes)) {
+      for (const surface of SURFACES) {
+        expect(contrast(colourOf(theme['ink-400']!), colourOf(theme[surface]!)), `${name}: ink-400 on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
   it('are for lines, icons and controls that cannot be used, never for words', () => {
-    // In the light theme, ink-400 on a panel is 2.6:1, which is too faint to read.
+    // In the light theme, ink-400 on a panel is 3.5:1, which is too faint to read.
     const allowed = new Set(['.icon-button:disabled', '.palette__grip', '.topbar__diagram svg', '.empty-state__icon', '.challenge__goal svg', '.form-section__fold svg'])
     const users = new Set<string>()
     for (const css of Object.values(sheets)) {

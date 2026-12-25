@@ -1,0 +1,76 @@
+/* The review of the versions of a team link. Its rows and forms are those of the discussion. */
+.version-review__standing {
+  margin: 0;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+.version-review__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.version-review__outcome {
+  color: var(--ink-500);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+.version-review__outcome.is-mine,
+.version-review__outcome.is-approved {
+  color: var(--accent-strong);
+}
+.version-review__outcome.is-changes {
+  color: var(--warn);
+}
+.version-review__changes {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+}
+.version-review__changes .button {
+  height: auto;
+  min-height: var(--control-height, 32px);
+  white-space: normal;
+  text-align: left;
+}
+.version-review__replaced {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.version-review__replaced li {
+  overflow-wrap: anywhere;
+}
+.version-review__diagram {
+  margin: 0;
+  font-size: var(--text-m);
+}
+.version-review__waiting {
+  justify-content: space-between;
+}
+.version-review__waiting > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.version-review__earlier summary {
+  padding: var(--space-6) 0;
+  color: var(--accent-strong);
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .version-review__changes .button {
+    min-height: 44px;
+  }
+  .version-review__form .share__option {
+    align-items: center;
+    min-height: 44px;
+  }
+  .version-review__earlier summary {
+    min-height: 44px;
+    align-content: center;
+  }
+}

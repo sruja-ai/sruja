@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagram } from '../state/store.ts'
 import { CommentTime } from './CommentTime.tsx'
@@ -16,15 +17,17 @@ type Props = {
   openingId: string | null
   /** Called when the reply form of a resolved thread closes, since that thread then leaves the open ones. */
   onLateReplyClosed: (wasSent: boolean) => void
+  /** Given to the thread the person asked to see, so that it can be brought into view. */
+  itemRef?: Ref<HTMLLIElement>
 }
 
 /** One thread of the discussion of a team link: what it is about, what was said, and who last resolved or reopened it. */
-export function DiscussionThread({ share, thread, onAnswer, onMoved, onOpenPlace, openingId, onLateReplyClosed }: Props) {
+export function DiscussionThread({ share, thread, onAnswer, onMoved, onOpenPlace, openingId, onLateReplyClosed, itemRef }: Props) {
   const packs = useDiagram((state) => state.packs)
   const hasDraft = discussionDraft(replyPlace(share, thread.id)) !== ''
   const isOpening = openingId === thread.id
   return (
-    <li className="discussion__thread">
+    <li ref={itemRef} tabIndex={itemRef ? -1 : undefined} className={itemRef ? 'discussion__thread is-chosen' : 'discussion__thread'}>
       <h3 className="discussion__about">{thread.words}</h3>
       <p className="discussion__place">{placeOf(thread, packs)}</p>
       <div className="discussion__buttons">

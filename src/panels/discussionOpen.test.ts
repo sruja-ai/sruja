@@ -52,7 +52,7 @@ beforeEach(() => {
   const storage = fakeStorage()
   vi.stubGlobal('localStorage', storage)
   useDiagramStorage(storage)
-  useUi.setState({ toasts: [], discussion: true, tab: 'review', selected: { nodes: [], edges: [] } })
+  useUi.setState({ toasts: [], discussion: true, library: true, tab: 'review', selected: { nodes: [], edges: [] } })
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -70,7 +70,7 @@ describe('opening what a thread is about', () => {
     await openAt(anchor)
     expect(useDiagrams.getState().name).toContain('Leaf')
     expect(selected()).toEqual(selection)
-    expect(useUi.getState()).toMatchObject({ tab, discussion: false, toasts: [] })
+    expect(useUi.getState()).toMatchObject({ tab, discussion: false, library: false, toasts: [] })
   })
 
   it('still knows the team link in a diagram beneath the one the link was opened at', async () => {

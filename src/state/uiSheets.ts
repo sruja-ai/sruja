@@ -30,6 +30,9 @@ export type MorePage = 'main' | 'challenges' | 'shortcuts'
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
 export type DetailRequest = { kind: 'move'; blocks: string[] }
 
+/** One thread of the discussion of a team link, which can be another link than that of the open diagram. */
+export type DiscussionThreadPlace = { share: string; title: string; thread: string }
+
 export type CompareMode = 'diagrams' | 'deployed' | 'resources'
 
 /** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
@@ -53,6 +56,10 @@ export type SheetsSlice = {
   timelineVisits: Record<string, TimelinePresent>
   /** Whether the discussion of the open diagram's team link is open. */
   discussion: boolean
+  /** The thread the discussion was opened at from the Library, with its link, or null when it is that of the open diagram. */
+  discussionThread: DiscussionThreadPlace | null
+  /** Whether the reviews of the versions of the open diagram's team link are open. */
+  versionReview: boolean
   /** Which tab CompareDialog opens on. */
   compareMode: CompareMode
   /** Whether the sheet for tidying the drawing is open. */
@@ -73,6 +80,8 @@ export type SheetsSlice = {
   dossier: boolean
   needsAttention: boolean
   attentionFilters: { owner: string; reason: string }
+  /** The system the list opens at, and the id of the element that takes the focus back when the list closes. */
+  attentionAt: { systemId: string; returnTo: string } | null
   /** Whether the whole page below the top bar is the system overview, in place of the drawing. */
   overview: boolean
   overviewTab: OverviewTab
@@ -98,6 +107,8 @@ export type SheetsSlice = {
   library: boolean
   /** How many watched links have something not seen yet: said on the name button, and cleared by the seen rules. */
   unseenWatched: number
+  /** How many versions wait for this person's review. Said on the name button too. */
+  waitingReviews: number
   /** Whether the sheet that saves the diagram to Google Drive is open. */
   driveSaving: boolean
   /** Whether the sheet that publishes the next version of the diagram's team link is open. */
@@ -120,7 +131,9 @@ export type SheetsSlice = {
   setComparing: (open: boolean, mode?: CompareMode) => void
   setTimeline: (open: boolean) => void
   setTimelineVisit: (copyId: string, present: TimelinePresent | null) => void
-  setDiscussion: (open: boolean) => void
+  /** Opens or closes the discussion: of the open diagram's link, or of the link of `thread`, at that thread. */
+  setDiscussion: (open: boolean, thread?: DiscussionThreadPlace) => void
+  setVersionReview: (open: boolean) => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
   /** Opens and shuts the choosing of a new place for a diagram. */
@@ -129,7 +142,8 @@ export type SheetsSlice = {
   setCustomBlocks: (open: boolean) => void
   setSequencing: (open: boolean) => void
   setDossier: (open: boolean) => void
-  setNeedsAttention: (open: boolean) => void
+  /** Opens or closes the list. Opening it at a system clears the filters, which could hide that system. */
+  setNeedsAttention: (open: boolean, at?: { systemId: string; returnTo: string }) => void
   /** Opens or closes the system overview. */
   setOverview: (open: boolean, tab?: OverviewTab) => void
   setImpact: (at: { diagramId: string; blockId: string } | null) => void
@@ -146,6 +160,7 @@ export type SheetsSlice = {
   setLibrary: (open: boolean) => void
   /** Says how many watched links have something not seen. */
   setUnseenWatched: (count: number) => void
+  setWaitingReviews: (count: number) => void
   setDriveSaving: (open: boolean) => void
   setPublishing: (open: boolean) => void
   setLinkSettings: (row: { id: string; mode: 'team' | 'link'; title: string; expiresAt: string } | null) => void
@@ -163,6 +178,8 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   timeline: false,
   timelineVisits: {},
   discussion: false,
+  discussionThread: null,
+  versionReview: false,
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
@@ -174,6 +191,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   dossier: false,
   needsAttention: false,
   attentionFilters: { owner: '', reason: '' },
+  attentionAt: null,
   overview: false,
   overviewTab: 'home',
   impact: null,
@@ -187,6 +205,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   sharing: false,
   library: false,
   unseenWatched: 0,
+  waitingReviews: 0,
   driveSaving: false,
   publishing: false,
   linkSettings: null,
@@ -207,7 +226,8 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
       else next[copyId] = present
       return { timelineVisits: next }
     }),
-  setDiscussion: (discussion) => set({ discussion }),
+  setDiscussion: (discussion, thread) => set({ discussion, discussionThread: discussion ? thread ?? null : null }),
+  setVersionReview: (versionReview) => set({ versionReview }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
   // A new choosing begins with no system picked: the one the choosing before it had picked says
@@ -217,7 +237,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),
   setDossier: (dossier) => set({ dossier }),
-  setNeedsAttention: (needsAttention) => set({ needsAttention }),
+  setNeedsAttention: (needsAttention, at) => set({ needsAttention, attentionAt: at ?? null, ...(at && { attentionFilters: { owner: '', reason: '' } }) }),
   setOverview: (overview, overviewTab = 'home') => set({ overview, overviewTab }),
   setImpact: (impact) => set({ impact }),
   setLinkImpact: (linkImpact) => set({ linkImpact }),
@@ -237,6 +257,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setSharing: (sharing) => set({ sharing }),
   setLibrary: (library) => set({ library }),
   setUnseenWatched: (unseenWatched) => set({ unseenWatched }),
+  setWaitingReviews: (waitingReviews) => set({ waitingReviews }),
   setDriveSaving: (driveSaving) => set({ driveSaving }),
   setPublishing: (publishing) => set({ publishing }),
   setLinkSettings: (linkSettings) => set({ linkSettings }),

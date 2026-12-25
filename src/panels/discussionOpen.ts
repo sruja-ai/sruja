@@ -20,7 +20,11 @@ export async function openThreadPlace(share: string, { version, anchor }: Feedba
   } finally {
     stopWatching()
     // Also where the version was refused: the discussion would cover the toast that says why.
-    if (isWanted) useUi.getState().setDiscussion(false)
+    if (isWanted) {
+      useUi.getState().setDiscussion(false)
+      // A discussion opened from the Library would otherwise go back to it, over the version.
+      useUi.getState().setLibrary(false)
+    }
   }
 }
 

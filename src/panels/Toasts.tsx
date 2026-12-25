@@ -12,7 +12,18 @@ export function Toasts() {
   const presenting = useUi((state) => state.presenting !== null)
   if (presenting) return null
   return (
-    <div className="toasts" role="region" aria-label="Messages" aria-live="polite">
+    <div className="toasts" role="region" aria-label="Messages">
+      {/* An error interrupts what a screen reader is saying, and the rest wait for it to finish. Both parts are on the page from the
+          start, because a part that arrives with its words already in it is not said by every screen reader. */}
+      <ToastList live="polite" toasts={toasts.filter((toast) => toast.tone !== 'error')} />
+      <ToastList live="assertive" toasts={toasts.filter((toast) => toast.tone === 'error')} />
+    </div>
+  )
+}
+
+function ToastList({ live, toasts }: { live: 'polite' | 'assertive'; toasts: Toast[] }) {
+  return (
+    <div className="toasts__list" aria-live={live}>
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} />
       ))}
@@ -44,7 +55,10 @@ function ToastItem({ toast }: { toast: Toast }) {
         <Info size={16} className="toast__icon" aria-hidden="true" />
       )}
       <div className="toast__body">
-        <p className="toast__message">{toast.message}</p>
+        <p className="toast__message">
+          {toast.tone === 'error' && <span className="visually-hidden">Error: </span>}
+          {toast.message}
+        </p>
         {/* What went wrong can be longer than its box, so the keys can reach it to scroll it. */}
         {toast.detail && (
           <div className="toast__detail" {...(toast.tone === 'error' ? { role: 'group', 'aria-label': 'What went wrong', tabIndex: 0 } : {})}>

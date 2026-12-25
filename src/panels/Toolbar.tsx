@@ -17,9 +17,10 @@ import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { WhereItLivesLine } from './WhereItLivesLine.tsx'
 import { usePopover } from './popover.ts'
 import { useUnseenWatched } from './useUnseenWatched.ts'
+import { useWaitingDiscussions } from './useWaitingDiscussions.ts'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
-import { brandButtonLabel, nameButtonLabel } from './nameButtonLabel.ts'
+import { brandButtonLabel, hasNews, nameButtonLabel, type LibraryNews } from './nameButtonLabel.ts'
 
 /**
  * The bar across the top: the app, the way here — the tree's, with Up and the system's switcher — the diagram's name,
@@ -34,7 +35,9 @@ export function Toolbar() {
   const overviewOpen = useUi((state) => state.overview)
   const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
-  const unseen = useUi((state) => state.unseenWatched)
+  const links = useUi((state) => state.unseenWatched)
+  const reviews = useUi((state) => state.waitingReviews)
+  const news = { links, reviews, discussions: useWaitingDiscussions() }
   const publishOffer = usePublishOffer(openId)
   const homeButton = useRef<HTMLButtonElement>(null)
   const nameButton = useRef<HTMLButtonElement>(null)
@@ -55,7 +58,7 @@ export function Toolbar() {
   return (
     <header className="topbar">
       <div className="topbar__brand">
-        {!phone && <BrandButton buttonRef={homeButton} unseen={unseen} />}
+        {!phone && <BrandButton buttonRef={homeButton} news={news} />}
         {overviewOpen ? (
           <>
             {phone && <Logo />}
@@ -64,7 +67,7 @@ export function Toolbar() {
         ) : (
           <>
             {!phone && <Crumbs focusAfterRemoval={homeButton} />}
-            <NameBlock nameButton={nameButton} isPhone={phone} />
+            <NameBlock nameButton={nameButton} isPhone={phone} news={news} />
           </>
         )}
       </div>
@@ -278,20 +281,19 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
 }
 
 /** The name of the open diagram (the Library button on phone, a quiet title on desktop where the brand button opens Library) and the line beside it. */
-function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonElement | null>; isPhone: boolean }) {
+function NameBlock({ nameButton, isPhone, news }: { nameButton: RefObject<HTMLButtonElement | null>; isPhone: boolean; news: LibraryNews }) {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
-  const unseen = useUi((state) => state.unseenWatched)
 
   return (
     <div className="topbar__named">
       {isPhone ? (
-        <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
+        <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, news)} onClick={() => useUi.getState().setLibrary(true)}>
           <Logo />
           <span className="topbar__diagram-name">{name}</span>
           {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
           {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
-          {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
+          {hasNews(news) && <span className="topbar__dot" aria-hidden="true" />}
           <ChevronDown size={14} aria-hidden="true" />
         </button>
       ) : (
@@ -307,20 +309,20 @@ function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonEl
 }
 
 /** The app mark and wordmark at the far left of the desktop bar: the single Library trigger on desktop. */
-function BrandButton({ buttonRef, unseen }: { buttonRef: RefObject<HTMLButtonElement | null>; unseen: number }) {
+function BrandButton({ buttonRef, news }: { buttonRef: RefObject<HTMLButtonElement | null>; news: LibraryNews }) {
   return (
     <button
       type="button"
       ref={buttonRef}
       className="topbar__home"
       aria-haspopup="dialog"
-      aria-label={brandButtonLabel(unseen)}
+      aria-label={brandButtonLabel(news)}
       title="Open Library"
       onClick={() => useUi.getState().setLibrary(true)}
     >
       <Logo />
       <span className="topbar__name">Sruja</span>
-      {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
+      {hasNews(news) && <span className="topbar__dot" aria-hidden="true" />}
     </button>
   )
 }

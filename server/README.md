@@ -221,8 +221,12 @@ Firestore keeps one document for each thread that waits for a person, `notices/<
 the link, the kind and the number of messages. It has no names, titles or message text. Those are read from the link and the
 thread on each GET, after the same access check as opening the link. A link that was stopped, has expired, was made again
 under the same id or is closed to the person now is left out, and is not counted. So is an entry that cannot be read.
-Each GET counts against 20 per account per minute. It reads up to 50 entries, and one document for each of their links and
-threads.
+Each GET counts against 20 per account per minute. It reads up to 250 entries, the newest first, and at most one document for
+each of their links and threads.
+
+An entry whose link was stopped, has expired or was made again is deleted when a GET finds it, because that thread never
+comes back. An entry of a link that is only closed to the person is kept, because access can come back. More than 250 of
+those, all newer, would hide an older thread until they expire.
 
 A notice is written in the same transaction as its message, so both are saved or neither is. It is written without being read
 first, and each thread has its own document. So messages to one person at the same moment do not wait for each other,
@@ -236,6 +240,10 @@ saved. The two routes above work either way. Turn it on in a later change, once 
 
 No index has to be made. The list is filtered and sorted by `expiresAt` alone, inside one person’s collection, and Firestore
 indexes every single field that way by itself. It would fail if someone exempted `waiting.expiresAt` from indexing.
+
+The app has its own switch: the dot on the Library button and the **Discussions waiting for you** list are only in a build made with
+`VITE_DISCUSSION_NOTICES=1`, together with `VITE_TEAM_DISCUSSION=1`. Turn writing on in the service first, then make that build.
+`node scripts/try-discussion.mjs` has both switched on.
 
 Rolling back to an earlier version is safe: it leaves the documents alone, and the TTL removes each one 90 days after
 its last message.
@@ -287,6 +295,11 @@ its review stays and the GET says `inHistory` is false. `waitingFor` on the docu
 decided yet, for `GET /reviews`. A version’s own document keeps the account that published it, so that person cannot
 review it under another address. A version that does not say who published it cannot be sent for review. No answer carries an account id, only the verified
 address at the time of each action.
+
+The app has its own switch: **Version review** is in its More menu, and **Waiting for your review** in its Library, only in
+a build made with `VITE_VERSION_REVIEW=1`. Turn writing on in the service first, then make that build.
+`scripts/smoke-version-review.mjs` tries both together with two people. To try it by hand, run
+`node scripts/try-discussion.mjs` from the root. It needs no account.
 
 #### Turning reviews on
 

@@ -149,12 +149,19 @@
   bottom: calc(100% + var(--space-24));
   translate: -50% 0;
   z-index: var(--z-toast);
+  width: min(520px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+/* The space between messages is on each message, so a list with none in it takes no room. */
+.toasts__list {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-8);
-  width: min(520px, calc(100vw - 32px));
-  pointer-events: none;
+}
+
+.toasts .toast {
+  margin-top: var(--space-8);
 }
 
 /* While the app is loading the shell has one row, the whole window, and no line under a canvas: the messages stand where the
@@ -1172,7 +1179,6 @@ button.topbar__line:focus-visible {
 .topbar__line-icon:focus-visible {
   background: var(--panel-quiet);
   color: var(--ink-900);
-  outline: none;
 }
 
 /* With less room the line stands under the name, tucked tight, so the way here keeps its names. */
@@ -1404,6 +1410,10 @@ button.topbar__line:focus-visible {
   margin-top: var(--space-16);
 }
 
+/* The Needs attention button has no heading to keep it apart from a list above it. */
+.library__section + .button {
+  margin-top: var(--space-16);
+}
 .library__section .help__heading {
   margin: 0 0 var(--space-8);
 }
