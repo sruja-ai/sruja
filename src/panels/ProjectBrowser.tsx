@@ -13,18 +13,22 @@ import { IconButton } from './IconButton.tsx'
 import './project.css'
 
 type Project = ReturnType<typeof browserProject>
-type Visit = {
-  source: ProjectDocument
-  diagram: ImportedDiagram
+type ViewState = {
   selected?: string
   zoom: number
   left: number
   top: number
 }
+type Visit = ViewState & {
+  id: number
+  source: ProjectDocument
+  diagram: ImportedDiagram
+}
 type Problem = { message: string; retry?: () => void }
 
+let nextVisitId = 1
 function visit(source: ProjectDocument, diagram: ImportedDiagram): Visit {
-  return { source, diagram, zoom: 1, left: 0, top: 0 }
+  return { id: nextVisitId++, source, diagram, zoom: 1, left: 0, top: 0 }
 }
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -37,7 +41,27 @@ export function ProjectBrowser() {
   const [problem, setProblem] = useState<Problem>()
   const folder = useRef<HTMLInputElement>(null)
   const files = useRef<HTMLInputElement>(null)
+  const viewRef = useRef<ViewState | undefined>(undefined)
+  const pending = useRef(false)
+  const focusRetry = useRef(false)
+  const focusEntry = useRef<string | undefined>(undefined)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  const entryButtons = useRef(new Map<string, HTMLButtonElement>())
   const current = history.at(-1)
+
+  useLayoutEffect(() => {
+    if (problem?.retry && focusRetry.current) {
+      focusRetry.current = false
+      retryButton.current?.focus()
+      return
+    }
+    if (!current && focusEntry.current) {
+      const path = focusEntry.current
+      focusEntry.current = undefined
+      const button = entryButtons.current.get(path) ?? entryButtons.current.values().next().value
+      button?.focus()
+    }
+  })
 
   // Keep drops anywhere on this modal (including its backdrop) out of the editor's window handler.
   useEffect(() => {
@@ -54,20 +78,26 @@ export function ProjectBrowser() {
     }
   }, [])
 
-  async function load(where: string, read: () => Promise<Visit[]>) {
-    if (busy) return
+  async function load(where: string, read: () => Promise<Visit[]>, retrying = false) {
+    if (pending.current) return
+    pending.current = true
+    focusRetry.current = retrying
     setBusy(true)
     setProblem(undefined)
     try {
-      setHistory(await read())
+      const next = await read()
+      focusRetry.current = false
+      setHistory(next)
     } catch (error) {
-      setProblem({ message: where + ' — ' + messageOf(error), retry: () => void load(where, read) })
+      setProblem({ message: where + ' — ' + messageOf(error), retry: () => void load(where, read, true) })
     } finally {
+      pending.current = false
       setBusy(false)
     }
   }
 
   function open(snapshot: Project, path: string) {
+    focusEntry.current = undefined
     void load(path, async () => {
       const source = await snapshot.open(path)
       const main = source.diagrams.values().next().value
@@ -77,12 +107,19 @@ export function ProjectBrowser() {
   }
 
   function choose(input: HTMLInputElement) {
-    if (!input.files?.length || busy) return
+    if (!input.files?.length) return
+    if (pending.current) {
+      input.value = ''
+      return
+    }
     try {
       const snapshot = browserProject(Array.from(input.files), packRegistry)
       setProject(snapshot)
       setHistory([])
       setProblem(undefined)
+      focusEntry.current = undefined
+      focusRetry.current = false
+      viewRef.current = undefined
       const [only] = snapshot.entries
       if (only && snapshot.entries.length === 1) open(snapshot, only)
     } catch (error) {
@@ -92,14 +129,17 @@ export function ProjectBrowser() {
     }
   }
 
-  function follow(from: Visit, link: ProjectLink | string) {
-    if (!project) return
-    const { source, diagram, selected } = from
+  function follow(link: ProjectLink | string) {
+    if (!project || !current) return
+    const source = current
     const destination = typeof link === 'string' ? '#' + link : link.document + '#' + link.diagramId
-    void load(`${source.path}#${diagram.id} / ${selected} → ${destination}`, async () => {
+    const selected = viewRef.current?.selected ?? source.selected
+    void load(`${source.source.path}#${source.diagram.id} / ${selected} → ${destination}`, async () => {
+      // Capture the view when the read starts, so a retry saves the latest selection, scroll and zoom.
+      const from: Visit = { ...source, ...viewRef.current }
       const { target, diagram: next } = typeof link === 'string'
-        ? { target: source, diagram: source.diagrams.get(link) }
-        : await project.follow(source, link)
+        ? { target: source.source, diagram: source.source.diagrams.get(link) }
+        : await project.follow(source.source, link)
       if (!next) throw new Error('Unknown diagram ID ' + destination)
       return [...history.slice(0, -1), from, visit(target, next)]
     })
@@ -110,8 +150,12 @@ export function ProjectBrowser() {
       {!current && <p className="dialog__text">Choose the folder containing the linked diagrams, or select JSON files together if they share one folder. Nothing is saved or imported.</p>}
       <div className="project__row">
         {current && <button type="button" className="button" disabled={busy} onClick={() => {
-          setHistory(history.slice(0, -1))
+          const leaving = history.at(-1)
+          const rest = history.slice(0, -1)
+          setHistory(rest)
           setProblem(undefined)
+          focusRetry.current = false
+          if (!rest.length && leaving) focusEntry.current = leaving.source.path
         }}><ArrowLeft size={14} /> Back</button>}
         <button type="button" className="button" disabled={busy} onClick={() => folder.current?.click()}>Choose folder…</button>
         <input hidden name="project-folder" type="file" multiple {...{ webkitdirectory: '' }} ref={folder} onChange={event => choose(event.currentTarget)} />
@@ -121,22 +165,27 @@ export function ProjectBrowser() {
       {busy && <div role="status">Opening diagram…</div>}
       {problem && <div role="alert" className="form__notice is-warning">
         {problem.message}{' '}
-        {problem.retry && <button type="button" className="button" onClick={problem.retry}>Retry</button>}
+        {problem.retry && <button ref={retryButton} type="button" className="button" onClick={problem.retry}>Retry</button>}
       </div>}
       {project && !current && <>
         <strong>Choose a starting file</strong>
         <div className="project__entries">
-          {project.entries.map(path => <button type="button" className="button" disabled={busy} key={path} onClick={() => open(project, path)}>{path}</button>)}
+          {project.entries.map(path => <button type="button" className="button" disabled={busy} key={path} ref={element => {
+            if (element) entryButtons.current.set(path, element)
+            else entryButtons.current.delete(path)
+          }} onClick={() => open(project, path)}>{path}</button>)}
         </div>
       </>}
-      {current && <Drawing key={history.length} initial={current} follow={follow} busy={busy} />}
+      {current && <Drawing key={current.id} initial={current} viewRef={viewRef} loading={pending} follow={follow} busy={busy} />}
     </div>
   )
 }
 
-function Drawing({ initial, follow, busy }: {
+function Drawing({ initial, viewRef, loading, follow, busy }: {
   initial: Visit
-  follow: (from: Visit, link: ProjectLink | string) => void
+  viewRef: { current: ViewState | undefined }
+  loading: { current: boolean }
+  follow: (link: ProjectLink | string) => void
   busy: boolean
 }) {
   const { diagram, source } = initial
@@ -165,12 +214,32 @@ function Drawing({ initial, follow, busy }: {
     target.focus({ preventScroll: true })
   }, [initial])
 
+  useLayoutEffect(() => {
+    viewRef.current = {
+      selected,
+      zoom,
+      left: canvas.current?.scrollLeft ?? initial.left,
+      top: canvas.current?.scrollTop ?? initial.top,
+    }
+  })
+
+  function choose(id: string) {
+    if (viewRef.current) viewRef.current = { ...viewRef.current, selected: id }
+    select(id)
+  }
+
+  function zoomTo(next: number) {
+    if (viewRef.current) viewRef.current = { ...viewRef.current, zoom: next }
+    setZoom(next)
+  }
+
   function enter(id: string) {
     const link = blocks.find(block => block.node.id === id)?.link
     const view = canvas.current
-    if (!view || !link || busy) return
-    select(id)
-    follow({ source, diagram, selected: id, zoom, left: view.scrollLeft, top: view.scrollTop }, link)
+    if (!view || !link || busy || loading.current) return
+    choose(id)
+    if (viewRef.current) viewRef.current = { ...viewRef.current, left: view.scrollLeft, top: view.scrollTop }
+    follow(link)
   }
 
   return <div className="project" onKeyDown={event => {
@@ -181,11 +250,14 @@ function Drawing({ initial, follow, busy }: {
         {diagram.name && <strong>{diagram.name}</strong>}
         <div>{source.path}#{diagram.id}</div>
       </div>
-      <IconButton label="Zoom out" disabled={zoom <= 0.25} onClick={() => setZoom(zoom - 0.25)}><Minus size={16} /></IconButton>
+      <IconButton label="Zoom out" disabled={zoom <= 0.25} onClick={() => zoomTo(zoom - 0.25)}><Minus size={16} /></IconButton>
       {zoom * 100}%
-      <IconButton label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.25)}><Plus size={16} /></IconButton>
+      <IconButton label="Zoom in" disabled={zoom >= 3} onClick={() => zoomTo(zoom + 0.25)}><Plus size={16} /></IconButton>
     </div>
-    <div className="project__canvas" ref={canvas} tabIndex={0} role="region" aria-label="Project diagram">
+    <div className="project__canvas" ref={canvas} tabIndex={0} role="region" aria-label="Project diagram"
+      onScroll={event => {
+        if (viewRef.current) viewRef.current = { ...viewRef.current, left: event.currentTarget.scrollLeft, top: event.currentTarget.scrollTop }
+      }}>
       <div className="project__picture" style={{ width: image.width * zoom, height: image.height * zoom }}>
         <img src={image.src} alt="" draggable={false} />
         {blocks.map(({ node, link, box }) => {
@@ -196,7 +268,7 @@ function Drawing({ initial, follow, busy }: {
           return <Fragment key={node.id}>
             <button type="button" aria-label={'Select ' + node.name} aria-pressed={selected === node.id}
               className="project__block" style={{ left, top, width, height, zIndex: isGroup(node) ? 0 : 1 }}
-              onClick={event => { event.currentTarget.focus({ preventScroll: true }); select(node.id) }}
+              onClick={event => { event.currentTarget.focus({ preventScroll: true }); choose(node.id) }}
               onDoubleClick={() => enter(node.id)} />
             {link && <button type="button" className="project__mark" aria-label={'Open ' + node.name} title={'Open ' + node.name}
               disabled={busy} style={{ left: left + width, top: isGroup(node) ? top : top + height }}
