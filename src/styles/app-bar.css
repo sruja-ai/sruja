@@ -146,6 +146,9 @@
   border-top: 1px solid var(--line);
   white-space: nowrap;
   overflow: hidden;
+  /* The reduced motion rule in base.css gives every property a short transition. A late change of padding here would resize the
+     canvas after the diagram was fitted, and move it. */
+  transition-property: none;
 }
 
 /* A side that is too long for a row of its own wraps what it holds, and what is written in it goes on to another line. The second

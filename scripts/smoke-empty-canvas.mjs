@@ -61,11 +61,7 @@ export async function checkEmptyCanvas(browser, url) {
         const see = button('See 9 questions')
         const place = await see.boundingBox()
         assert(place && place.height >= 44 && place.x >= 0 && place.x + place.width <= width && place.y + place.height <= height, `the way to the questions is not on show: ${JSON.stringify(place)}`)
-        // Reduced motion gives each change of style a very short transition, so the line takes its padding a frame after it is drawn.
-        const canvasHeight = () => page.locator('.canvas').evaluate(async el => {
-          await Promise.all(document.querySelector('.statusbar').getAnimations().map(one => one.finished))
-          return el.clientHeight
-        })
+        const canvasHeight = () => page.locator('.canvas').evaluate(element => element.clientHeight)
         const before = await canvasHeight()
         await see.tap()
         await page.locator('.finding').first().waitFor()
@@ -188,12 +184,22 @@ async function checkFirstExample(browser, url) {
           if (way !== 'Try a review') await page.locator('.canvas-empty summary').click()
           // The view is settled as soon as the example is drawn: a tap that comes at once must not find it still sliding there.
           const view = () => page.locator('.react-flow__viewport').evaluate(element => element.style.transform)
+          await page.evaluate(() => {
+            const heights = (window.canvasHeights = [])
+            const record = () => {
+              if (document.querySelector('.react-flow__node')) heights.push(document.querySelector('.canvas').clientHeight)
+              requestAnimationFrame(record)
+            }
+            record()
+          })
           await button.click()
           await drawn()
           await page.waitForTimeout(150)
           const opened = await view()
           await page.waitForTimeout(600)
           assert.equal(await view(), opened, `${at}: the view was still moving after the example opened`)
+          const heights = await page.evaluate(() => [...new Set(window.canvasHeights)])
+          assert.equal(heights.length, 1, `${at}: the canvas changed height after the example was drawn: ${heights.join(', ')}`)
           if (viewport.width < 600) {
             // A phone opens on the whole diagram. A wider window keeps the names readable, so a large one can reach past it.
             const offScreen = await page.evaluate(() => {
