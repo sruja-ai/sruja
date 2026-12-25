@@ -2,14 +2,36 @@ import type { MouseEvent as ReactMouseEvent } from 'react'
 import { childOfBlock } from '../io/systems.ts'
 import { isNote } from '../model/notes.ts'
 import { keptSaved, useDiagrams } from '../state/diagrams.ts'
+import { narrowWindow } from '../state/layout.ts'
 import { recordBlock, stepPresentation } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { connectClick } from './connectTool.ts'
 
+/** Long enough for the second press of a double-click to land on the block rather than on the panel that would cover it. */
+const DOUBLE_CLICK_WAIT = 300
+
+let propertiesTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Shows the properties of a clicked block or connection where the panel floats over the canvas and starts hidden.
+ * Does nothing when the click began a rename, opened another diagram or left more than one thing selected.
+ */
+function openPropertiesOf(id: string): void {
+  clearTimeout(propertiesTimer)
+  if (!narrowWindow()) return
+  propertiesTimer = setTimeout(() => {
+    const { selected, renaming, presenting, recording, panelsChosen } = useUi.getState()
+    const picked = [...selected.nodes, ...selected.edges]
+    if (picked.length !== 1 || picked[0] !== id || renaming || presenting || recording) return
+    // Not a lasting choice: a saved open panel would cover the diagram on the next visit.
+    useUi.setState({ panelOpen: true, tab: 'properties', panelsChosen: { ...panelsChosen, panel: false } })
+  }, DOUBLE_CLICK_WAIT)
+}
+
 /**
  * What a click on the canvas does: a right click opens the menu of what it was on, and a click on a block goes on with a
- * presentation, adds a step while recording, or joins blocks with the connect tool.
+ * presentation, adds a step while recording, joins blocks with the connect tool, or opens its properties in a narrow window.
  */
 export function useCanvasClicks() {
   // A right click selects what it was on, unless it is part of what is already selected, and opens the menu there.
@@ -40,9 +62,11 @@ export function useCanvasClicks() {
       if (!isNote(thing)) recordBlock(node.id, event.shiftKey)
       return
     }
-    if (ui.tool !== 'connect' || ui.viewOnly) return
-    connectClick(node.id)
+    if (ui.tool === 'connect' && !ui.viewOnly) connectClick(node.id)
+    else openPropertiesOf(node.id)
   }
 
-  return { openMenu, onNodeClick }
+  const onEdgeClick = (_event: ReactMouseEvent, edge: { id: string }) => openPropertiesOf(edge.id)
+
+  return { openMenu, onNodeClick, onEdgeClick }
 }
