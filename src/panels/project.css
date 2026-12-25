@@ -112,14 +112,12 @@
   font-size: var(--text-s);
 }
 
-.project__edit,
-.project__edit label {
+.project__edit {
   display: grid;
   gap: var(--space-8);
   min-width: 0;
 }
 
-.project__edit select,
 .project__edit .button {
   min-width: 0;
   max-width: 100%;

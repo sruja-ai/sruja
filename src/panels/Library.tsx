@@ -80,7 +80,7 @@ function LibrarySheet() {
 
   if (browse) {
     return (
-      <Dialog title="Local project · Read only" wide onClose={close} opener={openerOf}>
+      <Dialog title="Local project" wide onClose={close} opener={openerOf}>
         <Suspense fallback={<p role="status">Opening project browser…</p>}>
           <ProjectBrowser />
         </Suspense>
