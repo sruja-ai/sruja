@@ -7,6 +7,7 @@ import { model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams } from './diagrams.ts'
 import { saveOnExit, saveWhenHidden, saveOpen } from './saving.ts'
 import { createInitialState, useDiagram } from './store.ts'
+import { REFUSED_VERSION_KEY } from './refusedVersion.ts'
 import { markStale, resetForTests } from './staleTab.ts'
 import { useUi } from './ui.ts'
 import { keptUndo, useUndoStorage } from './undoKeeper.ts'
@@ -286,8 +287,10 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
     expect(nameKept(where)).toBe('Triage Desk')
   })
 
-  it('writes nothing over what another tab kept, and keeps the typed text on screen', () => {
+  it('writes nothing over what another tab kept, keeps the typed text on screen and holds it for the next load', () => {
     const where = keeping()
+    const ofThisTab = keeping()
+    vi.stubGlobal('sessionStorage', ofThisTab)
     // This tab's own save sets down what it knows of the diagram, and another tab then saves it again.
     saveOpen(onScreen(), where)
     const kept = parseSaved(where.getItem(STORAGE_KEY)).saved!
@@ -300,6 +303,8 @@ describe('the save on the way out, when the page is reloaded or closed or put ou
     expect(where.getItem(STORAGE_KEY)).toBe(asItWas)
     expect(useDiagram.getState().model.nodes.map((one) => one.name)).toEqual(['Triage Desk'])
     expect(useUi.getState().staleTab).toEqual({ name: 'Orders', deleted: false })
+    expect(ofThisTab.getItem(REFUSED_VERSION_KEY)).toContain('Triage Desk')
+    vi.unstubAllGlobals()
   })
 
   describe('and the page only goes out of sight, as a phone\u2019s tab is put in the background', () => {

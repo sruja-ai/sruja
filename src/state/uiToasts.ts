@@ -12,6 +12,8 @@ export type Toast = {
   /** A second line, for example the first things wrong with a file. */
   detail?: string
   action?: { label: string; run: () => void }
+  /** Called when the person closes the message or presses its action. */
+  onDismiss?: () => void
   /** Kept when another diagram goes on screen: for what is about the browser itself, and not about a diagram. */
   stays?: boolean
   dismissOnInspect?: boolean

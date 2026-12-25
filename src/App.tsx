@@ -13,6 +13,7 @@ import { MigrationReportSheet } from './panels/MigrationReport.tsx'
 import { OnDemandSheets } from './panels/OnDemandSheets.tsx'
 import { lazyPart } from './panels/lazyPart.ts'
 import { MoveDialog } from './panels/MoveDialog.tsx'
+import { offerRefusedVersion } from './state/refusedVersion.ts'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { TimelineDialog } from './panels/TimelineDialog.tsx'
@@ -139,6 +140,7 @@ export function App() {
       useUi.getState().setTips(await welcome(first, followed.opened))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
+      offerRefusedVersion()
       setTalkOfLink(followed.talk)
       setReady(true)
     }

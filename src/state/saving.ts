@@ -10,6 +10,7 @@ import type { Model } from '../model/types.ts'
 import { refreshKeptViews, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { foreignSave, hasUnsavedWork, isStale, markStale, takenOverBy } from './staleTab.ts'
+import { holdRefusedVersion } from './refusedVersion.ts'
 import { keepUndo } from './undoKeeper.ts'
 import { useUi } from './ui.ts'
 import type { Toast } from './ui.ts'
@@ -41,10 +42,14 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   // last saw or kept it, and what is drawn here would go over the newer version. What is on screen
   // stays as it is, with the way out on show. The ask is made again on the way out, since the page
   // hides through this same save, and a reload must take nothing that is kept away.
-  if (isStale()) return
+  if (isStale()) {
+    holdRefusedVersion(kept !== undefined && known === undefined)
+    return
+  }
   const verdict = takenOverBy(id, kept, current.model)
   if (verdict !== 'clean') {
     markStale(kept?.diagrams.find((diagram) => diagram.id === id)?.name ?? name, verdict === 'deleted')
+    holdRefusedVersion(verdict === 'deleted')
     return
   }
   // The UI's preferences never carry the recent list or the diagrams seen: those are kept with the
