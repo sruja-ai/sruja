@@ -315,14 +315,15 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.match(result.log, /simulated npm failure/)
       assert.ok(!result.summary.includes('No diagram files changed'))
     }
-    // An install that reports success but leaves the tool unable to run fails the step, not skipped.
+    // Even metadata-only changes must detect an incomplete runtime install.
     {
-      const dir = newRepo({ 'diagram.json': diagram('Orders API') })
-      write(dir, 'diagram.json', diagram('Orders API v2'))
+      const dir = newRepo({ 'package.json': '{"version":1}' })
+      write(dir, 'package.json', '{"version":2}')
       commitAll(dir)
       const result = run(dir, fakeTool('npm', '#!/bin/sh\nexit 0\n'))
       assert.equal(result.status, 1, result.log)
       assert.match(result.summary, /Error: the comparison tool could not run after it was installed; no diagram was compared\./)
+      assert.match(result.log, /ajv/i)
       assert.ok(!result.summary.includes('skipped'), 'a tool that cannot run is not a skipped diagram')
       assert.ok(!result.summary.includes('## `diagram.json`'))
       assert.ok(!result.summary.includes('No diagram files changed'))

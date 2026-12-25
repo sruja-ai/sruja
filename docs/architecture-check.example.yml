@@ -43,7 +43,7 @@ jobs:
           : > "$SUMMARY"
           fail() { printf 'Error: %s\n' "$1" >&2; printf 'Error: %s\n' "$1" >> "$SUMMARY"; exit 1; }
           # Pin the CLI independently of the repository under review.
-          TOOL_COMMIT=747c6b0851337a898fc789127a375490720cce8e
+          TOOL_COMMIT=d9ffb90e7e0325a487a37a3d5729d75fc8e3f0a7
           TOOL="$(mktemp -d "$RUNNER_TEMP/sruja-cli.XXXXXXXX")"
           if ! { git init -q "$TOOL" \
             && git -C "$TOOL" remote add origin https://github.com/sruja-ai/sruja.git \
