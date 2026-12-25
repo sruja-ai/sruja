@@ -8,7 +8,7 @@ import { whileSharing } from '../state/diagramLink.ts'
 import { awaitPendingLink, endPendingWait, forgetPendingLink, lostLinksOf } from '../state/pendingLinks.ts'
 import { originOf, ownedRecordOf, setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 
-type NewLink = { audience?: Audience; diagramId: string; diagramJson: string; title: string; days: 30 | 90 | 365; previousShare?: string | null }
+type NewLink = { audience?: Audience; diagramId: string; diagramJson: string; includesEvidence?: boolean; title: string; days: 30 | 90 | 365; previousShare?: string | null }
 type MadeLink = { ok: true; id: string; version: number; expiresAt: string } | { ok: false; trouble: string }
 
 const ACCOUNT_CHANGED = { ok: false, trouble: 'Your account changed, so no link was made.' } as const
@@ -79,7 +79,7 @@ function createTeamLink(what: NewLink, uid: string | undefined, storage: Storage
       const version = 1
       forgetPendingLink(id, storage)
       // Remembered with what went out, so the next change publishes as an update on it.
-      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: what.diagramJson, publishedAt, title: what.title, days: what.days, publisherUid: uid }, storage)
+      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: what.diagramJson, includesEvidence: what.includesEvidence, publishedAt, title: what.title, days: what.days, publisherUid: uid }, storage)
       setOrigin(what.diagramId, { share: id, version }, storage)
       return { ok: true, id, version, expiresAt }
     }

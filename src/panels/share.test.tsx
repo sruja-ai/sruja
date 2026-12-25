@@ -863,6 +863,10 @@ describe('the publish flow', () => {
     expect(record?.diagramJson).toContain('queue1')
     // And the diagram remembers which team link is its own.
     expect(originOf(diagramId, storage)).toEqual({ share: TEAM_ID, version: 2 })
+    // Evidence is left out unless it is asked for, and the record says which it was.
+    expect(record?.includesEvidence).toBe(false)
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: '', team: { ...TEAM_LINK, version: 2 }, includeEvidence: true }, hear, storage)
+    expect(teamLinkRecordOf(TEAM_ID, storage)?.includesEvidence).toBe(true)
   })
 
   it('sends the title and lifetime the record carries, restored where the sheet opens again', async () => {
