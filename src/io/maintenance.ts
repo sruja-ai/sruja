@@ -30,7 +30,8 @@ export type AttentionReason = DiagramReference & (
   | { kind: 'expiring-link'; expiresAt: string; isTeamLink?: true }
   | { kind: 'overdue-review'; by: string; at: string }
   | { kind: 'unknown-review-date'; by: string }
-  | { kind: 'changed-review' | 'deployment'; count: number }
+  | { kind: 'changed-review'; count: number }
+  | { kind: 'deployment'; count: number; at: string; scope: string; partial: boolean }
   | { kind: Exclude<AttentionKind, 'expiring-link' | 'overdue-review' | 'unknown-review-date' | 'changed-review' | 'deployment'> }
 )
 
@@ -63,7 +64,12 @@ export function reasonWords(reason: AttentionReason, now = new Date()): string {
     case 'never-reviewed': return 'Never reviewed'
     case 'unavailable-review': return 'Comparison unavailable. This diagram has no saved review to compare.'
     case 'unreadable-review': return 'Comparison unavailable because the saved review could not be read.'
-    case 'deployment': return `${reason.count} unresolved deployment difference${reason.count === 1 ? '' : 's'}`
+    case 'deployment': {
+      const snapshot = reason.partial ? 'Partial snapshot' : 'Snapshot'
+      const date = Number.isNaN(Date.parse(reason.at)) ? 'date unknown' : 'from ' + formatCheckedDate(reason.at, now)
+      const next = reason.partial ? ' Compare a complete snapshot before removing anything.' : ''
+      return `${reason.count} unresolved deployment difference${reason.count === 1 ? '' : 's'} in ${reason.scope}. ${snapshot} ${date}.${next}`
+    }
   }
 }
 
@@ -92,9 +98,12 @@ function diagramReasons(
     if (fresh.changedSince > 0) reasons.push({ ...about, kind: 'changed-review', count: fresh.changedSince })
     if (fresh.baselineUnreadable) reasons.push({ ...about, kind: 'unreadable-review' })
     else if (fresh.comparisonUnavailable) reasons.push({ ...about, kind: 'unavailable-review' })
-    if (fresh.deployment && fresh.deployment.unresolved > 0) {
-      reasons.push({ ...about, kind: 'deployment', count: fresh.deployment.unresolved })
-    }
+  }
+  // A snapshot may contain additions even when this drawing is still empty.
+  const deployed = diagram.model.deployed
+  if (deployed?.last && deployed.last.unresolved > 0) {
+    const { unresolved, partial, at } = deployed.last
+    reasons.push({ ...about, kind: 'deployment', count: unresolved, scope: deployed.scope, partial, at })
   }
   if (share && isEndingSoon(share.expiresAt, now)) reasons.push({ ...about, kind: 'expiring-link', expiresAt: share.expiresAt })
   if (teamLinkEnd && isEndingSoon(teamLinkEnd, now)) reasons.push({ ...about, kind: 'expiring-link', expiresAt: teamLinkEnd, isTeamLink: true })
