@@ -48,6 +48,7 @@ import { checkReviewProperties } from './smoke-review-properties.mjs'
 import { checkFit } from './smoke-fit.mjs'
 import { checkLegend } from './smoke-legend.mjs'
 import { checkPresent, checkPresentClear } from './smoke-present.mjs'
+import { checkPhoneProperties } from './smoke-phone-properties.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkPolicyRetry } from './smoke-policy-retry.mjs'
 import { checkPolicyEditor } from './smoke-policy-editor.mjs'
@@ -496,6 +497,7 @@ if (PERF) {
     await checkReviewReturn(browser, url)
     await checkFieldActionFocus(browser, url)
     await checkReviewProperties(browser, url)
+    await checkPhoneProperties(browser, url)
     await checkCanvasFocus(browser, url)
     await checkFit(browser, url)
     await checkLegend(browser, url)

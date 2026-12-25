@@ -97,7 +97,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   useSelectionPrune(model)
   usePresentationCamera(flow)
   const { onNodesChange, onEdgesChange } = useCanvasChangeHandlers()
-  const { openMenu, onNodeClick } = useCanvasClicks()
+  const { openMenu, onNodeClick, onEdgeClick } = useCanvasClicks()
   const { onConnect, isValidConnection, onConnectEnd } = useLinkDragHandlers(flow)
   const { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
@@ -225,6 +225,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           // our own handler above.
           connectOnClick={false}
           onNodeClick={onNodeClick}
+          onEdgeClick={onEdgeClick}
           // While presenting, a click on the canvas goes on to the next step, the way a click advances slides.
           onPaneClick={presenting ? () => void stepPresentation('next') : undefined}
           onNodeContextMenu={(event, node) => openMenu(event, 'node', node.id)}
