@@ -179,9 +179,9 @@ Expiry cuts off access even before cleanup. Publishing after expiry starts with 
 
 #### Turning feedback on
 
-Writing is off: every POST from a reader returns 503 `setup` until `FEEDBACK_WRITES` in `src/main.ts` is `true`. A service
-version from before feedback drops the list of threads when it publishes, and leaves the threads behind when it stops a link.
-Turn writing on in a later change, once:
+Writing is on. Setting `FEEDBACK_WRITES` in `src/main.ts` to `false` turns it off, and every POST from a reader then returns
+503 `setup`. A service version from before feedback drops the list of threads when it publishes, and leaves the threads behind
+when it stops a link. Before turning writing on in another project, check that:
 
 1. this version, or a later one, serves all traffic and no earlier revision is still running, and
 2. `server/infra/setup.sh` has run and the TTL on `threads.expiresAt` is active.
