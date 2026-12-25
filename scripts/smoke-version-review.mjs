@@ -78,11 +78,21 @@ async function twoPeople(browser, url, service) {
     await ana.dialog.getByLabel('Who should review version 1?').fill(`${BEN}, zed@${DOMAIN}`)
     await ana.act(ana.button('Ask for the review'))
     await ana.says('Everyone you name must be able to open this link')
-    await ana.dialog.getByLabel('Who should review version 1?').fill(BEN)
+    await service.access('add-reader', 'cy')
+    await ana.dialog.getByLabel('Who should review version 1?').fill(`cy@${DOMAIN}`)
     await ana.dialog.getByLabel('Note for the reviewers').fill('Is the ledger right?')
     await ana.act(ana.button('Ask for the review'))
     await ana.button('Sending…').waitFor()
     await ana.card(1).getByText('Waiting for 1 of 1 person').waitFor()
+
+    // She named the wrong person, and puts Ben in their place. The focus stays on that row.
+    await ana.act(ana.button(`Ask someone else instead of cy@${DOMAIN}`))
+    await ana.dialog.getByLabel(`Who should review instead of cy@${DOMAIN}?`).fill(BEN)
+    await ana.act(ana.button('Change reviewer'))
+    const replaceBen = ana.button(`Ask someone else instead of ${BEN}`)
+    await replaceBen.waitFor()
+    assert(await replaceBen.evaluate((one) => one === document.activeElement), 'The focus was lost when the reviewer was changed')
+    await ana.fits('desktop with a reviewer to change')
 
     // Ben is told by the dot, finds it in the Library, and opens that version with its review in front.
     await ben.page.reload()

@@ -11,11 +11,11 @@ const isDecision = (value: unknown): value is ReviewDecision =>
   isRecord(value) && isText(value.by) && isTime(value.at) && (value.outcome === 'approve' || value.outcome === 'changes') && isText(value.reason)
 
 const isReviewer = (value: unknown): value is ReviewerView =>
-  isRecord(value) && isText(value.by) && typeof value.canOpen === 'boolean' && (value.decision === null || isDecision(value.decision))
+  isRecord(value) && isText(value.by) && (value.canOpen === undefined || typeof value.canOpen === 'boolean') && (value.decision === null || isDecision(value.decision))
 
 const isReview = (value: unknown): value is ReviewView =>
   isRecord(value) && isNumber(value.version) && isText(value.askedBy) && isTime(value.askedAt) && isText(value.note) && isText(value.publishedBy) &&
-  typeof value.inHistory === 'boolean' && typeof value.canDecide === 'boolean' && isOutcome(value.outcome) &&
+  typeof value.inHistory === 'boolean' && typeof value.canDecide === 'boolean' && typeof value.canReplace === 'boolean' && isOutcome(value.outcome) &&
   Array.isArray(value.reviewers) && value.reviewers.every(isReviewer) && Array.isArray(value.decisions) && value.decisions.every(isDecision) &&
   (value.mine === null || isDecision(value.mine))
 
@@ -49,7 +49,7 @@ export async function fetchLinkReview(id: string, token: string): Promise<Reply<
 }
 
 /**
- * Asks for the review of a version, or sends a decision on one. After `no-answer`, `bad-answer` or `unknown` the service
+ * Asks for the review of a version, sends a decision on one, or replaces a reviewer. After `no-answer`, `bad-answer` or `unknown` the service
  * may have kept it all the same.
  */
 export async function sendLinkReview(id: string, change: ReviewRequest, token: string): Promise<Reply<ReviewReceipt>> {

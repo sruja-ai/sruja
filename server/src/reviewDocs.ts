@@ -1,7 +1,7 @@
 import type { LinkReview, ReviewDecision, ReviewView } from '../../src/io/linkReview.ts'
-import { mayRead, mayReadAddress, type Person } from './accessRules.ts'
+import { mayPublish, mayRead, mayReadAddress, type Person } from './accessRules.ts'
 import type { ShareRecord } from './records.ts'
-import { outcomeOf } from './reviewRules.ts'
+import { DECISION_LIMIT, outcomeOf } from './reviewRules.ts'
 import { belongsTo, madeFor, when } from './shareDocs.ts'
 
 /* The document of one review, and what a reader is told of it. `reviewRecords.ts` reads and writes the documents. */
@@ -32,11 +32,14 @@ export async function fingerprintOf(diagramJson: string): Promise<string> {
   return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** The data of a review's document. The review itself is one JSON string, like a thread, so no field of it is indexed. */
+/**
+ * The data of a review's document. The review itself is one JSON string, like a thread, so nothing inside it can be asked
+ * for in a query. Firestore indexes the start of that string all the same, as it does every field that is not exempted.
+ */
 export const reviewData = (link: ShareRecord, review: StoredReview): Fields =>
   madeFor(link, {
     n: review.version, review: JSON.stringify(review), askedAt: new Date(review.asked.at), expiresAt: link.expiresAt,
-    // The one indexed list: the addresses still to decide, so a person can be shown what waits for them on every link.
+    // The one field a query asks for: the addresses still to decide, so a person can be shown what waits for them on every link.
     waitingFor: review.reviewers.filter((one) => !decidedBy(review, one)).map((one) => one.email),
   })
 
@@ -46,12 +49,26 @@ export const decidedBy = (review: StoredReview, reviewer: StoredReview['reviewer
 
 /**
  * The place of a person among the reviewers, or undefined where they are not one. The person who asked and the person
- * who published the version are never its reviewers, however they are named: an account can change its address.
+ * who published the version are never its reviewers, however they are named: an account can change its address. An account
+ * that decided keeps that one place, so someone named under two addresses decides once, and the other place stays open.
  */
 export function reviewerFor(review: StoredReview, person: Person): StoredReview['reviewers'][number] | undefined {
   const self = person.email.trim().toLowerCase()
   if (review.asked.uid === person.uid || review.publisherUid === person.uid || review.publishedBy === self) return undefined
-  return review.reviewers.find((one) => one.uid === person.uid || (one.uid === undefined && one.email === self))
+  return review.reviewers.find((one) => one.uid === person.uid) ?? review.reviewers.find((one) => one.uid === undefined && one.email === self)
+}
+
+/** How many decisions this account has made on the version. */
+export const decisionsBy = (review: StoredReview, uid: string): number => review.decisions.filter((one) => one.uid === uid).length
+
+/**
+ * Whether a person may put someone else in the place of a reviewer who has not decided: the owner or the person who asked,
+ * while they may publish. Never one of the reviewers, who could otherwise choose who else must agree.
+ */
+export function mayReplaceReviewer(review: StoredReview, link: ShareRecord, person: Person, now: Date): boolean {
+  const self = person.email.trim().toLowerCase()
+  return self !== '' && mayPublish(link, person.uid, now) && (person.uid === link.ownerUid || person.uid === review.asked.uid) &&
+    !review.reviewers.some((one) => one.uid === person.uid || one.email === self)
 }
 
 /** Whether a review document belongs to this link, and not to an earlier one under the same id, and its time has not run out. */
@@ -64,15 +81,17 @@ const visible = ({ by, at, outcome, reason }: ReviewDecision): ReviewDecision =>
 
 /**
  * What a reader is told of one review: who asked, who was asked and what each decided, and what the caller themself may do.
- * `kept` is the set of version numbers that can still be opened.
+ * `kept` is the set of version numbers that can still be opened. Only the people who may ask for a review are told that a
+ * reviewer can no longer open the link: who can is otherwise the owner's to know.
  */
-export function reviewView(review: StoredReview, link: ShareRecord, person: Person, kept: ReadonlySet<number>): ReviewView {
+export function reviewView(review: StoredReview, link: ShareRecord, person: Person, now: Date, kept: ReadonlySet<number>): ReviewView {
+  const mayAsk = person.email !== '' && mayPublish(link, person.uid, now)
   const reviewers = review.reviewers.map((one) => {
     const decision = decidedBy(review, one)
     return {
       by: one.email,
       // A reviewer who lost access stays on the review, and is shown as unable to decide.
-      canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid),
+      ...(mayAsk ? { canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid) } : {}),
       decision: decision ? visible(decision) : null,
     }
   })
@@ -89,7 +108,8 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
     decisions: review.decisions.map(visible),
     mine: mine ? visible(mine) : null,
     // The service refuses a decision on a version whose copy left the history, so the flag says so too.
-    canDecide: person.email !== '' && kept.has(review.version) && reviewerFor(review, person) !== undefined,
+    canDecide: person.email !== '' && kept.has(review.version) && reviewerFor(review, person) !== undefined && decisionsBy(review, person.uid) < DECISION_LIMIT,
+    canReplace: kept.has(review.version) && mayReplaceReviewer(review, link, person, now),
   }
 }
 

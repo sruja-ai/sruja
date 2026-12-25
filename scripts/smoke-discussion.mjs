@@ -68,7 +68,7 @@ export async function startService(vite) {
   shareFetchIs(service.request)
   const publish = async (diagram, lastSeen) =>
     assert.equal((await sendTeamShare(LINK, { title: 'Orders', days: 30, note: '', summary: '', lastSeen, diagram, audience: 'named' }, 'ana')).ok, true)
-  const access = async (action) => assert.equal((await changeLinkAccess(LINK, { action, email: `ben@${DOMAIN}` }, 'ana')).ok, true)
+  const access = async (action, uid = 'ben') => assert.equal((await changeLinkAccess(LINK, { action, email: `${uid}@${DOMAIN}` }, 'ana')).ok, true)
   await publish(bundle(FIRST), null)
   await access('add-reader')
   return { request: service.request, publish, access }

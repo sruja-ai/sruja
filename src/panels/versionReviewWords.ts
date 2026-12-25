@@ -48,6 +48,14 @@ export function requestProblem(addresses: readonly string[], note: string, self:
   return Array.from(note.trim()).length > NOTE_LIMIT ? `Keep the note to ${NOTE_LIMIT} characters.` : null
 }
 
+/** What is wrong with the address that takes the place of a reviewer before it is sent, or null. */
+export function replaceProblem(text: string, self: string | undefined): string | null {
+  const addresses = addressesIn(text)
+  if (addresses.length > 1) return 'Write one email address.'
+  if (self !== undefined && addresses[0] === self.toLowerCase()) return 'You cannot put yourself in as a reviewer. Name someone else.'
+  return requestProblem(addresses, '', undefined)
+}
+
 /** What is wrong with a decision before it is sent, or null. */
 export function decisionProblem(outcome: 'approve' | 'changes' | null, reason: string): string | null {
   if (outcome === null) return 'Choose whether you approve this version or ask for changes.'
@@ -55,7 +63,7 @@ export function decisionProblem(outcome: 'approve' | 'changes' | null, reason: s
   return Array.from(reason.trim()).length > REASON_LIMIT ? `Keep the reason to ${REASON_LIMIT.toLocaleString('en')} characters.` : null
 }
 
-/** What both kinds of change are refused for alike, or null. */
+/** What every kind of change is refused for alike, or null. */
 function sharedRefusalWords(reason: Refusal): string | null {
   if (mayHaveBeenSent(reason)) return 'There was no clear answer, so this may not have been sent. Choose Check again to see before you send it again.'
   if (reason === 'setup') return 'Reviews are switched off for now. Nothing was sent.'
@@ -74,11 +82,21 @@ export function requestRefusalWords(reason: Refusal, status?: number): string {
   return shareRefusalReason(reason, 'open')
 }
 
+/** Why a reviewer was not replaced, or may not have been, and what to do next. */
+export function replaceRefusalWords(reason: Refusal, status?: number): string {
+  const shared = sharedRefusalWords(reason)
+  if (shared !== null) return shared
+  if (reason === 'reviewers') return 'Nothing was changed. The new person must be able to open this link and not be a reviewer already. The person who asked and the person who published this version cannot review it.'
+  if (reason === 'none' && status === 409) return 'Nothing was changed. This person has decided or was replaced, or the version is no longer kept. Choose Check again to see.'
+  if (reason === 'word' && status === 403) return 'You can no longer change the reviewers of this version. Nothing was changed.'
+  return shareRefusalReason(reason, 'open')
+}
+
 /** Why a decision was not recorded, or may not have been, and what to do next. */
 export function decisionRefusalWords(reason: Refusal, status?: number): string {
   const shared = sharedRefusalWords(reason)
   if (shared !== null) return shared
-  if (reason === 'reviews-full') return 'This version already has as many decisions as it can keep. Nothing was recorded.'
+  if (reason === 'reviews-full') return 'You have already decided on this version as many times as you can. Nothing was recorded, and your last decision stands.'
   if (reason === 'none' && status === 409) return 'This version is no longer kept, or the link was made again, so nothing was recorded.'
   if (reason === 'word' && status === 403) return 'You are not one of the people who can review this version. Nothing was recorded.'
   return shareRefusalReason(reason, 'open')

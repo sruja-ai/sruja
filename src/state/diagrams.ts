@@ -158,19 +158,28 @@ export type HistoryLanding = {
   overview?: OverviewTab
 }
 
+/** A new name the browser had no room for, still typed in an open name box. `keptName` is the name stored when it was refused. */
+export type RefusedRename = { id: string; name: string; keptName: string | undefined }
+
 export type DiagramsState = Start & {
   /** The diagrams above the open one, the outermost first. */
   trail: Stop[]
   /** Blocks that stand for one that is no longer drawn where they say it is. */
   missingOriginals: string[]
+  /** The message that a change was not kept stays on show while this is set. */
+  refusedRename: RefusedRename | null
   /** Saves what is on screen now. The saving hook puts the real one in place. */
   flush: () => void
   /** Writes a whole save as a structural step left it, and puts the open diagram's model on screen when the step changed it. Says whether the keeper took it. */
   applySaved: (saved: Saved) => boolean
   adopt: (start: Start) => void
   setViewport: (viewport: Viewport) => void
-  /** Names a diagram — the open one by default, or another by id. An empty name goes back to "Untitled diagram". */
-  rename: (name: string, id?: string) => void
+  /**
+   * Names a diagram — the open one by default, or another by id. An empty name goes back to "Untitled diagram".
+   * Returns false when the name was dropped because it could not be stored. The open diagram's name is never
+   * dropped: it stays on the page and goes out with the next save.
+   */
+  rename: (name: string, id?: string) => boolean
   /** Names a system. An empty name goes back to "Untitled system"; the name stands alone among the systems. */
   renameSystem: (systemId: string, name: string) => void
   /** Opens a system where its visitor was: the diagram last on show there, or its top when that one is no longer kept in it. */
@@ -192,7 +201,7 @@ export type DiagramsState = Start & {
   historyStep: (forward: boolean) => void
   /** Reads a popstate from the browser's Back or Forward. */
   historyPop: (state: unknown) => Promise<void>
-  /** Starts a new, empty diagram with core alone, or, when asked, with the packs of the one open. */
+  /** Starts a new, empty diagram with core alone, or, when asked, with the packs of the one open. It opens ready to be drawn in, even while the open one is only looked at. */
   create: (name?: string, samePacks?: boolean) => Promise<void>
   /**
    * Makes a diagram the inside of a block: it, with everything beneath it, joins the block's system,
@@ -796,6 +805,7 @@ export function createDiagramsState(): DiagramsState {
     listing: [],
     trail: [],
     missingOriginals: [],
+    refusedRename: null,
     flush: () => undefined,
     applySaved: (saved) => {
       const ok = write(saved)
@@ -850,19 +860,31 @@ export function createDiagramsState(): DiagramsState {
 
     rename: (name, id) => {
       const target = id ?? current().id
+      const refused = current().refusedRename
+      // Cleared before the save in `settled`, so that save takes the message away when there is room again.
+      useDiagrams.setState({ refusedRename: null })
       const saved = settled()
       const own = saved.diagrams.find((diagram) => diagram.id === target)
+      // Another tab renamed the diagram after this name was refused, so the newer name stands.
+      if (refused?.id === target && refused.name === name && refused.keptName !== own?.name) {
+        useDiagrams.setState({ listing: summariesOf(saved) })
+        return true
+      }
       // Two diagrams of one system do not share a name, whatever the case; the one asked for yields with " (2)".
       const wanted =
         own === undefined
           ? name
           : uniqueNameInSystem(name.trim() || UNTITLED_DIAGRAM, saved.diagrams.filter((diagram) => diagram.systemId === own.systemId && diagram.id !== target).map((diagram) => diagram.name))
       const next = renameDiagram(saved, target, wanted)
-      write(next)
+      if (!write(next) && target !== current().id) {
+        useDiagrams.setState({ listing: summariesOf(saved), refusedRename: { id: target, name, keptName: own?.name } })
+        return false
+      }
       useDiagrams.setState({ name: next.diagrams.find((diagram) => diagram.id === current().id)?.name ?? UNTITLED_DIAGRAM, listing: summariesOf(next) })
       // Someone who names the main diagram has named the system, unless they gave it a name of its own.
       const systemName = nameForUntitledSystem(next, target, name)
       if (systemName !== undefined) current().renameSystem(systemName.systemId, systemName.name)
+      return true
     },
 
     renameSystem: (systemId, name) => {
@@ -972,14 +994,15 @@ export function createDiagramsState(): DiagramsState {
       await show(parent.model, parent, saved, { pick: above.blockId })
     },
 
-    create: async (name) => {
-      // Nothing changes in what is only looked at, and nothing in a talk.
-      const ui = useUi.getState()
-      if (ui.viewOnly || ui.presenting !== null) return
-      const made = newSystem(settled(), emptyModel().packs, name)
+    create: async (name, samePacks = false) => {
+      // Nothing is made in a talk. While a diagram is only looked at, as on a phone, one can be: the new one stands beside it.
+      if (useUi.getState().presenting !== null) return
+      const made = newSystem(settled(), samePacks ? useDiagram.getState().model.packs : emptyModel().packs, name)
       // Kept first: a browser that cannot keep anything is told so, and the visitor stays where they were.
       if (!write(made.saved)) return
-      await show(made.diagram.model, made.diagram, made.saved, { history: 'push' })
+      if (!(await show(made.diagram.model, made.diagram, made.saved, { history: 'push' }))) return
+      // An empty diagram is made to be drawn in. Only once it is on screen, so the one looked at is never open to a change.
+      if (useUi.getState().viewOnly) useUi.getState().toggleViewOnly()
     },
 
     ...steps,
@@ -990,9 +1013,8 @@ export function createDiagramsState(): DiagramsState {
     },
 
     duplicateSystem: async (at = current().id) => {
-      // Nothing changes in what is only looked at, and nothing in a talk.
-      const ui = useUi.getState()
-      if (ui.viewOnly || ui.presenting !== null) return
+      // Nothing is made in a talk. While a diagram is only looked at, one can be: the copy leaves it alone.
+      if (useUi.getState().presenting !== null) return
       // Only a system's top is copied, and with it everything beneath: a child alone is never duplicated (the change,
       // edge cases). Read on what is kept, before anything is written.
       const top = diagramsKept().find((diagram) => diagram.id === at)

@@ -2,6 +2,7 @@ import type { LinkReview, ReviewDecision, ReviewView } from '../io/linkReview.ts
 import { CommentTime } from './CommentTime.tsx'
 import { VersionChanges } from './VersionChanges.tsx'
 import { VersionReviewDecision } from './VersionReviewDecision.tsx'
+import { VersionReviewReplace } from './VersionReviewReplace.tsx'
 import { approvedBefore, outcomeWords } from './versionReviewWords.ts'
 
 type Props = {
@@ -15,9 +16,10 @@ type Props = {
 
 /** The review of one version: who asked, what each reviewer decided, what changed, and the form for a person who can decide. */
 export function VersionReviewCard({ share, state, review, openingVersion, onOpen }: Props) {
-  const { version, inHistory, reviewers, decisions, canDecide } = review
+  const { version, inHistory, reviewers, decisions, canDecide, canReplace } = review
   const isToDecide = canDecide && review.mine === null
-  const isBlocked = reviewers.some((one) => !one.canOpen && one.decision?.outcome !== 'approve')
+  // Told only to people who may ask for a review. For everyone else `canOpen` is left out.
+  const shutOut = reviewers.filter((one) => one.canOpen === false && one.decision?.outcome !== 'approve')
   // A decision that stands is beside its reviewer. The ones it took the place of are listed apart.
   const earlier = decisions.length - reviewers.filter((one) => one.decision !== null).length
   const since = approvedBefore(version, state.reviews)
@@ -31,15 +33,17 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
       {review.note !== '' && <p className="comments__words">{review.note}</p>}
       {version < state.version && isToDecide && <p className="share__note">Version {state.version} is newer. What you decide here counts for version {version} only.</p>}
       <ul className="discussion__messages" aria-label={`Reviewers of version ${version}`}>
-        {reviewers.map((one) => (
-          <li key={one.by}>
+        {reviewers.map((one, at) => (
+          // By place: the row stays, and keeps the focus, when someone else takes it.
+          <li key={at}>
             {one.decision === null ? <span className="comments__meta"><span className="comments__author">{one.by}</span> Not decided yet</span> : <Decision decision={one.decision} />}
-            {!one.canOpen && <p className="discussion__place">Can no longer open this link</p>}
+            {one.canOpen === false && <p className="discussion__place">Can no longer open this link</p>}
+            {canReplace && one.decision === null && <VersionReviewReplace share={share} linkMadeAt={state.linkMadeAt} version={version} reviewer={one.by} />}
           </li>
         ))}
       </ul>
-      {isBlocked && review.outcome !== 'approved' && (
-        <p className="share__note is-warning">This version cannot be approved while a reviewer cannot open the link. The owner can let them in again, or a publisher can publish a new version and ask other people.</p>
+      {shutOut.length > 0 && review.outcome !== 'approved' && (
+        <p className="share__note is-warning">This version cannot be approved while a reviewer cannot open the link. The owner can let them in again{canReplace && shutOut.every((one) => one.decision === null) ? ', or you can ask someone else instead' : ', or a publisher can publish a new version and ask other people'}.</p>
       )}
       {!inHistory && <p className="share__note">Version {version} is no longer kept, so it cannot be opened or decided on. Its decisions stay here.</p>}
       {inHistory && (

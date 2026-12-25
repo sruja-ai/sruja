@@ -142,6 +142,17 @@ describe('what a link’s last publish was, as this browser made it', () => {
 })
 
 describe('what a stray hand left in the storage', () => {
+  it('keeps whether the publish included evidence, and leaves it unknown when the record does not say', () => {
+    const storage = fakeStorage()
+    storage.setItem(
+      TEAM_LINKS_KEY,
+      JSON.stringify({ abcdefghijklm1: { ...record, includesEvidence: false }, abcdefghijklm2: { ...record, includesEvidence: true }, abcdefghijklm3: record, abcdefghijklm4: { ...record, includesEvidence: 'no' } }),
+    )
+    const kept = ['1', '2', '3', '4'].map((end) => teamLinkRecordOf(`abcdefghijklm${end}`, storage)?.includesEvidence)
+
+    expect(kept).toEqual([false, true, undefined, undefined])
+  })
+
   it('reads as nothing where it is not a map at all', () => {
     const storage = fakeStorage()
     storage.setItem(ORIGINS_KEY, 'not json')

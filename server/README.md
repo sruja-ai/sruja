@@ -213,11 +213,12 @@ Workspace, a stopped or expired link, and a link made again under the same id ar
 | `{"action":"request","linkMadeAt":"…","version":2,"reviewers":["ben@acme.example","cy@acme.example"],"note":"Why"}` | The owner, or a publisher who has accepted |
 | `{"action":"approve","linkMadeAt":"…","version":2,"reason":""}` | A named reviewer of that version |
 | `{"action":"changes","linkMadeAt":"…","version":2,"reason":"Orders needs a backup"}` | A named reviewer of that version |
+| `{"action":"replace","linkMadeAt":"…","version":2,"reviewer":"bne@acme.example","by":"ben@acme.example"}` | The owner, or the person who asked while they may publish |
 
 Copy `linkMadeAt` from the GET into each POST. A request names 1 to 10 addresses of people who can open the
 link, other than the person asking and the person who published that version: those two never count as its
 reviewers. On a link open to the Workspace any address of the Workspace can be named; on a restricted one,
-a named reader or a publisher who has accepted. A request is refused whole (`400 reviewers`) if one of them
+the owner, a named reader or a publisher who has accepted. A request is refused whole (`400 reviewers`) if one of them
 cannot. The note takes up to 500 characters and may be left out.
 
 A decision belongs to the version it names, never to a newer one: a stale tab cannot approve what was
@@ -225,17 +226,21 @@ published since, and a decision that lands at the same moment as a publish stays
 The service also refuses a decision where the version's numbered copy has left the history, or holds other
 content than when its review was asked for (`409 none`). Asking for changes needs a reason; approving does not.
 A reason takes up to 1,000 characters. A reviewer who decides again on the same version is held to their latest
-decision; the earlier ones are kept. One version keeps 100 decisions (`400 reviews-full` after that).
+decision; the earlier ones are kept. Each reviewer can decide 10 times on one version (`400 reviews-full` after that).
+An account named under two addresses decides in one place only, so the other place stays open.
+
+A mistyped reviewer can be replaced until they decide (`409 none` once they have). The new one must pass the same checks.
+A reviewer of the version cannot replace another one.
 
 A version is **approved** once every named reviewer's standing decision is to approve, and **changes** while
 one of them asks for changes. The GET says which version is approved, by whom and when, beside the newest
 published version, so the two can differ. A new version starts with no review. A reviewer who loses access is
-not dropped from the review and cannot decide: the GET says they can no longer open the link, and the owner
-can give access back or the publisher can publish and ask again. Their earlier decision stands.
+not dropped from the review and cannot decide: the GET says so in `canOpen`, to the people who may ask for a review.
+The owner can give access back, or someone else can take the place of a reviewer who had not decided. Their earlier decision stands.
 
 Firestore keeps one document per reviewed version at `shares/<name>/reviews/<n>`, with who asked, who was
 asked and every decision. It carries its link's creation time and expiry; a live renewal moves the expiry in
-the publish transaction, and stopping the link deletes the reviews. When a version's numbered copy is pruned,
+the publish transaction, and stopping the link deletes the reviews. Publishing after expiry starts with none, as it does for feedback. When a version's numbered copy is pruned,
 its review stays and the GET says `inHistory` is false. `waitingFor` on the document lists the addresses that have not
 decided yet, for `GET /reviews`. A version’s own document keeps the account that published it, so that person cannot
 review it under another address. A version that does not say who published it cannot be sent for review. No answer carries an account id, only the verified

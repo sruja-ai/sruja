@@ -19,6 +19,18 @@ Send your teammate the link. They can accept or decline in **Share** or **Link s
 
 You can withdraw an ownership offer until your teammate answers. Once they accept, they manage the same link, versions, watchers and channels. You become a named reader. If the owner has left your Workspace, see how the service operator can [move a team link](sharing-deploy.md#when-the-owner-of-a-team-link-has-left).
 
+## Version review
+
+Version review is not switched on yet. When it is, a team can agree on one exact version of a link. It is optional.
+
+1. **Ask.** The owner or a publisher opens **More**, then **Version review**, and names 1 to 10 people who can open the link. The person who asks and the person who published the version cannot review it.
+2. **Decide.** Each reviewer finds it in the **Library**, under **Waiting for your review**. They open that version, see what changed since the last approved one, and approve it or ask for changes with a reason. Sruja sends no email.
+3. **See.** Everyone who can open the link sees which version is approved, by whom and when, and whether the latest one is newer. They also see each decision and its reason.
+
+A version is approved once every reviewer has approved it. A new version needs its own review. Reviewers can change their mind. Earlier decisions stay on show.
+
+If you named the wrong person, choose **Ask someone else** beside them. This works until they have decided.
+
 ## Removing access
 
 A publisher can leave, or the owner can remove them. On a restricted link, remove both publishing and reading rights if someone has both. Check **Recent access changes** to see who changed what and when. Earlier downloads, copies and messages can’t be taken back.

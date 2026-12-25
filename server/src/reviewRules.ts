@@ -9,8 +9,8 @@ import type { ShareRecord } from './records.ts'
 
 /** How many reviewers one request may name. */
 export const REVIEWER_LIMIT = 10
-/** How many decisions one version keeps. A later one is refused: nothing decided is dropped to make room. */
-export const DECISION_LIMIT = 100
+/** How many decisions one reviewer can make on one version. A later one is refused: nothing decided is dropped, and nobody can use up what another reviewer needs. */
+export const DECISION_LIMIT = 10
 const REASON_LIMIT = 1000
 const NOTE_LIMIT = 500
 
@@ -35,6 +35,10 @@ export function readReview(value: unknown): ReviewRequest | 'reviewers' | 'feedb
     // Asking for changes says what they are; approving need not.
     if (reason === null || (action === 'changes' && reason === '')) return 'feedback-message'
     return { action, linkMadeAt, version, reason }
+  }
+  if (action === 'replace') {
+    const { reviewer, by } = value
+    return typeof reviewer === 'string' && typeof by === 'string' ? { action, linkMadeAt, version, reviewer: emailOf(reviewer), by } : 'reviewers'
   }
   if (action !== 'request' || !Array.isArray(value.reviewers)) return 'word'
   const note = words(value.note, NOTE_LIMIT)

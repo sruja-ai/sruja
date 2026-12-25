@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { emptyModel } from '../model/defaults.ts'
@@ -59,6 +59,7 @@ beforeEach(() => {
   useDiagramStorage(storage)
   useUndoStorage(fakeStorage())
   useDiagrams.setState(createDiagramsState(), true)
+  useUi.setState({ viewOnly: false, viewOnlyChosen: false, presenting: null })
 })
 
 describe('the diagrams kept in this browser', () => {
@@ -609,18 +610,55 @@ describe('the integrity of the tree', () => {
     await now().deleteDiagrams([childId])
     await now().deleteSystem(rootId === '' ? 'nope' : Object.keys(savedNow().systems)[0]!)
     await now().removeBlocksCascade(['svc1'], [])
-    await now().duplicateSystem()
-    await now().create('Another')
 
     expect(savedNow()).toEqual(before)
     useUi.setState({ viewOnly: false, presenting: { id: 'talk', at: 0 } as never })
 
     await now().zoomIn('svc1')
     await now().deleteDiagrams([childId])
+    await now().duplicateSystem()
     await now().create('Another')
 
     expect(savedNow()).toEqual(before)
     useUi.setState({ presenting: null })
+  })
+
+  /** What is kept now of the diagrams kept before. Leaving a diagram saves it again, so its time is left out. */
+  const keptOf = (before: Saved) =>
+    before.diagrams.map(({ id }) => {
+      const { savedAt: _at, ...rest } = savedNow().diagrams.find((diagram) => diagram.id === id)!
+      return rest
+    })
+
+  // A phone opens every diagram to be looked at, and both of these make a diagram beside it.
+  it('makes a new system while a diagram is only looked at, ready to be drawn in, and leaves that diagram as it was', async () => {
+    await home()
+    const before = savedNow()
+    useUi.setState({ viewOnly: true, viewOnlyChosen: false })
+
+    await now().create('Another')
+
+    expect(now().name).toBe('Another overview')
+    expect(useUi.getState().viewOnly).toBe(false)
+    // A window made wider or narrower does not take the editing away again.
+    useUi.getState().followPhone(true)
+    expect(useUi.getState().viewOnly).toBe(false)
+    expect(keptOf(before)).toEqual(before.diagrams.map(({ savedAt: _at, ...rest }) => rest))
+  })
+
+  it('duplicates a system while it is only looked at, and opens the copy to be looked at too', async () => {
+    const { rootId } = await home()
+    // Both of its diagrams are left as they are; the copy is opened at its own top.
+    await now().open(rootId)
+    const before = savedNow()
+    useUi.setState({ viewOnly: true })
+
+    await now().duplicateSystem()
+
+    expect(savedNow().diagrams).toHaveLength(before.diagrams.length * 2)
+    expect(now().id).not.toBe(rootId)
+    expect(useUi.getState().viewOnly).toBe(true)
+    expect(keptOf(before)).toEqual(before.diagrams.map(({ savedAt: _at, ...rest }) => rest))
   })
 })
 
@@ -899,6 +937,21 @@ describe('a new system', () => {
     expect(Object.values(savedNow().systems)[0]?.name).toBe('Payments')
     expect(now().name).toBe('Payments overview')
   })
+
+  it('starts with core alone, or with the packs of the open diagram when asked', async () => {
+    const packs = [...useDiagram.getState().model.packs, { id: 'gcp', version: '1.0.0' }]
+    await now().importModel({ ...useDiagram.getState().model, packs }, 'With a pack')
+    const withPack = now().id
+
+    await now().create()
+    expect(useDiagram.getState().model.packs.map((pack) => pack.id)).toEqual(['core'])
+
+    await now().open(withPack)
+    await now().create(undefined, true)
+    expect(now().id).not.toBe(withPack)
+    expect(useDiagram.getState().model.packs).toEqual(packs)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === now().id)?.model.packs).toEqual(packs)
+  })
 })
 
 describe('a stand-in that follows the block it stands for', () => {
@@ -1084,6 +1137,73 @@ describe('the steps kept with the tab', () => {
     await now().open('d1')
 
     expect(useDiagram.getState().history.past).toHaveLength(1)
+  })
+})
+
+describe('a name the browser had no room for', () => {
+  let id = ''
+  let stored = true
+  const disk = { full: true }
+  const saveOpenDiagram = () => saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+
+  // "Orders", which is not open, is renamed while the storage refuses every write.
+  beforeEach(async () => {
+    disk.full = true
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    await now().importModel(model([]), 'Lake')
+    useUi.setState({ toasts: [], saved: 'idle' })
+    useDiagramStorage({
+      getItem: (key) => storage.getItem(key),
+      setItem: (key, value) => {
+        if (disk.full) throw new Error('The storage is full.')
+        storage.setItem(key, value)
+      },
+      removeItem: (key) => storage.removeItem(key),
+    })
+    id = now().listing.find((summary) => summary.name === 'Orders')!.id
+    stored = now().rename('Checkout', id)
+    useDiagrams.setState({ flush: saveOpenDiagram })
+  })
+  afterEach(() => useDiagrams.setState({ flush: () => undefined, refusedRename: null }))
+  const storedName = (id: string) => savedNow().diagrams.find((diagram) => diagram.id === id)?.name
+  const listedName = (id: string) => now().listing.find((summary) => summary.id === id)?.name
+  const messages = () => useUi.getState().toasts.map((toast) => toast.message)
+
+  it('is not shown in the list', () => {
+    expect(stored).toBe(false)
+    expect([listedName(id), storedName(id)]).toEqual(['Orders', 'Orders'])
+    expect(messages()).toEqual([NOT_KEPT])
+  })
+
+  it('keeps its message after a good save of the open diagram, until the name is stored', () => {
+    disk.full = false
+    saveOpenDiagram()
+    expect(messages()).toEqual([NOT_KEPT])
+
+    expect(now().rename('Checkout', id)).toBe(true)
+
+    expect([listedName(id), storedName(id)]).toEqual(['Checkout', 'Checkout'])
+    expect(messages()).toEqual([])
+  })
+
+  it('does not replace a name another tab gave the diagram since', () => {
+    const kept = savedNow()
+    saveSaved({ ...kept, diagrams: kept.diagrams.map((diagram) => (diagram.id === id ? { ...diagram, name: 'From the other tab' } : diagram)) }, storage)
+    disk.full = false
+
+    expect(now().rename('Checkout', id)).toBe(true)
+
+    expect([listedName(id), storedName(id)]).toEqual(['From the other tab', 'From the other tab'])
+    expect(messages()).toEqual([])
+  })
+
+  it('leaves the name of the open diagram on the page, and stores it with the next save', () => {
+    expect(now().rename('Lake two')).toBe(true)
+    expect([now().name, storedName(now().id)]).toEqual(['Lake two', 'Lake'])
+    disk.full = false
+    saveOpenDiagram()
+
+    expect(storedName(now().id)).toBe('Lake two')
   })
 })
 
