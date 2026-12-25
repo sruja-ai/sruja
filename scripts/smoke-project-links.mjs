@@ -31,11 +31,31 @@ export async function checkProjectLinks(browser, url) {
     await button('system.json').click()
     await button('Zoom in').click()
     await button('Select Payments').click()
+    // Force overflow even for the small fixture. A transient read error should leave this view intact.
+    const canvas = dialog.getByRole('region', { name: 'Project diagram' })
+    await page.addStyleTag({ content: '.project__canvas { max-width: 190px; }' })
+    const offset = await canvas.evaluate(view => {
+      view.scrollLeft = 25
+      return view.scrollLeft
+    })
+    assert(offset > 0)
+    await page.evaluate(() => {
+      const read = File.prototype.arrayBuffer
+      File.prototype.arrayBuffer = async function () {
+        if (this.name !== 'payments.json') return read.call(this)
+        File.prototype.arrayBuffer = read
+        throw new Error('Temporary read error')
+      }
+    })
     await page.keyboard.press('o')
+    await button('Retry').waitFor()
+    assert.match(await dialog.getByRole('alert').innerText(), /Could not read/)
+    await button('Retry').click()
     await button('Select Card processor').waitFor()
     await button('Back').click()
     assert.equal(await button('Select Payments').getAttribute('aria-pressed'), 'true')
     assert.match(await dialog.innerText(), /125%/)
+    assert.equal(await canvas.evaluate(view => view.scrollLeft), offset)
     await button('Open Payments').click()
     await button('Select Card processor').waitFor()
     await page.keyboard.press('Escape')
