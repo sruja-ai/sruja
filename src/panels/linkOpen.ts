@@ -7,7 +7,7 @@ import type { Landing } from '../io/compare.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { fetchTeamVersion, shareRefusalReason } from '../io/share.ts'
 import type { Watching } from '../io/share.ts'
-import { landAt } from '../io/startup.ts'
+import { landAt } from '../io/landAt.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 

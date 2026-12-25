@@ -25,7 +25,8 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'What this link touches', load: () => import('./impactSheets.ts').then((part) => part.LinkImpactSheet), isOpen: (ui) => ui.linkImpact !== null, close: (ui) => ui.setLinkImpact(null) },
   { name: 'Compare designs', load: () => import('./CompareDialog.tsx').then((part) => part.CompareDialog), isOpen: (ui) => ui.comparing, close: (ui) => ui.setComparing(false) },
   { name: 'Sequence', load: () => import('./SequenceSheet.tsx').then((part) => part.SequenceSheet), isOpen: (ui) => ui.sequencing, close: (ui) => ui.setSequencing(false) },
-  // Read here rather than from DISCUSSION_ON: only a direct check lets a build with the switch off drop the import before it splits the files.
+  // Whether this build offers the discussion of a team link. MoreMenu.tsx reads the same switch. Each reads it directly, so a build
+  // with it off drops the import before it splits the files. The share service has its own switch for writing.
   ...(import.meta.env.VITE_TEAM_DISCUSSION === '1' ? [{ name: 'Team discussion', load: () => import('./DiscussionSheet.tsx').then((part) => part.DiscussionSheet), isOpen: (ui: UiState) => ui.discussion, close: (ui: UiState) => ui.setDiscussion(false) }] : []),
 ]
 
