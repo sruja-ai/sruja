@@ -264,10 +264,10 @@ export type DiagramsState = Start & {
   /**
    * Opens one version of a team link, the way a shared link opens: as new diagrams beside what is here, nothing of
    * what is here written over, the main one named for the version. The copy remembers the link and the version it
-   * holds. Says whether it did. `isWanted` is for a sheet that asked: once it returns false nothing is opened, and
-   * otherwise that sheet stays open over the version.
+   * holds. Says whether it did. Once `isWanted` returns false nothing is opened. `keepsSheet`
+   * leaves an open Share or Publish sheet open over the version, which is the default where `isWanted` is given.
    */
-  openTeamVersion: (share: string, n: number, text: string, isWanted?: () => boolean) => Promise<boolean>
+  openTeamVersion: (share: string, n: number, text: string, isWanted?: () => boolean, keepsSheet?: boolean) => Promise<boolean>
   /** The open diagram and what it opens, as JSON — the same thing an anonymous link seals. Evidence is left out unless asked for. */
   toTeamJson: (includeEvidence?: boolean) => string
 }

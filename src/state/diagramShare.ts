@@ -254,7 +254,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       clear(diagramIdsIn(result))
     },
 
-    openTeamVersion: async (share, n, text, isWanted) => {
+    openTeamVersion: async (share, n, text, isWanted, keepsSheet = isWanted !== undefined) => {
       // What one account may open is not saved or shown once another is signed in, nor once the sheet that asked has closed.
       const uid = firebaseAuth().current()?.uid
       const isStale = () => uid !== firebaseAuth().current()?.uid || isWanted?.() === false
@@ -270,7 +270,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       // "Orders (version 1)" and "Orders (version 1) (2)" both give "Orders (version 2)".
       const title = result.name || ctx.current().name.replace(/( \(version \d+\)( \(\d+\))?)+$/, '') || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
-      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isStale, isWanted !== undefined)
+      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isStale, keepsSheet)
       if (opened === null) return false
       ctx.tellOpened(named, opened, result)
       // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
