@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.11.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.11.0...sruja-v0.11.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **adoption:** keep the drawing still as an example opens with reduced motion ([#715](https://github.com/sruja-ai/sruja/issues/715)) ([037bef2](https://github.com/sruja-ai/sruja/commit/037bef280d97fb6961cbaaf9803aedfabc9d6515))
+* **adoption:** show the diagram first after "Try a review" on a phone ([#707](https://github.com/sruja-ai/sruja/issues/707)) ([b15e9a7](https://github.com/sruja-ai/sruja/commit/b15e9a78e9a18f65f0ccbab6acf7e94e36c37f17))
+* **canvas:** join two blocks with the first touch drag ([#706](https://github.com/sruja-ai/sruja/issues/706)) ([6a8fea9](https://github.com/sruja-ai/sruja/commit/6a8fea93e0a6bdbf8379b813c62286d1fde3f558))
+* **canvas:** keep a name box open when the browser tab is switched ([#713](https://github.com/sruja-ai/sruja/issues/713)) ([75e0fe4](https://github.com/sruja-ai/sruja/commit/75e0fe4a33b3ae58a7af3863c66b2942d2960c41))
+* **ci:** make the example architecture check run in other repositories ([#719](https://github.com/sruja-ai/sruja/issues/719)) ([003a2e8](https://github.com/sruja-ai/sruja/commit/003a2e89f88cadda35183ed83d8bbe370b8b49b5))
+* **library:** exclude empty diagrams from Needs attention ([#728](https://github.com/sruja-ai/sruja/issues/728)) ([7b484d9](https://github.com/sruja-ai/sruja/commit/7b484d966c7beb3b4595761e9cacd30427524942))
+* **review:** move the focus into Properties after "change packs" ([#694](https://github.com/sruja-ai/sruja/issues/694)) ([dcad57c](https://github.com/sruja-ai/sruja/commit/dcad57c78d13f24436e55b676f2e9d6790314708))
+* **saving:** keep text still being typed when the page is reloaded or closed ([#678](https://github.com/sruja-ai/sruja/issues/678)) ([946dd5f](https://github.com/sruja-ai/sruja/commit/946dd5ffa5240742be99db42ca27fe4e405ac9bd))
+* **share:** keep one version number in the name of an opened version ([#682](https://github.com/sruja-ai/sruja/issues/682)) ([77eb573](https://github.com/sruja-ai/sruja/commit/77eb57333dba01c4927a8b2d2448bd339e803bd8))
+* **startup:** show a message and a Reload when a core script does not load ([#674](https://github.com/sruja-ai/sruja/issues/674)) ([f1c05c9](https://github.com/sruja-ai/sruja/commit/f1c05c92252a33a5500da91dd403a0870deec107)), closes [#656](https://github.com/sruja-ai/sruja/issues/656)
+* **ui:** give the focus back after a press in a sheet that is still loading ([#693](https://github.com/sruja-ai/sruja/issues/693)) ([ea76586](https://github.com/sruja-ai/sruja/commit/ea765866323f59d320a7012a05789575a6bc8416))
+* **ui:** give the focus back to More when a sheet opened from it closes ([#686](https://github.com/sruja-ai/sruja/issues/686)) ([6507925](https://github.com/sruja-ai/sruja/commit/6507925a61c9033e496e90e6386430002988f92e))
+* **ui:** keep the focus in a sheet when someone presses beside it ([#688](https://github.com/sruja-ai/sruja/issues/688)) ([da8ac35](https://github.com/sruja-ai/sruja/commit/da8ac35404916d0acec654fc0bd86ea348426955))
+* **ui:** say when an outline line reads as a sentence ([#708](https://github.com/sruja-ai/sruja/issues/708)) ([38f8289](https://github.com/sruja-ai/sruja/commit/38f8289552d6c7949492e63ca28ba8f3db4cb24b))
+
 ## [0.11.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.10.0...sruja-v0.11.0) (2026-12-24)
 
 
