@@ -35,7 +35,7 @@ export function ProjectLinkEditor({ project, source, diagram, block, busy }: Pro
   const node = source.diagrams.get(diagram)?.model.nodes.find(item => item.id === block)
   if (!node || node.opens !== undefined) return null
   const label = old ? 'Repair link' : 'Link to another file'
-  // A failed file is cleared from the list, so the same one can be chosen again once it is fixed.
+  // A file that cannot be used is cleared from the list, so it can be chosen again once it is fixed.
   async function inspect(path: string) {
     setPath(path)
     select(undefined)

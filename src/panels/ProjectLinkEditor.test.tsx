@@ -84,11 +84,11 @@ it('does nothing when the editor closes before the revised file is ready', async
   panel.click('Repair link · Payments')
   open.mockResolvedValue(file('new.json', 'pay-doc', { 'd-main': 'Payment processing' }))
   await chooseFile('new.json')
-  let fail: (reason: Error) => void = () => {}
-  revise.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+  let rejectRevision: (reason: Error) => void = () => {}
+  revise.mockReturnValue(new Promise((_, reject) => { rejectRevision = reject }))
   panel.click('Download revised file')
   panel.dispose()
-  fail(new Error('A selected file changed.'))
+  rejectRevision(new Error('A selected file changed.'))
   await new Promise(resolve => setTimeout(resolve))
   expect(panel.draw()).not.toContain('A selected file changed.')
   expect(downloadBlob).not.toHaveBeenCalled()
