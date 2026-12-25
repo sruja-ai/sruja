@@ -142,12 +142,15 @@ export function useReviewReturn(reviewReturn: ReviewReturn | null, wholeSystem: 
 
 /**
  * Calls `land` with the panel once the properties are drawn in it, which may take a few frames after the tab is asked for.
- * Gives up after ten frames, since a page that never draws them has nothing to put the focus in.
+ * Gives up after ten frames, since a page that never draws them has nothing to put the focus in. `mayFocus` is false when the
+ * person has put the focus somewhere else in the meantime: on a slow page they can be typing before the last frame comes.
  */
-function whenPropertiesDrawn(land: (panel: HTMLElement) => void) {
+function whenPropertiesDrawn(land: (panel: HTMLElement, mayFocus: boolean) => void) {
+  const opener = document.activeElement
+  const mayFocus = () => [null, document.body, opener].includes(document.activeElement)
   const attempt = (left: number) => {
     const panel = document.getElementById('inspector-panel')
-    if (panel?.getAttribute('aria-labelledby') === 'tab-properties') land(panel)
+    if (panel?.getAttribute('aria-labelledby') === 'tab-properties') land(panel, mayFocus())
     else if (left > 0) requestAnimationFrame(() => attempt(left - 1))
   }
   requestAnimationFrame(() => attempt(10))
@@ -159,9 +162,9 @@ function whenPropertiesDrawn(land: (panel: HTMLElement) => void) {
  */
 export function openFindingProperties(finding: Finding, takesFocus = true) {
   useUi.getState().setTab('properties', propertyAskedAbout(finding))
-  whenPropertiesDrawn((panel) => {
+  whenPropertiesDrawn((panel, mayFocus) => {
     const group = panel.querySelector<HTMLElement>('[data-review-field]')
-    if (takesFocus) {
+    if (takesFocus && mayFocus) {
       const field = group?.querySelector<HTMLElement>(':is(input, select, textarea, [role="switch"], [role="radio"]):enabled')
       const target = field ?? document.getElementById('tab-properties')
       target?.focus({ preventScroll: true })
@@ -179,8 +182,8 @@ export function openDiagramProperties() {
   const ui = useUi.getState()
   ui.select({ nodes: [], edges: [] })
   ui.setTab('properties')
-  whenPropertiesDrawn((panel) => {
-    document.getElementById('tab-properties')?.focus({ preventScroll: true })
+  whenPropertiesDrawn((panel, mayFocus) => {
+    if (mayFocus) document.getElementById('tab-properties')?.focus({ preventScroll: true })
     panel.scrollTop = 0
   })
 }
