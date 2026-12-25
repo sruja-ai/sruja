@@ -4,9 +4,10 @@
 #
 # The trigger watches every JSON file, since a diagram is one; the step compares the files that hold a
 # drawing and lists the ones that do not. A changed drawing is reported in the job summary and never
-# fails the step by itself. A file that cannot be read or compared is an error. The change list is read
-# NUL-separated, so a file whose name has a space, a quote, a backtick, a line break or a leading dash
-# arrives whole and is shown safely.
+# fails the step by itself. A file that held a drawing on the base branch and can no longer be read as
+# one is an error, as are a failed fetch or install. The change list is read NUL-separated, so a file
+# whose name has a space, a quote, a backtick, a line break or a leading dash arrives whole and is
+# shown safely.
 name: Architecture check
 
 on:
@@ -108,47 +109,72 @@ jobs:
           BASE_FILE="$RUNNER_TEMP/base-diagram.json"
           git diff --name-status -z "$BASE" HEAD -- '*.json' > "$CHANGES" || fail "the changed files could not be listed; no diagram was compared."
           errors=0
-          compared=0
+          diagrams=0
+          # A file that holds no diagram and held none on the base branch either.
+          skip() { printf -- '- %s %s; skipped.\n' "$(code "$FILE")" "$1" >> "$SUMMARY"; }
+          # A file that held a diagram on the base branch and can no longer be read as one.
+          broken() { printf -- '- Error: %s held a diagram on the base branch %s; it could not be compared.\n' "$(code "$FILE")" "$1" >> "$SUMMARY"; errors=$((errors + 1)); }
           while IFS= read -r -d '' STATUS && IFS= read -r -d '' FILE; do
             case "$STATUS" in
-              D*) printf -- '- %s was removed on this branch; nothing to compare it against.\n' "$(code "$FILE")" >> "$SUMMARY"; continue ;;
-              A*) printf -- '- %s is new on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"; continue ;;
+              D*)
+                if git show "$BASE:$FILE" > "$BASE_FILE" 2>/dev/null && kind "$BASE_FILE"; then
+                  printf -- '- %s was removed on this branch; nothing to compare it against.\n' "$(code "$FILE")" >> "$SUMMARY"
+                  diagrams=$((diagrams + 1))
+                else
+                  skip "held no diagram"
+                fi
+                continue ;;
+              A*)
+                if kind "$FILE"; then
+                  printf -- '- %s is new on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
+                  diagrams=$((diagrams + 1))
+                else
+                  skip "holds no diagram"
+                fi
+                continue ;;
             esac
             OLD="$FILE"
             case "$STATUS" in R*|C*) IFS= read -r -d '' FILE ;; esac
             if ! git show "$BASE:$OLD" > "$BASE_FILE" 2>/dev/null; then
-              printf -- '- %s is not on the base branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
+              if kind "$FILE"; then
+                printf -- '- %s is not on the base branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
+                diagrams=$((diagrams + 1))
+              else
+                skip "holds no diagram"
+              fi
               continue
             fi
-            K=0
-            kind "$FILE" || K=$?
-            case "$K" in
-              3)
-                if kind "$BASE_FILE"; then
-                  printf -- '- Error: %s held a diagram on the base branch but no longer reads as one; it could not be compared.\n' "$(code "$FILE")" >> "$SUMMARY"
-                  errors=$((errors + 1))
-                else
-                  printf -- '- %s holds no diagram; skipped.\n' "$(code "$FILE")" >> "$SUMMARY"
-                fi
-                continue ;;
-              4) printf -- '- Error: %s is not valid JSON; it could not be compared.\n' "$(code "$FILE")" >> "$SUMMARY"; errors=$((errors + 1)); continue ;;
-              5) printf -- '- Error: %s could not be read; it could not be compared.\n' "$(code "$FILE")" >> "$SUMMARY"; errors=$((errors + 1)); continue ;;
-              0) ;;
-              *) printf -- '- Error: %s could not be compared.\n' "$(code "$FILE")" >> "$SUMMARY"; errors=$((errors + 1)); continue ;;
-            esac
+            BASE_KIND=0; kind "$BASE_FILE" || BASE_KIND=$?
+            HEAD_KIND=0; kind "$FILE" || HEAD_KIND=$?
+            if [ "$BASE_KIND" -eq 0 ]; then
+              case "$HEAD_KIND" in
+                0) ;;
+                3) broken "but no longer reads as one"; continue ;;
+                4) broken "but is not valid JSON"; continue ;;
+                5) broken "but could not be read"; continue ;;
+                *) broken "but could not be compared"; continue ;;
+              esac
+            elif [ "$HEAD_KIND" -eq 0 ]; then
+              printf -- '- %s is new as a diagram on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
+              diagrams=$((diagrams + 1))
+              continue
+            else
+              skip "holds no diagram"
+              continue
+            fi
             HEAD_PATH="$FILE"
             case "$FILE" in -*) HEAD_PATH="./$FILE" ;; esac
             if OUT="$(node "$TOOL/cli/src/main.ts" diff --json "$BASE_FILE" "$HEAD_PATH" 2> "$RUNNER_TEMP/diff-error.txt")"; then
               CHANGES_OUT="$(printf '%s' "$OUT" | node -e 'const one = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log((one.lines.length > 0 ? one.lines : ["nothing changed"]).map((line) => "  " + line).join("\n"))')"
               { printf '## %s\n\n' "$(code "$FILE")"; block "$CHANGES_OUT"; printf '\n'; } >> "$SUMMARY"
-              compared=$((compared + 1))
+              diagrams=$((diagrams + 1))
             else
               cat "$RUNNER_TEMP/diff-error.txt" >&2
               printf -- '- Error: %s could not be compared; the comparison tool wrote the reason to the job log.\n' "$(code "$FILE")" >> "$SUMMARY"
               errors=$((errors + 1))
             fi
           done < "$CHANGES"
-          if [ "$errors" -eq 0 ] && [ "$compared" -eq 0 ]; then
+          if [ "$errors" -eq 0 ] && [ "$diagrams" -eq 0 ]; then
             printf 'No diagram files changed; nothing to compare.\n' >> "$SUMMARY"
           fi
           if [ "$errors" -gt 0 ]; then

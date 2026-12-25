@@ -150,7 +150,7 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.ok(!result.summary.includes('\n## name.json'), 'a line break in a name cannot make a heading')
       assert.ok(!said.some((line) => line.includes(shown(renamedOld)) && line.includes('was removed')), 'a rename is not a removal')
     }
-    // Errors are reported per file and the remaining files are still compared.
+    // Errors are reported only for a file that held a diagram, and the remaining files are still compared.
     {
       const dir = newRepo({
         'invalid.json': diagram('Invalid'),
@@ -171,15 +171,39 @@ runTest('the example architecture check compares changed diagrams in another rep
       const result = run(dir)
       chmodSync(join(dir, 'locked.json'), 0o644)
       assert.equal(result.status, 1, result.log)
-      assert.match(result.summary, /Error: `invalid\.json` is not valid JSON; it could not be compared\./)
+      assert.match(result.summary, /Error: `invalid\.json` held a diagram on the base branch but is not valid JSON; it could not be compared\./)
       assert.match(result.summary, /Error: `stripped\.json` held a diagram on the base branch but no longer reads as one; it could not be compared\./)
-      assert.match(result.summary, /Error: `locked\.json` could not be read; it could not be compared\./)
-      assert.match(result.summary, /Error: `bytes\.json` could not be read; it could not be compared\./)
+      assert.match(result.summary, /Error: `locked\.json` held a diagram on the base branch but could not be read; it could not be compared\./)
+      assert.match(result.summary, /Error: `bytes\.json` held a diagram on the base branch but could not be read; it could not be compared\./)
       assert.match(result.summary, /- `plain\.json` holds no diagram; skipped\./)
       assert.match(result.summary, /## `changed\.json`/)
       assert.match(result.summary, /  Orders API → Orders API v2/)
       assert.ok(!result.summary.includes('No diagram files changed'), 'errors are not nothing-to-compare')
       assert.match(result.log, /4 changed file\(s\) could not be compared\./)
+    }
+    // A file without a diagram is skipped even when it is not valid JSON, and a diagram added to a file is noted.
+    {
+      const comments = (value) => `// keep ${value}\n{"compilerOptions":{"strict":${value}}}\n`
+      const dir = newRepo({
+        'tsconfig.json': comments('true'),
+        'removed.json': JSON.stringify({ name: 'removed', version: '1.0.0', dependencies: { one: '1.0.0', two: '2.0.0' }, scripts: { test: 'node --test' } }),
+        'become-diagram.json': '{"name":"before"}\n',
+      })
+      write(dir, 'tsconfig.json', comments('false'))
+      rmSync(join(dir, 'removed.json'))
+      write(dir, 'become-diagram.json', diagram('Now drawn'))
+      write(dir, 'added-commented.json', comments('null'))
+      write(dir, 'new-diagram.json', diagram('Added API'))
+      commitAll(dir)
+      const result = run(dir)
+      assert.equal(result.status, 0, result.log)
+      assert.ok(!result.summary.includes('Error:'), 'a file without a diagram does not fail the check')
+      assert.match(result.summary, /- `tsconfig\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `added-commented\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `removed\.json` held no diagram; skipped\./)
+      assert.match(result.summary, /- `become-diagram\.json` is new as a diagram on this branch; nothing to compare it against yet\./)
+      assert.match(result.summary, /- `new-diagram\.json` is new on this branch; nothing to compare it against yet\./)
+      assert.ok(!result.summary.includes('No diagram files changed'), 'an added diagram is a change')
     }
     // A failed install fails the step with a clear message, not "nothing to compare".
     {
