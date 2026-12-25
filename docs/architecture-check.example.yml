@@ -44,16 +44,9 @@ jobs:
           fail() { printf 'Error: %s\n' "$1" >&2; printf 'Error: %s\n' "$1" >> "$SUMMARY"; exit 1; }
           BASE="$(git merge-base "origin/$BASE_REF" HEAD)" || fail "no merge base with the base branch; no diagram was compared."
 
-          # The longest run of backticks in a string.
+          # The longest run of backticks in a string, read on stdin so long text is not an argument.
           backticks_in() {
-            local rest="$1" count longest=0 bt='`'
-            while [[ "$rest" == *"$bt"* ]]; do
-              rest="${rest#*"$bt"}"
-              count=1
-              while [[ "${rest:0:1}" == "$bt" ]]; do rest="${rest:1}"; count=$((count + 1)); done
-              if (( count > longest )); then longest=$count; fi
-            done
-            printf '%s' "$longest"
+            printf '%s' "$1" | node -e 'let longest = 0; for (const run of require("node:fs").readFileSync(0, "utf8").match(/`+/g) ?? []) { if (run.length > longest) longest = run.length; } process.stdout.write(String(longest))'
           }
           ticks() { printf '\140%.0s' $(seq 1 "$1"); }
           # A file name as markdown inline code; line breaks are shown as \n so it stays on one line.
@@ -105,8 +98,10 @@ jobs:
               catch (error) { process.exit(error instanceof SyntaxError ? 4 : 5); }
               const record = (one) => one !== null && typeof one === "object" && !Array.isArray(one);
               const nodes = (one) => record(one) && Array.isArray(one.nodes);
+              const diagram = (one) => record(one) && nodes(one.model);
               if (record(parsed) && !nodes(parsed) && !nodes(parsed.model)
-                && Array.isArray(parsed.diagrams) && parsed.diagrams.length > 1) {
+                && Array.isArray(parsed.diagrams) && parsed.diagrams.length > 1
+                && parsed.diagrams.every(diagram)) {
                 process.exit(6);
               }
               process.exit(3);
@@ -131,6 +126,9 @@ jobs:
             cat "$RUNNER_TEMP/npm-ci.log" >&2
             fail "the comparison tool could not be installed; no diagram was compared."
           fi
+          # A known-good diagram from the fetched copy must read; the tool also exits 2 for its own faults.
+          node "$TOOL/cli/src/main.ts" questions "$TOOL/examples/collaborative-editor.json" > /dev/null 2>&1 \
+            || fail "the comparison tool could not run after it was installed; no diagram was compared."
 
           CHANGES="$RUNNER_TEMP/changes"
           BASE_FILE="$RUNNER_TEMP/base-diagram.json"
@@ -207,12 +205,12 @@ jobs:
               diagrams=$((diagrams + 1))
               continue
             fi
-            if [ "$BASE_KIND" -eq 6 ]; then
+            if [ "$BASE_KIND" -eq 6 ] && [ "$HEAD_KIND" -eq 0 ]; then
               not_compared "held several diagrams on the base branch"
               diagrams=$((diagrams + 1))
               continue
             fi
-            if [ "$BASE_KIND" -eq 0 ]; then
+            if [ "$BASE_KIND" -eq 0 ] || [ "$BASE_KIND" -eq 6 ]; then
               case "$HEAD_KIND" in
                 0) ;;
                 3) broken "but no longer reads as one"; continue ;;

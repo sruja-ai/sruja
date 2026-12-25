@@ -272,6 +272,39 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.match(result.summary, /- `added-bundle\.json` holds several diagrams and was not compared\./)
       assert.ok(!result.summary.includes('No diagram files changed'), 'several-diagram files are still changed diagrams')
     }
+    // A file that held diagrams on the base and can no longer be read is an error, not "not compared".
+    {
+      const dir = newRepo({
+        'conflict.json': bundle('Conflict API'),
+        'plain.json': bundle('Plain API'),
+        'empty-bundle.json': bundle('Empty API'),
+        'bytes.json': bundle('Bytes API'),
+        'one-to-list.json': diagram('List API'),
+        'other-list.json': JSON.stringify({ diagrams: ['a', 'b'] }),
+        'changed.json': diagram('Orders API'),
+      })
+      write(dir, 'conflict.json', `<<<<<<< HEAD\n${bundle('Conflict API v2')}`)
+      write(dir, 'plain.json', '{"name":"x"}\n')
+      write(dir, 'empty-bundle.json', '{"diagrams":[]}\n')
+      write(dir, 'bytes.json', Buffer.concat([Buffer.from('{"nodes":[],"note":"'), Buffer.from([0xff]), Buffer.from('"}')]))
+      write(dir, 'one-to-list.json', '{"diagrams":[1,2]}\n')
+      write(dir, 'other-list.json', JSON.stringify({ diagrams: ['a', 'c'] }))
+      write(dir, 'changed.json', diagram('Orders API v2'))
+      commitAll(dir)
+      const result = run(dir)
+      assert.equal(result.status, 1, result.log)
+      assert.match(result.summary, /Error: `conflict\.json` held a diagram on the base branch but is not valid JSON; it could not be compared\./)
+      assert.match(result.summary, /Error: `plain\.json` held a diagram on the base branch but no longer reads as one; it could not be compared\./)
+      assert.match(result.summary, /Error: `empty-bundle\.json` held a diagram on the base branch but no longer reads as one; it could not be compared\./)
+      assert.match(result.summary, /Error: `bytes\.json` held a diagram on the base branch but could not be read; it could not be compared\./)
+      assert.match(result.summary, /Error: `one-to-list\.json` held a diagram on the base branch but no longer reads as one; it could not be compared\./)
+      assert.match(result.summary, /- `other-list\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /## `changed\.json`/)
+      assert.match(result.summary, /  Orders API → Orders API v2/)
+      assert.ok(!result.summary.includes('not compared'), 'a broken file is not listed as several diagrams')
+      assert.ok(!result.summary.includes('No diagram files changed'))
+      assert.match(result.log, /5 changed file\(s\) could not be compared\./)
+    }
     // A failed install fails the step with a clear message, not "nothing to compare".
     {
       const dir = newRepo({ 'diagram.json': diagram('Orders API') })
@@ -281,6 +314,18 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.equal(result.status, 1, result.log)
       assert.match(result.summary, /Error: the comparison tool could not be installed; no diagram was compared\./)
       assert.match(result.log, /simulated npm failure/)
+      assert.ok(!result.summary.includes('No diagram files changed'))
+    }
+    // An install that reports success but leaves the tool unable to run fails the step, not skipped.
+    {
+      const dir = newRepo({ 'diagram.json': diagram('Orders API') })
+      write(dir, 'diagram.json', diagram('Orders API v2'))
+      commitAll(dir)
+      const result = run(dir, fakeTool('npm', '#!/bin/sh\nexit 0\n'))
+      assert.equal(result.status, 1, result.log)
+      assert.match(result.summary, /Error: the comparison tool could not run after it was installed; no diagram was compared\./)
+      assert.ok(!result.summary.includes('skipped'), 'a tool that cannot run is not a skipped diagram')
+      assert.ok(!result.summary.includes('## `diagram.json`'))
       assert.ok(!result.summary.includes('No diagram files changed'))
     }
     // A failed fetch fails the step with a clear message, without a real network outage.
@@ -300,7 +345,7 @@ runTest('the example architecture check compares changed diagrams in another rep
       const dir = newRepo({ 'diagram.json': diagram('Orders API') })
       write(dir, 'diagram.json', diagram('Orders API v2'))
       commitAll(dir)
-      const fakeNode = `#!/bin/sh\ncase "$*" in\n  *"main.ts questions"*) printf 'simulated classifier crash\\n' >&2; exit 134 ;;\nesac\nexec ${quote(realNode)} "$@"\n`
+      const fakeNode = `#!/bin/sh\ncase "$*" in\n  *"main.ts questions"*diagram.json*) printf 'simulated classifier crash\\n' >&2; exit 134 ;;\nesac\nexec ${quote(realNode)} "$@"\n`
       const result = run(dir, fakeTool('node', fakeNode))
       assert.equal(result.status, 1, result.log)
       assert.match(result.summary, /Error: `diagram\.json` could not be classified; the comparison tool could not be run\./)
@@ -318,6 +363,17 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.ok(!result.log.includes('::error::'), 'the tool message is escaped before it reaches the log')
       assert.match(result.log, /first line/)
       assert.ok(!result.summary.includes('No diagram files changed'))
+    }
+    // The fence length is computed in linear time, so a long run of backticks stays fast.
+    {
+      const fence = compare.match(/^backticks_in\(\) \{\n[\s\S]*?^\}/m)
+      assert.ok(fence, 'the compare step defines backticks_in')
+      const started = Date.now()
+      const done = spawnSync('bash', ['-c', `${fence[0]}\nbackticks_in "$1"; printf ' '; backticks_in "$2"; printf ' '; backticks_in "$3"`, '_', '`'.repeat(90000), '``a```b', 'plain'], { encoding: 'utf8' })
+      const elapsed = Date.now() - started
+      assert.equal(done.status, 0, done.stderr)
+      assert.equal(done.stdout, '90000 3 0')
+      assert.ok(elapsed < 1000, `a 90,000-character run took ${elapsed} ms`)
     }
   } finally {
     rmSync(workspace, { recursive: true, force: true })
