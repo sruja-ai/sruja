@@ -1,3 +1,4 @@
+import { isRecord } from './guards.ts'
 import { STALE_AFTER_MS } from './checked.ts'
 import { readExternalUrl } from './externalLinks.ts'
 
@@ -17,9 +18,16 @@ export function validDay(value: string): boolean {
   return /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value
 }
 
-export function cleanConcerns(entries: Concern[] | undefined, warnings: string[]): Concern[] | undefined {
-  if (!entries?.length) return undefined
-  return entries.map(({ impact, category, status, owner, assessed, source }) => {
+function isConcern(value: unknown): value is Concern {
+  return isRecord(value) && categories.some(kind => value.category === kind) && statuses.some(status => value.status === status)
+    && typeof value.impact === 'string' && value.impact.trim() !== ''
+    && ['owner', 'assessed', 'source'].every(key => value[key] === undefined || typeof value[key] === 'string')
+}
+
+export function cleanConcerns(entries: unknown, warnings: string[]): Concern[] | undefined {
+  const valid = Array.isArray(entries) ? entries.filter(isConcern) : []
+  if (!valid.length) return undefined
+  return valid.map(({ impact, category, status, owner, assessed, source }) => {
     const item: Concern = { impact: impact.trim(), category, status }
     if (owner?.trim()) item.owner = owner.trim()
     if (assessed) {

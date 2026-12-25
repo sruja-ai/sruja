@@ -110,6 +110,8 @@
       "id": "d1",
       "target": "s2",
       "statement": "Measure duplicate requests before changing the retry policy.",
+      "context": "Load tests covered one region.",
+      "tradeoffs": "Collecting another sample takes time.",
       "status": "accepted"
     }
   ],

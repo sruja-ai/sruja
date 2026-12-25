@@ -1,3 +1,4 @@
+import { cleanConcerns } from '../model/concerns.ts'
 import { cleanAbout } from '../model/about.ts'
 import type { Clipboard } from '../model/clipboard.ts'
 import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
@@ -101,6 +102,8 @@ function asNode(value: unknown): ModelNode[] {
   const evidence = asEvidence(value.evidence)
   if (evidence) node.evidence = evidence
   const externalLinks = cleanExternalLinks(value.externalLinks)
+  const concerns = cleanConcerns(value.concerns, [])
+  if (concerns) node.concerns = concerns
   if (externalLinks) node.externalLinks = externalLinks
   return [node]
 }

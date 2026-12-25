@@ -1,3 +1,4 @@
+import { categories, statuses } from './concerns.ts'
 /** The JSON schema for where each property value of a block or connection came from. */
 export const evidenceSchema = {
   type: 'object',
@@ -28,6 +29,17 @@ export const externalLinksSchema = {
     properties: {
       url: { type: 'string', description: 'An HTTP or HTTPS address without a user name or password. Any other is left out when the file is read, with a warning.' },
       label: { type: 'string', description: 'What a person calls the link.' },
+    },
+  },
+} as const
+
+export const concernsSchema = {
+  type: 'array',
+  items: {
+    type: 'object', additionalProperties: false, required: ['category', 'status', 'impact'],
+    properties: {
+      category: { enum: categories }, status: { enum: statuses }, impact: { type: 'string', pattern: '\\S' },
+      owner: { type: 'string' }, assessed: { type: 'string' }, source: { type: 'string' },
     },
   },
 } as const

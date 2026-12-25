@@ -66,7 +66,20 @@ export function OverviewConcerns({ members, onOpen }: { members: readonly Stored
               <span className="overview__note">{node?.name ?? diagram.name} · {assessment(item)}</span>
             </summary>
             <p>{item.owner ? 'Owner · ' + item.owner : 'No owner recorded'}</p>
-            {decisions.map(decision => <p key={decision.id}>Decision · {decision.statement}</p>)}
+            {decisions.map(decision => {
+              const record = readExternalUrl(decision.link ?? '')
+              const title = 'Decision · ' + decision.statement
+              if (!decision.context && !decision.tradeoffs && !record.ok && !decision.date) return <p key={decision.id}>{title}</p>
+              return (
+                <details key={decision.id}>
+                  <summary>{title}</summary>
+                  {decision.date && <p>Decided {decision.date}</p>}
+                  {decision.context && <p>{decision.context}</p>}
+                  {decision.tradeoffs && <p>Trade-offs · {decision.tradeoffs}</p>}
+                  {record.ok && <a href={record.url} target="_blank" rel="noopener noreferrer">Decision record · {record.host} (new tab)</a>}
+                </details>
+              )
+            })}
             <div className="overview__owned-links">
               <button type="button" className="overview__hop-open" onClick={() => {
                 rememberConcern(key)

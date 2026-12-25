@@ -51,3 +51,12 @@ it('flags absent, future and stale evidence independently of what the author bel
 it('refuses unknown claim types instead of promoting them to observations', async () => {
   expect((await parseModel({ ...drawing, concerns: [{ ...cost, status: 'unknown' }] }, [core])).ok).toBe(false)
 })
+
+it.each([{ raw: [{ source }] }, { raw: 'extension' }, { raw: [null] }])('guards untyped flow metadata in previews and shares (%j)', async ({ raw }) => {
+  const flow = { id: 'f', name: 'Test', steps: [], concerns: raw }
+  const read = await parseModel({ ...model(), flows: [flow] }, [core])
+  if (!read.ok) throw Error(read.errors.join())
+  expect(() => externalUrlsOf(read.model)).not.toThrow()
+  expect(JSON.stringify(sharedModel(read.model, true))).not.toContain('reports.example')
+  expect(read.model.flows).toEqual([flow])
+})

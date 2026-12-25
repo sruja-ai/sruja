@@ -174,15 +174,19 @@ const holdersOf = (model: Model): LinkHolder[] => [model, ...model.nodes, ...mod
 export const externalUrlsOf = (model: Model): string[] =>
   holdersOf(model).flatMap(holder => [
     ...(holder.externalLinks?.map(link => link.url) ?? []),
-    ...(holder.concerns?.flatMap(item => item.source ? [item.source] : []) ?? []),
+    ...(Array.isArray(holder.concerns) ? holder.concerns.flatMap(item => typeof item?.source === 'string' ? [item.source] : []) : []),
   ])
 
 /** Whether the model holds a link anywhere. */
-export const hasExternalLinks = (model: Model): boolean => holdersOf(model).some((holder) => holder.externalLinks !== undefined || holder.concerns?.some(item => item.source !== undefined))
+export const hasExternalLinks = (model: Model): boolean => holdersOf(model).some((holder) => holder.externalLinks !== undefined || (Array.isArray(holder.concerns) && holder.concerns.some(item => typeof item?.source === 'string')))
 
 function stripSources<T extends LinkHolder>(holder: T): T {
   const next = holding(holder, [])
-  if (holder.concerns) next.concerns = holder.concerns.map(({ source: _private, ...rest }) => rest)
+  if (Array.isArray(holder.concerns)) next.concerns = holder.concerns.map(item => {
+    if (!isRecord(item)) return item
+    const { source: _private, ...rest } = item
+    return rest
+  })
   return next
 }
 
@@ -193,7 +197,7 @@ export function withoutExternalLinks(model: Model): Model {
   return {
     ...bare,
     nodes: model.nodes.map(stripSources),
-    edges: model.edges.map((edge) => holding(edge, [])),
-    ...(model.flows ? { flows: model.flows.map((flow) => holding(flow, [])) } : {}),
+    edges: model.edges.map(stripSources),
+    ...(model.flows ? { flows: model.flows.map(stripSources) } : {}),
   }
 }

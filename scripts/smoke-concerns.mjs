@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
 export async function checkConcerns(browser, url) {
@@ -56,6 +57,23 @@ export async function checkConcerns(browser, url) {
       await item.locator("summary").waitFor()
       assert(await item.evaluate(el => el.open), "Back should restore the expanded concern")
       await panel.waitFor()
+      await page.goto(url)
+      await page.locator('.react-flow__node').first().waitFor()
+      await act(page.locator(width === 390 ? 'button.topbar__diagram' : '.topbar__home').first())
+      await page.locator('#diagram-file').setInputFiles(fileURLToPath(new URL('../docs/examples/checkout-concerns.json', import.meta.url)))
+      await page.locator('.react-flow__node').nth(2).waitFor()
+      await act(button(width === 390 ? 'System overview' : 'Overview'))
+      const observed = panel.locator('details').filter({ hasText: 'load test' }).first()
+      await act(observed.locator('summary').first())
+      await act(observed.getByText(/Decision · Measure duplicate/))
+      assert.match(await observed.innerText(), /Load tests covered one region/)
+      await act(observed.getByRole('button', { name: /Place an order/ }))
+      const flows = page.getByRole('tab', { name: 'Flows' })
+      await flows.waitFor()
+      assert.equal(await flows.getAttribute('aria-selected'), 'true')
+      await page.goBack()
+      await observed.waitFor()
+      assert(await observed.evaluate(el => el.open))
       assert.deepEqual(calls, [])
     } finally {
       await page.close()
