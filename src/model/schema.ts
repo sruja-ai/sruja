@@ -1,6 +1,7 @@
 import { RESOURCE_MATCH_LIMIT, RESOURCE_SCOPE_TEXT_LIMIT, RESOURCE_ID_LIMIT, RESOURCE_NAME_LIMIT, RESOURCE_OBSERVED_AT_LIMIT } from './resourceMatches.ts'
 import { RESPONSIBILITY_LIMIT, RESPONSIBILITY_TEXT_LIMIT } from './responsibilities.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
+import { BLOCK_SHAPES } from './blockShapes.ts'
 import { STEP_TYPES } from './flows.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import { LAYER_ORIENTATIONS } from './layers.ts'
@@ -311,6 +312,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           notes: { type: 'string' },
           parent: { type: 'string', minLength: 1, description: 'The id of the group this block sits inside. Its position is then relative to that group.' },
           layer: { type: 'string', minLength: 1, description: 'The id of a layer in the diagram\'s "layers" that this block belongs to.' },
+          outline: { enum: BLOCK_SHAPES, description: 'The outline of this block only. Review rules still follow its type.' },
           locked: { type: 'boolean', description: 'A locked block stays where it is when it is dragged.' },
           views: namedViewsSchema,
           opens: {

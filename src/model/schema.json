@@ -747,6 +747,16 @@
           "minLength": 1,
           "description": "The id of a layer in the diagram's \"layers\" that this block belongs to."
         },
+        "outline": {
+          "enum": [
+            "card",
+            "cylinder",
+            "hexagon",
+            "pill",
+            "document"
+          ],
+          "description": "The outline of this block only. Review rules still follow its type."
+        },
         "locked": {
           "type": "boolean",
           "description": "A locked block stays where it is when it is dragged."

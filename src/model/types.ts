@@ -60,6 +60,8 @@ export type ModelNode = {
   layer?: string
   /** A locked block stays where it is when it is dragged. */
   locked?: boolean
+  /** Optional individual appearance. Omission follows the block type. */
+  outline?: import('./blockShapes.ts').BlockShape
   /**
    * The id of another diagram that says more about this block: what is inside it, or where it sits
    * among its neighbours. The block then carries a marker that opens that diagram.

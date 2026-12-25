@@ -14,6 +14,10 @@ export function blockShapeValue(shapes: BlockShapes | undefined, type: string): 
   return shapes && Object.hasOwn(shapes, type) ? shapes[type] : undefined
 }
 
+export function outlineOf(model: Model, node: Model['nodes'][number]): BlockShape {
+  return knownBlockShape(node.outline) ? node.outline : shapeOf(model, node.type)
+}
+
 /** An unset outline follows the custom type it extends. */
 export function shapeOf({ blocks, blockShapes }: Pick<Model, 'blocks' | 'blockShapes'>, type: string): BlockShape {
   if (!blockShapes) return 'card'
