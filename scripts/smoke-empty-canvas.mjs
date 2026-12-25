@@ -59,6 +59,22 @@ export async function checkEmptyCanvas(browser, url) {
         // The diagram is shown first, with its marks, and one labelled press leads to the questions they count.
         assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'the review covers the diagram it is about')
         const see = button('See 9 questions')
+        // A keyboard user rotating a phone should be able to continue from the same control.
+        await see.focus()
+        await page.setViewportSize({ width: 844, height: 390 })
+        await button('9 questions').waitFor()
+        assert(await button('9 questions').evaluate(el => el === document.activeElement), 'rotation lost focus on the question count')
+        await page.setViewportSize({ width: 568, height: 320 })
+        await see.waitFor()
+        assert(await see.evaluate(el => el === document.activeElement), 'rotation back lost focus on the review button')
+        const sameRow = await see.evaluate(el => {
+          const legend = document.getElementById('legend-trigger').getBoundingClientRect()
+          const box = el.getBoundingClientRect()
+          return box.top < legend.bottom && box.bottom > legend.top
+        })
+        assert(sameRow, 'the review button took an extra row in a short window')
+        await page.setViewportSize({ width, height })
+        await page.waitForFunction(w => window.innerWidth === w, width)
         const place = await see.boundingBox()
         assert(place && place.height >= 44 && place.x >= 0 && place.x + place.width <= width && place.y + place.height <= height, `the way to the questions is not on show: ${JSON.stringify(place)}`)
         const canvasHeight = () => page.locator('.canvas').evaluate(element => element.clientHeight)

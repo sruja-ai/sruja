@@ -94,30 +94,25 @@ export function StatusBar() {
     <footer className={labelled ? 'statusbar statusbar--labelled' : 'statusbar'} role="group" aria-label="Status">
       <span className="statusbar__side">
         <span className="statusbar__counts">
-          {count(tally.blocks, 'block')}
-          {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')}
-          {/* While the review is not on show, its count is the way to it from the line. In a window too narrow for both
-              panels they start put away, and nothing else on screen opens the review. */}
-          {!labelled && (
-            <>
+          <span className="statusbar__totals">
+            {count(tally.blocks, 'block')}
+            {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')}
+            {labelled && inOtherDiagrams !== null && (
+              <span className="statusbar__system" title="Open questions in other diagrams of this system.">
+                {' · '}
+                {count(inOtherDiagrams, 'more question')} in other diagrams
+              </span>
+            )}
+          </span>
+          {/* Keep one button mounted when the window changes width so keyboard focus survives rotation. */}
+          {!labelled && ' · '}
+          {reviewShowing ? <span className={questions > 0 ? 'statusbar__questions' : undefined}>{said}</span> : toQuestions}
+          {!labelled && inSystem !== null && (
+            <span className="statusbar__system" title="What the whole system asks, every diagram of it together.">
               {' · '}
-              {reviewShowing ? <span className={questions > 0 ? 'statusbar__questions' : undefined}>{said}</span> : toQuestions}
-            </>
+              {inSystem} in system
+            </span>
           )}
-          {/* What every diagram of the system asks together. The review tab's badge stays this diagram's own. */}
-          {labelled
-            ? inOtherDiagrams !== null && (
-                <span className="statusbar__system" title="Open questions in other diagrams of this system.">
-                  {' · '}
-                  {count(inOtherDiagrams, 'more question')} in other diagrams
-                </span>
-              )
-            : inSystem !== null && (
-                <span className="statusbar__system" title="What the whole system asks, every diagram of it together.">
-                  {' · '}
-                  {inSystem} in system
-                </span>
-              )}
         </span>
         {overlapped.size > 0 && (
           <button
@@ -133,7 +128,6 @@ export function StatusBar() {
           </button>
         )}
       </span>
-      {labelled && toQuestions}
 
       {/* With the select tool or the hand, the line has room to teach the keys: the tools have no buttons on the canvas.
           What the other tools say floats over the canvas (canvas/ToolHint.tsx), since a word of it here would stretch

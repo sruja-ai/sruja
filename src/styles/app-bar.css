@@ -165,6 +165,33 @@
   margin-left: auto;
 }
 
+/* On phones, let the review button share a row with the links even when the counts need their own row. */
+.statusbar--labelled > .statusbar__side:first-child,
+.statusbar--labelled .statusbar__counts {
+  display: contents;
+}
+
+.statusbar--labelled .statusbar__totals {
+  white-space: normal;
+}
+
+@media (max-height: 400px) {
+  .statusbar--labelled .statusbar__totals {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 359px) {
+  .statusbar--labelled {
+    padding-inline: var(--space-6);
+    column-gap: var(--space-6);
+  }
+
+  .statusbar--labelled .statusbar__side--right {
+    column-gap: var(--space-8);
+  }
+}
+
 .statusbar__saved {
   display: inline-flex;
   align-items: center;
