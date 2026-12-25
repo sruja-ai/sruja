@@ -23,6 +23,7 @@ export function Toasts() {
 function ToastItem({ toast }: { toast: Toast }) {
   const dismiss = () => {
     useUi.getState().dismissToast(toast.id)
+    toast.onDismiss?.()
     if (toast.returnFocusTo) document.querySelector<HTMLElement>(toast.returnFocusTo)?.focus()
   }
 

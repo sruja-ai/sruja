@@ -77,6 +77,7 @@ function MoreRows() {
     sharing: sharingOn(),
     publishOffer: usePublishOffer(openId),
     discussion: import.meta.env.VITE_TEAM_DISCUSSION === '1' && teamOriginOf(openId) !== null,
+    versionReview: import.meta.env.VITE_VERSION_REVIEW === '1' && teamOriginOf(openId) !== null,
   })
   // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
   const [folded, setFolded] = useState<string | null>('View')

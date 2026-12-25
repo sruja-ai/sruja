@@ -18,6 +18,7 @@ import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
+import { useOwnLinks } from '../state/ownLinks.ts'
 import { setOrigin, forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useTeamHead } from '../state/teamHead.ts'
@@ -237,6 +238,7 @@ export async function publishTeamUpdate(
       )
       setOrigin(what.diagramId, { share: what.id, version }, storage)
       if (current()) useTeamHead.getState().noteTeamPublish(what.diagramId, what.id, { version, publishedAt, note: what.note, ...(landing !== undefined ? { landing } : {}) })
+      useOwnLinks.getState().setLinkEnd(what.id, made.value.expiresAt)
       // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
       tell({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
       return
@@ -277,21 +279,6 @@ export function publishRefusalReason(reason: Refusal, isUpdate: boolean): string
   if (reason === 'word') return 'Your sign-in is too old for a team link. Sign in again, then try once more.'
   if (reason === 'team' && isUpdate) return 'This team link belongs to another Workspace. Stop it, then make a new one for this Workspace.'
   return shareRefusalReason(reason, 'publish')
-}
-
-/**
- * Returns a function that runs one request at a time and ignores another until the first has ended. Each request
- * reports from the state it started with, so one that ends late would put the sheet back on an older version.
- */
-export function oneAtATime(): (request: () => Promise<void>) => void {
-  let running = false
-  return (request) => {
-    if (running) return
-    running = true
-    void request().finally(() => {
-      running = false
-    })
-  }
 }
 
 /**

@@ -9,6 +9,7 @@
  * Run from smoke-draft-reload.mjs.
  */
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { BLOCK, KEPT, blocksOn, hasFocus, kept, libraryName, mapName, noteBox, opened, outOfSight, property, purpose, renameBox, reloaded, says, session, switchedAwayAndBack } from './smoke-draft-page.mjs'
 
 /**
@@ -196,6 +197,47 @@ async function undoAfterNewerSave(browser, url) {
   })
 }
 
+/** The second tab is reloaded while a name is still being typed, after the first saved a block. The first tab's work stands, and the second says after the reload that its change was not kept, and hands it over as a file until it is answered. A tab that only looked is told nothing. */
+async function typedWhenReloaded(browser, url, phone) {
+  await session(browser, url, phone, async (s) => {
+    const second = await secondTab(s)
+    const theirs = { ...s, page: second }
+    const offer = second.locator('.toast').filter({ hasText: 'was not kept' })
+    const before = (await kept(s.page)).nodes
+    const firstAddsBlock = async (count) => {
+      await s.page.bringToFront()
+      await s.page.evaluate(() => document.activeElement?.blur())
+      await s.page.keyboard.press('ControlOrMeta+a')
+      await s.page.keyboard.press('ControlOrMeta+d')
+      await second.waitForFunction(([key, from]) => JSON.parse(localStorage.getItem(key) ?? '{}').diagrams?.some((one) => one.model.nodes.length > from), [KEPT, count], { timeout: 10_000, polling: 100 })
+    }
+    await second.bringToFront()
+    await (await property(theirs, 'Name')).fill('Typed in the second tab')
+    await firstAddsBlock(before)
+    const saved = (await kept(s.page)).nodes
+    await reloaded(theirs)
+    await offer.waitFor()
+    await reloaded(theirs)
+    await offer.waitFor()
+    assert.equal((await kept(second)).nodes, saved, `${s.size}: the first tab's block is not what is kept`)
+    assert(!(await kept(second)).text.includes('Typed in the second tab'), `${s.size}: the second tab wrote over what the first saved`)
+
+    const offered = second.waitForEvent('download', { timeout: 10_000 })
+    await s.activate(offer.getByRole('button', { name: 'Download it' }))
+    const file = await readFile(await (await offered).path(), 'utf8')
+    assert(file.includes('Typed in the second tab'), `${s.size}: the download does not carry what was typed`)
+    assert.equal(JSON.parse(file).nodes.length, before, `${s.size}: the download is not the second tab's version`)
+    await reloaded(theirs)
+    await second.waitForTimeout(500)
+    assert.equal(await offer.count(), 0, `${s.size}: the version was offered again after it was downloaded`)
+
+    await firstAddsBlock(saved)
+    await reloaded(theirs)
+    await second.waitForTimeout(500)
+    assert.equal(await offer.count(), 0, `${s.size}: a tab that only looked was told its change was not kept`)
+  })
+}
+
 /** Two tabs on one diagram: the second only looked, the first renamed the diagram, and the second goes out of sight. It has nothing of its own to save, so it is not held apart and no card stands over it. */
 async function lookedAndLeftAlone(browser, url) {
   await session(browser, url, false, async (s) => {
@@ -312,5 +354,6 @@ export async function checkDraftSwitch(browser, url) {
   await savesKeepChanging(browser, url)
   await heldApart(browser, url)
   await undoAfterNewerSave(browser, url)
+  for (const phone of [false, true]) await typedWhenReloaded(browser, url, phone)
   await lookedAndLeftAlone(browser, url)
 }
