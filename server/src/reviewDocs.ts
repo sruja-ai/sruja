@@ -18,6 +18,8 @@ export type StoredReview = {
   fingerprint: string
   asked: { uid: string; by: string; at: string }
   publishedBy: string
+  /** The account that published the version. Missing where the version was published before accounts were kept beside it. */
+  publisherUid?: string
   note: string
   /** Each is bound to an account at their first decision: from then on that account decides, whoever holds the address. */
   reviewers: { email: string; uid?: string }[]
@@ -32,7 +34,25 @@ export async function fingerprintOf(diagramJson: string): Promise<string> {
 
 /** The data of a review's document. The review itself is one JSON string, like a thread, so no field of it is indexed. */
 export const reviewData = (link: ShareRecord, review: StoredReview): Fields =>
-  madeFor(link, { n: review.version, review: JSON.stringify(review), askedAt: new Date(review.asked.at), expiresAt: link.expiresAt })
+  madeFor(link, {
+    n: review.version, review: JSON.stringify(review), askedAt: new Date(review.asked.at), expiresAt: link.expiresAt,
+    // The one indexed list: the addresses still to decide, so a person can be shown what waits for them on every link.
+    waitingFor: review.reviewers.filter((one) => !decidedBy(review, one)).map((one) => one.email),
+  })
+
+/** The standing decision of a reviewer: their latest, or undefined until they have made one. */
+export const decidedBy = (review: StoredReview, reviewer: StoredReview['reviewers'][number]): (ReviewDecision & { uid: string }) | undefined =>
+  reviewer.uid === undefined ? undefined : review.decisions.findLast((one) => one.uid === reviewer.uid)
+
+/**
+ * The place of a person among the reviewers, or undefined where they are not one. The person who asked and the person
+ * who published the version are never its reviewers, however they are named: an account can change its address.
+ */
+export function reviewerFor(review: StoredReview, person: Person): StoredReview['reviewers'][number] | undefined {
+  const self = person.email.trim().toLowerCase()
+  if (review.asked.uid === person.uid || review.publisherUid === person.uid || review.publishedBy === self) return undefined
+  return review.reviewers.find((one) => one.uid === person.uid || (one.uid === undefined && one.email === self))
+}
 
 /** Whether a review document belongs to this link, and not to an earlier one under the same id, and its time has not run out. */
 export function liveReview(link: ShareRecord, data: Fields | undefined, now: Date): data is Fields {
@@ -47,19 +67,16 @@ const visible = ({ by, at, outcome, reason }: ReviewDecision): ReviewDecision =>
  * `kept` is the set of version numbers that can still be opened.
  */
 export function reviewView(review: StoredReview, link: ShareRecord, person: Person, kept: ReadonlySet<number>): ReviewView {
-  const self = person.email.trim().toLowerCase()
-  const standingOf = (reviewer: StoredReview['reviewers'][number]): ReviewDecision | null => {
-    const own = reviewer.uid === undefined ? undefined : review.decisions.findLast((one) => one.uid === reviewer.uid)
-    return own ? visible(own) : null
-  }
-  const reviewers = review.reviewers.map((one) => ({
-    by: one.email,
-    // A reviewer who lost access stays on the review, and is shown as unable to decide.
-    canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid),
-    decision: standingOf(one),
-  }))
+  const reviewers = review.reviewers.map((one) => {
+    const decision = decidedBy(review, one)
+    return {
+      by: one.email,
+      // A reviewer who lost access stays on the review, and is shown as unable to decide.
+      canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid),
+      decision: decision ? visible(decision) : null,
+    }
+  })
   const mine = review.decisions.findLast((one) => one.uid === person.uid)
-  const isReviewer = review.reviewers.some((one) => one.uid === person.uid || (one.uid === undefined && one.email === self))
   return {
     version: review.version,
     inHistory: kept.has(review.version),
@@ -72,7 +89,7 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
     decisions: review.decisions.map(visible),
     mine: mine ? visible(mine) : null,
     // The service refuses a decision on a version whose copy left the history, so the flag says so too.
-    canDecide: isReviewer && kept.has(review.version) && review.asked.uid !== person.uid && review.publishedBy !== self,
+    canDecide: person.email !== '' && kept.has(review.version) && reviewerFor(review, person) !== undefined,
   }
 }
 

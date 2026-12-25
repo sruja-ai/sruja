@@ -26,7 +26,10 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, is
  * answer gives back — and how many publishes in a row the channel has missed.
  *
  * A review of one version is a doc at `shares/{id}/reviews/{n}`, with who asked, who was asked and every decision since
- * (`reviewRecords.ts`). Its decisions outlive the version's numbered copy.
+ * (`reviewRecords.ts`). Its decisions outlive the version's numbered copy. `waitingFor` lists who is still to decide, and
+ * `reviewsWaitingFor` asks for it across every link, with a collection-group query like the watchers'.
+ *
+ * A version doc also has `publisherUid`, the account that published it. No answer gives it back.
  *
  * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
@@ -204,6 +207,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
         reviewRecords(db, link.id).review(tx, current, data, person, now, asked))
     },
+    async reviewsWaitingFor(address) {
+      const asked = await db.collectionGroup('reviews').where('waitingFor', 'array-contains', address.trim().toLowerCase()).get()
+      return asked.docs.map((one) => ({ id: one.ref.parent.parent.id, version: Number(one.data().n) }))
+    },
     async get(id) {
       const kept = await at(id).get()
       if (!kept.exists) return null
@@ -270,7 +277,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (toMove) renewKept(tx, toMove, record.expiresAt, db.deleteField)
         const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
-        await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
+        await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, { ...toVersionData(versionDataOf(record)), publisherUid: record.publisherUid }))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
         if (previousN !== null && previousN >= keep) await tx.delete(versionsAt(id).doc(String(previousN + 1 - keep)))

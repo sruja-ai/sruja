@@ -58,3 +58,9 @@ export type LinkReview = {
 }
 
 export type ReviewReceipt = { version: number; outcome: ReviewView['outcome'] }
+
+/** One version that waits for the caller's decision, on any link of their Workspace. */
+export type WaitingReview = Pick<ReviewView, 'version' | 'askedBy' | 'askedAt' | 'note'> & { id: string; title: string; latestVersion: number }
+
+/** What waits for the caller, the newest request first. `more` says the list was cut. */
+export type ReviewQueue = { waiting: WaitingReview[]; more: boolean }

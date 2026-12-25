@@ -51,6 +51,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `POST /s/<name>/feedback` | Start a thread (201), reply, resolve or reopen (200). Returns `{id}` for that thread. |
 | `GET /s/<name>/review` | The reviews of this link for the reader: which version is approved and by whom, every version a review was asked for, and what the reader themself may do. |
 | `POST /s/<name>/review` | Ask for the review of one published version (201), or approve it or ask for changes (200). Each is checked against the link as it is at that moment. |
+| `GET /reviews` | What waits for the caller’s decision on every link of their Workspace that they can open now, the newest request first. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
@@ -197,8 +198,8 @@ After that, do not roll back past the version that added feedback. Turn writing 
 Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
-`threads.expiresAt` and `reviews.expiresAt`. Feedback and reviews need no new index or migration. The script also
-creates the index on `watchers.uid` used to list watched links. Run `server/infra/setup.sh` again for an existing project.
+`threads.expiresAt` and `reviews.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
+the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. Run `server/infra/setup.sh` again for an existing project.
 
 ### Review of a version
 
@@ -235,7 +236,9 @@ can give access back or the publisher can publish and ask again. Their earlier d
 Firestore keeps one document per reviewed version at `shares/<name>/reviews/<n>`, with who asked, who was
 asked and every decision. It carries its link's creation time and expiry; a live renewal moves the expiry in
 the publish transaction, and stopping the link deletes the reviews. When a version's numbered copy is pruned,
-its review stays and the GET says `inHistory` is false. No answer carries an account id, only the verified
+its review stays and the GET says `inHistory` is false. `waitingFor` on the document lists the addresses that have not
+decided yet, for `GET /reviews`. A version’s own document keeps the account that published it, so that person cannot
+review it under another address. A version that does not say who published it cannot be sent for review. No answer carries an account id, only the verified
 address at the time of each action.
 
 #### Turning reviews on
@@ -245,7 +248,8 @@ either way. A service version from before reviews moves nothing under `reviews/`
 the documents behind when it stops a link, so turn writing on in a later change, once:
 
 1. this version, or a later one, serves all traffic and no earlier revision is still running, and
-2. `server/infra/setup.sh` has run and the TTL on `reviews.expiresAt` is active.
+2. `server/infra/setup.sh` has run, the TTL on `reviews.expiresAt` is active, and the collection-group index on
+   `reviews.waitingFor` is ready.
 
 After that, do not roll back past the version that added reviews. Turn writing off or roll forward with a fix
 instead; both keep the decisions that exist.

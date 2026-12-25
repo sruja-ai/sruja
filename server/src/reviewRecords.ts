@@ -1,7 +1,7 @@
 import type { ReviewRequest } from '../../src/io/linkReview.ts'
 import { mayPublish, type Person } from './accessRules.ts'
 import type { ReviewResult, ShareRecord } from './records.ts'
-import { approvedIn, fingerprintOf, liveReview, reviewData, reviewView, type StoredReview } from './reviewDocs.ts'
+import { approvedIn, decidedBy, fingerprintOf, liveReview, reviewData, reviewerFor, reviewView, type StoredReview } from './reviewDocs.ts'
 import { DECISION_LIMIT, outcomeOf, reviewersOf } from './reviewRules.ts'
 import { belongsTo } from './shareDocs.ts'
 import type { ShareDb, ShareTransaction } from './shareRecords.ts'
@@ -18,12 +18,18 @@ export function reviewRecords(db: ShareDb, id: string) {
   const reviews = db.collection(`shares/${id}/reviews`)
   const versions = db.collection(`shares/${id}/versions`)
 
-  /** The diagram and the publisher of one numbered version of this link, or undefined where its copy is no longer kept. */
-  async function versionOf(tx: ShareTransaction, link: ShareRecord, n: number): Promise<{ diagramJson: string; publishedBy: string } | undefined> {
+  /**
+   * The diagram and the publisher of one numbered version of this link, or undefined where its copy is no longer kept, or
+   * does not say who published it: nobody could be told apart from its publisher.
+   */
+  async function versionOf(tx: ShareTransaction, link: ShareRecord, n: number): Promise<{ diagramJson: string; publishedBy: string; publisherUid?: string } | undefined> {
     if (n > (link.version ?? 1)) return undefined
     const stored = (await tx.get(versions.doc(String(n)))).data?.()
     if (!stored || Number(stored.n) !== n || !belongsTo(link, stored.linkMadeAt, stored.publishedAt) || typeof stored.diagramJson !== 'string') return undefined
-    return { diagramJson: stored.diagramJson, publishedBy: String(stored.publishedBy ?? '') }
+    const publisherUid = typeof stored.publisherUid === 'string' ? stored.publisherUid : undefined
+    const publishedBy = String(stored.publishedBy ?? '').trim().toLowerCase()
+    if (publisherUid === undefined && publishedBy === '') return undefined
+    return { diagramJson: stored.diagramJson, publishedBy, ...(publisherUid === undefined ? {} : { publisherUid }) }
   }
 
   /** Called only inside the transaction that checked the current link and its reader. */
@@ -58,7 +64,8 @@ export function reviewRecords(db: ShareDb, id: string) {
         version: asked.version,
         fingerprint: await fingerprintOf(version.diagramJson),
         asked: { uid: person.uid, by: person.email, at: now.toISOString() },
-        publishedBy: version.publishedBy.trim().toLowerCase(),
+        publishedBy: version.publishedBy,
+        ...(version.publisherUid === undefined ? {} : { publisherUid: version.publisherUid }),
         note: asked.note ?? '',
         reviewers,
         decisions: [],
@@ -73,16 +80,13 @@ export function reviewRecords(db: ShareDb, id: string) {
     // content under the same number by now, is not decided on.
     const version = await versionOf(tx, link, asked.version)
     if (!version || (await fingerprintOf(version.diagramJson)) !== review.fingerprint) return { error: 'review-missing' }
-    const self = person.email.trim().toLowerCase()
-    // The person who asked, and the person who published the version, are not its reviewers however they are named.
-    const reviewer = review.reviewers.find((one) => one.uid === person.uid || (one.uid === undefined && one.email === self))
-    if (!reviewer || review.asked.uid === person.uid || review.publishedBy === self) return { error: 'review-role' }
+    const reviewer = reviewerFor(review, person)
+    if (!reviewer) return { error: 'review-role' }
     if (review.decisions.length >= DECISION_LIMIT) return { error: 'reviews-full' }
     reviewer.uid = person.uid
     review.decisions.push({ uid: person.uid, by: person.email, at: now.toISOString(), outcome: asked.action, reason: asked.reason })
     await tx.set(doc, reviewData(link, review))
-    const standing = review.reviewers.map((one) => (one.uid === undefined ? undefined : review.decisions.findLast((decision) => decision.uid === one.uid)?.outcome))
-    return { version: review.version, outcome: outcomeOf(standing) }
+    return { version: review.version, outcome: outcomeOf(review.reviewers.map((one) => decidedBy(review, one)?.outcome)) }
   }
   return { review }
 }

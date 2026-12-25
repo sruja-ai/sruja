@@ -1,11 +1,18 @@
-import { readToLimit, reply, type Allowed } from '../http.ts'
+import { readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import type { ReviewQueue, WaitingReview } from '../../../src/io/linkReview.ts'
 import type { ShareRecord } from '../records.ts'
 import { readReview } from '../reviewRules.ts'
 import type { Env } from '../service.ts'
-import { verifiedPerson } from './reader.ts'
-import { admitWithoutTelling } from './team.ts'
+import { mayOpen, verifiedPerson } from './reader.ts'
+import { admitWithoutTelling, signInForTeam } from './team.ts'
 
-/* Who reviews a version of a team link, and how it stands: `GET` and `POST /s/{id}/review`. */
+/*
+ * Who reviews a version of a team link, and how it stands: `GET` and `POST /s/{id}/review`. `GET /reviews` lists what
+ * waits for the caller on every link of their Workspace.
+ */
+
+/** The most waiting reviews one answer lists. Each one is checked against its link as it is now. */
+const QUEUE_LIMIT = 50
 
 async function readChange(request: Request) {
   try {
@@ -42,4 +49,40 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     return reply(400, allowed, result)
   }
   return reply(asked?.action === 'request' ? 201 : 200, allowed, result)
+}
+
+/**
+ * Lists the versions that wait for the caller's decision, the newest request first. Each link is opened as the caller
+ * would open it, so one that stopped, was made again, or is closed to them now is left out. A wait that cannot be read
+ * fails the whole answer rather than look like an empty list.
+ */
+export async function reviewsWaiting(request: Request, env: Env, allowed: Allowed, now: number): Promise<Response> {
+  const who = env.RECORDS ? await signInForTeam(request, env, now) : null
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (!who.hd) return reply(403, allowed, { error: 'team' })
+  const records = env.RECORDS!
+  const person = verifiedPerson(who)
+  if (!person.email) return reply(403, allowed, { error: 'word' })
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `reviews:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
+
+  async function waitingOn(id: string, versions: ReadonlySet<number>): Promise<WaitingReview[]> {
+    const record = await records.get(id)
+    if (!record || !(await mayOpen(records, record, who as Who, now))) return []
+    const state = await records.review(record, person)
+    if (!state || !('reviews' in state)) return []
+    return state.reviews.flatMap((one) => (versions.has(one.version) && one.canDecide && one.mine === null
+      ? [{ id, title: record.title, version: one.version, latestVersion: state.version, askedBy: one.askedBy, askedAt: one.askedAt, note: one.note }] : []))
+  }
+  try {
+    const byLink = new Map<string, Set<number>>()
+    for (const { id, version } of await records.reviewsWaitingFor(person.email)) byLink.set(id, (byLink.get(id) ?? new Set()).add(version))
+    const waiting: WaitingReview[] = []
+    for (const [id, versions] of byLink) waiting.push(...(await waitingOn(id, versions)))
+    waiting.sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+    const queue: ReviewQueue = { waiting: waiting.slice(0, QUEUE_LIMIT), more: waiting.length > QUEUE_LIMIT }
+    return reply(200, allowed, queue)
+  } catch {
+    // The error of the store can hold private words, and names the index a project was not given yet.
+    return reply(503, allowed, { error: 'unknown' })
+  }
 }

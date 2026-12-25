@@ -72,6 +72,17 @@ async function world(audience?: 'named' | 'workspace') {
   return { env, db, records, post, call, change, access, publish, state, review, ask, readers, advance: (days: number) => now += days * DAY }
 }
 
+/** What waits for one person, asked from the service over the same store. */
+async function waiting(who: Who | null, db: ReturnType<typeof aFakeDb>, now = NOW) {
+  const asked = new Request('https://example.org/reviews', { headers: who ? { Authorization: 'Bearer ' + who.uid } : {} })
+  const env: Env = {
+    RECORDS: shareRecords(db, () => new Date(now)), clientAddress: () => '192.0.2.1', verifyFirebase: async () => who,
+    SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
+  }
+  const response = await answer(asked, env, () => now)
+  return { status: response.status, body: await response.json() }
+}
+
 describe('team link review', () => {
   it('asks for a review, is asked for changes, approves the next version, and keeps the latest and the approved version apart', async () => {
     const { change, state, publish, ask, review, readers, advance } = await world('named')
@@ -421,5 +432,72 @@ describe('team link review', () => {
     expect(JSON.stringify(outputs)).not.toMatch(/Private reason|reviewers|decisions/)
     // Account ids stay in the store: no answer carries one.
     expect(JSON.stringify((await call(reader)).body)).not.toMatch(/"uid"/)
+  })
+
+  it('knows the publisher of a version by their account, after their address changed too', async () => {
+    const { db, access, change, publish, ask, state } = await world('workspace')
+    await access('invite', publisher.email)
+    await access('accept-invitation', undefined, publisher)
+    expect((await publish(1, next, publisher)).status).toBe(200)
+    const renamed = { ...publisher, email: 'dan.new@example.org' }
+    await ask(2, [renamed.email])
+    expect((await state(renamed)).reviews[0]).toMatchObject({ version: 2, canDecide: false })
+    expect(await change(approve(2), renamed)).toEqual(notYours)
+    expect((await waiting(renamed, db)).body.waiting).toEqual([])
+    expect((await state()).approved).toBeNull()
+
+    // A version that does not say who published it: nobody can be told apart from its publisher.
+    const first = db.collection(`shares/${ID}/versions`).doc('1')
+    const { publisherUid: _uid, ...kept } = (await first.get()).data!()!
+    await first.set({ ...kept, publishedBy: '' })
+    expect(await change(request(1, [reader.email]))).toEqual(unavailable)
+  })
+
+  it('lists what waits for a reviewer until they decide, and nothing they can no longer open', async () => {
+    const { db, access, change, publish, ask, readers, advance, call } = await world('named')
+    await readers(reader, peer)
+    await ask(1)
+    advance(1)
+    await publish(1, next)
+    await change({ ...request(2), note: 'Look at the queue' })
+    const first = { id: ID, title: 'Shop', version: 1, latestVersion: 2, askedBy: owner.email, askedAt: MADE, note: '' }
+    const second = { ...first, version: 2, askedAt: new Date(NOW + DAY).toISOString(), note: 'Look at the queue' }
+    const list = (who: Who | null) => waiting(who, db, NOW + DAY)
+    expect(await list(reader)).toEqual({ status: 200, body: { waiting: [second, first], more: false } })
+    for (const who of [owner, publisher]) expect((await list(who)).body).toEqual({ waiting: [], more: false })
+    expect((await change(approve(1), reader)).status).toBe(200)
+    expect((await list(reader)).body.waiting).toEqual([second])
+    expect((await list(peer)).body.waiting).toEqual([second, first])
+
+    // Not another Workspace, a personal account, an old sign-in, an address nobody verified, or nobody at all.
+    expect((await list({ ...reader, hd: 'elsewhere.org' })).body.waiting).toEqual([])
+    expect(await list({ ...reader, hd: undefined })).toEqual({ status: 403, body: { error: 'team' } })
+    expect(await list({ ...reader, authTime: 0 })).toEqual({ status: 401, body: { error: 'word' } })
+    expect(await list({ ...reader, emailVerified: false })).toEqual(notYours)
+    expect(await list(null)).toEqual({ status: 401, body: { error: 'word' } })
+    // Another account that was given the address since is not the reader the link was opened to.
+    expect((await list({ ...reader, uid: 'ben-again' })).body.waiting).toEqual([])
+
+    await access('remove-reader', reader.email)
+    expect((await list(reader)).body.waiting).toEqual([])
+    await access('add-reader', reader.email)
+    expect((await list(reader)).body.waiting).toEqual([second])
+    const row = db.collection(`shares/${ID}/reviews`).doc('2')
+    const kept = (await row.get()).data!()!
+    await call(owner, 'DELETE', LINK)
+    await row.set(kept)
+    expect((await list(reader)).body.waiting).toEqual([])
+    expect((await publish()).status).toBe(201)
+    await readers(reader)
+    expect((await list(reader)).body.waiting).toEqual([])
+  })
+
+  it('says that the waiting reviews could not be read, never that there are none', async () => {
+    const { env, records } = await world('named')
+    vi.spyOn(records, 'reviewsWaitingFor').mockRejectedValueOnce(new Error('FAILED_PRECONDITION: private words'))
+    const asked = new Request('https://example.org/reviews', { headers: { Authorization: 'Bearer ben' } })
+    const response = await answer(asked, { ...env, verifyFirebase: async () => reader }, () => NOW)
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ error: 'unknown' })
   })
 })

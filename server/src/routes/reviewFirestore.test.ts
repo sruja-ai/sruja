@@ -25,8 +25,9 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('two people review one version in 
     RECORDS: shareRecords(firestoreShareDb(db), () => new Date(now)), REVIEW_WRITES: true, clientAddress: () => '192.0.2.1',
     SHARES: { head: async () => null, get: async () => null, put: async () => {}, delete: async () => {} },
   }
-  async function call(uid: string, method: string, path = '', body?: unknown, version?: number) {
-    const request = new Request(`https://example.org${link}${path}`, {
+  const queue = (uid: string) => call(uid, 'GET', '', undefined, undefined, '/reviews')
+  async function call(uid: string, method: string, path = '', body?: unknown, version?: number, at = link) {
+    const request = new Request(`https://example.org${at}${path}`, {
       method, body: body === undefined ? undefined : JSON.stringify(body),
       headers: { Authorization: `Bearer ${uid}`, 'Content-Type': 'application/json', ...(version ? { [VERSION_HEADER]: String(version) } : {}) },
     })
@@ -49,7 +50,12 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('two people review one version in 
     const twice = await Promise.all([ask(1, reviewers), ask(1, reviewers)])
     expect(twice.map((one) => one.status).toSorted()).toEqual([201, 409])
     expect(twice.find((one) => one.status === 409)?.body).toEqual({ error: 'review-exists' })
+    // Each finds the wait across every link of the database.
+    expect((await queue('ben')).body).toMatchObject({ waiting: [{ id: link.slice(3), version: 1, askedBy: 'ana@example.org' }], more: false })
     expect((await decide('ben', 1, 'changes', 'Add a ledger')).status).toBe(200)
+    expect((await queue('ben')).body).toEqual({ waiting: [], more: false })
+    expect((await queue('cat')).body.waiting).toHaveLength(1)
+    expect((await queue('eve')).body.waiting).toEqual([])
     expect((await state()).reviews[0]).toMatchObject({ version: 1, outcome: 'changes', decisions: [{ by: 'ben@example.org', outcome: 'changes', reason: 'Add a ledger' }] })
 
     // A publish and a decision land at the same moment: the approval stays on version 1.

@@ -96,6 +96,8 @@ export type ShareStore = {
    * again in the transaction, so a link that stopped, was made again under its id, or closed to the caller since answers `false`.
    */
   review(link: ShareRecord, person: Person, asked?: ReviewRequest): Promise<ReviewResult | false>
+  /** The versions, on any link, that still wait for a decision by this address. It says nothing about whether they may open the link now. */
+  reviewsWaitingFor(address: string): Promise<{ id: string; version: number }[]>
   get(id: string): Promise<ShareRecord | null>
   put(id: string, record: Omit<ShareRecord, 'id'>): Promise<void>
   delete(id: string): Promise<void>
