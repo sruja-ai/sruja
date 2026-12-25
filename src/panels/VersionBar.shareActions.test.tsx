@@ -1,6 +1,6 @@
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
-import { useTeamHead } from '../state/teamHead.ts'
+import { A_MINUTE, useTeamHead } from '../state/teamHead.ts'
 import { setOrigin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -173,6 +173,30 @@ it('waits for sign-in and a visible page before reporting new versions, then for
   draw()
   expect(draw()).toBe('')
   expect(useTeamHead.getState().head).toBeNull()
+})
+
+it('follows a publish from the Share sheet, and asks again as the link’s settings close a minute later', async () => {
+  const headAsks = () => request.mock.calls.filter(([url]) => String(url).endsWith('/head')).length
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('A newer version, 4'))
+
+  useUi.setState({ sharing: true })
+  draw()
+  setOrigin(diagram, { share, version: 5 })
+  useTeamHead.getState().noteTeamPublish(share, { ...head, version: 5 })
+  useUi.setState({ sharing: false })
+  expect(draw()).not.toContain('newer version')
+  expect(headAsks()).toBe(1)
+
+  // The copy is behind again by the time the settings are closed.
+  setOrigin(diagram, { share, version: 1 })
+  useUi.setState({ linkSettings: share as never })
+  draw()
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + A_MINUTE)
+  useUi.setState({ linkSettings: null })
+  draw()
+  await vi.waitFor(() => expect(headAsks()).toBe(2))
+  await vi.waitFor(() => expect(draw()).toContain('A newer version, 4'))
 })
 
 it('keeps the newer-version bar usable when the initial Watching list is refused', async () => {
