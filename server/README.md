@@ -49,6 +49,9 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `POST /s/<name>/access` | Change who may read, publish or take ownership. See below. |
 | `GET /s/<name>/feedback` | List all threads for readers of this link. Returns `{linkMadeAt, threads}`, oldest first. |
 | `POST /s/<name>/feedback` | Start a thread (201), reply, resolve or reopen (200). Returns `{id}` for that thread. |
+| `GET /s/<name>/review` | The reviews of this link for the reader: which version is approved and by whom, every version a review was asked for, and what the reader themself may do. |
+| `POST /s/<name>/review` | Ask for the review of one published version (201), or approve it or ask for changes (200). Each is checked against the link as it is at that moment. |
+| `GET /reviews` | What waits for the caller’s decision on every link of their Workspace that they can open now, the newest request first. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
@@ -194,9 +197,62 @@ open the addresses it prints. It needs no account.
 After that, do not roll back past the version that added feedback. Turn writing off or roll forward with a fix instead.
 Both keep the threads that exist.
 
-The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`
-and `threads.expiresAt`. Feedback needs no new index or migration. The script also creates the index on
-`watchers.uid` used to list watched links. Run `server/infra/setup.sh` again for an existing project.
+The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
+`threads.expiresAt` and `reviews.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
+the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. Run `server/infra/setup.sh` again for an existing project.
+
+### Review of a version
+
+A publisher asks named readers to review one published version, and each of them approves it or asks for
+changes. Review is optional: a link works the same with none. Each request and each decision is checked
+against the signed-in account and the link as it is in that transaction. A removed reader, another
+Workspace, a stopped or expired link, and a link made again under the same id are refused.
+
+| POST body | Who can send it |
+| --- | --- |
+| `{"action":"request","linkMadeAt":"…","version":2,"reviewers":["ben@acme.example","cy@acme.example"],"note":"Why"}` | The owner, or a publisher who has accepted |
+| `{"action":"approve","linkMadeAt":"…","version":2,"reason":""}` | A named reviewer of that version |
+| `{"action":"changes","linkMadeAt":"…","version":2,"reason":"Orders needs a backup"}` | A named reviewer of that version |
+
+Copy `linkMadeAt` from the GET into each POST. A request names 1 to 10 addresses of people who can open the
+link, other than the person asking and the person who published that version: those two never count as its
+reviewers. On a link open to the Workspace any address of the Workspace can be named; on a restricted one,
+a named reader or a publisher who has accepted. A request is refused whole (`400 reviewers`) if one of them
+cannot. The note takes up to 500 characters and may be left out.
+
+A decision belongs to the version it names, never to a newer one: a stale tab cannot approve what was
+published since, and a decision that lands at the same moment as a publish stays on the version it was about.
+The service also refuses a decision where the version's numbered copy has left the history, or holds other
+content than when its review was asked for (`409 none`). Asking for changes needs a reason; approving does not.
+A reason takes up to 1,000 characters. A reviewer who decides again on the same version is held to their latest
+decision; the earlier ones are kept. One version keeps 100 decisions (`400 reviews-full` after that).
+
+A version is **approved** once every named reviewer's standing decision is to approve, and **changes** while
+one of them asks for changes. The GET says which version is approved, by whom and when, beside the newest
+published version, so the two can differ. A new version starts with no review. A reviewer who loses access is
+not dropped from the review and cannot decide: the GET says they can no longer open the link, and the owner
+can give access back or the publisher can publish and ask again. Their earlier decision stands.
+
+Firestore keeps one document per reviewed version at `shares/<name>/reviews/<n>`, with who asked, who was
+asked and every decision. It carries its link's creation time and expiry; a live renewal moves the expiry in
+the publish transaction, and stopping the link deletes the reviews. When a version's numbered copy is pruned,
+its review stays and the GET says `inHistory` is false. `waitingFor` on the document lists the addresses that have not
+decided yet, for `GET /reviews`. A version’s own document keeps the account that published it, so that person cannot
+review it under another address. A version that does not say who published it cannot be sent for review. No answer carries an account id, only the verified
+address at the time of each action.
+
+#### Turning reviews on
+
+Writing is off: every POST returns 503 `setup` until `REVIEW_WRITES` in `src/main.ts` is `true`. Reading works
+either way. A service version from before reviews moves nothing under `reviews/` when it publishes, and leaves
+the documents behind when it stops a link, so turn writing on in a later change, once:
+
+1. this version, or a later one, serves all traffic and no earlier revision is still running, and
+2. `server/infra/setup.sh` has run, the TTL on `reviews.expiresAt` is active, and the collection-group index on
+   `reviews.waitingFor` is ready.
+
+After that, do not roll back past the version that added reviews. Turn writing off or roll forward with a fix
+instead; both keep the decisions that exist.
 
 ## Snapshot errors
 

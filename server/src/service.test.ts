@@ -739,6 +739,12 @@ describe('a team link', () => {
     async feedback() {
       return false as const
     },
+    async review() {
+      return false as const
+    },
+    async reviewsWaitingFor() {
+      return []
+    },
     async changeAccess() {
       return 'gone' as const
     },

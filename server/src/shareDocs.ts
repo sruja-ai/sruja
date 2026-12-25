@@ -35,6 +35,15 @@ export function belongsTo(link: Pick<LinkIdentity, 'createdAt'>, linkMadeAt: unk
   return linkMadeAt === undefined ? when(writtenAt).getTime() >= made : when(linkMadeAt).getTime() === made
 }
 
+/** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
+export const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
+
+/** Whether the link kept now is still the one the caller read, and not another made under the same id since. Its owner can have changed. */
+export const isSameLink = (kept: Record<string, unknown>, read: LinkIdentity): boolean =>
+  kept.mode === read.mode && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
+
+export const isSameOwner = (kept: Record<string, unknown>, read: LinkIdentity): boolean => isSameLink(kept, read) && kept.ownerUid === read.ownerUid
+
 /** The listing and the access are not written from here: a record read earlier could bring back what its owner has taken away since. */
 export function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown> {
   return {

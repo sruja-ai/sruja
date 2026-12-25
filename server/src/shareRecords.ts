@@ -1,8 +1,10 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
+import { reviewRecords } from './reviewRecords.ts'
 import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
-import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
+import { withReader } from './readerTransaction.ts'
+import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, isLive, isSameLink, isSameOwner, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -23,6 +25,12 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, li
  * A chat channel a link is told on is a doc at `shares/{id}/hooks/{n}`, with the webhook url — the one field no
  * answer gives back — and how many publishes in a row the channel has missed.
  *
+ * A review of one version is a doc at `shares/{id}/reviews/{n}`, with who asked, who was asked and every decision since
+ * (`reviewRecords.ts`). Its decisions outlive the version's numbered copy. `waitingFor` lists who is still to decide, and
+ * `reviewsWaitingFor` asks for it across every link, with a collection-group query like the watchers'.
+ *
+ * A version doc also has `publisherUid`, the account that published it. No answer gives it back.
+ *
  * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
@@ -34,13 +42,13 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, li
  *
  * `cancelledPublishes/{id}:{account}` records a first publish given up before it arrived. Older markers use just the link id.
  *
- * Each version, watcher, thread and channel has `linkMadeAt`, the time its link was made. An id can be used again once its link
+ * Each version, watcher, thread, channel and review has `linkMadeAt`, the time its link was made. An id can be used again once its link
  * has stopped, by someone in another Workspace too, and nothing left from the earlier link counts for the new one.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
- * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers`, `threads` and `hooks` collection
- * groups (see `setup.sh`). A renewal updates each live thread in the publish transaction, and moves each version,
- * watcher and channel to the link's new expiry in the same one (`underLink.ts`), so they go when the link goes.
+ * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers`, `threads`, `hooks` and `reviews`
+ * collection groups (see `setup.sh`). A renewal updates each live thread in the publish transaction, and moves each version,
+ * watcher, channel and review to the link's new expiry in the same one (`underLink.ts`), so they go when the link goes.
  */
 
 /** One document handle: the only face of `collection().doc()` the store needs. */
@@ -107,15 +115,6 @@ const LIST_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days'
 /** What a directory search reads. The diagram body is never asked for. */
 const DIRECTORY_FIELDS = ['access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
 
-/** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
-const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
-
-/** Whether the link kept now is still the one the caller read, and not another made under the same id since. Its owner can have changed. */
-const isSameLink = (kept: Record<string, unknown>, read: LinkIdentity): boolean =>
-  kept.mode === read.mode && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
-
-const isSameOwner = (kept: Record<string, unknown>, read: LinkIdentity): boolean => isSameLink(kept, read) && kept.ownerUid === read.ownerUid
-
 export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()): ShareStore {
   const at = (id: string) => db.collection(COLLECTION).doc(id)
   const cancelledAt = (id: string, uid: string) => {
@@ -139,18 +138,9 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       await change(tx, data)
       return 'ok'
     })
-  /** The sign-in matched the original domain. Recheck the link identity and account grant before reading or writing. */
-  const withReader = <T>(id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction, current: ShareRecord, data: Record<string, unknown>, now: Date) => Promise<T>): Promise<T | false> =>
-    db.runTransaction(async (tx) => {
-      const data = (await tx.get(at(id))).data?.()
-      const now = clock()
-      if (!data || !isSameLink(data, link) || !isLive(data, now)) return false
-      const current = fromData(id, data)
-      if (!mayRead(current, uid)) return false
-      return change(tx, current, data, now)
-    })
+  /** Runs a change as a reader of the link, as the link is in the transaction. Returns false where the reader may no longer open it. */
   const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction, current: ShareRecord) => Promise<unknown>): Promise<boolean> =>
-    withReader(id, link, uid, async (tx, current) => {
+    withReader(db, clock, id, link, uid, async (tx, current) => {
       await change(tx, current)
       return true
     })
@@ -210,8 +200,16 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     })
   return {
     feedback(link, person, asked) {
-      return withReader(link.id, link, person.uid, (tx, current, data, now) =>
+      return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
         feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked))
+    },
+    review(link, person, asked) {
+      return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
+        reviewRecords(db, link.id).review(tx, current, data, person, now, asked))
+    },
+    async reviewsWaitingFor(address) {
+      const asked = await db.collectionGroup('reviews').where('waitingFor', 'array-contains', address.trim().toLowerCase()).get()
+      return asked.docs.map((one) => ({ id: one.ref.parent.parent.id, version: Number(one.data().n) }))
     },
     async get(id) {
       const kept = await at(id).get()
@@ -279,7 +277,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (toMove) renewKept(tx, toMove, record.expiresAt, db.deleteField)
         const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
         await tx.set(doc, isListed ? withListing(data) : data)
-        await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, toVersionData(versionDataOf(record))))
+        await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, { ...toVersionData(versionDataOf(record)), publisherUid: record.publisherUid }))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
         if (previousN !== null && previousN >= keep) await tx.delete(versionsAt(id).doc(String(previousN + 1 - keep)))
@@ -341,6 +339,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       await clear(link, `${COLLECTION}/${id}/versions`, 'publishedAt')
       await clear(link, `${COLLECTION}/${id}/watchers`, 'since')
       await clear(link, `${COLLECTION}/${id}/hooks`, 'createdAt')
+      await clear(link, `${COLLECTION}/${id}/reviews`, 'askedAt')
       return 'ok'
     },
     async watchers(id) {
