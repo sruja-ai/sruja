@@ -156,9 +156,9 @@ function stoppedByNewerWork(seq: number, replaced: readonly { id: string; name: 
     else useUi.getState().toast('info', `This step cannot be done again, because ${because}.`, { detail: 'Nothing was changed, so the newer work is kept. You can still make the change by hand.' })
     return true
   }
-  const passed = direction === 'back' ? ids.find((id) => (skippedSteps.get(id) ?? 0) > seq) : undefined
-  if (passed === undefined) return false
-  sayUndoStopped(`a later step on "${nameOf(passed)}" could not be undone`, ids, pile)
+  const skippedId = direction === 'back' ? ids.find((id) => (skippedSteps.get(id) ?? 0) > seq) : undefined
+  if (skippedId === undefined) return false
+  sayUndoStopped(`a later step on "${nameOf(skippedId)}" could not be undone`, ids, pile)
   return true
 }
 
