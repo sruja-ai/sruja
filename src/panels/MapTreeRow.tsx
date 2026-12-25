@@ -6,6 +6,7 @@ import { formatChecked } from '../model/checked.ts'
 import { indentOf } from '../io/mapTree.ts'
 import type { TreeRow } from '../io/mapTree.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { MENU_ARROWS, movedIndex } from './movedIndex.ts'
 
 /** What a row's count says: its own open questions, and those with the diagrams beneath it where there are any. */
 function countWordsOf(own: number, total: number): string {
@@ -106,7 +107,13 @@ function MapTreeMenu({ row, onMenu }: { row: TreeRow; onMenu: (command: MenuComm
         // The keys are for the menu alone, so the tree does not read them as its own: Enter
         // works the item it is on, and the arrows do not walk the rows behind the menu.
         event.stopPropagation()
-        if (event.key === 'Escape') onMenu('close')
+        // Tab puts the menu away too: the row takes the focus first, so the press goes on from there.
+        if (event.key === 'Escape' || event.key === 'Tab') return onMenu('close')
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+        const next = movedIndex(event.key, items.findIndex((item) => item === document.activeElement), items.length, MENU_ARROWS)
+        if (next === undefined) return
+        event.preventDefault()
+        items[next]?.focus()
       }}
     >
       <button type="button" role="menuitem" className="map-tree__menu-item" onClick={() => onMenu('open')}>
@@ -203,6 +210,9 @@ export function MapTreeRow({
           // stands where a name is pasted; the row's own menu is for the row around the box.
           if (event.target instanceof HTMLElement && event.target.closest('input') !== null) return
           event.preventDefault()
+          // The menu key opens the menu on its key press. Some browsers then send this event as well, from the item that has
+          // the focus by now, and it must not put the menu away again.
+          if (event.target instanceof HTMLElement && event.target.closest('[role="menu"]') !== null) return
           onMenu('more')
         }}
       >
@@ -271,7 +281,8 @@ export function MapTreeRow({
           type="button"
           className={menuOpen ? 'map-tree__more is-open' : 'map-tree__more'}
           title={`Actions for ${row.name}`}
-          tabIndex={-1}
+          // Tab reaches the actions of the row that has the focus, and of no other row.
+          tabIndex={focused ? 0 : -1}
           aria-label={`Actions for ${row.name}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}

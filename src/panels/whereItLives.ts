@@ -15,6 +15,7 @@ import { shareOf } from '../io/shareRecords.ts'
 import { publishBundleOf, useDiagrams } from '../state/diagrams.ts'
 import { fileWriteCurrent } from '../state/diagramFiles.ts'
 import { originOf, ownedRecordOf } from '../state/teamLinks.ts'
+import { publicLinkCopyOf } from '../state/publicLinkCopy.ts'
 import { usePublishOffer, useTeamLinkRevision } from '../state/publishOffer.ts'
 import { useTeamHead } from '../state/teamHead.ts'
 import { useDiagram } from '../state/store.ts'
@@ -155,13 +156,13 @@ export function useWhereItLives() {
   const canPublish = usePublishOffer(openId)
   const settingsFor = useUi((state) => state.linkSettings)
   const { record, changed } = useMemo(() => {
-    // toShare reads the live model from the store. Sheet actions can change the stored link.
+    // publicLinkCopyOf reads the live model from the store. Sheet actions can change the stored link.
     void sheetOpen
     void publishing
     void settingsFor
     void model
     const share = shareOf(openId)
-    return { record: share, changed: share ? { changed: share.of !== useDiagrams.getState().toShare().of } : null }
+    return { record: share, changed: share ? { changed: publicLinkCopyOf(share) === 'out-of-date' } : null }
   }, [openId, sheetOpen, publishing, settingsFor, model])
   const label = useMemo(() => copyLinkLabel(record !== null), [record])
 

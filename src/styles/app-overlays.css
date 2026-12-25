@@ -459,6 +459,11 @@
 }
 
 /* The two words a system may be said in, beside each other on the sheet. */
+/* The panel is there for screen readers. What is in it is laid out by the sheet around it. */
+.describe__panel {
+  display: contents;
+}
+
 .describe__tabs {
   display: flex;
   gap: var(--space-2);

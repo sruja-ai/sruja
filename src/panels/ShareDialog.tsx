@@ -6,6 +6,7 @@ import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { hasPublishBase } from '../state/publishOffer.ts'
+import { publicLinkCopyOf } from '../state/publicLinkCopy.ts'
 import { originOf, ownedRecordOf, restoredTeamState } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
@@ -14,9 +15,9 @@ import { Dialog } from './Dialog.tsx'
 import { offerUnkeptLink } from './offerUnkeptLink.ts'
 import { PersonCheck } from './PersonCheck.tsx'
 import { makeTeamLink } from './makeTeamLink.ts'
-import { idleTeamPublish, NOTHING_ASKED } from './share.ts'
-import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
-import { COPIED_FOR, asksPerson, madeTeamSheet, oneAtATime, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
+import { oneAtATime } from './oneAtATime.ts'
+import { idleTeamPublish, NOTHING_ASKED, type ShareActions, type ShareSheet as Sheet, type TeamHooks, type TeamPublish } from './share.ts'
+import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
 import { ShareSheet } from './ShareSheet.tsx'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import { teamPublishPrefs, type TeamPublishPrefs } from './teamPublishPrefs.ts'
@@ -72,9 +73,7 @@ function ShareForm() {
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
-    return () => {
-      mounted.current = false
-    }
+    return () => { mounted.current = false }
   }, [])
   // An answer can arrive after this sheet has closed, when another diagram, or another sheet, may be open.
   const isStillOpen = () => mounted.current && useDiagrams.getState().id === diagram.current
@@ -99,7 +98,9 @@ function ShareForm() {
         return
       }
       const had = shareOf(diagram.current)
-      const now = useDiagrams.getState().toShare()
+      const holds = had && publicLinkCopyOf(had)
+      // Share opens as the link was last sent. Publish goes to other people, so it never takes this choice from the link.
+      const includeEvidence = holds === 'with-evidence' && !useUi.getState().publishing
       maxBytes.current = asked.value.maxBytes
       // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
       const home = originOf(diagram.current)
@@ -114,14 +115,14 @@ function ShareForm() {
       if (restored && home) setTeamId(home.share)
       setSheet({
         check: asked.value.turnstile ?? 'none',
-        link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: had.of !== now.of } : null,
-        tooLarge: now.size > asked.value.maxBytes,
+        link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: holds === 'out-of-date' } : null,
+        tooLarge: useDiagrams.getState().toShare(includeEvidence).size > asked.value.maxBytes,
         doing: 'nothing',
         ready: asked.value.turnstile === null,
         trouble: null,
         copying: 'idle',
         stopping: false,
-        includeEvidence: false,
+        includeEvidence,
         canTeam: firebaseAuth().available,
         teamReady: Boolean(firebaseAuth().current()?.hd),
         mode: 'link',

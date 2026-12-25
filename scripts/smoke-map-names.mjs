@@ -30,6 +30,13 @@ export async function checkMapNames(browser, url) {
       assert(await root.locator('.map-tree__line:focus').count())
       await page.keyboard.press('ArrowDown')
       await rows.nth(1).locator('.map-tree__line:focus').waitFor()
+      // The keyboard's own way to the actions of a row, and back to it.
+      await page.keyboard.press('Shift+F10')
+      await rows.nth(1).getByRole('menuitem', { name: 'Open' }).and(page.locator(':focus')).waitFor()
+      await page.keyboard.press('ArrowDown')
+      await rows.nth(1).getByRole('menuitem', { name: 'Rename' }).and(page.locator(':focus')).waitFor()
+      await page.keyboard.press('Escape')
+      await rows.nth(1).locator('.map-tree__line:focus').waitFor()
       await page.reload()
       await activate(page.locator('#palette-tab-map'))
       for (const [i, name] of ['Commerce overview', saved.diagrams[1].name].entries()) {

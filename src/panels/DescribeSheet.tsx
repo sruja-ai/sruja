@@ -8,6 +8,7 @@ import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { afterPause, holdsSentence, submitDescribed, withKindAt } from './describeKinds.ts'
 import type { DescribeSource } from './describeKinds.ts'
+import { movedIndex, TAB_ARROWS } from './movedIndex.ts'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
@@ -29,6 +30,13 @@ const HINTS = {
   outline: 'Write one thing a line, and put what it hands its work to on a deeper line. The type of each is guessed from its name and shown before anything is drawn.',
   mermaid: 'Paste a flowchart. Its boxes become blocks and its arrows connections. The type of each is guessed from its name and shown before anything is drawn.',
 }
+
+/** The ways to describe a system, one tab each. */
+const SOURCE_TABS: readonly { source: DescribeSource; label: string }[] = [
+  { source: 'outline', label: 'Outline' },
+  { source: 'mermaid', label: 'Paste Mermaid' },
+  { source: 'deployed', label: 'From deployed file' },
+]
 
 /** The kinds a thing can be said to be: the core's own, without the annotations. */
 const KINDS = core.palette.filter((entry) => !entry.baseOnly && entry.type !== 'note' && entry.type !== 'group')
@@ -246,108 +254,103 @@ function DescribeForm() {
           />
         </div>
         <div className="describe__tabs" role="tablist" aria-label="What the system is said in">
-          <button
-            type="button"
-            role="tab"
-            id="describe-tab-outline"
-            aria-selected={source === 'outline'}
-            className={`describe__tab${source === 'outline' ? ' is-chosen' : ''}`}
-            onClick={() => take('outline')}
-          >
-            Outline
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="describe-tab-mermaid"
-            aria-selected={source === 'mermaid'}
-            className={`describe__tab${source === 'mermaid' ? ' is-chosen' : ''}`}
-            onClick={() => take('mermaid')}
-          >
-            Paste Mermaid
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="describe-tab-deployed"
-            aria-selected={source === 'deployed'}
-            className={`describe__tab${source === 'deployed' ? ' is-chosen' : ''}`}
-            onClick={() => take('deployed')}
-          >
-            From deployed file
-          </button>
-        </div>
-        {source !== 'deployed' && <p className="dialog__text">{HINTS[source]}</p>}
-        {source === 'outline' ? (
-          <textarea
-            name="outline"
-            className="text-input text-area describe__outline"
-            rows={9}
-            aria-label="Your system, one thing a line"
-            value={outline}
-            onChange={(event) => write(event.target.value)}
-            onBlur={() => pause.typed(outline)}
-          />
-        ) : source === 'mermaid' ? (
-          <textarea
-            name="mermaid"
-            className="text-input text-area describe__outline"
-            rows={9}
-            aria-label="Your flowchart, in Mermaid's words"
-            value={mermaid}
-            onChange={(event) => write(event.target.value)}
-          />
-        ) : (
-          <div className="describe__file">
-            <p className="dialog__text">
-              Choose a <code>docker-compose.yml</code>, Kubernetes manifest, or <code>terraform show -json</code> file. It is read in this browser and nothing is uploaded.
-            </p>
-            <input
-              ref={deployedInput}
-              id="describe-deployed-file"
-              type="file"
-              accept=".yml,.yaml,.json"
-              className="visually-hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (!file) return
-                void file.text().then((content) => {
-                  setDeployedFile(file.name)
-                  setDeployedText(content)
-                  setTrouble(null)
-                  if (name === 'Described system') setName(file.name.replace(/\.[^.]+$/, ''))
-                })
-                event.target.value = ''
+          {SOURCE_TABS.map((tab, index) => (
+            <button
+              key={tab.source}
+              type="button"
+              role="tab"
+              id={`describe-tab-${tab.source}`}
+              aria-selected={source === tab.source}
+              aria-controls="describe-tab-panel"
+              tabIndex={source === tab.source ? 0 : -1}
+              className={`describe__tab${source === tab.source ? ' is-chosen' : ''}`}
+              onClick={() => take(tab.source)}
+              onKeyDown={(event) => {
+                const next = movedIndex(event.key, index, SOURCE_TABS.length, TAB_ARROWS)
+                if (next === undefined) return
+                event.preventDefault()
+                const target = SOURCE_TABS[next]!.source
+                take(target)
+                document.getElementById(`describe-tab-${target}`)?.focus()
               }}
-            />
-            <button type="button" className="button" onClick={() => deployedInput.current?.click()}>
-              {deployedFile ? `Chosen: ${deployedFile} (change…)` : 'Choose deployed file…'}
+            >
+              {tab.label}
             </button>
-          </div>
-        )}
-        {source === 'outline' && (
-          <>
-            {/*
-              The line is always here and empty when it has nothing to say: a status that arrives with its words
-              already in it is not said by every screen reader.
-            */}
-            <p className={said ? 'form__notice' : 'visually-hidden'} role="status">{said}</p>
-            {other && (
-              <div className="describe__example">
-                {sentence && (
-                  <ul className="describe__kinds" aria-label="Example outline">
-                    {EXAMPLE_LINES.map((name, at) => (
-                      <li key={name} className="describe__kind">
-                        <span className="describe__kind-name">{KIND_MARK.repeat(at)}{name.trimStart()}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <button type="button" className="button" onClick={swap}>{other}</button>
-              </div>
-            )}
-          </>
-        )}
+          ))}
+        </div>
+        <div className="describe__panel" role="tabpanel" id="describe-tab-panel" aria-labelledby={`describe-tab-${source}`}>
+          {source !== 'deployed' && <p className="dialog__text">{HINTS[source]}</p>}
+          {source === 'outline' ? (
+            <textarea
+              name="outline"
+              className="text-input text-area describe__outline"
+              rows={9}
+              aria-label="Your system, one thing a line"
+              value={outline}
+              onChange={(event) => write(event.target.value)}
+              onBlur={() => pause.typed(outline)}
+            />
+          ) : source === 'mermaid' ? (
+            <textarea
+              name="mermaid"
+              className="text-input text-area describe__outline"
+              rows={9}
+              aria-label="Your flowchart, in Mermaid's words"
+              value={mermaid}
+              onChange={(event) => write(event.target.value)}
+            />
+          ) : (
+            <div className="describe__file">
+              <p className="dialog__text">
+                Choose a <code>docker-compose.yml</code>, Kubernetes manifest, or <code>terraform show -json</code> file. It is read in this browser and nothing is uploaded.
+              </p>
+              <input
+                ref={deployedInput}
+                id="describe-deployed-file"
+                type="file"
+                accept=".yml,.yaml,.json"
+                className="visually-hidden"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (!file) return
+                  void file.text().then((content) => {
+                    setDeployedFile(file.name)
+                    setDeployedText(content)
+                    setTrouble(null)
+                    if (name === 'Described system') setName(file.name.replace(/\.[^.]+$/, ''))
+                  })
+                  event.target.value = ''
+                }}
+              />
+              <button type="button" className="button" onClick={() => deployedInput.current?.click()}>
+                {deployedFile ? `Chosen: ${deployedFile} (change…)` : 'Choose deployed file…'}
+              </button>
+            </div>
+          )}
+          {source === 'outline' && (
+            <>
+              {/*
+                The line is always here and empty when it has nothing to say: a status that arrives with its words
+                already in it is not said by every screen reader.
+              */}
+              <p className={said ? 'form__notice' : 'visually-hidden'} role="status">{said}</p>
+              {other && (
+                <div className="describe__example">
+                  {sentence && (
+                    <ul className="describe__kinds" aria-label="Example outline">
+                      {EXAMPLE_LINES.map((name, at) => (
+                        <li key={name} className="describe__kind">
+                          <span className="describe__kind-name">{KIND_MARK.repeat(at)}{name.trimStart()}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button type="button" className="button" onClick={swap}>{other}</button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
         {checking && (
           <DescribePreview
             lines={lines}

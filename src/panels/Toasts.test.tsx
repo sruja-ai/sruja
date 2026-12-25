@@ -31,4 +31,18 @@ describe('the messages at the foot of the screen', () => {
     expect(shown(after)).toBe(2)
     expect(useUi.getState().toasts).toHaveLength(2)
   })
+
+  it('interrupt a screen reader only for an error, and say that it is one', () => {
+    const lists = () => renderToStaticMarkup(<Toasts />).split('class="toasts__list" ').slice(1)
+    // Both lists are there before any message, so that a screen reader is already listening to them.
+    expect(lists().map((list) => list.startsWith('aria-live="polite"'))).toEqual([true, false])
+
+    useUi.getState().toast('error', 'This could not be done.')
+    useUi.getState().toast('success', 'It is done.')
+    const [polite, assertive] = lists()
+
+    expect(polite).toContain('It is done.')
+    expect(polite).not.toContain('Error: ')
+    expect(assertive).toMatch(/^aria-live="assertive".*Error: <\/span>This could not be done\./s)
+  })
 })

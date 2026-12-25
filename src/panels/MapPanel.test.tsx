@@ -255,7 +255,7 @@ describe('the Map tab', () => {
     expect(own).not.toContain('On the way to the open diagram')
   })
 
-  it('keeps the buttons of a row out of the tab order: the line roves, its chevron and menu do not', () => {
+  it('gives Tab two stops in the whole tree: the line of the row the keys are on, and its menu button', () => {
     const top = stored('tab-top', 'Orders platform', [block('api', 'Payment API')], { systemId: 'tab-s' })
     const inOne = stored('tab-in', 'Payment, inside', [node('db', 'database')], { systemId: 'tab-s', parent: { diagramId: 'tab-top', blockId: 'api' } })
     const saved = savedWith([top, inOne], { systems: { 'tab-s': systemRecord('tab-s', 'Orders platform', 'tab-top') }, open: 'tab-top' })
@@ -263,13 +263,13 @@ describe('the Map tab', () => {
 
     const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="tab-top" />)
 
-    // Two row-internal buttons on the parent row — its chevron and its menu — and neither is a
-    // stop for Tab; the row's own line carries the one stop a row has. The freshness mark is a
-    // span: a press on a row is the row's own, and the mark never takes it.
+    // The arrow keys fold a row, so its chevron is no stop. The menu button is one only on the row the keys are on.
     const row = rowHtml(html, 'tab-top')
-    expect(row.match(/tabindex="-1"/g)).toHaveLength(2)
+    expect(row.match(/tabindex="-1"/g)).toHaveLength(1)
     expect(row).toMatch(/map-tree__twisty[^>]*tabindex="-1"/)
-    expect(row).toMatch(/map-tree__more[^>]*tabindex="-1"/)
+    expect(row).toMatch(/map-tree__more[^>]*tabindex="0"/)
+    expect(rowHtml(html, 'tab-in')).toMatch(/map-tree__more[^>]*tabindex="-1"/)
+    expect(html.match(/tabindex="0"/g)).toHaveLength(2)
   })
 })
 
