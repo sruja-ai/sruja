@@ -5,6 +5,7 @@ import { changeSummaryOf } from '../io/changeSummary.ts'
 import { downloadBlob } from '../io/importExport.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { DeltaGroups } from './DeltaGroups.tsx'
 
 /*
  * What changed since the last human review (roadmap #173): one line where the review is marked, and
@@ -80,35 +81,5 @@ export function ReviewChanges() {
         </>
       )}
     </div>
-  )
-}
-
-function DeltaGroups({ delta }: { delta: ReviewDelta }) {
-  const groups: { title: string; lines: string[] }[] = [
-    { title: 'New questions', lines: delta.questions.new },
-    { title: 'Questions no longer asked', lines: delta.questions.resolved },
-    { title: 'Blocks added', lines: delta.additions.map((name) => `${name} added`) },
-    { title: 'Blocks removed', lines: delta.removals.map((name) => `${name} removed`) },
-    { title: 'Renamed', lines: delta.renames.map((pair) => `${pair.from} is now ${pair.to}`) },
-    { title: 'Connections', lines: delta.connections },
-    { title: 'Settings retyped', lines: delta.propertyEdits },
-    { title: 'Ownership', lines: delta.ownership },
-    { title: 'Rules and policies', lines: delta.ruleChanges },
-  ]
-  return (
-    <ul className="review-changes__groups">
-      {groups
-        .filter((group) => group.lines.length > 0)
-        .map((group) => (
-          <li key={group.title}>
-            <strong>{group.title}</strong>
-            <ul>
-              {group.lines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </li>
-        ))}
-    </ul>
   )
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
 export const LINK = 'abcdefghijklmnop'
-const DOMAIN = 'acme.example'
+export const DOMAIN = 'acme.example'
 const FIXTURE_PATH = '/smoke-discussion-fixture.js'
 export const SERVICE = 'https://share.example'
 
@@ -38,21 +38,22 @@ export const fixture = {
       window.discussionSmoke = {
         signIn,
         cameFromLink: () => setOrigin(useDiagrams.getState().id, { share: '${LINK}', version: 1 }),
+        countCopies: () => useDiagrams.getState().listing.length,
         sharedText: () => useDiagrams.getState().toTeamJson(true),
       }
     `
   },
 }
 
-const block = (id, name) => ({ id, type: 'service', name, props: {} })
-const drawing = (nodes, edges = []) => ({
+export const block = (id, name) => ({ id, type: 'service', name, props: {} })
+export const drawing = (nodes, edges = []) => ({
   version: 1, nodes, edges, dismissed: [], packs: [],
   layout: Object.fromEntries(nodes.map(({ id }, at) => [id, { x: at * 400, y: 0, w: 200, h: 64 }])),
 })
-const FIRST = drawing([block('api', 'Orders API'), block('ledger', 'Ledger')], [{ id: 'call', from: 'api', to: 'ledger', props: {} }])
+export const FIRST = drawing([block('api', 'Orders API'), block('ledger', 'Ledger')], [{ id: 'call', from: 'api', to: 'ledger', props: {} }])
 // The next version gives the id of the API to another block, and no longer has the connection.
 const SECOND = drawing([block('api', 'Reports')])
-const bundle = (model) => ({ version: 2, diagrams: [{ id: 'orders', name: 'Orders', model }] })
+export const bundle = (model) => ({ version: 2, diagrams: [{ id: 'orders', name: 'Orders', model }] })
 
 /** The share service over a database in memory, with a link of one version for ana, who owns it, and ben, its reader. */
 export async function startService(vite) {

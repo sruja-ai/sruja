@@ -1,0 +1,78 @@
+import type { LinkReview, ReviewDecision, ReviewView } from '../io/linkReview.ts'
+import { CommentTime } from './CommentTime.tsx'
+import { VersionChanges } from './VersionChanges.tsx'
+import { VersionReviewDecision } from './VersionReviewDecision.tsx'
+import { approvedBefore, outcomeWords } from './versionReviewWords.ts'
+
+type Props = {
+  share: string
+  state: LinkReview
+  review: ReviewView
+  /** The version being opened, or null. */
+  openingVersion: number | null
+  onOpen: (version: number, isToDecide: boolean) => void
+}
+
+/** The review of one version: who asked, what each reviewer decided, what changed, and the form for a person who can decide. */
+export function VersionReviewCard({ share, state, review, openingVersion, onOpen }: Props) {
+  const { version, inHistory, reviewers, decisions, canDecide } = review
+  const isToDecide = canDecide && review.mine === null
+  const isBlocked = reviewers.some((one) => !one.canOpen && one.decision?.outcome !== 'approve')
+  // A decision that stands is beside its reviewer. The ones it took the place of are listed apart.
+  const earlier = decisions.length - reviewers.filter((one) => one.decision !== null).length
+  const since = approvedBefore(version, state.reviews)
+  return (
+    <li className="discussion__thread">
+      <div className="version-review__head">
+        <h3 className="discussion__about">Version {version}{version === state.version ? ', the latest' : ''}</h3>
+        <span className={`version-review__outcome is-${isToDecide ? 'mine' : review.outcome}`}>{outcomeWords(review)}</span>
+      </div>
+      <p className="discussion__place">Published by {review.publishedBy || 'someone whose address was not kept'}. Review asked for by {review.askedBy}, <CommentTime at={review.askedAt} /></p>
+      {review.note !== '' && <p className="comments__words">{review.note}</p>}
+      {version < state.version && isToDecide && <p className="share__note">Version {state.version} is newer. What you decide here counts for version {version} only.</p>}
+      <ul className="discussion__messages" aria-label={`Reviewers of version ${version}`}>
+        {reviewers.map((one) => (
+          <li key={one.by}>
+            {one.decision === null ? <span className="comments__meta"><span className="comments__author">{one.by}</span> Not decided yet</span> : <Decision decision={one.decision} />}
+            {!one.canOpen && <p className="discussion__place">Can no longer open this link</p>}
+          </li>
+        ))}
+      </ul>
+      {isBlocked && review.outcome !== 'approved' && (
+        <p className="share__note is-warning">This version cannot be approved while a reviewer cannot open the link. The owner can let them in again, or a publisher can publish a new version and ask other people.</p>
+      )}
+      {!inHistory && <p className="share__note">Version {version} is no longer kept, so it cannot be opened or decided on. Its decisions stay here.</p>}
+      {inHistory && (
+        <div className="discussion__buttons">
+          <button type="button" className="button" aria-disabled={openingVersion !== null} onClick={() => onOpen(version, isToDecide)}>
+            {openingVersion === version ? `Opening version ${version}…` : `Open version ${version}`}
+          </button>
+        </div>
+      )}
+      {inHistory && since?.inHistory && <VersionChanges share={share} from={since.version} to={version} />}
+      {inHistory && since !== null && !since.inHistory && <p className="share__note">Version {since.version} was approved before this one. It is no longer kept, so the changes since cannot be shown.</p>}
+      {since === null && isToDecide && <p className="share__note">No version was approved before this one, so there is nothing to compare it with. Open it to see all of it.</p>}
+      {canDecide && <VersionReviewDecision share={share} linkMadeAt={state.linkMadeAt} version={version} hasDecided={review.mine !== null} />}
+      {earlier > 0 && (
+        <details className="version-review__earlier">
+          <summary>All {decisions.length} decisions, oldest first</summary>
+          <ol className="discussion__messages">
+            {decisions.map((one, at) => <li key={at}><Decision decision={one} /></li>)}
+          </ol>
+        </details>
+      )}
+    </li>
+  )
+}
+
+function Decision({ decision }: { decision: ReviewDecision }) {
+  return (
+    <>
+      <span className="comments__meta">
+        <span className="comments__author">{decision.by}</span> {decision.outcome === 'approve' ? 'Approved' : 'Asked for changes'}
+        <CommentTime at={decision.at} />
+      </span>
+      {decision.reason !== '' && <p className="comments__words">{decision.reason}</p>}
+    </>
+  )
+}

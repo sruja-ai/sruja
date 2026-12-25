@@ -1,0 +1,79 @@
+import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { shareRefusalReason } from '../io/shareRequest.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { teamOriginOf } from '../state/teamOrigin.ts'
+import { useUi } from '../state/ui.ts'
+import { Dialog } from './Dialog.tsx'
+import { keepDialogFocus } from './keepDialogFocus.ts'
+import { SignInWithGoogle } from './MyLinks.tsx'
+import { useLinkReview } from './useLinkReview.ts'
+import { VersionReviewCard } from './VersionReviewCard.tsx'
+import { openReviewedVersion } from './versionReviewOpen.ts'
+import { VersionReviewRequest } from './VersionReviewRequest.tsx'
+import { approvalWords } from './versionReviewWords.ts'
+import './discussion.css'
+import './version-review.css'
+
+/** Which version of the open diagram's team link is approved, and the reviews behind it. They are kept with the link, and never in the diagram. */
+export function VersionReviewSheet() {
+  const openId = useDiagrams((state) => state.id)
+  const origin = teamOriginOf(openId)
+  return (
+    <Dialog title="Version review" onClose={() => useUi.getState().setVersionReview(false)}>
+      {origin === null ? <p className="dialog__text">This diagram did not come from a team link, so it has no versions to review.</p> : <LinkReviews key={origin.share} share={origin.share} />}
+    </Dialog>
+  )
+}
+
+function LinkReviews({ share }: { share: string }) {
+  const { status, heard, refusal, refresh } = useLinkReview(share)
+  const [openingVersion, setOpeningVersion] = useState<number | null>(null)
+
+  if (status === 'signed-out') {
+    return (
+      <div className="discussion">
+        <p className="dialog__text">Sign in to see which version of this link is approved.</p>
+        <SignInWithGoogle then={refresh} />
+      </div>
+    )
+  }
+  const uid = firebaseAuth().current()?.uid
+  const isAsked = heard?.reviews.some((one) => one.version === heard.version) === true
+  const onOpen = (version: number, isToDecide: boolean) => {
+    if (openingVersion !== null) return
+    setOpeningVersion(version)
+    void openReviewedVersion(share, version, isToDecide)
+  }
+  return (
+    <div className="discussion">
+      <p className="share__note">
+        Named people approve one exact version of this link, or ask for changes. It is optional. It does not change the diagram or who can open the link.
+      </p>
+      {heard && <p className="version-review__standing">{approvalWords(heard)}</p>}
+      <div className="discussion__bar">
+        {refusal !== 'word' && (
+          <button ref={keepDialogFocus} type="button" className="button" aria-disabled={status === 'loading'} onClick={() => status !== 'loading' && refresh()}>
+            <RefreshCw size={14} aria-hidden="true" />
+            {status === 'refused' ? 'Try again' : 'Check again'}
+          </button>
+        )}
+      </div>
+      <p className={refusal === null ? 'share__note' : 'share__note is-warning'} role="status">
+        {status === 'loading' ? 'Reading the reviews…' : refusal === null ? '' : shareRefusalReason(refusal, 'open')}
+      </p>
+      {refusal === 'word' && <div ref={keepDialogFocus}><SignInWithGoogle then={refresh} /></div>}
+      <p className="visually-hidden" role="status">{openingVersion === null ? '' : `Opening version ${openingVersion}…`}</p>
+      {heard?.canRequest && !isAsked && <VersionReviewRequest key={`${uid} ${heard.linkMadeAt}`} share={share} linkMadeAt={heard.linkMadeAt} latestVersion={heard.version} />}
+      {heard && heard.reviews.length === 0 && !heard.canRequest && <p className="dialog__text">Nobody has asked for a review of a version yet. The owner and the publishers of this link can.</p>}
+      {heard && heard.reviews.length > 0 && (
+        <ul key={uid} className="discussion__threads">
+          {heard.reviews.map((review) => (
+            <VersionReviewCard key={`${heard.linkMadeAt} ${review.version}`} share={share} state={heard} review={review} openingVersion={openingVersion} onOpen={onOpen} />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

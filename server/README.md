@@ -241,6 +241,11 @@ decided yet, for `GET /reviews`. A version’s own document keeps the account th
 review it under another address. A version that does not say who published it cannot be sent for review. No answer carries an account id, only the verified
 address at the time of each action.
 
+The app has its own switch: **Version review** is in its More menu, and **Waiting for your review** in its Library, only in
+a build made with `VITE_VERSION_REVIEW=1`. Turn writing on in the service first, then make that build.
+`scripts/smoke-version-review.mjs` tries both together with two people. To try it by hand, run
+`node scripts/try-discussion.mjs` from the root. It needs no account.
+
 #### Turning reviews on
 
 Writing is off: every POST returns 503 `setup` until `REVIEW_WRITES` in `src/main.ts` is `true`. Reading works
