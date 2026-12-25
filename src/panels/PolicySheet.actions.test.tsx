@@ -2,7 +2,9 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { model, node } from '../testing/fixtures.ts'
 import { PolicySheet } from './PolicySheet.tsx'
 import { policyAsideKey } from './policyStanding.ts'
 
@@ -204,6 +206,29 @@ it.each(late)('ends a pending read when the editor opens, so that its late %s ca
   slow.settle(settle)
   await flushReads()
   expect(useUi.getState()).toBe(before)
+})
+
+// A detail that only a pack that is switched off would show in Properties is called what that pack calls it, the pack is
+// named, and it is switched on only when the person asks for it from the message (#699).
+it('names a pack that is switched off, and switches it on only when asked from the message', async () => {
+  useDiagram.setState(createInitialState(), true)
+  await useDiagram.getState().open(model([{ ...node('db1', 'database'), name: 'Patient DB' }]))
+  const packsOf = () => useDiagram.getState().model.packs.map((pack) => pack.id)
+  expect(packsOf()).toEqual(['core'])
+
+  change('policy-choose-dpdp-basics', { checked: true })
+  await vi.waitFor(() => expect(panel.draw()).toContain('Missing information for Patient DB (Retention (days)).'))
+  const offered = panel.draw()
+  expect(offered).toContain('These details can be entered once the pack that adds them to Properties is switched on.')
+  expect(offered).toContain('Switch on Healthcare and DPDP compliance')
+  expect(packsOf()).toEqual(['core'])
+
+  panel.click('Switch on Healthcare and DPDP compliance')
+  await vi.waitFor(() => expect(packsOf()).toEqual(['core', 'healthcare-india']))
+  const switchedOn = panel.draw()
+  expect(switchedOn).toContain('Healthcare and DPDP compliance switched on.')
+  expect(switchedOn).toContain('Missing information for Patient DB (Retention (days)).')
+  expect(switchedOn).not.toContain('Switch on')
 })
 
 // Where each check of a policy comes from is held to the file's rules at import: a file that breaks them is refused, and
