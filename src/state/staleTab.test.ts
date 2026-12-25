@@ -44,6 +44,22 @@ describe('knowing what this tab last saw', () => {
     expect(takenOverBy('d1', parseSaved(JSON.stringify(mine)).saved)).toBe('clean')
   })
 
+  it('says clean when another tab saved the same content with its keys in another order, and still finds a change in it', () => {
+    const mine = stored('d1', 'Orders', [node('svc1', 'service', { replicas: 2, team: 'Shop' })])
+    const reversed = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(reversed)
+      return typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).toReversed().map(([key, held]) => [key, reversed(held)])) : value
+    }
+    const theirs = reversed(mine) as typeof mine
+    expect(JSON.stringify(theirs.model)).not.toBe(JSON.stringify(mine.model))
+    noteAuthored(savedWith([mine]))
+
+    expect(takenOverBy('d1', savedWith([theirs]))).toBe('clean')
+    expect(sameRecord(mine, theirs)).toBe(true)
+    const [block] = theirs.model.nodes
+    expect(takenOverBy('d1', savedWith([{ ...theirs, model: { ...theirs.model, nodes: [{ ...block!, name: 'Changed' }] } }]))).toBe('changed')
+  })
+
   it('says another tab has changed the open diagram once what is kept differs from what this tab knew', () => {
     noteAuthored(savedWith([stored('d1', 'Orders', [node('svc1', 'service')])]))
     expect(takenOverBy('d1', savedWith([stored('d1', 'Orders', [node('theirs', 'service')])]))).toBe('changed')

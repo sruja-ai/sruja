@@ -117,11 +117,7 @@ async function openedOrSaysWhy(s, page) {
   }
 }
 
-/**
- * A second tab of the session, opened on the same diagram, with every save of its own already written. The first tab
- * is reloaded after it: a second tab's first save of a diagram the first tab made can differ from what the first tab
- * wrote in the order of its keys alone, and the check that holds a tab apart reads that as newer work.
- */
+/** A second tab of the session, opened on the same diagram, with every save of its own already written. */
 async function secondTab(s) {
   const second = await s.context.newPage()
   await second.addInitScript((key) => {
@@ -134,7 +130,6 @@ async function secondTab(s) {
   }, KEPT)
   await openedOrSaysWhy(s, second)
   await settledItsSaving(second)
-  await reloaded(s)
   return second
 }
 
@@ -182,6 +177,19 @@ async function lookedAndLeftAlone(browser, url) {
   })
 }
 
+/** The second tab's first save can hold the same diagram with its keys in another order. That is no newer work, so the first tab's next edit is saved and no card stands over it. */
+async function editedAfterSecondOpened(browser, url) {
+  await session(browser, url, false, async (s) => {
+    const before = (await kept(s.page)).nodes
+    await secondTab(s)
+    await s.page.bringToFront()
+    await s.page.locator('.palette__button[aria-label="Add Database"]').first().click()
+    await s.page.waitForTimeout(700)
+    assert.equal((await kept(s.page)).nodes, before + 1, 'the block added in the first tab was not saved after a second tab opened the same diagram')
+    assert.equal(await s.page.locator('.dialog').count(), 0, 'the first tab was held apart though the second changed nothing')
+  })
+}
+
 /** The first tab renames the diagram while the second is still opening: the second opens it as the first saved it. */
 async function savedWhileOpening(browser, url) {
   await session(browser, url, false, async (s) => {
@@ -195,7 +203,8 @@ async function savedWhileOpening(browser, url) {
       await route.continue()
     })
     const opening = openedOrSaysWhy(s, second)
-    await Promise.race([asked.promise, opening])
+    const first = await Promise.race([asked.promise.then(() => 'checker'), opening.then(() => 'page')])
+    assert.equal(first, 'checker', 'the page opened without asking for the checker, so no save landed between its two reads')
     await s.page.bringToFront()
     await renamedByFirst(s, second, 'Renamed while opening')
     await second.bringToFront()
@@ -265,6 +274,7 @@ async function finishedEditBeforeDelay(browser, url) {
 export async function checkDraftSwitch(browser, url) {
   await backAfterSwitching(browser, url)
   await finishedEditBeforeDelay(browser, url)
+  await editedAfterSecondOpened(browser, url)
   await savedWhileOpening(browser, url)
   await savesKeepChanging(browser, url)
   await heldApart(browser, url)
