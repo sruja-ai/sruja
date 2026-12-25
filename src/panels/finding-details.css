@@ -48,6 +48,11 @@
   color: var(--ink-700);
 }
 
+/* What stands in for the evidence and decisions of a card while they load, or when they cannot. */
+.finding > .policy__said {
+  padding: 0 var(--space-14) var(--space-10);
+}
+
 .finding__inputs {
   display: flex;
   flex-direction: column;

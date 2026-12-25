@@ -1,12 +1,7 @@
+import { calendarToday } from '../model/today.ts'
 import { controlFields } from '../rules/policyControl.ts'
 import type { CheckControl } from '../rules/policyControl.ts'
 import './policy-control.css'
-
-/** The day as the browser's own calendar has it, written YYYY-MM-DD, so it compares with a date read from a file. */
-function today(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
 
 /**
  * Where a policy question comes from, whom it belongs to and what would answer it: closed until it is asked for,
@@ -25,7 +20,7 @@ export function PolicyControl({ control }: { control: CheckControl }) {
           return (
             <div className="policy-control__row" key={field}>
               <dt>{label}</dt>
-              <dd>{field === 'reviewBy' && written < today() ? `Was due for review on ${written}` : written}</dd>
+              <dd>{field === 'reviewBy' && written < calendarToday() ? `Was due for review on ${written}` : written}</dd>
             </div>
           )
         })}

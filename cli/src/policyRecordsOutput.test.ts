@@ -53,7 +53,7 @@ describe('sruja questions on a diagram with policy records', () => {
   records whose policy, check or target is gone:
     access-review/ledger-readers · gone · gone: target
       Decision by Asha on 2026-12-01T09:00:00Z: accepted. The old ledger had one reader.
-  Evidence and decisions are design review guidance, not certification. They change no question and no exit code.`)
+  Evidence and decisions are design review guidance, not certification. They do not change what the review asks.`)
   })
 
   it('gives the same as data', async () => {
@@ -61,7 +61,7 @@ describe('sruja questions on a diagram with policy records', () => {
     const data = await records({ ...diagram, policyRecords: await asWrittenAbout(diagram, EVERY_KIND) })
     const at = '2026-12-01T09:00:00Z'
     expect(data).toEqual({
-      guidance: 'Evidence and decisions are design review guidance, not certification. They change no question and no exit code.',
+      guidance: 'Evidence and decisions are design review guidance, not certification. They do not change what the review asks.',
       today: TODAY,
       standings: [
         {
@@ -117,10 +117,10 @@ describe('sruja questions on a diagram with policy records', () => {
     const policyRecords = [accepted, { ...accepted, id: 'd9', at: '2026-12-20', decision: 'withdrawn' }, evidence({ ...READERS, id: 'r9', target: 'archive', says: 'perhaps' as 'supports' })]
     const { text } = await said({ ...diagram, policyRecords })
     expect(text).toContain(`    Orders ledger: decision unclear. Its evidence: no evidence.
-      A later decision may be in a record that does not read, or the latest is dated after tomorrow.
-      Records about it that do not read: 1.
+      A later decision may be in a record that could not be read, or the latest is dated after tomorrow.
+      Records about it that could not be read: 1.
     Archive ledger: no evidence.
-      Records about it that do not read: 1.`)
+      Records about it that could not be read: 1.`)
     expect(text).not.toContain('Decision by Asha')
   })
 

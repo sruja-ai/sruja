@@ -9,9 +9,9 @@ import { openDiagramProperties } from './reviewFocus.ts'
  * The design notes as a file. The browser takes the file to its downloads without a word of its own, so the review says
  * that they went, where the button that asked for them is.
  */
-function downloadNotes(): void {
-  downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)
-  useUi.getState().toast('success', 'Design notes downloaded.')
+async function downloadNotes(): Promise<void> {
+  const offered = await downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)
+  useUi.getState().toast(offered ? 'success' : 'error', offered ? 'Design notes downloaded.' : 'The design notes could not be made. Reload the page and try again.')
 }
 
 /**
@@ -33,7 +33,7 @@ export function ReviewToolbar({ asks, offersNotes }: { asks: boolean; offersNote
           type="button"
           className="link-button"
           title="The questions, and what was put aside and why, as a Markdown file"
-          onClick={downloadNotes}
+          onClick={() => void downloadNotes()}
         >
           <Download size={14} aria-hidden="true" />
           Design notes

@@ -12,6 +12,7 @@ import { lazyPart } from './lazyPart.ts'
 import { importPolicy, standard } from './policyImport.ts'
 import { groupPolicyChecks, policyAsideKey, policyResultLabels } from './policyStanding.ts'
 import { PolicyControl } from './PolicyControl.tsx'
+import { SheetRecords } from './QuestionRecords.tsx'
 
 const PolicyEditor = lazyPart(() => import('./PolicyEditor.tsx').then(({ PolicyEditor }) => ({ default: PolicyEditor })))
 
@@ -231,6 +232,7 @@ function PolicyForm() {
                   <p className="policy__why">{check.why}</p>
                   {check.suggestion && <p className="policy__fix">Advice: {check.suggestion}</p>}
                   {check.control && <PolicyControl control={check.control} />}
+                  <SheetRecords policy={policy} check={check.ruleId} findings={check.findings} />
                   {renderPutAside(check)}
                 </div>
               ))}

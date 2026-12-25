@@ -6,10 +6,12 @@ import { namesOfTargets } from './targetName.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Severity } from '../rules/types.ts'
+import { calendarToday } from '../model/today.ts'
 import type { Model } from '../model/types.ts'
 import { downloadBlob } from './importExport.ts'
 import { safeHref } from '../model/about.ts'
 import { responsibilityLines } from '../model/responsibilities.ts'
+import { escapeMarkdownWords, markdownHref } from './markdownText.ts'
 
 /**
  * The design notes are what someone takes to the design meeting: the questions the review still asks,
@@ -38,11 +40,6 @@ function questionOf(model: Model, question: Question, noted: boolean): string {
   return `${lines.join('\n')}\n`
 }
 
-/** Escapes the words people typed, so the Markdown cannot break or inject. */
-function escapeWords(text: string): string {
-  return text.replace(/([\\`*_[\]<>#|])/g, '\\$1').replace(/\r?\n/g, ' ')
-}
-
 /** What a decision was about, in names: the block, the connection, or the drawing itself. */
 function targetNameOf(model: Model, target: string, diagramName: string): string {
   if (target === 'diagram') return `the drawing of ${diagramName}`
@@ -60,11 +57,11 @@ function targetNameOf(model: Model, target: string, diagramName: string): string
 /** The section that says who is responsible for each aspect. Empty where nobody is named. */
 function responsibleSection(model: Model): string[] {
   const lines = responsibilityLines(model.responsibilities)
-  return lines.length === 0 ? [] : ['', '## Who is responsible', '', ...lines.map((line) => `- ${escapeWords(line)}`)]
+  return lines.length === 0 ? [] : ['', '## Who is responsible', '', ...lines.map((line) => `- ${escapeMarkdownWords(line)}`)]
 }
 
-/** The design notes as Markdown, ready to be saved or pasted into a design document. */
-export function designNotesOf(model: Model, packs: readonly PackManifest[], name: string, when = new Date()): string {
+/** The design notes as Markdown, ready to be saved or pasted into a design document. `records` are the lines of `policyRecordNotes`. */
+export function designNotesOf(model: Model, packs: readonly PackManifest[], name: string, when = new Date(), records: readonly string[] = []): string {
   const findings = runRules(model, packs, { includeDismissed: true })
   const dismissed = new Set(model.dismissed)
   const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
@@ -117,17 +114,19 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
     lines.push('', '## Decisions', '', 'What was decided, and why, where the next engineer will meet it. A superseded decision is kept for its reasoning.', '')
     for (const decision of decisions) {
       const about = targetNameOf(model, decision.target, name)
-      const head = `- **${escapeWords(decision.statement)}** — ${about}`
+      const head = `- **${escapeMarkdownWords(decision.statement)}** — ${about}`
       const words = [head]
-      if (decision.context) words.push(`  Why: ${escapeWords(decision.context)}`)
-      if (decision.tradeoffs) words.push(`  Trade-offs: ${escapeWords(decision.tradeoffs)}`)
+      if (decision.context) words.push(`  Why: ${escapeMarkdownWords(decision.context)}`)
+      if (decision.tradeoffs) words.push(`  Trade-offs: ${escapeMarkdownWords(decision.tradeoffs)}`)
       const href = safeHref(decision.link)
-      if (href) words.push(`  More: ${href}`)
+      if (href) words.push(`  More: ${markdownHref(href)}`)
       if (decision.status === 'superseded') words.push('  Superseded by a later decision, kept for its reasoning.')
       if (decision.date) words.push(`  Decided ${decision.date}.`)
       lines.push(...words)
     }
   }
+
+  lines.push(...records)
 
   const somewhere = new Set([...model.nodes.map((node) => node.id), ...model.edges.map((edge) => edge.id), ...cardOf.values()])
   const unplaced = (model.comments ?? []).filter((comment) => !somewhere.has(comment.target))
@@ -142,9 +141,13 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
   return `${lines.join('\n')}\n`
 }
 
-/** Offers the design notes as a .md file, named like a diagram file is. */
-export function downloadDesignNotes(model: Model, packs: readonly PackManifest[], name: string): void {
-  downloadBlob(new Blob([designNotesOf(model, packs, name)], { type: 'text/markdown' }), `design-notes-${stamp()}.md`)
+/** Offers the design notes as a .md file, named like a diagram file is. Returns false when the part with the policy records could not be loaded, and offers nothing then. */
+export async function downloadDesignNotes(model: Model, packs: readonly PackManifest[], name: string): Promise<boolean> {
+  // Most diagrams have no records, so what lists them is no part of the first load.
+  const part = model.policyRecords === undefined ? undefined : await import('./policyRecordNotes.ts').catch(() => null)
+  if (part === null) return false
+  downloadBlob(new Blob([designNotesOf(model, packs, name, undefined, part?.policyRecordNotes(model, calendarToday()))], { type: 'text/markdown' }), `design-notes-${stamp()}.md`)
+  return true
 }
 
 function stamp(): string {

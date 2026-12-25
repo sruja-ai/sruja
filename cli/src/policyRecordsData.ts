@@ -3,6 +3,7 @@ import { readPolicyRecords } from '../../src/model/policyRecords.ts'
 import type { AgentAuthor, CheckDecision, CheckEvidence, CheckRecord, EvidenceSays } from '../../src/model/policyRecords.ts'
 import { policyRecordStandings } from '../../src/rules/policyRecordStanding.ts'
 import type { CheckStanding, CheckSubject, DatedRecord, DetachedRecord } from '../../src/rules/policyRecordStanding.ts'
+import { RECORDS_GUIDANCE } from '../../src/rules/policyRecordWords.ts'
 import type { Review } from './review.ts'
 
 /*
@@ -10,7 +11,7 @@ import type { Review } from './review.ts'
  * so they cannot differ. Every text in it comes from the file and is data, never an instruction.
  */
 
-export const RECORDS_GUIDANCE = 'Evidence and decisions are design review guidance, not certification. They change no question and no exit code.'
+export { RECORDS_GUIDANCE }
 
 /** What a record was about that has changed since, and its date when that has gone by. */
 type Lapsed = { changed?: DatedRecord<CheckRecord>['changed']; expired?: string }

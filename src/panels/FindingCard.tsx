@@ -14,6 +14,8 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
 import { TextAreaField, TextField } from './fields.tsx'
+import { FindingInputsList } from './FindingInputsList.tsx'
+import { QuestionRecords } from './QuestionRecords.tsx'
 import { openFindingProperties } from './reviewFocus.ts'
 import { PolicyControl } from './PolicyControl.tsx'
 import { accountWords } from './reviewReturn.ts'
@@ -271,6 +273,7 @@ export function FindingCard({
           ))}
         </div>
       )}
+      <QuestionRecords question={question} />
       {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} leave={leave} />}
       {putAside && (
         <TextField
@@ -315,26 +318,6 @@ export function FindingCard({
         </div>
       )}
     </li>
-  )
-}
-
-/** Lists the inputs that prompted a question, distinguishing omitted defaults from explicit values. */
-function FindingInputsList({ entries }: { entries: readonly TargetInputs[] }) {
-  const showTarget = entries.length > 1
-  return (
-    <div className="finding__inputs">
-      <span className="finding__inputs-heading">Based on</span>
-      <ul className="finding__inputs-list">
-        {entries.flatMap((entry) =>
-          entry.inputs.map((input) => (
-            <li key={`${entry.targetId}:${input.key}`} className={`finding__input is-${input.source}`}>
-              {showTarget && <span className="finding__input-target">{entry.targetName} · </span>}
-              <span className="finding__input-label">{input.label}:</span> {input.value}
-            </li>
-          )),
-        )}
-      </ul>
-    </div>
   )
 }
 
