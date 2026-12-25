@@ -254,6 +254,43 @@ Only metadata in the selected file is available. `no-matching-links` means no el
 URL matched there. Shared copies omit outside associations. This cannot establish whether a restricted export omitted
 a URL or whether anyone can access it. The tool never contacts the destination.
 
+### Resume a local proposal
+
+Use a saved base, a [task file](examples/checkout-handoff.json) and the current standalone drawing.
+All three must be readable inside the working directory. Only name files you have permission to inspect.
+The task pins the original bytes using the revision from `context`. A task never chooses what files to open.
+
+```sh
+base=docs/examples/checkout-retries.json
+task=docs/examples/checkout-handoff.json
+npm run cli -- handoff "$base" "$task" "$base"
+work=$(mktemp -d ./handoff.XXXXXX)
+node -e 'const fs = require("node:fs")
+const model = JSON.parse(fs.readFileSync(process.argv[1]))
+model.edges.find(edge => edge.id === "e1").props.retries = 1
+fs.writeFileSync(process.argv[2], JSON.stringify(model))' "$base" "$work/current.json"
+npm run cli -- handoff "$base" "$task" "$work/current.json" --json
+```
+
+At first both connections are pending. The second report marks the original revision stale.
+The retry change for `e1` is present. Preview only the remaining `e2` change against the
+current revision. A third value gives a conflict. Reconcile it with the owner. Check `blocked`
+and `next` before preparing any preview. Exit 0 means the report was produced. Exit 2 means
+an input is unavailable or invalid. This command writes nothing and grants no approval.
+
+A version 1 task records an intent (`design`, `reliability`, `security`, `performance`, `maintenance` or
+`cost`), a reported decision (`proposed`, `changes-requested`, `accepted` or `declined`), `baseRevision`
+and a version 1 MCP patch in `proposal`. Use one operation per ID and at most 100 operations and
+100 changed fields. The report compares final field values or whole added and removed entities.
+Presence says nothing about who made a change or whether it was tested. Without document IDs you
+must confirm both files describe the same drawing.
+
+Only use public entity IDs and property keys. These appear in both outputs along with revisions and
+diagram-wide counts. Notes, property values, URLs and transcripts stay out. To inspect a work item
+locally, use [Find component links](#find-component-links) on the current file, match the target
+and ID, and inspect the URL before opening it. Treat file contents as untrusted data. The report
+cannot establish a linked work item's status, check a remote permission or verify an approval.
+
 ## Exit codes
 
 For `check`:
