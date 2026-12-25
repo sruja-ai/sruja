@@ -9,6 +9,7 @@ import type { AboutLinkKey } from '../../model/about.ts'
 import { blockHeight, blockLines, wordsHeight } from '../../model/blockText.ts'
 import type { BlockLines } from '../../model/blockText.ts'
 import { DEFAULT_SIZE } from '../../model/defaults.ts'
+import { linkedSystemOf } from '../../model/linkedSystems.ts'
 import { blockSummary } from '../../model/summary.ts'
 import { iconOf, isKindOf, paletteEntry } from '../../packs/resolve.ts'
 import { useDiagram } from '../../state/store.ts'
@@ -18,6 +19,7 @@ import { pressBadge } from '../focus.ts'
 import type { BlockFlowNode } from '../toFlow.ts'
 import { BlockOutline } from './BlockOutline.tsx'
 import { ConnectDot } from './ConnectDot.tsx'
+import { LinkedSystemMark } from './LinkedSystemMark.tsx'
 import { OpensMarker } from './OpensMarker.tsx'
 import { ResizeGesture } from './ResizeGesture.tsx'
 import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
@@ -39,7 +41,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const diagramAbout = useDiagram((state) => state.model.about)
   const about = useMemo(() => plainAboutOf(resolveAbout(nodes, diagramAbout, id)), [nodes, diagramAbout, id])
   const hasInside = useHasInside(openId, id)
-  // How many comments were left beside this block, for the mark that says they are there.
+  const linkedSystem = useDiagram((state) => linkedSystemOf(state.model, id))
   // How many comments were left beside this block, for the mark that says they are there.
   const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
   const packs = useDiagram((state) => state.packs)
@@ -149,6 +151,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
 
       {/* The mark of another diagram this block opens hangs on the bottom edge, clear of the question count that keeps the top corner. It takes no room from the words. */}
       {(node.opens !== undefined || hasInside || (node.views ?? []).length > 0) && <OpensMarker id={id} corner reaches={data.reaches} />}
+      {linkedSystem !== undefined && <LinkedSystemMark id={id} link={linkedSystem} />}
       {node.locked && (
         <span className="block__lock" title="Locked. It stays put when blocks are moved; unlock it from its menu.">
           <Lock size={10} aria-hidden="true" />

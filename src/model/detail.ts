@@ -5,6 +5,7 @@ import { belowOf } from './levels.ts'
 import { absoluteOf, boundsOf, descendants, isGroup, rectOf, storedOf } from './groups.ts'
 import type { Rect } from './groups.ts'
 import { isRecord } from './guards.ts'
+import { forgetLinkedSystems, linkedSystemsAmong } from './linkedSystems.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from './types.ts'
 import type { PackManifest } from '../packs/types.ts'
 
@@ -196,6 +197,8 @@ export function extract(
   const movedMatches = matches.filter((match) => going.has(match.block))
   const keptMatches = matches.filter((match) => !going.has(match.block))
   if (movedMatches.length > 0) newDiagram.resourceMatches = movedMatches
+  const movedSystems = linkedSystemsAmong(model, going)
+  if (movedSystems.length > 0) newDiagram.linkedSystems = movedSystems
   // The records of a policy check go with what they are about. Those of a connection that crossed the edge stay with it, as an exception covers one target only.
   const [movedRecords, keptRecords]: [unknown[], unknown[]] = [[], []]
   for (const { record, target } of recordTargets(model)) (going.has(target as string) || movedConnections.has(target as string) ? movedRecords : keptRecords).push(record)
@@ -249,7 +252,7 @@ export function extract(
   const leftBehind = forget(
     repointBlocks(
       {
-        ...model,
+        ...forgetLinkedSystems(model, gone),
         nodes,
         layout: { ...Object.fromEntries(Object.entries(model.layout).filter(([id]) => !gone.has(id))), [group.id]: groupLayout },
         edges: [...model.edges.filter((edge) => !going.has(edge.from) && !going.has(edge.to)), ...rewired],

@@ -16,8 +16,10 @@ import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 import { publishBundleOf } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { hasExternalLinks } from '../model/externalLinks.ts'
+import { hasLinkedSystems } from '../model/linkedSystems.ts'
 import { responsibilitiesOf } from '../model/responsibilities.ts'
 import { sharedModel } from '../model/sharedModel.ts'
+import type { SharedWith } from '../model/sharedModel.ts'
 import type { Model } from '../model/types.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
@@ -49,7 +51,7 @@ function someSharedModel(ctx: DiagramsContext, holds: (model: Model) => boolean)
 const hasEvidence = (model: Model): boolean => model.policyRecords !== undefined || [...model.nodes, ...model.edges].some((one) => one.evidence !== undefined)
 
 /** The bundle a share or download carries, as text. Evidence goes only when it is asked for. */
-function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
+function sharedText(ctx: DiagramsContext, includeEvidence: boolean, readers: SharedWith): string {
   const bundle = sharedBundle(ctx)
   return JSON.stringify({
     version: 2,
@@ -59,7 +61,7 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
       name,
       systemId,
       parent,
-      model: sharedModel(model, includeEvidence),
+      model: sharedModel(model, includeEvidence, readers),
     })),
   })
 }
@@ -159,10 +161,10 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
   clear(diagramIdsIn(result))
 }
 
-export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'shareNamesOwners' | 'shareNamesResponsible' | 'shareNamesInPolicyRecords' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
+export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'shareHasLinkedSystems' | 'shareNamesOwners' | 'shareNamesResponsible' | 'shareNamesInPolicyRecords' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
     toShare: (includeEvidence = false) => {
-      const text = sharedText(ctx, includeEvidence)
+      const text = sharedText(ctx, includeEvidence, 'anyone')
       return { of: shareDigest(text), size: new TextEncoder().encode(text).byteLength }
     },
 
@@ -179,6 +181,8 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     shareHasExternalLinks: () => someSharedModel(ctx, hasExternalLinks),
 
+    shareHasLinkedSystems: () => someSharedModel(ctx, hasLinkedSystems),
+
     shareNamesOwners: () => someSharedModel(ctx, (model) => [model, ...model.nodes].some((one) => Boolean(one.about?.owner))),
 
     shareNamesResponsible: () => someSharedModel(ctx, (model) => responsibilitiesOf(model.responsibilities).length > 0),
@@ -191,7 +195,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       return whileSharing(id, async () => {
         let text: string
         try {
-          text = sharedText(ctx, includeEvidence)
+          text = sharedText(ctx, includeEvidence, 'anyone')
         } catch (error) {
           // The same refusal the service would give, said here with the reason, so nothing is sent.
           useUi.getState().toast('error', 'These diagrams could not be gathered for sharing, so nothing was sent.', { detail: error instanceof Error ? error.message : undefined })
@@ -223,7 +227,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       return { ok: true }
     },
 
-    toTeamJson: (includeEvidence = false) => sharedText(ctx, includeEvidence),
+    toTeamJson: (includeEvidence = false) => sharedText(ctx, includeEvidence, 'workspace'),
 
     openShared: (link, clear) => withInputWatched((isHeard) => openSharedLink(ctx, link, clear, isHeard)),
 

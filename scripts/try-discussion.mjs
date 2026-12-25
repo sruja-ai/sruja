@@ -4,6 +4,7 @@
  */
 import { createServer } from 'vite'
 import { DOMAIN, fixture, LINK, SERVICE, startService } from './smoke-discussion.mjs'
+import { listCheckout } from './smoke-linked-system.mjs'
 
 process.env.VITE_TEAM_DISCUSSION = '1'
 process.env.VITE_DISCUSSION_NOTICES = '1'
@@ -40,11 +41,13 @@ const requests = {
 const vite = await createServer({ plugins: [fixture, requests], server: { port: 5199, host: '127.0.0.1' }, logLevel: 'error' })
 await vite.listen()
 service = await startService(vite)
+await listCheckout(vite, service)
 const [at] = vite.resolvedUrls.local
 console.log(`Ana, the owner:  ${at}?as=ana#s=${LINK}
 Ben, a reader:   ${at}?as=ben#s=${LINK}   (use a private window)
 Then choose More, Team discussion, or More, Version review. As Ana, ask ben@${DOMAIN} to review a version.
 Ben finds it in the Library, under Waiting for your review. Ana publishes the next version from Share.
 What one says in the discussion waits for the other in the Library, under Discussions waiting for you, once their page is loaded again.
+Link a block to another team's system, Checkout: select a block, then Properties, Another team’s system.
 Take Ben's access away: ${at}try/remove-ben   Give it back: ${at}try/add-ben
 Lose the network: set the browser's developer tools to Offline. Stop with Ctrl+C.`)

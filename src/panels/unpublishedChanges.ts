@@ -37,6 +37,7 @@ export function unpublishedChangesOf(record: Pick<TeamLinkRecord, 'diagramJson' 
       diff.blocksRemoved.length +
       diff.blocksRenamed.length +
       diff.blocksChanged.length +
+      diff.linkedSystemsChanged.length +
       diff.connectionsAdded.length +
       diff.connectionsRemoved.length +
       diff.connectionsChanged.length +
@@ -60,6 +61,6 @@ function asPublished(published: readonly PublishedEntry[], kept: readonly Stored
   return kept.map((one) => {
     const sent = publishedById.get(one.id)
     if (sent !== undefined && publishedTextOf(sent) === publishedTextOf(one)) return one
-    return { ...one, model: sharedModel(one.model, includesEvidence) }
+    return { ...one, model: sharedModel(one.model, includesEvidence, 'workspace') }
   })
 }

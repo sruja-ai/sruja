@@ -212,6 +212,9 @@ export type BlockSource = { library: string; name: string; version: string; chec
 /** Who is responsible for one aspect of a system, as typed: a person or a team. It is information only and gives nobody any rights. */
 export type Responsibility = { aspect: string; responsible: string }
 
+/** A block that stands for a published system, by the id of its team link. The id alone opens nothing: the reader needs access. */
+export type LinkedSystem = { block: string; link: string }
+
 export type Model = {
   version: 1
   nodes: ModelNode[]
@@ -264,6 +267,8 @@ export type Model = {
   deployed?: DeployedMemory
   /** Confirmed inventory resource IDs and their blocks, scoped to a source and environment. */
   resourceMatches?: ResourceMatch[]
+  /** The blocks that stand for a system another team published. Left out when there are none. Read it through `linkedSystemOf`. */
+  linkedSystems?: LinkedSystem[]
   /** The compact baseline marking the diagram as checked recorded (roadmap #173): what the drawing
    * meant then, so the live drawing can be compared against it. Left out on diagrams checked before
    * baselines were kept, which are said to have no comparison available. */

@@ -2,7 +2,8 @@ import { cleanBlockShapes } from './blockShapes.ts'
 import type { BlockShapes } from './blockShapes.ts'
 import { CUSTOM_BLOCK_LIMIT, DEFAULT_SIZE, freshId, idPrefix, takenIds } from './defaults.ts'
 import { absoluteOf, boundsOf, descendants } from './groups.ts'
-import type { Layout, Model, ModelEdge, ModelNode } from './types.ts'
+import { linkedSystemEntries, linkedSystemsAmong, withLinkedSystems } from './linkedSystems.ts'
+import type { Layout, LinkedSystem, Model, ModelEdge, ModelNode } from './types.ts'
 import type { PackManifest, PaletteEntry } from '../packs/types.ts'
 import type { Point } from './ops.ts'
 
@@ -21,6 +22,8 @@ export type Clipboard = {
   /** The custom types of the copied blocks, so a paste into another diagram can bring them along. */
   blocks?: PaletteEntry[]
   blockShapes?: BlockShapes
+  /** The published systems the copied blocks stand for, by the ids they had. */
+  linkedSystems?: LinkedSystem[]
   /** The same as clipboard text has them. `checkedClipboard` checks them before they are used. */
   uncheckedTypes?: { blocks: unknown[]; blockShapes: unknown }
 }
@@ -57,7 +60,8 @@ export function copyOf(model: Model, nodeIds: readonly string[]): Clipboard {
 
   const blocks = typesForNodes(model.blocks ?? [], nodes)
   const blockShapes = cleanBlockShapes(model.blockShapes, blocks)
-  return { nodes, edges, layout, ...(blocks.length && { blocks }), ...(blockShapes && { blockShapes }) }
+  const linkedSystems = linkedSystemsAmong(model, ids)
+  return { nodes, edges, layout, ...(linkedSystems.length && { linkedSystems }), ...(blocks.length && { blocks }), ...(blockShapes && { blockShapes }) }
 }
 
 /**
@@ -125,9 +129,12 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   const nodes = placed.map(({ next }) => next)
   const added = copiedTypes(clipboard.blocks, nodes, model, packs)
   const shapes = cleanBlockShapes(clipboard.blockShapes, added)
+  // The entry a kept id already had goes first, or the block would have two.
+  const arriving = linkedSystemsAmong(clipboard, inside).flatMap(({ block, link }) => ({ block: ids.get(block)!, link }))
+  const linkedSystems = [...linkedSystemEntries(model).filter((entry) => !arriving.some(({ block }) => block === entry.block)), ...arriving]
   return {
     model: {
-      ...model, nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges], layout,
+      ...withLinkedSystems(model, linkedSystems), nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges], layout,
       ...(added.length && { blocks: [...(model.blocks ?? []), ...added] }),
       ...(shapes && { blockShapes: { ...model.blockShapes, ...shapes } }),
     },
