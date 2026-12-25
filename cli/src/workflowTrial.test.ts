@@ -32,7 +32,7 @@ it.each(['api', 'migration'] as const)('agrees on the next step for %s with and 
     if (!opened.ok) throw Error(opened.errors.join())
     expect(opened.warnings).toEqual([])
     const questions = mergeFindings(shownReview(opened.model, packRegistry).findings).map(questionData)
-    expect(questions[0]?.ruleId).toBe('change-review/' + expected)
+    expect(questions.map(q => q.ruleId)).toEqual(['change-review/' + expected])
     expect(questions[0]?.suggestion).toContain(trial.next!.owner)
     const output: string[] = []
     expect(await runCli(['questions', '--json', path], { out: line => output.push(line), err: () => {} })).toBe(0)
@@ -71,8 +71,22 @@ it('refuses duplicates, cycles, unknown dependencies and oversized plans before 
 })
 
 it('upgrades and rolls back explicitly without changing evidence', () => {
-  const upgraded = { ...workflow, version: '1.1.0', steps: [...workflow.steps, { ...workflow.steps[0]!, id: 'compatibility', needs: 'contract' }] }
+  const upgraded = { ...workflow, version: '1.1.0', steps: [...workflow.steps, { ...workflow.steps[0]!, id: 'compatibility', needs: 'contract', question: 'Can previous clients read the new response', why: 'Clients upgrade independently.', action: 'Run the previous client against this revision.' }] }
   const facts = [fact('contract')]
   expect([workflow, upgraded, workflow].map(plan => expand(plan, 'api', 'r2', facts).next?.id)).toEqual([undefined, 'compatibility', undefined])
   expect(facts).toEqual([fact('contract')])
+})
+
+it('keeps earlier revisions and proposals without overriding independent evidence', () => {
+  const facts = [...database, fact('rehearse'), fact('owner'), fact('owner', { agent: true })]
+  const trial = expand(workflow, 'migration', 'r2', facts)
+  expect(trial.next).toBeUndefined()
+  expect(trial.steps.at(-1)?.records).toHaveLength(3)
+  expect(expand(workflow, 'migration', 'r2', [...facts, fact('owner', { outcome: 'rejected' })]).next?.status).toBe('ambiguous')
+})
+
+it('keeps approval mandatory after renaming a step', () => {
+  const steps = workflow.steps.map(step => step.id === 'owner' ? { ...step, id: 'signoff' } : step)
+  const facts = [fact('rollback'), fact('rehearse'), fact('signoff')]
+  expect(expand({ ...workflow, steps }, 'migration', 'r2', facts).next?.id).toBe('signoff')
 })

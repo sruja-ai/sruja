@@ -2,17 +2,17 @@ import { isCalendarDate } from '../../../src/rules/policyControl.ts'
 
 /** Local experiment only. No loader, scripts, external references or approval operations. */
 type Change = 'api' | 'migration'
-type Step = { id: string; when: Change; owner: string; question: string; why: string; action: string; needs?: string }
+type Step = { id: string; when: Change; requires: 'approved' | 'verified'; owner: string; question: string; why: string; action: string; needs?: string }
 type Plan = { version: string; steps: Step[] }
 export type Fact = { step: string; revision: string; by: string; expires: string; outcome: 'verified' | 'approved' | 'rejected'; agent?: boolean }
 
 export const workflow: Plan = {
   version: '1.0.0',
   steps: [
-    { id: 'contract', when: 'api', owner: 'API team', question: 'Are the contract tests current', why: 'Clients rely on the response shape.', action: 'Run the contract suite on this revision.' },
-    { id: 'rollback', when: 'migration', owner: 'Database team', question: 'Is there a rollback plan', why: 'A schema change can strand older readers.', action: 'Document how to restore the previous schema.' },
-    { id: 'rehearse', when: 'migration', owner: 'Operations', question: 'Has the team rehearsed the rollback', why: 'A written rollback can still lose data.', action: 'Rehearse restoration on a disposable copy.', needs: 'rollback' },
-    { id: 'owner', when: 'migration', owner: 'Data owner', question: 'Has the data owner approved the migration', why: 'Only the owner can accept the residual risk.', action: 'Request a decision for this exact migration.', needs: 'rehearse' },
+    { id: 'contract', when: 'api', requires: 'verified', owner: 'API team', question: 'Are the contract tests current', why: 'Clients rely on the response shape.', action: 'Run the contract suite on this revision.' },
+    { id: 'rollback', when: 'migration', requires: 'verified', owner: 'Database team', question: 'Is there a rollback plan', why: 'A schema change can strand older readers.', action: 'Document how to restore the previous schema.' },
+    { id: 'rehearse', when: 'migration', requires: 'verified', owner: 'Operations', question: 'Has the team rehearsed the rollback', why: 'A written rollback can still lose data.', action: 'Rehearse restoration on a disposable copy.', needs: 'rollback' },
+    { id: 'owner', when: 'migration', requires: 'approved', owner: 'Data owner', question: 'Has the data owner approved the migration', why: 'Only the owner can accept the residual risk.', action: 'Request a decision for this exact migration.', needs: 'rehearse' },
   ],
 }
 
@@ -33,12 +33,14 @@ function order(plan: Plan) {
 export function expand(plan: Plan, kind: Change, revision: string, facts: Fact[]) {
   const steps = order(plan).filter(step => step.when === kind).map(step => {
     const records = facts.filter(fact => fact.step === step.id)
-    const fact = records[0]
+    const current = records.filter(record => record.revision === revision)
+    const independent = current.filter(record => !record.agent)
+    const fact = independent[0] ?? current[0] ?? records[0]
     const status = !fact ? 'missing'
-      : records.length > 1 ? 'ambiguous'
+      : independent.length > 1 ? 'ambiguous'
       : fact.revision !== revision ? 'superseded'
       : fact.agent ? 'proposed'
-      : fact.outcome !== (step.id === 'owner' ? 'approved' : 'verified') ? 'unresolved'
+      : fact.outcome !== step.requires ? 'unresolved'
       : !fact.by.trim() || !isCalendarDate(fact.expires) ? 'incomplete'
       : fact.expires < '2026-12-25' ? 'expired' : 'current'
     return { ...step, records, status }
