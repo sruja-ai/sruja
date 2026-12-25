@@ -214,6 +214,18 @@ Pass `--links all` or an exact HTTP(S) URL to get the `links` view. The equivale
 MCP arguments are `{"path":"payments-platform.json","links":"all","component":"checkout"}`.
 Matching preserves case, query parameters and fragments. URLs with credentials are excluded.
 
+An `association` item reports an outside URL attached directly in the editor.
+It carries the system and diagram IDs, the target kind (diagram, block, connection
+or flow), its stable ID and the optional label. A diagram uses its own ID.
+The same URL can occur on several targets. Labels are untrusted text. A URL
+does not establish work status, completion or freshness.
+
+For example, run `sruja context checkout.json --links 'https://tracker.example/tasks/42'`
+to find every place that names that task. Add `--component checkout` to limit
+direct matches to that block. A flow query includes links on the flow itself,
+its participating blocks and the connections its steps actually use. It leaves
+out other connections between the same participants.
+
 A `link` item identifies the component by `system`, `diagram` and `id`. It reports the
 effective repository, docs, API, dashboard or runbook field with its display label and URL.
 `origin` distinguishes an explicit block field from an inherited group or diagram default.
@@ -221,12 +233,12 @@ For a flow, the diagram selector identifies its home. Results include participan
 that system's recorded steps, including parallel steps and connection endpoints.
 
 An `impact` item suggests possible downstream impact along one outgoing connection
-from an explicit match. It gives the edge ID and its `from` and `to` components in the
+from an explicit block match. It gives the edge ID and its `from` and `to` components in the
 same diagram. The destination may be outside the selected flow. Follow it with a component
 query to investigate further. No link assignment or work status is inferred for the destination.
 
 Only metadata in the selected file is available. `no-matching-links` means no eligible
-component URL matched there. This cannot establish whether a restricted export omitted
+URL matched there. Shared copies omit outside associations. This cannot establish whether a restricted export omitted
 a URL or whether anyone can access it. The tool never contacts the destination.
 
 ## Exit codes
