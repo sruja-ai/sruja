@@ -46,7 +46,6 @@ function CompareForm() {
   const openId = useDiagrams((state) => state.id)
   const listing = useDiagrams((state) => state.listing)
   const mode = useUi((state) => state.compareMode)
-  const viewOnly = useUi((state) => state.viewOnly)
   const markedId = useUi((state) => state.comparisonShown?.otherId)
   const others = useMemo(() => comparableDiagrams(listing, loadSaved(pageStorage()).saved, openId, markedId), [listing, openId, markedId])
   // The design picked to compare against: its summary while it is only a name, its drawing once read back.
@@ -83,10 +82,7 @@ function CompareForm() {
             <CompareDeployed mine={mine} packs={packs} />
           ) : others.length === 0 ? (
             <p className="dialog__text">
-              There is no other version of this design to compare with yet.{' '}
-              {/* A copy cannot be made while the diagram is only looked at, which is how a phone opens it. */}
-              {viewOnly && 'You are only viewing now, so first choose Edit diagram under More. '}
-              Open the Library, duplicate this diagram and change the copy. Then come back here to compare the two.
+              There is no other version of this design to compare with yet. Open the Library, duplicate this diagram and change the copy. Then come back here to compare the two.
             </p>
           ) : (
             <>

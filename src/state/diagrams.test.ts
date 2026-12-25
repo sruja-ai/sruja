@@ -59,6 +59,7 @@ beforeEach(() => {
   useDiagramStorage(storage)
   useUndoStorage(fakeStorage())
   useDiagrams.setState(createDiagramsState(), true)
+  useUi.setState({ viewOnly: false, viewOnlyChosen: false, presenting: null })
 })
 
 describe('the diagrams kept in this browser', () => {
@@ -609,18 +610,55 @@ describe('the integrity of the tree', () => {
     await now().deleteDiagrams([childId])
     await now().deleteSystem(rootId === '' ? 'nope' : Object.keys(savedNow().systems)[0]!)
     await now().removeBlocksCascade(['svc1'], [])
-    await now().duplicateSystem()
-    await now().create('Another')
 
     expect(savedNow()).toEqual(before)
     useUi.setState({ viewOnly: false, presenting: { id: 'talk', at: 0 } as never })
 
     await now().zoomIn('svc1')
     await now().deleteDiagrams([childId])
+    await now().duplicateSystem()
     await now().create('Another')
 
     expect(savedNow()).toEqual(before)
     useUi.setState({ presenting: null })
+  })
+
+  /** What is kept now of the diagrams kept before. Leaving a diagram saves it again, so its time is left out. */
+  const keptOf = (before: Saved) =>
+    before.diagrams.map(({ id }) => {
+      const { savedAt: _at, ...rest } = savedNow().diagrams.find((diagram) => diagram.id === id)!
+      return rest
+    })
+
+  // A phone opens every diagram to be looked at, and both of these make a diagram beside it.
+  it('makes a new system while a diagram is only looked at, ready to be drawn in, and leaves that diagram as it was', async () => {
+    await home()
+    const before = savedNow()
+    useUi.setState({ viewOnly: true, viewOnlyChosen: false })
+
+    await now().create('Another')
+
+    expect(now().name).toBe('Another overview')
+    expect(useUi.getState().viewOnly).toBe(false)
+    // A window made wider or narrower does not take the editing away again.
+    useUi.getState().followPhone(true)
+    expect(useUi.getState().viewOnly).toBe(false)
+    expect(keptOf(before)).toEqual(before.diagrams.map(({ savedAt: _at, ...rest }) => rest))
+  })
+
+  it('duplicates a system while it is only looked at, and opens the copy to be looked at too', async () => {
+    const { rootId } = await home()
+    // Both of its diagrams are left as they are; the copy is opened at its own top.
+    await now().open(rootId)
+    const before = savedNow()
+    useUi.setState({ viewOnly: true })
+
+    await now().duplicateSystem()
+
+    expect(savedNow().diagrams).toHaveLength(before.diagrams.length * 2)
+    expect(now().id).not.toBe(rootId)
+    expect(useUi.getState().viewOnly).toBe(true)
+    expect(keptOf(before)).toEqual(before.diagrams.map(({ savedAt: _at, ...rest }) => rest))
   })
 })
 
@@ -898,6 +936,21 @@ describe('a new system', () => {
 
     expect(Object.values(savedNow().systems)[0]?.name).toBe('Payments')
     expect(now().name).toBe('Payments overview')
+  })
+
+  it('starts with core alone, or with the packs of the open diagram when asked', async () => {
+    const packs = [...useDiagram.getState().model.packs, { id: 'gcp', version: '1.0.0' }]
+    await now().importModel({ ...useDiagram.getState().model, packs }, 'With a pack')
+    const withPack = now().id
+
+    await now().create()
+    expect(useDiagram.getState().model.packs.map((pack) => pack.id)).toEqual(['core'])
+
+    await now().open(withPack)
+    await now().create(undefined, true)
+    expect(now().id).not.toBe(withPack)
+    expect(useDiagram.getState().model.packs).toEqual(packs)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === now().id)?.model.packs).toEqual(packs)
   })
 })
 

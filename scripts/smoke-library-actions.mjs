@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 
 /** The first row's menu overlaps other open buttons. Real clicks must stay on that row. */
 export async function checkLibraryActions(browser, url) {
+  await checkMakingOnPhone(browser, url)
   const page = await browser.newPage({ viewport: { width: 1024, height: 664 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(5000)
   const library = page.getByRole('button', { name: /^Sruja — Library/ })
@@ -115,5 +116,40 @@ export async function checkLibraryActions(browser, url) {
     assert.equal(await current.innerText(), 'Draft')
   } finally {
     await page.close()
+  }
+}
+
+/** A phone opens every diagram to be looked at. New and Duplicate system work there too, and New ends ready to draw. */
+async function checkMakingOnPhone(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+  const page = await context.newPage()
+  page.setDefaultTimeout(5000)
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const openName = () => page.locator('.topbar__diagram-name').innerText()
+  const openLibrary = () => page.getByRole('button', { name: /^Library — / }).tap()
+  const offers = async (label) => {
+    await button('More').tap()
+    await button(label).waitFor()
+    await page.keyboard.press('Escape')
+  }
+  try {
+    await page.goto(url + '?example=orders')
+    await page.locator('.react-flow__node').first().waitFor()
+    await offers('Edit diagram')
+
+    await openLibrary()
+    await button('Actions for Orders system example').tap()
+    await page.getByRole('menuitem', { name: 'Duplicate system' }).tap()
+    await page.locator('.topbar__diagram-name').filter({ hasText: 'Orders system example (2) overview' }).waitFor()
+    await offers('Edit diagram')
+
+    await openLibrary()
+    await button('New').tap()
+    await page.getByRole('heading', { name: 'Start a system diagram' }).waitFor()
+    assert.match(await openName(), /^Untitled system/)
+    // Offered only while the diagram can be changed.
+    await offers('View only')
+  } finally {
+    await context.close()
   }
 }

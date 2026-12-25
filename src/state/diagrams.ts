@@ -192,7 +192,7 @@ export type DiagramsState = Start & {
   historyStep: (forward: boolean) => void
   /** Reads a popstate from the browser's Back or Forward. */
   historyPop: (state: unknown) => Promise<void>
-  /** Starts a new, empty diagram with core alone, or, when asked, with the packs of the one open. */
+  /** Starts a new, empty diagram with core alone, or, when asked, with the packs of the one open. It opens ready to be drawn in, even while the open one is only looked at. */
   create: (name?: string, samePacks?: boolean) => Promise<void>
   /**
    * Makes a diagram the inside of a block: it, with everything beneath it, joins the block's system,
@@ -972,14 +972,15 @@ export function createDiagramsState(): DiagramsState {
       await show(parent.model, parent, saved, { pick: above.blockId })
     },
 
-    create: async (name) => {
-      // Nothing changes in what is only looked at, and nothing in a talk.
-      const ui = useUi.getState()
-      if (ui.viewOnly || ui.presenting !== null) return
-      const made = newSystem(settled(), emptyModel().packs, name)
+    create: async (name, samePacks = false) => {
+      // Nothing is made in a talk. While a diagram is only looked at, as on a phone, one can be: the new one stands beside it.
+      if (useUi.getState().presenting !== null) return
+      const made = newSystem(settled(), samePacks ? useDiagram.getState().model.packs : emptyModel().packs, name)
       // Kept first: a browser that cannot keep anything is told so, and the visitor stays where they were.
       if (!write(made.saved)) return
-      await show(made.diagram.model, made.diagram, made.saved, { history: 'push' })
+      if (!(await show(made.diagram.model, made.diagram, made.saved, { history: 'push' }))) return
+      // An empty diagram is made to be drawn in. Only once it is on screen, so the one looked at is never open to a change.
+      if (useUi.getState().viewOnly) useUi.getState().toggleViewOnly()
     },
 
     ...steps,
@@ -990,9 +991,8 @@ export function createDiagramsState(): DiagramsState {
     },
 
     duplicateSystem: async (at = current().id) => {
-      // Nothing changes in what is only looked at, and nothing in a talk.
-      const ui = useUi.getState()
-      if (ui.viewOnly || ui.presenting !== null) return
+      // Nothing is made in a talk. While a diagram is only looked at, one can be: the copy leaves it alone.
+      if (useUi.getState().presenting !== null) return
       // Only a system's top is copied, and with it everything beneath: a child alone is never duplicated (the change,
       // edge cases). Read on what is kept, before anything is written.
       const top = diagramsKept().find((diagram) => diagram.id === at)

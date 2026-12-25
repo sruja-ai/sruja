@@ -156,18 +156,12 @@ describe('the comparison of two designs', () => {
 
     afterEach(() => {
       vi.unstubAllGlobals()
-      useUi.setState({ comparisonShown: null, viewOnly: false })
+      useUi.setState({ comparisonShown: null })
     })
 
     it('does not offer it, and says how to get a design to compare against', () => {
       expect(text()).not.toContain('Service, inside')
       expect(text()).toContain('duplicate this diagram')
-    })
-
-    it('says to start editing first while the diagram is only looked at, since no copy can be made then', () => {
-      expect(text()).not.toContain('Edit diagram')
-      useUi.setState({ viewOnly: true })
-      expect(text()).toContain('first choose Edit diagram under More. Open the Library, duplicate this diagram')
     })
 
     it('still opens on it when it is already marked on the canvas', () => {
