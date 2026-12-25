@@ -7,17 +7,16 @@ import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { useOpenSystem } from '../state/useOpenSystem.ts'
 import { wayTo } from '../io/systems.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { listWatching, sharingOn } from '../io/share.ts'
+import { sharingOn } from '../io/share.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
 import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
-import { unseenCount } from './more.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { WhereItLivesLine } from './WhereItLivesLine.tsx'
 import { usePopover } from './popover.ts'
+import { useUnseenWatched } from './useUnseenWatched.ts'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
 import { brandButtonLabel, nameButtonLabel } from './nameButtonLabel.ts'
@@ -305,30 +304,6 @@ function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonEl
       {!isPhone && <WhereItLivesLine />}
     </div>
   )
-}
-
-/**
- * How many watched links have something not seen: asked where the page can share and someone is in, once, and again
- * when a sheet that marks a link seen has closed. The dot on the name says it; the seen rules clear it by the next ask.
- */
-function useUnseenWatched(): void {
-  const openId = useDiagrams((state) => state.id)
-  const library = useUi((state) => state.library)
-  const sharing = useUi((state) => state.sharing)
-
-  useEffect(() => {
-    if (!sharingOn() || firebaseAuth().current() === null) return
-    let live = true
-    void (async () => {
-      const token = await firebaseAuth().idToken()
-      if (!token || !live) return
-      const heard = await listWatching(token)
-      if (live && heard.ok) useUi.getState().setUnseenWatched(unseenCount(heard.value))
-    })()
-    return () => {
-      live = false
-    }
-  }, [openId, library, sharing])
 }
 
 /** The app mark and wordmark at the far left of the desktop bar: the single Library trigger on desktop. */
