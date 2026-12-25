@@ -180,7 +180,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
             {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
           </p>
         )}
-        {!nothingToMake && <SharedNames />}
+        {!nothingToMake && <SharedNames includeEvidence={sheet.includeEvidence} />}
 
         {sheet.tooLarge ? (
           <p className="share__note is-warning" role="status">

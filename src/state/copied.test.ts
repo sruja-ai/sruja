@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { clipboardText } from '../io/systemClipboard.ts'
 import type { Clipboard } from '../model/clipboard.ts'
 import { node } from '../testing/fixtures.ts'
+import { emptyModel } from '../model/defaults.ts'
+import { decision } from '../testing/policyRecords.ts'
+import { useDiagram } from './store.ts'
 import { copiedInTab, forgetCut, markCut, takeReturningCut } from './copied.ts'
 
 /*
@@ -58,6 +61,18 @@ describe('a cut on its way back', () => {
   it('is not taken for other blocks with the same ids, which another tab copied', () => {
     cutOrders()
     expect(takeReturningCut('main', copyOfBlock('Billing'))).toBe(false)
+  })
+
+  it('is not taken back under an id that a policy record names only since the cut', () => {
+    const recorded = { ...emptyModel(), policyRecords: [decision({ target: 'db1' })] }
+    useDiagram.setState({ model: emptyModel() })
+    cutOrders()
+    useDiagram.setState({ model: recorded })
+    expect(takeReturningCut('main', orders)).toBe(false)
+
+    cutOrders()
+    expect(takeReturningCut('main', orders)).toBe(true)
+    useDiagram.setState({ model: emptyModel() })
   })
 
   it('is forgotten when what was copied is not a cut', () => {

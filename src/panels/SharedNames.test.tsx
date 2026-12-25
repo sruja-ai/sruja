@@ -28,5 +28,15 @@ it.each([
 ])('says before a link is sent whose names it carries: %s', async (_what, named, said) => {
   await useDiagrams.getState().importModel(drawing(), 'Orders')
   useDiagram.setState({ model: named })
-  expect(renderToStaticMarkup(<SharedNames />)).toBe(said && `<p class="dialog__text">${said}</p>`)
+  expect(renderToStaticMarkup(<SharedNames includeEvidence={false} />)).toBe(said && `<p class="dialog__text">${said}</p>`)
+})
+
+it('names those in the records of policy checks only when evidence goes too', async () => {
+  await useDiagrams.getState().importModel(drawing(), 'Orders')
+  useDiagram.setState({ model: drawing({ about: { owner: 'Payments team' }, responsibilities: RESPONSIBLE, policyRecords: ['one that does not read'] }) })
+  const said = (includeEvidence: boolean) => renderToStaticMarkup(<SharedNames includeEvidence={includeEvidence} />)
+  expect(said(false)).toContain('The names of owners and those responsible go with the link.')
+  expect(said(true)).toContain('The names of owners, those responsible and people in the evidence and decisions about policy checks go with the link.')
+  useDiagram.setState({ model: drawing({ policyRecords: [] }) })
+  expect(said(true)).toBe('')
 })

@@ -45,14 +45,15 @@ function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | 
 /**
  * The model of a shared copy. Links to outside records never go, since an address can name a private
  * system. Unless evidence is asked for, it is stripped, and the saved question keys that named it are
- * brought to their stable form.
+ * brought to their stable form. The records of policy checks name people and private pages, so they are evidence too.
  */
 function sharedModel(full: Model, includeEvidence: boolean): Model {
   // A diagram that was never opened here goes as it was kept, so its saved matches are checked on the way out.
   const model = withReadableResourceMatches(withoutExternalLinks(full))
   if (includeEvidence) return model
+  const { policyRecords: _dropped, ...rest } = withNormalizedEvidenceKeys(model)
   return {
-    ...withNormalizedEvidenceKeys(model),
+    ...rest,
     nodes: model.nodes.map(sharedNode),
     edges: model.edges.map(sharedEdge),
   }
@@ -89,7 +90,7 @@ function someSharedModel(ctx: DiagramsContext, holds: (model: Model) => boolean)
   }
 }
 
-const hasEvidence = (model: Model): boolean => [...model.nodes, ...model.edges].some((one) => one.evidence !== undefined)
+const hasEvidence = (model: Model): boolean => model.policyRecords !== undefined || [...model.nodes, ...model.edges].some((one) => one.evidence !== undefined)
 
 /** The bundle a share or download carries, as text. Evidence goes only when it is asked for. */
 function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
@@ -202,7 +203,7 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
   clear(diagramIdsIn(result))
 }
 
-export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'shareNamesOwners' | 'shareNamesResponsible' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
+export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'shareNamesOwners' | 'shareNamesResponsible' | 'shareNamesInPolicyRecords' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
     toShare: (includeEvidence = false) => {
       const text = sharedText(ctx, includeEvidence)
@@ -225,6 +226,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
     shareNamesOwners: () => someSharedModel(ctx, (model) => [model, ...model.nodes].some((one) => Boolean(one.about?.owner))),
 
     shareNamesResponsible: () => someSharedModel(ctx, (model) => responsibilitiesOf(model.responsibilities).length > 0),
+
+    // A record that does not read may name someone too, so what is in the list is not looked at.
+    shareNamesInPolicyRecords: () => someSharedModel(ctx, ({ policyRecords }) => policyRecords !== undefined && !(Array.isArray(policyRecords) && policyRecords.length === 0)),
 
     share: async (proof, page, includeEvidence = false) => {
       const { id } = ctx.current()

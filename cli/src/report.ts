@@ -5,6 +5,8 @@ import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
 import { controlFields } from '../../src/rules/policyControl.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
+import { otherRecordLines, questionRecordLines } from './policyRecordLines.ts'
+import type { PolicyRecordsData } from './policyRecordsData.ts'
 import type { Review } from './review.ts'
 
 const SEVERITY_MARK = { high: 'HIGH', warn: 'WARN', info: 'INFO' } as const
@@ -34,13 +36,13 @@ function questionLines(review: Review, question: Question): string[] {
   return lines
 }
 
-/** A file's review as a person reads it: a heading, then each question. */
-export function reviewText(review: Review): string[] {
+/** A file's review as a person reads it: a heading, then each question. With `records`, also how the check of each policy question stands. */
+export function reviewText(review: Review, records?: PolicyRecordsData): string[] {
   const blocking = review.blocking.length
   const heading = `${review.file.path} · ${plural(review.questions.length, 'question', 'questions')}${blocking > 0 ? ` · ${plural(blocking, 'blocking finding', 'blocking findings')}` : ''}`
   const lines = [heading]
   if (review.questions.length === 0) lines.push('  nothing asked')
-  for (const question of review.questions) lines.push(...questionLines(review, question))
+  for (const question of review.questions) lines.push(...questionLines(review, question), ...(records ? questionRecordLines(review.model, question, records) : []))
   // Said with every review, so a question that is not asked is never mistaken for one that was settled.
   // An invariant blocks whatever a policy says, and when it was dismissed too, so it is not listed.
   const raised = new Set([...review.questions, ...review.blocking].map((one) => one.ruleId))
@@ -48,6 +50,7 @@ export function reviewText(review: Review): string[] {
     const silent = (pack.turnsOff ?? []).filter((id) => !raised.has(id))
     if (silent.length > 0) lines.push(`  not asked, turned off by ${pack.name}: ${silent.join(', ')}`)
   }
+  if (records !== undefined) lines.push(...otherRecordLines(review.model, records))
   return lines
 }
 

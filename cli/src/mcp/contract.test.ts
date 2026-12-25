@@ -47,6 +47,12 @@ describe('the contract a client discovers over MCP', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
+  it('puts no schema combination at the root of an input, which the Claude API refuses, and with it every tool of the server', () => {
+    for (const { name, inputSchema } of TOOLS) {
+      expect(['oneOf', 'anyOf', 'allOf'].filter((keyword) => keyword in inputSchema), name).toEqual([])
+    }
+  })
+
   it('advertises self-contained schemas for both proposal formats and every structured result', async () => {
     const ajv = new Ajv2020()
     const request = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
