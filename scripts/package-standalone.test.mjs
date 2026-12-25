@@ -1,13 +1,15 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { devNull, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 import { RELEASE_DIR, bundleName, clearViteEnv, headCommit, packageStandalone, sha256 } from './package-standalone.mjs'
 
 const run = promisify(execFile)
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 const NOTICE_SAMPLE = '# Sruja editor, standalone bundle {{VERSION}}\n\nBuilt from commit {{COMMIT}}. Serve the files; check the checksum first.\n'
 
@@ -54,6 +56,27 @@ it('packages the bundle with its notice and a checksum that matches the archive'
     const notice = await readFile(join(unpacked, 'STANDALONE.md'), 'utf8')
     expect(notice).toContain('standalone bundle 3.4.5')
     expect(notice).toContain('Built from commit abc1234')
+  } finally {
+    await rm(bundle, { recursive: true, force: true })
+    await rm(where.root, { recursive: true, force: true })
+  }
+})
+
+it('leaves out what names sruja.ai as the address of the site', async () => {
+  const [bundle, where] = [await builtBundle(), await checkout()]
+  try {
+    await cp(join(ROOT, 'public'), bundle, { recursive: true })
+    await cp(join(ROOT, 'index.html'), join(bundle, 'index.html'))
+    const made = await packageStandalone({ build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, version: '3.4.5', commit: 'abc1234' })
+    const unpacked = await unpack(made.tarball, join(where.root, 'unpacked'))
+
+    const page = await readFile(join(unpacked, 'index.html'), 'utf8')
+    expect(page).not.toContain('sruja.ai')
+    expect(page).toContain('<noscript>')
+    expect(page).toContain('name="twitter:description"')
+    const names = await readdir(unpacked)
+    expect(names).toContain('favicon.svg')
+    expect(names.filter((name) => ['robots.txt', 'sitemap.xml', '.well-known'].includes(name))).toEqual([])
   } finally {
     await rm(bundle, { recursive: true, force: true })
     await rm(where.root, { recursive: true, force: true })

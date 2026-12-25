@@ -312,6 +312,8 @@ jobs:
         with:
           path: dist
           name: github-pages-${{ github.run_attempt }}
+          # .well-known/security.txt is in a folder that starts with a dot.
+          include-hidden-files: true
       # GitHub can take a few seconds to list a finished upload, and deploy-pages asks once and fails when it is missing,
       # so a failed deploy is tried a second time. The job fails if that one fails too.
       - id: deployment
