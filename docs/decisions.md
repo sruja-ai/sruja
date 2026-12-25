@@ -1036,7 +1036,7 @@ where it differs from the spec.
   More these belong there, and they were built there first: the sheet then stood 846 tall, and a
   laptop's window leaves it 719, so on every laptop the two rows were below what shows. They stand
   at the foot of the window instead, in view at every size. `Documentation` opens the README's guide
-  and `Source code` the repository, each in a tab of its own, so the diagram, its view and its undo
+  and `Star on GitHub` the repository, each in a tab of its own, so the diagram, its view and its undo
   steps stay as they are. They are links and not rows that open a window, so the browser's own ways
   with a link work on them, and a screen reader is told that each opens a new tab.
 - **Under 900 wide, the status line gives up what is written elsewhere.** With the two ways out, the
