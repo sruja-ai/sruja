@@ -237,7 +237,7 @@ export async function publishTeamUpdate(
         storage,
       )
       setOrigin(what.diagramId, { share: what.id, version }, storage)
-      if (current()) useTeamHead.getState().noteTeamPublish(what.diagramId, what.id, { version, publishedAt, note: what.note, ...(landing !== undefined ? { landing } : {}) })
+      if (current()) useTeamHead.getState().noteTeamPublish(what.id, { version, publishedAt, note: what.note, ...(landing !== undefined ? { landing } : {}) })
       useOwnLinks.getState().setLinkEnd(what.id, made.value.expiresAt)
       // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
       tell({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)

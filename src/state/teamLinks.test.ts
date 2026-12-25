@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { StorageLike } from '../io/storage.ts'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
-import { ORIGINS_KEY, TEAM_LINKS_KEY, forgetOrigin, originOf, originOnTrail, ownedRecordOf, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from './teamLinks.ts'
+import { ORIGINS_KEY, TEAM_LINKS_KEY, forgetOrigin, originOf, ownedRecordOf, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from './teamLinks.ts'
 import type { Origin, TeamLinkRecord } from './teamLinks.ts'
 
 /*
@@ -51,17 +51,6 @@ afterEach(() => {
 })
 
 describe('where a diagram’s team link is remembered', () => {
-  it('takes the link of the nearest diagram above where the open one has none', () => {
-    const storage = fakeStorage()
-    const near: Origin = { share: 'ponmlkjihgfedcba', version: 1 }
-    setOrigin('top', origin, storage)
-
-    expect(originOnTrail('inner', ['top', 'middle'], storage)).toEqual(origin)
-    setOrigin('middle', near, storage)
-    expect(originOnTrail('inner', ['top', 'middle'], storage)).toEqual(near)
-    expect(originOnTrail('other', [], storage)).toBeNull()
-  })
-
   it('remembers the team link a diagram came from, and reads it back', () => {
     const storage = fakeStorage()
 

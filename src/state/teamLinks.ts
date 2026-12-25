@@ -61,18 +61,6 @@ export function originOf(diagramId: string, storage: StorageLike = pageStorage()
   return read<Origin>(ORIGINS_KEY, storage, wholeOrigin)[diagramId] ?? null
 }
 
-/**
- * The team link of the open diagram, or of the nearest diagram above it that has one: only the top diagram of a copy
- * has its link recorded. `above` lists the ids from the top down. Null where none came from a link.
- */
-export function originOnTrail(openId: string, above: readonly string[], storage: StorageLike = pageStorage()): Origin | null {
-  for (const id of [openId, ...above.toReversed()]) {
-    const origin = originOf(id, storage)
-    if (origin) return origin
-  }
-  return null
-}
-
 /** Remembers the team link a diagram came from, in place of any it had. */
 export function setOrigin(diagramId: string, origin: Origin, storage: StorageLike = pageStorage()): void {
   write(ORIGINS_KEY, storage, { ...read<Origin>(ORIGINS_KEY, storage, wholeOrigin), [diagramId]: origin })

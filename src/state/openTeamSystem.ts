@@ -3,6 +3,7 @@ import { useLinkedSystemNames } from './linkedSystemNames.ts'
 import { visitOverview } from './overviewNavigation.ts'
 import { useTeamHead } from './teamHead.ts'
 import { originOf } from './teamLinks.ts'
+import { teamOriginOf } from './teamOrigin.ts'
 import { useUi } from './ui.ts'
 import type { Toast } from './uiToasts.ts'
 
@@ -31,16 +32,16 @@ export async function openKeptCopy({ link, title, back, spotIn }: {
   if (!copy) return null
   const spot = spotIn?.(copy.id)
   const id = spot?.id ?? copy.id
-  const wasOpen = useDiagrams.getState().id === id
+  const wasOnLink = teamOriginOf(useDiagrams.getState().id)?.share === link
   await useDiagrams.getState().open(id, { pick: spot?.block })
   if (useDiagrams.getState().id !== id) return false
   useUi.getState().setLibrary(false)
   // The Overview of a copy that was moved inside another system would be about that other one.
   if (!spot && copy.isTop) visitOverview()
-  // The newer version bar asks as the open diagram changes. One that stays open is asked for again here.
-  if (wasOpen) {
+  // The newer version bar asks as the link changes. Coming from a diagram of the same link, it is asked again here.
+  if (wasOnLink) {
     useTeamHead.getState().clear()
-    void useTeamHead.getState().ask(id, link)
+    void useTeamHead.getState().ask(link)
   }
   useUi.getState().toast('info', `This is the copy of ${title ? `“${title}”` : 'that system'} you already have, from version ${copy.version}.`, { action: back })
   return true

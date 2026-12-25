@@ -1,3 +1,4 @@
+import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { StorageLike } from '../io/storage.ts'
@@ -9,6 +10,7 @@ import { useUi } from '../state/ui.ts'
 import { BEN, listedSystems } from '../testing/listedSystems.ts'
 import { panelTest } from '../testing/panelTest.ts'
 import { AppFoot } from './AppFoot.tsx'
+import { VersionBarFor } from './VersionBar.tsx'
 
 vi.mock('./StatusBar.tsx', () => ({ StatusBar: () => <p>Line of status</p> }))
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -30,6 +32,7 @@ const settled = async () => {
 let team: ReturnType<typeof listedSystems>
 let mine: string
 let headAsks: number
+let watchAsks: number
 
 beforeEach(async () => {
   const entries = new Map<string, string>()
@@ -45,6 +48,7 @@ beforeEach(async () => {
   team.signIn(BEN)
   shareFetchIs((input, init) => {
     if (String(input).endsWith('/head')) headAsks++
+    if (String(input).endsWith('/me/watching')) watchAsks++
     return team.service.request(input, init)
   })
   panel.reset()
@@ -57,6 +61,7 @@ beforeEach(async () => {
   await useDiagrams.getState().open(mine)
   await team.publish(CHECKOUT)
   headAsks = 0
+  watchAsks = 0
 })
 afterEach(() => {
   panel.dispose()
@@ -80,6 +85,25 @@ it('says on the Overview of an older copy that a newer version is published, and
   useUi.setState({ overview: true })
   expect(await settled()).toContain(NOTICE)
   expect(headAsks).toBe(1)
+})
+
+it('keeps the notice through a step into a block and back, and asks the service nothing again', async () => {
+  await openLinkedSystem(LINK, 'svc1')
+  useUi.setState({ overview: false })
+  expect(await settled()).toContain(NOTICE)
+  const copy = useDiagrams.getState().id
+  // The bar under one key is not remounted, so it keeps what it asked about watching.
+  const barKey = () => vi.mocked(jsxDEV).mock.calls.find(([tag]) => tag === VersionBarFor)?.[2]
+  expect(barKey()).toBe(copy)
+
+  expect(await useDiagrams.getState().zoomIn('b0')).toBe(true)
+  expect(useDiagrams.getState().id).not.toBe(copy)
+  expect(await settled()).toContain(NOTICE)
+  expect(barKey()).toBe(copy)
+  await useDiagrams.getState().open(copy)
+  expect(await settled()).toContain(NOTICE)
+
+  expect({ headAsks, watchAsks }).toEqual({ headAsks: 1, watchAsks: 1 })
 })
 
 it('shows nothing during a talk', async () => {
