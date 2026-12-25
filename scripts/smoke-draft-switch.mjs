@@ -107,6 +107,16 @@ const settledItsSaving = (page) =>
     return writes.length > 0 && performance.now() - writes[writes.length - 1] > 700
   }, null, { timeout: 10_000, polling: 100 })
 
+/** Opens the app in `page`, and says what the page showed when it does not open. */
+async function openedOrSaysWhy(s, page) {
+  try {
+    await opened(s, page)
+  } catch (error) {
+    const showed = await page.locator('body').innerText().catch(() => 'nothing that could be read')
+    throw new Error(`The second tab did not open. It showed: ${showed}`, { cause: error })
+  }
+}
+
 /**
  * A second tab of the session, opened on the same diagram, with every save of its own already written. The first tab
  * is reloaded after it: a second tab's first save of a diagram the first tab made can differ from what the first tab
@@ -122,7 +132,7 @@ async function secondTab(s) {
       set.call(this, name, value)
     }
   }, KEPT)
-  await opened(s, second)
+  await openedOrSaysWhy(s, second)
   await settledItsSaving(second)
   await reloaded(s)
   return second
@@ -172,6 +182,64 @@ async function lookedAndLeftAlone(browser, url) {
   })
 }
 
+/** The first tab renames the diagram while the second is still opening: the second opens it as the first saved it. */
+async function savedWhileOpening(browser, url) {
+  await session(browser, url, false, async (s) => {
+    const second = await s.context.newPage()
+    const held = Promise.withResolvers()
+    const asked = Promise.withResolvers()
+    // The saved diagrams are read before the file that checks them is fetched, so holding it keeps the page between the two reads.
+    await second.route('**/assets/schema-*.js', async (route) => {
+      asked.resolve()
+      await held.promise
+      await route.continue()
+    })
+    const opening = openedOrSaysWhy(s, second)
+    await Promise.race([asked.promise, opening])
+    await s.page.bringToFront()
+    await renamedByFirst(s, second, 'Renamed while opening')
+    await second.bringToFront()
+    held.resolve()
+    await opening
+    await second.locator('.topbar').getByText('Renamed while opening').first().waitFor()
+    assert((await kept(second)).text.includes('Renamed while opening'), 'the tab that was opening wrote over what the first tab saved')
+  })
+}
+
+/** A save that changes at every read, as when another tab never stops saving: the page says so, does not blame the connection, and writes nothing. */
+async function savesKeepChanging(browser, url) {
+  for (const phone of [false, true]) {
+    await session(browser, url, phone, async (s) => {
+      const second = await s.context.newPage()
+      await second.addInitScript((key) => {
+        const get = Storage.prototype.getItem
+        let reads = 0
+        Storage.prototype.getItem = function changingGetItem(name) {
+          const value = get.call(this, name)
+          return name === key && value !== null ? value + ' '.repeat(++reads) : value
+        }
+        // Counted here and not read back from storage: the first tab may still be saving.
+        window.__keptWrites = 0
+        const set = Storage.prototype.setItem
+        Storage.prototype.setItem = function countedSetItem(name, value) {
+          if (name === key) window.__keptWrites += 1
+          set.call(this, name, value)
+        }
+      }, KEPT)
+      await second.goto(url)
+      const alert = second.getByRole('alert').filter({ hasText: 'being saved in another tab' })
+      await alert.waitFor()
+      assert(!(await alert.innerText()).includes('connection'), 'the message blames the connection')
+      const box = await alert.getByRole('button', { name: 'Reload' }).boundingBox()
+      const { width, height } = second.viewportSize()
+      assert(box && box.x >= 0 && box.x + box.width <= width && box.y + box.height <= height, `${s.size}: Reload stands outside the window`)
+      await outOfSight(second)
+      await second.waitForTimeout(600)
+      assert.equal(await second.evaluate(() => window.__keptWrites), 0, `${s.size}: a page that did not open wrote over what is kept`)
+    })
+  }
+}
+
 /** A field left for real, with the page then hidden before the delayed save can run: the edit is read straight back out of storage. */
 async function finishedEditBeforeDelay(browser, url) {
   await session(browser, url, false, async (s) => {
@@ -197,6 +265,8 @@ async function finishedEditBeforeDelay(browser, url) {
 export async function checkDraftSwitch(browser, url) {
   await backAfterSwitching(browser, url)
   await finishedEditBeforeDelay(browser, url)
+  await savedWhileOpening(browser, url)
+  await savesKeepChanging(browser, url)
   await heldApart(browser, url)
   await lookedAndLeftAlone(browser, url)
 }
