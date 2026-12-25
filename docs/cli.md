@@ -31,6 +31,8 @@ and an addition. An unnamed standalone drawing is separate from every named diag
 labels changes by diagram, and `--gate` counts all blocking findings in a newly added diagram as new.
 Comparing two single drawings still compares them directly, even if their names differ.
 
+[Try the retry walkthrough](retry-walkthrough.md) to reproduce a failure and check the fix in the editor, CLI and MCP.
+
 ### Review local edits against Git
 
 Run these commands in the checkout that holds the drawing. The second example uses
