@@ -35,6 +35,8 @@ export async function checkPolicyRecords(browser, url, { looks = [[1440, 'light'
       await control.waitFor()
       assert(await control.evaluate((element) => element === document.activeElement), `${at}: ${why}`)
     }
+    /** Waits until the app has moved the focus to a control, as it does a frame or two after it opens the properties or goes back to a question. A key pressed before that goes to the wrong control. */
+    const focusMovesTo = (control) => control.and(page.locator(':focus')).waitFor()
     const cardOf = (question) => page.locator('.finding').filter({ hasText: question })
     const card = cardOf('Who can read this ledger?')
     const top = (of) => of.getByRole('button', { name: /^Evidence and decisions: / })
@@ -118,10 +120,12 @@ export async function checkPolicyRecords(browser, url, { looks = [[1440, 'light'
 
       await act(card.locator('.finding__why-toggle'))
       await act(card.getByRole('button', { name: 'Open the properties of Orders ledger' }))
+      await focusMovesTo(page.getByRole('tab', { name: 'Properties' }))
       const backups = page.locator('#inspector-panel').getByRole('switch', { name: /backup/i }).first()
       if (phone) await backups.tap()
       else await backups.press('Space')
       await openReview()
+      await focusMovesTo(card.locator('.finding__main'))
       await stands('reopened')
       if (await top(card).getAttribute('aria-expanded') !== 'true') await act(top(card))
       await card.getByText('Changed since: properties.').first().waitFor()
