@@ -1,0 +1,128 @@
+/* The evidence and decisions of a policy check: on a card of the review, in the policy sheet and at the end of the review.
+   Every standing is said in words. The colour only helps to find what asks for a look. */
+.policy-records {
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+  overflow-wrap: anywhere;
+}
+
+.finding > .policy-records {
+  padding: 0 var(--space-14) var(--space-10);
+}
+
+.policy-records--others {
+  margin-top: var(--space-16);
+}
+
+.policy-records--others:empty {
+  display: none;
+}
+
+.policy-records p {
+  margin: 0;
+}
+
+.policy-records__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--control-l);
+  text-align: start;
+  text-decoration: none;
+  color: var(--ink-700);
+}
+
+.policy-records__toggle svg {
+  flex: none;
+}
+
+.policy-records__body,
+.policy-records__record,
+.policy-records__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-4);
+}
+
+.policy-records__body {
+  gap: var(--space-8);
+  padding-bottom: var(--space-8);
+}
+
+.policy-records__record {
+  width: 100%;
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+}
+
+.policy-records a {
+  color: var(--accent-strong);
+}
+
+/* A proposal of an agent counts for nothing until a person gives evidence, so it is drawn as not yet there. */
+.policy-records__record.is-proposed {
+  border-style: dashed;
+}
+
+.policy-records .policy-records__form {
+  width: 100%;
+  justify-items: stretch;
+  gap: var(--space-8);
+  padding: var(--space-8) 0;
+}
+
+.policy-records__standing {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.policy-records__reason {
+  color: var(--warn);
+}
+
+.policy-records__quiet {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.policy-records__words {
+  white-space: pre-wrap;
+}
+
+.policy-records__notice:not(:empty) {
+  padding: var(--space-4) 0;
+}
+
+.policy-records__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  width: 100%;
+}
+
+.policy-records__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.policy-records summary {
+  min-height: var(--control-l);
+  align-content: center;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .policy-records :is(button, summary, .text-input, .policy-records__check, a) {
+    min-height: var(--space-44);
+  }
+
+  .policy-records a {
+    display: inline-flex;
+    align-items: center;
+  }
+}

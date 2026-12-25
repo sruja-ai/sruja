@@ -70,10 +70,10 @@ export function copyOf(model: Model, nodeIds: readonly string[]): Clipboard {
 export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackManifest[], at?: Point, keepIds = false): Pasted {
   if (clipboard.nodes.length === 0) return { model, nodeIds: [], edgeIds: [] }
 
-  // A cut's ids come back only when nothing in the diagram uses them already. A resource match that still names the
-  // block is waiting for just this block.
+  // A cut's ids come back only when nothing in the diagram uses them already. A resource match or policy record
+  // that still names the block is waiting for just this block.
   const takenNow = takenIds(model)
-  const inUse = keepIds ? takenIds({ ...model, resourceMatches: undefined }) : takenNow
+  const inUse = keepIds ? takenIds({ ...model, resourceMatches: undefined, policyRecords: undefined }) : takenNow
   const safe = keepIds && !clipboard.nodes.some((node) => inUse.has(node.id))
 
   // Top-level blocks move as one set. Blocks inside a copied group keep their place relative to it.

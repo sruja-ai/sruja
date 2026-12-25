@@ -272,6 +272,8 @@ export type Model = {
   enabledRules?: string[]
   /** The policies applied to this diagram, whose questions are part of its review. Left out when there are none. */
   policies?: Policy[]
+  /** Evidence and decisions about the checks of policies, exactly as they were written. Read them only through `readPolicyRecords`. */
+  policyRecords?: unknown
   [key: string]: unknown
 }
 

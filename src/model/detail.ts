@@ -1,8 +1,10 @@
-import { freshId, GROUP_PREFIX, idPrefix, nextId, takenIds, targetOf } from './defaults.ts'
+import { policiesOf } from './appliedPolicies.ts'
+import { freshId, GROUP_PREFIX, idPrefix, nextId, recordTargets, takenIds, targetOf } from './defaults.ts'
 import { forget, repointBlocks, repointEdges } from './flows.ts'
 import { belowOf } from './levels.ts'
 import { absoluteOf, boundsOf, descendants, isGroup, rectOf, storedOf } from './groups.ts'
 import type { Rect } from './groups.ts'
+import { isRecord } from './guards.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from './types.ts'
 import type { PackManifest } from '../packs/types.ts'
 
@@ -194,6 +196,14 @@ export function extract(
   const movedMatches = matches.filter((match) => going.has(match.block))
   const keptMatches = matches.filter((match) => !going.has(match.block))
   if (movedMatches.length > 0) newDiagram.resourceMatches = movedMatches
+  // The records of a policy check go with what they are about. Those of a connection that crossed the edge stay with it, as an exception covers one target only.
+  const [movedRecords, keptRecords]: [unknown[], unknown[]] = [[], []]
+  for (const { record, target } of recordTargets(model)) (going.has(target as string) || movedConnections.has(target as string) ? movedRecords : keptRecords).push(record)
+  if (movedRecords.length > 0) newDiagram.policyRecords = movedRecords
+  // Each policy a moved record names goes along and stays here too, or the record would say that its policy was removed.
+  const namedPolicies = new Set(movedRecords.map((record) => (isRecord(record) ? record.policy : undefined)))
+  const movedPolicies = policiesOf(model).filter((policy) => namedPolicies.has(policy.id))
+  if (movedPolicies.length > 0) newDiagram.policies = movedPolicies
 
   /* ---- The diagram they came from ---- */
 
@@ -246,6 +256,7 @@ export function extract(
         // A question put aside for a block or a connection that moved is put aside in the other diagram, not here.
         dismissed: model.dismissed.filter((key) => !gone.has(targetOf(key)) && !movedConnections.has(targetOf(key))),
         ...(movedMatches.length > 0 ? { resourceMatches: keptMatches.length > 0 ? keptMatches : undefined } : {}),
+        ...(movedRecords.length > 0 ? { policyRecords: keptRecords.length > 0 ? keptRecords : undefined } : {}),
       },
       standsFor,
     ),

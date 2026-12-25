@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
-import { mermaidKinds, systemFromMermaid } from './fromMermaid.ts'
+import { MERMAID_EXAMPLE, mermaidKinds, systemFromMermaid } from './fromMermaid.ts'
 
 /*
  * A flowchart from another team's page, in Mermaid's words, becomes a starter drawing: its boxes are
@@ -90,6 +90,20 @@ describe('a drawing from a Mermaid flowchart', () => {
   it('says so when the text holds no box, or is not a flowchart at all', () => {
     expect(systemFromMermaid('   \n', [core]).ok).toBe(false)
     expect(systemFromMermaid('Just a sentence about a system.', [core]).ok).toBe(false)
+  })
+
+  it('shows an example in what it says of a text with no box, and the example draws as two joined blocks', () => {
+    const said = systemFromMermaid('not valid mermaid %%%', [core])
+
+    expect(said.ok).toBe(false)
+    if (said.ok) return
+    expect(said.trouble).toContain(MERMAID_EXAMPLE)
+
+    const built = systemFromMermaid(MERMAID_EXAMPLE, [core])
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    expect(built.model.nodes.map((n) => n.name)).toEqual(['Clinic', 'Lab'])
+    expect(built.model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(['svc1->svc2'])
   })
 
   it('leaves out what it cannot read, and keeps what it can', () => {

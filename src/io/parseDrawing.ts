@@ -111,7 +111,8 @@ async function importBundle(entries: unknown[], registry: Registry, whole?: Reco
     // One diagram that does not hold together means none is opened, so the links between them stay whole.
     if (!result.ok) return { ok: false, errors: result.errors.map((error) => `${entry.name}: ${error}`) }
     // What was left out of a diagram beside the main one is said with its name, so it is known where to look.
-    warnings.push(...(at === 0 ? result.warnings : result.warnings.map((warning) => `${entry.name}: ${warning}`)))
+    // One at a time: a file can have more of them than one call takes arguments.
+    for (const warning of result.warnings) warnings.push(at === 0 ? warning : `${entry.name}: ${warning}`)
     for (const item of active.leftOut) if (!leftOut.some((own) => own.id === item.id)) leftOut.push(item)
     diagrams.push({
       id: entry.id,

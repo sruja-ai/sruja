@@ -59,8 +59,8 @@ const env: Omit<Env, 'clientAddress'> = {
   verifyFirebase: session?.verifyFirebase,
   RECORDS: shareRecords(firestoreShareDb(new Firestore())),
   NOTIFY,
-  // Turn on only once no revision that drops `threadIds` can run, and the TTL on threads is active. See the README.
-  FEEDBACK_WRITES: false,
+  // Do not roll back past the revision that added feedback: an earlier one drops `threadIds`. See the README.
+  FEEDBACK_WRITES: true,
   // Turn on only once no revision from before reviews can run, and the TTL on reviews is active. See the README.
   REVIEW_WRITES: false,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',

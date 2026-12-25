@@ -3,6 +3,7 @@ import { downloadBlob } from '../io/importExport.ts'
 import { aboutOf, coverageOf, type Policy } from '../io/policy.ts'
 import { policiesOf, policyPackId } from '../model/appliedPolicies.ts'
 import { useDiagram } from '../state/store.ts'
+import { useBundledPacks } from '../state/bundledPacks.ts'
 import { useUi } from '../state/ui.ts'
 import { PolicyEditorField } from './PolicyEditorField.tsx'
 import { PolicyCheckEditor } from './PolicyCheckEditor.tsx'
@@ -21,6 +22,7 @@ export function PolicyEditor({ source, leave, close, back }: {
 }) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
+  const bundled = useBundledPacks()
   const imported = useUi((state) => state.importedPolicies)
   const [saved, setSaved] = useState(() => {
     const ids = new Set([...policiesOf(model), ...reserved, ...imported.map(({ policy }) => policy)].map((policy) => policy.id))
@@ -152,7 +154,7 @@ export function PolicyEditor({ source, leave, close, back }: {
       {preview && (
         <section className="policy__result">
           <h3 id="policy-preview" tabIndex={0} className="policy__heading">Preview on this diagram</h3>
-          {coverageOf(model, packs, preview).checks.map((check) => (
+          {coverageOf(model, packs, preview, bundled ?? packs).checks.map((check) => (
             <div className="policy__question" key={check.ruleId}>
               <strong>{check.question}</strong>
               <p className="policy__asked">{policyResultLabels[check.status]}{check.status === 'raised' && ` · ${aboutOf(model, check.findings)}`}</p>

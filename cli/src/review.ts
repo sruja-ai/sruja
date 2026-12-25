@@ -98,8 +98,8 @@ async function readDiagramModel(diagram: Record<string, unknown>, registry: Regi
   // person can still see and fix the rest. A headless review must not: a connection it dropped, a
   // group it moved, a rule it never read would make the gate pass on something the file does not say.
   const issues = reportResourceIssues ? result.resourceMatchIssues : undefined
-  // Who is responsible is another matter: no question depends on it, so an entry that does not read must not change an exit code.
-  const harmless = new Set([...(issues?.warnings ?? []), ...(result.responsibilityWarnings ?? [])])
+  // Who is responsible and the policy records are another matter: no question depends on them, so an entry that does not read must not change an exit code.
+  const harmless = new Set([...(issues?.warnings ?? []), ...(result.responsibilityWarnings ?? []), ...(result.policyRecordWarnings ?? [])])
   const refused = result.warnings.filter((warning) => !harmless.has(warning))
   if (refused.length > 0) throw new InputError(refused.map((warning) => `${path}: ${warning}`))
 

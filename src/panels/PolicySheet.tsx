@@ -2,8 +2,10 @@ import { Suspense, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ReactNode } from 'react'
 import { aboutOf, coverageOf } from '../io/policy.ts'
 import { policiesOf } from '../model/appliedPolicies.ts'
-import type { CheckResult, Policy } from '../io/policy.ts'
+import type { CheckEvidence, CheckResult, Policy } from '../io/policy.ts'
+import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
+import { useBundledPacks } from '../state/bundledPacks.ts'
 import { useUi } from '../state/ui.ts'
 import { AppliedPolicies } from './AppliedPolicies.tsx'
 import { ApplyPolicy } from './ApplyPolicy.tsx'
@@ -12,6 +14,7 @@ import { lazyPart } from './lazyPart.ts'
 import { importPolicy, standard } from './policyImport.ts'
 import { groupPolicyChecks, policyAsideKey, policyResultLabels } from './policyStanding.ts'
 import { PolicyControl } from './PolicyControl.tsx'
+import { SheetRecords } from './QuestionRecords.tsx'
 
 const PolicyEditor = lazyPart(() => import('./PolicyEditor.tsx').then(({ PolicyEditor }) => ({ default: PolicyEditor })))
 
@@ -24,6 +27,7 @@ export function PolicySheet() {
 function PolicyForm() {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
+  const bundled = useBundledPacks()
   const checked = useUi((state) => state.checkedPolicies)
   const imported = useUi((state) => state.importedPolicies)
   const aside = useUi((state) => state.policyAside)
@@ -196,7 +200,7 @@ function PolicyForm() {
           if (!entry) return null
           const { policy, source } = entry
           const headingId = `${resultsId}-${encodeURIComponent(JSON.stringify(id))}`
-          const { checks } = coverageOf(model, packs, policy)
+          const { checks } = coverageOf(model, packs, policy, bundled ?? packs)
           const reasonFor = (check: CheckResult) => aside[policyAsideKey(policy.id, check.ruleId)]
           const controlId = (check: CheckResult) => `${headingId}-${encodeURIComponent(JSON.stringify(check.ruleId))}`
           const changeAside = (check: CheckResult, reason: string) => {
@@ -207,6 +211,9 @@ function PolicyForm() {
             })
             useUi.getState().setPolicyAside(policyAsideKey(policy.id, check.ruleId), reason)
           }
+          // The switch that was pressed disappears with the pack being on, so the word that says so, and the focus, go to this check.
+          const switchedOn = (check: CheckResult, pack: PackManifest) =>
+            setConfirmation({ controlId: controlId(check), fallbackId: headingId, message: `${pack.name} switched on. Its properties are now in Properties.` })
           const renderPutAside = (check: CheckResult) => (
             <PutAside id={controlId(check)} question={check.question} onSetAside={(reason) => changeAside(check, reason)} />
           )
@@ -227,17 +234,18 @@ function PolicyForm() {
                   <p className="policy__asked">
                     <strong>{check.question}</strong> — {aboutOf(model, check.findings)}
                   </p>
-                  {check.missingDetails && <p className="policy__why">{check.missingDetails}</p>}
+                  {check.missingDetails && <MissingDetails evidence={check} onSwitchedOn={(pack) => switchedOn(check, pack)} />}
                   <p className="policy__why">{check.why}</p>
                   {check.suggestion && <p className="policy__fix">Advice: {check.suggestion}</p>}
                   {check.control && <PolicyControl control={check.control} />}
+                  <SheetRecords policy={policy} check={check.ruleId} findings={check.findings} />
                   {renderPutAside(check)}
                 </div>
               ))}
 
-              <UnraisedChecks checks={groups.noTargets} renderPutAside={renderPutAside} />
-              <UnraisedChecks heading={policyResultLabels.missingInformation} checks={groups.missingInformation} renderPutAside={renderPutAside} />
-              <UnraisedChecks heading={policyResultLabels.disabled} checks={groups.disabled} renderPutAside={renderPutAside} />
+              <UnraisedChecks checks={groups.noTargets} renderPutAside={renderPutAside} switchedOn={switchedOn} />
+              <UnraisedChecks heading={policyResultLabels.missingInformation} checks={groups.missingInformation} renderPutAside={renderPutAside} switchedOn={switchedOn} />
+              <UnraisedChecks heading={policyResultLabels.disabled} checks={groups.disabled} renderPutAside={renderPutAside} switchedOn={switchedOn} />
 
               {groups.setAside.length > 0 && (
                 <div className="policy__aside">
@@ -266,10 +274,11 @@ function focusPolicyElement(element: HTMLElement | null) {
   element?.scrollIntoView({ block: 'center' })
 }
 
-function UnraisedChecks({ heading, checks, renderPutAside }: {
+function UnraisedChecks({ heading, checks, renderPutAside, switchedOn }: {
   heading?: string
   checks: readonly CheckResult[]
   renderPutAside: (check: CheckResult) => ReactNode
+  switchedOn: (check: CheckResult, pack: PackManifest) => void
 }) {
   if (checks.length === 0) return null
   return (
@@ -282,13 +291,41 @@ function UnraisedChecks({ heading, checks, renderPutAside }: {
           {check.status === 'disabled' && 'This optional check is turned off for this drawing.'}
           {check.status === 'notRaised' && check.why}
           {check.status === 'notRaised' && check.suggestion && ` Advice: ${check.suggestion}`}
-          {check.status === 'notRaised' && check.missingDetails && <p className="policy__why">{check.missingDetails}</p>}
+          {check.status === 'notRaised' && check.missingDetails && <MissingDetails evidence={check} onSwitchedOn={(pack) => switchedOn(check, pack)} />}
           {renderPutAside(check)}
           {/* A check the drawing has nothing to ask of still says where it comes from. */}
           {check.control && <PolicyControl control={check.control} />}
         </div>
       ))}
     </div>
+  )
+}
+
+/**
+ * What a check reads that the drawing does not say, each detail called what Properties calls it. A pack that is
+ * switched off and would show a detail is named with a switch of its own: nothing is switched on until the person
+ * presses it.
+ */
+function MissingDetails({ evidence, onSwitchedOn }: { evidence: CheckEvidence; onSwitchedOn: (pack: PackManifest) => void }) {
+  const switchedOff = evidence.packsSwitchedOff ?? []
+  const switchOn = async (pack: PackManifest) => {
+    const result = await useDiagram.getState().setPackActive(pack.id, true)
+    if (result.ok) onSwitchedOn(pack)
+    else useUi.getState().toast('error', result.error)
+  }
+  return (
+    <p className="policy__why">
+      {evidence.missingDetails}
+      {switchedOff.length > 0 && (
+        <>
+          {' '}
+          These details can be entered once the {switchedOff.length === 1 ? 'pack that adds' : 'packs that add'} them to Properties {switchedOff.length === 1 ? 'is' : 'are'} switched on.{' '}
+          {switchedOff.map((pack) => (
+            <button key={pack.id} type="button" className="button" onClick={() => void switchOn(pack)}>Switch on {pack.name}</button>
+          ))}
+        </>
+      )}
+    </p>
   )
 }
 

@@ -1,10 +1,14 @@
 import { useDiagrams } from '../state/diagrams.ts'
 
-/** Says that the names of owners and of who is responsible are in the copy being sent. Shown only when there are some. */
-export function SharedNames() {
+/**
+ * Says whose names are in the copy being sent: owners, those responsible, and with `includeEvidence` those in the evidence
+ * and decisions about policy checks. Shown only when there are some.
+ */
+export function SharedNames({ includeEvidence }: { includeEvidence: boolean }) {
   const owners = useDiagrams((state) => state.shareNamesOwners())
   const responsible = useDiagrams((state) => state.shareNamesResponsible())
-  if (!owners && !responsible) return null
-  const whose = [owners && 'owners', responsible && 'those responsible'].filter(Boolean).join(' and ')
-  return <p className="dialog__text">The names of {whose} go with the link.</p>
+  const inRecords = useDiagrams((state) => state.shareNamesInPolicyRecords()) && includeEvidence
+  const whose = [owners && 'owners', responsible && 'those responsible', inRecords && 'people in the evidence and decisions about policy checks'].filter((one) => one !== false)
+  if (whose.length === 0) return null
+  return <p className="dialog__text">The names of {new Intl.ListFormat('en-GB').format(whose)} go with the link.</p>
 }

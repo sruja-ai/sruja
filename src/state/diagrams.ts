@@ -260,6 +260,8 @@ export type DiagramsState = Start & {
   shareNamesOwners: () => boolean
   /** Whether a diagram in the copy that would be sent names who is responsible for an aspect. */
   shareNamesResponsible: () => boolean
+  /** Whether a diagram a copy is made from has evidence or decisions about policy checks, which name people. They go only when evidence is asked for. */
+  shareNamesInPolicyRecords: () => boolean
   /** Opens what a shared link holds, as new diagrams, and then calls `clear` with the ids the diagrams have in the link, so it can be taken out of the page's address. */
   openShared: (link: SharedLink | { id: string; key: null }, clear: (diagramIds: readonly string[]) => void) => Promise<void>
   /**
