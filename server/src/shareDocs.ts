@@ -189,6 +189,9 @@ export function fromHookData(data: Record<string, unknown>): Hook {
   }
 }
 
+/** What `summaryOf` reads of a link. The diagram body is never asked for. */
+export const SUMMARY_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
+
 export function summaryOf(id: string, data: Record<string, unknown>): ShareSummary {
   const full = fromData(id, data)
   return {

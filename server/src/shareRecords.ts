@@ -5,7 +5,7 @@ import { reviewRecords } from './reviewRecords.ts'
 import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
 import { withReader } from './readerTransaction.ts'
-import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, isLive, isSameLink, isSameOwner, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
+import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, isLive, isSameLink, isSameOwner, listedShareOf, madeFor, SUMMARY_FIELDS, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -110,8 +110,6 @@ const DIRECTORIES = 'directories'
 const CANCELLED = 'cancelledPublishes'
 /** Far longer than a request can stay on its way. */
 const CANCELLED_FOR = 24 * 60 * 60 * 1000
-/** The list fields only. The diagram body is never asked for. */
-const LIST_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
 /** What a directory search reads. The diagram body is never asked for. */
 const DIRECTORY_FIELDS = ['access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
@@ -225,7 +223,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       await at(id).delete()
     },
     async listFor(ownerUid) {
-      const asked = await db.collection(COLLECTION).select(...LIST_FIELDS).where('ownerUid', '==', ownerUid).get()
+      const asked = await db.collection(COLLECTION).select(...SUMMARY_FIELDS).where('ownerUid', '==', ownerUid).get()
       return asked.docs
         .map((one) => summaryOf(one.id, one.data()))
         .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())

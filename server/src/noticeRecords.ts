@@ -3,7 +3,7 @@ import { mayRead, needsBinding, type Person } from './accessRules.ts'
 import { liveThread, type StoredThread } from './feedbackDocs.ts'
 import { isThreadId } from './feedbackRules.ts'
 import type { ShareRecord, ShareSummary } from './records.ts'
-import { fromData, isLive, readJson, summaryOf } from './shareDocs.ts'
+import { fromData, isLive, readJson, SUMMARY_FIELDS, summaryOf } from './shareDocs.ts'
 import type { ShareDb, ShareTransaction } from './shareRecords.ts'
 
 /*
@@ -14,8 +14,6 @@ import type { ShareDb, ShareTransaction } from './shareRecords.ts'
 
 const COLLECTION = 'notices'
 const KEPT_FOR = 90 * 24 * 60 * 60 * 1000
-/** What a list needs of a link. The diagram body is never asked for. */
-const LINK_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
 type Fields = Record<string, unknown>
 /** `messages` is how many the thread held with the message this is about. It only grows, so unlike a time it tells for sure what a person has seen. */
@@ -73,7 +71,7 @@ export function noticeRecords(db: ShareDb, clock: () => Date) {
         const entries = entriesOf((await tx.get(db.collection(COLLECTION).doc(person.uid))).data?.(), clock()).reverse()
         if (!entries.length) return []
         const shares = [...new Set(entries.map((one) => one.link))].map((id) => db.collection('shares').doc(id))
-        const links = new Map((await tx.getAll(...shares, { fieldMask: LINK_FIELDS })).map((row) => [row.id, row.data()]))
+        const links = new Map((await tx.getAll(...shares, { fieldMask: SUMMARY_FIELDS })).map((row) => [row.id, row.data()]))
         const now = clock()
         const open = entries.flatMap((entry) => {
           const data = links.get(entry.link)
