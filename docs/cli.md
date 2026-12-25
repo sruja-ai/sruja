@@ -83,6 +83,19 @@ the source block and destination, and reports cycles made of project links witho
 Same-file `opens` and named views are outside this check.
 It reads local files only. It does not scan the directory or write changes.
 
+To check a pull request, run this from the repository root with both commits available locally.
+
+```sh
+npm run cli -- architecture-check origin/main --project examples/project-links system.json
+```
+
+The optional directory is relative to the repository root. Use `.` for the whole repository.
+The check follows the entry in the merge base and HEAD independently, even if only a child changed.
+Moving a service file without updating its incoming links fails the check with exit 1. The diagnostic
+names the referring block and target. Restoring the file locally has no effect until you commit it.
+An invalid or absent base project is reported but allows a repair or new project to pass.
+Omit `--project` to compare changed files alone.
+
 In the [overview](../examples/project-links/system.json), the Payments block opens a diagram
 in a [separate document](../examples/project-links/services/payments.json). Each file has a
 stable top-level `documentId` and may contain a top-level `projectLinks` array. One entry looks like this.
