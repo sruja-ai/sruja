@@ -31,6 +31,32 @@ and an addition. An unnamed standalone drawing is separate from every named diag
 labels changes by diagram, and `--gate` counts all blocking findings in a newly added diagram as new.
 Comparing two single drawings still compares them directly, even if their names differ.
 
+### Review local edits against Git
+
+Run these commands in the checkout that holds the drawing. The second example uses
+different names for the file in Git and on disk.
+
+```sh
+npm run cli -- diff --base HEAD examples/order-saga.json
+sruja diff --base main --json architecture/old.json architecture/current.json
+```
+
+Use a local branch, tag or commit as the base. The result compares that exact revision with
+the current file on disk, including unstaged edits. It lists changed blocks and connections.
+For a single drawing, the JSON fields `added` and `settled` list new and resolved questions.
+Use `--gate` to fail on newly introduced invariants. A missing file or revision exits with code 2.
+If a file moved, specify its old path first. Renaming a diagram inside a bundle still counts as
+removing it and adding one.
+
+The command reads both versions locally without checking anything out, staging edits or writing
+a file. It cannot see unsaved browser edits. To review those, download a separate copy and
+pass it as the second path. Keep the editor open. Saving back to a linked local file requires
+browser file access. The editor checks the file's modification time and warns if it changed.
+Keep both copies and compare again if another editor saved first. A timestamp check cannot
+detect changes with the same timestamp or lock a file during a write.
+
+### Review committed changes
+
 `architecture-check <base>` writes a Markdown report of JSON files changed between the merge base
 of the given branch or commit and `HEAD`, and sends diagnostics to stderr. Run it from the repository
 root with both revisions available locally. It reads committed Git objects, ignores uncommitted edits,

@@ -8,6 +8,7 @@ import { allowedRoots } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
 import { libraryReport } from './library.ts'
 import { nodeRegistry } from './packs.ts'
+import { gitDrawing } from './gitDrawing.ts'
 import { projectCheck } from './projectCheck.ts'
 import { policyRecordsData } from './policyRecordsData.ts'
 import { InputError, readSourceFile } from './readInput.ts'
@@ -35,6 +36,7 @@ Usage:
   sruja questions [--json] <file...> Review files and always exit 0 when the review completed
   sruja diff [--json] [--gate] <before> <after>  What changed between two versions of a drawing;
                                     --gate exits 1 when the change adds an invariant
+  sruja diff --base <ref> [--json] [--gate] [<old-path>] <file>  Compare a local Git revision with a working file
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
   sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID]
@@ -132,11 +134,16 @@ async function questions(args: readonly string[], io: Io, today: string): Promis
 }
 
 async function diff(args: readonly string[], io: Io): Promise<number> {
-  const { json, gate, files } = parseArgs(args, 'diff', { gate: true })
-  if (files.length !== 2) throw new InputError('diff: name exactly two diagram files, before and after')
+  const options = [...args]
+  const at = options.indexOf('--base')
+  const ref = at < 0 ? undefined : options.splice(at, 2)[1]
+  if (at >= 0 && (!ref || ref.startsWith('-'))) throw new InputError('diff: --base needs a local Git revision')
+  const { json, gate, files } = parseArgs(options, 'diff', { gate: true })
+  if (ref && files.length === 1) files.push(files[0]!)
+  if (files.length !== 2) throw new InputError(ref ? 'diff: name a working file, optionally preceded by its old path' : 'diff: name exactly two diagram files, before and after')
   const [beforePath, afterPath] = files as [string, string]
   const registry = nodeRegistry()
-  const before = await readSourceFile(beforePath)
+  const before = ref ? gitDrawing(ref, beforePath) : await readSourceFile(beforePath)
   const oldReviews = await reviewsForDiff(before, registry)
   const after = await readSourceFile(afterPath)
   const { addedInvariants: added, ...diff } = compareFiles(oldReviews, await reviewsForDiff(after, registry))
