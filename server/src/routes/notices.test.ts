@@ -50,12 +50,14 @@ async function world(audience?: 'named') {
     return answered.body.notices
   }
   const markRead = (who: Who | null, ...threads: { id: string; messages: number }[]) => call(who, 'POST', NOTICES + '/read', { threads })
-  const access = async (action: string, email: string) =>
-    expect((await call(owner, 'POST', `/s/${SHOP}/access`, { action, email })).status).toBe(200)
+  const access = async (action: string, email: string, link = SHOP) =>
+    expect((await call(owner, 'POST', `/s/${link}/access`, { action, email })).status).toBe(200)
   const kept = async (who: Who) => (await db.collection(`notices/${who.uid}/waiting`).get()).docs
   await publish()
   return { env, db, read, call, publish, ask, reply, notices, markRead, access, kept, advance: (days: number) => now += days * DAY }
 }
+
+type World = Awaited<ReturnType<typeof world>>
 
 describe('who is told', () => {
   it('tells the owner of a new question, with its words and nobody\'s account id', async () => {
@@ -201,6 +203,76 @@ describe('lost access', () => {
     // Stopping a link deletes its threads one by one, so a service that stops halfway leaves some behind.
     await thread.set(left)
     expect(await call(owner, 'GET', NOTICES)).toEqual(nothing)
+  })
+
+  describe('with one question on a live link behind 50 newer ones on another', () => {
+    async function hidden(audience?: 'named') {
+      const all = await world(audience)
+      await all.publish(BANK, 'Bank')
+      if (audience) await all.access('add-reader', asker.email, BANK)
+      const live = await all.ask(audience ? owner : asker, BANK)
+      if (audience) {
+        // The reader wrote in both links, so replies on both wait for them.
+        await all.reply(asker, live, BANK)
+        await all.reply(owner, live, BANK)
+        await all.access('add-reader', asker.email)
+      }
+      for (let n = 0; n < 50; n += 1) {
+        all.advance(1 / 24 / 60)
+        const thread = await all.ask(asker)
+        if (audience) await all.reply(owner, thread)
+      }
+      return { ...all, live }
+    }
+
+    it.each([
+      ['stopped', async ({ call }: World) => { await call(owner, 'DELETE', `/s/${SHOP}`) }],
+      ['made again under the same id', async ({ call, publish }: World) => {
+        await call(owner, 'DELETE', `/s/${SHOP}`)
+        await publish()
+      }],
+      ['expired', async ({ db }: World) => {
+        const link = db.collection('shares').doc(SHOP)
+        await link.set({ ...(await link.get()).data!(), expiresAt: new Date(NOW) })
+      }],
+    ])('shows the live one and deletes the others once their link is %s', async (_label, end) => {
+      const all = await hidden()
+      expect(await all.notices(owner)).toHaveLength(50)
+      await end(all)
+      expect(await all.notices(owner)).toMatchObject([{ thread: all.live, link: BANK }])
+      expect((await all.kept(owner)).map((one) => one.id)).toEqual([all.live])
+    })
+
+    it('shows the live one and keeps the others while the person may not open their link', async () => {
+      const { live, access, notices, kept } = await hidden('named')
+      await access('remove-reader', asker.email)
+      expect(await notices(asker)).toMatchObject([{ thread: live, link: BANK }])
+      expect(await kept(asker)).toHaveLength(51)
+      await access('add-reader', asker.email)
+      expect(await notices(asker)).toHaveLength(50)
+    })
+
+    it('still lists what waits when the others cannot be deleted', async () => {
+      const { live, db, call, notices } = await hidden()
+      await call(owner, 'DELETE', `/s/${SHOP}`)
+      const collection = db.collection.bind(db)
+      vi.spyOn(db, 'collection').mockImplementation((name) => {
+        const found = collection(name)
+        return name.startsWith('notices/') ? { ...found, doc: (id) => ({ ...found.doc(id), delete: async () => { throw new Error('unavailable') } }) } : found
+      })
+      expect(await notices(owner)).toMatchObject([{ thread: live }])
+    })
+  })
+
+  it('reads at most 250 entries for one list', async () => {
+    const { db, ask, notices } = await world()
+    const oldest = await ask(asker)
+    const waiting = db.collection(`notices/${owner.uid}/waiting`)
+    const entry = (await waiting.doc(oldest).get()).data!()!
+    for (let n = 0; n < 250; n += 1) await waiting.doc(crypto.randomUUID()).set({ ...entry, link: BANK, expiresAt: new Date(NOW + 91 * DAY) })
+    expect(await notices(owner)).toEqual([])
+    // Those were deleted, so the next request reaches the one behind them.
+    expect(await notices(owner)).toMatchObject([{ thread: oldest }])
   })
 
   it.each([

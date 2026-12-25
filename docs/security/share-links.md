@@ -82,7 +82,8 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   them. Expiry hides them at once, even if Firestore removes them later. They never come back on a new link.
 - **Notices of a discussion.** The service keeps, for each person, which threads they have not read, by id, and how
   many messages there were. It keeps no names, titles or message text there. Each read checks access again, so
-  a person who lost access sees no entry and no count. An entry stays until its thread is read, or for 90 days.
+  a person who lost access sees no entry and no count. An entry stays until its thread is read or its link ends,
+  or for 90 days.
 - **Version reviews.** A publisher can ask named people to approve one exact version. Everyone who can read the link
   sees who was asked, each decision with the address and time of the person who made it, and the reason they wrote.
   Earlier decisions stay on show beside later ones. They stay after the version itself has left the history, and after a
