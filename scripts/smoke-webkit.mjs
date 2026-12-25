@@ -59,6 +59,7 @@ import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkDiscussion } from './smoke-discussion.mjs'
 import { checkLinkedSystem } from './smoke-linked-system.mjs'
+import { checkDependants } from './smoke-dependants.mjs'
 import { checkPackRetry } from './smoke-pack-retry.mjs'
 import { checkNotices } from './smoke-notices.mjs'
 import { checkVersionReview } from './smoke-version-review.mjs'
@@ -465,6 +466,7 @@ if (PERF) {
       await checkLinkAccessFailure(browser)
       await checkDiscussion(browser)
       await checkLinkedSystem(browser)
+      await checkDependants(browser)
       await checkNotices(browser)
       await checkVersionReview(browser)
     }

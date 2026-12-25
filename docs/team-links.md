@@ -40,3 +40,11 @@ A publisher can leave, or the owner can remove them. On a restricted link, remov
 Once the owner stops a link, nobody can open it or publish to it again. Every copy stays, and can be shared under a new link.
 
 If you can no longer open a link, ask its owner to add you. You can keep working on your own copy.
+
+## Find an affected team before asking for review
+
+When your installation enables directory dependencies, open the published system and go to **Overview → Who depends on this system**. Each row names the team and version that declared a dependency. Open a row to inspect the consumer, then go back. The list covers only direct dependencies from visible directory entries. Older systems appear after republishing. An empty list cannot rule out other consumers.
+
+With version review enabled, choose **Review this system with affected teams** to check the current system’s published version. A publisher can then choose **Ask for a review**, confirm the version and enter eligible people. Opening the form sends nothing. A team name is a clue about whom to ask and grants no access.
+
+In the other direction, select a dependency block and look under **Another team’s system**. Its version is the one seen in the directory lookup. **Open system** prefers a previously saved local copy, which may be older and remains on the device after access ends. Fetching a new copy requires current access. If a link stops working, the block remains usable. Confirm the replacement with the owner before changing the link.

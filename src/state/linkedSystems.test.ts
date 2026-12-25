@@ -262,3 +262,18 @@ describe('opening the system', () => {
     expect(words()).toEqual({ note: expect.stringContaining('was stopped or has run out'), canOpen: false })
   })
 })
+
+it('drops old directory metadata when an owner unlists a system during the same sign-in', async () => {
+  await team.list({ id: LINK, title: TITLE, owner: TEAM })
+  link()
+  await names().lookUp()
+  expect(names().names[LINK]?.version).toBe(1)
+  await team.unlist(LINK)
+  const refreshed = names().tryAgain()
+  expect(words().title).toBeUndefined()
+  await refreshed
+  await names().checkAccess(LINK)
+  expect(words().title).toBeUndefined()
+  expect(words().canOpen).toBe(true)
+  expect(linkOf()).toBe(LINK)
+})

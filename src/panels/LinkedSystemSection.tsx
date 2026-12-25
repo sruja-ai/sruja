@@ -1,5 +1,5 @@
 import { ArrowRight, Building2 } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { canLinkSystem, linkedSystemOf } from '../model/linkedSystems.ts'
 import type { ModelNode } from '../model/types.ts'
@@ -33,10 +33,10 @@ function LinkedSystem({ block, link }: { block: string; link: string }) {
   const hasSignIn = firebaseAuth().available
   const { title, team, note, canOpen, canRetry } = linkedSystemWords(link, state, hasSignIn)
   const isUnchecked = state.unlisted[link] === null
-  const { lookUp, checkAccess, tryAgain } = state
+  const { checkAccess, tryAgain } = state
   const section = useRef<HTMLDivElement>(null)
 
-  useEffect(() => void lookUp(), [lookUp])
+  useLayoutEffect(() => void tryAgain(), [tryAgain, link])
   useEffect(() => {
     if (isUnchecked) void checkAccess(link)
   }, [isUnchecked, checkAccess, link])
@@ -56,6 +56,7 @@ function LinkedSystem({ block, link }: { block: string; link: string }) {
           <p className="linked-system__name">
             {title}
             <span className="linked-system__team">{team}</span>
+            <span className="linked-system__team">Declared dependency · Version {state.names[link]?.version}</span>
           </p>
         )}
         <div role="status">
