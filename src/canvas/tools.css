@@ -677,3 +677,13 @@
   fill: var(--info);
 }
 
+
+@container (height < 300px) {
+  .canvas:has(> .canvas-blocks) .react-flow__controls {
+    margin-bottom: var(--space-4);
+  }
+
+  .canvas .canvas-blocks {
+    top: var(--space-4);
+  }
+}
