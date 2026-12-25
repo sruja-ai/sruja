@@ -248,7 +248,7 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.match(result.summary, /- `bad-shape\.json` is new as a diagram on this branch; nothing to compare it against yet\./)
       assert.match(result.summary, /  Orders API → Orders API v2/)
     }
-    // A Sruja file holding several diagrams is listed as not compared, not as an error.
+    // Compare bundles by name, including changes between one and many diagrams.
     {
       const dir = newRepo({
         'bundle.json': bundle('Orders API'),
@@ -265,11 +265,11 @@ runTest('the example architecture check compares changed diagrams in another rep
       const result = run(dir)
       assert.equal(result.status, 0, result.log)
       assert.ok(!result.summary.includes('Error:'), 'files holding several diagrams do not fail the check')
-      assert.match(result.summary, /- `bundle\.json` holds several diagrams and was not compared\./)
-      assert.match(result.summary, /- `one-to-many\.json` holds several diagrams and was not compared\./)
-      assert.match(result.summary, /- `many-to-one\.json` held several diagrams on the base branch and was not compared\./)
-      assert.match(result.summary, /- `removed-bundle\.json` held several diagrams on the base branch and was not compared\./)
-      assert.match(result.summary, /- `added-bundle\.json` holds several diagrams and was not compared\./)
+      assert.match(result.summary, /## `bundle\.json`[\s\S]*"api": Orders API → Orders API v2/)
+      assert.match(result.summary, /## `one-to-many\.json`[\s\S]*added diagram "other"/)
+      assert.match(result.summary, /## `many-to-one\.json`[\s\S]*removed diagram "other"/)
+      assert.match(result.summary, /- `removed-bundle\.json` was removed on this branch/)
+      assert.match(result.summary, /- `added-bundle\.json` is new on this branch/)
       assert.ok(!result.summary.includes('No diagram files changed'), 'several-diagram files are still changed diagrams')
     }
     // A file that held diagrams on the base and can no longer be read is an error, not "not compared".

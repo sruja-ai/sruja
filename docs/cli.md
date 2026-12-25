@@ -24,7 +24,13 @@ connection, with the questions the change settles and the ones it adds. It uses 
 the change adds an invariant the earlier drawing did not have, which is what a pull request
 check wants: an invariant that was already there, or one the change settles, does not fail it.
 
-The optional pull-request check in [architecture-check.example.yml](architecture-check.example.yml) runs this `diff` over changed diagrams. The workflow fetches the tool from the public repository at the commit of release `sruja-v0.11.0`, installs its runtime dependencies in the runner's temporary directory, and lets the tool decide which changed files hold a diagram it can read. A changed diagram is shown in the summary, and a difference between diagrams never fails the step. A file that held no diagram on the base branch, including invalid JSON, a commented `tsconfig.json` or JSON from another tool, is listed as skipped with the reason. A Sruja file that holds several diagrams is listed as not compared. A file that held a diagram on the base branch and is now invalid JSON, unreadable or no longer a diagram is an error; the step fails after the remaining files are compared. A failed fetch, a failed install and a file the tool cannot classify also fail the step. A diagram whose base version could not be read is noted as having no readable earlier version to compare with. To move to a newer release, change the pinned commit in the workflow to the commit its release tag names. The example needs only read permission and installs nothing in the adopting repository.
+When either file holds several diagrams, `diff` matches diagrams by exact name regardless of order.
+Each diagram in a multi-diagram file needs a unique, nonblank name. A rename appears as a removal
+and an addition. An unnamed standalone drawing is separate from every named diagram. The summary
+labels changes by diagram, and `--gate` counts all blocking findings in a newly added diagram as new.
+Comparing two single drawings still compares them directly, even if their names differ.
+
+The optional pull-request check in [architecture-check.example.yml](architecture-check.example.yml) runs this `diff` over changed diagrams. The workflow fetches the tool from the public repository at the pinned commit, installs its runtime dependencies in the runner's temporary directory, and lets the tool decide which changed files hold a diagram it can read. A changed diagram is shown in the summary, and a difference between diagrams never fails the step. A file that held no diagram on the base branch, including invalid JSON, a commented `tsconfig.json` or JSON from another tool, is listed as skipped with the reason. A file that held a diagram on the base branch and is now invalid JSON, unreadable or no longer a diagram is an error; the step fails after the remaining files are compared. A failed fetch, a failed install and a file the tool cannot classify also fail the step. A diagram whose base version could not be read is noted as having no readable earlier version to compare with. To move to a newer release, change the pinned commit in the workflow to the commit its release tag names. The example needs only read permission and installs nothing in the adopting repository.
 
 `freshness` reads the saved review in each file (the `reviewBaseline` a person's marking as
 checked records) and says who reviewed it, when, and how many changes a reviewer would act on
@@ -76,7 +82,7 @@ check or target is gone, and one warning for each record that does not read, wit
 
 Records change no exit code, and `check` does not show them. A diagram without records reads as it always did.
 
-Review commands require a single diagram. To explore a multi-diagram save, use `context`.
+`check`, `questions` and `freshness` require a single diagram per file. To explore a multi-diagram save, use `context`.
 
 ## Explore a system
 
