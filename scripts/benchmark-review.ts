@@ -116,6 +116,35 @@ function groupOwnerChange(): void {
   }
 }
 
-if (process.argv.includes('--group-owner')) groupOwnerChange()
+/** Measure each edit from the same starting point, excluding construction of the next model from both measurements. */
+function editCosts(): void {
+  writeLine('| Blocks | Edges | Edit | Full review median / p95 (ms) | History comparison median / p95 (ms) |')
+  writeLine('| --- | --- | --- | --- | --- |')
+  for (const blocks of sizes) {
+    const base = drawingOf(blocks, extraConnections)
+    const cases: [string, Model][] = [
+      ['Rename first service', { ...base, nodes: base.nodes.map((node, i) => i === 0 ? { ...node, name: 'Service A1' } : node) }],
+      ['Reset all retries', { ...base, edges: base.edges.map(edge => ({ ...edge, props: { ...edge.props, retries: 0 } })) }],
+    ]
+    for (const [edit, changed] of cases) {
+      if (sameDiagram(base, changed)) continue
+      const review: number[] = []
+      const history: number[] = []
+      runRules(changed, [core])
+      for (let i = 0; i < samples; i++) {
+        history.push(timed(() => void sameDiagram(base, changed)))
+        review.push(timed(() => void runRules(changed, [core])))
+      }
+      const pair = (times: number[]) => {
+        const { median, p95 } = summary(times)
+        return median.toFixed(2) + ' / ' + p95.toFixed(2)
+      }
+      writeLine(`| ${blocks} | ${base.edges.length} | ${edit} | ${pair(review)} | ${pair(history)} |`)
+    }
+  }
+}
+
+if (process.argv.includes('--edits')) editCosts()
+else if (process.argv.includes('--group-owner')) groupOwnerChange()
 else if (process.argv.includes('--by-rule')) perRule()
 else wholeRun()
