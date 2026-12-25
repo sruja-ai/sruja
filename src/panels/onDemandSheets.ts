@@ -28,6 +28,8 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   // Whether this build offers the discussion of a team link. MoreMenu.tsx reads the same switch. Each reads it directly, so a build
   // with it off drops the import before it splits the files. The share service has its own switch for writing.
   ...(import.meta.env.VITE_TEAM_DISCUSSION === '1' ? [{ name: 'Team discussion', load: () => import('./DiscussionSheet.tsx').then((part) => part.DiscussionSheet), isOpen: (ui: UiState) => ui.discussion, close: (ui: UiState) => ui.setDiscussion(false) }] : []),
+  // The same for the reviews of its versions. Library.tsx, MoreMenu.tsx, VersionBar.tsx and useUnseenWatched.ts read this switch too.
+  ...(import.meta.env.VITE_VERSION_REVIEW === '1' ? [{ name: 'Version review', load: () => import('./VersionReviewSheet.tsx').then((part) => part.VersionReviewSheet), isOpen: (ui: UiState) => ui.versionReview, close: (ui: UiState) => ui.setVersionReview(false) }] : []),
 ]
 
 /** Runs once the page has nothing better to do. Returns a function that cancels it. */

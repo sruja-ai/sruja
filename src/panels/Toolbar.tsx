@@ -35,6 +35,7 @@ export function Toolbar() {
   const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
   const unseen = useUi((state) => state.unseenWatched)
+  const waiting = useUi((state) => state.waitingReviews)
   const publishOffer = usePublishOffer(openId)
   const homeButton = useRef<HTMLButtonElement>(null)
   const nameButton = useRef<HTMLButtonElement>(null)
@@ -55,7 +56,7 @@ export function Toolbar() {
   return (
     <header className="topbar">
       <div className="topbar__brand">
-        {!phone && <BrandButton buttonRef={homeButton} unseen={unseen} />}
+        {!phone && <BrandButton buttonRef={homeButton} unseen={unseen} waiting={waiting} />}
         {overviewOpen ? (
           <>
             {phone && <Logo />}
@@ -282,16 +283,17 @@ function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonEl
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
   const unseen = useUi((state) => state.unseenWatched)
+  const waiting = useUi((state) => state.waitingReviews)
 
   return (
     <div className="topbar__named">
       {isPhone ? (
-        <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
+        <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen, waiting)} onClick={() => useUi.getState().setLibrary(true)}>
           <Logo />
           <span className="topbar__diagram-name">{name}</span>
           {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
           {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
-          {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
+          {unseen + waiting > 0 && <span className="topbar__dot" aria-hidden="true" />}
           <ChevronDown size={14} aria-hidden="true" />
         </button>
       ) : (
@@ -307,20 +309,20 @@ function NameBlock({ nameButton, isPhone }: { nameButton: RefObject<HTMLButtonEl
 }
 
 /** The app mark and wordmark at the far left of the desktop bar: the single Library trigger on desktop. */
-function BrandButton({ buttonRef, unseen }: { buttonRef: RefObject<HTMLButtonElement | null>; unseen: number }) {
+function BrandButton({ buttonRef, unseen, waiting }: { buttonRef: RefObject<HTMLButtonElement | null>; unseen: number; waiting: number }) {
   return (
     <button
       type="button"
       ref={buttonRef}
       className="topbar__home"
       aria-haspopup="dialog"
-      aria-label={brandButtonLabel(unseen)}
+      aria-label={brandButtonLabel(unseen, waiting)}
       title="Open Library"
       onClick={() => useUi.getState().setLibrary(true)}
     >
       <Logo />
       <span className="topbar__name">Sruja</span>
-      {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
+      {unseen + waiting > 0 && <span className="topbar__dot" aria-hidden="true" />}
     </button>
   )
 }

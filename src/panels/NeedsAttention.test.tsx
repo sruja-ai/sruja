@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { structuralSnapshot } from '../io/reviewDelta.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import { useOwnLinks } from '../state/ownLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node, stored } from '../testing/fixtures.ts'
@@ -11,6 +13,10 @@ import { panelTest } from '../testing/panelTest.ts'
 import { NeedsAttention } from './NeedsAttention.tsx'
 
 const links = vi.hoisted(() => vi.fn())
+const origins = vi.hoisted(() => vi.fn())
+const published = vi.hoisted(() => vi.fn())
+vi.mock('../state/publishOffer.ts', () => ({ hasPublishBase: published }))
+vi.mock('../state/teamLinks.ts', async (original) => ({ ...(await original<typeof import('../state/teamLinks.ts')>()), originOf: origins }))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react', async (original) => {
@@ -40,6 +46,9 @@ beforeEach(() => {
   useUi.setState({ needsAttention: true, attentionFilters: { owner: '', reason: '' }, sharing: false, linkSettings: null, comparing: false, viewOnly: false })
   openDiagram.mockReset().mockResolvedValue(undefined)
   links.mockReset().mockReturnValue(null)
+  published.mockReset().mockReturnValue(false)
+  origins.mockReset().mockReturnValue(null)
+  useOwnLinks.setState({ uid: null, ends: {} })
   vi.stubGlobal('requestAnimationFrame', vi.fn())
   panel.reset()
 })
@@ -118,4 +127,48 @@ it('opens the diagram with Properties ready for its review changes', async () =>
   await Promise.resolve()
   expect(openDiagram).toHaveBeenCalledWith('root', { tab: 'properties', panelOpen: true, pick: null })
   expect(useUi.getState().needsAttention).toBe(false)
+})
+
+it('opens at a system from the directory without filters that could hide it, and gives the focus to its name', () => {
+  useUi.setState({ attentionFilters: { owner: 'Platform', reason: '' } })
+  useUi.getState().setNeedsAttention(true, { systemId: 'other', returnTo: 'directory-link' })
+  const html = panel.draw()
+  expect(html).toContain('2 systems shown')
+  expect(html).toMatch(/<h3[^>]*data-first="true"[^>]*>Payments</)
+  expect(html).not.toMatch(/id="attention-owner"[^>]*data-first/)
+  useUi.getState().setNeedsAttention(true)
+  expect(panel.draw()).toMatch(/id="attention-owner"[^>]*data-first/)
+})
+
+it('uses the end dates of team links read for this account only, and says when one is not known', async () => {
+  const original = firebaseAuth()
+  firebaseAuthIs({ ...original, current: () => ({ uid: 'ana', email: null, hd: 'example.com' }) })
+  try {
+    origins.mockImplementation((id) => id === 'root' ? { share: 'team-link', version: 2 } : null)
+    expect(panel.draw()).toContain('The end date of 1 team link is not known here.')
+    const own = [{ id: 'team-link', title: 'Orders', mode: 'team' as const, expiresAt: '2026-12-27T00:00:00Z', updatedAt: at }]
+    useOwnLinks.getState().keepOwnLinks('ben', own)
+    expect(panel.draw()).not.toContain('The team link ends')
+    useOwnLinks.getState().keepOwnLinks('ana', own)
+    const html = panel.draw()
+    expect(html).toContain('The team link ends on 27 Dec')
+    expect(html).not.toContain('not known here')
+    // Without the published version in this browser, Link settings is where the link can be seen to.
+    panel.click('Open team link')
+    await Promise.resolve()
+    expect(useUi.getState().linkSettings).toMatchObject({ id: 'team-link', mode: 'team' })
+    useUi.setState({ linkSettings: null })
+    published.mockReturnValue(true)
+    panel.draw()
+    panel.click('Open team link')
+    await Promise.resolve()
+    expect(useUi.getState().publishing).toBe(true)
+    expect(panel.draw()).toBe('')
+    useUi.setState({ publishing: false })
+    // Publishing again moves the end date.
+    useOwnLinks.getState().setLinkEnd('team-link', '2027-03-24T00:00:00Z')
+    expect(panel.draw()).not.toContain('The team link ends')
+  } finally {
+    firebaseAuthIs(original)
+  }
 })

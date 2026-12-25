@@ -7,7 +7,8 @@
  * refused when it tries to go to another diagram, and writes nothing on the way out, so a reload
  * lands on what the other tab kept and takes nothing away. A deletion from the other tab is walked
  * the same way. And edits to two separate diagrams, one in each tab, must both be kept, since the
- * one has nothing to do with the other. The card is walked over an open Library as well.
+ * one has nothing to do with the other. The card is walked over an open Library as well, and Undo
+ * and Redo of steps that change a diagram which is not open.
  *
  * Run `npm run build` first, then `npm run smoke:crosstab`. The browser is Chromium unless
  * `SMOKE_BROWSER` names another (`npx playwright install chromium`).
@@ -21,6 +22,7 @@ import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
+import { checkUndoAcrossTabs } from './smoke-crosstab-undo.mjs'
 
 const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
 
@@ -419,6 +421,15 @@ try {
     ].map((one) => cardOverLibrary(browser, url, one)),
   )
   console.log(`${LABEL}: the card stood over the open Library, and both its buttons worked by mouse, touch and keyboard.`)
+
+  await checkUndoAcrossTabs(browser, async (context) => {
+    const page = await context.newPage()
+    await page.addInitScript(seedOnce, [...KEYS, SEED])
+    await page.goto(url, { waitUntil: 'load' })
+    await page.locator('.react-flow__node').first().waitFor()
+    return page
+  })
+  console.log(`${LABEL}: Undo and Redo wrote nothing over a diagram another tab had changed, said so, and worked when it had not.`)
 
   assert.equal(wrongA.length, 0, `the first tab went wrong: ${wrongA.join(' | ')}`)
   assert.equal(wrongB.length, 0, `the second tab went wrong: ${wrongB.join(' | ')}`)
