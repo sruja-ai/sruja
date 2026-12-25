@@ -1,10 +1,12 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
+import { noticeRecords } from './noticeRecords.ts'
 import { reviewRecords } from './reviewRecords.ts'
 import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
+import type { ShareDb, ShareTransaction } from './shareDb.ts'
 import { withReader } from './readerTransaction.ts'
-import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, isLive, isSameLink, isSameOwner, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
+import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, isLive, isSameLink, isSameOwner, listedShareOf, madeFor, SUMMARY_FIELDS, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -51,57 +53,6 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, is
  * watcher, channel and review to the link's new expiry in the same one (`underLink.ts`), so they go when the link goes.
  */
 
-/** One document handle: the only face of `collection().doc()` the store needs. */
-export type ShareDoc = {
-  get(): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
-  set(data: Record<string, unknown>): Promise<unknown>
-  delete(): Promise<unknown>
-}
-
-export type ShareProjection = {
-  get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
-  where(field: string, op: string, value: unknown): Pick<ShareProjection, 'get'>
-}
-
-/**
- * What `shareRecords` uses of Firestore, so a test can stand in without the Google library. This file must not import that
- * library, not even its types: `src/testing/teamService.ts` brings it into the page's build, which has no server packages.
- */
-export type ShareDb = {
-  /** A field value that removes the field in a document update. */
-  readonly deleteField: unknown
-  collection(name: string): {
-    doc(id: string): ShareDoc
-    get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
-    select(...fields: string[]): ShareProjection
-    where(field: string, op: string, value: unknown): {
-      get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
-    }
-  }
-  /** Reads across every collection of one name, whatever share it sits under. */
-  collectionGroup(name: string): {
-    where(field: string, op: string, value: unknown): {
-      get(): Promise<{ docs: { id: string; data: () => Record<string, unknown>; ref: { parent: { parent: { id: string } } } }[] }>
-    }
-  }
-  /**
-   * Every read and write in `fn` lands together or not at all, and what `fn` says comes back. Only a read taken
-   * through `tx.get` or `tx.getAll` joins the transaction — a plain `get()` beside it is not checked against what else wrote
-   * while `fn` ran, so two callers could both find the check true and both write. The ops take the same doc objects
-   * `collection().doc()` returns.
-   */
-  runTransaction<T>(fn: (tx: ShareTransaction) => Promise<T>): Promise<T>
-}
-
-export type ShareTransaction = {
-  get(query: ShareProjection): ReturnType<ShareProjection['get']>
-  get(doc: ShareDoc): ReturnType<ShareDoc['get']>
-  getAll(...args: [...ShareDoc[], { fieldMask: string[] }]): Promise<{ id: string; data(): Record<string, unknown> | undefined }[]>
-  update(doc: ShareDoc, data: Record<string, unknown>): unknown
-  set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>
-  delete(doc: ShareDoc): Promise<unknown>
-}
-
 const COLLECTION = 'shares'
 /** One document per Workspace, written each time a link is listed in it or a listed link is published. */
 const DIRECTORIES = 'directories'
@@ -109,8 +60,6 @@ const DIRECTORIES = 'directories'
 const CANCELLED = 'cancelledPublishes'
 /** Far longer than a request can stay on its way. */
 const CANCELLED_FOR = 24 * 60 * 60 * 1000
-/** The list fields only. The diagram body is never asked for. */
-const LIST_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
 /** What a directory search reads. The diagram body is never asked for. */
 const DIRECTORY_FIELDS = ['access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
@@ -199,9 +148,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return true
     })
   return {
-    feedback(link, person, asked) {
+    ...noticeRecords(db, clock),
+    feedback(link, person, asked, tellPeople) {
       return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
-        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked))
+        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked, tellPeople))
     },
     review(link, person, asked) {
       return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
@@ -223,7 +173,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       await at(id).delete()
     },
     async listFor(ownerUid) {
-      const asked = await db.collection(COLLECTION).select(...LIST_FIELDS).where('ownerUid', '==', ownerUid).get()
+      const asked = await db.collection(COLLECTION).select(...SUMMARY_FIELDS).where('ownerUid', '==', ownerUid).get()
       return asked.docs
         .map((one) => summaryOf(one.id, one.data()))
         .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())

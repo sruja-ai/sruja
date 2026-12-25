@@ -1,7 +1,7 @@
 import { mayRead } from './accessRules.ts'
 import type { LinkIdentity, ShareRecord } from './records.ts'
 import { fromData, isLive, isSameLink } from './shareDocs.ts'
-import type { ShareDb, ShareTransaction } from './shareRecords.ts'
+import type { ShareDb, ShareTransaction } from './shareDb.ts'
 
 type Fields = Record<string, unknown>
 

@@ -4,7 +4,7 @@ import type { ReviewResult, ShareRecord } from './records.ts'
 import { approvedIn, decidedBy, decisionsBy, fingerprintOf, liveReview, mayReplaceReviewer, reviewData, reviewerFor, reviewView, type StoredReview } from './reviewDocs.ts'
 import { DECISION_LIMIT, outcomeOf, REPLACE_LIMIT, reviewersOf } from './reviewRules.ts'
 import { belongsTo } from './shareDocs.ts'
-import type { ShareDb, ShareTransaction } from './shareRecords.ts'
+import type { ShareDb, ShareTransaction } from './shareDb.ts'
 
 /*
  * The reviews of one team link, a document per version at `shares/{id}/reviews/{n}`, read and written only inside the
