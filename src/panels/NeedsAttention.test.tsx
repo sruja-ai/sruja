@@ -135,9 +135,9 @@ it('opens at a system from the directory without filters that could hide it, and
   const html = panel.draw()
   expect(html).toContain('2 systems shown')
   expect(html).toMatch(/<h3[^>]*data-first="true"[^>]*>Payments</)
-  expect(html).not.toMatch(/<select[^>]*data-first/)
+  expect(html).not.toMatch(/id="attention-owner"[^>]*data-first/)
   useUi.getState().setNeedsAttention(true)
-  expect(panel.draw()).toMatch(/<select[^>]*data-first/)
+  expect(panel.draw()).toMatch(/id="attention-owner"[^>]*data-first/)
 })
 
 it('uses the end dates of team links read for this account only, and says when one is not known', async () => {
