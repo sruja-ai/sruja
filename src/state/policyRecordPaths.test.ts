@@ -3,15 +3,17 @@ import { publishedTextOf } from '../io/compare.ts'
 import { bundleText, importDiagram } from '../io/importExport.ts'
 import { shareFetchIs, shareServiceIs, sharedLinkIn } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { removePolicy } from '../model/appliedPolicies.ts'
+import { policiesOf, removePolicy } from '../model/appliedPolicies.ts'
 import { copyOf, pasted } from '../model/clipboard.ts'
 import { isBlank } from '../model/defaults.ts'
 import { extract } from '../model/detail.ts'
 import { addBlock, addConnection, removeElements } from '../model/ops.ts'
+import { readPolicyRecords } from '../model/policyRecords.ts'
 import type { Model } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { model, node, stored } from '../testing/fixtures.ts'
-import { decision, evidence, ledgerModel, restrictedEvidence } from '../testing/policyRecords.ts'
+import { policyRecordStandings, recordFingerprint } from '../rules/policyRecordStanding.ts'
+import { ACCESS, RECOVERY, decision, evidence, ledgerModel, restrictedEvidence } from '../testing/policyRecords.ts'
 import { fakeShareService } from '../testing/shareService.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
@@ -79,6 +81,34 @@ describe('moving blocks to a diagram of their own', () => {
     for (const side of Object.values(move(ledgerModel(), ['ledger']))) expect('policyRecords' in side).toBe(false)
   })
 
+  /** How the checks about one target stand, and the records whose policy, check or target is gone. */
+  const standingsOf = (drawing: Model, target: string) => {
+    const { records, unread } = readPolicyRecords(drawing.policyRecords)
+    const own = ({ target: about }: { target: string }) => about === target
+    const { standings, detached } = policyRecordStandings({ model: drawing, records: records.filter(own), unread: unread.filter(own), policies: policiesOf(drawing), today: '2026-12-24' })
+    return { standings: standings.map(({ policy, standing, decision }) => [policy, standing, decision?.changed ?? []]), detached }
+  }
+  const decidedAbout = (drawing: Model, target: string, id: string) => decision({ id, target, about: recordFingerprint(drawing, ACCESS.rules[0]!, target)! })
+
+  it('leaves a decision in force when its block moves with all it is joined to, and takes only the policy it names', () => {
+    const drawing: Model = { ...ledgerModel(), policyRecords: [decidedAbout(ledgerModel(), 'ledger', 'd1')] }
+    const before = standingsOf(drawing, 'ledger')
+    expect(before).toEqual({ standings: [['access', 'decided', []]], detached: [] })
+    const { parent, detail } = move(drawing, ['api', 'ledger'])
+    expect(standingsOf(detail, 'ledger')).toEqual(before)
+    expect(detail.policies).toEqual([ACCESS])
+    expect(parent.policies).toEqual([ACCESS, RECOVERY])
+  })
+
+  it('asks for another look, and does not call the policy removed, when a connection of the block is made again', () => {
+    const { detail } = move({ ...ledgerModel(), policyRecords: [decidedAbout(ledgerModel(), 'ledger', 'd1')] }, ['ledger'])
+    expect(standingsOf(detail, 'ledger')).toEqual({ standings: [['access', 'reopened', ['connections']]], detached: [] })
+  })
+
+  it('takes no policy along without a record that names one', () => {
+    expect(move(ledgerModel(), ['ledger']).detail).not.toHaveProperty('policies')
+  })
+
   it('leaves a list that is not one as it is', () => {
     const { parent, detail } = move({ ...recorded(), policyRecords: 'records' }, ['ledger'])
     expect(parent.policyRecords).toBe('records')
@@ -122,6 +152,23 @@ describe('keeping and sending a diagram', () => {
     const before: Model = { ...recorded(), policyRecords: RECORDS.slice(0, 3) }
     keepUndo('orders', { past: [ledgerModel(), before], future: [] })
     expect(keptUndo('orders', recorded()).past).toEqual([ledgerModel(), before])
+  })
+
+  it('keeps the records with their policy when blocks move, and gives them back when that step is undone', async () => {
+    await now().importModel({ ...recorded(), policyRecords: [evidence()] }, 'Orders')
+    const [home, before] = [now().id, drawn()]
+    const { parent } = extract(before, ['ledger'], { id: 'inside', name: 'Inside' }, { id: home }, [core])!
+    await useDiagram.getState().replace(parent)
+    expect(drawn().policyRecords).toBeUndefined()
+    useDiagram.getState().undo()
+    expect(drawn()).toEqual(before)
+
+    await now().move(['ledger'], 'Inside')
+    const inside = now().id
+    await now().open(home)
+    expect(drawn()).toMatchObject({ policies: [ACCESS, RECOVERY] })
+    await now().open(inside)
+    expect(drawn()).toMatchObject({ policies: [ACCESS], policyRecords: [evidence()] })
   })
 
   it('keeps them in a copy of the diagram', async () => {
