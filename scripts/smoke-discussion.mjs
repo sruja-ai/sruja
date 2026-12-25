@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
-const LINK = 'abcdefghijklmnop'
+export const LINK = 'abcdefghijklmnop'
 const DOMAIN = 'acme.example'
 const FIXTURE_PATH = '/smoke-discussion-fixture.js'
-const SERVICE = 'https://share.example'
+export const SERVICE = 'https://share.example'
 
 // The app with a test-only sign-in, and the open diagram marked as a copy of version 1 of the link.
-const fixture = {
+export const fixture = {
   name: 'smoke-discussion-fixture',
   transformIndexHtml: {
     order: 'pre',
@@ -55,7 +55,7 @@ const SECOND = drawing([block('api', 'Reports')])
 const bundle = (model) => ({ version: 2, diagrams: [{ id: 'orders', name: 'Orders', model }] })
 
 /** The share service over a database in memory, with a link of one version for ana, who owns it, and ben, its reader. */
-async function startService(vite) {
+export async function startService(vite) {
   const load = (path) => vite.ssrLoadModule(path)
   const { fakeTeamService } = await load('/src/testing/teamService.ts')
   const { sendTeamShare, shareFetchIs, shareServiceIs } = await load('/src/io/share.ts')
