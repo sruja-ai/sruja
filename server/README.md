@@ -200,7 +200,7 @@ After that, do not roll back past the version that added feedback. Turn writing 
 Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
-`threads.expiresAt`, `reviews.expiresAt` and `notices.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
+`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
 the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. Run `server/infra/setup.sh` again for an existing project.
 
 ### Notices of a discussion
@@ -217,24 +217,28 @@ See the [request and response types](../src/io/linkNotices.ts).
 `POST /me/notices/read` takes `{"threads":[{"id":"…","messages":3}]}`, 1 to 50 threads, with how many messages of each the
 person has been shown. A reply that arrived after those stays unread. It counts against 20 changes per account per minute.
 
-Firestore keeps one document for each person, `notices/<account>`, with the ids of the link and the thread, the kind
-and the number of messages. It has no names, titles or message text. Those are read from the link and the
+Firestore keeps one document for each thread that waits for a person, `notices/<account>/waiting/<thread>`, with the id of
+the link, the kind and the number of messages. It has no names, titles or message text. Those are read from the link and the
 thread on each GET, after the same access check as opening the link. A link that was stopped, has expired, was made again
-under the same id or is closed to the person now is left out, and is not counted. The 51st thread replaces the oldest one.
-A GET costs 1 read when nothing waits, and otherwise 1 more for each link and each thread.
+under the same id or is closed to the person now is left out, and is not counted. So is an entry that cannot be read.
+Each GET counts against 20 per account per minute. It reads up to 50 entries, and one document for each of their links and
+threads.
 
-A notice is written in the same transaction as its message, so both are saved or neither is. If Firestore refuses the
-notice, the message is refused too and the person can send it again. A list that cannot be read does not stop a message: it
-starts again with the new entry.
+A notice is written in the same transaction as its message, so both are saved or neither is. It is written without being read
+first, and each thread has its own document. So messages to one person at the same moment do not wait for each other,
+and marking a thread as read does not hold up a reply.
 
 #### Turning notices on
 
-Writing is off until `NOTICE_WRITES` in `src/main.ts` is `true`. Nothing is read or written for notices while a message is
+Writing is off until `NOTICE_WRITES` in `src/main.ts` is `true`. Nothing is written for notices while a message is
 saved. The two routes above work either way. Turn it on in a later change, once `server/infra/setup.sh` has run and the TTL on
-`notices.expiresAt` is active. It needs no index and no migration. Messages from before that are not told.
+`waiting.expiresAt` is active. No migration is needed. Messages from before that are not told.
+
+No index has to be made. The list is filtered and sorted by `expiresAt` alone, inside one person’s collection, and Firestore
+indexes every single field that way by itself. It would fail if someone exempted `waiting.expiresAt` from indexing.
 
 Rolling back to an earlier version is safe: it leaves the documents alone, and the TTL removes each one 90 days after
-its last entry was added.
+its last message.
 
 ### Review of a version
 

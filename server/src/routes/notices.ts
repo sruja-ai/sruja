@@ -19,6 +19,7 @@ export async function myNotices(request: Request, env: Env, allowed: Allowed, no
   const who = await signedInCaller(request, env, allowed, now)
   if (who instanceof Response) return who
   const records = env.RECORDS!
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `notices:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
   try {
     const opened = new Map<string, boolean>()
     const notices: Notice[] = []
@@ -54,7 +55,7 @@ export async function markNoticesRead(request: Request, env: Env, allowed: Allow
   if (request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
   const who = await signedInCaller(request, env, allowed, now)
   if (who instanceof Response) return who
-  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `notices:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `notices-read:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
   const read = await readBody(request)
   if (!read) return reply(400, allowed, { error: 'word' })
   try {

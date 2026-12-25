@@ -1,4 +1,4 @@
-import type { ShareDb, ShareDoc, ShareProjection } from '../src/shareRecords.ts'
+import type { ShareDb, ShareDoc, ShareProjection } from '../src/shareDb.ts'
 
 /*
  * The version methods run against a fake db, so these run without an emulator. The fake keeps every document in one
@@ -8,6 +8,17 @@ import type { ShareDb, ShareDoc, ShareProjection } from '../src/shareRecords.ts'
 
 /** A fake doc carries the whole path it was made for, which the ShareDoc face does not speak of. */
 type FakeDoc = ShareDoc & { key: string }
+/** Like Firestore's, its `data` works only when called on the snapshot. The kept object is new after every write, so it can stand for the time of the write. */
+class FakeSnapshot {
+  readonly exists = true
+  readonly updateTime: Record<string, unknown>
+  constructor(kept: Record<string, unknown>) {
+    this.updateTime = kept
+  }
+  data() {
+    return this.updateTime
+  }
+}
 type FakeProjection = ShareProjection & { path: string; fields: string[] }
 type ReadResult = Awaited<ReturnType<ShareDoc['get'] | ShareProjection['get']>>
 
@@ -24,6 +35,7 @@ export function aFakeDb(txGot?: string[]): ShareDb {
     const kept = data[field]
     if (op === '==') return kept === value
     if (op === 'array-contains') return Array.isArray(kept) && kept.includes(value)
+    if (kept instanceof Date && value instanceof Date && op === '>') return kept > value
     if (typeof kept !== 'number' || typeof value !== 'number') return false
     if (op === '<') return kept < value
     if (op === '<=') return kept <= value
@@ -43,12 +55,13 @@ export function aFakeDb(txGot?: string[]): ShareDb {
       key,
       async get() {
         const data = docs.get(key)
-        return data === undefined ? { exists: false } : { exists: true, data: () => data }
+        return data === undefined ? { exists: false } : new FakeSnapshot(data)
       },
       async set(data: Record<string, unknown>) {
         docs.set(key, data)
       },
-      async delete() {
+      async delete(only) {
+        if (only && docs.get(key) !== only.lastUpdateTime) throw Object.assign(new Error('Changed since'), { code: 9 })
         docs.delete(key)
       },
     }
@@ -89,8 +102,24 @@ export function aFakeDb(txGot?: string[]): ShareDb {
                 .map(({ id, data }) => ({ id, data: () => data })),
             }
           },
+          orderBy: (by: string, direction: 'asc' | 'desc') => ({
+            limit: (count: number) => ({
+              async get() {
+                const rows = under(name).filter(({ data }) => matches(data, field, op, value))
+                rows.sort((one, other) => (Number(one.data[by]) - Number(other.data[by])) * (direction === 'asc' ? 1 : -1))
+                return { docs: rows.slice(0, count).map(({ id, data }) => ({ id, data: () => data })) }
+              },
+            }),
+          }),
         }),
       }
+    },
+    async getAll(...args) {
+      const { fieldMask } = args.pop() as { fieldMask: string[] }
+      return args.filter((doc): doc is FakeDoc => 'key' in doc).map(({ key }) => {
+        const data = docs.get(key)
+        return { id: key.split('/').at(-1)!, data: () => data && only(data, fieldMask) }
+      })
     },
     collectionGroup(name: string) {
       return {

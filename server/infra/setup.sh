@@ -79,7 +79,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt, notices.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid and reviews.waitingFor"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt, waiting.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid and reviews.waitingFor"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -130,9 +130,10 @@ gcloud firestore fields ttls update expiresAt \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
-# What waits for a person goes 90 days after the last discussion was added to it.
+# Each discussion that waits for a person goes 90 days after its last message. They live under notices/<account>, hence the
+# collection group. The list is asked for by this field too, with the index Firestore makes by itself: do not exempt it.
 gcloud firestore fields ttls update expiresAt \
-  --collection-group=notices \
+  --collection-group=waiting \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true

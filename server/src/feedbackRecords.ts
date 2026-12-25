@@ -3,9 +3,9 @@ import type { Person } from './accessRules.ts'
 import { liveThread, mayResolve, threadData, visibleThread, type StoredThread } from './feedbackDocs.ts'
 import { isThreadId, REPLY_LIMIT, targetWords, THREAD_LIMIT } from './feedbackRules.ts'
 import type { FeedbackResult, ShareRecord } from './records.ts'
-import { openNotices } from './noticeRecords.ts'
+import { writeNotices } from './noticeRecords.ts'
 import { belongsTo } from './shareDocs.ts'
-import type { ShareDb, ShareDoc, ShareTransaction } from './shareRecords.ts'
+import type { ShareDb, ShareDoc, ShareTransaction } from './shareDb.ts'
 
 type Fields = Record<string, unknown>
 type ThreadDoc = { id: string; doc: ShareDoc; data: Fields }
@@ -109,7 +109,9 @@ export function feedbackRecords(db: ShareDb, id: string) {
         ? [visibleThread(JSON.parse(String(row.data.thread)), row.id, link, person, now, kept)] : []) }
     }
 
-    const openFor = (uids: string[]) => openNotices(tx, db, link, tellPeople ? uids.filter((uid) => uid !== person.uid) : [], now)
+    const tell = async (uids: string[], told: Parameters<typeof writeNotices>[4]) => {
+      if (tellPeople) await writeNotices(tx, db, link, uids.filter((uid) => uid !== person.uid), told, now)
+    }
     const actor = { uid: person.uid, by: person.email, at: now.toISOString() }
     if (asked.action === 'start') {
       // The id can belong to a later link with other readers. A thread id already belongs to one link.
@@ -117,14 +119,13 @@ export function feedbackRecords(db: ShareDb, id: string) {
       const diagram = await diagramOf(tx, link, asked.version)
       const words = diagram && targetWords(diagram, asked.anchor)
       if (!words) return { error: 'feedback-target' }
-      const tell = await openFor([link.ownerUid])
       const kept = ids.length === THREAD_LIMIT ? await makeRoom(tx, data, link, now) : ids
       if (kept.length === THREAD_LIMIT) return { error: 'threads-full' }
       const thread = { anchor: asked.anchor, words, version: asked.version, messages: [{ ...actor, text: asked.text }], resolved: false }
       const threadId = crypto.randomUUID()
       await tx.set(db.collection('shares').doc(id), { ...data, threadIds: [...kept, threadId] })
       await tx.set(threads.doc(threadId), threadData(link, thread))
-      await tell({ thread: threadId, kind: 'question', messages: 1 })
+      await tell([link.ownerUid], { thread: threadId, kind: 'question', messages: 1 })
       return { id: threadId }
     }
 
@@ -135,9 +136,8 @@ export function feedbackRecords(db: ShareDb, id: string) {
     const thread: StoredThread = JSON.parse(String(row.thread))
     if (asked.action === 'reply') {
       if (thread.messages.length - 1 >= REPLY_LIMIT) return { error: 'replies-full' }
-      const tell = await openFor(thread.messages.map((one) => one.uid))
       thread.messages.push({ ...actor, text: asked.text })
-      await tell({ thread: asked.id, kind: 'reply', messages: thread.messages.length })
+      await tell(thread.messages.map((one) => one.uid), { thread: asked.id, kind: 'reply', messages: thread.messages.length })
     } else {
       if (!mayResolve(thread, link, person.uid, now)) return { error: 'feedback-role' }
       const resolved = asked.action === 'resolve'

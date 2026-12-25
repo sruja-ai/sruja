@@ -94,7 +94,7 @@ export type ShareStore = {
   /** `tellPeople` adds a new message to the notices of the people it is for. */
   feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest, tellPeople?: boolean): Promise<FeedbackResult | false>
   /**
-   * What waits for this person, the newest first, each with its link as it was read together with the thread. Links that
+   * The newest 50 threads that wait for this person, each with its link as it was read just before the thread. Links that
    * are gone, or closed to them, are left out. The caller still checks the sign-in with `mayOpen` before showing any of it.
    */
   noticesFor(person: Person): Promise<{ link: ShareSummary; notice: Notice }[]>
