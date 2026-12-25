@@ -147,9 +147,9 @@ it('recovers history after sign-in and service failures, and opens the selected 
   expect(draw()).toContain('Queue added')
   expect(draw()).not.toContain('Invalid Date')
   click(/^Version 2\b/)
-  await vi.waitFor(() => expect(open).toHaveBeenCalledWith(share, 2, '{"title":"Published orders"}', undefined))
+  await vi.waitFor(() => expect(open).toHaveBeenCalledWith(share, 2, '{"title":"Published orders"}', expect.any(Function), false))
   click('Open where it changed')
-  await vi.waitFor(() => expect(open).toHaveBeenCalledWith(share, 4, '{"title":"Published orders"}', undefined))
+  await vi.waitFor(() => expect(open).toHaveBeenCalledWith(share, 4, '{"title":"Published orders"}', expect.any(Function), false))
 })
 
 it('waits for sign-in and a visible page before reporting new versions, then forgets an unrelated diagram', async () => {
