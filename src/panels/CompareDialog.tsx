@@ -13,6 +13,7 @@ import { lazyPart } from './lazyPart.ts'
 import { ComparisonResult } from './ComparisonResult.tsx'
 import { CompareDeployed } from './CompareDeployed.tsx'
 import { comparableDiagrams } from './compareChoices.ts'
+import { movedIndex, TAB_ARROWS } from './movedIndex.ts'
 
 const CompareResources = lazyPart(() => import('./CompareResources.tsx').then((part) => ({ default: part.CompareResources })))
 
@@ -115,10 +116,7 @@ function CompareTabs({ mode }: { mode: CompareMode }) {
           aria-selected={mode === tab.mode} tabIndex={mode === tab.mode ? 0 : -1}
           className={`describe__tab${mode === tab.mode ? ' is-chosen' : ''}`}
           onClick={() => choose(tab.mode)} onKeyDown={(event) => {
-            const last = COMPARE_TABS.length - 1
-            const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
-              : event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
-              : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1) : undefined
+            const next = movedIndex(event.key, index, COMPARE_TABS.length, TAB_ARROWS)
             if (next === undefined) return
             event.preventDefault()
             const target = COMPARE_TABS[next]!.mode

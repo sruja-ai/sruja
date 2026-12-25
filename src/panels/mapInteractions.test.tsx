@@ -21,7 +21,7 @@ function control(className: string, text?: string) {
     className?: string
     children?: string
     onClick: (event: { stopPropagation: () => void }) => void
-    onKeyDown: (event: { key: string; stopPropagation: () => void; currentTarget?: { value: string } }) => void
+    onKeyDown: (event: { key: string; stopPropagation: () => void; preventDefault?: () => void; currentTarget?: { value: string; querySelectorAll?: () => object[] } }) => void
     onFocus: (event: { currentTarget: { select: () => void } }) => void
     onBlur: (event: { target: { value: string } }) => void
     onContextMenu: (event: { target: object; preventDefault: () => void }) => void
@@ -85,14 +85,20 @@ it('keeps menu keys out of the tree and routes actions to the selected diagram',
   const stopPropagation = vi.fn()
   control('map-tree__more').onClick({ stopPropagation })
   const menu = control('map-tree__menu')
-  menu.onKeyDown({ key: 'ArrowDown', stopPropagation })
+  const items = [{ focus: vi.fn() }, { focus: vi.fn() }]
+  vi.stubGlobal('document', { activeElement: items[0] })
+  const preventDefault = vi.fn()
+  menu.onKeyDown({ key: 'ArrowDown', stopPropagation, preventDefault, currentTarget: { value: '', querySelectorAll: () => items } })
+  expect(items[1]!.focus).toHaveBeenCalledOnce()
+  expect(preventDefault).toHaveBeenCalledOnce()
   menu.onKeyDown({ key: 'Escape', stopPropagation })
-  expect(stopPropagation).toHaveBeenCalledTimes(3)
-  expect(onMenu.mock.calls).toEqual([['more'], ['close']])
+  menu.onKeyDown({ key: 'Tab', stopPropagation })
+  expect(stopPropagation).toHaveBeenCalledTimes(4)
+  expect(onMenu.mock.calls).toEqual([['more'], ['close'], ['close']])
   for (const action of ['Open', 'Rename', 'Show block in parent', 'Delete diagram']) {
     control('map-tree__menu-item', action).onClick({ stopPropagation })
   }
-  expect(onMenu.mock.calls.slice(2)).toEqual([['open'], ['rename'], ['parent'], ['delete']])
+  expect(onMenu.mock.calls.slice(3)).toEqual([['open'], ['rename'], ['parent'], ['delete']])
 })
 
 it('leaves the native context menu available for pasting during rename', () => {
@@ -109,6 +115,18 @@ it('leaves the native context menu available for pasting during rename', () => {
   row.onContextMenu({ target: {}, preventDefault })
   expect(preventDefault).toHaveBeenCalledOnce()
   expect(onMenu).toHaveBeenCalledExactlyOnceWith('more')
+})
+
+it('ignores the right-click event some browsers send after the menu key has opened the menu', () => {
+  const { onMenu } = draw('menu')
+  class MenuItem {
+    closest(selector: string) { return selector === '[role="menu"]' ? this : null }
+  }
+  vi.stubGlobal('HTMLElement', MenuItem)
+  const preventDefault = vi.fn()
+  control('map-tree__line').onContextMenu({ target: new MenuItem(), preventDefault })
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(onMenu).not.toHaveBeenCalled()
 })
 
 it('folds and unfolds a branch without opening the parent', () => {

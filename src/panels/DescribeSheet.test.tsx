@@ -51,6 +51,16 @@ describe('the sheet for describing a system', () => {
     expect(said).toContain('deeper line')
   })
 
+  it('is one stop for Tab in its row of tabs, and says which panel they fill', () => {
+    useUi.setState({ describing: true })
+
+    const said = renderToStaticMarkup(<DescribeSheet />)
+    const tabs = [...said.matchAll(/role="tab" [^>]*/g)].map(([tab]) => [/tabindex="(-?\d)"/i.exec(tab)?.[1], tab.includes('aria-controls="describe-tab-panel"')])
+
+    expect(tabs).toEqual([['0', true], ['-1', true], ['-1', true]])
+    expect(said).toContain('role="tabpanel" id="describe-tab-panel" aria-labelledby="describe-tab-outline"')
+  })
+
   it('asks what the drawing is called, and says the kinds are shown first', () => {
     useUi.setState({ describing: true })
 

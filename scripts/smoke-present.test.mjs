@@ -43,7 +43,7 @@ function fakePage(mode = 'instant') {
       : { transform: `matrix(${state.zoom}, 0, 0, 1, 10, 20)` })
   const countEl = { get textContent() { return count() } }
   const documentEl = {
-    activeElement: null,
+    get activeElement() { return state.present ? { matches: (selector) => selector === '.present' } : null },
     querySelector: (selector) => (selector === '.present__count' ? countEl : null),
   }
   const open = () => { state.present = true; state.opened = true }

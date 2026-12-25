@@ -166,6 +166,12 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     const control = event.target instanceof HTMLElement ? event.target.closest('button, input, [role="menu"]') : null
     if (control !== null) return
     if (at === null) return
+    // The two ways a keyboard asks for the menu of what has the focus. A Mac keyboard has no menu key.
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault()
+      setMenuRow(at)
+      return
+    }
     const command = treeKey(rows, at, event.key, shownFolded)
     if (command !== null) {
       event.preventDefault()
