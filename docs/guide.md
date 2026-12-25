@@ -68,6 +68,25 @@ Messages belong to the diagram they are about. One that says something went wron
 read, and goes when another diagram is opened or a new one is started. The same message is never
 shown twice over: the one that came later takes the first one's place.
 
+## Recover an edit
+
+**Keep a file you can reopen.** Choose **More → Download** and keep the JSON.
+To open it again, open the Library from the diagram name and pick the file.
+Check the diagram and its linked children before discarding a backup.
+If the browser says it could not save, choose **Download it** while the edit
+is still visible. Reloading can lose the change.
+
+**Another tab saved or deleted this diagram.** Choose **Download it** first.
+Then **Reload** to return to what the other tab kept. If the diagram still
+exists, compare it with your download and reapply the changes you want.
+If it was deleted, open the downloaded file from the Library.
+
+**Someone published a newer version.** Choose **Reload the latest** in the
+publish window. Sruja opens the newer version separately and keeps your
+drawing. Check both before publishing again. For example, if a teammate
+added a queue while you changed a timeout, make sure the drawing you publish
+includes both changes. Sruja does not merge them automatically.
+
 ## Browse a local project
 
 Try the [project example](../examples/project-links) from a local checkout. In **Library → Browse a project…**,

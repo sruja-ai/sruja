@@ -13,6 +13,10 @@ type Guide = {
 /** The guides for people who use the app. What is kept for those who build it is not listed. */
 export const GUIDES: readonly Guide[] = [
   { title: 'Draw a system and read its review', path: 'README.md#getting-started', words: 'start begin first question block connection mermaid outline undo' },
+  { title: 'Review retry settings in checkout', path: 'docs/retry-walkthrough.md', words: 'ci errors failures recovery retry retries first question example json gate payments mcp' },
+  { title: 'Reopen a diagram or recover a conflicting edit', path: 'docs/guide.md#recover-an-edit', words: 'save storage full backup download restore conflict another tab publish newer version' },
+  { title: 'Follow a block into another file', path: 'docs/guide.md#browse-a-local-project', words: 'folder local project navigation back linked diagrams' },
+  { title: 'Request or approve a version review', path: 'docs/team-links.md#version-review', words: 'team decision reviewer changes compare discussion approval history' },
   { title: 'Look up what the app can do', path: 'docs/guide.md#everything-you-can-do', words: 'group layer flow scenario present export note library timeline' },
   { title: 'Share a copy or publish a version', path: 'docs/guide.md#share-links', words: 'link send team workspace update stop expire' },
   { title: 'Decide who can publish a team link', path: 'docs/team-links.md', words: 'share invite owner ownership handover access workspace' },
