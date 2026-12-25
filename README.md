@@ -39,9 +39,10 @@ can trigger three more calls from Orders to Payments.
 
 ## Why not just Mermaid or Excalidraw?
 
-Use them when a picture is all you need. Sruja also knows what each block and connection is, so it
-can ask what happens when one fails, and stop a pull request that adds a new serious problem.
-Already have a Mermaid flowchart? Paste it in to start.
+Use them when a picture is all you need. In Sruja each block and connection has a type and settings,
+so it can ask what happens when one fails. Add [the check](docs/cli.md) to CI and it fails a pull
+request that adds a problem the rules can prove, such as stacked retries.
+Already have a Mermaid flowchart? Paste it in, check the types it guessed, and start from there.
 
 ## Run it
 
