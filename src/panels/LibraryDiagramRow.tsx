@@ -6,7 +6,7 @@ import { indentOf } from '../io/mapTree.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { IconButton } from './IconButton.tsx'
 import { usePopover } from './popover.ts'
-import { commitRenameDraft, createRenameDraft, restoreNameOnEscape } from './renameDraft.ts'
+import { cancelRenameDraft, commitRenameDraft, createRenameDraft } from './renameDraft.ts'
 
 /*
  * One row of the Library's kept diagrams: opening it, and its actions in one menu. Deleting asks
@@ -41,12 +41,8 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
   const finishRename = (rawValue: string, save: boolean, restoreFocus: boolean) => {
     if (renameFinished.current) return
     renameFinished.current = true
-    if (save) {
-      renameTo(rawValue)
-    } else {
-      const previous = restoreNameOnEscape(renameDraft.current, row.id)
-      if (previous !== null) rename(previous, row.id)
-    }
+    if (save) renameTo(rawValue)
+    else cancelRenameDraft(renameDraft.current, row.id, (name) => { if (name !== null) rename(name, row.id) })
     if (restoreFocus) restoreActionsFocus.current = true
     setRenaming(false)
   }

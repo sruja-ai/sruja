@@ -152,6 +152,83 @@ it('does not rename when another tab deleted the diagram before Escape', () => {
   expect(onRename.mock.calls).toEqual([['Draft', true], [null], [null]])
 })
 
+function mapUntitledSystemRename() {
+  const data = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
+  }
+  const diagrams = (diagramName: string, systemName: string) => savedWith(
+    [stored('d1', diagramName, [], { systemId: 'sys' })],
+    { systems: { sys: systemRecord('sys', systemName, 'd1') }, open: 'd1' },
+  )
+  const namesKept = () => {
+    const saved = loadSaved(storage).saved
+    return {
+      diagram: saved?.diagrams.find((diagram) => diagram.id === 'd1')?.name,
+      system: saved?.systems.sys?.name,
+    }
+  }
+  const start = () => {
+    saveSaved(diagrams('Untitled diagram', 'Untitled system'), storage)
+    useDiagrams.setState({ id: 'd1', name: 'Untitled diagram', listing: [{ id: 'd1', name: 'Untitled diagram', savedAt: 1 }] })
+    const onRename = vi.fn((name: string | null) => name === null || useDiagrams.getState().rename(name, 'd1'))
+    const row = { id: 'd1', name: 'Untitled diagram', from: null, level: undefined, own: 0, total: 0, inside: [], children: [] }
+    renderToStaticMarkup(
+      <MapTreeRow row={row} depth={0} matched={false} needle="" folded={false} focused current
+        renaming menuOpen={false} onMenu={vi.fn()} onRename={onRename} onRenameDone={vi.fn()}
+        onOpen={vi.fn()} onToggle={vi.fn()} onFocusRow={vi.fn()} />,
+    )
+    const field = control('map-tree__rename')
+    const blurKeepingFocus = (value: string) => {
+      const target = { value, ownerDocument: { activeElement: null as unknown } }
+      target.ownerDocument.activeElement = target
+      ;(field.onBlur as (event: object) => void)({ target, nativeEvent: { target } })
+    }
+    const pressEscape = (value: string) => {
+      field.onKeyDown({ key: 'Escape', currentTarget: { value }, stopPropagation: vi.fn() })
+      field.onBlur({ target: { value } })
+    }
+    return { blurKeepingFocus, pressEscape }
+  }
+  return { storage, diagrams, namesKept, start }
+}
+
+it('restores an untitled system name on Escape after a tab switch renamed its root diagram', () => {
+  const one = mapUntitledSystemRename()
+  useDiagramStorage(one.storage)
+  const { blurKeepingFocus, pressEscape } = one.start()
+  blurKeepingFocus('Draft')
+  expect(one.namesKept()).toEqual({ diagram: 'Draft', system: 'Draft' })
+  pressEscape('Draft and more')
+  expect(one.namesKept()).toEqual({ diagram: 'Untitled diagram', system: 'Untitled system' })
+})
+
+it('keeps a newer system name on Escape when another tab renamed the system after the switch', () => {
+  const one = mapUntitledSystemRename()
+  useDiagramStorage(one.storage)
+  const { blurKeepingFocus, pressEscape } = one.start()
+  blurKeepingFocus('Draft')
+  expect(one.namesKept()).toEqual({ diagram: 'Draft', system: 'Draft' })
+  saveSaved(one.diagrams('Draft', 'Team system'), one.storage)
+  pressEscape('Draft and more')
+  expect(one.namesKept()).toEqual({ diagram: 'Untitled diagram', system: 'Team system' })
+})
+
+it('restores the newer name from another tab on Escape after a second switch overwrote it', () => {
+  const { storage, diagrams, nameKept, start } = mapRenameStorage('Orders')
+  useDiagramStorage(storage)
+  const { blurKeepingFocus, pressEscape } = start()
+  blurKeepingFocus('Draft')
+  expect(nameKept()).toBe('Draft')
+  saveSaved(diagrams('Theirs'), storage)
+  blurKeepingFocus('Draft two')
+  expect(nameKept()).toBe('Draft two')
+  pressEscape('Draft two')
+  expect(nameKept()).toBe('Theirs')
+})
+
 it('keeps menu keys out of the tree and routes actions to the selected diagram', () => {
   const { onMenu } = draw('menu')
   const stopPropagation = vi.fn()

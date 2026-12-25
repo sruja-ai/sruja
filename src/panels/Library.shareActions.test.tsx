@@ -319,6 +319,83 @@ it('does not recreate a diagram on Escape when another tab deleted it after a ta
   expect(nameKept()).toBeUndefined()
 })
 
+function libraryUntitledSystemRename() {
+  const data = new Map<string, string>()
+  const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value), removeItem: (key: string) => void data.delete(key) }
+  const diagrams = (diagramName: string, systemName: string) => savedWith(
+    [stored('root', diagramName, [], { systemId: 'sys' })],
+    { systems: { sys: systemRecord('sys', systemName, 'root') }, open: 'root' },
+  )
+  const namesKept = () => {
+    const saved = loadSaved(storage).saved
+    return {
+      diagram: saved?.diagrams.find((diagram) => diagram.id === 'root')?.name,
+      system: saved?.systems.sys?.name,
+    }
+  }
+  const start = () => {
+    saveSaved(diagrams('Untitled diagram', 'Untitled system'), storage)
+    useDiagrams.setState({ id: 'root', name: 'Untitled diagram', listing: [{ id: 'root', name: 'Untitled diagram', savedAt: 1 }] })
+    draw()
+    click('Actions for Untitled diagram')
+    click('Rename')
+  }
+  const input = () => {
+    const entry = vi.mocked(jsxDEV).mock.calls.findLast(([tag, props]) => tag === 'input' && (props as { id?: string }).id === 'library-rename-root')
+    if (!entry) throw new Error('Missing rename input')
+    return entry[1] as {
+      onBlur: (event: object) => void
+      onKeyDown: (event: { key: string; currentTarget: { value: string }; stopPropagation: () => void; preventDefault: () => void }) => void
+    }
+  }
+  const blurKeepingFocus = (value: string) => {
+    const field = { value, ownerDocument: { activeElement: null as unknown } }
+    field.ownerDocument.activeElement = field
+    input().onBlur({ target: field, nativeEvent: { target: field } })
+    draw()
+  }
+  const pressEscape = (value: string) => {
+    input().onKeyDown({ key: 'Escape', currentTarget: { value }, stopPropagation: vi.fn(), preventDefault: vi.fn() })
+    input().onBlur({ target: { value } })
+    draw()
+  }
+  return { storage, diagrams, namesKept, start, blurKeepingFocus, pressEscape }
+}
+
+it('restores an untitled system name on Escape after a tab switch renamed its root diagram', () => {
+  const one = libraryUntitledSystemRename()
+  useDiagramStorage(one.storage)
+  one.start()
+  one.blurKeepingFocus('Draft')
+  expect(one.namesKept()).toEqual({ diagram: 'Draft', system: 'Draft' })
+  one.pressEscape('Draft and more')
+  expect(one.namesKept()).toEqual({ diagram: 'Untitled diagram', system: 'Untitled system' })
+})
+
+it('keeps a newer system name on Escape when another tab renamed the system after the switch', () => {
+  const one = libraryUntitledSystemRename()
+  useDiagramStorage(one.storage)
+  one.start()
+  one.blurKeepingFocus('Draft')
+  expect(one.namesKept()).toEqual({ diagram: 'Draft', system: 'Draft' })
+  saveSaved(one.diagrams('Draft', 'Team system'), one.storage)
+  one.pressEscape('Draft and more')
+  expect(one.namesKept()).toEqual({ diagram: 'Untitled diagram', system: 'Team system' })
+})
+
+it('restores the newer name from another tab on Escape after a second switch overwrote it', () => {
+  const { storage, diagrams, nameKept, start, blurKeepingFocus, pressEscape } = libraryRenameStorage('Billing')
+  useDiagramStorage(storage)
+  start()
+  blurKeepingFocus('Draft')
+  expect(nameKept()).toBe('Draft')
+  saveSaved(diagrams('Theirs'), storage)
+  blurKeepingFocus('Draft two')
+  expect(nameKept()).toBe('Draft two')
+  pressEscape('Draft two')
+  expect(nameKept()).toBe('Theirs')
+})
+
 it('tries a name that could not be stored again when the open box is left again', () => {
   const rename = vi.spyOn(useDiagrams.getState(), 'rename').mockReturnValueOnce(false).mockReturnValue(true)
   localRow()

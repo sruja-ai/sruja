@@ -23,7 +23,7 @@ describe("the keys of a row's own controls", () => {
     // follows the box away reads none of it — the rename resolves once, on the key that resolved it.
     // A blur from a press elsewhere keeps its own course: it commits, and steals no focus.
     expect(source).toMatch(/if \(event\.key === 'Enter'\) \{\s*resolved\.current = true\s*saveName\(event\.currentTarget\.value, false\)\s*onRenameDone\(row\.id\)/)
-    expect(source).toMatch(/if \(event\.key === 'Escape'\) \{\s*resolved\.current = true\s*onRename\(restoreNameOnEscape\(draft\.current, row\.id\)\)\s*onRenameDone\(row\.id\)/)
+    expect(source).toMatch(/if \(event\.key === 'Escape'\) \{\s*resolved\.current = true\s*cancelRenameDraft\(draft\.current, row\.id, onRename\)\s*onRenameDone\(row\.id\)/)
     // Told that the focus left because the page is going away or out of sight, the box writes the name and stays.
     expect(source).toMatch(/saveName\(resolved\.current \? '' : event\.target\.value, focusStays\(event\)\)/)
   })

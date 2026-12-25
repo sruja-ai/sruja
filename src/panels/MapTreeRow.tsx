@@ -7,7 +7,7 @@ import { indentOf } from '../io/mapTree.ts'
 import type { TreeRow } from '../io/mapTree.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { MENU_ARROWS, movedIndex } from './movedIndex.ts'
-import { commitRenameDraft, createRenameDraft, restoreNameOnEscape } from './renameDraft.ts'
+import { cancelRenameDraft, commitRenameDraft, createRenameDraft } from './renameDraft.ts'
 
 /** What a row's count says: its own open questions, and those with the diagrams beneath it where there are any. */
 function countWordsOf(own: number, total: number): string {
@@ -85,7 +85,7 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
         }
         if (event.key === 'Escape') {
           resolved.current = true
-          onRename(restoreNameOnEscape(draft.current, row.id))
+          cancelRenameDraft(draft.current, row.id, onRename)
           onRenameDone(row.id)
         }
       }}
