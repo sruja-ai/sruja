@@ -1,7 +1,7 @@
 import type { Viewport } from '@xyflow/react'
 import { isBlank } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
-import { DEFAULT_VIEWPORT } from '../io/storage.ts'
+import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { storedDiagram } from '../io/diagrams.ts'
 import type { Stop, StoredDiagram, SystemRecord, Saved } from '../io/storage.ts'
 import { upsertDiagram as upsert, removeDiagram as without } from '../io/diagrams.ts'
@@ -9,6 +9,7 @@ import { descendantIds } from '../io/systems.ts'
 import { undo } from './history.ts'
 import { diagramsWithLive, keptSave, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
+import { changedElsewhereSince } from './staleTab.ts'
 import { useUi } from './ui.ts'
 import { lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, holdContentSeq, releaseContentSeq, takeBackRedoSeq } from './editClock.ts'
 
@@ -106,6 +107,21 @@ const sideOf = (step: StructuralStep, direction: 'back' | 'forward'): 'before' |
       ? 'before'
       : 'after'
 
+/**
+ * Whether another tab changed one of these diagrams or systems since the edit numbered `seq`. Putting back what stood
+ * then would replace that newer work, so the person is told, and the caller must write nothing.
+ */
+function stoppedByAnotherTab(seq: number, replaced: readonly { id: string; name: string | undefined }[], saved: Saved, cannot: 'undone' | 'done again'): boolean {
+  const changed = changedElsewhereSince(seq, replaced.map((one) => one.id), saved)
+  if (changed === undefined) return false
+  const kept = saved.diagrams.find((diagram) => diagram.id === changed) ?? saved.systems[changed]
+  const name = kept?.name ?? replaced.find((one) => one.id === changed)?.name ?? UNTITLED_DIAGRAM
+  useUi.getState().toast('info', `This step cannot be ${cannot}, because "${name}" was ${kept === undefined ? 'deleted' : 'changed'} in another tab since.`, {
+    detail: 'Nothing was changed, so the newer work is kept.',
+  })
+  return true
+}
+
 /** Puts one side of the step back where it was: the diagrams, the systems, the history entry, the visitor. Says whether the keeper took it — a refused save leaves every stack exactly where it was, so the step can be tried again. */
 async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): Promise<boolean> {
   const side = sideOf(step, direction)
@@ -139,6 +155,11 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
   const touched = [...new Set([...Object.keys(step.systemsBefore), ...Object.keys(step.systemsAfter)])].filter(
     (id) => step.systemsBefore[id] !== step.systemsAfter[id],
   )
+  const replaced = [
+    ...changes.map(({ id, before, after }) => ({ id, name: (before ?? after)?.name })),
+    ...touched.map((id) => ({ id, name: (step.systemsBefore[id] ?? step.systemsAfter[id])?.name })),
+  ]
+  if (stoppedByAnotherTab(step.seq, replaced, saved, direction === 'back' ? 'undone' : 'done again')) return false
   if (touched.length > 0) {
     const systems = { ...next.systems }
     for (const id of touched) {
@@ -269,6 +290,7 @@ async function stepBackAnyNow(): Promise<void> {
   // landed save is followed by the drawing's own step back and the compound step itself. A refused
   // save leaves the block on the canvas and the history exactly as it was — tryable again.
   const saved = keptSave()
+  if (stoppedByAnotherTab(lastContentSeq(id), orphans, saved, 'undone')) return
   const stored = saved.diagrams.find((diagram) => diagram.id === id)
   const before =
     stored ??
