@@ -49,6 +49,23 @@ try {
   assert.equal(readFileSync(file, 'utf8'), source)
   await stop.press('Enter')
   assert.deepEqual(await names(), [])
+  const enable = async () => {
+    page.once('dialog', dialog => dialog.accept())
+    await allow.press('Enter')
+    await stop.waitFor()
+    assert.deepEqual(await names(), ['review_open', 'review_preview'])
+    await page.keyboard.press('Escape')
+  }
+  await enable()
+  const customer = page.locator('.react-flow__node').filter({ hasText: 'Customer' }).first()
+  await customer.press('Enter')
+  await page.keyboard.press('Delete')
+  await page.waitForFunction(async () => (await document.modelContext.getTools()).length === 0)
+  await page.getByRole('button', { name: /^More/ }).first().press('Enter')
+  await enable()
+  await page.locator('.topbar__home, .topbar__diagram[aria-haspopup="dialog"]').first().click()
+  await page.locator('#diagram-file').setInputFiles('examples/code-hosting-ci.json')
+  await page.waitForFunction(async () => (await document.modelContext.getTools()).length === 0)
   console.log(browser.version(), 'native read, parity, preview, stale refusal, unchanged file and editor, cancellation passed')
 } finally {
   await browser.close()

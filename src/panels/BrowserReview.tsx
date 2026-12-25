@@ -22,7 +22,7 @@ async function toggle() {
     return
   }
   const api = (document as Document & { modelContext?: BrowserTools }).modelContext
-  if (!api || !window.confirm('Allow browser agents to read this diagram’s block names, connection labels and review questions, and preview patches? This may expose sensitive text. Access ends on edit, diagram change or reload. Stop anytime in More.')) return
+  if (!api || !window.confirm('Allow browser agents to read this diagram’s graph, IDs, names, labels, questions, blocking findings and policy details (including owners and evidence requirements), and preview patches? This may expose sensitive text. Access ends on edit, diagram change or reload. Stop anytime in More.')) return
   const controller = new AbortController()
   const { signal } = controller
   const model = useDiagram.getState().model
