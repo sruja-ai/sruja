@@ -49,6 +49,25 @@ jobs:
           RANGE: ${{ steps.guidance.outputs.range }}
         run: git diff --check "$RANGE" --
 
+  # The example architecture workflow lives in docs/, so this job runs when only guides change too.
+  # The test is skipped by the offline unit run; only this job sets EXAMPLE_CHECK and fetches the tool.
+  example-check:
+    name: Check the example architecture workflow
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Run the example compare step in throwaway repositories
+        env:
+          EXAMPLE_CHECK: '1'
+        run: node --test scripts/example-check.test.mjs
+
   check:
     needs: scope
     if: ${{ !cancelled() }}
