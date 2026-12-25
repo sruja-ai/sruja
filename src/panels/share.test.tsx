@@ -244,6 +244,17 @@ describe('what the sheet says of the comments a link carries', () => {
 
     expect(words(draw({}))).not.toContain('comments go with the link')
   })
+
+  it('says that the names of those responsible go with the link, before a new link and before an update', () => {
+    const { shareNamesResponsible } = useDiagrams.getState()
+    try {
+      useDiagrams.setState({ shareNamesResponsible: () => true })
+      for (const html of [draw({}), inTeamMode({ team: TEAM_LINK })]) expect(words(html)).toContain('The names of those responsible go with the link.')
+      expect(words(draw({ tooLarge: true }))).not.toContain('The names of')
+    } finally {
+      useDiagrams.setState({ shareNamesResponsible })
+    }
+  })
 })
 
 describe('the two modes', () => {

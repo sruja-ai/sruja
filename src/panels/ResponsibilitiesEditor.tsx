@@ -17,7 +17,10 @@ export function ResponsibilitiesEditor() {
   const viewOnly = useUi((state) => state.viewOnly)
   const list = useMemo(() => responsibilitiesOf(saved), [saved])
   // The form of an entry belongs to the list it was opened from: after an undo, the same place may hold another entry.
-  const [form, setForm] = useState<{ at: number; saved: unknown } | null>(null)
+  // `opening` is the key of the form: a new one for each opening, so no form starts with the text of another.
+  const [form, setForm] = useState<{ at: number; saved: unknown; opening: number; blocked?: boolean } | null>(null)
+  const openings = useRef(0)
+  const hasUnsavedText = useRef(false)
   const page = useRef<HTMLDivElement>(null)
   const focusNext = useRef<string | null>(null)
   const id = useId()
@@ -33,6 +36,15 @@ export function ResponsibilitiesEditor() {
     focusNext.current = null
   })
 
+  const open = (at: number) => {
+    if (form && isOpen(form.at) && hasUnsavedText.current) {
+      focusNext.current = changeId(form.at)
+      return setForm({ ...form, blocked: true })
+    }
+    openings.current += 1
+    hasUnsavedText.current = false
+    setForm({ at, saved, opening: openings.current })
+  }
   const close = (at: number) => {
     focusNext.current = changeId(at)
     setForm(null)
@@ -48,7 +60,14 @@ export function ResponsibilitiesEditor() {
     // The form of another entry stays open with what is typed in it, though its entry may have moved up a place.
     const moved = form.at > at ? form.at - 1 : form.at
     focusNext.current = changeId(moved)
-    setForm({ at: moved, saved: useDiagram.getState().model.responsibilities })
+    setForm({ ...form, at: moved, saved: useDiagram.getState().model.responsibilities })
+  }
+
+  const unsaved = {
+    blocked: form?.blocked === true,
+    onUnsavedText: (has: boolean) => {
+      hasUnsavedText.current = has
+    },
   }
 
   return (
@@ -57,17 +76,17 @@ export function ResponsibilitiesEditor() {
       {list.length > 0 && (
         <ul className="responsibilities__list">
           {responsibilityLines(list).map((line, at) =>
-            isOpen(at) && !viewOnly ? (
-              // One key wherever the entry stands, so what is typed stays when an entry before it is removed.
-              <li key="form">
-                <ResponsibilityForm firstFieldId={changeId(at)} entry={list[at]} onSave={(entry) => save(at, entry)} onClose={() => close(at)} />
+            form && isOpen(at) && !viewOnly ? (
+              // The key stays while the entry moves up a place, so what is typed stays when an entry before it is removed.
+              <li key={`form-${form.opening}`}>
+                <ResponsibilityForm firstFieldId={changeId(at)} entry={list[at]} {...unsaved} onSave={(entry) => save(at, entry)} onClose={() => close(at)} />
               </li>
             ) : (
               <li key={at} className="responsibilities__row">
                 <span className="responsibilities__line">{line}</span>
                 {!viewOnly && (
                   <>
-                    <IconButton id={changeId(at)} label={`Change: ${line}`} tip="Change" onClick={() => setForm({ at, saved })}>
+                    <IconButton id={changeId(at)} label={`Change: ${line}`} tip="Change" onClick={() => open(at)}>
                       <Pencil size={14} aria-hidden="true" />
                     </IconButton>
                     <IconButton label={`Remove: ${line}`} tip="Remove" onClick={() => remove(at)}>
@@ -85,9 +104,9 @@ export function ResponsibilitiesEditor() {
       ) : list.length >= RESPONSIBILITY_LIMIT ? (
         <p id={addId} tabIndex={-1} className="form__notice">{RESPONSIBILITY_LIMIT} is the most a diagram keeps.</p>
       ) : isOpen(NEW) ? (
-        <ResponsibilityForm firstFieldId={addId} onSave={(entry) => save(NEW, entry)} onClose={() => close(NEW)} />
+        <ResponsibilityForm key={form?.opening} firstFieldId={addId} {...unsaved} onSave={(entry) => save(NEW, entry)} onClose={() => close(NEW)} />
       ) : (
-        <button id={addId} type="button" className="button" onClick={() => setForm({ at: NEW, saved })}>
+        <button id={addId} type="button" className="button" onClick={() => open(NEW)}>
           <Plus size={14} aria-hidden="true" />
           Add who is responsible
         </button>
@@ -102,7 +121,17 @@ function problemOf(text: string, missing: string, what: string): string | null {
   return text.trim().length > RESPONSIBILITY_TEXT_LIMIT ? `Keep the ${what} to ${RESPONSIBILITY_TEXT_LIMIT} characters.` : missing
 }
 
-function ResponsibilityForm({ firstFieldId, entry, onSave, onClose }: { firstFieldId: string; entry?: Responsibility; onSave: (entry: Responsibility) => void; onClose: () => void }) {
+type FormProps = {
+  firstFieldId: string
+  entry?: Responsibility
+  /** Another entry was asked for while this form holds text that is not saved. */
+  blocked: boolean
+  onUnsavedText: (has: boolean) => void
+  onSave: (entry: Responsibility) => void
+  onClose: () => void
+}
+
+function ResponsibilityForm({ firstFieldId, entry, blocked, onUnsavedText, onSave, onClose }: FormProps) {
   const [aspect, setAspect] = useState(entry?.aspect ?? '')
   const [responsible, setResponsible] = useState(entry?.responsible ?? '')
   const [problem, setProblem] = useState<{ field: 'aspect' | 'responsible'; said: string } | null>(null)
@@ -111,6 +140,8 @@ function ResponsibilityForm({ firstFieldId, entry, onSave, onClose }: { firstFie
   const id = useId()
 
   useEffect(() => aspectField.current?.focus(), [])
+  const hasUnsavedText = aspect !== (entry?.aspect ?? '') || responsible !== (entry?.responsible ?? '')
+  useEffect(() => onUnsavedText(hasUnsavedText))
 
   const refuse = (field: 'aspect' | 'responsible', said: string) => {
     setProblem({ field, said })
@@ -196,6 +227,11 @@ function ResponsibilityForm({ firstFieldId, entry, onSave, onClose }: { firstFie
         />
       </label>
       {said('responsible')}
+      {blocked && hasUnsavedText && (
+        <p className="responsibilities__problem" role="alert">
+          Save or cancel this entry before you open another.
+        </p>
+      )}
       <div className="responsibilities__actions">
         <button type="button" className="button button--primary" onClick={save}>
           {entry ? 'Save' : 'Add'}

@@ -255,6 +255,10 @@ export type DiagramsState = Start & {
   shareHasEvidence: () => boolean
   /** Whether the diagrams a copy is made from hold links to outside records, which every shared copy leaves out. */
   shareHasExternalLinks: () => boolean
+  /** Whether a diagram in the copy that would be sent names an owner, for itself or for a block. */
+  shareNamesOwners: () => boolean
+  /** Whether a diagram in the copy that would be sent names who is responsible for an aspect. */
+  shareNamesResponsible: () => boolean
   /** Opens what a shared link holds, as new diagrams, and then calls `clear` with the ids the diagrams have in the link, so it can be taken out of the page's address. */
   openShared: (link: SharedLink | { id: string; key: null }, clear: (diagramIds: readonly string[]) => void) => Promise<void>
   /**
