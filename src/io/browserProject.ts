@@ -64,6 +64,8 @@ export function browserProject(files: readonly File[], registry: Registry) {
     if (text !== originals.get(source.path) || await readText(target.path) !== originals.get(target.path)) {
       throw new Error('A selected file changed. Choose the folder again.')
     }
+    resolver.requireUnique(source)
+    resolver.requireUnique(target)
     const revision = reviseText(text, source, link)
     if (new Blob([revision]).size > MAX_RESOURCE_FILE_BYTES) throw new Error('The revised file would exceed 5 MiB.')
     return revision

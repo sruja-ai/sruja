@@ -37,7 +37,7 @@ function projectPath(from: string, relative: string): string {
   return parts.join('/')
 }
 
-const identifier = (value: unknown): value is string => typeof value === 'string' && !!value.trim() && !/\p{Cc}/u.test(value)
+export const projectIdentifier = (value: unknown): value is string => typeof value === 'string' && !!value.trim() && !/\p{Cc}/u.test(value)
 
 function linksOf(raw: unknown, diagrams: ProjectDocument['diagrams']): ProjectLink[] {
   if (raw === undefined) return []
@@ -48,7 +48,7 @@ function linksOf(raw: unknown, diagrams: ProjectDocument['diagrams']): ProjectLi
     const where = `projectLinks[${i}]`
     if (!isRecord(entry)) throw new Error(`${where}: expected a link`)
     const { diagram, block, document, documentId, diagramId } = entry
-    if (!identifier(diagram) || !identifier(block) || !identifier(document) || !identifier(documentId) || !identifier(diagramId)) {
+    if (!projectIdentifier(diagram) || !projectIdentifier(block) || !projectIdentifier(document) || !projectIdentifier(documentId) || !projectIdentifier(diagramId)) {
       throw new Error(`${where}: expected diagram, block, document, documentId and diagramId`)
     }
     const source = `${where}: ${diagram}/${block} → ${document}#${diagramId}`
@@ -65,10 +65,15 @@ function linksOf(raw: unknown, diagrams: ProjectDocument['diagrams']): ProjectLi
 export function projectResolver(read: (path: string) => Promise<unknown>, registry: Registry, options: { cacheFailures?: boolean } = {}) {
   const documents = new Map<string, Promise<ProjectDocument>>()
   const paths = new Map<string, string>()
+  const ambiguous = new Set<string>()
+  function requireUnique(document: ProjectDocument) {
+    if (ambiguous.has(document.documentId)) throw new Error('duplicate documentId ' + document.documentId + '. Choose a folder with one copy.')
+    return document
+  }
 
   async function load(path: string): Promise<ProjectDocument> {
     const raw = await read(path)
-    if (!isRecord(raw) || !identifier(raw.documentId)) throw new Error('missing documentId')
+    if (!isRecord(raw) || !projectIdentifier(raw.documentId)) throw new Error('missing documentId')
     if (raw.diagrams !== undefined && raw.nodes !== undefined) throw new Error('ambiguous file with both diagrams and nodes')
     const parsed = await parseDrawingValue(raw, registry)
     if (!parsed.ok) throw new Error(parsed.errors.join('; '))
@@ -78,19 +83,22 @@ export function projectResolver(read: (path: string) => Promise<unknown>, regist
     const diagrams = new Map<string, ImportedDiagram>()
     for (const item of [parsed, ...parsed.others]) {
       const id = raw.diagrams === undefined ? 'root' : item.id
-      if (!identifier(id)) throw new Error('missing diagram ID')
+      if (!projectIdentifier(id)) throw new Error('missing diagram ID')
       diagrams.set(id, { id, name: item.name, model: item.model, parent: item.parent, systemId: item.systemId })
     }
     const links = linksOf(raw.projectLinks, diagrams)
     const previous = paths.get(raw.documentId)
-    if (previous && previous !== path) throw new Error(`duplicate documentId ${raw.documentId} also in ${previous}`)
+    if (previous && previous !== path) {
+      ambiguous.add(raw.documentId)
+      throw new Error(`duplicate documentId ${raw.documentId} also in ${previous}`)
+    }
     paths.set(raw.documentId, path)
     return { path, documentId: raw.documentId, diagrams, links }
   }
 
   async function openPath(path: string): Promise<ProjectDocument> {
     const existing = documents.get(path)
-    if (existing) return existing
+    if (existing) return requireUnique(await existing)
     const pending = load(path)
     documents.set(path, pending)
     try {
@@ -102,6 +110,7 @@ export function projectResolver(read: (path: string) => Promise<unknown>, regist
   }
 
   async function follow(source: ProjectDocument, link: ProjectLink) {
+    requireUnique(source)
     const target = await openPath(projectPath(source.path, link.document))
     if (target.documentId !== link.documentId) throw new Error(`expected documentId ${link.documentId}, found ${target.documentId}`)
     const diagram = target.diagrams.get(link.diagramId)
@@ -113,5 +122,5 @@ export function projectResolver(read: (path: string) => Promise<unknown>, regist
     return openPath(projectPath('', entry))
   }
 
-  return { open, follow }
+  return { open, follow, requireUnique }
 }

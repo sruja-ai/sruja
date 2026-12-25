@@ -94,3 +94,17 @@ it('repairs a moved target without reserializing unrelated values or silently ch
   vi.spyOn(source, 'arrayBuffer').mockResolvedValue(new TextEncoder().encode(original + ' ').buffer)
   await expect(project.revise(home, 'root', 'api', 'new.json', 'root')).rejects.toThrow(/changed/)
 })
+
+it('refuses unrepresentable source IDs and ambiguous targets even when the first target was cached', async () => {
+  const bad = drawing('bad')
+  bad.nodes[0]!.id = 'ok\n'
+  const project = browserProject([file('bad.json', bad), file('home.json', drawing('home')),
+    file('a.json', drawing('api')), file('b.json', drawing('api'))], createRegistry([]))
+  const home = await project.open('home.json')
+  const other = await project.open('bad.json')
+  await expect(project.revise(other, 'root', 'ok\n', 'a.json', 'root')).rejects.toThrow(/block ID/)
+  const cached = await project.open('a.json')
+  await expect(project.open('b.json')).rejects.toThrow(/duplicate/)
+  await expect(project.revise(home, 'root', 'api', 'a.json', 'root')).rejects.toThrow(/duplicate/)
+  await expect(project.revise(cached, 'root', 'api', 'home.json', 'root')).rejects.toThrow(/duplicate/)
+})

@@ -1,6 +1,7 @@
-import type { ProjectDocument, ProjectLink } from './projectLinks.ts'
+import { projectIdentifier, type ProjectDocument, type ProjectLink } from './projectLinks.ts'
 
 export function plannedLink(source: ProjectDocument, diagram: string, block: string, target: ProjectDocument, diagramId: string): ProjectLink {
+  if (!projectIdentifier(block)) throw new Error('Invalid project block ID. Remove blank or control characters.')
   const node = source.diagrams.get(diagram)?.model.nodes.find(item => item.id === block)
   if (!node || node.opens !== undefined) throw new Error('Select a block without a local link.')
   if (target.path === source.path) throw new Error('Choose another file.')
