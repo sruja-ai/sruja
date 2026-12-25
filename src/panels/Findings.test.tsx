@@ -447,7 +447,7 @@ describe('whether a question blocks a check', () => {
 
   // The strict pair: one rule at one severity, an invariant that is proven and one that is unverified, beside an advisory.
   // The two invariants are told apart at rest by how they came out, and both say they block.
-  it("tells a violated and an unverified invariant of one rule apart at rest, and says of both that they block", async () => {
+  it("tells a violated and an unverified invariant of one rule apart at rest, and counts them apart in the header", async () => {
     const mixed: Rule = {
       id: 'mixed',
       severity: 'warn',
@@ -470,7 +470,25 @@ describe('whether a question blocks a check', () => {
       'Consider beta · One Blocks CI · invariant · violated Why? Show it on the canvas.',
       'Consider gamma · One Blocks CI · invariant · unverified Why? Show it on the canvas.',
     ])
-    expect(summaryOf(html)).toBe('3 consider 2 block CI')
+    expect(summaryOf(html)).toBe('3 consider 1 blocks CI 1 to confirm')
+    // Red is kept for the rule proven broken.
+    expect(html).toContain('<span class="review__count is-high">1 blocks CI</span>')
+    expect(html).toContain('<span class="review__count">1 to confirm</span>')
+  })
+
+  // A value that nobody has checked still blocks the command line's check, so the header must not say that nothing blocks.
+  it('counts unconfirmed values as values to confirm, without the CI words, when no rule is proven broken', async () => {
+    const guessed: Rule = {
+      id: 'guessed',
+      severity: 'warn',
+      kind: 'invariant',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => raise(nodes, { outcome: 'unverified' }),
+    }
+    await askedBy(guessed, model([node('alpha', 'service'), node('beta', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+
+    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('2 consider 2 to confirm')
   })
 
   // Severity cannot stand in for the kind: the CLI exits 0 on a drawing whose only finding is a high advisory.
@@ -990,7 +1008,8 @@ describe('conceptual review view (#226)', () => {
     expect(fullHtml).toContain('aria-label="Review view"')
     expect(words(fullHtml)).toContain('2 high')
     expect(words(fullHtml)).toContain('6 consider')
-    expect(words(fullHtml)).toContain('4 block CI')
+    expect(words(fullHtml)).toContain('4 to confirm')
+    expect(words(fullHtml)).not.toMatch(/\d+ blocks? CI/)
     expect(fullHtml).toContain('What happens when this instance dies?')
 
     useUi.getState().setReviewView('conceptual')
@@ -998,7 +1017,7 @@ describe('conceptual review view (#226)', () => {
     expect(conceptualHtml).toContain('role="status" aria-live="polite"')
     expect(words(conceptualHtml)).toContain('6 consider')
     expect(words(conceptualHtml)).toContain('2 deployment assumptions grouped separately')
-    expect(words(conceptualHtml)).toContain('4 block CI')
+    expect(words(conceptualHtml)).toContain('4 to confirm')
     expect(conceptualHtml).toContain('aria-label="Deployment assumptions"')
     expect(conceptualHtml).toContain('Show 2 deployment assumptions')
     expect(conceptualHtml).toContain('aria-expanded="false"')
@@ -1090,7 +1109,7 @@ describe('conceptual review view (#226)', () => {
     const html = renderToStaticMarkup(<Findings />)
     expect(words(html)).toContain('1 deployment assumption grouped separately')
     expect(html).toContain('Show 1 deployment assumption')
-    expect(words(html)).toContain('4 block CI')
+    expect(words(html)).toContain('4 to confirm')
   })
 
   it('explains conceptual-only empty state when only deployment assumptions remain', async () => {

@@ -13,15 +13,17 @@ import type { ReturnAccount } from '../state/uiReview.ts'
 import { FindingCard } from './FindingCard.tsx'
 import { toggled } from './reviewWords.ts'
 
-/** Announced review counts beside the CI-blocking total. */
+/** Announced review counts: open questions by severity, rules proven broken, and unconfirmed values. */
 export function ReviewSummary({
   findings,
   deploymentCount,
-  blocking,
+  broken,
+  toConfirm,
 }: {
   findings: readonly Finding[]
   deploymentCount: number
-  blocking: number
+  broken: number
+  toConfirm: number
 }) {
   const counts = countBySeverity(findings)
   return (
@@ -35,9 +37,14 @@ export function ReviewSummary({
             {deploymentCount} deployment {deploymentCount === 1 ? 'assumption' : 'assumptions'} grouped separately
           </span>
         )}
-        <span className="review__count">
-          {blocking === 0 ? 'Nothing blocks CI' : `${blocking} ${blocking === 1 ? 'blocks' : 'block'} CI`}
-        </span>
+        {broken > 0 && (
+          <span className="review__count is-high">
+            {broken} {broken === 1 ? 'blocks' : 'block'} CI
+          </span>
+        )}
+        {toConfirm > 0 && <span className="review__count">{toConfirm} to confirm</span>}
+        {/* An unconfirmed value blocks the CLI check too, so this is said only when there is neither. */}
+        {broken + toConfirm === 0 && <span className="review__count">Nothing blocks CI</span>}
       </p>
     </div>
   )

@@ -75,7 +75,8 @@ export async function checkReviewViews(browser, url) {
   const fullSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(fullSummary, /2 high/)
   assert.match(fullSummary, /6 consider/)
-  assert.match(fullSummary, /4 block CI/)
+  assert.match(fullSummary, /4 to confirm/)
+  assert.doesNotMatch(fullSummary, /block CI/, 'a sketch with only unconfirmed values is not told that it blocks CI')
 
   const singleInstanceCard = page.locator('.finding').filter({ hasText: 'What happens when this instance dies?' })
   await singleInstanceCard.getByRole('button', { name: /Why this question/ }).press('Enter')
@@ -94,7 +95,7 @@ export async function checkReviewViews(browser, url) {
   const conceptualSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(conceptualSummary, /6 consider/)
   assert.match(conceptualSummary, /2 deployment assumptions grouped separately/)
-  assert.match(conceptualSummary, /4 block CI/)
+  assert.match(conceptualSummary, /4 to confirm/)
   assert.equal(await singleInstanceCard.count(), 0)
 
   // Keyboard-activating a deployment badge while Conceptual is collapsed must keep focus and draft past 5s expiry,
@@ -139,7 +140,7 @@ export async function checkReviewViews(browser, url) {
   assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true')
   const updatedSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(updatedSummary, /1 deployment assumption grouped separately/)
-  assert.match(updatedSummary, /4 block CI/)
+  assert.match(updatedSummary, /4 to confirm/)
   assert.equal(await singleInstanceCard.count(), 1)
 
   const whyButton = singleInstanceCard.getByRole('button', { name: /Why this question/ })
@@ -159,7 +160,7 @@ export async function checkReviewViews(browser, url) {
   const restoredSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(restoredSummary, /1 high/)
   assert.match(restoredSummary, /6 consider/)
-  assert.match(restoredSummary, /4 block CI/)
+  assert.match(restoredSummary, /4 to confirm/)
 
   // Phone viewport check: reopen Review drawer after the responsive layout collapses it, then confirm Conceptual view fits.
   await page.setViewportSize({ width: 390, height: 844 })
