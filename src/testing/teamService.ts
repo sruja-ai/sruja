@@ -23,6 +23,7 @@ export function fakeTeamService(now: () => number = Date.now) {
       RECORDS: records,
       verifyFirebase: async (token) => people.get(token) ?? null,
       clientAddress: () => '192.0.2.1',
+      FEEDBACK_WRITES: true,
     }, now)
   }
   return { signUp, request }

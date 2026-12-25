@@ -7,7 +7,7 @@ import type { UiState } from './ui.ts'
  * reaches into the tab slice.
  */
 
-type Selection = { nodes: string[]; edges: string[] }
+export type Selection = { nodes: string[]; edges: string[] }
 
 export type SelectionSlice = {
   selected: Selection
