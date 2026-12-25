@@ -49,12 +49,13 @@ describe('the General kind', () => {
 })
 
 /*
- * The README sets out every question the core pack asks, in the words of the rules, so that a person can read what the
- * review will ask before drawing anything. This holds the two together.
+ * docs/core-pack-questions.md lists every question the core pack asks, in the words of the rules, so that a person can
+ * read what the review will ask before drawing anything. This holds the two together.
  */
-describe('the questions as the README lists them', () => {
+describe('the questions as the docs list them', () => {
   const [readme] = Object.values(import.meta.glob<string>('../../../README.md', { eager: true, query: '?raw', import: 'default' }))
-  const rows = (readme ?? '').split('\n').filter((line) => /^\| (High|Consider|Info) \|/.test(line))
+  const [questionList] = Object.values(import.meta.glob<string>('../../../docs/core-pack-questions.md', { eager: true, query: '?raw', import: 'default' }))
+  const rows = (questionList ?? '').split('\n').filter((line) => /^\| (High|Consider|Info) \|/.test(line))
   const strength = { high: 'High', warn: 'Consider', info: 'Info' } as const
   // A count from one to forty-nine, in words: "Sixteen", "Twenty-two", "Thirty".
   const inWords = (count: number) => {
@@ -76,7 +77,7 @@ describe('the questions as the README lists them', () => {
     const rules = inWords(core.rules.length)!.toLowerCase()
     const text = readme?.toLowerCase()
 
-    expect(text).toContain(`${inWords(rows.length)!.toLowerCase()} questions, from ${rules} rules`)
+    expect(questionList?.toLowerCase()).toContain(`${inWords(rows.length)!.toLowerCase()} questions, from ${rules} rules`)
     expect(text).toContain(`and ${rules} rules.`)
     expect(text).toContain(`and its ${rules} rules, one file each.`)
   })
