@@ -141,6 +141,9 @@ export function mermaidKinds(text: string): { name: string; kind: string; depth:
   return saidOf(text).boxes.map((box) => ({ name: box.label ?? box.id, kind: kindOfWord(box.label ?? box.id), depth: 0 }))
 }
 
+/** One line of a flowchart, two boxes and the arrow between them: the example the message for a text with no box shows, which can be copied as it stands. */
+export const MERMAID_EXAMPLE = 'A[Clinic] --> B[Lab]'
+
 /**
  * Builds the drawing the flowchart says, with a kind guessed for every box and a kind the person has
  * confirmed kept instead: `overrides` says one kind per box, in the order the boxes stand, and where
@@ -152,7 +155,7 @@ export function systemFromMermaid(text: string, packs: readonly PackManifest[], 
     return { ok: false, trouble: `This is a Mermaid ${said.other}, and only a flowchart can be drawn: one that starts flowchart or graph, with boxes and the arrows between them.` }
   }
   if (said.boxes.length === 0) {
-    return { ok: false, trouble: 'The text holds no box yet. Write each box in its own marks — Orders API — and put an arrow between the boxes.' }
+    return { ok: false, trouble: `The text holds no box yet. Write each box in square brackets and put an arrow between the boxes, like this: ${MERMAID_EXAMPLE}` }
   }
 
   const nodes: ModelNode[] = []
