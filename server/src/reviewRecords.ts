@@ -1,0 +1,88 @@
+import type { ReviewRequest } from '../../src/io/linkReview.ts'
+import { mayPublish, type Person } from './accessRules.ts'
+import type { ReviewResult, ShareRecord } from './records.ts'
+import { approvedIn, fingerprintOf, liveReview, reviewData, reviewView, type StoredReview } from './reviewDocs.ts'
+import { DECISION_LIMIT, outcomeOf, reviewersOf } from './reviewRules.ts'
+import { belongsTo } from './shareDocs.ts'
+import type { ShareDb, ShareTransaction } from './shareRecords.ts'
+
+/*
+ * The reviews of one team link, a document per version at `shares/{id}/reviews/{n}`, read and written only inside the
+ * transaction that read the link as it is now. A review is asked for by a publisher and decided by the readers they
+ * named; each decision is bound to the version it is about.
+ */
+
+type Fields = Record<string, unknown>
+
+export function reviewRecords(db: ShareDb, id: string) {
+  const reviews = db.collection(`shares/${id}/reviews`)
+  const versions = db.collection(`shares/${id}/versions`)
+
+  /** The diagram and the publisher of one numbered version of this link, or undefined where its copy is no longer kept. */
+  async function versionOf(tx: ShareTransaction, link: ShareRecord, n: number): Promise<{ diagramJson: string; publishedBy: string } | undefined> {
+    if (n > (link.version ?? 1)) return undefined
+    const stored = (await tx.get(versions.doc(String(n)))).data?.()
+    if (!stored || Number(stored.n) !== n || !belongsTo(link, stored.linkMadeAt, stored.publishedAt) || typeof stored.diagramJson !== 'string') return undefined
+    return { diagramJson: stored.diagramJson, publishedBy: String(stored.publishedBy ?? '') }
+  }
+
+  /** Called only inside the transaction that checked the current link and its reader. */
+  async function review(tx: ShareTransaction, link: ShareRecord, _data: Fields, person: Person, now: Date, asked?: ReviewRequest): Promise<ReviewResult> {
+    const linkMadeAt = link.createdAt.toISOString()
+    if (!asked) {
+      const rows = (await reviews.get()).docs.map((one) => one.data()).filter((data) => liveReview(link, data, now))
+      // Only the history's metadata is asked for. The link read in this transaction stands against a concurrent publish.
+      const history = await versions.select('n', 'linkMadeAt', 'publishedAt').where('n', '<=', link.version ?? 1).get()
+      const kept = new Set(history.docs.map((doc) => doc.data()).filter((row) => belongsTo(link, row.linkMadeAt, row.publishedAt)).map((row) => Number(row.n)))
+      const views = rows.map((data) => reviewView(JSON.parse(String(data.review)) as StoredReview, link, person, kept)).sort((a, b) => b.version - a.version)
+      return {
+        linkMadeAt,
+        version: link.version ?? 1,
+        canRequest: person.email !== '' && mayPublish(link, person.uid, now),
+        approved: approvedIn(views),
+        reviews: views,
+      }
+    }
+    // A change written for an earlier link under this id reaches nothing of the one there now.
+    if (asked.linkMadeAt !== linkMadeAt) return { error: 'review-missing' }
+    const doc = reviews.doc(String(asked.version))
+    if (asked.action === 'request') {
+      if (!mayPublish(link, person.uid, now)) return { error: 'review-role' }
+      const version = await versionOf(tx, link, asked.version)
+      if (!version) return { error: 'review-missing' }
+      // Two publishers asking about one version at once both find nothing here; the second to land finds the first.
+      if (liveReview(link, (await tx.get(doc)).data?.(), now)) return { error: 'review-exists' }
+      const reviewers = reviewersOf(link, person, version.publishedBy, asked.reviewers)
+      if (reviewers === 'reviewers') return { error: reviewers }
+      const review: StoredReview = {
+        version: asked.version,
+        fingerprint: await fingerprintOf(version.diagramJson),
+        asked: { uid: person.uid, by: person.email, at: now.toISOString() },
+        publishedBy: version.publishedBy.trim().toLowerCase(),
+        note: asked.note ?? '',
+        reviewers,
+        decisions: [],
+      }
+      await tx.set(doc, reviewData(link, review))
+      return { version: review.version, outcome: 'waiting' }
+    }
+    const row = (await tx.get(doc)).data?.()
+    if (!liveReview(link, row, now)) return { error: 'review-missing' }
+    const review = JSON.parse(String(row.review)) as StoredReview
+    // The decision belongs to the version as it was asked about: a copy that left the history, or that holds other
+    // content under the same number by now, is not decided on.
+    const version = await versionOf(tx, link, asked.version)
+    if (!version || (await fingerprintOf(version.diagramJson)) !== review.fingerprint) return { error: 'review-missing' }
+    const self = person.email.trim().toLowerCase()
+    // The person who asked, and the person who published the version, are not its reviewers however they are named.
+    const reviewer = review.reviewers.find((one) => one.uid === person.uid || (one.uid === undefined && one.email === self))
+    if (!reviewer || review.asked.uid === person.uid || review.publishedBy === self) return { error: 'review-role' }
+    if (review.decisions.length >= DECISION_LIMIT) return { error: 'reviews-full' }
+    reviewer.uid = person.uid
+    review.decisions.push({ uid: person.uid, by: person.email, at: now.toISOString(), outcome: asked.action, reason: asked.reason })
+    await tx.set(doc, reviewData(link, review))
+    const standing = review.reviewers.map((one) => (one.uid === undefined ? undefined : review.decisions.findLast((decision) => decision.uid === one.uid)?.outcome))
+    return { version: review.version, outcome: outcomeOf(standing) }
+  }
+  return { review }
+}

@@ -1,0 +1,85 @@
+import type { LinkReview, ReviewDecision, ReviewView } from '../../src/io/linkReview.ts'
+import { mayRead, mayReadAddress, type Person } from './accessRules.ts'
+import type { ShareRecord } from './records.ts'
+import { outcomeOf } from './reviewRules.ts'
+import { belongsTo, madeFor, when } from './shareDocs.ts'
+
+/* The document of one review, and what a reader is told of it. `reviewRecords.ts` reads and writes the documents. */
+
+type Fields = Record<string, unknown>
+
+/**
+ * A review of one version, as its document keeps it: who asked, who was asked, and every decision since. Account ids stay
+ * here; answers give addresses only.
+ */
+export type StoredReview = {
+  version: number
+  /** Of the version's diagram as it was published. A decision that finds other content under the same number is refused. */
+  fingerprint: string
+  asked: { uid: string; by: string; at: string }
+  publishedBy: string
+  note: string
+  /** Each is bound to an account at their first decision: from then on that account decides, whoever holds the address. */
+  reviewers: { email: string; uid?: string }[]
+  decisions: (ReviewDecision & { uid: string })[]
+}
+
+/** A short digest of a version's diagram. Uses the digest every runtime has, so this file stays out of the server's imports. */
+export async function fingerprintOf(diagramJson: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(diagramJson))
+  return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** The data of a review's document. The review itself is one JSON string, like a thread, so no field of it is indexed. */
+export const reviewData = (link: ShareRecord, review: StoredReview): Fields =>
+  madeFor(link, { n: review.version, review: JSON.stringify(review), askedAt: new Date(review.asked.at), expiresAt: link.expiresAt })
+
+/** Whether a review document belongs to this link, and not to an earlier one under the same id, and its time has not run out. */
+export function liveReview(link: ShareRecord, data: Fields | undefined, now: Date): data is Fields {
+  return !!data && data.linkMadeAt !== undefined && belongsTo(link, data.linkMadeAt, undefined) && when(data.expiresAt) > now
+}
+
+/** The decision as other readers are told: no account id. */
+const visible = ({ by, at, outcome, reason }: ReviewDecision): ReviewDecision => ({ by, at, outcome, reason })
+
+/**
+ * What a reader is told of one review: who asked, who was asked and what each decided, and what the caller themself may do.
+ * `kept` is the set of version numbers that can still be opened.
+ */
+export function reviewView(review: StoredReview, link: ShareRecord, person: Person, kept: ReadonlySet<number>): ReviewView {
+  const self = person.email.trim().toLowerCase()
+  const standingOf = (reviewer: StoredReview['reviewers'][number]): ReviewDecision | null => {
+    const own = reviewer.uid === undefined ? undefined : review.decisions.findLast((one) => one.uid === reviewer.uid)
+    return own ? visible(own) : null
+  }
+  const reviewers = review.reviewers.map((one) => ({
+    by: one.email,
+    // A reviewer who lost access stays on the review, and is shown as unable to decide.
+    canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid),
+    decision: standingOf(one),
+  }))
+  const mine = review.decisions.findLast((one) => one.uid === person.uid)
+  const isReviewer = review.reviewers.some((one) => one.uid === person.uid || (one.uid === undefined && one.email === self))
+  return {
+    version: review.version,
+    inHistory: kept.has(review.version),
+    askedBy: review.asked.by,
+    askedAt: review.asked.at,
+    note: review.note,
+    publishedBy: review.publishedBy,
+    reviewers,
+    outcome: outcomeOf(reviewers.map((one) => one.decision?.outcome)),
+    decisions: review.decisions.map(visible),
+    mine: mine ? visible(mine) : null,
+    // The service refuses a decision on a version whose copy left the history, so the flag says so too.
+    canDecide: isReviewer && kept.has(review.version) && review.asked.uid !== person.uid && review.publishedBy !== self,
+  }
+}
+
+/** The newest approved version among reviews given newest first: who approved it, and when the last of them did. Null where none is. */
+export function approvedIn(reviews: readonly ReviewView[]): LinkReview['approved'] {
+  const approved = reviews.find((one) => one.outcome === 'approved')
+  if (!approved) return null
+  const approvals = approved.reviewers.flatMap((one) => (one.decision?.outcome === 'approve' ? [one.decision] : []))
+  return { version: approved.version, by: approvals.map((one) => one.by), at: approvals.map((one) => one.at).sort().at(-1) ?? approved.askedAt }
+}

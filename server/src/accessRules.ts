@@ -18,6 +18,8 @@ export type AccessOutcome = { ok: true; ownerUid: string; access: AccessState } 
 
 const EMAIL = /^[^\s@<>(),;]{1,64}@[^\s@<>(),;]{1,190}$/
 const emailOf = (text: string): string => text.trim().toLowerCase()
+/** Whether a text is shaped like an address this service names a person by. */
+export const isAddress = (text: string): boolean => EMAIL.test(text)
 const NO_ACCESS: AccessState = { audience: 'workspace', readers: [], publishers: [], changes: [] }
 
 /** Gives a new Workspace link an access revision distinct from any earlier link under the same ID. */
@@ -105,6 +107,17 @@ export function mayRead(link: LinkWithAccess, uid: string): boolean {
 }
 
 export const needsBinding = (link: LinkWithAccess, person: Person): boolean => link.access?.readers.some((one) => isOpenFor(one, person)) ?? false
+
+/**
+ * Whether the person holding an address can open the link, for naming them before they have signed in. On an open link
+ * every address of its Workspace can; on a restricted one a named reader, or a publisher who has accepted, can.
+ */
+export function mayReadAddress(link: LinkWithAccess, address: string): boolean {
+  const email = emailOf(address)
+  if (workspaceWide(link)) return email.split('@')[1] === link.teamDomain
+  const access = link.access
+  return access?.audience === 'named' && (access.publishers.some((one) => one.uid !== undefined && one.email === email) || access.readers.some((one) => one.email === email))
+}
 
 /** Rechecks the address in the transaction. A concurrent removal or claim cannot be undone by this read. */
 export function bindReader(link: LinkWithAccess, person: Person): AccessOutcome {

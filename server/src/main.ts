@@ -61,6 +61,8 @@ const env: Omit<Env, 'clientAddress'> = {
   NOTIFY,
   // Turn on only once no revision that drops `threadIds` can run, and the TTL on threads is active. See the README.
   FEEDBACK_WRITES: false,
+  // Turn on only once no revision from before reviews can run, and the TTL on reviews is active. See the README.
+  REVIEW_WRITES: false,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }
 

@@ -37,9 +37,9 @@ export function sharingOn(at: string = service): boolean {
 export const shareServiceAddress = (): string => service
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
-export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'readers-full' | 'threads-full' | 'replies-full' | 'feedback-message' | 'version' | 'audience' | 'changed' | 'address' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'readers-full' | 'threads-full' | 'replies-full' | 'feedback-message' | 'reviewers' | 'review-exists' | 'reviews-full' | 'version' | 'audience' | 'changed' | 'address' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'threads-full', 'replies-full', 'feedback-message', 'version', 'audience', 'changed', 'address', 'hook', 'hooks', 'full', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'threads-full', 'replies-full', 'feedback-message', 'reviewers', 'review-exists', 'reviews-full', 'version', 'audience', 'changed', 'address', 'hook', 'hooks', 'full', 'unknown']
 
 /** `status` is the HTTP status of a refusal, given where the caller tells refusals apart by it. */
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal; status?: number }

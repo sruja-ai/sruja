@@ -6,6 +6,7 @@ import { cancelTeam } from './routes/cancel.ts'
 import { searchDirectory, teamListing } from './routes/directory.ts'
 import { teamFeedback } from './routes/feedback.ts'
 import { answerConfig } from './routes/session.ts'
+import { teamReview } from './routes/review.ts'
 import { answerSealed } from './routes/share.ts'
 import { putTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
@@ -54,6 +55,8 @@ export type Env = {
   NOTIFY?: { post(url: string, text: string): Promise<boolean> }
   /** Whether people may write feedback. Reading it, and keeping it through a publish, work either way. */
   FEEDBACK_WRITES?: boolean
+  /** Whether people may ask for the review of a version or decide on one. Reading reviews, and keeping them, work either way. */
+  REVIEW_WRITES?: boolean
   /** Where the app lives, for the link a channel notice points at. */
   APP_ORIGIN?: string
 }
@@ -79,7 +82,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (pathname === '/config') return answerConfig(request, env, allowed)
   if (pathname === '/directory' && request.method === 'GET') return searchDirectory(request, env, allowed, now)
 
-  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|cancel)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
+  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|review|cancel)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
   const name = route?.[1]
   const sub = route?.[3]
   const old = route?.[4] ? Number(route[4]) : null
@@ -94,7 +97,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // look in Firestore — a write without a token would otherwise cost 401 on a live team link against 404 on an id
   // that is not there. The bare gets of head and the version list are answered that way further down, each with
   // their own look (or none).
-  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || sub === 'cancel' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
+  if ((sub === 'watch' || sub === 'hooks' || sub === 'listing' || sub === 'access' || sub === 'feedback' || sub === 'review' || sub === 'cancel' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
     return reply(404, allowed, { error: 'none' })
   }
 
@@ -128,6 +131,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   }
 
   if (sub === 'feedback') return teamFeedback(request, env, record, gone, allowed, now())
+
+  if (sub === 'review') return teamReview(request, env, record, gone, allowed, now())
 
   if (sub === 'cancel' && request.method === 'POST') return cancelTeam(request, env, name, allowed, now())
 

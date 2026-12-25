@@ -1,5 +1,6 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
+import { reviewRecords } from './reviewRecords.ts'
 import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
 import { withReader } from './readerTransaction.ts'
@@ -24,6 +25,9 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, is
  * A chat channel a link is told on is a doc at `shares/{id}/hooks/{n}`, with the webhook url — the one field no
  * answer gives back — and how many publishes in a row the channel has missed.
  *
+ * A review of one version is a doc at `shares/{id}/reviews/{n}`, with who asked, who was asked and every decision since
+ * (`reviewRecords.ts`). Its decisions outlive the version's numbered copy.
+ *
  * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
@@ -35,13 +39,13 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, is
  *
  * `cancelledPublishes/{id}:{account}` records a first publish given up before it arrived. Older markers use just the link id.
  *
- * Each version, watcher, thread and channel has `linkMadeAt`, the time its link was made. An id can be used again once its link
+ * Each version, watcher, thread, channel and review has `linkMadeAt`, the time its link was made. An id can be used again once its link
  * has stopped, by someone in another Workspace too, and nothing left from the earlier link counts for the new one.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
- * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers`, `threads` and `hooks` collection
- * groups (see `setup.sh`). A renewal updates each live thread in the publish transaction, and moves each version,
- * watcher and channel to the link's new expiry in the same one (`underLink.ts`), so they go when the link goes.
+ * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers`, `threads`, `hooks` and `reviews`
+ * collection groups (see `setup.sh`). A renewal updates each live thread in the publish transaction, and moves each version,
+ * watcher, channel and review to the link's new expiry in the same one (`underLink.ts`), so they go when the link goes.
  */
 
 /** One document handle: the only face of `collection().doc()` the store needs. */
@@ -196,6 +200,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
         feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked))
     },
+    review(link, person, asked) {
+      return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
+        reviewRecords(db, link.id).review(tx, current, data, person, now, asked))
+    },
     async get(id) {
       const kept = await at(id).get()
       if (!kept.exists) return null
@@ -324,6 +332,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       await clear(link, `${COLLECTION}/${id}/versions`, 'publishedAt')
       await clear(link, `${COLLECTION}/${id}/watchers`, 'since')
       await clear(link, `${COLLECTION}/${id}/hooks`, 'createdAt')
+      await clear(link, `${COLLECTION}/${id}/reviews`, 'askedAt')
       return 'ok'
     },
     async watchers(id) {
