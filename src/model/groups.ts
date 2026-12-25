@@ -184,16 +184,31 @@ export function depthOf(model: Model, id: string): number {
 export function parentsFirst(nodes: readonly ModelNode[]): ModelNode[] {
   const placed = new Set<string>()
   const result: ModelNode[] = []
-  let waiting = [...nodes]
-  for (;;) {
-    const ready = waiting.filter((node) => node.parent === undefined || placed.has(node.parent))
-    if (ready.length === 0) return [...result, ...waiting]
-    for (const node of ready) {
-      result.push(node)
-      placed.add(node.id)
+  const waiting = new Map<string, ModelNode[]>()
+  const ready: ModelNode[] = []
+  for (const node of nodes) {
+    if (node.parent !== undefined && !placed.has(node.parent)) {
+      const siblings = waiting.get(node.parent) ?? []
+      siblings.push(node)
+      waiting.set(node.parent, siblings)
+      continue
     }
-    waiting = waiting.filter((node) => !placed.has(node.id))
+    // Release earlier children as soon as their group appears, including nested groups.
+    ready.push(node)
+    while (ready.length) {
+      const next = ready.pop()!
+      result.push(next)
+      placed.add(next.id)
+      const children = waiting.get(next.id)
+      if (children) {
+        waiting.delete(next.id)
+        for (let i = children.length - 1; i >= 0; i--) ready.push(children[i]!)
+      }
+    }
   }
+  // Missing parents and cycles cannot be ordered. Preserve those nodes in file order.
+  if (waiting.size) for (const node of nodes) if (!placed.has(node.id)) result.push(node)
+  return result
 }
 
 /**

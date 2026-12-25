@@ -112,6 +112,17 @@ describe('parentsFirst', () => {
     expect(parentsFirst([db, zone]).map((block) => block.id)).toEqual(['zone', 'db'])
   })
 
+  it('keeps a valid order and releases delayed siblings before the next unrelated block', () => {
+    const outer = node('outer', 'group')
+    const inner = { ...node('inner', 'group'), parent: outer.id }
+    const a = { ...node('a', 'service'), parent: inner.id }
+    const b = { ...node('b', 'service'), parent: inner.id }
+    const last = node('last', 'service')
+    const ordered = [outer, inner, a, b, last]
+    expect(parentsFirst(ordered)).toEqual(ordered)
+    expect(parentsFirst([a, b, inner, outer, last])).toEqual(ordered)
+  })
+
   it('leaves blocks whose groups are not there, or loop, where they are', () => {
     const a = { ...node('a', 'group'), parent: 'b' }
     const b = { ...node('b', 'group'), parent: 'a' }
