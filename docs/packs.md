@@ -93,7 +93,7 @@ Things to know when writing a pack:
   every block that does it.
 - Core asks a question about each property of its blocks and connections that leaves something
   open, and says nothing about a property that only describes a design, such as autoscaling. [The
-  README lists them](../README.md#what-the-core-pack-asks). A pack's rule should ask something core
+  full list](core-pack-questions.md) names them. A pack's rule should ask something core
   cannot: about a property the pack adds, or about a block of its own. A second question about the
   same fact is one more card at the review.
 - A block that `extends` a core block gets that block's questions too. A pack's queue is asked about
