@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Map as MapIcon, MoreHorizontal } from 'lucide-react'
 import { useRef } from 'react'
-import { focusStays } from '../canvas/focusedItem.ts'
+import { focusStays, selectOnOpen } from '../canvas/focusedItem.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { formatChecked } from '../model/checked.ts'
 import { indentOf } from '../io/mapTree.ts'
@@ -38,11 +38,15 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
   // Whether the box is already resolved: Enter or Escape finished it, so the blur that follows the
   // box away — the line taking the focus back, or the box leaving the page — reads none of it.
   const resolved = useRef(false)
-  // What the box says when it is done: the name typed, when it says something new; nothing when it
-  // was left as it was.
+  // A taken name is stored with " (2)", so the row's name does not say whether the box has saved its text. Saving the same text
+  // again on a later blur could replace a newer name from another tab.
+  const lastSavedText = useRef(row.name)
+  // The name typed since the box last saved one, or null when there is nothing new to save.
   const saidName = (value: string): string | null => {
     const name = value.trim()
-    return name !== '' && name !== row.name ? name : null
+    if (name === '' || name === lastSavedText.current) return null
+    lastSavedText.current = name
+    return name !== row.name ? name : null
   }
   return (
     <input
@@ -51,10 +55,9 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
       autoFocus
       defaultValue={row.name}
       aria-label={`New name for ${row.name}`}
-      onFocus={(event) => {
+      ref={selectOnOpen}
+      onFocus={() => {
         resolved.current = false
-        // The whole name is selected, so typing replaces it.
-        event.currentTarget.select()
       }}
       onBlur={(event) => {
         // A rename the keys already resolved says nothing here: the box going away reads none

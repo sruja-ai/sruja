@@ -76,12 +76,21 @@ export function endTyping(field: HTMLInputElement | HTMLTextAreaElement): void {
 }
 
 /**
- * Whether the blur a field was told is `endTyping`, where the focus really stays. A box that closes when it is left
- * reads it to write what was typed and stay open.
+ * Whether the focus comes back to the field after this blur: it is `endTyping`, or the whole page lost the focus, as on a
+ * switch to another tab or app. The browser then keeps the field as the active element, and does not when the focus moves
+ * within the page. A box that closes when it is left reads it to write what was typed and stay open.
  */
-export function focusStays(event: { nativeEvent: Event }): boolean {
-  return event.nativeEvent !== undefined && FOCUS_STAYS in event.nativeEvent
+export function focusStays({ nativeEvent }: { nativeEvent: Event }): boolean {
+  if (nativeEvent === undefined) return false
+  const field = nativeEvent.target as Element | null
+  return FOCUS_STAYS in nativeEvent || (field !== null && field.ownerDocument?.activeElement === field)
 }
+
+/**
+ * Selects the whole of a name as its box opens, so typing replaces it. Given as the box's `ref` and not on focus: the focus
+ * also comes back from another tab, where the next key must go on in what was typed.
+ */
+export const selectOnOpen = (input: HTMLInputElement | null) => input?.select()
 
 /** Gives a drawn block the keyboard focus, without the page scrolling to it. */
 export function focusBlock(id: string): void {

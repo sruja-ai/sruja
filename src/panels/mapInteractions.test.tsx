@@ -43,11 +43,12 @@ function draw(mode: 'rename' | 'menu') {
 it.each([['Enter', 'Commerce overview'], ['Escape', null]])('resolves a rename once on %s before blur and returns focus to its row', (key, result) => {
   const { onRename, onRenameDone } = draw('rename')
   const field = control('map-tree__rename')
-  const select = vi.fn()
   const stopPropagation = vi.fn()
   const target = { value: ' Commerce overview ' }
+  // The focus also comes back from another browser tab, where it must leave what was typed as it is.
+  const select = vi.fn()
   field.onFocus({ currentTarget: { select } })
-  expect(select).toHaveBeenCalledOnce()
+  expect(select).not.toHaveBeenCalled()
   field.onClick({ stopPropagation })
   field.onKeyDown({ key, currentTarget: target, stopPropagation })
   expect(stopPropagation).toHaveBeenCalledTimes(2)
@@ -62,6 +63,13 @@ it.each([['  ', null], [' Orders ', null], [' Checkout ', 'Checkout']])('resolve
   control('map-tree__rename').onBlur({ target: { value } })
   expect(onRename).toHaveBeenCalledExactlyOnceWith(result)
   expect(onRenameDone).not.toHaveBeenCalled()
+})
+
+it('says a name once while the box stays open, and says it again only after more is typed', () => {
+  const { onRename } = draw('rename')
+  const field = control('map-tree__rename')
+  for (const value of ['Checkout', 'Checkout', 'Checkout two']) field.onBlur({ target: { value } })
+  expect(onRename.mock.calls).toEqual([['Checkout'], [null], ['Checkout two']])
 })
 
 it('keeps menu keys out of the tree and routes actions to the selected diagram', () => {

@@ -20,7 +20,7 @@ type RenameBoxProps = {
   label: string
 }
 
-/** The box a name is typed in. Enter, or clicking elsewhere, saves; Escape puts the old name back. */
+/** The box a name is typed in. Enter, or clicking elsewhere, saves; Escape drops what was typed since the last save, which a switch to another browser tab also makes. */
 export function RenameBox({ id, name, label }: RenameBoxProps) {
   const [draft, setDraft] = useState(name)
   const discarded = useRef(false)
