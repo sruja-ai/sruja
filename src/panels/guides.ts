@@ -13,8 +13,8 @@ type Guide = {
 /** The guides for people who use the app. What is kept for those who build it is not listed. */
 export const GUIDES: readonly Guide[] = [
   { title: 'Draw a system and read its review', path: 'README.md#getting-started', words: 'start begin first question block connection mermaid outline undo' },
-  { title: 'Look up what the app can do', path: 'README.md#everything-you-can-do', words: 'group layer flow scenario present export note library timeline' },
-  { title: 'Share a copy or publish a version', path: 'README.md#share-links', words: 'link send team workspace update stop expire' },
+  { title: 'Look up what the app can do', path: 'docs/guide.md#everything-you-can-do', words: 'group layer flow scenario present export note library timeline' },
+  { title: 'Share a copy or publish a version', path: 'docs/guide.md#share-links', words: 'link send team workspace update stop expire' },
   { title: 'Decide who can publish a team link', path: 'docs/team-links.md', words: 'share invite owner ownership handover access workspace' },
   { title: 'Define your company’s own blocks', path: 'docs/block-library.md', words: 'custom type service resource library reuse icon' },
   { title: 'Compare a resource inventory', path: 'docs/resource-inventory.md', words: 'deployed cloud company mapping match drift' },
