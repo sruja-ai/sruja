@@ -101,7 +101,7 @@ function select(drawings: StoredDiagram[], args: ContextArgs, registry: Registry
       const members = drawings.filter(d => d.systemId === home.systemId)
       return contextLinks(members, args.links, flowParticipants(members, home, args.flow))
     }
-    return contextLinks([home], args.links, new Map([[home.id, new Set([args.component!])]]))
+    return contextLinks([home], args.links, new Map([[home.id, { blocks: new Set([args.component!]), edges: new Set<string>() }]]))
   }
   if (args.flow) return journey(home, args.flow, drawings)
   return neighbors(home, home.model.nodes.find(node => node.id === args.component)!)

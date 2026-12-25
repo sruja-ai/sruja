@@ -166,6 +166,9 @@ const contextItems = list({ oneOf: [
     id, diagram: id, system: id, name: string, field: id, label: string, url: string, origin: { enum: ['explicit', 'inherited'] },
     source: object({ kind: { enum: ['block', 'group', 'diagram'] }, id, name: string }, ['kind']),
   }, ['id', 'diagram', 'system', 'name', 'field', 'label', 'url', 'origin', 'source']),
+  contextItem(['association'], {
+    system: id, diagram: id, id, target: { enum: ['diagram', 'flow', 'block', 'connection'] }, origin: { const: 'explicit' }, label: string, url: string,
+  }, ['system', 'diagram', 'id', 'target', 'origin', 'url']),
   contextItem(['impact'], { ...endpoints, diagram: id, system: id, origin: { const: 'inferred' } }, ['diagram', 'system', 'id', 'from', 'to', 'origin']),
   contextItem(['warning'], { message: string }, ['message']),
 ] })
@@ -232,7 +235,7 @@ function tool(name: keyof typeof inputs, description: string) {
 }
 
 export const TOOLS = [
-  tool('system_context', 'Read a system or diagram by ID. Choose a component for callers and dependencies or a flow for authored steps. Use links to find component URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
+  tool('system_context', 'Read a system or diagram by ID. Choose a component for callers and dependencies or a flow for authored steps. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),
