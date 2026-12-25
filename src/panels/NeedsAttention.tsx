@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { ATTENTION_LABELS, attentionOf, linkCopiesOf, reasonWords } from '../io/maintenance.ts'
 import type { AttentionReason, LinkCopy } from '../io/maintenance.ts'
+import { pageStorage } from '../io/storage.ts'
+import { weeklyAttention, weeklyCounts } from '../io/weeklyAttention.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { plural } from '../model/summary.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
@@ -60,8 +62,43 @@ export function ReadLinkCopies({ onRead }: { onRead: (copies: ReadonlyMap<string
   return null
 }
 
-export function NeedsAttentionCount() {
-  return <> ({useAttention().systems.length})</>
+export function NeedsAttentionCount({ onSummary }: { onSummary: (summary: string) => void }) {
+  const { diagrams, systems } = useAttention()
+  useEffect(() => {
+    const timer = weeklyAttention(pageStorage())
+    if (!timer.enabled()) return
+    let active = true
+    function deliver() {
+      if (!active || !timer.take(Date.now())) return
+      const { total, counts } = weeklyCounts(diagrams, systems, id => !!originOf(id))
+      const details = Object.entries(counts).map(([kind, count]) => ATTENTION_LABELS[kind as keyof typeof ATTENTION_LABELS] + ' (' + count + ')')
+      onSummary('Weekly summary · ' + plural(total, 'local system') + ' needing attention. ' + details.join(' · '))
+    }
+    // Two tabs can open the Library together after the same quiet week.
+    if (navigator.locks) void navigator.locks.request('sruja.weeklyAttention', deliver).catch(deliver)
+    else deliver()
+    return () => { active = false }
+  }, [diagrams, systems, onSummary])
+  return <> ({systems.length})</>
+}
+
+function WeeklyChoice() {
+  const timer = weeklyAttention(pageStorage())
+  const [enabled, setEnabled] = useState(timer.enabled)
+  const [storageTrouble, setStorageTrouble] = useState(false)
+  return <div>
+    <label className="attention__weekly">
+      <input type="checkbox" name="weekly-attention" checked={enabled} onChange={event => {
+        const next = event.target.checked
+        const saved = timer.set(next, Date.now())
+        setStorageTrouble(!saved)
+        if (saved) setEnabled(next)
+      }} />
+      Show a weekly summary in this browser
+    </label>
+    <p className="attention__summary">See counts the next time you open the Library after seven days. Systems with team links are excluded. Uncheck to stop.</p>
+    {storageTrouble && <p role="alert">Could not save this preference. Check browser storage.</p>}
+  </div>
 }
 
 export function NeedsAttention() {
@@ -144,6 +181,7 @@ function AttentionList() {
         <p className="attention__summary" role="status">{shown.length} {shown.length === 1 ? 'system' : 'systems'} shown</p>
         {shown.length === 0 && <p className="dialog__text">Nothing here needs attention with these filters.</p>}
       </>}
+      <WeeklyChoice />
       {shown.map((system) => (
         <section className="attention__system" key={system.id}>
           <h3 tabIndex={-1} data-first={at?.systemId === system.id || undefined}>{system.name}</h3>
