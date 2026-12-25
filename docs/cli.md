@@ -32,6 +32,42 @@ Comparing two single drawings still compares them directly, even if their names 
 
 The optional pull-request check in [architecture-check.example.yml](architecture-check.example.yml) runs this `diff` over changed diagrams. The workflow fetches the tool from the public repository at the pinned commit, installs its runtime dependencies in the runner's temporary directory, and lets the tool decide which changed files hold a diagram it can read. A changed diagram is shown in the summary, and a difference between diagrams never fails the step. A file that held no diagram on the base branch, including invalid JSON, a commented `tsconfig.json` or JSON from another tool, is listed as skipped with the reason. A file that held a diagram on the base branch and is now invalid JSON, unreadable or no longer a diagram is an error; the step fails after the remaining files are compared. A failed fetch, a failed install and a file the tool cannot classify also fail the step. A diagram whose base version could not be read is noted as having no readable earlier version to compare with. To move to a newer release, change the pinned commit in the workflow to the commit its release tag names. The example needs only read permission and installs nothing in the adopting repository.
 
+### Checking links across files (experimental)
+
+Run `npm run cli -- project-check examples/project-links system.json` from the checkout.
+The first argument grants access to one directory. The second names the entry file relative to
+that directory. The command checks links in all diagrams of each referenced document, prints
+the source block and destination, and reports cycles without following them forever.
+It reads local files only. It does not scan the directory or write changes.
+
+In the [overview](../examples/project-links/system.json), the Payments block opens a diagram
+in a [separate document](../examples/project-links/services/payments.json). Each file has a
+stable top-level `documentId` and may contain a top-level `projectLinks` array. One entry looks like this.
+
+```json
+{
+  "diagram": "root",
+  "block": "payments",
+  "document": "./services/payments.json",
+  "documentId": "doc-payments",
+  "diagramId": "payments-overview"
+}
+```
+
+`diagram` and `block` identify the source. A standalone drawing uses `root`, and bundle members
+use their saved IDs. The path is relative to the source file. Both destination IDs must match.
+Keep the existing `opens` string for local links. A block may have only one primary link.
+Keep credentials, provider IDs and local handles out of the file.
+
+A clean check exits 0, including cycles. Broken links exit 1. Invalid usage, an unreadable entry
+or exceeding traversal depth or link count exits 2. A check allows 100 file reads, 5 MiB per file,
+25 MiB total, 32 levels and 1,000 links. An inaccessible child is reported against its source block.
+
+This preview is read-only. The browser editor does not yet navigate or reliably preserve project
+metadata on export. Keep the original files when experimenting.
+
+### Other commands
+
 `freshness` reads the saved review in each file (the `reviewBaseline` a person's marking as
 checked records) and says who reviewed it, when, and how many changes a reviewer would act on
 stand between that baseline and the drawing now. With `--gate` it exits 1 when at least one

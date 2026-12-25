@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "documentId": "doc-payments",
+  "diagrams": [
+    {
+      "id": "payments-overview",
+      "name": "Payment processing",
+      "model": {
+        "version": 1,
+        "nodes": [{ "id": "processor", "type": "service", "name": "Card processor", "props": {} }],
+        "edges": []
+      }
+    }
+  ]
+}

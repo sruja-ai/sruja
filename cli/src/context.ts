@@ -12,39 +12,13 @@ import { blockRowsOf, systemContextOf } from '../../src/panels/systemOverview.ts
 import { describeLeftOut, packsFor, type Registry } from '../../src/packs/registry.ts'
 import { contextLinks, flowParticipants } from './contextLinks.ts'
 import type { ContextArgs } from './contextArgs.ts'
-import { MAX_BLOCKS, MAX_CONNECTIONS, shapeProblems } from './limits.ts'
+import { drawingValue } from './drawingValue.ts'
 import { TRUST } from './mcp/contract.ts'
 import { InputError, readSourceFile, textOf } from './readInput.ts'
 
 export class StaleContext extends InputError {}
-const MAX_DIAGRAMS = 100
 const PAGE_BYTES = 64 * 1024
 const PAGE_ITEMS = 50
-
-/** Apply headless limits to the whole bundle before resolving packs or following diagram links. */
-function drawingValue(text: string): unknown {
-  let raw: unknown
-  try {
-    raw = JSON.parse(text)
-  } catch {
-    throw new InputError('context requires a JSON drawing')
-  }
-  const problems = shapeProblems(raw)
-  if (problems.length) throw new InputError(problems.join('\n'))
-  if (!isRecord(raw) || !Array.isArray(raw.diagrams)) return raw
-  if (Array.isArray(raw.nodes)) throw new InputError('ambiguous file with both diagrams and nodes')
-  if (raw.diagrams.length > MAX_DIAGRAMS) throw new InputError('context accepts up to 100 diagrams per file')
-  let nodes = 0
-  let edges = 0
-  for (const entry of raw.diagrams) {
-    if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id.trim()) throw new InputError('each diagram needs a non-empty ID')
-    if (!isRecord(entry.model)) continue
-    if (Array.isArray(entry.model.nodes)) nodes += entry.model.nodes.length
-    if (Array.isArray(entry.model.edges)) edges += entry.model.edges.length
-  }
-  if (nodes > MAX_BLOCKS || edges > MAX_CONNECTIONS) throw new InputError('bundle exceeds the block or connection limit')
-  return raw
-}
 
 function component(diagram: string, model: Model, node: ModelNode, detail = false) {
   const resolved = resolvedAboutOf(model, node.id)
