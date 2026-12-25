@@ -12,6 +12,7 @@ import { cleanBlockShapes } from './blockShapes.ts'
 import { cleanBlockSources } from './blockSources.ts'
 import { cleanAbout } from './about.ts'
 import { cleanAppliedPolicies } from './appliedPolicies.ts'
+import { policyRecordWarnings } from './policyRecordWarnings.ts'
 import { readResourceMatches } from './resourceMatches.ts'
 import type { ResourceMatchIssues } from './resourceMatches.ts'
 import { cleanOverview } from './overview.ts'
@@ -82,19 +83,6 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
     ...(resourceMatchIssues.warnings.length > 0 && { resourceMatchIssues }),
     ...(unreadResponsibilities.length > 0 && { responsibilityWarnings: unreadResponsibilities }),
     ...(recordWarnings.length > 0 && { policyRecordWarnings: recordWarnings }),
-  }
-}
-
-/**
- * Returns a warning for each policy record that does not read. The reader is loaded only for a diagram that has records,
- * so it is not in the first load of the app. When it cannot be loaded the diagram still opens, and the warning says so.
- */
-async function policyRecordWarnings(raw: unknown): Promise<readonly string[]> {
-  if (raw === undefined) return []
-  try {
-    return (await import('./policyRecords.ts')).readPolicyRecords(raw).warnings
-  } catch {
-    return ['The evidence and decisions about policy checks could not be checked, because a part of the app did not load. They are kept.']
   }
 }
 
