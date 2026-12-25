@@ -112,6 +112,8 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          # Shows Team discussion where it is 1. The share service must accept feedback first (server/README.md).
+          VITE_TEAM_DISCUSSION: ${{ vars.VITE_TEAM_DISCUSSION }}
       - if: env.DOCS_ONLY != 'true'
         name: Verify the MCP client against source and a clean CLI install
         run: |
