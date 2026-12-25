@@ -71,6 +71,57 @@ async function escapeAfterSwitching(browser, url, said, open, { steps = 1, opens
   })
 }
 
+/** The open diagram's name as currently stored. */
+const openDiagramName = async (page) => {
+  const saved = JSON.parse((await kept(page)).text)
+  return saved.diagrams?.find((diagram) => diagram.id === saved.open)?.name
+}
+
+/** Escape on a diagram's name box after a tab switch restores the name the box opened with and adds no undo step. */
+async function escapeRestoresDiagramName(browser, url, said, open, onClosed, { phone = false } = {}) {
+  await session(browser, url, phone, async (s) => {
+    const before = (await kept(s.page)).steps
+    const field = await open(s)
+    const original = await field.inputValue()
+    assert.equal(await field.evaluate(box => box.value !== '' && box.selectionStart === 0 && box.selectionEnd === box.value.length), true, `${s.size}: ${said} did not open with the whole name selected`)
+    await field.fill('Triage Desk')
+    await switchedAwayAndBack(s.page)
+    assert.equal(await openDiagramName(s.page), 'Triage Desk', `${s.size}: ${said}: switching tabs did not save what was typed`)
+    await s.page.keyboard.type(' and more')
+    assert.equal(await field.inputValue(), 'Triage Desk and more', `${s.size}: ${said} did not go on taking text after the switch`)
+
+    await s.page.keyboard.press('Escape')
+    await field.waitFor({ state: 'detached' })
+
+    assert.equal((await kept(s.page)).steps, before, `${s.size}: ${said}: Escape after the switch added an undo step`)
+    assert.equal(await openDiagramName(s.page), original, `${s.size}: ${said}: Escape did not bring back "${original}"`)
+    await onClosed(s, original)
+  })
+}
+
+/** Escape on a diagram's name box after another tab renamed the diagram keeps the other tab's newer name. */
+async function escapeKeepsOtherTabDiagramName(browser, url, said, open) {
+  await session(browser, url, false, async (s) => {
+    const second = await secondTab(s)
+    const theirs = { ...s, page: second }
+    const field = await open(theirs)
+    await field.fill('Triage Desk')
+    await switchedAwayAndBack(second)
+    await s.page.waitForFunction((key) => (localStorage.getItem(key) ?? '').includes('Triage Desk'), KEPT, { timeout: 10_000, polling: 200 })
+
+    // Reload the first tab so it picks up the name saved by the switch before writing its own newer name.
+    await reloaded(s)
+    await renamedByFirst(s, second, 'Kept by the first tab')
+    await second.bringToFront()
+    await field.waitFor({ state: 'visible' })
+    assert.equal(await hasFocus(field), true, `${said}: the rename box lost focus before Escape`)
+    await second.keyboard.press('Escape')
+    await field.waitFor({ state: 'detached' })
+
+    assert.equal(await openDiagramName(second), 'Kept by the first tab', `${said}: Escape overwrote the newer name from another tab`)
+  })
+}
+
 /** Every place a person is left after a tab is switched away and back, at both sizes where it can be reached. */
 async function backAfterSwitching(browser, url) {
   for (const phone of [false, true]) {
@@ -91,14 +142,12 @@ async function backAfterSwitching(browser, url) {
     opensSelected: false,
     onClosed: (s) => s.page.locator('.react-flow__node').filter({ hasText: 'Triage Desk' }).waitFor(),
   })
-  await escapeAfterSwitching(browser, url, "the diagram's name in the Library", libraryName, {
-    steps: 0,
-    onClosed: (s) => s.page.getByRole('button', { name: 'Actions for Triage Desk', exact: true }).waitFor(),
-  })
-  await escapeAfterSwitching(browser, url, "the diagram's name in the map", mapName, {
-    steps: 0,
-    onClosed: (s) => s.page.getByRole('treeitem').filter({ hasText: 'Triage Desk' }).first().waitFor(),
-  })
+  for (const phone of [false, true]) {
+    await escapeRestoresDiagramName(browser, url, "the diagram's name in the Library", libraryName, (s, original) => s.page.getByRole('button', { name: `Actions for ${original}`, exact: true }).waitFor(), { phone })
+  }
+  await escapeRestoresDiagramName(browser, url, "the diagram's name in the map", mapName, (s, original) => s.page.getByRole('treeitem').filter({ hasText: original }).first().waitFor())
+  await escapeKeepsOtherTabDiagramName(browser, url, "the diagram's name in the Library", libraryName)
+  await escapeKeepsOtherTabDiagramName(browser, url, "the diagram's name in the map", mapName)
 }
 
 /** Waits until the page has written what it keeps, and written nothing more for longer than a save is due, so that no save of its own is still waiting to land. */

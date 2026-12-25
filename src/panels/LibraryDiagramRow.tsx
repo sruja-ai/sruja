@@ -6,6 +6,7 @@ import { indentOf } from '../io/mapTree.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { IconButton } from './IconButton.tsx'
 import { usePopover } from './popover.ts'
+import { commitRenameDraft, createRenameDraft, restoreNameOnEscape } from './renameDraft.ts'
 
 /*
  * One row of the Library's kept diagrams: opening it, and its actions in one menu. Deleting asks
@@ -17,9 +18,9 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
   const [renaming, setRenaming] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const renameFinished = useRef(false)
-  // A taken name is stored with " (2)", so the row's name does not say whether the box has saved its text. Saving the same text
-  // again on a later blur could replace a newer name from another tab.
-  const lastSavedText = useRef(row.name)
+  // Tracks the opening name and the actual stored name so Escape restores the opening name after a
+  // tab switch saved an edit, unless another tab changed the diagram since.
+  const renameDraft = useRef(createRenameDraft(row.name))
   const restoreActionsFocus = useRef(false)
   const menu = usePopover()
   const { open, rename, remove, duplicate, duplicateSystem } = useDiagrams.getState()
@@ -35,15 +36,17 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
   }, [renaming, menu.root])
 
   const renameTo = (rawValue: string) => {
-    const name = rawValue.trim()
-    if (name === '' || name === lastSavedText.current) return
-    // A name that could not be stored is tried again when the box is left again.
-    if (name === row.name || rename(name, row.id)) lastSavedText.current = name
+    commitRenameDraft(renameDraft.current, row.id, row.name, rawValue, (name) => name === null || rename(name, row.id))
   }
   const finishRename = (rawValue: string, save: boolean, restoreFocus: boolean) => {
     if (renameFinished.current) return
     renameFinished.current = true
-    if (save) renameTo(rawValue)
+    if (save) {
+      renameTo(rawValue)
+    } else {
+      const previous = restoreNameOnEscape(renameDraft.current, row.id)
+      if (previous !== null) rename(previous, row.id)
+    }
     if (restoreFocus) restoreActionsFocus.current = true
     setRenaming(false)
   }
@@ -159,7 +162,7 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
                 className="menu__option"
                 onClick={() => {
                   renameFinished.current = false
-                  lastSavedText.current = row.name
+                  renameDraft.current = createRenameDraft(row.name)
                   menu.close()
                   setRenaming(true)
                 }}

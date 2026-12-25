@@ -242,6 +242,83 @@ it('keeps a newer name from another tab when the box is left with a taken name i
   expect(nameKept()).toBe('From the other tab')
 })
 
+function libraryRenameStorage(initialName: string, openId = 'top') {
+  const data = new Map<string, string>()
+  const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value), removeItem: (key: string) => void data.delete(key) }
+  const diagrams = (name: string) => savedWith(
+    [stored('top', 'Orders', [node('api', 'service')], { systemId: 'shop' }), stored('inside', name, [], { systemId: 'shop', parent: { diagramId: 'top', blockId: 'api' } })],
+    { systems: { shop: systemRecord('shop', 'Orders', 'top') }, open: openId },
+  )
+  const nameKept = () => loadSaved(storage).saved?.diagrams.find((diagram) => diagram.id === 'inside')?.name
+  const start = () => {
+    saveSaved(diagrams(initialName), storage)
+    useDiagrams.setState({ id: openId, listing: [{ id: 'top', name: 'Orders', savedAt: 1 }, { id: 'inside', name: initialName, savedAt: 1 }] })
+    draw()
+    click(`Actions for ${initialName}`)
+    click('Rename')
+  }
+  const input = () => {
+    const entry = vi.mocked(jsxDEV).mock.calls.findLast(([tag, props]) => tag === 'input' && (props as { id?: string }).id === 'library-rename-inside')
+    if (!entry) throw new Error('Missing rename input')
+    return entry[1] as {
+      onBlur: (event: object) => void
+      onKeyDown: (event: { key: string; currentTarget: { value: string }; stopPropagation: () => void; preventDefault: () => void }) => void
+    }
+  }
+  const blurKeepingFocus = (value: string) => {
+    const field = { value, ownerDocument: { activeElement: null as unknown } }
+    field.ownerDocument.activeElement = field
+    input().onBlur({ target: field, nativeEvent: { target: field } })
+    draw()
+  }
+  const pressEscape = (value: string) => {
+    input().onKeyDown({ key: 'Escape', currentTarget: { value }, stopPropagation: vi.fn(), preventDefault: vi.fn() })
+    input().onBlur({ target: { value } })
+    draw()
+  }
+  return { storage, diagrams, nameKept, start, blurKeepingFocus, pressEscape }
+}
+
+it('restores the opening name on Escape after a tab switch saved a typed name, including a taken one', () => {
+  const plain = libraryRenameStorage('Billing')
+  useDiagramStorage(plain.storage)
+  plain.start()
+  plain.blurKeepingFocus('Draft')
+  expect(plain.nameKept()).toBe('Draft')
+  plain.pressEscape('Draft and more')
+  expect(plain.nameKept()).toBe('Billing')
+
+  panel.reset()
+  const taken = libraryRenameStorage('Billing')
+  useDiagramStorage(taken.storage)
+  taken.start()
+  taken.blurKeepingFocus('Orders')
+  expect(taken.nameKept()).toBe('Orders (2)')
+  taken.pressEscape('Orders and more')
+  expect(taken.nameKept()).toBe('Billing')
+})
+
+it('keeps a newer name from another tab on Escape after a tab switch saved a typed name', () => {
+  const { storage, diagrams, nameKept, start, blurKeepingFocus, pressEscape } = libraryRenameStorage('Billing')
+  useDiagramStorage(storage)
+  start()
+  blurKeepingFocus('Draft')
+  expect(nameKept()).toBe('Draft')
+  saveSaved(diagrams('From the other tab'), storage)
+  pressEscape('Draft and more')
+  expect(nameKept()).toBe('From the other tab')
+})
+
+it('does not recreate a diagram on Escape when another tab deleted it after a tab switch', () => {
+  const { storage, nameKept, start, blurKeepingFocus, pressEscape } = libraryRenameStorage('Billing')
+  useDiagramStorage(storage)
+  start()
+  blurKeepingFocus('Draft')
+  saveSaved(savedWith([stored('top', 'Orders', [node('api', 'service')], { systemId: 'shop' })], { systems: { shop: systemRecord('shop', 'Orders', 'top') }, open: 'top' }), storage)
+  pressEscape('Draft and more')
+  expect(nameKept()).toBeUndefined()
+})
+
 it('tries a name that could not be stored again when the open box is left again', () => {
   const rename = vi.spyOn(useDiagrams.getState(), 'rename').mockReturnValueOnce(false).mockReturnValue(true)
   localRow()

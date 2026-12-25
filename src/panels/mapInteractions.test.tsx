@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MapTreeRow } from './MapTreeRow.tsx'
 import { MapPanel } from './MapPanel.tsx'
-import { saveSaved } from '../io/storage.ts'
-import { useDiagramStorage } from '../state/diagrams.ts'
+import { loadSaved, saveSaved } from '../io/storage.ts'
+import { useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 
@@ -30,7 +30,7 @@ function control(className: string, text?: string) {
   return props
 }
 
-function draw(mode: 'rename' | 'menu', rename: () => boolean = () => true) {
+function draw(mode: 'rename' | 'menu', rename: (name: string | null) => boolean = () => true) {
   const row = { id: 'd1', name: 'Orders', from: 'Shop', level: undefined, own: 1, total: 1, inside: [], children: [] }
   const callbacks = { onMenu: vi.fn(), onRename: vi.fn(rename), onRenameDone: vi.fn(), onOpen: vi.fn(), onToggle: vi.fn(), onFocusRow: vi.fn() }
   renderToStaticMarkup(
@@ -78,6 +78,78 @@ it('tries a name that could not be stored again each time the box is left, until
   for (const value of ['Checkout', 'Checkout', 'Checkout']) field.onBlur({ target: { value } })
 
   expect(onRename.mock.calls).toEqual([['Checkout'], ['Checkout'], [null]])
+})
+
+function mapRenameStorage(initialName: string) {
+  const data = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key),
+  }
+  const diagrams = (name: string) => savedWith(
+    [stored('top', 'Shop', [node('api', 'service')], { systemId: 'shop' }), stored('d1', name, [], { systemId: 'shop', parent: { diagramId: 'top', blockId: 'api' } })],
+    { systems: { shop: systemRecord('shop', 'Shop', 'top') }, open: 'top' },
+  )
+  const start = () => {
+    saveSaved(diagrams(initialName), storage)
+    useDiagrams.setState({ id: 'top', listing: [{ id: 'top', name: 'Shop', savedAt: 1 }, { id: 'd1', name: initialName, savedAt: 1 }] })
+    const onRename = vi.fn((name: string | null) => name === null || useDiagrams.getState().rename(name, 'd1'))
+    const callbacks = draw('rename', onRename)
+    const field = control('map-tree__rename')
+    const blurKeepingFocus = (value: string) => {
+      const target = { value, ownerDocument: { activeElement: null as unknown } }
+      target.ownerDocument.activeElement = target
+      ;(field.onBlur as (event: object) => void)({ target, nativeEvent: { target } })
+    }
+    const pressEscape = (value: string) => {
+      field.onKeyDown({ key: 'Escape', currentTarget: { value }, stopPropagation: vi.fn() })
+      field.onBlur({ target: { value } })
+    }
+    return { blurKeepingFocus, pressEscape, onRename: callbacks.onRename }
+  }
+  const nameKept = () => loadSaved(storage).saved?.diagrams.find((diagram) => diagram.id === 'd1')?.name
+  return { storage, diagrams, nameKept, start }
+}
+
+it('restores the opening name on Escape after a tab switch saved a typed name, including a taken one', () => {
+  const plain = mapRenameStorage('Orders')
+  useDiagramStorage(plain.storage)
+  const plainInput = plain.start()
+  plainInput.blurKeepingFocus('Draft')
+  expect(plain.nameKept()).toBe('Draft')
+  plainInput.pressEscape('Draft and more')
+  expect(plain.nameKept()).toBe('Orders')
+
+  vi.clearAllMocks()
+  const taken = mapRenameStorage('Orders')
+  useDiagramStorage(taken.storage)
+  const takenInput = taken.start()
+  takenInput.blurKeepingFocus('Shop')
+  expect(taken.nameKept()).toBe('Shop (2)')
+  takenInput.pressEscape('Shop and more')
+  expect(taken.nameKept()).toBe('Orders')
+})
+
+it('keeps a newer name from another tab on Escape after a tab switch saved a typed name', () => {
+  const { storage, diagrams, nameKept, start } = mapRenameStorage('Orders')
+  useDiagramStorage(storage)
+  const { blurKeepingFocus, pressEscape } = start()
+  blurKeepingFocus('Draft')
+  expect(nameKept()).toBe('Draft')
+  saveSaved(diagrams('From the other tab'), storage)
+  pressEscape('Draft and more')
+  expect(nameKept()).toBe('From the other tab')
+})
+
+it('does not rename when another tab deleted the diagram before Escape', () => {
+  const { storage, start } = mapRenameStorage('Orders')
+  useDiagramStorage(storage)
+  const { onRename, blurKeepingFocus, pressEscape } = start()
+  blurKeepingFocus('Draft')
+  saveSaved(savedWith([stored('top', 'Shop', [node('api', 'service')], { systemId: 'shop' })], { systems: { shop: systemRecord('shop', 'Shop', 'top') }, open: 'top' }), storage)
+  pressEscape('Draft and more')
+  expect(onRename.mock.calls).toEqual([['Draft', true], [null], [null]])
 })
 
 it('keeps menu keys out of the tree and routes actions to the selected diagram', () => {
