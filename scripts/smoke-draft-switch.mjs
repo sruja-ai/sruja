@@ -2,7 +2,8 @@
  * A check that going out of sight leaves the person where they were (#672). After a tab is switched away and back, the
  * field still has the focus, typing goes on in it, Backspace edits the text and removes no block, and Escape still
  * closes an open dialog. And two tabs on one diagram: the one held apart because the other saved newer work writes
- * nothing over it, and the one that only looked is not held apart by going out of sight.
+ * nothing over it, and the one that only looked is not held apart by going out of sight. A box that is open when the
+ * card for that opens is checked in smoke-draft-dialog.mjs.
  *
  * A run cannot switch tabs for real: no engine hides a page under it. The two events are made on the page that stays.
  *
@@ -10,7 +11,8 @@
  */
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { BLOCK, KEPT, blocksOn, hasFocus, kept, libraryName, mapName, noteBox, opened, outOfSight, property, purpose, renameBox, reloaded, says, session, switchedAwayAndBack } from './smoke-draft-page.mjs'
+import { checkDraftDialog } from './smoke-draft-dialog.mjs'
+import { BLOCK, KEPT, blocksOn, hasFocus, kept, libraryName, mapName, noteBox, openedOrSaysWhy, outOfSight, property, purpose, renameBox, reloaded, renamedByFirst, says, secondTab, session, switchedAwayAndBack } from './smoke-draft-page.mjs'
 
 /**
  * What must hold after a tab is switched away and back: the field still has the focus, typing goes on in it, and
@@ -148,48 +150,6 @@ async function backAfterSwitching(browser, url) {
   await escapeRestoresDiagramName(browser, url, "the diagram's name in the map", mapName, (s, original) => s.page.getByRole('treeitem').filter({ hasText: original }).first().waitFor())
   await escapeKeepsOtherTabDiagramName(browser, url, "the diagram's name in the Library", libraryName)
   await escapeKeepsOtherTabDiagramName(browser, url, "the diagram's name in the map", mapName)
-}
-
-/** Waits until the page has written what it keeps, and written nothing more for longer than a save is due, so that no save of its own is still waiting to land. */
-const settledItsSaving = (page) =>
-  page.waitForFunction(() => {
-    const writes = window.__keptWrites ?? []
-    return writes.length > 0 && performance.now() - writes[writes.length - 1] > 700
-  }, null, { timeout: 10_000, polling: 100 })
-
-/** Opens the app in `page`, and says what the page showed when it does not open. */
-async function openedOrSaysWhy(s, page) {
-  try {
-    await opened(s, page)
-  } catch (error) {
-    const showed = await page.locator('body').innerText().catch(() => 'nothing that could be read')
-    throw new Error(`The second tab did not open. It showed: ${showed}`, { cause: error })
-  }
-}
-
-/** A second tab of the session, opened on the same diagram, with every save of its own already written. */
-async function secondTab(s) {
-  const second = await s.context.newPage()
-  await second.addInitScript((key) => {
-    window.__keptWrites = []
-    const set = Storage.prototype.setItem
-    Storage.prototype.setItem = function notedSetItem(name, value) {
-      if (name === key) window.__keptWrites.push(performance.now())
-      set.call(this, name, value)
-    }
-  }, KEPT)
-  await openedOrSaysWhy(s, second)
-  await settledItsSaving(second)
-  return second
-}
-
-/** The first tab renames the diagram, which is written at once, and `second` has it. */
-async function renamedByFirst(s, second, name) {
-  const rename = await libraryName(s)
-  await rename.fill(name)
-  await rename.press('Enter')
-  // Polled on a clock and not on animation frames: a tab that is not the selected one may draw no frames.
-  await second.waitForFunction(([key, name]) => (localStorage.getItem(key) ?? '').includes(name), [KEPT, name], { timeout: 10_000, polling: 200 })
 }
 
 /** Two tabs on one diagram: the second types a name, the first renames the diagram, and the second goes out of sight. Its save asks before it writes, the tab is held apart, and what it reloads to is the first tab's work. */
@@ -411,6 +371,7 @@ export async function checkDraftSwitch(browser, url) {
   await savedWhileOpening(browser, url)
   await savesKeepChanging(browser, url)
   await heldApart(browser, url)
+  await checkDraftDialog(browser, url)
   await undoAfterNewerSave(browser, url)
   for (const phone of [false, true]) await typedWhenReloaded(browser, url, phone)
   await lookedAndLeftAlone(browser, url)

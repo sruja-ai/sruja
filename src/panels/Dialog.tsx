@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useContext, useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import { fieldLeftUntold } from '../canvas/focusedItem.ts'
 import { IconButton } from './IconButton.tsx'
 import { keepFocusInCard, tabbablesIn, whereTabGoes } from './focusTrap.ts'
 import { focusBefore, SheetOpenerContext } from './sheetOpener.ts'
@@ -28,6 +29,8 @@ export function Dialog({ title, onClose, children, wide = false, opener }: Dialo
   const before = useRef<HTMLElement | null | undefined>(undefined)
   // The Close button chooses nothing, so the focus goes back even when it was pressed with a pointer.
   const closedWithItsButton = useRef(false)
+  // A box the card took the focus from without the browser telling it, so it is still open and waits for it.
+  const untold = useRef<Element | null>(null)
 
   useEffect(() => {
     if (before.current === undefined) {
@@ -37,8 +40,11 @@ export function Dialog({ title, onClose, children, wide = false, opener }: Dialo
     // Read here: by the time the card is gone, the ref of it has been cleared.
     const element = card.current
     const first = element?.querySelector<HTMLElement>('[data-first]')
-    first?.focus()
-    if (!first || document.activeElement !== first) element?.focus()
+    untold.current =
+      fieldLeftUntold(() => {
+        first?.focus()
+        if (!first || document.activeElement !== first) element?.focus()
+      }) ?? untold.current
     const stopKeepingFocus = element ? keepFocusInCard(element) : undefined
 
     // Whether the keys close the card: a press on a choice in it leaves the focus to that choice.
@@ -62,7 +68,9 @@ export function Dialog({ title, onClose, children, wide = false, opener }: Dialo
       const nowhere =
         focused === null || focused === document.body || focused === document.documentElement || (focused instanceof HTMLElement && !focused.isConnected)
       const back = before.current
-      if ((closedWithTheKeys || closedWithItsButton.current) && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
+      // Whatever closed the card, a box still waiting gets the focus, or the next key would go to the page.
+      const isGivenBack = closedWithTheKeys || closedWithItsButton.current || back === untold.current
+      if (isGivenBack && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
     }
   }, [opener, sheetOpener])
 

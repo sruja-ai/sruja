@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUi } from '../state/ui.ts'
-import { deferToFocusedItem, endTyping, finishEditing, focusStays, keepItemFocus } from './focusedItem.ts'
+import { deferToFocusedItem, endTyping, fieldLeftUntold, finishEditing, focusStays, keepItemFocus } from './focusedItem.ts'
 
 /*
  * Whether the element a key landed on takes it before the canvas does, and where the focus ends up
@@ -269,5 +269,39 @@ describe('endTyping', () => {
 
     expect(focusStays({ nativeEvent: blurOf('field') })).toBe(true)
     expect(focusStays({ nativeEvent: blurOf('another') })).toBe(false)
+  })
+})
+
+describe('fieldLeftUntold', () => {
+  class Field extends EventTarget {
+    readonly tagName = 'INPUT'
+  }
+  const page = { activeElement: null as EventTarget | null }
+
+  beforeEach(() => {
+    vi.stubGlobal('document', page)
+  })
+
+  const focusedField = () => {
+    const field = new Field()
+    page.activeElement = field
+    return field
+  }
+
+  it('names the field the focus left without the browser saying so', () => {
+    const field = focusedField()
+    expect(fieldLeftUntold(() => (page.activeElement = null))).toBe(field)
+  })
+
+  it('names none where the field was told, or kept the focus', () => {
+    const field = focusedField()
+    expect(
+      fieldLeftUntold(() => {
+        page.activeElement = null
+        field.dispatchEvent(new Event('focusout'))
+      }),
+    ).toBeNull()
+    focusedField()
+    expect(fieldLeftUntold(() => {})).toBeNull()
   })
 })
