@@ -10,6 +10,8 @@ export type ShareDoc = {
 /** Whether a delete failed because the document is no longer as it was read: Firestore's FAILED_PRECONDITION, or NOT_FOUND. */
 export const isChangedSince = (error: unknown): boolean => [9, 5].includes((error as { code?: number } | null)?.code ?? 0)
 
+type GroupRows = Promise<{ docs: { id: string; data: () => Record<string, unknown>; ref: { parent: { parent: { id: string } } } }[] }>
+
 type ShareRows = Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
 
 export type ShareProjection = {
@@ -38,7 +40,8 @@ export type ShareDb = {
   /** Reads across every collection of one name, whatever share it sits under. */
   collectionGroup(name: string): {
     where(field: string, op: string, value: unknown): {
-      get(): Promise<{ docs: { id: string; data: () => Record<string, unknown>; ref: { parent: { parent: { id: string } } } }[] }>
+      get(): GroupRows
+      select(...fields: string[]): { get(): GroupRows }
     }
   }
   /**
