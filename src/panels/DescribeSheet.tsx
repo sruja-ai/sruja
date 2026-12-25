@@ -6,7 +6,7 @@ import { outlineKinds, systemFromOutline, type OutlineInteractions } from '../mo
 import { core } from '../packs/core/manifest.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
-import { afterPause, holdsSentence, submitDescribed, withKindAt } from './describeKinds.ts'
+import { afterPause, holdsSentence, submitDescribed, watchOutlineInput, withKindAt } from './describeKinds.ts'
 import type { DescribeSource } from './describeKinds.ts'
 import { movedIndex, TAB_ARROWS } from './movedIndex.ts'
 
@@ -154,18 +154,7 @@ function DescribeForm() {
   const [pause] = useState(() => afterPause(setJudged))
   // Nothing is read while a pointer is down, wherever it is pressed: the hint moves what stands under it, and a press
   // begun inside the pause would be lost.
-  useEffect(() => {
-    const down = () => pause.hold()
-    const up = () => pause.release()
-    document.addEventListener('pointerdown', down, true)
-    document.addEventListener('pointerup', up, true)
-    document.addEventListener('pointercancel', up, true)
-    return () => {
-      document.removeEventListener('pointerdown', down, true)
-      document.removeEventListener('pointerup', up, true)
-      document.removeEventListener('pointercancel', up, true)
-    }
-  }, [pause])
+  useEffect(() => watchOutlineInput(document, pause), [pause])
   const [mermaid, setMermaid] = useState(MERMAID_STARTER)
   const [deployedText, setDeployedText] = useState('')
   const [deployedFile, setDeployedFile] = useState('')

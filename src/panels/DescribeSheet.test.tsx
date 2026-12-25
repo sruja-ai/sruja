@@ -20,7 +20,7 @@ vi.mock('react', async (original) => {
 })
 
 import { DescribePreview, DescribeSheet, OutlineConnections } from './DescribeSheet.tsx'
-import { afterPause, holdsSentence, SENTENCE_PAUSE, submitDescribed, withKindAt } from './describeKinds.ts'
+import { afterPause, holdsSentence, SENTENCE_PAUSE, submitDescribed, watchOutlineInput, withKindAt } from './describeKinds.ts'
 
 /** The sentence of issue #700, which was drawn as one block named after the whole of it. */
 const SENTENCE = 'A field worker visits a village, records blood pressure on a tablet, and the clinic doctor reviews the results the next day.'
@@ -147,6 +147,8 @@ describe('a line that reads as a sentence', () => {
     for (const line of [
       SENTENCE,
       saidByTheReview,
+      `Every week, ${SENTENCE}`,
+      `${SENTENCE} The nurse uses an Android tablet.`,
       'Payment is taken and an email is sent.',
       'Is the pharmacy open?',
       'A customer places an order and the order is sent to the warehouse.',
@@ -170,6 +172,12 @@ describe('a line that reads as a sentence', () => {
       'The doctor reviews the results the next day.',
       'Payment is taken and an email is sent',
       'A nurse records blood pressure on a tablet.',
+      'Records for our U.S. clinics',
+      "Tablets our St. John's nurses use",
+      'IS Dept. database',
+      'Know your customer, etc.',
+      'Consent that must be signed.',
+      'Have I Been Pwned?',
       'Front of the app',
       'Front of the a',
       'Users who have not paid',
@@ -228,6 +236,26 @@ describe('a line that reads as a sentence', () => {
 })
 
 describe('the pause before the outline is read again', () => {
+  it('reads the pending sentence on the next key after a lost pointer release', () => {
+    vi.useFakeTimers()
+    const target = new EventTarget()
+    const read = vi.fn()
+    const pause = afterPause(read)
+    const stop = watchOutlineInput(target, pause)
+    try {
+      pause.typed(SENTENCE)
+      target.dispatchEvent(new Event('pointerdown'))
+      vi.advanceTimersByTime(SENTENCE_PAUSE)
+      expect(read).not.toHaveBeenCalled()
+      target.dispatchEvent(new Event('keydown'))
+      vi.advanceTimersByTime(1)
+      expect(read.mock.calls).toEqual([[SENTENCE]])
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
+  })
+
   it('reads nothing while a pointer is down, and what was due once it is up, in a moment and not under the press', () => {
     vi.useFakeTimers()
     try {
