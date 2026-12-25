@@ -37,6 +37,7 @@ export function StatusBar() {
   // not the same number again.
   const system = useSystemReview(true)
   const inSystem = system.diagrams.length > 0 && system.total !== questions ? system.total : null
+  const inOtherDiagrams = inSystem !== null && inSystem > questions ? inSystem - questions : null
   const selected = useUi((state) => state.selected.nodes.length + state.selected.edges.length)
   const overlaps = useOverlaps()
   const overlapped = useMemo(() => overlappingIds(overlaps), [overlaps])
@@ -104,12 +105,19 @@ export function StatusBar() {
             </>
           )}
           {/* What every diagram of the system asks together. The review tab's badge stays this diagram's own. */}
-          {inSystem !== null && (
-            <span className="statusbar__system" title="What the whole system asks, every diagram of it together.">
-              {' · '}
-              {labelled ? count(inSystem, 'question') : inSystem} in system
-            </span>
-          )}
+          {labelled
+            ? inOtherDiagrams !== null && (
+                <span className="statusbar__system" title="Open questions in other diagrams of this system.">
+                  {' · '}
+                  {count(inOtherDiagrams, 'more question')} in other diagrams
+                </span>
+              )
+            : inSystem !== null && (
+                <span className="statusbar__system" title="What the whole system asks, every diagram of it together.">
+                  {' · '}
+                  {inSystem} in system
+                </span>
+              )}
         </span>
         {overlapped.size > 0 && (
           <button
