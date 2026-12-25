@@ -22,8 +22,8 @@ describe('with a browser that gives a page no storage', () => {
   it('the steps back are kept nowhere, which is no reason to stop', () => {
     const giveBack = refusePageStorage()
     try {
-      expect(() => keepUndo('lake', { past: [model([node('svc', 'service')])], future: [] })).not.toThrow()
-      expect(keptUndo('lake')).toEqual(emptyHistory())
+      expect(() => keepUndo('lake', { past: [model([node('svc', 'service')])], future: [] }, model([]))).not.toThrow()
+      expect(keptUndo('lake', model([]))).toEqual(emptyHistory())
     } finally {
       giveBack()
     }

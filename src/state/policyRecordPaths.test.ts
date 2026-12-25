@@ -150,7 +150,7 @@ describe('keeping and sending a diagram', () => {
     expect(drawn()).toEqual(recorded())
 
     const before: Model = { ...recorded(), policyRecords: RECORDS.slice(0, 3) }
-    keepUndo('orders', { past: [ledgerModel(), before], future: [] })
+    keepUndo('orders', { past: [ledgerModel(), before], future: [] }, recorded())
     expect(keptUndo('orders', recorded()).past).toEqual([ledgerModel(), before])
   })
 

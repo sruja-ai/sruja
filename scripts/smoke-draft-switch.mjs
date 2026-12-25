@@ -168,6 +168,39 @@ async function heldApart(browser, url) {
   })
 }
 
+/** The second tab saves a block, then the first renames another and saves. After a reload the second tab has no step back from before it: Undo changes nothing the first tab saved, and takes back only what is drawn after the reload. */
+async function undoAfterNewerSave(browser, url) {
+  await session(browser, url, false, async (s) => {
+    const second = await secondTab(s)
+    const addDatabase = () => second.locator('.palette__button[aria-label="Add Database"]').first().click()
+    const undo = () => second.keyboard.press('ControlOrMeta+z')
+    await second.bringToFront()
+    const before = (await kept(second)).nodes
+    await addDatabase()
+    await second.waitForFunction(([key, count]) => JSON.parse(localStorage.getItem(key) ?? '{}').diagrams?.some((one) => one.model.nodes.length === count), [KEPT, before + 1], { timeout: 10_000, polling: 100 })
+    await reloaded(s)
+    const name = await property(s, 'Name')
+    await name.fill('Renamed by the first tab')
+    await name.press('Tab')
+    await second.waitForFunction((key) => (localStorage.getItem(key) ?? '').includes('Renamed by the first tab'), KEPT, { timeout: 10_000, polling: 200 })
+    const saved = before + 1
+    await second.bringToFront()
+    await reloaded({ ...s, page: second })
+    await undo()
+    await second.waitForTimeout(600)
+    assert((await kept(second)).text.includes('Renamed by the first tab'), 'Undo after a reload took back what the first tab saved')
+    assert.equal((await kept(second)).nodes, saved, 'Undo after a reload changed the blocks the first tab saved')
+    await says(second, 'Renamed by the first tab')
+
+    await addDatabase()
+    await second.waitForTimeout(600)
+    assert.equal((await kept(second)).nodes, saved + 1, 'an edit after the reload was not saved')
+    await undo()
+    await second.waitForTimeout(600)
+    assert.equal((await kept(second)).nodes, saved, 'Undo did not take back an edit made after the reload')
+  })
+}
+
 /** Two tabs on one diagram: the second only looked, the first renamed the diagram, and the second goes out of sight. It has nothing of its own to save, so it is not held apart and no card stands over it. */
 async function lookedAndLeftAlone(browser, url) {
   await session(browser, url, false, async (s) => {
@@ -268,5 +301,6 @@ export async function checkDraftSwitch(browser, url) {
   await savedWhileOpening(browser, url)
   await savesKeepChanging(browser, url)
   await heldApart(browser, url)
+  await undoAfterNewerSave(browser, url)
   await lookedAndLeftAlone(browser, url)
 }
