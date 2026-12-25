@@ -1,12 +1,12 @@
 name: Feature
-description: A roadmap outcome with child issues
+description: Something new that people can do
 type: Feature
 body:
   - type: textarea
     id: scope
     attributes:
       label: Scope
-      description: Describe the outcome and proposed independently testable children.
+      description: Describe who needs it and what they can do when it is finished.
     validations:
       required: true
   - type: textarea
@@ -16,6 +16,3 @@ body:
       description: What observable result proves completion? Include verification steps.
     validations:
       required: true
-  - type: markdown
-    attributes:
-      value: After filing, link the parent and any blocking issues. Only verified leaves with surface labels can become ready.

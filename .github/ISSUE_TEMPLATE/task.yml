@@ -10,20 +10,9 @@ body:
     validations:
       required: true
   - type: textarea
-    id: touches
-    attributes:
-      label: Touches
-      description: List comma-separated repository paths or directories.
-      placeholder: src/editor/, docs/editor.md
-    validations:
-      required: true
-  - type: textarea
     id: acceptance
     attributes:
       label: Acceptance
       description: What observable result proves completion? Include verification steps.
     validations:
       required: true
-  - type: markdown
-    attributes:
-      value: After filing, link the parent and any blocking issues. Only verified leaves with surface labels can become ready.

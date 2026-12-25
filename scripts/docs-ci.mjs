@@ -4,9 +4,7 @@ import { pathToFileURL } from 'node:url'
 
 // README.md is an input to src/packs/core/manifest.test.ts.
 const guidance = new Set([
-  'docs/agent-start.md',
-  'docs/team-workflow.md',
-  'docs/reviewer-rules.md',
+  'docs/testing-tips.md',
   'CLAUDE.md',
   'CONTRIBUTING.md',
 ])
