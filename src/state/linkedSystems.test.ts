@@ -13,7 +13,7 @@ import { model, node } from '../testing/fixtures.ts'
 import { BEN, listedSystems } from '../testing/listedSystems.ts'
 import { unpublishedChangesOf } from '../panels/unpublishedChanges.ts'
 import { linkedSystemWords } from '../panels/linkedSystemWords.ts'
-import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, currentSystemId, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { useLinkedSystemNames } from './linkedSystemNames.ts'
 import { openLinkedSystem } from './openLinkedSystem.ts'
 import { saveOpen } from './saving.ts'
@@ -57,7 +57,10 @@ beforeEach(async () => {
   team.signIn(BEN)
   await useDiagrams.getState().importModel(model([node('svc1', 'service'), node('db1', 'database')]), 'Orders')
 })
-afterEach(() => team.dispose())
+afterEach(() => {
+  team.dispose()
+  vi.unstubAllGlobals()
+})
 
 const link = () => useDiagram.getState().setLinkedSystem('svc1', LINK)
 
@@ -193,6 +196,38 @@ describe('opening the system', () => {
     await vi.waitFor(() => expect(useDiagrams.getState().id).toBe(mine))
     await vi.waitFor(() => expect(useUi.getState()).toMatchObject({ overview: false, selected: { nodes: ['svc1'] } }))
     expect(linkOf()).toBe(LINK)
+  })
+
+  it('goes to the copy already here, with its changes, and makes no other', async () => {
+    vi.stubGlobal('localStorage', storage)
+    await team.list({ id: LINK, title: TITLE, owner: TEAM, isNested: false })
+    link()
+    await names().lookUp()
+    const mine = useDiagrams.getState().id
+    await openLinkedSystem(LINK, 'svc1')
+    const copy = useDiagrams.getState().id
+    useDiagram.getState().addLayer()
+    const edited = useDiagram.getState().model.layers
+    expect(edited?.length).toBeGreaterThan(0)
+    await useDiagrams.getState().open(mine)
+    // A newer version changes nothing about what is kept here.
+    await team.publish({ id: LINK, title: TITLE, owner: TEAM, isNested: false })
+    const count = useDiagrams.getState().listing.length
+
+    await openLinkedSystem(LINK, 'svc1')
+    expect(useDiagrams.getState().id).toBe(copy)
+    expect(useDiagram.getState().model.layers).toEqual(edited)
+    expect(useDiagrams.getState().listing).toHaveLength(count)
+    expect(useUi.getState().overview).toBe(true)
+    expect(lastToast()?.message).toBe('This is the copy of “Checkout” you already have, from version 1.')
+    expect(names().opening).toBeNull()
+
+    // Once that copy is deleted, the published version is opened again.
+    await useDiagrams.getState().deleteSystem(currentSystemId()!)
+    expect(useDiagrams.getState().listing.map((one) => one.id)).not.toContain(copy)
+    await useDiagrams.getState().open(mine)
+    await openLinkedSystem(LINK, 'svc1')
+    expect(lastToast()?.message).toContain('a copy of the published “Checkout”')
   })
 
   it('keeps the diagram on screen, says why and forgets the name when the link was stopped', async () => {

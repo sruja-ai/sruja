@@ -111,11 +111,17 @@ export async function linkedSystemWalk(browser, url, service, stopCheckout, phon
     await signIn('ben')
     await section.getByText('Payments').waitFor()
 
-    // The owner stops the link after its name was read.
+    // The owner stops the link. The copy opened before is still here, and no other is made.
     if (stopCheckout) {
       await stopCheckout()
+      const copies = await page.evaluate(() => window.discussionSmoke.countCopies())
       await press(section.getByRole('button', { name: 'Open system' }))
-      await section.getByText('Its link was stopped or has run out').waitFor()
+      await page.getByText('This is the copy of “Checkout” you already have').waitFor()
+      assert.equal(await page.evaluate(() => window.discussionSmoke.countCopies()), copies)
+      await press(page.getByRole('button', { name: /^Back to “/ }))
+      // The way back picks the block again, so its properties are one tab away.
+      await mark.getByText('Payments').waitFor()
+      await press(page.getByRole('tab', { name: 'Properties' }))
     }
     await press(section.getByRole('button', { name: 'Remove link' }))
     await section.getByRole('button', { name: 'Link to a published system' }).waitFor()
