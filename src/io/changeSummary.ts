@@ -4,6 +4,7 @@ import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { packsOfEachSide } from './policyBaseline.ts'
 import type { BaselineModel } from './policyBaseline.ts'
+import { escapeMarkdownWords, markdownHref } from './markdownText.ts'
 import { deltaBetween, deltaCountOf } from './reviewDelta.ts'
 import { runRules } from '../rules/engine.ts'
 
@@ -21,9 +22,6 @@ export type ChangeSummaryOptions = {
   /** True when the comparison runs as a command (roadmap #177), which is not a browser and says so. */
   forCommand?: boolean
 }
-
-/** Escapes the words people typed, so the Markdown cannot break or inject. */
-const escape = (text: string): string => text.replace(/([\\`*_[\]<>#|])/g, '\\$1').replace(/\r?\n/g, ' ')
 
 /** The resolved owners of one block, when any source names one. */
 const teamsOf = (modelLike: Model, id: string): string[] => {
@@ -54,7 +52,7 @@ export function changeSummaryOf(before: BaselineModel, after: Model, packs: read
   // one has no edge to name (the whole-PR review caught every team in the drawing being named).
   if (delta.connections.length > 0) {
     lines.push('', '### Dependencies')
-    for (const line of delta.connections) lines.push(`- ${escape(line)}`)
+    for (const line of delta.connections) lines.push(`- ${escapeMarkdownWords(line)}`)
     const diff = diffDesigns(before, after)
     const beforeById = new Map(before.nodes.map((node) => [node.id, node]))
     const touched = new Set<string>()
@@ -77,37 +75,37 @@ export function changeSummaryOf(before: BaselineModel, after: Model, packs: read
       const was = beforeById.get(id)
       if (was) for (const team of teamsOf(before, id)) teams.add(team)
     }
-    if (teams.size > 0) lines.push('', `Could affect ${[...teams].map(escape).join(', ')}.`)
+    if (teams.size > 0) lines.push('', `Could affect ${[...teams].map(escapeMarkdownWords).join(', ')}.`)
   }
 
   if (delta.additions.length > 0) {
     lines.push('', '### Added')
-    for (const name of delta.additions) lines.push(`- ${escape(name)} added`)
+    for (const name of delta.additions) lines.push(`- ${escapeMarkdownWords(name)} added`)
   }
   if (delta.removals.length > 0) {
     lines.push('', '### Removed')
-    for (const name of delta.removals) lines.push(`- ${escape(name)} removed`)
+    for (const name of delta.removals) lines.push(`- ${escapeMarkdownWords(name)} removed`)
   }
   if (delta.renames.length > 0) {
     lines.push('', '### Renamed')
-    for (const pair of delta.renames) lines.push(`- ${escape(pair.from)} is now ${escape(pair.to)}`)
+    for (const pair of delta.renames) lines.push(`- ${escapeMarkdownWords(pair.from)} is now ${escapeMarkdownWords(pair.to)}`)
   }
   if (delta.propertyEdits.length > 0) {
     lines.push('', '### Settings')
-    for (const line of delta.propertyEdits) lines.push(`- ${escape(line)}`)
+    for (const line of delta.propertyEdits) lines.push(`- ${escapeMarkdownWords(line)}`)
   }
   if (delta.ownership.length > 0) {
     lines.push('', '### Ownership')
-    for (const line of delta.ownership) lines.push(`- ${escape(line)}`)
+    for (const line of delta.ownership) lines.push(`- ${escapeMarkdownWords(line)}`)
   }
   if (delta.ruleChanges.length > 0) {
     lines.push('', '### Rules and policies')
-    for (const line of delta.ruleChanges) lines.push(`- ${escape(line)}`)
+    for (const line of delta.ruleChanges) lines.push(`- ${escapeMarkdownWords(line)}`)
   }
 
   if (delta.questions.new.length > 0) {
     lines.push('', '### New questions')
-    for (const question of delta.questions.new) lines.push(`- ${escape(question)}`)
+    for (const question of delta.questions.new) lines.push(`- ${escapeMarkdownWords(question)}`)
   }
 
   // Decisions kept beside the changed blocks, when they are asked for. The ADR behind a link stays authoritative.
@@ -119,7 +117,7 @@ export function changeSummaryOf(before: BaselineModel, after: Model, packs: read
       for (const decision of relevant) {
         // A link leaves only when a browser could open it: whatever else the file says stays behind.
         const href = safeHref(decision.link)
-        lines.push(`- ${escape(decision.statement)}${href !== null ? ` — ${href}` : ''}`)
+        lines.push(`- ${escapeMarkdownWords(decision.statement)}${href !== null ? ` — ${markdownHref(href)}` : ''}`)
       }
     }
   }
