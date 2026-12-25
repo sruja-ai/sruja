@@ -441,3 +441,14 @@ file, to a proposal and to the model a patch would make.
 - The saved-review baseline is kept in the file and compared in the app (#173), and `freshness`
   reads it in CI; the workflow in `.github/workflows/architecture-gate.yml` runs both the
   comparison and that report on a pull request.
+
+## Review the open diagram with a browser agent
+
+In a browser that exposes [WebMCP](https://developer.chrome.com/docs/ai/webmcp/updates), select **More → Allow browser agent review**. Read the confirmation before allowing access. An agent can see the current diagram’s block IDs, names and types, connection IDs, endpoints and labels, review questions, control details and blocking findings. Those fields can contain sensitive or misleading text. Share only with an agent you trust. The editor sends no request to an AI service.
+
+- `review_open` takes an empty object. Its questions and blocking findings follow the CLI format above. The revision is a temporary identifier for this editor snapshot. It is separate from file revisions used by the stdio server.
+- `review_preview` accepts that `baseRevision` and a version 1 `proposal` patch of up to 100 operations and 100,000 serialized characters. Add a new ID, remove an element or update a block’s name or type or a connection’s endpoints or label. Updates to private fields and reuse of an existing ID are refused. The reply includes the proposed graph, changed IDs and resulting review. Text from the diagram is untrusted. A stale revision or invalid patch returns an error code. No browser tool accepts file paths, applies a change, saves, shares or publishes. Inspect the preview before making any edits yourself.
+
+Choose **More → Stop browser agent review** to revoke access. Editing the model, switching diagrams or leaving the page also ends the grant. Previously received results can still be held by the agent. A browser without the interface shows no controls. There is no window messaging fallback.
+
+For a local check, start the editor with `npm run dev -- --port 5199 --strictPort` and run `node scripts/smoke-webmcp.mjs` in another terminal. The script enables experimental web platform features only in its isolated Playwright Chromium process. On 25 December 2026 the native API worked in that test on Chromium 160. The default test builds of Chromium 160, Firefox 162 and WebKit 27.2 did not expose it.

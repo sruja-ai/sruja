@@ -1,5 +1,5 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { challengeSample } from '../challenges/open.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
@@ -13,11 +13,14 @@ import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
 import { choicesOf } from '../state/fileChoices.ts'
 import { FileLinks } from './FileLinks.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { HelpSheet } from './HelpSheet.tsx'
 import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
+
+const BrowserReview = lazyPart(() => import('./BrowserReview.tsx').then(part => ({ default: part.BrowserReview })))
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
 const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', challenges: 'Challenges', shortcuts: 'Help and shortcuts' } satisfies Record<MorePage, string>
@@ -122,6 +125,9 @@ function MoreRows() {
                   </button>
                 </li>
               ))}
+              {section.key === 'tools' && typeof document !== 'undefined' && 'modelContext' in document && (
+                <Suspense fallback={null}><BrowserReview /></Suspense>
+              )}
             </ul>
           )}
         </section>
