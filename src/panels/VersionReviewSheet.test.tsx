@@ -29,7 +29,7 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 const decision = (by: string, outcome: ReviewDecision['outcome'], reason = ''): ReviewDecision => ({ by, at: AT, outcome, reason })
 const review = (version: number, more: Partial<ReviewView> = {}): ReviewView => ({
   version, askedBy: 'ana@acme.example', askedAt: AT, note: '', publishedBy: 'dan@acme.example', inHistory: true, outcome: 'waiting',
-  reviewers: [{ by: BEN, decision: null }], decisions: [], mine: null, canDecide: false, canReplace: false, ...more,
+  reviewers: [{ by: BEN, decision: null }], decisions: [], replaced: [], mine: null, canDecide: false, canReplace: false, ...more,
 })
 const show = (version: number, reviews: ReviewView[], more: Partial<LinkReview> = {}) => {
   told.state = { status: 'ready', refusal: null, heard: { linkMadeAt: AT, version, canRequest: false, approved: null, reviews, ...more } } satisfies Followed<LinkReview>
@@ -87,6 +87,10 @@ describe('the version review of a team link', () => {
     expect(() => panel.button(`Ask someone else instead of ${BEN}`)).toThrow()
     show(1, [review(1, { reviewers })])
     expect(() => panel.button(/^Ask someone else/)).toThrow()
+  })
+
+  it('tells every reader who was put in the place of whom, also where they can change nothing', () => {
+    expect(show(1, [review(1, { replaced: [{ by: 'ana@acme.example', at: AT, from: CAT, to: BEN }] })])).toContain(`ana@acme.example asked ${BEN} instead of ${CAT}`)
   })
 
   it('opens one version at a time', () => {

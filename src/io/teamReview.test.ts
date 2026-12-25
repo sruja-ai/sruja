@@ -51,6 +51,7 @@ it('replaces a reviewer until they decide', async () => {
   const replace = { action: 'replace', linkMadeAt: request.linkMadeAt, version: 1, reviewer: 'ben@acme.example', by: 'cat@acme.example' } as const
   expect((await sendLinkReview(LINK, replace, 'ana')).ok).toBe(true)
   expect(await fetchWaitingReviews('ben')).toMatchObject({ value: { waiting: [] } })
+  expect((await read('ben')).reviews[0]?.replaced).toMatchObject([{ by: 'ana@acme.example', from: 'ben@acme.example', to: 'cat@acme.example' }])
   await sendLinkReview(LINK, { action: 'approve', linkMadeAt: request.linkMadeAt, version: 1, reason: '' }, 'cat')
   expect(await sendLinkReview(LINK, { ...replace, reviewer: 'cat@acme.example', by: 'ben@acme.example' }, 'ana')).toEqual({ ok: false, reason: 'none', status: 409 })
 })

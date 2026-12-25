@@ -103,6 +103,7 @@ async function twoPeople(browser, url, service) {
     await ben.ready()
     await ben.card(1).getByText('Waiting for you').waitFor()
     await ben.says('Is the ledger right?')
+    await ben.says(`ana@${DOMAIN} asked ${BEN} instead of cy@${DOMAIN}`)
     await ben.says('there is nothing to compare it with')
     await ben.fits('phone')
     // The version is already behind the sheet, so looking at it makes no second copy.

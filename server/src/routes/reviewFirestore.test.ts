@@ -85,6 +85,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('two people review one version in 
     expect([[200, 403], [409, 200]]).toContainEqual([replaced.status, landed.status])
     const wasReplaced = replaced.status === 200
     expect((await state()).reviews[0]).toMatchObject({ version: 3, outcome: wasReplaced ? 'waiting' : 'approved', reviewers: [{ by: wasReplaced ? 'cat@example.org' : 'ben@example.org' }] })
+    expect((await state()).reviews[0].replaced).toHaveLength(wasReplaced ? 1 : 0)
 
     // A reviewer who is removed can neither read nor decide; their decision stays.
     expect((await call('ana', 'POST', '/access', { action: 'remove-reader', email: 'ben@example.org' })).status).toBe(200)

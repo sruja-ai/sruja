@@ -170,8 +170,8 @@ describe('confirming and forgetting resource matches', () => {
     try {
       const confirmed = confirmResourceMatch(drawing, confirmation)
       const repeated = { ...confirmed, resourceMatches: [confirmation, confirmation] }
-      keepUndo('orders', { past: [confirmed, repeated], future: [] })
-      expect(keptUndo('orders').past).toEqual([confirmed, drawing])
+      keepUndo('orders', { past: [confirmed, repeated], future: [] }, drawing)
+      expect(keptUndo('orders', drawing).past).toEqual([confirmed, drawing])
     } finally {
       useUndoStorage(null)
     }

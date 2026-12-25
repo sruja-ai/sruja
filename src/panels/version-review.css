@@ -35,6 +35,16 @@
   white-space: normal;
   text-align: left;
 }
+.version-review__replaced {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.version-review__replaced li {
+  overflow-wrap: anywhere;
+}
 .version-review__diagram {
   margin: 0;
   font-size: var(--text-m);

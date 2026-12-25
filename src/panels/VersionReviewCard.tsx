@@ -16,7 +16,7 @@ type Props = {
 
 /** The review of one version: who asked, what each reviewer decided, what changed, and the form for a person who can decide. */
 export function VersionReviewCard({ share, state, review, openingVersion, onOpen }: Props) {
-  const { version, inHistory, reviewers, decisions, canDecide, canReplace } = review
+  const { version, inHistory, reviewers, decisions, replaced, canDecide, canReplace } = review
   const isToDecide = canDecide && review.mine === null
   // Told only to people who may ask for a review. For everyone else `canOpen` is left out.
   const shutOut = reviewers.filter((one) => one.canOpen === false && one.decision?.outcome !== 'approve')
@@ -42,6 +42,11 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
           </li>
         ))}
       </ul>
+      {replaced.length > 0 && (
+        <ul className="version-review__replaced" aria-label={`Changes to the reviewers of version ${version}`}>
+          {replaced.map((one, at) => <li key={at} className="discussion__place">{one.by} asked {one.to} instead of {one.from}, <CommentTime at={one.at} /></li>)}
+        </ul>
+      )}
       {shutOut.length > 0 && review.outcome !== 'approved' && (
         <p className="share__note is-warning">This version cannot be approved while a reviewer cannot open the link. The owner can let them in again{canReplace && shutOut.every((one) => one.decision === null) ? ', or you can ask someone else instead' : ', or a publisher can publish a new version and ask other people'}.</p>
       )}

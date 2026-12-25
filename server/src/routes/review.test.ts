@@ -366,6 +366,9 @@ describe('team link review', () => {
     expect(await change({ action: 'replace', linkMadeAt: new Date(NOW - 1).toISOString(), version: 2, reviewer: 'bne@example.org', by: reader.email }, publisher)).toEqual(unavailable)
     expect(await replace(' Ben@Example.org ', owner, 'BNE@example.org')).toEqual({ status: 200, body: { version: 2, outcome: 'waiting' } })
     expect((await waiting({ ...reader, uid: 'typo', email: 'bne@example.org' }, db)).body.waiting).toEqual([])
+    // Every reader is told who was taken off, also someone who cannot change it. No answer has an account id.
+    const swap = { by: owner.email, at: new Date(NOW).toISOString(), from: 'bne@example.org', to: reader.email }
+    for (const who of [owner, peer, colleague]) expect((await review(2, who)).replaced).toEqual([swap])
     expect((await waiting(reader, db)).body.waiting).toHaveLength(1)
     expect((await change(approve(2), reader)).status).toBe(200)
     // What was decided is never taken away.
@@ -373,6 +376,17 @@ describe('team link review', () => {
     expect((await review(2)).decisions).toHaveLength(1)
     await access('remove', publisher.email)
     expect(await replace(peer.email, publisher, colleague.email)).toEqual(notYours)
+  })
+
+  it('keeps every replacement, and refuses one more than it can keep', async () => {
+    const { change, ask, review } = await world('workspace')
+    await ask(1, ['p0@example.org'])
+    const replace = (at: number) => change({ action: 'replace', linkMadeAt: MADE, version: 1, reviewer: `p${at}@example.org`, by: `p${at + 1}@example.org` })
+    for (let at = 0; at < 20; at++) expect((await replace(at)).status).toBe(200)
+    expect(await replace(20)).toEqual({ status: 400, body: { error: 'reviews-full' } })
+    const kept = await review(1)
+    expect(kept.replaced.map((one) => one.from)).toEqual(Array.from({ length: 20 }, (_, at) => `p${at}@example.org`))
+    expect(kept.reviewers).toMatchObject([{ by: 'p20@example.org' }])
   })
 
   it('refuses malformed requests, and the second of two requests for one version asked at once', async () => {

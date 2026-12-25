@@ -6,7 +6,7 @@ const AT = '2026-12-20T10:00:00.000Z'
 const decision = (by: string, outcome: ReviewDecision['outcome'] = 'approve'): ReviewDecision => ({ by, at: AT, outcome, reason: '' })
 const review = (version: number, more: Partial<ReviewView> = {}): ReviewView => ({
   version, askedBy: 'ana@acme.example', askedAt: AT, note: '', publishedBy: 'ana@acme.example', inHistory: true, outcome: 'waiting',
-  reviewers: [{ by: 'ben@acme.example', decision: null }, { by: 'cat@acme.example', decision: null }], decisions: [], mine: null, canDecide: false, canReplace: false, ...more,
+  reviewers: [{ by: 'ben@acme.example', decision: null }, { by: 'cat@acme.example', decision: null }], decisions: [], replaced: [], mine: null, canDecide: false, canReplace: false, ...more,
 })
 const link = (version: number, approved: LinkReview['approved'], reviews: ReviewView[] = []): LinkReview => ({ linkMadeAt: AT, version, canRequest: false, approved, reviews })
 

@@ -29,7 +29,7 @@ Version review is not switched on yet. When it is, a team can agree on one exact
 
 A version is approved once every reviewer has approved it. A new version needs its own review. Reviewers can change their mind. Earlier decisions stay on show.
 
-If you named the wrong person, choose **Ask someone else** beside them. This works until they have decided.
+If you named the wrong person, choose **Ask someone else** beside them. This works until they have decided, and everyone who can open the link sees the change. The owner and the person who asked can do this, unless they are a reviewer of that version. If neither can, publish again and ask for a review of the new version.
 
 ## Removing access
 

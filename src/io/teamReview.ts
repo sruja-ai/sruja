@@ -1,5 +1,5 @@
 import { isNumber, isRecord, isText } from '../model/guards.ts'
-import type { LinkReview, ReviewDecision, ReviewerView, ReviewQueue, ReviewReceipt, ReviewRequest, ReviewView, WaitingReview } from './linkReview.ts'
+import type { LinkReview, ReviewDecision, ReviewerReplacement, ReviewerView, ReviewQueue, ReviewReceipt, ReviewRequest, ReviewView, WaitingReview } from './linkReview.ts'
 import { SHARE_ID, sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK, WAIT_READ } from './shareRequest.ts'
 import type { Reply } from './shareRequest.ts'
@@ -13,10 +13,14 @@ const isDecision = (value: unknown): value is ReviewDecision =>
 const isReviewer = (value: unknown): value is ReviewerView =>
   isRecord(value) && isText(value.by) && (value.canOpen === undefined || typeof value.canOpen === 'boolean') && (value.decision === null || isDecision(value.decision))
 
+const isReplacement = (value: unknown): value is ReviewerReplacement =>
+  isRecord(value) && isText(value.by) && isTime(value.at) && isText(value.from) && isText(value.to)
+
 const isReview = (value: unknown): value is ReviewView =>
   isRecord(value) && isNumber(value.version) && isText(value.askedBy) && isTime(value.askedAt) && isText(value.note) && isText(value.publishedBy) &&
   typeof value.inHistory === 'boolean' && typeof value.canDecide === 'boolean' && typeof value.canReplace === 'boolean' && isOutcome(value.outcome) &&
   Array.isArray(value.reviewers) && value.reviewers.every(isReviewer) && Array.isArray(value.decisions) && value.decisions.every(isDecision) &&
+  Array.isArray(value.replaced) && value.replaced.every(isReplacement) &&
   (value.mine === null || isDecision(value.mine))
 
 const isApproved = (value: unknown): value is LinkReview['approved'] =>

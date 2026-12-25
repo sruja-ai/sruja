@@ -86,6 +86,7 @@ export function requestRefusalWords(reason: Refusal, status?: number): string {
 export function replaceRefusalWords(reason: Refusal, status?: number): string {
   const shared = sharedRefusalWords(reason)
   if (shared !== null) return shared
+  if (reason === 'reviews-full') return 'The reviewers of this version have already been changed as many times as they can be. Nothing was changed. Publish a new version to ask other people.'
   if (reason === 'reviewers') return 'Nothing was changed. The new person must be able to open this link and not be a reviewer already. The person who asked and the person who published this version cannot review it.'
   if (reason === 'none' && status === 409) return 'Nothing was changed. This person has decided or was replaced, or the version is no longer kept. Choose Check again to see.'
   if (reason === 'word' && status === 403) return 'You can no longer change the reviewers of this version. Nothing was changed.'
