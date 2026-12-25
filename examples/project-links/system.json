@@ -1,8 +1,30 @@
 {
   "version": 1,
   "documentId": "doc-store",
-  "nodes": [{ "id": "payments", "type": "service", "name": "Payments", "props": {} }],
-  "edges": [],
+  "nodes": [
+    {
+      "id": "orders",
+      "name": "Orders",
+      "type": "service",
+      "props": {}
+    },
+    {
+      "id": "payments",
+      "name": "Payments",
+      "type": "service",
+      "props": {}
+    }
+  ],
+  "edges": [
+    {
+      "id": "call",
+      "from": "orders",
+      "to": "payments",
+      "props": {
+        "call": "sync"
+      }
+    }
+  ],
   "projectLinks": [
     {
       "diagram": "root",
@@ -10,6 +32,27 @@
       "document": "./services/payments.json",
       "documentId": "doc-payments",
       "diagramId": "payments-overview"
+    },
+    {
+      "diagram": "root",
+      "block": "orders",
+      "document": "./services/orders.json",
+      "documentId": "doc-orders",
+      "diagramId": "root"
     }
-  ]
+  ],
+  "layout": {
+    "orders": {
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 72
+    },
+    "payments": {
+      "x": 300,
+      "y": 0,
+      "w": 200,
+      "h": 72
+    }
+  }
 }
