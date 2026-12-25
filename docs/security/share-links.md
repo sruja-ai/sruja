@@ -80,6 +80,15 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   downloads, anonymous links, chat notices and the directory. The original words stay with a thread
   even after its version leaves history. Renewing a live link keeps its threads. Stopping it deletes
   them. Expiry hides them at once, even if Firestore removes them later. They never come back on a new link.
+- **Version reviews.** A publisher can ask named people to approve one exact version. Everyone who can read the link
+  sees who was asked, each decision with the address and time of the person who made it, and the reason they wrote.
+  Earlier decisions stay on show beside later ones. They stay after the version itself has left the history, and after a
+  reviewer has lost access to the link. That person can then neither see nor change them. Only people who may ask for a
+  review are told that a reviewer can no longer open the link. The person who asked and the person who published the
+  version cannot review it.
+- **Where reviews go.** The service stores them apart from the diagram. They stay out of downloads, anonymous links, chat
+  notices and the directory. Renewing a live link keeps them. Stopping it deletes them. Expiry hides them at once, and
+  publishing to an expired link starts with none.
 - **Chat channels.** A restricted link sends no publish notices or test messages. The owner can remove
   saved channels. Widening access to the Workspace resumes notices for future publishes.
 - **How old the sign-in is.** Team create, open, update and stop need a sign-in newer than seven days. A refresh
@@ -88,8 +97,9 @@ key in the link. That is the mode: the person making it is told, in the Share sh
 - **Wrong domain.** 403 `team`. No token at all: 404 `none` on a bare GET (so the link does not say it is a team link)
   and a clear "Sign in to open this team link" when the app is already following one.
 - **Personal Google accounts** can own anonymous links and cannot make or open team links. The sheet says so.
-- **What is kept.** Title, maker, domain, lifetime (30/90/365 days, default 90) and the diagram JSON. No Google
-  access token is stored. Drive's token client is a separate sign-in and stays in memory only.
+- **What is kept.** Title, maker, domain, lifetime (30/90/365 days, default 90) and the diagram JSON. Each new version
+  also keeps the address and the account id of the person who published it, so that they cannot review it under another
+  address. No answer of the service gives an account id. No Google access token is stored. Drive's token client is a separate sign-in and stays in memory only.
 - **Clients cannot write Firestore.** `server/firestore.rules` denies every read and write; only the Cloud Run
   service account writes. The live rules must be checked in the Firebase console after deploy
   (`docs/sharing-deploy.md`).

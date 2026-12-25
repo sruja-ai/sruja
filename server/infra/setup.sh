@@ -138,22 +138,22 @@ gcloud firestore fields ttls update expiresAt \
   --async || true
 # The watching list asks across every link's watchers at once — a collection-group query, which Firestore answers
 # only with a single-field index made at collection-group scope: the automatic ones cover one collection at a time.
+# `gcloud firestore indexes fields update` cannot set the scope of an index, so this asks the API it calls. It sets every
+# index of the field, and asking again for the same ones changes nothing.
+index_across_links() {
+  local group="$1" field="$2" config="$3"
+  curl --fail-with-body --silent --show-error --output /dev/null --request PATCH \
+    --header "Authorization: Bearer $(gcloud auth print-access-token)" \
+    --header "x-goog-user-project: ${PROJECT_ID}" \
+    --header 'Content-Type: application/json' \
+    --data "{\"indexConfig\":{\"indexes\":[{\"queryScope\":\"COLLECTION_GROUP\",\"fields\":[{\"fieldPath\":\"${field}\",${config}}]}]}}" \
+    "${FIRESTORE_API:-https://firestore.googleapis.com}/v1/projects/${PROJECT_ID}/databases/(default)/collectionGroups/${group}/fields/${field}?updateMask=indexConfig" \
+    || echo "The index on ${group}.${field} was not made. What needs it answers with an error until it is there." >&2
+}
 # Without it, `GET /me/watching` says nothing.
-gcloud firestore indexes fields update uid \
-  --collection-group=watchers \
-  --index \
-  --project="${PROJECT_ID}" \
-  --async || true
+index_across_links watchers uid '"order":"ASCENDING"'
 # What waits for a reviewer is asked across every link the same way. Without this, `GET /reviews` answers 503.
-# `gcloud firestore indexes fields update` cannot set the scope of an index, so this asks the API it calls. Asking again
-# for the same index changes nothing.
-curl --fail-with-body --silent --show-error --output /dev/null --request PATCH \
-  --header "Authorization: Bearer $(gcloud auth print-access-token)" \
-  --header "x-goog-user-project: ${PROJECT_ID}" \
-  --header 'Content-Type: application/json' \
-  --data '{"indexConfig":{"indexes":[{"queryScope":"COLLECTION_GROUP","fields":[{"fieldPath":"waitingFor","arrayConfig":"CONTAINS"}]}]}}' \
-  "https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/collectionGroups/reviews/fields/waitingFor?updateMask=indexConfig" \
-  || echo "The index on reviews.waitingFor was not made. Do not turn review writing on until it is there." >&2
+index_across_links reviews waitingFor '"arrayConfig":"CONTAINS"'
 # The team diagram is one JSON string and must not be indexed field-by-field (Firestore allows at most 40,000 index
 # entries per document).
 gcloud firestore indexes fields update diagramJson \

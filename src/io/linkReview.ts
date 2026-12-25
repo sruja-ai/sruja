@@ -12,14 +12,16 @@ export type ReviewOutcome = 'approve' | 'changes'
 export type ReviewRequest =
   | { action: 'request'; linkMadeAt: string; version: number; reviewers: string[]; note?: string }
   | { action: ReviewOutcome; linkMadeAt: string; version: number; reason: string }
+  /** Puts the address `by` in the place of `reviewer`, who has not decided yet. */
+  | { action: 'replace'; linkMadeAt: string; version: number; reviewer: string; by: string }
 
 /** One decision on a version: who, when, what they decided and why. Kept for as long as the link is. */
 export type ReviewDecision = { by: string; at: string; outcome: ReviewOutcome; reason: string }
 
 export type ReviewerView = {
   by: string
-  /** Whether they can still open the link, so can still decide. A named reviewer who lost access is not dropped. */
-  canOpen: boolean
+  /** Whether they can still open the link, so can still decide. Told only to people who may ask for a review. A named reviewer who lost access is not dropped. */
+  canOpen?: boolean
   /** Their standing decision, or null until they have made one. */
   decision: ReviewDecision | null
 }
@@ -41,8 +43,10 @@ export type ReviewView = {
   decisions: ReviewDecision[]
   /** The caller's standing decision, or null. */
   mine: ReviewDecision | null
-  /** Whether the caller may decide on this version now: a named reviewer who is neither the person who asked nor the publisher of the version, and whose copy is still kept. */
+  /** Whether the caller may decide on this version now: a named reviewer who is neither the person who asked nor the publisher of the version, with decisions left to make, while the version is still kept. */
   canDecide: boolean
+  /** Whether the caller may put someone else in the place of a reviewer who has not decided. */
+  canReplace: boolean
 }
 
 export type LinkReview = {

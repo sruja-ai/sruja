@@ -1,6 +1,6 @@
 import type { ShareRecord } from './records.ts'
 import type { ShareDb, ShareDoc, ShareTransaction } from './shareRecords.ts'
-import { belongsTo } from './shareDocs.ts'
+import { belongsTo, when } from './shareDocs.ts'
 
 /*
  * What a team link keeps under it: its versions, its watchers, its chat channels and its reviews. Each carries the expiry its
@@ -23,7 +23,7 @@ export function keptVersions(previousN: number, keep: number, baseline: number |
     .map(String)
 }
 
-type KeptUnder = { versions: ShareDoc[]; watchers: ShareDoc[]; channels: ShareDoc[]; reviews: ShareDoc[] }
+type KeptUnder = { versions: ShareDoc[]; watchers: ShareDoc[]; channels: ShareDoc[]; reviews: { doc: ShareDoc; expiresAt: Date }[] }
 
 /**
  * Reads the versions, watchers, channels and reviews that a publish may move: only those that belong to the link as it is in
@@ -46,18 +46,28 @@ export async function keptUnder(tx: ShareTransaction, db: ShareDb, id: string, l
     const asked = await tx.get(collection.select('linkMadeAt', writtenAt))
     return asked.docs.flatMap((row) => (mine(row.data(), writtenAt) ? [collection.doc(row.id)] : []))
   }
+  const keptReviews = async () => {
+    const collection = db.collection(`shares/${id}/reviews`)
+    const asked = await tx.get(collection.select('linkMadeAt', 'askedAt', 'expiresAt'))
+    return asked.docs.flatMap((row) => (mine(row.data(), 'askedAt') ? [{ doc: collection.doc(row.id), expiresAt: when(row.data().expiresAt) }] : []))
+  }
   const [keptVersions, watchers, channels, reviews] = await Promise.all([
     ofThisLink(`shares/${id}/versions`, versions, 'publishedAt'),
     listed('watchers', 'since'),
     listed('hooks', 'createdAt'),
-    listed('reviews', 'askedAt'),
+    keptReviews(),
   ])
   return { versions: keptVersions, watchers, channels, reviews }
 }
 
-/** Moves what `keptUnder` read to the link's new expiry. Call it after every refusal, so a publish that is not made moves nothing. */
-export function renewKept(tx: ShareTransaction, kept: KeptUnder, expiresAt: Date, deleteField: unknown): void {
-  for (const doc of [...kept.versions, ...kept.channels, ...kept.reviews]) tx.update(doc, { expiresAt })
+/**
+ * Moves what `keptUnder` read to the link's new expiry. Call it after every refusal, so a publish that is not made moves
+ * nothing. A review whose own time has run out is left for the TTL policy, as a thread is: publishing to an expired link
+ * starts with no reviews, whether or not the old ones are deleted yet.
+ */
+export function renewKept(tx: ShareTransaction, kept: KeptUnder, now: Date, expiresAt: Date, deleteField: unknown): void {
+  const liveReviews = kept.reviews.flatMap((one) => (one.expiresAt > now ? [one.doc] : []))
+  for (const doc of [...kept.versions, ...kept.channels, ...liveReviews]) tx.update(doc, { expiresAt })
   // Remove the legacy watcher address in the same update, without reading it or replacing other fields.
   for (const doc of kept.watchers) tx.update(doc, { expiresAt, email: deleteField })
 }
