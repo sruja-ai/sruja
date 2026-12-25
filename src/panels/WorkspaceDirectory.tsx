@@ -31,7 +31,7 @@ function WatchedDirectory({ watchingChanges, onWatchingChanged }: { watchingChan
   const canSayUnread = useDirectorySearch((state) => !state.isSearching && state.refusal === null)
   return (
     <DirectoryFinder
-      intro="What your Workspace has published. Opening one makes a copy on this device. Your own diagrams stay as they are."
+      intro="What your Workspace has published. Opening one makes a copy on this device, or goes to the copy you already have. Your own diagrams stay as they are."
       onRetry={isUnread ? readAgain : undefined}
       drawResult={(system, takesFocus) => (
         <DirectoryResult key={system.id} system={system} copy={copies?.get(system.id)} isWatched={watchedIds?.has(system.id) ?? null} takesFocus={takesFocus} onToggleWatch={() => toggleWatch(system.id)} />

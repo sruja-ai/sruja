@@ -7,7 +7,7 @@ import { fetchTeamVersions, listWatching, unwatchTeam, watchTeam, shareRefusalRe
 import type { TeamVersionInfo } from '../io/share.ts'
 import { useTeamHead } from '../state/teamHead.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { originOf } from '../state/teamLinks.ts'
+import { originOnTrail } from '../state/teamLinks.ts'
 import type { Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
@@ -149,8 +149,10 @@ export function VersionBarFor() {
   const sharing = useUi((state) => state.sharing)
   const publishing = useUi((state) => state.publishing)
   const settingsFor = useUi((state) => state.linkSettings)
+  const trail = useDiagrams((state) => state.trail)
   // The link this copy came from, read where it is kept each time this draws, so what it says is never a step behind.
-  const origin = originOf(openId)
+  const origin = originOnTrail(openId, trail.map((stop) => stop.diagram))
+  const share = origin?.share
   // How far the link has come, asked once a minute for the whole page and shared with the line under the name.
   const head = useTeamHead((state) => state.head)
   const [versions, setVersions] = useState<TeamVersionInfo[] | null>(null)
@@ -160,12 +162,11 @@ export function VersionBarFor() {
 
   useEffect(() => {
     const check = () => {
-      const fresh = originOf(openId)
-      if (fresh === null) {
+      if (share === undefined) {
         useTeamHead.getState().clear()
         return
       }
-      void useTeamHead.getState().ask(openId, fresh.share)
+      void useTeamHead.getState().ask(openId, share)
     }
     check()
     const onWake = () => {
@@ -177,13 +178,12 @@ export function VersionBarFor() {
       document.removeEventListener('visibilitychange', onWake)
       window.removeEventListener('focus', onWake)
     }
-  }, [openId, sharing, publishing, settingsFor])
+  }, [openId, share, sharing, publishing, settingsFor])
 
   // Whether this person watches the link is asked once for each link the bar stands under, so the Watch starts
   // where they left it. Where nobody is signed in, the ask waits: it, too, would wake Firebase for nothing — and
   // the sheet's opening and closing is heard below, so a sign-in made there asks once the sheet is gone.
   useEffect(() => {
-    const share = originOf(openId)?.share
     if (share === undefined || askedWatching.current === share) return
     if (firebaseAuth().current() === null) return
     askedWatching.current = share
@@ -198,7 +198,7 @@ export function VersionBarFor() {
     return () => {
       live = false
     }
-  }, [openId, sharing])
+  }, [share, sharing])
 
   // The latest and any one version go the same way: fetched, then opened as new diagrams by the store, the way a
   // shared link opens — nothing this browser has changed is written over, and the copy remembers the version it holds.
