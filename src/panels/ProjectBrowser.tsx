@@ -12,6 +12,7 @@ import { shapeBoxOf } from '../model/blockText.ts'
 import { isGroup } from '../model/groups.ts'
 import { packRegistry, packsOfModel } from '../packs/appRegistry.ts'
 import { IconButton } from './IconButton.tsx'
+import { ProjectLinkEditor } from './ProjectLinkEditor.tsx'
 import './project.css'
 
 type Project = ReturnType<typeof browserProject>
@@ -179,12 +180,13 @@ export function ProjectBrowser() {
           }} onClick={() => open(project, path)}>{path}</button>)}
         </div>
       </>}
-      {current && <Drawing key={current.id} initial={current} viewRef={viewRef} loading={pending} follow={follow} busy={busy} />}
+      {project && current && <Drawing project={project} key={current.id} initial={current} viewRef={viewRef} loading={pending} follow={follow} busy={busy} />}
     </div>
   )
 }
 
-function Drawing({ initial, viewRef, loading, follow, busy }: {
+function Drawing({ project, initial, viewRef, loading, follow, busy }: {
+  project: Project
   initial: Visit
   viewRef: { current: ViewState | undefined }
   loading: { current: boolean }
@@ -246,7 +248,7 @@ function Drawing({ initial, viewRef, loading, follow, busy }: {
   }
 
   return <div className="project" onKeyDown={event => {
-    if (event.key.toLowerCase() === 'o' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.repeat && selected) enter(selected)
+    if (canvas.current?.contains(event.target as Node) && event.key.toLowerCase() === 'o' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.repeat && selected) enter(selected)
   }}>
     <div className="project__row">
       <div className="project__name" role="status">
@@ -280,6 +282,7 @@ function Drawing({ initial, viewRef, loading, follow, busy }: {
         })}
       </div>
     </div>
+    {selected && <ProjectLinkEditor key={selected} project={project} source={source} diagram={diagram.id} block={selected} busy={busy} />}
     {blocks.some(block => block.link) && <div className="project__row project__hint"><OpensIcon /><span>Open a linked diagram with its marker, or select the block and press <kbd>O</kbd>.</span></div>}
   </div>
 }

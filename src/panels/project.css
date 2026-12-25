@@ -111,3 +111,20 @@
   padding-left: var(--space-24);
   font-size: var(--text-s);
 }
+
+.project__edit,
+.project__edit label {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.project__edit select,
+.project__edit .button {
+  min-width: 0;
+  max-width: 100%;
+  width: fit-content;
+  min-height: var(--control-l);
+  height: auto;
+  white-space: normal;
+}

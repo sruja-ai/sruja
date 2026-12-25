@@ -239,6 +239,26 @@ export async function checkProjectLinks(browser, url) {
       delete window.__releaseAlpha
     })
 
+    // Repair only the moved path. Check the new source in a fresh selection.
+    const moved = { ...projectFiles[1], name: 'moved.json' }
+    const chooser = dialog.locator('input[name="project-files"]')
+    await chooser.setInputFiles([projectFiles[0], moved, projectFiles[2]])
+    await button('system.json').press('Enter')
+    await button('Select Alpha').press('Enter')
+    await button('Repair link · Alpha').press('Enter')
+    const target = dialog.getByLabel('Target file')
+    await target.selectOption('beta.json')
+    await dialog.getByText(/Choose the file containing alpha-doc/).waitFor()
+    await target.selectOption('moved.json')
+    const repaired = page.waitForEvent('download')
+    await button('Download revised file').press('Enter')
+    const revision = await readFile(await (await repaired).path())
+    assert.equal(revision.toString(), projectFiles[0].buffer.toString().replace('./alpha.json', './moved.json'))
+    await chooser.setInputFiles([{ ...projectFiles[0], buffer: revision }, moved, projectFiles[2]])
+    await button('system.json').click()
+    await button('Open Alpha').click()
+    await button('Select Alpha child').waitFor()
+
     await page.keyboard.press('Escape')
     await library.click()
     assert.deepEqual(await rows.allTextContents(), original)

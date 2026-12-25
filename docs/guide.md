@@ -142,7 +142,15 @@ The viewer reads only the selected files, loading linked drawings when you open 
 works for drawings in one directory. For links into subfolders, select their common folder and keep the relative
 paths intact. If your browser cannot select folders, use the CLI check below
 or open individual diagrams as ordinary files without cross-file navigation.
-If a file moved, restore its path or correct the referring link in the checkout.
+To add a link, select a block without a link and choose **Link to another file**. Select the file and
+diagram by ID. To reconnect a moved file, select the referring block, choose **Repair link** and
+select the moved file. Both the document and diagram IDs must match.
+
+Choose **Download revised file**. Compare the download against the original in Git before replacing
+the referring file, especially if a teammate has edited it. This revision retains the original document
+ID. Keep only one version in the folder. Select the folder again and try the link before making another edit.
+The browser checks the selected files again before download, but some browsers keep a snapshot and
+cannot see later disk changes.
 If access changed, restore permission. Then choose the folder again. The viewer does not save the selection,
 import the drawings into your Library or edit their contents.
 
