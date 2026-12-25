@@ -75,8 +75,7 @@ export function NeedsAttentionCount({ onSummary }: { onSummary: (summary: string
       onSummary('Weekly summary · ' + plural(total, 'local system') + ' needing attention. ' + details.join(' · '))
     }
     // Two tabs can open the Library together after the same quiet week.
-    if (navigator.locks) void navigator.locks.request('sruja.weeklyAttention', deliver).catch(deliver)
-    else deliver()
+    if (navigator.locks) void navigator.locks.request('sruja.weeklyAttention', deliver).catch(() => {})
     return () => { active = false }
   }, [diagrams, systems, onSummary])
   return <> ({systems.length})</>
@@ -86,11 +85,23 @@ function WeeklyChoice() {
   const timer = weeklyAttention(pageStorage())
   const [enabled, setEnabled] = useState(timer.enabled)
   const [storageTrouble, setStorageTrouble] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const refresh = () => setEnabled(weeklyAttention(pageStorage()).enabled())
+    window.addEventListener('storage', refresh)
+    return () => window.removeEventListener('storage', refresh)
+  }, [])
+  if (!locks && !enabled) return null
   return <div>
     <label className="attention__weekly">
-      <input type="checkbox" name="weekly-attention" checked={enabled} onChange={event => {
+      <input type="checkbox" name="weekly-attention" disabled={saving} checked={enabled} onChange={async event => {
         const next = event.target.checked
-        const saved = timer.set(next, Date.now())
+        setSaving(true)
+        const save = () => timer.set(next, Date.now())
+        const saved = locks ? await locks.request('sruja.weeklyAttention', save).catch(() => false) : save()
+        setSaving(false)
         setStorageTrouble(!saved)
         if (saved) setEnabled(next)
       }} />

@@ -32,7 +32,19 @@ export function weeklyAttention(storage: StorageLike) {
 
 /** A local copy alone cannot confirm current team access. Exclude the entire linked system. */
 export function weeklyCounts(diagrams: readonly StoredDiagram[], systems: readonly AttentionSystem[], linked: (id: string) => boolean) {
-  const local = new Set(systemsOf(diagrams).filter(group => group.members.every(member => !linked(member.id))).map(group => group.top.id))
+  const groups = systemsOf(diagrams)
+  const home = new Map(groups.flatMap(group => group.members.map(member => [member.id, group] as const)))
+  const excluded = new Set(groups.filter(group => group.members.some(member => linked(member.id))))
+  // A named view may live under another root. Set iteration also visits newly added roots, once each.
+  for (const group of excluded) {
+    for (const member of group.members) for (const node of member.model.nodes) {
+      for (const view of node.views ?? []) {
+        const target = home.get(view.diagram)
+        if (target) excluded.add(target)
+      }
+    }
+  }
+  const local = new Set(groups.filter(group => !excluded.has(group)).map(group => group.top.id))
   const counts: Partial<Record<AttentionKind, number>> = {}
   let total = 0
   for (const system of systems) {

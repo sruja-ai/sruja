@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { weeklyAttention, weeklyCounts } from './weeklyAttention.ts'
-import { stored } from '../testing/fixtures.ts'
+import { node, stored } from '../testing/fixtures.ts'
 import type { AttentionSystem } from './maintenance.ts'
 
 it('opts in for a week, consumes one due summary across visits and stops without retaining content', () => {
@@ -36,4 +36,11 @@ it('counts a reason once per system, excluding the whole system when a child cam
   })) }]
   expect(weeklyCounts(diagrams, systems, () => false)).toEqual({ total: 1, counts: { 'never-reviewed': 1 } })
   expect(weeklyCounts(diagrams, systems, id => id === 'child')).toEqual({ total: 0, counts: {} })
+})
+
+it('does not count a team link’s unattached named views, including cyclic views', () => {
+  const view = (id: string, to: string) => stored(id, id, [{ ...node('n', 'service'), views: [{ label: 'View', diagram: to }] }])
+  const diagrams = [view('home', 'outside'), view('outside', 'again'), view('again', 'outside')]
+  const systems: AttentionSystem[] = diagrams.map(({ id }) => ({ id, name: id, owner: undefined, reasons: [{ diagramId: id, diagramName: id, kind: 'never-reviewed' }] }))
+  expect(weeklyCounts(diagrams, systems, id => id === 'home')).toEqual({ total: 0, counts: {} })
 })
