@@ -7,3 +7,57 @@
   font-size: var(--text-s);
   color: var(--ink-500);
 }
+
+/* A name with no room ends in an ellipsis, so it reads as cut and not as a shorter name. */
+.present__flow select.text-input {
+  text-overflow: ellipsis;
+}
+
+/* On a phone the name of the scenario needs the room the word "Scenario" took. The word stays as the name of the list for
+   a screen reader. */
+@media (width < 720px) {
+  .present__flow > .present__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .present__row:has(> .present__flow) {
+    gap: var(--space-4);
+  }
+
+  .present__flow select.text-input {
+    flex: 1 1 auto;
+    padding-left: var(--space-8);
+    padding-right: var(--space-24);
+  }
+
+  /* Which diagram a block opened, beside the name or under it, gives way too: it would otherwise run under the buttons. */
+  .present__name,
+  .present__flow > .present__where {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .present__flow > select ~ .present__where {
+    max-width: 40%;
+  }
+
+  /* Both lines fit in the height of the buttons, so the bar is no taller. */
+  .present__flow:has(> .present__name) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+
+@media (width < 720px) and (orientation: portrait) {
+  .present:has(.present__flow) {
+    padding-inline: var(--space-12);
+  }
+}

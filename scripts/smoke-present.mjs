@@ -116,6 +116,16 @@ export async function checkPresent(browser, url) {
         throw new Error(`On a ${label}, starting a talk did not move the focus to its bar.`)
       })
 
+      // A short scenario name is read whole, also beside the buttons of a phone's bar.
+      const name = await page.locator('#present-scenario').evaluate((list) => {
+        const style = getComputedStyle(list)
+        const pen = document.createElement('canvas').getContext('2d')
+        pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+        const words = list.selectedOptions[0].text
+        return { words, needs: pen.measureText(words).width, room: list.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) }
+      })
+      assert(name.needs <= name.room, `on a ${label}, the bar has ${Math.floor(name.room)}px for "${name.words}", which needs ${Math.ceil(name.needs)}px: the name is cut`)
+
       // Every step and the end on one row, all of them inside it, each painted as a slim mark and not as its whole target.
       const marks = await page.locator('.present__ticks').evaluate((ticks) => {
         const row = ticks.getBoundingClientRect()
