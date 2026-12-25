@@ -12,7 +12,7 @@ import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { whileSharing } from './diagramLink.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
-import { tellNotOpened, watchForInput } from './watchForInput.ts'
+import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 import { publishBundleOf } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { hasExternalLinks, withoutExternalLinks } from '../model/externalLinks.ts'
@@ -110,16 +110,6 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
 /** The ids diagrams have in the file that was read, which are not the ones they get here. */
 const diagramIdsIn = (result: Extract<ImportResult, { ok: true }>): string[] =>
   [result.id, ...result.others.map((one) => one.id)].filter((id) => id !== undefined)
-
-/** Runs `open` while listening for input on the page, which `isHeard` reports. */
-async function withInputWatched(open: (isHeard: () => boolean) => Promise<void>): Promise<void> {
-  const input = watchForInput()
-  try {
-    await open(input.isHeard)
-  } finally {
-    input.stop()
-  }
-}
 
 /**
  * Opens what a shared link holds. The open diagram stays usable while the link loads, and text still in a field would be

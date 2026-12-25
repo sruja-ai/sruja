@@ -17,6 +17,7 @@ import { hasDiagramLink } from './diagramLink.ts'
 import { keptSave, localIdOf, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
+import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 
 /*
  * The example diagrams: a way in for someone new, and something to show. They are listed wherever
@@ -111,25 +112,30 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
  * example takes its place and names it. Any other diagram is left as it is, and the example
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
  * One from a challenge opens on its Challenge tab; any other opens on the review.
+ * Once `isHeard` returns true it is refused, since text still in a field would be lost, and a toast says so.
  */
-export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }): Promise<'in place' | 'new' | 'refused'> {
+export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
   const diagram = useDiagram.getState()
   const diagrams = useDiagrams.getState()
   // A blank diagram linked to a file, or with a share or team link, is left alone, so that link is not lost.
   const inPlace = diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
 
+  const refuse = () => {
+    if (isHeard()) tellNotOpened(`"${sample.name}"`)
+    return 'refused' as const
+  }
   if (inPlace || (sample.others && sample.others.length > 0)) {
     const ok = await diagrams.openBundle(
       [{ id: sample.id ?? 'main', name: sample.name, model: sample.model }, ...(sample.others ?? [])],
-      inPlace ? { replaceId: diagrams.id } : undefined,
+      { ...(inPlace ? { replaceId: diagrams.id } : {}), stale: isHeard },
     )
-    if (!ok) return 'refused'
+    if (!ok) return refuse()
     useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
     if (!inPlace) useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
     return inPlace ? 'in place' : 'new'
   }
 
-  if (!(await diagrams.importModel(sample.model, sample.name))) return 'refused'
+  if (!(await diagrams.importModel(sample.model, sample.name, isHeard))) return refuse()
   useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
   useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
   return 'new'
@@ -142,11 +148,13 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
  * guessed. The drawing is called what the person named it, or "Described system" when nothing was
  * given: the first line of the outline is one thing of the system, not the system itself.
  */
-export async function openDescribed(outline: string, overrides: readonly string[] = [], name?: string, interactions?: OutlineInteractions): Promise<'in place' | 'new' | 'refused'> {
-  const built = systemFromOutline(outline, [core], overrides, interactions)
-  if (!built.ok) throw new Error(built.trouble)
-  const tidied = await tidyDiagram(built.model)
-  return openExample({ name: name?.trim() || 'Described system', model: tidied })
+export function openDescribed(outline: string, overrides: readonly string[] = [], name?: string, interactions?: OutlineInteractions): Promise<'in place' | 'new' | 'refused'> {
+  return withInputWatched(async (isHeard) => {
+    const built = systemFromOutline(outline, [core], overrides, interactions)
+    if (!built.ok) throw new Error(built.trouble)
+    const tidied = await tidyDiagram(built.model)
+    return openExample({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
+  })
 }
 
 /**
@@ -154,30 +162,34 @@ export async function openDescribed(outline: string, overrides: readonly string[
  * blocks of the kinds the words name, its arrows as connections, opened as a described system is.
  * What was confirmed in the sheet is drawn as it was said, where it was said.
  */
-export async function openDescribedMermaid(text: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new' | 'refused'> {
-  const built = systemFromMermaid(text, [core], overrides)
-  if (!built.ok) throw new Error(built.trouble)
-  const tidied = await tidyDiagram(built.model)
-  return openExample({ name: name?.trim() || 'Described system', model: tidied })
+export function openDescribedMermaid(text: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new' | 'refused'> {
+  return withInputWatched(async (isHeard) => {
+    const built = systemFromMermaid(text, [core], overrides)
+    if (!built.ok) throw new Error(built.trouble)
+    const tidied = await tidyDiagram(built.model)
+    return openExample({ name: name?.trim() || 'Described system', model: tidied }, isHeard)
+  })
 }
 
 /**
  * Draws a diagram from a deployed infrastructure file (`docker-compose.yml`, Kubernetes YAML/JSON,
  * or `terraform show -json`), laid out tidily and opened in place of an empty diagram or as a new one.
  */
-export async function openDescribedDeployed(text: string, filename = '', name?: string): Promise<'in place' | 'new' | 'refused'> {
-  const readDeployedFile = await loadDeployedReader()
-  await packRegistry.whenLoaded()
-  const packs = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
-  const read = readDeployedFile(text, filename, [core, ...packs.filter((p) => p.id !== core.id)])
-  if (!read.ok) throw new Error(read.error)
-  const tidied = await tidyDiagram(read.model)
-  const stem = filename.replace(/\.[^.]+$/, '').trim()
-  const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied })
-  if (opened === 'refused') return 'refused'
-  // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
-  for (const warning of read.warnings) useUi.getState().toast('info', warning)
-  return opened
+export function openDescribedDeployed(text: string, filename = '', name?: string): Promise<'in place' | 'new' | 'refused'> {
+  return withInputWatched(async (isHeard) => {
+    const readDeployedFile = await loadDeployedReader()
+    await packRegistry.whenLoaded()
+    const packs = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
+    const read = readDeployedFile(text, filename, [core, ...packs.filter((p) => p.id !== core.id)])
+    if (!read.ok) throw new Error(read.error)
+    const tidied = await tidyDiagram(read.model)
+    const stem = filename.replace(/\.[^.]+$/, '').trim()
+    const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied }, isHeard)
+    if (opened === 'refused') return 'refused'
+    // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
+    for (const warning of read.warnings) useUi.getState().toast('info', warning)
+    return opened
+  })
 }
 
 /** What came of a link to an example. */
