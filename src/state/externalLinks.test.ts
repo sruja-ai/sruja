@@ -81,10 +81,10 @@ it('keeps links in this browser and in a downloaded file, without asking the net
 })
 
 it('leaves links out of every shared copy, with or without evidence, and says there are some', () => {
-  expect(useDiagrams.getState().shareHasExternalLinks()).toBe(false)
+  expect(useDiagrams.getState().omittedExternalUrls()).toEqual([])
   const before = useDiagrams.getState().toShare()
   linkEverything()
-  expect(useDiagrams.getState().shareHasExternalLinks()).toBe(true)
+  expect(useDiagrams.getState().omittedExternalUrls()).toEqual([PRIVATE])
   for (const includeEvidence of [false, true]) {
     const sent = useDiagrams.getState().toTeamJson(includeEvidence)
     expect(sent).not.toMatch(/tracker\.internal|Secret plan|externalLinks/)

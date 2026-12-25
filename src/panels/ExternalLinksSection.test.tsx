@@ -58,9 +58,12 @@ describe('the links of a block', () => {
 
 it('says links are left out of a shared copy only when there are some to leave out', () => {
   try {
-    useDiagrams.setState({ shareHasExternalLinks: () => true })
-    expect(renderToStaticMarkup(<ExternalLinksOmitted />)).toContain('left out of the shared copy')
-    useDiagrams.setState({ shareHasExternalLinks: () => false })
+    useDiagrams.setState({ omittedExternalUrls: () => ['https://private.example/1'] })
+    const html = renderToStaticMarkup(<ExternalLinksOmitted />)
+    expect(html).toContain('left out of the shared copy')
+    expect(html).toContain('Show 1 address')
+    expect(html).not.toContain('private.example')
+    useDiagrams.setState({ omittedExternalUrls: () => [] })
     expect(renderToStaticMarkup(<ExternalLinksOmitted />)).toBe('')
   } finally {
     useDiagrams.setState(createDiagramsState(), true)

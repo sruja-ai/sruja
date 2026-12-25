@@ -265,8 +265,8 @@ export type DiagramsState = Start & {
   downloadShared: (includeEvidence?: boolean) => void
   /** Whether the copy that would be sent records where any value came from, in this diagram or one it carries. */
   shareHasEvidence: () => boolean
-  /** Whether the diagrams a copy is made from hold links to outside records, which every shared copy leaves out. */
-  shareHasExternalLinks: () => boolean
+  /** Distinct outside addresses left out of the shared copy. */
+  omittedExternalUrls: () => string[]
   /** Whether a block in those diagrams stands for another team's published system. */
   shareHasLinkedSystems: () => boolean
   /** Whether a diagram in the copy that would be sent names an owner, for itself or for a block. */
