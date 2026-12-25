@@ -18,6 +18,7 @@ import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
+import { useOwnLinks } from '../state/ownLinks.ts'
 import { setOrigin, forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { emptyHooks } from './teamChannels.ts'
@@ -235,6 +236,7 @@ export async function publishTeamUpdate(
         storage,
       )
       setOrigin(what.diagramId, { share: what.id, version }, storage)
+      useOwnLinks.getState().setLinkEnd(what.id, made.value.expiresAt)
       // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
       tell({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
       return

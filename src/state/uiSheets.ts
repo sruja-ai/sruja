@@ -73,6 +73,8 @@ export type SheetsSlice = {
   dossier: boolean
   needsAttention: boolean
   attentionFilters: { owner: string; reason: string }
+  /** The system the list opens at, and the id of the element that takes the focus back when the list closes. */
+  attentionAt: { systemId: string; returnTo: string } | null
   /** Whether the whole page below the top bar is the system overview, in place of the drawing. */
   overview: boolean
   overviewTab: OverviewTab
@@ -127,7 +129,8 @@ export type SheetsSlice = {
   setCustomBlocks: (open: boolean) => void
   setSequencing: (open: boolean) => void
   setDossier: (open: boolean) => void
-  setNeedsAttention: (open: boolean) => void
+  /** Opens or closes the list. Opening it at a system clears the filters, which could hide that system. */
+  setNeedsAttention: (open: boolean, at?: { systemId: string; returnTo: string }) => void
   /** Opens or closes the system overview. */
   setOverview: (open: boolean, tab?: OverviewTab) => void
   setImpact: (at: { diagramId: string; blockId: string } | null) => void
@@ -171,6 +174,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   dossier: false,
   needsAttention: false,
   attentionFilters: { owner: '', reason: '' },
+  attentionAt: null,
   overview: false,
   overviewTab: 'home',
   impact: null,
@@ -213,7 +217,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),
   setDossier: (dossier) => set({ dossier }),
-  setNeedsAttention: (needsAttention) => set({ needsAttention }),
+  setNeedsAttention: (needsAttention, at) => set({ needsAttention, attentionAt: at ?? null, ...(at && { attentionFilters: { owner: '', reason: '' } }) }),
   setOverview: (overview, overviewTab = 'home') => set({ overview, overviewTab }),
   setImpact: (impact) => set({ impact }),
   setLinkImpact: (linkImpact) => set({ linkImpact }),

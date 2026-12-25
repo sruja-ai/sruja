@@ -5,6 +5,7 @@ import type { SignedIn } from '../io/firebaseAuth.ts'
 import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { openWatched } from './linkOpen.ts'
 import type { MyShare, Watching } from '../io/share.ts'
+import { useOwnLinks } from '../state/ownLinks.ts'
 import { useUi } from '../state/ui.ts'
 
 /*
@@ -175,12 +176,14 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   // Reads the links this person made and watches. The lists are cleared on sign-out, so a stale read is never shown.
   const readLinks = useCallback(async () => {
     const token = await firebaseAuth().idToken()
+    const uid = firebaseAuth().current()?.uid ?? null
     const mine = token ? await listMyShares(token) : null
     const watched = token ? await listWatching(token) : null
-    return { mine, watched }
+    return { uid, mine, watched }
   }, [])
   const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
     setRows(read.mine?.ok ? read.mine.value : [])
+    useOwnLinks.getState().keepOwnLinks(read.uid, read.mine?.ok ? read.mine.value : null)
     setWatching(read.watched?.ok ? read.watched.value : [])
     setWatchSaid(read.watched && !read.watched.ok ? shareRefusalReason(read.watched.reason, 'open') : null)
   }, [])

@@ -1,10 +1,15 @@
-import { useMemo, useRef, useState } from 'react'
-import { ATTENTION_LABELS, attentionOf, reasonWords } from '../io/maintenance.ts'
-import type { AttentionReason } from '../io/maintenance.ts'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { ATTENTION_LABELS, attentionOf, linkCopiesOf, reasonWords } from '../io/maintenance.ts'
+import type { AttentionReason, LinkCopy } from '../io/maintenance.ts'
 import { shareOf } from '../io/shareRecords.ts'
+import { plural } from '../model/summary.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { diagramsWithLive, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
+import { useOwnLinks } from '../state/ownLinks.ts'
+import { hasPublishBase } from '../state/publishOffer.ts'
 import { useDiagram } from '../state/store.ts'
+import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { ABOUT_DEFAULTS_ID } from './sectionIds.ts'
@@ -16,37 +21,57 @@ const ACTIONS = {
   'changed-review': 'Show review changes',
   'missing-owner': 'Open owner field',
   'never-reviewed': 'Open review',
+  'unknown-review-date': 'Open review',
   'unavailable-review': 'Open review comparison',
   'unreadable-review': 'Open review comparison',
   deployment: 'Compare deployed',
 }
 
+/** The reasons whose button opens the Review tab. */
+const SETTLED_BY_REVIEW: ReadonlySet<AttentionReason['kind']> = new Set(['never-reviewed', 'overdue-review', 'unknown-review-date'])
+
 /** Reasons settled only by editing. A diagram that is only being looked at offers no button for them. */
 const SETTLED_BY_EDITING: ReadonlySet<AttentionReason['kind']> = new Set(['missing-owner', 'deployment'])
+
+const NO_ENDS: Readonly<Record<string, string>> = {}
 
 function useAttention() {
   const kept = useDiagramsKept()
   const { id, name } = useDiagrams.getState()
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
+  const own = useOwnLinks()
+  // The dates read for another account are not used.
+  const ends = own.uid !== null && own.uid === firebaseAuth().current()?.uid ? own.ends : NO_ENDS
   const [now] = useState(Date.now)
-  return useMemo(
-    () => attentionOf(diagramsWithLive(id, model, kept, name), (one) => one === model ? packs : packsOfModel(one), shareOf, now),
-    [kept, id, name, model, packs, now],
-  )
+  return useMemo(() => {
+    const diagrams = diagramsWithLive(id, model, kept, name)
+    const teamLinkEndOf = (diagramId: string) => ends[originOf(diagramId)?.share ?? ''] ?? null
+    const systems = attentionOf(diagrams, (one) => one === model ? packs : packsOfModel(one), shareOf, now, teamLinkEndOf)
+    const teamLinks = new Set(diagrams.flatMap((diagram) => originOf(diagram.id)?.share ?? []))
+    return { diagrams, systems, unknownEnds: [...teamLinks].filter((share) => !ends[share]).length }
+  }, [kept, id, name, model, packs, ends, now])
+}
+
+/** Reports which team links have a copy on this device and why each copy needs attention. Draws nothing. */
+export function ReadLinkCopies({ onRead }: { onRead: (copies: ReadonlyMap<string, LinkCopy>) => void }) {
+  const { diagrams, systems } = useAttention()
+  useEffect(() => onRead(linkCopiesOf(diagrams, systems, originOf)), [diagrams, systems, onRead])
+  return null
 }
 
 export function NeedsAttentionCount() {
-  return <> ({useAttention().length})</>
+  return <> ({useAttention().systems.length})</>
 }
 
 export function NeedsAttention() {
-  const visible = useUi((state) => state.needsAttention && !state.sharing && !state.linkSettings && !state.comparing)
+  const visible = useUi((state) => state.needsAttention && !state.sharing && !state.publishing && !state.linkSettings && !state.comparing)
   return visible ? <AttentionList /> : null
 }
 
 function AttentionList() {
-  const systems = useAttention()
+  const { systems, unknownEnds } = useAttention()
+  const at = useUi((state) => state.attentionAt)
   const filters = useUi((state) => state.attentionFilters)
   const viewOnly = useUi((state) => state.viewOnly)
   const opening = useRef(false)
@@ -62,12 +87,12 @@ function AttentionList() {
     opening.current = false
     const ui = useUi.getState()
     ui.setNeedsAttention(false)
-    if (ui.library) requestAnimationFrame(() => document.getElementById('library-needs-attention')?.focus())
+    if (ui.library) requestAnimationFrame(() => document.getElementById(at?.returnTo ?? 'library-needs-attention')?.focus())
   }
 
   const follow = async (reason: AttentionReason) => {
     if (opening.current) return
-    const tab = reason.kind === 'never-reviewed' || reason.kind === 'overdue-review' ? 'review' : 'properties'
+    const tab = SETTLED_BY_REVIEW.has(reason.kind) ? 'review' : 'properties'
     opening.current = true
     setBusy(true)
     await useDiagrams.getState().open(reason.diagramId, { tab, panelOpen: true, pick: null })
@@ -83,7 +108,11 @@ function AttentionList() {
       return
     }
     if (reason.kind === 'expiring-link') {
-      ui.setSharing(true)
+      const share = reason.isTeamLink ? originOf(reason.diagramId)?.share : undefined
+      if (share === undefined) ui.setSharing(true)
+      else if (hasPublishBase(reason.diagramId)) ui.setPublishing(true)
+      // Link settings reads the published version, and Publish needs it.
+      else ui.setLinkSettings({ id: share, mode: 'team', title: reason.diagramName, expiresAt: reason.expiresAt })
       return
     }
     ui.setLibrary(false)
@@ -93,43 +122,46 @@ function AttentionList() {
 
   return (
     <Dialog title="Needs attention" onClose={close} wide>
-      <div className="attention__filters">
-        <label className="field" htmlFor="attention-owner">
-          <span className="field__label">Owner</span>
-          <select id="attention-owner" className="text-input" data-first value={filters.owner}
-            onChange={(event) => useUi.setState({ attentionFilters: { ...filters, owner: event.target.value } })}>
-            <option value="">Any owner</option>
-            {owners.map((owner) => <option key={owner} value={owner}>{owner}</option>)}
-          </select>
-        </label>
-        <label className="field" htmlFor="attention-reason">
-          <span className="field__label">Reason</span>
-          <select id="attention-reason" className="text-input" value={filters.reason}
-            onChange={(event) => useUi.setState({ attentionFilters: { ...filters, reason: event.target.value } })}>
-            <option value="">Any reason</option>
-            {Object.entries(ATTENTION_LABELS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
-          </select>
-        </label>
-      </div>
-      <p className="attention__summary" role="status">{shown.length} {shown.length === 1 ? 'system' : 'systems'} shown</p>
-      {shown.length === 0 && <p className="dialog__text">Nothing here needs attention{filters.owner || filters.reason ? ' with these filters.' : '.'}</p>}
+      {systems.length === 0 ? <p className="dialog__text" tabIndex={-1} data-first>Nothing here needs attention.</p> : <>
+        <div className="attention__filters">
+          <label className="field" htmlFor="attention-owner">
+            <span className="field__label">Owner</span>
+            <select id="attention-owner" className="text-input" data-first={at ? undefined : true} value={filters.owner}
+              onChange={(event) => useUi.setState({ attentionFilters: { ...filters, owner: event.target.value } })}>
+              <option value="">Any owner</option>
+              {owners.map((owner) => <option key={owner} value={owner}>{owner}</option>)}
+            </select>
+          </label>
+          <label className="field" htmlFor="attention-reason">
+            <span className="field__label">Reason</span>
+            <select id="attention-reason" className="text-input" value={filters.reason}
+              onChange={(event) => useUi.setState({ attentionFilters: { ...filters, reason: event.target.value } })}>
+              <option value="">Any reason</option>
+              {Object.entries(ATTENTION_LABELS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="attention__summary" role="status">{shown.length} {shown.length === 1 ? 'system' : 'systems'} shown</p>
+        {shown.length === 0 && <p className="dialog__text">Nothing here needs attention with these filters.</p>}
+      </>}
       {shown.map((system) => (
         <section className="attention__system" key={system.id}>
-          <h3>{system.name}</h3>
+          <h3 tabIndex={-1} data-first={at?.systemId === system.id || undefined}>{system.name}</h3>
           {system.owner && <p className="attention__owner">{system.owner}</p>}
           <ul>
             {system.reasons.map((reason) => (
-              <li key={`${reason.diagramId}:${reason.kind}`}>
+              <li key={`${reason.diagramId}:${reason.kind}:${reason.kind === 'expiring-link' && reason.isTeamLink ? 'team' : ''}`}>
                 <div>
                   {reason.diagramId !== system.id && <strong>{reason.diagramName}</strong>}
                   <p>{reasonWords(reason)}</p>
                 </div>
-                {!(viewOnly && SETTLED_BY_EDITING.has(reason.kind)) && <button type="button" className="button" disabled={busy} onClick={() => void follow(reason)}>{ACTIONS[reason.kind]}</button>}
+                {!(viewOnly && SETTLED_BY_EDITING.has(reason.kind)) && <button type="button" className="button" disabled={busy} onClick={() => void follow(reason)}>{reason.kind === 'expiring-link' && reason.isTeamLink ? 'Open team link' : ACTIONS[reason.kind]}</button>}
               </li>
             ))}
           </ul>
         </section>
       ))}
+      {unknownEnds > 0 && <p className="attention__summary">The end date of {plural(unknownEnds, 'team link')} is not known here. My links in the Library shows the dates of the links you made, once you are signed in.</p>}
     </Dialog>
   )
 }
