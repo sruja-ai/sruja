@@ -207,7 +207,7 @@ describe('the sheet for sharing a diagram', () => {
   it('says when the service could not be asked at all, and offers nothing else', () => {
     const html = draw({ check: 'no-answer', trouble: 'The share service did not answer. Nothing was sent.' })
 
-    expect(words(html)).toContain('The share service did not answer. Nothing was sent.')
+    expect(words(html).split('The share service did not answer. Nothing was sent.')).toHaveLength(2)
     expect(says(html)).toEqual(['Close'])
   })
 
