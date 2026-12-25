@@ -2,7 +2,8 @@ import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecor
 import { feedbackRecords } from './feedbackRecords.ts'
 import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRules.ts'
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
-import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
+import { withReader } from './readerTransaction.ts'
+import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, isLive, isSameLink, isSameOwner, listedShareOf, madeFor, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -107,15 +108,6 @@ const LIST_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days'
 /** What a directory search reads. The diagram body is never asked for. */
 const DIRECTORY_FIELDS = ['access', 'ownerUid', 'createdAt', 'mode', 'title', 'teamDomain', 'version', 'publishedAt', 'expiresAt', 'directoryEntry']
 
-/** Whether a link has not expired. The TTL policy can take a day to delete one that has. */
-const isLive = (data: Record<string, unknown>, now: Date): boolean => when(data.expiresAt) > now
-
-/** Whether the link kept now is still the one the caller read, and not another made under the same id since. Its owner can have changed. */
-const isSameLink = (kept: Record<string, unknown>, read: LinkIdentity): boolean =>
-  kept.mode === read.mode && kept.teamDomain === read.teamDomain && when(kept.createdAt).getTime() === read.createdAt.getTime()
-
-const isSameOwner = (kept: Record<string, unknown>, read: LinkIdentity): boolean => isSameLink(kept, read) && kept.ownerUid === read.ownerUid
-
 export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()): ShareStore {
   const at = (id: string) => db.collection(COLLECTION).doc(id)
   const cancelledAt = (id: string, uid: string) => {
@@ -139,18 +131,9 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       await change(tx, data)
       return 'ok'
     })
-  /** The sign-in matched the original domain. Recheck the link identity and account grant before reading or writing. */
-  const withReader = <T>(id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction, current: ShareRecord, data: Record<string, unknown>, now: Date) => Promise<T>): Promise<T | false> =>
-    db.runTransaction(async (tx) => {
-      const data = (await tx.get(at(id))).data?.()
-      const now = clock()
-      if (!data || !isSameLink(data, link) || !isLive(data, now)) return false
-      const current = fromData(id, data)
-      if (!mayRead(current, uid)) return false
-      return change(tx, current, data, now)
-    })
+  /** Runs a change as a reader of the link, as the link is in the transaction. Returns false where the reader may no longer open it. */
   const asReader = (id: string, link: LinkIdentity, uid: string, change: (tx: ShareTransaction, current: ShareRecord) => Promise<unknown>): Promise<boolean> =>
-    withReader(id, link, uid, async (tx, current) => {
+    withReader(db, clock, id, link, uid, async (tx, current) => {
       await change(tx, current)
       return true
     })
@@ -210,7 +193,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     })
   return {
     feedback(link, person, asked) {
-      return withReader(link.id, link, person.uid, (tx, current, data, now) =>
+      return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
         feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked))
     },
     async get(id) {
