@@ -1,13 +1,11 @@
 import { open } from 'node:fs/promises'
-import { projectResolver, type ProjectDocument } from '../../src/io/projectLinks.ts'
+import { MAX_PROJECT_BYTES, MAX_PROJECT_READS, projectResolver, type ProjectDocument } from '../../src/io/projectLinks.ts'
 import { drawingValue } from './drawingValue.ts'
 import { allowedRoots, resolveAllowedFile } from './mcp/paths.ts'
 import { nodeRegistry } from './packs.ts'
 import { InputError, MAX_FILE_BYTES } from './readInput.ts'
 import type { Io } from './run.ts'
 
-const MAX_FILES = 100
-const MAX_BYTES = 25 * 1024 * 1024
 const MAX_DEPTH = 32
 const MAX_LINKS = 1000
 
@@ -21,13 +19,13 @@ export async function projectCheck(args: readonly string[], io: Io): Promise<num
   let files = 0
   let bytes = 0
   const project = projectResolver(async path => {
-    if (++files > MAX_FILES) throw new ProjectLimit(`project exceeds ${MAX_FILES} file reads`)
+    if (++files > MAX_PROJECT_READS) throw new ProjectLimit(`project exceeds ${MAX_PROJECT_READS} file reads`)
     const handle = await open(await resolveAllowedFile(path, roots), 'r')
     try {
       const { size } = await handle.stat()
       if (size > MAX_FILE_BYTES) throw new InputError(`file exceeds ${MAX_FILE_BYTES} bytes`)
       // Reserve before reading. Bound the actual read even if the file grows during validation.
-      if (bytes + size > MAX_BYTES) throw new ProjectLimit(`project exceeds ${MAX_BYTES} bytes`)
+      if (bytes + size > MAX_PROJECT_BYTES) throw new ProjectLimit(`project exceeds ${MAX_PROJECT_BYTES} bytes`)
       bytes += size
       const buffer = Buffer.alloc(size)
       let offset = 0

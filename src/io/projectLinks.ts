@@ -2,6 +2,10 @@ import { isRecord } from '../model/guards.ts'
 import type { Registry } from '../packs/registry.ts'
 import { parseDrawingValue, type ImportedDiagram } from './parseDrawing.ts'
 
+/** Bound the work of a single folder selection or project-check invocation. */
+export const MAX_PROJECT_READS = 100
+export const MAX_PROJECT_BYTES = 25 * 1024 * 1024
+
 export type ProjectLink = {
   diagram: string
   block: string
