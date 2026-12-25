@@ -1,6 +1,6 @@
 /*
  * One page of the app for the checks of text being typed (#672): how a page is opened, how each field that saves on
- * blur is reached, and how a page is taken away. Used by smoke-draft-reload.mjs and smoke-draft-switch.mjs, which
+ * blur is reached, and how a page is taken away. Used by the smoke-draft-*.mjs checks, which
  * scripts/smoke-webkit.mjs runs in the engine `SMOKE_BROWSER` names.
  */
 import assert from 'node:assert/strict'
@@ -194,3 +194,45 @@ export const switchedAwayAndBack = async (page) => {
 export const hasFocus = (locator) => locator.evaluate((element) => document.activeElement === element)
 /** How many blocks stand on the canvas. */
 export const blocksOn = (page) => page.locator('.react-flow__node').count()
+
+/** Waits until the page has written what it keeps, and written nothing more for longer than a save is due, so that no save of its own is still waiting to land. */
+export const settledItsSaving = (page) =>
+  page.waitForFunction(() => {
+    const writes = window.__keptWrites ?? []
+    return writes.length > 0 && performance.now() - writes[writes.length - 1] > 700
+  }, null, { timeout: 10_000, polling: 100 })
+
+/** Opens the app in `page`, and says what the page showed when it does not open. */
+export async function openedOrSaysWhy(s, page) {
+  try {
+    await opened(s, page)
+  } catch (error) {
+    const showed = await page.locator('body').innerText().catch(() => 'nothing that could be read')
+    throw new Error(`The second tab did not open. It showed: ${showed}`, { cause: error })
+  }
+}
+
+/** A second tab of the session, opened on the same diagram, with every save of its own already written. */
+export async function secondTab(s) {
+  const second = await s.context.newPage()
+  await second.addInitScript((key) => {
+    window.__keptWrites = []
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function notedSetItem(name, value) {
+      if (name === key) window.__keptWrites.push(performance.now())
+      set.call(this, name, value)
+    }
+  }, KEPT)
+  await openedOrSaysWhy(s, second)
+  await settledItsSaving(second)
+  return second
+}
+
+/** The first tab renames the diagram, which is written at once, and `second` has it. */
+export async function renamedByFirst(s, second, name) {
+  const rename = await libraryName(s)
+  await rename.fill(name)
+  await rename.press('Enter')
+  // Polled on a clock and not on animation frames: a tab that is not the selected one may draw no frames.
+  await second.waitForFunction(([key, name]) => (localStorage.getItem(key) ?? '').includes(name), [KEPT, name], { timeout: 10_000, polling: 200 })
+}

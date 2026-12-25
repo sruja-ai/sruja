@@ -76,6 +76,25 @@ export function endTyping(field: HTMLInputElement | HTMLTextAreaElement): void {
 }
 
 /**
+ * Runs `move`, which takes the focus elsewhere. Returns the field that had the focus when the browser did not tell it
+ * that it was left, as it does not in a page that is not the focused one, and otherwise null. A box like that stays
+ * open looking ready for typing, so whoever took the focus has to give it back.
+ */
+export function fieldLeftUntold(move: () => void): Element | null {
+  const field = document.activeElement
+  if (field === null || (field.tagName !== 'INPUT' && field.tagName !== 'TEXTAREA')) {
+    move()
+    return null
+  }
+  let isTold = false
+  const noteTold = () => (isTold = true)
+  field.addEventListener('focusout', noteTold)
+  move()
+  field.removeEventListener('focusout', noteTold)
+  return isTold || document.activeElement === field ? null : field
+}
+
+/**
  * Whether the focus comes back to the field after this blur: it is `endTyping`, or the whole page lost the focus, as on a
  * switch to another tab or app. The browser then keeps the field as the active element, and does not when the focus moves
  * within the page. A box that closes when it is left reads it to write what was typed and stay open.
