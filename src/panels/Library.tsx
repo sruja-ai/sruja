@@ -14,6 +14,7 @@ import { systemsOf } from '../io/systemMap.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { WorkspaceDirectory } from './WorkspaceDirectory.tsx'
 import { SampleList } from './SampleList.tsx'
 import { DiagramRow } from './LibraryDiagramRow.tsx'
@@ -29,6 +30,9 @@ import { useWhereItLives } from './whereItLives.ts'
  */
 
 const NeedsAttentionCount = lazy<() => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
+
+// The build switch of the version reviews (onDemandSheets.ts). Fetched with the Library, not at startup.
+const WaitingReviews = import.meta.env.VITE_VERSION_REVIEW === '1' ? lazyPart(() => import('./WaitingReviews.tsx').then((part) => ({ default: part.WaitingReviews }))) : null
 
 /** The Library sheet. App draws it, as it draws the other sheets. */
 export function Library() {
@@ -85,6 +89,8 @@ function LibrarySheet() {
         <button id="library-needs-attention" type="button" className="button" onClick={() => useUi.getState().setNeedsAttention(true)}>
           Needs attention<Suspense fallback={null}><NeedsAttentionCount /></Suspense>
         </button>
+
+        {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
 
         <OnThisDevice onDone={close} />
 

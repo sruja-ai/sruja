@@ -13,6 +13,7 @@ export type MoreAction =
   | 'compare'
   | 'timeline'
   | 'discussion'
+  | 'version-review'
   | 'compare-deployed'
   | 'dossier'
   | 'backstage'
@@ -84,6 +85,8 @@ export type MoreView = {
   publishOffer?: boolean
   /** The open diagram came from a team link, whose readers can discuss it. */
   discussion?: boolean
+  /** The open diagram came from a team link, whose versions can be reviewed. */
+  versionReview?: boolean
 }
 
 export const CMD = 'Ctrl/Cmd'
@@ -151,6 +154,7 @@ export function moreItems(view: MoreView): MoreSection[] {
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
         { label: 'Architecture timeline', action: 'timeline', hint: 'Dated revisions and changes over time' },
         ...(view.discussion ? [{ label: 'Team discussion', action: 'discussion' as const, hint: 'What the readers of its team link ask and answer' }] : []),
+        ...(view.versionReview ? [{ label: 'Version review', action: 'version-review' as const, hint: 'Which version of its team link is approved, and by whom' }] : []),
         { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
         { label: 'System dossier', action: 'dossier', hint: 'Owners, runbooks, docs and open questions, diagram by diagram' },
         { label: 'Import from Backstage…', action: 'backstage', hint: 'Owners and links from a catalog-info.yaml' },
@@ -189,6 +193,7 @@ const SHEETS: Partial<Record<MoreAction, (ui: UiState) => void>> = {
   share: (ui) => ui.setSharing(true),
   publish: (ui) => ui.setPublishing(true),
   discussion: (ui) => ui.setDiscussion(true),
+  'version-review': (ui) => ui.setVersionReview(true),
   describe: (ui) => ui.setDescribing(true),
   tidy: (ui) => ui.setTidying(true),
   compare: (ui) => ui.setComparing(true, 'diagrams'),
