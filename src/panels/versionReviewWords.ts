@@ -1,7 +1,6 @@
 import type { LinkReview, ReviewView } from '../io/linkReview.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import type { Refusal } from '../io/shareRequest.ts'
-import { commentDate } from './commentDate.ts'
 import { mayHaveBeenSent } from './discussionWords.ts'
 
 export const REVIEWER_LIMIT = 10
@@ -15,7 +14,8 @@ const namesOf = (names: readonly string[]): string => listFormat.format(names).r
 /** Which version is approved, by whom and when, and whether the latest one is newer. */
 export function approvalWords({ approved, version, reviews }: LinkReview): string {
   if (approved === null) return `No version has been approved yet. The latest is version ${version}.`
-  const when = commentDate(approved.at) ?? approved.at
+  // With the year: a link that is renewed can outlive one.
+  const when = new Date(approved.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
   const isLatest = approved.version === version
   const said = `Version ${approved.version}${isLatest ? ', the latest,' : ''} was approved by ${namesOf(approved.by)} on ${when}.`
   const isKept = reviews.find((one) => one.version === approved.version)?.inHistory !== false

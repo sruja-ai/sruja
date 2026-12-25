@@ -1,0 +1,98 @@
+import type { ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
+import type { LinkReview, ReviewDecision, ReviewView } from '../io/linkReview.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { setOrigin } from '../state/teamLinks.ts'
+import type { Followed } from './followForAccount.ts'
+
+const refresh = vi.hoisted(() => vi.fn())
+const told = vi.hoisted((): { state: unknown } => ({ state: null }))
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots()) }))
+vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: ReactNode }) => <div role="dialog" aria-label={title}>{children}</div> }))
+vi.mock('./useLinkReview.ts', () => ({ useLinkReview: () => ({ ...(told.state as Followed<LinkReview>), refresh }) }))
+const openReviewedVersion = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('./versionReviewOpen.ts', () => ({ openReviewedVersion }))
+
+import { VersionReviewSheet } from './VersionReviewSheet.tsx'
+
+const LINK = 'abcdefghijklmnop'
+const AT = '2026-12-20T10:00:00.000Z'
+const BEN = 'ben@acme.example'
+const CAT = 'cat@acme.example'
+const panel = panelTest(() => renderToStaticMarkup(<VersionReviewSheet />), { nameOf: (props) => renderToStaticMarkup(<>{props.children}</>).split(/<[^>]+>/).join('').trim() })
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+const decision = (by: string, outcome: ReviewDecision['outcome'], reason = ''): ReviewDecision => ({ by, at: AT, outcome, reason })
+const review = (version: number, more: Partial<ReviewView> = {}): ReviewView => ({
+  version, askedBy: 'ana@acme.example', askedAt: AT, note: '', publishedBy: 'dan@acme.example', inHistory: true, outcome: 'waiting',
+  reviewers: [{ by: BEN, decision: null }], decisions: [], mine: null, canDecide: false, canReplace: false, ...more,
+})
+const show = (version: number, reviews: ReviewView[], more: Partial<LinkReview> = {}) => {
+  told.state = { status: 'ready', refusal: null, heard: { linkMadeAt: AT, version, canRequest: false, approved: null, reviews, ...more } } satisfies Followed<LinkReview>
+  return words(panel.draw())
+}
+
+beforeEach(() => {
+  panel.reset()
+  openReviewedVersion.mockClear()
+  const kept = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) })
+  setOrigin(useDiagrams.getState().id, { share: LINK, version: 1 })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('the version review of a team link', () => {
+  it('offers a request only to someone who can ask, and only while the latest version has none', () => {
+    show(2, [], { canRequest: true })
+    expect(panel.button('Ask for a review of version 2')).toBeDefined()
+    show(2, [review(2)], { canRequest: true })
+    expect(() => panel.button(/^Ask for a review/)).toThrow()
+    expect(show(2, [])).toContain('Nobody has asked for a review of a version yet.')
+    expect(() => panel.button(/^Ask for a review/)).toThrow()
+  })
+
+  it('tells a reviewer that a newer version is out, and that the decision is for this one', () => {
+    expect(show(3, [review(2, { canDecide: true })])).toContain('Version 3 is newer. What you decide here counts for version 2 only.')
+    expect(panel.button('Decide on version 2')).toBeDefined()
+  })
+
+  it('offers no opening and no decision where the version is no longer kept, and still shows what was decided', () => {
+    const asked = decision(BEN, 'changes', 'Orders needs a backup')
+    const html = show(9, [review(1, { inHistory: false, outcome: 'changes', reviewers: [{ by: BEN, decision: asked }], decisions: [asked] })])
+    expect(html).toContain('Version 1 is no longer kept')
+    expect(html).toContain('Orders needs a backup')
+    expect(() => panel.button(/^(Open version|Decide on)/)).toThrow()
+  })
+
+  it('shows a changed decision beside its reviewer, and all of them apart', () => {
+    const first = decision(BEN, 'changes', 'Too small')
+    const second = decision(BEN, 'approve', 'Better now')
+    const html = show(1, [review(1, { outcome: 'approved', reviewers: [{ by: BEN, decision: second }], decisions: [first, second] })])
+    expect(html).toMatch(/Better now.*All 2 decisions, oldest first.*Too small.*Better now/)
+  })
+
+  it('says that a reviewer lost access only where the service said so', () => {
+    expect(show(1, [review(1)])).not.toContain('no longer open this link')
+    expect(show(1, [review(1, { reviewers: [{ by: BEN, decision: null, canOpen: false }] })])).toContain('Can no longer open this link')
+  })
+
+  it('offers someone else only in the place of a reviewer who has not decided, to a person who can change it', () => {
+    const reviewers = [{ by: BEN, decision: decision(BEN, 'approve') }, { by: CAT, decision: null }]
+    show(1, [review(1, { reviewers, canReplace: true })])
+    expect(panel.button(`Ask someone else instead of ${CAT}`)).toBeDefined()
+    expect(() => panel.button(`Ask someone else instead of ${BEN}`)).toThrow()
+    show(1, [review(1, { reviewers })])
+    expect(() => panel.button(/^Ask someone else/)).toThrow()
+  })
+
+  it('opens one version at a time', () => {
+    show(2, [review(2), review(1)])
+    expect(panel.click('Open version 2')).toContain('Opening version 2…')
+    panel.click('Open version 1')
+    expect(openReviewedVersion).toHaveBeenCalledExactlyOnceWith(LINK, 2, false)
+  })
+})

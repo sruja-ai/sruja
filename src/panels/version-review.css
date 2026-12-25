@@ -52,6 +52,9 @@
   cursor: pointer;
 }
 @media (pointer: coarse) {
+  .version-review__changes .button {
+    min-height: 44px;
+  }
   .version-review__form .share__option {
     align-items: center;
     min-height: 44px;
