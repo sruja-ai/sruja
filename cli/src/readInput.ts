@@ -1,3 +1,4 @@
+import { InputError } from '../../src/io/inputError.ts'
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { MAX_RESOURCE_FILE_BYTES } from '../../src/io/resources/resourceFile.ts'
@@ -5,19 +6,7 @@ import { MAX_RESOURCE_FILE_BYTES } from '../../src/io/resources/resourceFile.ts'
 /** The most one diagram file may be: an input past this is refused before it is read into memory. */
 export const MAX_FILE_BYTES = MAX_RESOURCE_FILE_BYTES
 
-/** A command could not run: a usage error, or input that is unreadable, oversized or not a diagram. */
-export class InputError extends Error {
-  readonly lines: readonly string[]
-
-  readonly format?: 'json' | 'utf8'
-
-  constructor(message: string | readonly string[], format?: 'json' | 'utf8') {
-    const lines = typeof message === 'string' ? [message] : message
-    super(lines.join('\n'))
-    this.lines = lines
-    this.format = format
-  }
-}
+export { InputError }
 
 export type SourceFile = {
   path: string
