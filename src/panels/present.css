@@ -32,6 +32,8 @@
     flex: 1 1 auto;
     padding-left: var(--space-8);
     padding-right: var(--space-24);
+    /* Bold is a good deal wider in some system fonts, Linux's among them: a short name would not fit there. */
+    font-weight: var(--weight-medium);
   }
 
   /* Which diagram a block opened, beside the name or under it, gives way too: it would otherwise run under the buttons. */
