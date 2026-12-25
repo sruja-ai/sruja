@@ -13,7 +13,7 @@ type Guide = {
 /** The guides for people who use the app. What is kept for those who build it is not listed. */
 export const GUIDES: readonly Guide[] = [
   { title: 'Draw a system and read its review', path: 'README.md#getting-started', words: 'start begin first question block connection mermaid outline undo' },
-  { title: 'Fix a failed checkout review', path: 'docs/retry-walkthrough.md', words: 'ci failure recovery retry retries first question example json gate payments mcp' },
+  { title: 'Review retry settings in checkout', path: 'docs/retry-walkthrough.md', words: 'ci errors failures recovery retry retries first question example json gate payments mcp' },
   { title: 'Reopen a diagram or recover a conflicting edit', path: 'docs/guide.md#recover-an-edit', words: 'save storage full backup download restore conflict another tab publish newer version' },
   { title: 'Follow a block into another file', path: 'docs/guide.md#browse-a-local-project', words: 'folder local project navigation back linked diagrams' },
   { title: 'Request or approve a version review', path: 'docs/team-links.md#version-review', words: 'team decision reviewer changes compare discussion approval history' },
