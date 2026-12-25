@@ -9,6 +9,7 @@ import { ABOUT_DEFAULTS_ID } from './sectionIds.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { PacksPanel } from './PacksPanel.tsx'
+import { ConcernsSection } from './ConcernsSection.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { ResponsibilitiesSection } from './ResponsibilitiesSection.tsx'
@@ -42,6 +43,7 @@ export function DiagramPage() {
       <LevelForm />
       <AboutDefaults />
       <ResponsibilitiesSection key={`responsible:${openId}`} />
+      <ConcernsSection key={'concerns-' + openId} block={null} />
       <DecisionsSection target="diagram" />
       <ExternalLinksSection key={openId} target={{ kind: 'diagram' }} />
     </div>

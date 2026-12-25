@@ -1014,3 +1014,34 @@
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
+
+.overview__concerns {
+  margin-bottom: var(--space-20);
+  overflow-wrap: anywhere;
+}
+
+.overview__concerns details {
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.overview__concerns summary {
+  cursor: pointer;
+  min-height: var(--control-m);
+}
+
+.overview__concerns summary span {
+  display: block;
+  margin-top: var(--space-4);
+}
+
+.overview__concerns .overview__owned-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.overview__concerns .overview__hop-open {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

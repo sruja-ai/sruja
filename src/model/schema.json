@@ -475,6 +475,9 @@
         }
       }
     },
+    "concerns": {
+      "$ref": "#/$defs/concerns"
+    },
     "externalLinks": {
       "$ref": "#/$defs/externalLinks"
     },
@@ -845,6 +848,9 @@
         },
         "evidence": {
           "$ref": "#/$defs/evidence"
+        },
+        "concerns": {
+          "$ref": "#/$defs/concerns"
         },
         "externalLinks": {
           "$ref": "#/$defs/externalLinks"
@@ -1329,6 +1335,48 @@
             "type": "string",
             "minLength": 1,
             "description": "ISO time when it was confirmed."
+          }
+        }
+      }
+    },
+    "concerns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "category",
+          "status",
+          "impact"
+        ],
+        "properties": {
+          "category": {
+            "enum": [
+              "Cost",
+              "Performance",
+              "Technical debt"
+            ]
+          },
+          "status": {
+            "enum": [
+              "Open question",
+              "Hypothesis",
+              "Observed",
+              "Resolved"
+            ]
+          },
+          "impact": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "assessed": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
           }
         }
       }

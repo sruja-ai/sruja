@@ -92,3 +92,19 @@ it('leaves links out of every shared copy, with or without evidence, and says th
   // The copy is the same as before, so an existing share is not said to be out of date.
   expect(useDiagrams.getState().toShare()).toEqual(before)
 })
+
+it('keeps concern updates undoable and discloses the omitted source and shared owner', () => {
+  const entry = { category: 'Cost', status: 'Hypothesis', owner: 'Storage', impact: 'Excess retention', source: PRIVATE } as const
+  const { setConcerns, undo } = useDiagram.getState()
+  setConcerns('svc1', [entry])
+  expect(useDiagrams.getState().omittedExternalUrls()).toEqual([PRIVATE])
+  expect(useDiagrams.getState().shareNamesOwners()).toBe(true)
+  expect(useDiagrams.getState().toTeamJson(true)).not.toContain('tracker.internal')
+  setConcerns('svc1', [])
+  expect(useDiagram.getState().model.nodes[0]?.concerns).toBeUndefined()
+  undo()
+  expect(useDiagram.getState().model.nodes[0]?.concerns).toEqual([entry])
+  setConcerns(null, [entry])
+  expect(useDiagram.getState().model.concerns).toEqual([entry])
+  expect(network).not.toHaveBeenCalled()
+})

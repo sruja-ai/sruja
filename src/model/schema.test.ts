@@ -47,7 +47,7 @@ describe('buildModelSchema', () => {
   it('describes a diagram: a version, its level, blocks and connections, with positions, dismissals and packs', () => {
     expect(schema.type).toBe('object')
     expect(schema.required).toEqual(['version', 'nodes', 'edges'])
-    expect(Object.keys(schema.properties)).toEqual(['version', 'level', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'blocks', 'blockSources', 'blockShapes', 'comments', 'challenge', 'checked', 'about', 'responsibilities', 'overview', 'reviewBaseline', 'deployed', 'resourceMatches', 'linkedSystems', 'decisions', 'externalLinks', 'enabledRules', 'policies', 'policyRecords', 'layers', 'flows', 'packs'])
+    expect(Object.keys(schema.properties)).toEqual(['version', 'level', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'blocks', 'blockSources', 'blockShapes', 'comments', 'challenge', 'checked', 'about', 'responsibilities', 'overview', 'reviewBaseline', 'deployed', 'resourceMatches', 'linkedSystems', 'decisions', 'concerns', 'externalLinks', 'enabledRules', 'policies', 'policyRecords', 'layers', 'flows', 'packs'])
   })
 
   it('lists each further pack by id, and by version when it is known', () => {

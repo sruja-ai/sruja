@@ -190,7 +190,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     shareHasLinkedSystems: () => someSharedModel(ctx, hasLinkedSystems),
 
-    shareNamesOwners: () => someSharedModel(ctx, (model) => [model, ...model.nodes].some((one) => Boolean(one.about?.owner))),
+    shareNamesOwners: () => someSharedModel(ctx, (model) => [model, ...model.nodes].some((one) => Boolean(one.about?.owner || one.concerns?.some(item => item.owner)))),
 
     shareNamesResponsible: () => someSharedModel(ctx, (model) => responsibilitiesOf(model.responsibilities).length > 0),
 

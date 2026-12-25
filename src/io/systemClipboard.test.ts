@@ -14,6 +14,7 @@ const clip = {
 
 const externalLinks = [{ url: 'https://tracker.example.com/issues/42', label: 'Plan' }]
 const detailedBlock: ModelNode = {
+  concerns: [{ category: "Cost", status: "Hypothesis", impact: "High fees", source: "https://reports.example/cost" }],
   ...node('svc1', 'service', { instances: 2 }),
   about: {
     owner: 'Payments',

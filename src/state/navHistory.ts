@@ -133,7 +133,11 @@ function selectionOf(value: unknown): { nodes: string[]; edges: string[] } | und
  */
 export function remember(entry: NavEntry, replace = false): void {
   try {
-    const state = { ...entry, pick: entry.pick ?? null, systemId: entry.systemId ?? null }
+    // Refreshing the current overview entry on return must retain its expanded concern.
+    const prior = replace && entry.overview === 'home' ? history.state : null
+    const expanded = prior?.overview === 'home' && prior.id === entry.id && typeof prior.expandedConcern === 'string'
+      ? { expandedConcern: prior.expandedConcern } : {}
+    const state = { ...entry, ...expanded, pick: entry.pick ?? null, systemId: entry.systemId ?? null }
     // The address names where the person is, so a reload comes back to it. A landing with no system
     // to name (a save from between the changes) leaves the address as it stands.
     const at =

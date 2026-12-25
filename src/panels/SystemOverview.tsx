@@ -1,4 +1,4 @@
-import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
+import { visitOverview } from '../state/overviewNavigation.ts'
 import { ArrowRight, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
@@ -13,9 +13,10 @@ import { lazyPart } from './lazyPart.ts'
 import { OverviewContextMap } from './OverviewContextMap.tsx'
 import { OverviewEditor } from './OverviewEditor.tsx'
 import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
+import { OverviewConcerns } from './OverviewConcerns.tsx'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 import { questionRowsOf } from './overviewOps.ts'
-import { revealSelectedTab } from './overviewTabs.ts'
+import { backToDiagram, revealSelectedTab } from './overviewTabs.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
 import { blockRowsOf, compactContextOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
@@ -159,6 +160,7 @@ export function SystemOverview() {
         </div>
 
         <div role="tabpanel" id={`overview-panel-${tab}`} aria-labelledby={`overview-tab-${tab}`} className="ovpage__panel">
+          {tab === 'home' && <OverviewConcerns members={members} onOpen={go} />}
           {tab === 'home' && (
             <OverviewHome
               system={system}
@@ -180,12 +182,6 @@ export function SystemOverview() {
       {writing && <OverviewEditor words={words} all={recordedJourneysOf(members)} onClose={() => setWriting(false)} />}
     </main>
   )
-}
-
-/** Lands the reader back on the drawing, where the switch that opened the page waits for the focus. */
-function backToDiagram(): void {
-  resumeDiagram()
-  requestAnimationFrame(() => document.getElementById('topbar-overview')?.focus())
 }
 
 /** Left and right walk the tabs, the way a row of tabs is walked. */
