@@ -47,3 +47,10 @@ it('distinguishes identical attachments on same-named drawings and excludes conc
   expect(copy.externalLinks).toEqual([tracker])
   expect(JSON.stringify(copy)).not.toContain('secret.example')
 })
+
+it('shows an ID only for places that would otherwise read the same', () => {
+  const block = (id: string, name: string) => ({ ...node(id, 'service'), name, externalLinks: [tracker] })
+  const named = { ...model([block('a1', 'Payments'), block('a2', 'Payments'), block('a3', 'Refunds'), block('a4', '')]), externalLinks: links }
+  expect(fileChoices([{ id: 'd', name: 'Checkout', model: named }]).map(choice => choice.place))
+    .toEqual(['Diagram', 'Diagram', 'Block · Payments (a1)', 'Block · Payments (a2)', 'Block · Refunds', 'Block · a4'])
+})
