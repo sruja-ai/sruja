@@ -6,6 +6,7 @@ import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
+import { SaveChangedError } from './io/startupStorage.ts'
 import { requireStartupStyles } from './io/startupStyles.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
@@ -75,8 +76,8 @@ const incomingSearch = window.location.search
 
 export function App() {
   const [ready, setReady] = useState(false)
-  // Whether the page could not finish starting. It then never becomes ready, so nothing is saved over what is kept.
-  const [startFailed, setStartFailed] = useState(false)
+  // Why the page could not finish starting, if it could not. It then never becomes ready, so nothing is saved over what is kept.
+  const [startFailure, setStartFailure] = useState<'not loaded' | 'saves kept changing' | null>(null)
   // Whether a talk is to start as soon as the diagram a link opened is on screen.
   const [talkOfLink, setTalkOfLink] = useState(false)
   const model = useDiagram((state) => state.model)
@@ -142,7 +143,7 @@ export function App() {
     }
     start().catch((error: unknown) => {
       console.error('The page could not finish starting.', error)
-      if (live) setStartFailed(true)
+      if (live) setStartFailure(error instanceof SaveChangedError ? 'saves kept changing' : 'not loaded')
     })
     return () => {
       live = false
@@ -168,7 +169,7 @@ export function App() {
   if (import.meta.env.VITE_SMOKE_CRASH === '1') throwOnSmokeEdit(model.nodes.length)
   const dialogProbe = import.meta.env.VITE_SMOKE_DIALOG === '1'
 
-  if (startFailed) return <StartupFailed />
+  if (startFailure) return <StartupFailed savesKeptChanging={startFailure === 'saves kept changing'} />
 
   if (!ready) {
     return (

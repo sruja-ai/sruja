@@ -36,6 +36,13 @@ export function adoptEarlierSave(storage: StorageLike = pageStorage()): void {
   }
 }
 
+/** Thrown when another tab wrote a save while this page was starting from the one before it. */
+export class SaveChangedError extends Error {
+  constructor() {
+    super('The saved diagrams changed while the page was starting.')
+  }
+}
+
 /** Reads either generation of saved data without moving keys, pruning backups or saving a migration. */
 export function readStartupSave(storage: StorageLike) {
   const read = () => readStartupText(storage, STORAGE_KEY, EARLIER_KEY)
@@ -47,7 +54,7 @@ export function readStartupSave(storage: StorageLike) {
     raw,
     unpacked,
     confirm() {
-      if (read() !== raw) throw new Error('The saved diagrams changed while the page was starting.')
+      if (read() !== raw) throw new SaveChangedError()
     },
     finish({ showReport = true } = {}) {
       if (commitMigration && !commitMigration(showReport)) throw new Error(NOT_MOVED)

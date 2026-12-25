@@ -160,7 +160,7 @@ describe('the page before the app has started', () => {
     const from = (opening?.length ?? 0) + page.indexOf(opening ?? '')
     const message = words(page.slice(from, page.indexOf('</div>', from)))
 
-    expect(message).toBe(words(renderToStaticMarkup(StartupFailed())))
+    expect(message).toBe(words(renderToStaticMarkup(StartupFailed({ savesKeptChanging: false }))))
     expect(message).toContain('could not finish loading')
     expect(message).toContain('still here')
   })

@@ -1,10 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
-import { useDiagram } from '../state/store.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { restore } from './startup.ts'
+import { SaveChangedError } from './startupStorage.ts'
 import { BACKUP_PREFIX, MIGRATED_FLAG, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, dismissMigrationReport, loadSaved, parseSaved, serializeSaved } from './storage.ts'
 import type { Saved, StorageLike } from './storage.ts'
 
@@ -30,6 +31,7 @@ function kept(saved: Saved, quota = Infinity) {
 beforeEach(() => {
   vi.restoreAllMocks()
   useUi.setState({ toasts: [] })
+  useDiagram.setState(createInitialState(), true)
   useDiagrams.setState(createDiagramsState(), true)
 })
 
@@ -127,9 +129,10 @@ it('keeps a newer primary written while checking the previous save before unread
     return activeFor(listed)
   })
 
-  await expect(restore(storage)).rejects.toThrow('changed while the page was starting')
+  await expect(restore(storage)).resolves.toMatchObject({ id: 'beta' })
 
   expect(bytes).toEqual(before.set(STORAGE_KEY, newer))
+  expect(useUi.getState().toasts).toEqual([])
 })
 
 it('opens a blank workspace without replacing a stash with blocks when an empty diagram is invalid', async () => {
@@ -223,7 +226,27 @@ it('keeps a system tree readable on a second restore after its root fails to ope
   expect(reloaded.getItem(STORAGE_KEY)).toBe(persisted)
 })
 
-it('keeps a newer save written while startup is waiting for a diagram to open', async () => {
+/** Has another tab write each of `saves` in turn, one every time startup checks a diagram. */
+function saveDuringCheck(bytes: Map<string, string>, saves: string[]) {
+  const activeFor = packRegistry.activeFor.bind(packRegistry)
+  return vi.spyOn(packRegistry, 'activeFor').mockImplementation((listed) => {
+    const next = saves.shift()
+    if (next !== undefined) bytes.set(STORAGE_KEY, next)
+    return activeFor(listed)
+  })
+}
+
+it('opens the newer save another tab wrote while startup was checking a diagram', async () => {
+  const { bytes, storage } = kept(savedWith([alpha]))
+  const newer = serializeSaved(savedWith([{ ...alpha, name: 'Renamed in another tab' }]))
+  saveDuringCheck(bytes, [newer])
+
+  await expect(restore(storage)).resolves.toMatchObject({ id: 'alpha', name: 'Renamed in another tab' })
+
+  expect(bytes.get(STORAGE_KEY)).toBe(newer)
+})
+
+it('opens the newer save without setting aside a diagram that failed to open from the older one', async () => {
   const { bytes, storage } = kept(savedWith([alpha, beta]))
   const newer = serializeSaved(savedWith([alpha, beta, gamma], { open: 'gamma' }))
   vi.spyOn(useDiagram.getState(), 'open').mockImplementationOnce(async () => {
@@ -231,8 +254,32 @@ it('keeps a newer save written while startup is waiting for a diagram to open', 
     throw new Error('out of memory')
   })
 
-  await expect(restore(storage)).rejects.toThrow('changed while the page was starting')
+  await expect(restore(storage)).resolves.toMatchObject({ id: 'gamma' })
 
   expect(bytes.get(STORAGE_KEY)).toBe(newer)
   expect(bytes.has(UNREADABLE_KEY)).toBe(false)
+  expect(useUi.getState().toasts).toEqual([])
+})
+
+it('gives up after three new tries when the save keeps changing, and writes nothing over it', async () => {
+  const { bytes, storage } = kept(savedWith([alpha]))
+  saveDuringCheck(bytes, Array.from({ length: 20 }, (_, index) => serializeSaved(savedWith([{ ...alpha, name: `Save ${index}` }]))))
+  const read = vi.spyOn(storage, 'getItem')
+  const write = vi.spyOn(storage, 'setItem')
+
+  await expect(restore(storage)).rejects.toBeInstanceOf(SaveChangedError)
+
+  // Each of the four tries reads the save once to open it and once to confirm it.
+  expect(read.mock.calls.filter(([key]) => key === STORAGE_KEY)).toHaveLength(8)
+  expect(write).not.toHaveBeenCalled()
+})
+
+it('leaves no diagram of the older save on screen when the newer save cannot be read', async () => {
+  const { bytes, storage } = kept(savedWith([alpha]))
+  saveDuringCheck(bytes, ['{not json'])
+
+  await expect(restore(storage)).resolves.toMatchObject({ name: 'Untitled system overview' })
+
+  expect(useDiagram.getState().model.nodes).toEqual([])
+  expect(bytes.get(UNREADABLE_KEY)).toBe('{not json')
 })
