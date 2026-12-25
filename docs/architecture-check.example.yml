@@ -3,12 +3,14 @@
 # Nothing here needs an account, a hosted service, a secret, or a write permission.
 #
 # The trigger watches every JSON file, since a diagram is one. The step compares changed drawings in
-# the job summary and never fails the step by itself. A file that held a drawing on the base branch
-# and can no longer be read as one is an error, as are a failed fetch or install. A file that held no
-# drawing on the base branch, including one that is not valid JSON, is skipped with the reason; a
-# diagram with no readable base version says so. The change list is read NUL-separated, so a file
-# whose name has a space, a quote, a backtick, a line break or a leading dash arrives whole and is
-# shown safely.
+# the job summary and never fails for a difference between drawings. The comparison tool decides
+# which files hold a drawing it can read: a JSON file that holds none (such as JSON from another
+# tool or a commented tsconfig) is listed as skipped with the reason, and a Sruja file that holds
+# several diagrams is listed as not compared. A file that held a drawing on the base branch and can
+# no longer be read as one is an error, as are a failed fetch, a failed install and a file the tool
+# cannot classify. A drawing with no readable earlier version says so. The change list is read
+# NUL-separated, so a file whose name has a space, a quote, a backtick, a line break or a leading
+# dash arrives whole and is shown safely.
 name: Architecture check
 
 on:
@@ -23,6 +25,7 @@ jobs:
   compare:
     name: Compare changed diagrams with the base branch
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,6 +34,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          package-manager-cache: false
       - name: Compare the changed diagram files
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -72,21 +76,43 @@ jobs:
             fence=$(ticks "$n")
             printf '%s\n%s\n%s\n' "$fence" "$1" "$fence"
           }
-          # 0 a diagram, 3 valid JSON without a diagram, 4 not valid JSON, 5 could not be read.
+          # A file that holds several diagrams is listed and not compared; it is not an error.
+          not_compared() { printf -- '- %s %s and was not compared.\n' "$(code "$FILE")" "$1" >> "$SUMMARY"; }
+          # A file the comparison tool could not classify because it could not run.
+          unclassified() { printf -- '- Error: %s could not be classified; the comparison tool could not be run.\n' "$(code "$FILE")" >> "$SUMMARY"; errors=$((errors + 1)); }
+          # 0 one diagram, 3 valid JSON without a readable diagram, 4 not valid JSON, 5 could not be read,
+          # 6 holds several diagrams, 7 the tool could not run. The tool decides whether it reads a diagram.
           kind() {
+            local path="$1" status content
+            case "$path" in -*) path="./$path" ;; esac
+            node "$TOOL/cli/src/main.ts" questions "$path" > /dev/null 2>&1
+            status=$?
+            if [ "$status" -eq 0 ]; then
+              return 0
+            elif [ "$status" -ne 2 ]; then
+              return 7
+            fi
             node -e '
               const fs = require("node:fs");
               let text, parsed;
-              try { text = new TextDecoder("utf-8", { fatal: true }).decode(fs.readFileSync(process.argv[1])); }
-              catch { process.exit(5); }
+              try {
+                const stats = fs.statSync(process.argv[1]);
+                // The tool refuses files over 5 MiB before reading them.
+                if (!stats.isFile() || stats.size > 5 * 1024 * 1024) process.exit(5);
+                text = new TextDecoder("utf-8", { fatal: true }).decode(fs.readFileSync(process.argv[1]));
+              } catch { process.exit(5); }
               try { parsed = JSON.parse(text); }
               catch (error) { process.exit(error instanceof SyntaxError ? 4 : 5); }
               const record = (one) => one !== null && typeof one === "object" && !Array.isArray(one);
               const nodes = (one) => record(one) && Array.isArray(one.nodes);
-              const diagram = record(parsed) && (nodes(parsed) || nodes(parsed.model)
-                || (Array.isArray(parsed.diagrams) && parsed.diagrams.some((one) => nodes(one && one.model))));
-              process.exit(diagram ? 0 : 3);
-            ' -- "$1"
+              if (record(parsed) && !nodes(parsed) && !nodes(parsed.model)
+                && Array.isArray(parsed.diagrams) && parsed.diagrams.length > 1) {
+                process.exit(6);
+              }
+              process.exit(3);
+            ' -- "$path"
+            content=$?
+            case "$content" in 3|4|5|6) return "$content" ;; *) return 7 ;; esac
           }
 
           # Tool: sruja-ai/sruja at release sruja-v0.11.0; to move to a newer release, change this commit to the one its release tag names.
@@ -141,37 +167,51 @@ jobs:
                 else
                   BASE_KIND=5
                 fi
-                if [ "$BASE_KIND" -eq 0 ]; then
-                  printf -- '- %s was removed on this branch; nothing to compare it against.\n' "$(code "$FILE")" >> "$SUMMARY"
-                  diagrams=$((diagrams + 1))
-                else
-                  skip_base "$BASE_KIND"
-                fi
+                case "$BASE_KIND" in
+                  0) printf -- '- %s was removed on this branch; nothing to compare it against.\n' "$(code "$FILE")" >> "$SUMMARY"; diagrams=$((diagrams + 1)) ;;
+                  6) not_compared "held several diagrams on the base branch"; diagrams=$((diagrams + 1)) ;;
+                  7) unclassified ;;
+                  *) skip_base "$BASE_KIND" ;;
+                esac
                 continue ;;
               A*)
                 HEAD_KIND=0; kind "$FILE" || HEAD_KIND=$?
-                if [ "$HEAD_KIND" -eq 0 ]; then
-                  printf -- '- %s is new on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
-                  diagrams=$((diagrams + 1))
-                else
-                  skip "$HEAD_KIND"
-                fi
+                case "$HEAD_KIND" in
+                  0) printf -- '- %s is new on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"; diagrams=$((diagrams + 1)) ;;
+                  6) not_compared "holds several diagrams"; diagrams=$((diagrams + 1)) ;;
+                  7) unclassified ;;
+                  *) skip "$HEAD_KIND" ;;
+                esac
                 continue ;;
             esac
             OLD="$FILE"
             case "$STATUS" in R*|C*) IFS= read -r -d '' FILE ;; esac
             if ! git show "$BASE:$OLD" > "$BASE_FILE" 2>/dev/null; then
               HEAD_KIND=0; kind "$FILE" || HEAD_KIND=$?
-              if [ "$HEAD_KIND" -eq 0 ]; then
-                printf -- '- %s is not on the base branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
-                diagrams=$((diagrams + 1))
-              else
-                skip "$HEAD_KIND"
-              fi
+              case "$HEAD_KIND" in
+                0) printf -- '- %s is not on the base branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"; diagrams=$((diagrams + 1)) ;;
+                6) not_compared "holds several diagrams"; diagrams=$((diagrams + 1)) ;;
+                7) unclassified ;;
+                *) skip "$HEAD_KIND" ;;
+              esac
               continue
             fi
             BASE_KIND=0; kind "$BASE_FILE" || BASE_KIND=$?
             HEAD_KIND=0; kind "$FILE" || HEAD_KIND=$?
+            if [ "$BASE_KIND" -eq 7 ] || [ "$HEAD_KIND" -eq 7 ]; then
+              unclassified
+              continue
+            fi
+            if [ "$HEAD_KIND" -eq 6 ]; then
+              not_compared "holds several diagrams"
+              diagrams=$((diagrams + 1))
+              continue
+            fi
+            if [ "$BASE_KIND" -eq 6 ]; then
+              not_compared "held several diagrams on the base branch"
+              diagrams=$((diagrams + 1))
+              continue
+            fi
             if [ "$BASE_KIND" -eq 0 ]; then
               case "$HEAD_KIND" in
                 0) ;;
@@ -200,8 +240,10 @@ jobs:
               { printf '## %s\n\n' "$(code "$FILE")"; block "$CHANGES_OUT"; printf '\n'; } >> "$SUMMARY"
               diagrams=$((diagrams + 1))
             else
-              cat "$RUNNER_TEMP/diff-error.txt" >&2
-              printf -- '- Error: %s could not be compared; the comparison tool wrote the reason to the job log.\n' "$(code "$FILE")" >> "$SUMMARY"
+              DIFF_STATUS=$?
+              printf 'Comparison tool message for %s (exit %s): ' "$(code "$FILE")" "$DIFF_STATUS" >&2
+              node -e 'const fs = require("node:fs"); const text = fs.readFileSync(process.argv[1], "utf8").trim(); const short = text.length > 4000 ? text.slice(0, 4000) + "..." : text; process.stdout.write(JSON.stringify(short).replaceAll("::", "\\u003a\\u003a") + "\n")' -- "$RUNNER_TEMP/diff-error.txt" >&2
+              printf -- '- Error: %s could not be compared; the comparison tool message is in the job log.\n' "$(code "$FILE")" >> "$SUMMARY"
               errors=$((errors + 1))
             fi
           done < "$CHANGES"

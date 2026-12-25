@@ -48,11 +48,20 @@ const diagram = (name) => JSON.stringify({
   layout: { user1: { x: 40, y: 180, w: 200, h: 64 }, svc1: { x: 320, y: 180, w: 200, h: 64 } },
 }, null, 2)
 
+const bundle = (name) => JSON.stringify({
+  version: 1,
+  diagrams: [
+    { name: 'api', model: JSON.parse(diagram(name)) },
+    { name: 'other', model: JSON.parse(diagram('Other API')) },
+  ],
+})
+
 const runTest = process.env.EXAMPLE_CHECK === '1' ? test : test.skip
 runTest('the example architecture check compares changed diagrams in another repository', () => {
   const { run: compare, commit } = compareStep()
   const workspace = mkdtempSync(join(tmpdir(), 'example-check-'))
   const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim()
+  const realNode = spawnSync('sh', ['-c', 'command -v node'], { encoding: 'utf8' }).stdout.trim()
 
   const git = (cwd, ...args) => {
     const done = spawnSync('git', args, { cwd, encoding: 'utf8' })
@@ -132,7 +141,7 @@ runTest('the example architecture check compares changed diagrams in another rep
         nodes: [1, 2, 3, 4, 5].map((n) => ({ id: `n${n}`, type: 'service', name: `Service ${n}`, props: {} })),
         edges: [1, 2, 3, 4].map((n) => ({ id: `e${n}`, from: `n${n}`, to: `n${n + 1}`, props: { interaction: 'uses' } })),
       })
-      const tiny = JSON.stringify({ version: 1, nodes: [{ id: 'only', type: 'service', name: 'Only', props: {} }] })
+      const tiny = JSON.stringify({ version: 1, nodes: [{ id: 'only', type: 'service', name: 'Only', props: {} }], edges: [] })
       const dir = newRepo({ 'diagram.json': diagram('Orders API'), [removed]: big, [renamedOld]: diagram('Orders API') })
       write(dir, 'diagram.json', diagram('Orders API v2'))
       rmSync(join(dir, removed))
@@ -215,6 +224,54 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.ok(!said.some((line) => (line.includes('added-commented.json') || line.includes('added-plain.json')) && line.includes('is new on this branch')), 'a new non-diagram does not read as a new diagram')
       assert.ok(!result.summary.includes('No diagram files changed'), 'an added diagram is a change')
     }
+    // JSON from other tools and a repaired diagram with a bad shape are not errors.
+    {
+      const dir = newRepo({
+        'cluster.json': JSON.stringify({ nodes: ['host-a'] }),
+        'workflow.json': JSON.stringify({ nodes: [{ parameters: {}, name: 'Start', type: 'n8n-nodes-base.start', typeVersion: 1, position: [0, 0] }], connections: {} }),
+        'flow.json': JSON.stringify({ nodes: [{ id: 'one', data: {}, position: { x: 0, y: 0 } }], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }),
+        'bad-shape.json': JSON.stringify({ version: 1, nodes: [{ id: 'a' }], edges: [] }),
+        'changed.json': diagram('Orders API'),
+      })
+      write(dir, 'cluster.json', JSON.stringify({ nodes: ['host-a', 'host-b'] }))
+      write(dir, 'workflow.json', JSON.stringify({ nodes: [{ parameters: {}, name: 'Start', type: 'n8n-nodes-base.start', typeVersion: 1, position: [0, 0] }, { parameters: {}, name: 'End', type: 'n8n-nodes-base.end', typeVersion: 1, position: [180, 0] }], connections: {} }))
+      write(dir, 'flow.json', JSON.stringify({ nodes: [{ id: 'one', data: { label: 'One' }, position: { x: 10, y: 0 } }], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }))
+      write(dir, 'bad-shape.json', diagram('Repaired API'))
+      write(dir, 'changed.json', diagram('Orders API v2'))
+      commitAll(dir)
+      const result = run(dir)
+      assert.equal(result.status, 0, result.log)
+      assert.ok(!result.summary.includes('Error:'), 'files from other tools and a repaired bad shape do not fail the check')
+      assert.match(result.summary, /- `cluster\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `workflow\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `flow\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `bad-shape\.json` is new as a diagram on this branch; nothing to compare it against yet\./)
+      assert.match(result.summary, /  Orders API → Orders API v2/)
+    }
+    // A Sruja file holding several diagrams is listed as not compared, not as an error.
+    {
+      const dir = newRepo({
+        'bundle.json': bundle('Orders API'),
+        'one-to-many.json': diagram('One API'),
+        'many-to-one.json': bundle('Many API'),
+        'removed-bundle.json': bundle('Removed API'),
+      })
+      write(dir, 'bundle.json', bundle('Orders API v2'))
+      write(dir, 'one-to-many.json', bundle('One API'))
+      write(dir, 'many-to-one.json', diagram('Many API'))
+      rmSync(join(dir, 'removed-bundle.json'))
+      write(dir, 'added-bundle.json', bundle('Added API'))
+      commitAll(dir)
+      const result = run(dir)
+      assert.equal(result.status, 0, result.log)
+      assert.ok(!result.summary.includes('Error:'), 'files holding several diagrams do not fail the check')
+      assert.match(result.summary, /- `bundle\.json` holds several diagrams and was not compared\./)
+      assert.match(result.summary, /- `one-to-many\.json` holds several diagrams and was not compared\./)
+      assert.match(result.summary, /- `many-to-one\.json` held several diagrams on the base branch and was not compared\./)
+      assert.match(result.summary, /- `removed-bundle\.json` held several diagrams on the base branch and was not compared\./)
+      assert.match(result.summary, /- `added-bundle\.json` holds several diagrams and was not compared\./)
+      assert.ok(!result.summary.includes('No diagram files changed'), 'several-diagram files are still changed diagrams')
+    }
     // A failed install fails the step with a clear message, not "nothing to compare".
     {
       const dir = newRepo({ 'diagram.json': diagram('Orders API') })
@@ -236,6 +293,30 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.equal(result.status, 1, result.log)
       assert.ok(result.summary.includes(`Error: the comparison tool could not be fetched at commit ${commit}; no diagram was compared.`))
       assert.match(result.log, /simulated fetch failure/)
+      assert.ok(!result.summary.includes('No diagram files changed'))
+    }
+    // A classifier crash fails the check instead of passing as skipped.
+    {
+      const dir = newRepo({ 'diagram.json': diagram('Orders API') })
+      write(dir, 'diagram.json', diagram('Orders API v2'))
+      commitAll(dir)
+      const fakeNode = `#!/bin/sh\ncase "$*" in\n  *"main.ts questions"*) printf 'simulated classifier crash\\n' >&2; exit 134 ;;\nesac\nexec ${quote(realNode)} "$@"\n`
+      const result = run(dir, fakeTool('node', fakeNode))
+      assert.equal(result.status, 1, result.log)
+      assert.match(result.summary, /Error: `diagram\.json` could not be classified; the comparison tool could not be run\./)
+      assert.ok(!result.summary.includes('skipped'), 'a classifier crash is not skipped')
+    }
+    // A failure while comparing cannot put a workflow command from the tool's message into the log.
+    {
+      const dir = newRepo({ 'diagram.json': diagram('Orders API') })
+      write(dir, 'diagram.json', diagram('Orders API v2'))
+      commitAll(dir)
+      const fakeNode = `#!/bin/sh\ncase "$*" in\n  *"main.ts diff"*) printf 'first line\\n::error::fake command\\nsecond line\\n' >&2; exit 7 ;;\nesac\nexec ${quote(realNode)} "$@"\n`
+      const result = run(dir, fakeTool('node', fakeNode))
+      assert.equal(result.status, 1, result.log)
+      assert.match(result.summary, /Error: `diagram\.json` could not be compared; the comparison tool message is in the job log\./)
+      assert.ok(!result.log.includes('::error::'), 'the tool message is escaped before it reaches the log')
+      assert.match(result.log, /first line/)
       assert.ok(!result.summary.includes('No diagram files changed'))
     }
   } finally {
