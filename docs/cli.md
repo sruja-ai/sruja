@@ -37,7 +37,8 @@ The optional pull-request check in [architecture-check.example.yml](architecture
 Run `npm run cli -- project-check examples/project-links system.json` from the checkout.
 The first argument grants access to one directory. The second names the entry file relative to
 that directory. The command checks links in all diagrams of each referenced document, prints
-the source block and destination, and reports cycles without following them forever.
+the source block and destination, and reports cycles made of project links without following them forever.
+Same-file `opens` and named views are outside this check.
 It reads local files only. It does not scan the directory or write changes.
 
 In the [overview](../examples/project-links/system.json), the Payments block opens a diagram
@@ -60,7 +61,7 @@ Keep the existing `opens` string for local links. A block may have only one prim
 Keep credentials, provider IDs and local handles out of the file.
 
 A clean check exits 0, including cycles. Broken links exit 1. Invalid usage, an unreadable entry
-or exceeding traversal depth or link count exits 2. A check allows 100 file reads, 5 MiB per file,
+or exceeding a project traversal limit exits 2. A check allows 100 file reads, 5 MiB per file,
 25 MiB total, 32 levels and 1,000 links. An inaccessible child is reported against its source block.
 
 This preview is read-only. The browser editor does not yet navigate or reliably preserve project

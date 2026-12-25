@@ -119,3 +119,28 @@ it('checks links on other bundle members and rejects a symlinked parent outside 
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+it('counts failed files once and stops before reading past the project byte limit', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'project-budget-'))
+  try {
+    const large = Buffer.alloc(5 * 1024 * 1024, 32)
+    const writeEntry = async (paths: string[]) => {
+      const links = paths.map((document, i) => ({ ...link, document, block: String(i) }))
+      const nodes = links.map(({ block }) => ({ id: block, name: block, type: 'service', props: {} }))
+      await writeFile(join(dir, 'a.json'), JSON.stringify({ ...drawing('a', links), nodes }))
+    }
+    const paths = ['1.json', '2.json', '3.json', '4.json', '5.json']
+    for (const path of paths) await writeFile(join(dir, path), large)
+    await writeEntry(paths.map(() => '1.json'))
+    const repeated = await check(dir)
+    expect(repeated.status).toBe(1)
+    expect(repeated.text).not.toContain('project exceeds')
+    await writeEntry([...paths, 'never.json'])
+    const exhausted = await check(dir)
+    expect(exhausted.status).toBe(2)
+    expect(exhausted.text).toContain('project exceeds')
+    expect(exhausted.text).not.toContain('never.json')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

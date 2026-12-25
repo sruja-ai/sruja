@@ -1,14 +1,17 @@
+import { open } from 'node:fs/promises'
 import { projectResolver, type ProjectDocument } from '../../src/io/projectLinks.ts'
 import { drawingValue } from './drawingValue.ts'
 import { allowedRoots, resolveAllowedFile } from './mcp/paths.ts'
 import { nodeRegistry } from './packs.ts'
-import { InputError, readSourceFile, textOf } from './readInput.ts'
+import { InputError, MAX_FILE_BYTES } from './readInput.ts'
 import type { Io } from './run.ts'
 
 const MAX_FILES = 100
 const MAX_BYTES = 25 * 1024 * 1024
 const MAX_DEPTH = 32
 const MAX_LINKS = 1000
+
+class ProjectLimit extends InputError {}
 
 /** Explicitly opt into reading other documents. Ordinary file commands never traverse a project. */
 export async function projectCheck(args: readonly string[], io: Io): Promise<number> {
@@ -18,12 +21,27 @@ export async function projectCheck(args: readonly string[], io: Io): Promise<num
   let files = 0
   let bytes = 0
   const project = projectResolver(async path => {
-    if (++files > MAX_FILES) throw new InputError(`project exceeds ${MAX_FILES} file reads`)
-    const file = await readSourceFile(await resolveAllowedFile(path, roots))
-    bytes += file.bytes.byteLength
-    if (bytes > MAX_BYTES) throw new InputError(`project exceeds ${MAX_BYTES} bytes`)
-    return drawingValue(textOf(file), 'project-check')
-  }, nodeRegistry())
+    if (++files > MAX_FILES) throw new ProjectLimit(`project exceeds ${MAX_FILES} file reads`)
+    const handle = await open(await resolveAllowedFile(path, roots), 'r')
+    try {
+      const { size } = await handle.stat()
+      if (size > MAX_FILE_BYTES) throw new InputError(`file exceeds ${MAX_FILE_BYTES} bytes`)
+      // Reserve before reading. Bound the actual read even if the file grows during validation.
+      if (bytes + size > MAX_BYTES) throw new ProjectLimit(`project exceeds ${MAX_BYTES} bytes`)
+      bytes += size
+      const buffer = Buffer.alloc(size)
+      let offset = 0
+      while (offset < size) {
+        const { bytesRead } = await handle.read(buffer, offset, size - offset)
+        if (!bytesRead) throw new InputError('file changed while reading')
+        offset += bytesRead
+      }
+      if ((await handle.stat()).size !== size) throw new InputError('file changed while reading')
+      return drawingValue(new TextDecoder('utf-8', { fatal: true }).decode(buffer), 'project-check')
+    } finally {
+      await handle.close()
+    }
+  }, nodeRegistry(), { cacheFailures: true })
 
   // Check sibling diagrams too, without treating membership in a bundle as a navigation edge.
   const documents = new Set<ProjectDocument>()
@@ -49,6 +67,7 @@ export async function projectCheck(args: readonly string[], io: Io): Promise<num
       try {
         resolved = await project.follow(source, link)
       } catch (error) {
+        if (error instanceof ProjectLimit) throw error
         failed = true
         io.err(`${label}: ${error instanceof Error ? error.message : String(error)}`)
         continue
@@ -60,7 +79,11 @@ export async function projectCheck(args: readonly string[], io: Io): Promise<num
     active.delete(key)
   }
 
-  documents.add(await project.open(entry))
+  try {
+    documents.add(await project.open(entry))
+  } catch (error) {
+    throw new InputError(`${entry}: ${error instanceof Error ? error.message : String(error)}`)
+  }
   for (const document of documents) {
     for (const id of document.diagrams.keys()) await visit(document, id)
   }

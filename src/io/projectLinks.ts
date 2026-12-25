@@ -47,17 +47,18 @@ function linksOf(raw: unknown, diagrams: ProjectDocument['diagrams']): ProjectLi
     if (!identifier(diagram) || !identifier(block) || !identifier(document) || !identifier(documentId) || !identifier(diagramId)) {
       throw new Error(`${where}: expected diagram, block, document, documentId and diagramId`)
     }
+    const source = `${where}: ${diagram}/${block} → ${document}#${diagramId}`
     const node = blocks.get(diagram)?.get(block)
-    if (!node) throw new Error(`${where}: unknown source ${diagram}/${block}`)
+    if (!node) throw new Error(`${source}: unknown source block`)
     const key = JSON.stringify([diagram, block])
-    if (node.opens !== undefined || seen.has(key)) throw new Error(`${where}: ${diagram}/${block} already has a primary link`)
+    if (node.opens !== undefined || seen.has(key)) throw new Error(`${source} already has a primary link`)
     seen.add(key)
     return { diagram, block, document, documentId, diagramId }
   })
 }
 
 /** One resolver per workspace snapshot. The reader supplies bounded JSON, never credentials or handles. */
-export function projectResolver(read: (path: string) => Promise<unknown>, registry: Registry) {
+export function projectResolver(read: (path: string) => Promise<unknown>, registry: Registry, options: { cacheFailures?: boolean } = {}) {
   const documents = new Map<string, Promise<ProjectDocument>>()
   const paths = new Map<string, string>()
 
@@ -91,7 +92,7 @@ export function projectResolver(read: (path: string) => Promise<unknown>, regist
     try {
       return await pending
     } catch (error) {
-      documents.delete(path)
+      if (!options.cacheFailures) documents.delete(path)
       throw error
     }
   }
