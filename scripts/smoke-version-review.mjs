@@ -147,6 +147,18 @@ async function twoPeople(browser, url, service) {
     await ben.says('Comparing version 2 with version 1…')
     await ben.says('Order queue added')
     await ben.says('Orders API → Order queue changed, it was Orders API → Ledger')
+    // Ben still has version 1 open. A question from the latest review must target version 2.
+    await ben.act(ben.button('Discuss version 2'))
+    const discussion = ben.page.getByRole('dialog', { name: 'Team discussion' })
+    await ben.act(discussion.getByRole('button', { name: 'Ask a question' }))
+    await discussion.getByText('What is it about, in version 2?').waitFor()
+    await discussion.getByLabel('Your question').fill('Who monitors the queue?')
+    await ben.act(discussion.getByRole('button', { name: 'Send question' }))
+    await discussion.getByText('Who monitors the queue?').waitFor()
+    await ben.page.keyboard.press('Escape')
+    await discussion.waitFor({ state: 'detached' })
+    await ben.open()
+
     await ben.act(ben.button('Decide on version 2'))
     await ben.dialog.getByRole('radio', { name: 'Approve this version' }).check()
     await ben.dialog.getByRole('textbox').fill('The queue is right')
@@ -174,7 +186,7 @@ async function twoPeople(browser, url, service) {
     await ana.page.getByRole('dialog', { name: 'Version history' }).getByText(`Version 2, the latest, was approved by ${BEN}`).waitFor()
 
     const shared = await ana.page.evaluate(() => window.discussionSmoke.sharedText())
-    assert(!/Put a queue before|The queue is right/.test(shared), 'A decision got into the shared file')
+    assert(!/Put a queue before|The queue is right|Who monitors the queue/.test(shared), 'A decision got into the shared file')
 
     // A reviewer who is taken off the link neither reads nor decides, and another Workspace is told nothing.
     await service.access('remove-reader')
@@ -189,8 +201,9 @@ async function twoPeople(browser, url, service) {
     await ben.says('Sign in to see which version')
 
     for (const { errors, writes } of [ana, ben]) {
+      const questions = writes === ben.writes ? [`/s/${LINK}/feedback`] : []
       assert.deepEqual(errors, [])
-      assert.deepEqual(writes.filter((path) => path !== `/s/${LINK}/review`), [], 'The review wrote something else')
+      assert.deepEqual(writes.filter((path) => path !== `/s/${LINK}/review`), questions, 'Only the reviewer should have sent one question')
     }
   } catch (error) {
     if (process.env.SMOKE_SHOTS) for (const [name, { page }] of Object.entries({ ana, ben })) await page.screenshot({ path: `${process.env.SMOKE_SHOTS}/failed-${name}.png` })
@@ -203,6 +216,8 @@ async function twoPeople(browser, url, service) {
 
 /** Two people, one on a phone, review two versions of a team link against the real service code, with slow answers. The build has it switched on. */
 export async function checkVersionReview(browser) {
+  const discussion = process.env.VITE_TEAM_DISCUSSION
+  process.env.VITE_TEAM_DISCUSSION = '1'
   const before = process.env.VITE_VERSION_REVIEW
   process.env.VITE_VERSION_REVIEW = '1'
   const vite = await createServer({ plugins: [fixture], server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
@@ -211,6 +226,8 @@ export async function checkVersionReview(browser) {
     await twoPeople(browser, vite.resolvedUrls.local[0], await startService(vite))
   } finally {
     await vite.close()
+    if (discussion === undefined) delete process.env.VITE_TEAM_DISCUSSION
+    else process.env.VITE_TEAM_DISCUSSION = discussion
     if (before === undefined) delete process.env.VITE_VERSION_REVIEW
     else process.env.VITE_VERSION_REVIEW = before
   }

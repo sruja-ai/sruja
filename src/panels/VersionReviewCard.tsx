@@ -3,6 +3,7 @@ import { CommentTime } from './CommentTime.tsx'
 import { VersionChanges } from './VersionChanges.tsx'
 import { VersionReviewDecision } from './VersionReviewDecision.tsx'
 import { VersionReviewReplace } from './VersionReviewReplace.tsx'
+import type { ReviewAction } from './versionReviewOpen.ts'
 import { approvedBefore, outcomeWords } from './versionReviewWords.ts'
 
 type Props = {
@@ -11,7 +12,7 @@ type Props = {
   review: ReviewView
   /** The version being opened, or null. */
   openingVersion: number | null
-  onOpen: (version: number, isToDecide: boolean) => void
+  onOpen: (version: number, action: ReviewAction) => void
 }
 
 /** The review of one version: who asked, what each reviewer decided, what changed, and the form for a person who can decide. */
@@ -53,9 +54,14 @@ export function VersionReviewCard({ share, state, review, openingVersion, onOpen
       {!inHistory && <p className="share__note">Version {version} is no longer kept, so it cannot be opened or decided on. Its decisions stay here.</p>}
       {inHistory && (
         <div className="discussion__buttons">
-          <button type="button" className="button" aria-disabled={openingVersion !== null} onClick={() => onOpen(version, isToDecide)}>
+          <button type="button" className="button" aria-disabled={openingVersion !== null} onClick={() => onOpen(version, isToDecide ? 'decide' : 'view')}>
             {openingVersion === version ? `Opening version ${version}…` : `Open version ${version}`}
           </button>
+          {import.meta.env.VITE_TEAM_DISCUSSION === '1' && (
+            <button type="button" className="button" aria-disabled={openingVersion !== null} onClick={() => onOpen(version, 'discuss')}>
+              Discuss version {version}
+            </button>
+          )}
         </div>
       )}
       {inHistory && since?.inHistory && <VersionChanges share={share} from={since.version} to={version} />}

@@ -34,12 +34,16 @@ async function openFromSheet(share: string, version: number, isOpen: (ui: UiStat
   }
 }
 
+export type ReviewAction = 'view' | 'decide' | 'discuss'
+
 /** Opens a version from the review sheet, or only closes the sheet where that version is what stands behind it. A person who still has to decide on it is told where to do that. */
-export async function openReviewedVersion(share: string, version: number, isToDecide: boolean): Promise<void> {
+export async function openReviewedVersion(share: string, version: number, action: ReviewAction): Promise<void> {
   const wasShown = isOnShow(share, version)
   if (wasShown) useUi.getState().setVersionReview(false)
   const isShown = wasShown || (await openFromSheet(share, version, (ui) => ui.versionReview, (ui) => ui.setVersionReview(false)))
-  if (isShown && isToDecide) useUi.getState().toast('info', `This is version ${version}. When you are ready, choose More, then Version review, to decide.`)
+  if (!isShown) return
+  if (action === 'discuss') useUi.getState().setDiscussion(true)
+  if (action === 'decide') useUi.getState().toast('info', `This is version ${version}. When you are ready, choose More, then Version review, to decide.`)
 }
 
 /** Opens a version that waits for this person, from the Library, with its review in front of it. */

@@ -10,7 +10,7 @@ import { keepDialogFocus } from './keepDialogFocus.ts'
 import { SignInWithGoogle } from './MyLinks.tsx'
 import { useLinkReview } from './useLinkReview.ts'
 import { VersionReviewCard } from './VersionReviewCard.tsx'
-import { openReviewedVersion } from './versionReviewOpen.ts'
+import { openReviewedVersion, type ReviewAction } from './versionReviewOpen.ts'
 import { VersionReviewRequest } from './VersionReviewRequest.tsx'
 import { approvalWords } from './versionReviewWords.ts'
 import './discussion.css'
@@ -41,10 +41,10 @@ function LinkReviews({ share }: { share: string }) {
   }
   const uid = firebaseAuth().current()?.uid
   const isAsked = heard?.reviews.some((one) => one.version === heard.version) === true
-  const onOpen = (version: number, isToDecide: boolean) => {
+  const onOpen = (version: number, action: ReviewAction) => {
     if (openingVersion !== null) return
     setOpeningVersion(version)
-    void openReviewedVersion(share, version, isToDecide)
+    void openReviewedVersion(share, version, action)
   }
   return (
     <div className="discussion">
