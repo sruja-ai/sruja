@@ -1,5 +1,5 @@
 import { SHARE_ID } from '../../src/io/shareProtocol.ts'
-import { fieldsOf, listOf, modelsOf } from '../../src/io/directoryEntry.ts'
+import { fieldsOf, isServiceTarget, listOf, modelsOf } from '../../src/io/directoryEntry.ts'
 
 /*
  * Which published systems the blocks of a listed team link point at. `dependants.ts` asks it the other way round.
@@ -23,7 +23,7 @@ export function linkedSystemIdsOf(published: unknown): string[] {
   const ids = modelsOf(published).flatMap(({ model }) => {
     const { nodes, linkedSystems } = fieldsOf(model)
     const free = new Set(listOf(nodes).filter((node) => node.type !== 'group' && node.type !== 'note').map((node) => node.id))
-    return listOf(linkedSystems).flatMap(({ block, link }) => (typeof block === 'string' && typeof link === 'string' && SHARE_ID.test(link) && free.delete(block) ? [link] : []))
+    return listOf(linkedSystems).flatMap(({ block, link, target }) => (typeof block === 'string' && typeof link === 'string' && SHARE_ID.test(link) && (target === undefined || isServiceTarget(target)) && free.delete(block) ? [link] : []))
   })
   return [...new Set(ids)].slice(0, DEPENDENCY_LIMIT)
 }

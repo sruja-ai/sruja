@@ -130,7 +130,7 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   const added = copiedTypes(clipboard.blocks, nodes, model, packs)
   const shapes = cleanBlockShapes(clipboard.blockShapes, added)
   // The entry a kept id already had goes first, or the block would have two.
-  const arriving = linkedSystemsAmong(clipboard, inside).flatMap(({ block, link }) => ({ block: ids.get(block)!, link }))
+  const arriving = linkedSystemsAmong(clipboard, inside).map(({ block, ...rest }) => ({ block: ids.get(block)!, ...rest }))
   const linkedSystems = [...linkedSystemEntries(model).filter((entry) => !arriving.some(({ block }) => block === entry.block)), ...arriving]
   return {
     model: {

@@ -5,7 +5,7 @@ import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { namesOfTargets } from './targetName.ts'
 import { isRecord } from '../model/guards.ts'
-import { linkedSystemOf } from '../model/linkedSystems.ts'
+import { linkedSystemEntries } from '../model/linkedSystems.ts'
 
 /**
  * The case for a change, said by the review itself (story 7): the questions the proposed design
@@ -146,6 +146,9 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
   const beforeConnections = new Map(before.edges.map((edge) => [edge.id, edge]))
   const afterConnections = new Map(after.edges.map((edge) => [edge.id, edge]))
   const openedBefore = new Set(before.nodes.flatMap((node) => (node.opens === undefined ? [] : [node.opens])))
+  const linksByBlock = (model: Model) => new Map(linkedSystemEntries(model).map(item => [item.block, JSON.stringify(item)]))
+  const beforeLinks = linksByBlock(before)
+  const afterLinks = linksByBlock(after)
   const beforeComments = new Map((before.comments ?? []).map((one) => [one.id, one]))
   const afterComments = new Map((after.comments ?? []).map((one) => [one.id, one]))
   const beforeFlows = new Map((before.flows ?? []).map((one) => [one.id, one]))
@@ -168,7 +171,7 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
       const was = beforeBlocks.get(node.id)
       return was !== undefined && (was.type !== node.type || changedKeysOfBlock(was, node).length > 0) ? [{ before: was, after: node }] : []
     }),
-    linkedSystemsChanged: after.nodes.filter((node) => beforeBlocks.has(node.id) && linkedSystemOf(before, node.id) !== linkedSystemOf(after, node.id)),
+    linkedSystemsChanged: after.nodes.filter((node) => beforeBlocks.has(node.id) && beforeLinks.get(node.id) !== afterLinks.get(node.id)),
     commentsAdded: (after.comments ?? []).filter((one) => !beforeComments.has(one.id)),
     commentsRemoved: (before.comments ?? []).filter((one) => !afterComments.has(one.id)),
     commentsChanged: (after.comments ?? []).flatMap((one) => {
