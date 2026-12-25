@@ -212,6 +212,11 @@
   .overview--home .overview__section[aria-labelledby='overview-inside-heading'] {
     grid-area: auto;
   }
+
+  /* Stacked, it would stay in place while the sections after it scroll over it. */
+  .overview--home .overview__keyjourneys {
+    position: static;
+  }
 }
 
 @media (width < 720px) {

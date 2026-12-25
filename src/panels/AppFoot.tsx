@@ -1,0 +1,21 @@
+import { useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
+import { StatusBar } from './StatusBar.tsx'
+import { VersionBarFor } from './VersionBar.tsx'
+
+/**
+ * The foot of the page: what a copy of a team link is told of a newer version, over the line of status of the drawing.
+ * The notice is the same one on the drawing and on the Overview, so moving between them asks the service nothing again.
+ */
+export function AppFoot() {
+  const openId = useDiagrams((state) => state.id)
+  const presenting = useUi((state) => state.presenting !== null)
+  const overview = useUi((state) => state.overview)
+  if (presenting) return null
+  return (
+    <div className="app__foot">
+      <VersionBarFor key={openId} />
+      {!overview && <StatusBar />}
+    </div>
+  )
+}

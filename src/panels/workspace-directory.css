@@ -121,3 +121,15 @@
   align-items: flex-start;
   gap: var(--space-8);
 }
+
+/* ---------- The systems that depend on this one, in the Overview ---------- */
+
+.overview .directory__title {
+  min-height: var(--space-24);
+}
+
+@media (pointer: coarse) {
+  .overview .directory__title {
+    min-height: var(--space-44);
+  }
+}
