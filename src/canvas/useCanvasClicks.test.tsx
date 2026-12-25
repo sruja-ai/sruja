@@ -279,6 +279,26 @@ describe('clicks in a narrow window', () => {
     expect(ui()).toMatchObject({ panelOpen: true, tab: 'properties' })
   })
 
+  it('opens at once where a double-click does nothing, and waits on a block that opens a diagram', () => {
+    useUi.setState({ viewOnly: true })
+    pick('db')
+    expect(ui().panelOpen).toBe(true)
+    useUi.setState({ panelOpen: false })
+    ui().select({})
+    pick('api')
+    expect(ui().panelOpen).toBe(false)
+    vi.runAllTimers()
+    expect(ui().panelOpen).toBe(true)
+  })
+
+  it('leaves the tab alone when the reader opened the panel and moved on during the wait', () => {
+    pick('db')
+    ui().togglePanel()
+    ui().setTab('flows')
+    vi.runAllTimers()
+    expect(ui()).toMatchObject({ panelOpen: true, tab: 'flows' })
+  })
+
   it.each([
     ['a second block is added to the selection', () => ui().setSelected('nodes', 'api', true)],
     ['a double-click renames the block', () => ui().setRenaming('db')],

@@ -14,19 +14,22 @@ const DOUBLE_CLICK_WAIT = 300
 let propertiesTimer: ReturnType<typeof setTimeout> | undefined
 
 /**
- * Shows the properties of a clicked block or connection where the panel floats over the canvas and starts hidden.
- * Does nothing when the click began a rename, opened another diagram or left more than one thing selected.
+ * Shows the properties of a clicked block or connection where the panel floats over the canvas and is hidden. Where a
+ * double-click has a meaning of its own it waits for it, and then does nothing if the click began a rename, opened another
+ * diagram, left more than one thing selected, or the reader has opened the panel since.
  */
-function openPropertiesOf(id: string): void {
+function openPropertiesOf(id: string, awaitDoubleClick: boolean): void {
   clearTimeout(propertiesTimer)
   if (!narrowWindow()) return
-  propertiesTimer = setTimeout(() => {
-    const { selected, renaming, presenting, recording, panelsChosen } = useUi.getState()
+  const open = () => {
+    const { selected, renaming, presenting, recording, panelOpen, panelsChosen } = useUi.getState()
     const picked = [...selected.nodes, ...selected.edges]
-    if (picked.length !== 1 || picked[0] !== id || renaming || presenting || recording) return
+    if (panelOpen || picked.length !== 1 || picked[0] !== id || renaming || presenting || recording) return
     // Not a lasting choice: a saved open panel would cover the diagram on the next visit.
     useUi.setState({ panelOpen: true, tab: 'properties', panelsChosen: { ...panelsChosen, panel: false } })
-  }, DOUBLE_CLICK_WAIT)
+  }
+  if (awaitDoubleClick) propertiesTimer = setTimeout(open, DOUBLE_CLICK_WAIT)
+  else open()
 }
 
 /**
@@ -48,10 +51,13 @@ export function useCanvasClicks() {
   // where the link starts and the next, on another block, where it ends.
   const onNodeClick = (event: ReactMouseEvent, node: { id: string }) => {
     const ui = useUi.getState()
+    const hasInside = () => {
+      const { id, listing } = useDiagrams.getState()
+      return Boolean(childOfBlock(id, node.id, keptSaved(listing).diagrams))
+    }
     if (ui.presenting) {
       // Both clicks arrive before a double-click opens the child. Reserve them for drill-down.
-      const { id, listing } = useDiagrams.getState()
-      if (childOfBlock(id, node.id, keptSaved(listing).diagrams)) return
+      if (hasInside()) return
       void stepPresentation('next')
       return
     }
@@ -63,10 +69,10 @@ export function useCanvasClicks() {
       return
     }
     if (ui.tool === 'connect' && !ui.viewOnly) connectClick(node.id)
-    else openPropertiesOf(node.id)
+    else openPropertiesOf(node.id, !ui.viewOnly || hasInside())
   }
 
-  const onEdgeClick = (_event: ReactMouseEvent, edge: { id: string }) => openPropertiesOf(edge.id)
+  const onEdgeClick = (_event: ReactMouseEvent, edge: { id: string }) => openPropertiesOf(edge.id, false)
 
   return { openMenu, onNodeClick, onEdgeClick }
 }

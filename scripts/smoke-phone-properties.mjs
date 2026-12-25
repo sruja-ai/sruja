@@ -30,6 +30,11 @@ export async function checkPhoneProperties(browser, url) {
     await block.tap()
     await panel.waitFor()
 
+    // A tab chosen straight after the tap stays chosen, once any wait for a double-tap is over.
+    await page.getByRole('tab', { name: 'Flows' }).tap()
+    await page.waitForTimeout(500)
+    assert.equal(await page.getByRole('tab', { name: 'Flows' }).getAttribute('aria-selected'), 'true', 'the reader was taken back to the properties')
+
     // The panel opened by a tap is not remembered, so the diagram is on show on the next visit.
     await page.reload()
     await block.waitFor()

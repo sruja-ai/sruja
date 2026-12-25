@@ -53,7 +53,7 @@ export async function checkFieldNames(browser, url) {
       await page.goto(url)
       await press(page.locator('.react-flow__node[data-id="books"]'))
       const properties = page.getByRole('tab', { name: 'Properties', exact: true })
-      if (!(await properties.isVisible())) await press(page.getByRole('button', { name: /review panel/i }).first())
+      await properties.waitFor()
       await press(properties)
       for (const { key, label } of PROPS) {
         const field = page.getByRole(ROLES[key], { name: label, exact: true })

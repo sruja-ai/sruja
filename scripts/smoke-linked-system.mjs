@@ -56,7 +56,7 @@ export async function linkedSystemWalk(browser, url, service, checkout, stopsLin
     if (phone && await properties.isVisible()) await press(panelButton)
     if (!phone) await block.focus()
     await press(block)
-    if (!(await properties.isVisible())) await press(panelButton)
+    await properties.waitFor()
     await press(properties)
     await section.scrollIntoViewIfNeeded()
   }

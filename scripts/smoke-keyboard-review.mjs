@@ -38,7 +38,7 @@ export async function checkFieldActionFocus(browser, url) {
       if (viewport.width < 600) await button('Review panel').click()
       await page.locator('.react-flow__node').filter({ hasText: 'Orders DB' }).first().click()
       const properties = page.locator('#tab-properties')
-      if (!(await properties.isVisible())) await button('Review panel').click()
+      await properties.waitFor()
       await properties.click()
       assert.equal(await pressAfterTyping('Replicas', '3', 'Reset'), '1')
       console.log(`Reset and Clear at ${viewport.width}px: the field takes the focus with its new value, on a connection and on a block.`)

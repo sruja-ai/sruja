@@ -69,7 +69,7 @@ async function outOfSightStep(browser, url, [width, height], step) {
     if (!touch) await here.focus()
     await act(here)
     const properties = page.getByRole('tab', { name: 'Properties' })
-    if (!(await properties.isVisible())) await act(page.getByRole('button', { name: /review panel/i }).first())
+    await properties.waitFor()
     await act(properties)
     await act(opener)
     await sheet.waitFor()
@@ -132,7 +132,7 @@ export async function checkLinkImpact(browser, url) {
       if (!touch) await payments.focus()
       await act(payments)
       const properties = page.getByRole('tab', { name: 'Properties' })
-      if (!(await properties.isVisible())) await act(page.getByRole('button', { name: /review panel/i }).first())
+      await properties.waitFor()
       await act(properties)
 
       const opener = page.getByRole('button', { name: 'What this link touches: PAY-42' })
