@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -69,6 +70,36 @@ export async function checkProjectLinks(browser, url) {
       await button('Select ' + caller).waitFor()
       await button('Back').click()
       await button('Select ' + service).waitFor()
+    }
+    await button('Preview offline copy').click()
+    await dialog.getByText(/4 diagrams from these files/).waitFor()
+    const download = page.waitForEvent('download')
+    await button('Download JSON').click()
+    const buffer = await readFile(await (await download).path())
+    assert(!buffer.toString().includes('projectLinks'))
+    const reader = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+    try {
+      reader.setDefaultTimeout(7000)
+      await reader.goto(url)
+      await reader.locator('button.topbar__diagram').first().tap()
+      await reader.context().setOffline(true)
+      await reader.locator('#diagram-file').setInputFiles({ name: 'copy.json', mimeType: 'application/json', buffer })
+      const node = name => reader.locator('.react-flow__node').filter({ hasText: name }).first()
+      for (const service of ['Orders', 'Payments']) {
+        for (const name of [service, 'Ledger']) {
+          const marker = node(name).locator('.opens-marker')
+          const menu = await marker.getAttribute('aria-haspopup')
+          await marker.tap()
+          if (menu) await reader.locator('.peek-card__go').filter({ hasText: 'Linked diagram' }).tap()
+        }
+        await node('Ledger writer').waitFor()
+        await reader.goBack()
+        await node('Ledger').waitFor()
+        await reader.goBack()
+        await node('Orders').waitFor()
+      }
+    } finally {
+      await reader.close()
     }
     await button('Back').click()
     await button('system.json').waitFor()

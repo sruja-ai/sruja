@@ -104,3 +104,10 @@
     border-radius: 50%;
   }
 }
+
+.project__files {
+  max-height: 24dvh;
+  overflow: auto;
+  padding-left: var(--space-24);
+  font-size: var(--text-s);
+}
