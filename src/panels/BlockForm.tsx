@@ -1,5 +1,5 @@
 import { ArrowRight, CircleExclamationPoint, ExternalLink, Lock, LockOpen, MoreHorizontal, Ungroup, Waypoints } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { requestRemoval } from '../canvas/remove.ts'
@@ -24,7 +24,7 @@ import { FoldingSection } from './FoldingSection.tsx'
 import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
 import { BlockProperties } from './BlockProperties.tsx'
 import { BLOCK_SHAPES, knownBlockShape, shapeOf } from '../model/blockShapes.ts'
-import { ChangeBlockType } from './ChangeBlockType.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { ConcernsSection } from './ConcernsSection.tsx'
@@ -34,6 +34,8 @@ import { LinkedSystemSection } from './LinkedSystemSection.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
+
+const ChangeBlockType = lazyPart(() => import('./ChangeBlockType.tsx').then(part => ({ default: part.ChangeBlockType })))
 
 export function BlockForm({ id, insideMenuShown = false }: { id: string; insideMenuShown?: boolean }) {
   const reviewField = useUi(state => state.reviewField)
@@ -81,7 +83,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           <EvidenceLine entry={node.evidence.type} what="the block type" onConfirm={() => confirmEvidence(id, 'type')} />
         </div>
       )}
-      <ChangeBlockType key={id} node={node} />
+      <Suspense fallback={null}><ChangeBlockType key={id} node={node} /></Suspense>
 
       {!entry && (
         <p className="form__notice is-warning" role="status">
