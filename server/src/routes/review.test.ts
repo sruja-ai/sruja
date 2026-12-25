@@ -571,6 +571,67 @@ describe('team link review', () => {
     expect((await list(reader)).body.waiting).toEqual([])
   })
 
+  it('checks several links at once with a bound, grouping versions and failing the whole queue on a read error', async () => {
+    const { records, call, ask, readers } = await world('named')
+    await readers(reader)
+    await ask(1, [reader.email])
+    const links = Array.from({ length: 9 }, (_, i) => ({ id: String(i).padStart(16, '0'), version: 1, askedAt: MADE }))
+    vi.spyOn(records, 'reviewsWaitingFor').mockResolvedValue([{ id: ID, version: 1, askedAt: MADE }, ...links, { id: ID, version: 2, askedAt: MADE }])
+    const get = records.get.bind(records)
+    let active = 0
+    let peak = 0
+    const reads = vi.spyOn(records, 'get').mockImplementation(async (id, fields) => {
+      peak = Math.max(peak, ++active)
+      try {
+        return await get(id, fields)
+      } finally {
+        active--
+      }
+    })
+    const list = () => call(reader, 'GET', '/reviews')
+    expect(await list()).toMatchObject({ status: 200, body: { waiting: [{ id: ID }] } })
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(4)
+    expect(reads).toHaveBeenCalledTimes(10)
+    expect(reads).toHaveBeenCalledWith(ID, 'summary')
+    expect(await get(ID, 'summary')).not.toHaveProperty('diagramJson')
+
+    reads.mockImplementation(async id => {
+      if (id === links[8]!.id) throw new Error('private link')
+      return get(id)
+    })
+    expect(await list()).toEqual({ status: 503, body: { error: 'unknown' } })
+  })
+
+  it('stops opening older links only once the newest 50 accessible requests and one more are known', async () => {
+    const { db, call, records, readers, ask, advance, publish } = await world('named')
+    await readers(reader, peer)
+    await ask()
+    advance(1)
+    await publish(1, next)
+    await ask(2)
+    const link = (await db.collection('shares').doc(ID).get()).data!()!
+    const version = (await db.collection(`shares/${ID}/versions`).doc('1').get()).data!()!
+    const review = (await db.collection(`shares/${ID}/reviews`).doc('1').get()).data!()!
+    // The newest link also has the oldest request. It must not displace a newer one from the next batch.
+    for (let i = 1; i <= 64; i++) {
+      const id = String(i).padStart(16, '0')
+      const askedAt = new Date(NOW + i * 1000)
+      const stored = JSON.parse(String(review.review))
+      stored.asked.at = askedAt.toISOString()
+      if (i < 63) await db.collection('shares').doc(id).set(link)
+      await db.collection(`shares/${id}/versions`).doc('1').set(version)
+      await db.collection(`shares/${id}/reviews`).doc('1').set({ ...review, askedAt, review: JSON.stringify(stored) })
+    }
+    const reads = vi.spyOn(records, 'get')
+    const { body } = await call(reader, 'GET', '/reviews')
+    expect(body.more).toBe(true)
+    expect(body.waiting.map((one: { id: string }) => one.id)).toEqual([
+      ID, ...Array.from({ length: 49 }, (_, i) => String(62 - i).padStart(16, '0')),
+    ])
+    expect(reads.mock.calls.length).toBeLessThan(65)
+  })
+
   it('says that the waiting reviews could not be read, never that there are none', async () => {
     const { env, records } = await world('named')
     vi.spyOn(records, 'reviewsWaitingFor').mockRejectedValueOnce(new Error('FAILED_PRECONDITION: private words'))

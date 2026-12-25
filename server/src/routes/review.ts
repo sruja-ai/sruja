@@ -13,6 +13,8 @@ import { admitWithoutTelling, signInForTeam } from './team.ts'
 
 /** The most waiting reviews one answer lists. Each one is checked against its link as it is now. */
 const QUEUE_LIMIT = 50
+// Bound concurrent reads and transactions even when a reviewer has hundreds of links.
+const LINKS_PER_BATCH = 4
 
 async function readChange(request: Request) {
   try {
@@ -66,7 +68,7 @@ export async function reviewsWaiting(request: Request, env: Env, allowed: Allowe
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `reviews:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
 
   async function waitingOn(id: string, versions: ReadonlySet<number>): Promise<WaitingReview[]> {
-    const record = await records.get(id)
+    const record = await records.get(id, 'summary')
     if (!record || !(await mayOpen(records, record, who as Who, now))) return []
     const state = await records.review(record, person)
     if (!state || !('reviews' in state)) return []
@@ -74,11 +76,29 @@ export async function reviewsWaiting(request: Request, env: Env, allowed: Allowe
       ? [{ id, title: record.title, version: one.version, latestVersion: state.version, askedBy: one.askedBy, askedAt: one.askedAt, note: one.note }] : []))
   }
   try {
-    const byLink = new Map<string, Set<number>>()
-    for (const { id, version } of await records.reviewsWaitingFor(person.email)) byLink.set(id, (byLink.get(id) ?? new Set()).add(version))
+    // Use the existing waitingFor index. The first request for each link bounds the date of every version on it.
+    const candidates = await records.reviewsWaitingFor(person.email)
+    candidates.sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+    const byLink = new Map<string, { newest: string; versions: Set<number> }>()
+    for (const { id, version, askedAt } of candidates) {
+      const group = byLink.get(id) ?? { newest: askedAt, versions: new Set<number>() }
+      group.versions.add(version)
+      byLink.set(id, group)
+    }
     const waiting: WaitingReview[] = []
-    for (const [id, versions] of byLink) waiting.push(...(await waitingOn(id, versions)))
-    waiting.sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+    const links = [...byLink]
+    for (let start = 0; start < links.length; start += LINKS_PER_BATCH) {
+      const batch = links.slice(start, start + LINKS_PER_BATCH)
+      const results = await Promise.all(batch.map(([id, group]) => waitingOn(id, group.versions)))
+      for (const reviews of results) waiting.push(...reviews)
+      waiting.sort((a, b) => b.askedAt.localeCompare(a.askedAt))
+      // An older version on a checked link may still be displaced. Keep one extra accessible review to prove "more".
+      if (waiting.length > QUEUE_LIMIT) {
+        waiting.length = QUEUE_LIMIT + 1
+        const next = links[start + LINKS_PER_BATCH]
+        if (!next || next[1].newest <= waiting[QUEUE_LIMIT - 1]!.askedAt) break
+      }
+    }
     const queue: ReviewQueue = { waiting: waiting.slice(0, QUEUE_LIMIT), more: waiting.length > QUEUE_LIMIT }
     return reply(200, allowed, queue)
   } catch {

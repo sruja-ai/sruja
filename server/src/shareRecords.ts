@@ -157,13 +157,21 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     },
     review(link, person, asked) {
       return withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
-        reviewRecords(db, link.id).review(tx, current, data, person, now, asked))
+        reviewRecords(db, link.id).review(tx, current, data, person, now, asked), asked ? undefined : 'summary')
     },
     async reviewsWaitingFor(address) {
-      const asked = await db.collectionGroup('reviews').where('waitingFor', 'array-contains', address.trim().toLowerCase()).get()
-      return asked.docs.map((one) => ({ id: one.ref.parent.parent.id, version: Number(one.data().n) }))
+      const asked = await db.collectionGroup('reviews').where('waitingFor', 'array-contains', address.trim().toLowerCase()).select('n', 'askedAt').get()
+      return asked.docs.map((one) => {
+        const data = one.data()
+        return { id: one.ref.parent.parent.id, version: Number(data.n), askedAt: when(data.askedAt).toISOString() }
+      })
     },
-    async get(id) {
+    async get(id, fields) {
+      if (fields === 'summary') {
+        const [row] = await db.getAll(at(id), { fieldMask: SUMMARY_FIELDS })
+        const data = row!.data()
+        return data ? fromData(id, data) : null
+      }
       const kept = await at(id).get()
       if (!kept.exists) return null
       return fromData(id, kept.data?.() ?? {})

@@ -124,6 +124,12 @@ export function aFakeDb(txGot?: string[]): ShareDb {
     collectionGroup(name: string) {
       return {
         where: (field: string, op: string, value: unknown) => ({
+          select(...fields: string[]) {
+            return { get: async () => {
+              const { docs } = await this.get()
+              return { docs: docs.map(row => ({ ...row, data: () => only(row.data(), fields) })) }
+            } }
+          },
           async get() {
             const found = [...docs.entries()]
               .map(([key, data]) => ({ parts: key.split('/'), data }))
