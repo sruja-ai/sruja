@@ -1,4 +1,4 @@
-import { chmod, copyFile, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, writeFile } from 'node:fs/promises'
 import { build } from 'vite'
 import pkg from '../package.json' with { type: 'json' }
 
@@ -18,6 +18,9 @@ await build({
 })
 await chmod(outDir + '/sruja.js', 0o755)
 for (const file of ['LICENSE-MIT', 'LICENSE-APACHE']) await copyFile(file, outDir + '/' + file)
+// Only the skill and its runtime helper belong in the installed package.
+await mkdir(outDir + '/skills/sruja/scripts', { recursive: true })
+for (const file of ['skills/sruja/SKILL.md', 'skills/sruja/scripts/capabilities.mjs']) await copyFile(file, outDir + '/' + file)
 const manifest = {
   name: '@sruja/cli',
   private: true,
