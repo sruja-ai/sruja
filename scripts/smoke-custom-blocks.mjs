@@ -174,6 +174,8 @@ async function walk(browser, url, { width, height }) {
     await sheet.getByLabel('Is a kind of', { exact: true }).selectOption('service')
     await choose(page, phone, sheet, 'colours', colour)
     await choose(page, phone, sheet, 'icons', 'Database')
+    // A ledger can look like a data store while still following the service rules.
+    await choose(page, phone, sheet, 'shapes', 'Cylinder')
     await addProperty(page, phone, sheet, 1, 'Settles in', 'enum', ['Days', 'Weeks'])
     await addProperty(page, phone, sheet, 2, 'Audited', 'boolean')
     await addProperty(page, phone, sheet, 3, 'Fee', 'number')
@@ -251,6 +253,8 @@ async function walk(browser, url, { width, height }) {
     await page.reload()
     await page.locator(`.react-flow__node[data-id="${id}"]`).waitFor()
     assert.match((await drawn(page, id)).said, new RegExp(`^${TYPE} 1, ${RENAMED}, block, `), `${at}: the drawn block after a reload`)
+    assert.equal((await openModel(page)).blockShapes.paymentLedger, 'cylinder', `${at}: the outline after a reload`)
+    assert.equal(await page.locator(`.react-flow__node[data-id="${id}"] .block--cylinder`).count(), 1, `${at}: the cylinder was not drawn`)
     assert.deepEqual((await openModel(page)).blocks, changed, `${at}: the types after a reload`)
     assert.deepEqual((await openModel(page)).nodes.find((one) => one.id === id)?.props, VALUES, `${at}: the values after a reload`)
 
