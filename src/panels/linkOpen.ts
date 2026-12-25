@@ -24,25 +24,26 @@ export async function openWatched(one: Watching): Promise<void> {
 /**
  * Opens one version of a team link beside what is on screen and, when the version (or its head/history
  * row) names a landing, goes to the changed diagram and selects the changed block. `land` goes somewhere else instead.
+ * Once `isWanted` returns false, because the sheet that asked was closed, nothing is opened and nothing is said.
  * Returns the id of the new copy on show, or null where none is.
  */
-export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing, land?: () => Promise<void>): Promise<string | null> {
+export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing, { land, isWanted }: { land?: () => Promise<void>; isWanted?: () => boolean } = {}): Promise<string | null> {
   // What one account may open is not shown once another is signed in, even while the first one's token is on its way.
   const uid = firebaseAuth().current()?.uid
   const token = await firebaseAuth().idToken()
-  if (uid !== firebaseAuth().current()?.uid) return null
+  if (uid !== firebaseAuth().current()?.uid || isWanted?.() === false) return null
   if (!token) {
     useUi.getState().toast('error', 'Sign in to open a version of this team link.')
     return null
   }
   const fetched = await fetchTeamVersion(share, n, token)
-  if (uid !== firebaseAuth().current()?.uid) return null
+  if (uid !== firebaseAuth().current()?.uid || isWanted?.() === false) return null
   if (!fetched.ok) {
     useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
     return null
   }
   const before = new Set(useDiagrams.getState().listing.map((item) => item.id))
-  const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram))
+  const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram), isWanted)
   if (!opened) return null
   // Only a newly imported copy (including a nested landing) can own a timeline visit.
   const copies = useDiagrams.getState().listing.filter((item) => !before.has(item.id))

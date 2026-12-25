@@ -8,6 +8,7 @@ import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/di
 import { useDiagram } from '../state/store.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { fakeTeamService } from '../testing/teamService.ts'
+import { useUi } from '../state/ui.ts'
 import { openThreadPlace } from './discussionOpen.ts'
 import { askPlaces } from './discussionPlaces.ts'
 import { placeOf } from './discussionWords.ts'
@@ -84,6 +85,7 @@ it('offers the review questions about what is selected, which the service takes 
 })
 
 it('knows the published diagram of a copy, whose own id is another', async () => {
+  useUi.getState().setDiscussion(true)
   await openThreadPlace(LINK, { id: 't', version: 1, anchor: { kind: 'diagram', diagram: 'leaf' }, words: 'Orders', messages: [], resolved: false, canResolve: false, current: false, inHistory: true })
   const { id } = useDiagrams.getState()
   expect(id).not.toBe('leaf')

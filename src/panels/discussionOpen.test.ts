@@ -10,6 +10,7 @@ import { originOf } from '../state/teamLinks.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
+import { promiseGate } from '../testing/promiseGate.ts'
 import { openThreadPlace } from './discussionOpen.ts'
 
 vi.mock('../io/share.ts', async (original) => ({ ...(await original<typeof import('../io/share.ts')>()), fetchTeamVersion: vi.fn() }))
@@ -101,12 +102,49 @@ describe('opening what a thread is about', () => {
     expect(nameOfSelected()).toBe('Billing')
   })
 
+  it('stays open until the version is on show', async () => {
+    publish(ORDERS)
+    const gate = promiseGate()
+    token = async () => {
+      await gate.promise
+      return 'token'
+    }
+    const before = useDiagrams.getState().id
+    const opening = openAt({ kind: 'block', diagram: null, id: 'b' })
+    await Promise.resolve()
+    expect(useUi.getState().discussion).toBe(true)
+    gate.resolve()
+    await opening
+    expect(useUi.getState().discussion).toBe(false)
+    expect(useDiagrams.getState().id).not.toBe(before)
+    expect(nameOfSelected()).toBe('Billing')
+  })
+
+  it('opens nothing once the person has closed the discussion, and leaves one opened since', async () => {
+    publish(ORDERS)
+    const gate = promiseGate()
+    token = async () => {
+      await gate.promise
+      return 'token'
+    }
+    const before = useDiagrams.getState().id
+    const opening = openAt({ kind: 'link' })
+    useUi.getState().setDiscussion(false)
+    useUi.getState().setDiscussion(true)
+    gate.resolve()
+    await opening
+    expect(useDiagrams.getState().id).toBe(before)
+    expect(useUi.getState().discussion).toBe(true)
+    expect(toasts()).toEqual([])
+  })
+
   it('leaves the open diagram where the version is refused', async () => {
     vi.mocked(fetchTeamVersion).mockResolvedValue({ ok: false, reason: 'none' })
     const before = useDiagrams.getState().id
     await openAt({ kind: 'link' })
     expect(useDiagrams.getState().id).toBe(before)
     expect(toasts()).toHaveLength(1)
+    expect(useUi.getState().discussion).toBe(false)
   })
 
   it('says so when the sign-in cannot be renewed', async () => {
