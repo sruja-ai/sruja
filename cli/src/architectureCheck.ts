@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { compareFiles } from './diffData.ts'
 import { nodeRegistry } from './packs.ts'
+import { checkCommittedProject } from './projectCheck.ts'
 import { InputError, MAX_FILE_BYTES, revisionOf } from './readInput.ts'
 import { reviewsForDiff } from './review.ts'
 import type { Review } from './review.ts'
@@ -54,10 +55,14 @@ function summary(before: Version | undefined, after: Version | undefined, path: 
 
 /** Read both sides from Git objects, never following a checked-out link or reading an uncommitted edit. */
 export async function architectureCheck(args: readonly string[], io: Io, cwd = process.cwd()): Promise<number> {
-  const [ref] = args
-  if (!ref || args.length !== 1 || ref.startsWith('-')) throw new InputError('architecture-check: name one base commit or branch')
+  const [ref, flag, root, entry] = args
+  if (!ref || (args.length !== 1 && (args.length !== 4 || flag !== '--project' || !root || !entry)) || ref.startsWith('-')) throw new InputError('architecture-check: name one base commit or branch')
+  if (root && root !== '.' && (/[\\:\p{Cc}]/u.test(root) || root.split('/').some(part => !part || part === '.' || part === '..'))) {
+    io.err('Use a repository-relative project directory or .')
+    return 2
+  }
   const registry = nodeRegistry()
-  const git = (...argv: string[]) => execFileSync('git', argv, { cwd, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_FILE_BYTES })
+  const git = (...argv: string[]) => execFileSync('git', argv, { cwd, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: MAX_FILE_BYTES })
 
   async function read(mode: string, id: string, path: string): Promise<Version | undefined> {
     if (mode === '000000') return undefined
@@ -75,6 +80,7 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
     }
   }
 
+  let projectFailed = false
   let errors = 0
   let diagrams = 0
   let failure = 'the comparison tool could not run after it was installed; no diagram was compared.'
@@ -84,10 +90,26 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
     await reviewsForDiff({ path: 'startup check', bytes, revision: revisionOf(bytes) }, registry)
     failure = 'no merge base with the base branch; no diagram was compared.'
     const commit = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').toString().trim()
-    const base = git('merge-base', commit, 'HEAD').toString().trim()
+    const head = git('rev-parse', '--verify', 'HEAD^{commit}').toString().trim()
+    const base = git('merge-base', commit, head).toString().trim()
+    if (root && entry) {
+      failure = 'the linked project could not be checked.'
+      for (const [label, revision] of [['Base', base], ['HEAD', head]] as const) {
+        const report = (message: string) => io.err(diagnostic(label + ' project: ' + message))
+        let valid = false
+        try {
+          valid = await checkCommittedProject(root, entry, revision, { out: () => {}, err: report }, git) === 0
+        } catch (error) {
+          if (!(error instanceof InputError)) throw error
+          report(error.message)
+        }
+        io.out(label + ' project: ' + (valid ? 'valid' : 'invalid') + '.')
+        if (label === 'HEAD') projectFailed = !valid
+      }
+    }
     failure = 'the changed files could not be listed; no diagram was compared.'
     // Raw records give both modes and blob IDs, then one path (two for a rename or copy).
-    const fields = git('diff', '--raw', '--no-abbrev', '-z', '-M', base, 'HEAD', '--', '*.json').toString().split('\0')
+    const fields = git('diff', '--raw', '--no-abbrev', '-z', '-M', base, head, '--', '*.json').toString().split('\0')
     failure = 'the comparison tool could not read or compare the changed files.'
     for (let i = 0; i < fields.length - 1;) {
       const [oldMode, mode, oldId, id, status] = fields[i++]!.slice(1).split(' ')
@@ -113,5 +135,5 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
   }
   if (!errors && !diagrams) io.out('No diagram files changed; nothing to compare.')
   if (errors) io.err(`${errors} changed file(s) could not be compared.`)
-  return errors ? 1 : 0
+  return errors || projectFailed ? 1 : 0
 }
