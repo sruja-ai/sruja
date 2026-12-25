@@ -2,10 +2,11 @@
 # Copy this file to .github/workflows/architecture-check.yml to switch it on; delete it to remove the check.
 # Nothing here needs an account, a hosted service, a secret, or a write permission.
 #
-# The trigger watches every JSON file, since a diagram is one; the step compares the files that hold a
-# drawing and lists the ones that do not. A changed drawing is reported in the job summary and never
-# fails the step by itself. A file that held a drawing on the base branch and can no longer be read as
-# one is an error, as are a failed fetch or install. The change list is read NUL-separated, so a file
+# The trigger watches every JSON file, since a diagram is one. The step compares changed drawings in
+# the job summary and never fails the step by itself. A file that held a drawing on the base branch
+# and can no longer be read as one is an error, as are a failed fetch or install. A file that held no
+# drawing on the base branch, including one that is not valid JSON, is skipped with the reason; a
+# diagram with no readable base version says so. The change list is read NUL-separated, so a file
 # whose name has a space, a quote, a backtick, a line break or a leading dash arrives whole and is
 # shown safely.
 name: Architecture check
@@ -110,37 +111,62 @@ jobs:
           git diff --name-status -z "$BASE" HEAD -- '*.json' > "$CHANGES" || fail "the changed files could not be listed; no diagram was compared."
           errors=0
           diagrams=0
-          # A file that holds no diagram and held none on the base branch either.
-          skip() { printf -- '- %s %s; skipped.\n' "$(code "$FILE")" "$1" >> "$SUMMARY"; }
+          # Why a file without a diagram is skipped, by the kind() code for its content.
+          skip_reason() {
+            case "$1" in
+              3) printf 'holds no diagram' ;;
+              4) printf 'is not valid JSON' ;;
+              5) printf 'could not be read' ;;
+              *) printf 'could not be compared' ;;
+            esac
+          }
+          skip_text() { printf -- '- %s %s; skipped.\n' "$(code "$FILE")" "$1" >> "$SUMMARY"; }
+          skip() { skip_text "$(skip_reason "$1")"; }
+          skip_base() {
+            case "$1" in
+              3) skip_text "held no diagram" ;;
+              4) skip_text "was not valid JSON" ;;
+              5) skip_text "could not be read" ;;
+              *) skip_text "held no diagram" ;;
+            esac
+          }
           # A file that held a diagram on the base branch and can no longer be read as one.
           broken() { printf -- '- Error: %s held a diagram on the base branch %s; it could not be compared.\n' "$(code "$FILE")" "$1" >> "$SUMMARY"; errors=$((errors + 1)); }
           while IFS= read -r -d '' STATUS && IFS= read -r -d '' FILE; do
             case "$STATUS" in
               D*)
-                if git show "$BASE:$FILE" > "$BASE_FILE" 2>/dev/null && kind "$BASE_FILE"; then
+                BASE_KIND=0
+                if git show "$BASE:$FILE" > "$BASE_FILE" 2>/dev/null; then
+                  kind "$BASE_FILE" || BASE_KIND=$?
+                else
+                  BASE_KIND=5
+                fi
+                if [ "$BASE_KIND" -eq 0 ]; then
                   printf -- '- %s was removed on this branch; nothing to compare it against.\n' "$(code "$FILE")" >> "$SUMMARY"
                   diagrams=$((diagrams + 1))
                 else
-                  skip "held no diagram"
+                  skip_base "$BASE_KIND"
                 fi
                 continue ;;
               A*)
-                if kind "$FILE"; then
+                HEAD_KIND=0; kind "$FILE" || HEAD_KIND=$?
+                if [ "$HEAD_KIND" -eq 0 ]; then
                   printf -- '- %s is new on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
                   diagrams=$((diagrams + 1))
                 else
-                  skip "holds no diagram"
+                  skip "$HEAD_KIND"
                 fi
                 continue ;;
             esac
             OLD="$FILE"
             case "$STATUS" in R*|C*) IFS= read -r -d '' FILE ;; esac
             if ! git show "$BASE:$OLD" > "$BASE_FILE" 2>/dev/null; then
-              if kind "$FILE"; then
+              HEAD_KIND=0; kind "$FILE" || HEAD_KIND=$?
+              if [ "$HEAD_KIND" -eq 0 ]; then
                 printf -- '- %s is not on the base branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
                 diagrams=$((diagrams + 1))
               else
-                skip "holds no diagram"
+                skip "$HEAD_KIND"
               fi
               continue
             fi
@@ -154,12 +180,17 @@ jobs:
                 5) broken "but could not be read"; continue ;;
                 *) broken "but could not be compared"; continue ;;
               esac
-            elif [ "$HEAD_KIND" -eq 0 ]; then
-              printf -- '- %s is new as a diagram on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
-              diagrams=$((diagrams + 1))
-              continue
             else
-              skip "holds no diagram"
+              if [ "$HEAD_KIND" -eq 0 ]; then
+                if [ "$BASE_KIND" -eq 3 ]; then
+                  printf -- '- %s is new as a diagram on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
+                else
+                  printf -- '- %s has a diagram now, but there is no readable earlier version on the base branch to compare with.\n' "$(code "$FILE")" >> "$SUMMARY"
+                fi
+                diagrams=$((diagrams + 1))
+                continue
+              fi
+              skip "$HEAD_KIND"
               continue
             fi
             HEAD_PATH="$FILE"

@@ -181,28 +181,38 @@ runTest('the example architecture check compares changed diagrams in another rep
       assert.ok(!result.summary.includes('No diagram files changed'), 'errors are not nothing-to-compare')
       assert.match(result.log, /4 changed file\(s\) could not be compared\./)
     }
-    // A file without a diagram is skipped even when it is not valid JSON, and a diagram added to a file is noted.
+    // A file without a diagram on the base branch is skipped with its reason, even when it is not valid JSON.
     {
       const comments = (value) => `// keep ${value}\n{"compilerOptions":{"strict":${value}}}\n`
       const dir = newRepo({
         'tsconfig.json': comments('true'),
+        'plain-to-broken.json': '{"name":"before"}\n',
+        'repaired.json': '{ broken\n',
         'removed.json': JSON.stringify({ name: 'removed', version: '1.0.0', dependencies: { one: '1.0.0', two: '2.0.0' }, scripts: { test: 'node --test' } }),
         'become-diagram.json': '{"name":"before"}\n',
       })
       write(dir, 'tsconfig.json', comments('false'))
+      write(dir, 'plain-to-broken.json', '{"name":oops}\n')
+      write(dir, 'repaired.json', diagram('Repaired API'))
       rmSync(join(dir, 'removed.json'))
       write(dir, 'become-diagram.json', diagram('Now drawn'))
       write(dir, 'added-commented.json', comments('null'))
+      write(dir, 'added-plain.json', '{"name":"plain"}\n')
       write(dir, 'new-diagram.json', diagram('Added API'))
       commitAll(dir)
       const result = run(dir)
       assert.equal(result.status, 0, result.log)
+      const said = result.summary.split('\n')
       assert.ok(!result.summary.includes('Error:'), 'a file without a diagram does not fail the check')
-      assert.match(result.summary, /- `tsconfig\.json` holds no diagram; skipped\./)
-      assert.match(result.summary, /- `added-commented\.json` holds no diagram; skipped\./)
+      assert.match(result.summary, /- `tsconfig\.json` is not valid JSON; skipped\./)
+      assert.match(result.summary, /- `added-commented\.json` is not valid JSON; skipped\./)
+      assert.match(result.summary, /- `plain-to-broken\.json` is not valid JSON; skipped\./)
+      assert.match(result.summary, /- `added-plain\.json` holds no diagram; skipped\./)
       assert.match(result.summary, /- `removed\.json` held no diagram; skipped\./)
+      assert.match(result.summary, /- `repaired\.json` has a diagram now, but there is no readable earlier version on the base branch to compare with\./)
       assert.match(result.summary, /- `become-diagram\.json` is new as a diagram on this branch; nothing to compare it against yet\./)
       assert.match(result.summary, /- `new-diagram\.json` is new on this branch; nothing to compare it against yet\./)
+      assert.ok(!said.some((line) => (line.includes('added-commented.json') || line.includes('added-plain.json')) && line.includes('is new on this branch')), 'a new non-diagram does not read as a new diagram')
       assert.ok(!result.summary.includes('No diagram files changed'), 'an added diagram is a change')
     }
     // A failed install fails the step with a clear message, not "nothing to compare".
