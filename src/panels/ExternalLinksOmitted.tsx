@@ -1,8 +1,23 @@
+import { useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useDiagrams } from '../state/diagrams.ts'
 
-/** Says that links to outside records are not in the copy being sent. Shown only when there are some to leave out. */
+/** Private addresses enter the page only when the person sharing asks to inspect them. */
 export function ExternalLinksOmitted() {
-  const some = useDiagrams((state) => state.shareHasExternalLinks())
-  if (!some) return null
-  return <p className="dialog__text">Links to outside records are left out of the shared copy.</p>
+  const urls = useDiagrams(useShallow((state) => state.omittedExternalUrls()))
+  const [shown, setShown] = useState(false)
+  if (!urls.length) return null
+  return (
+    <div className="dialog__text">
+      Links to outside records are left out of the shared copy.{' '}
+      <button type="button" className="link-button" aria-expanded={shown} onClick={() => setShown(!shown)}>
+        {shown ? 'Hide' : 'Show'} {urls.length} {urls.length === 1 ? 'address' : 'addresses'}
+      </button>
+      {shown && (
+        <ul className="share__omitted" aria-label="Addresses left out">
+          {urls.map(url => <li key={url}><bdi>{url}</bdi></li>)}
+        </ul>
+      )}
+    </div>
+  )
 }

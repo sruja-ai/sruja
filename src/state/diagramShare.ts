@@ -15,7 +15,7 @@ import { useUi } from './ui.ts'
 import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 import { publishBundleOf } from './diagrams.ts'
 import { useDiagram } from './store.ts'
-import { hasExternalLinks } from '../model/externalLinks.ts'
+import { externalUrlsOf } from '../model/externalLinks.ts'
 import { hasLinkedSystems } from '../model/linkedSystems.ts'
 import { responsibilitiesOf } from '../model/responsibilities.ts'
 import { sharedModel } from '../model/sharedModel.ts'
@@ -161,7 +161,7 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
   clear(diagramIdsIn(result))
 }
 
-export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'shareHasLinkedSystems' | 'shareNamesOwners' | 'shareNamesResponsible' | 'shareNamesInPolicyRecords' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
+export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'omittedExternalUrls' | 'shareHasLinkedSystems' | 'shareNamesOwners' | 'shareNamesResponsible' | 'shareNamesInPolicyRecords' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
     toShare: (includeEvidence = false) => {
       const text = sharedText(ctx, includeEvidence, 'anyone')
@@ -179,7 +179,14 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     shareHasEvidence: () => someSharedModel(ctx, hasEvidence),
 
-    shareHasExternalLinks: () => someSharedModel(ctx, hasExternalLinks),
+    omittedExternalUrls: () => {
+      try {
+        const diagrams = publishBundleOf(ctx.current().id, useDiagram.getState().model)
+        return [...new Set(diagrams.flatMap(({ model }) => externalUrlsOf(model)))]
+      } catch {
+        return []
+      }
+    },
 
     shareHasLinkedSystems: () => someSharedModel(ctx, hasLinkedSystems),
 

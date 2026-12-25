@@ -1244,3 +1244,11 @@
   color: var(--ink-500);
   font-size: var(--text-s);
 }
+
+.share__omitted {
+  padding-inline-start: var(--space-20);
+  margin-block: var(--space-8) 0;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}

@@ -169,6 +169,10 @@ function holding<T extends { externalLinks?: ExternalLink[] }>(holder: T, links:
 /** Every place in a model that can hold links. */
 const holdersOf = (model: Model): { externalLinks?: ExternalLink[] }[] => [model, ...model.nodes, ...model.edges, ...(model.flows ?? [])]
 
+/** Addresses on all four kinds of target, in drawing order. */
+export const externalUrlsOf = (model: Model): string[] =>
+  holdersOf(model).flatMap(holder => holder.externalLinks?.map(link => link.url) ?? [])
+
 /** Whether the model holds a link anywhere. */
 export const hasExternalLinks = (model: Model): boolean => holdersOf(model).some((holder) => holder.externalLinks !== undefined)
 
