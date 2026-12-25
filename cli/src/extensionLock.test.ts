@@ -22,6 +22,9 @@ it('checks the locked inputs from the approved fixture list, never a path suppli
   const manifest = lock()
   const valid = validate()
   expect(valid(manifest), JSON.stringify(valid.errors)).toBe(true)
+  const pins = [manifest.diagram, manifest.library, manifest.mapping, ...manifest.profiles]
+  expect(new Set(pins.map(pin => pin.file)).size).toBe(pins.length)
+  expect(new Set(manifest.profiles.map((pin: { id: string }) => pin.id)).size).toBe(manifest.profiles.length)
   const inputs = files.map(file => {
     const bytes = read(example + file)
     const data = JSON.parse(bytes.toString())
