@@ -24,6 +24,8 @@ connection, with the questions the change settles and the ones it adds. It uses 
 the change adds an invariant the earlier drawing did not have, which is what a pull request
 check wants: an invariant that was already there, or one the change settles, does not fail it.
 
+The optional pull-request check in [architecture-check.example.yml](architecture-check.example.yml) runs this `diff` over changed diagrams. The workflow fetches the tool from the public repository at the commit of release `sruja-v0.11.0`, installs its runtime dependencies in the runner's temporary directory, and compares each changed diagram with the base branch. A file that is valid JSON without a diagram is listed as skipped; a diagram that stops being one, invalid JSON, an unreadable file, a failed fetch or a failed install is an error and fails the step after the other files are compared. To move to a newer release, change the pinned commit in the workflow to the commit its release tag names. The example needs only read permission and installs nothing in the adopting repository.
+
 `freshness` reads the saved review in each file (the `reviewBaseline` a person's marking as
 checked records) and says who reviewed it, when, and how many changes a reviewer would act on
 stand between that baseline and the drawing now. With `--gate` it exits 1 when at least one

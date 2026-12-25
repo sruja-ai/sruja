@@ -1,11 +1,12 @@
 # The architecture comparison as an optional pull-request check (roadmap #177).
 # Copy this file to .github/workflows/architecture-check.yml to switch it on; delete it to remove the check.
-# Nothing here needs an account, a hosted service, or a write permission.
+# Nothing here needs an account, a hosted service, a secret, or a write permission.
 #
-# The trigger watches every JSON file, since a diagram is one; the step reads each changed file as a
-# diagram and passes the ones that are not (package.json and friends), so the check fails on nothing
-# but a named finding. To watch only where your team keeps diagrams, list those paths under `paths`.
-# The change list is read NUL-separated, so a file whose name has a space in it arrives whole.
+# The trigger watches every JSON file, since a diagram is one; the step compares the files that hold a
+# drawing and lists the ones that do not. A changed drawing is reported in the job summary and never
+# fails the step by itself. A file that cannot be read or compared is an error. The change list is read
+# NUL-separated, so a file whose name has a space, a quote, a backtick, a line break or a leading dash
+# arrives whole and is shown safely.
 name: Architecture check
 
 on:
@@ -21,49 +22,139 @@ jobs:
     name: Compare changed diagrams with the base branch
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
-      # The command is part of the repository; no install is needed to run it.
       - name: Compare the changed diagram files
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          BASE="$(git merge-base origin/${{ github.base_ref }} HEAD)"
-          : > architecture-summary.md
+          SUMMARY="$RUNNER_TEMP/architecture-summary.md"
+          : > "$SUMMARY"
+          fail() { printf 'Error: %s\n' "$1" >&2; printf 'Error: %s\n' "$1" >> "$SUMMARY"; exit 1; }
+          BASE="$(git merge-base "origin/$BASE_REF" HEAD)" || fail "no merge base with the base branch; no diagram was compared."
+
+          # The longest run of backticks in a string.
+          backticks_in() {
+            local rest="$1" count longest=0 bt='`'
+            while [[ "$rest" == *"$bt"* ]]; do
+              rest="${rest#*"$bt"}"
+              count=1
+              while [[ "${rest:0:1}" == "$bt" ]]; do rest="${rest:1}"; count=$((count + 1)); done
+              if (( count > longest )); then longest=$count; fi
+            done
+            printf '%s' "$longest"
+          }
+          ticks() { printf '\140%.0s' $(seq 1 "$1"); }
+          # A file name as markdown inline code; line breaks are shown as \n so it stays on one line.
+          code() {
+            local text="$1" n
+            text="${text//$'\r'/\\r}"
+            text="${text//$'\n'/\\n}"
+            n=$(backticks_in "$text")
+            if [[ "${text:0:1}" == '`' || "${text: -1}" == '`' || ( "${text:0:1}" == ' ' && "${text: -1}" == ' ' ) ]]; then
+              printf '%s %s %s' "$(ticks $((n + 1)))" "$text" "$(ticks $((n + 1)))"
+            else
+              printf '%s%s%s' "$(ticks $((n + 1)))" "$text" "$(ticks $((n + 1)))"
+            fi
+          }
+          # A fenced block whose fence is longer than any run of backticks in the text.
+          block() {
+            local n fence
+            n=$(backticks_in "$1")
+            if (( n < 3 )); then n=3; else n=$((n + 1)); fi
+            fence=$(ticks "$n")
+            printf '%s\n%s\n%s\n' "$fence" "$1" "$fence"
+          }
+          # 0 a diagram, 3 valid JSON without a diagram, 4 not valid JSON, 5 could not be read.
+          kind() {
+            node -e '
+              const fs = require("node:fs");
+              let text, parsed;
+              try { text = new TextDecoder("utf-8", { fatal: true }).decode(fs.readFileSync(process.argv[1])); }
+              catch { process.exit(5); }
+              try { parsed = JSON.parse(text); }
+              catch (error) { process.exit(error instanceof SyntaxError ? 4 : 5); }
+              const record = (one) => one !== null && typeof one === "object" && !Array.isArray(one);
+              const nodes = (one) => record(one) && Array.isArray(one.nodes);
+              const diagram = record(parsed) && (nodes(parsed) || nodes(parsed.model)
+                || (Array.isArray(parsed.diagrams) && parsed.diagrams.some((one) => nodes(one && one.model))));
+              process.exit(diagram ? 0 : 3);
+            ' -- "$1"
+          }
+
+          # Tool: sruja-ai/sruja at release sruja-v0.11.0; to move to a newer release, change this commit to the one its release tag names.
+          TOOL_COMMIT=82827a584245a7da0541b75743e37b9d289600da
+          TOOL="$RUNNER_TEMP/sruja-cli"
+          rm -rf "$TOOL"
+          if ! { git init -q "$TOOL" \
+            && git -C "$TOOL" remote add origin https://github.com/sruja-ai/sruja.git \
+            && git -C "$TOOL" fetch -q --depth 1 origin "$TOOL_COMMIT" \
+            && git -C "$TOOL" checkout -q FETCH_HEAD; }; then
+            fail "the comparison tool could not be fetched at commit $TOOL_COMMIT; no diagram was compared."
+          fi
+          [ "$(git -C "$TOOL" rev-parse HEAD)" = "$TOOL_COMMIT" ] || fail "the fetched comparison tool is not commit $TOOL_COMMIT; no diagram was compared."
+          # Only the runtime dependencies, and no package install script runs.
+          if ! ( cd "$TOOL" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund > "$RUNNER_TEMP/npm-ci.log" 2>&1 ); then
+            cat "$RUNNER_TEMP/npm-ci.log" >&2
+            fail "the comparison tool could not be installed; no diagram was compared."
+          fi
+
+          CHANGES="$RUNNER_TEMP/changes"
+          BASE_FILE="$RUNNER_TEMP/base-diagram.json"
+          git diff --name-status -z "$BASE" HEAD -- '*.json' > "$CHANGES" || fail "the changed files could not be listed; no diagram was compared."
+          errors=0
+          compared=0
           while IFS= read -r -d '' STATUS && IFS= read -r -d '' FILE; do
             case "$STATUS" in
-              D*)
-                echo "- \`$FILE\` was removed on this branch; nothing to compare it against." >> architecture-summary.md
-                continue
-                ;;
-              A*)
-                echo "- \`$FILE\` is new on this branch; nothing to compare it against yet." >> architecture-summary.md
-                continue
-                ;;
+              D*) printf -- '- %s was removed on this branch; nothing to compare it against.\n' "$(code "$FILE")" >> "$SUMMARY"; continue ;;
+              A*) printf -- '- %s is new on this branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"; continue ;;
             esac
-            # A rename names two paths, old then new; $FILE holds the old one here. The comparison runs
-            # old (what the base branch has) against new (what this branch carries).
             OLD="$FILE"
-            if case "$STATUS" in R*|C*) true ;; *) false ;; esac; then
-              IFS= read -r -d '' FILE
-            fi
-            # A file the base branch does not have is new: there is nothing to compare it against yet.
-            if ! git show "$BASE:$OLD" > /tmp/base-diagram.json 2>/dev/null; then
-              echo "- \`$FILE\` is not on the base branch; nothing to compare it against yet." >> architecture-summary.md
+            case "$STATUS" in R*|C*) IFS= read -r -d '' FILE ;; esac
+            if ! git show "$BASE:$OLD" > "$BASE_FILE" 2>/dev/null; then
+              printf -- '- %s is not on the base branch; nothing to compare it against yet.\n' "$(code "$FILE")" >> "$SUMMARY"
               continue
             fi
-            # Exit 2 says the file is not a diagram at all. package.json and friends pass by in silence.
-            OUT=$(node scripts/compare-diagrams.ts --base /tmp/base-diagram.json --head "$FILE" 2>/tmp/compare-error.txt)
-            if [ $? -eq 2 ]; then continue; fi
-            echo "## $FILE" >> architecture-summary.md
-            echo "$OUT" >> architecture-summary.md
-            echo >> architecture-summary.md
-          done < <(git diff --name-status -z "$BASE" HEAD -- '*.json')
-          if [ ! -s architecture-summary.md ]; then
-            echo "No diagram files changed; nothing to compare." >> architecture-summary.md
+            K=0
+            kind "$FILE" || K=$?
+            case "$K" in
+              3)
+                if kind "$BASE_FILE"; then
+                  printf -- '- Error: %s held a diagram on the base branch but no longer reads as one; it could not be compared.\n' "$(code "$FILE")" >> "$SUMMARY"
+                  errors=$((errors + 1))
+                else
+                  printf -- '- %s holds no diagram; skipped.\n' "$(code "$FILE")" >> "$SUMMARY"
+                fi
+                continue ;;
+              4) printf -- '- Error: %s is not valid JSON; it could not be compared.\n' "$(code "$FILE")" >> "$SUMMARY"; errors=$((errors + 1)); continue ;;
+              5) printf -- '- Error: %s could not be read; it could not be compared.\n' "$(code "$FILE")" >> "$SUMMARY"; errors=$((errors + 1)); continue ;;
+              0) ;;
+              *) printf -- '- Error: %s could not be compared.\n' "$(code "$FILE")" >> "$SUMMARY"; errors=$((errors + 1)); continue ;;
+            esac
+            HEAD_PATH="$FILE"
+            case "$FILE" in -*) HEAD_PATH="./$FILE" ;; esac
+            if OUT="$(node "$TOOL/cli/src/main.ts" diff --json "$BASE_FILE" "$HEAD_PATH" 2> "$RUNNER_TEMP/diff-error.txt")"; then
+              CHANGES_OUT="$(printf '%s' "$OUT" | node -e 'const one = JSON.parse(require("node:fs").readFileSync(0, "utf8")); console.log((one.lines.length > 0 ? one.lines : ["nothing changed"]).map((line) => "  " + line).join("\n"))')"
+              { printf '## %s\n\n' "$(code "$FILE")"; block "$CHANGES_OUT"; printf '\n'; } >> "$SUMMARY"
+              compared=$((compared + 1))
+            else
+              cat "$RUNNER_TEMP/diff-error.txt" >&2
+              printf -- '- Error: %s could not be compared; the comparison tool wrote the reason to the job log.\n' "$(code "$FILE")" >> "$SUMMARY"
+              errors=$((errors + 1))
+            fi
+          done < "$CHANGES"
+          if [ "$errors" -eq 0 ] && [ "$compared" -eq 0 ]; then
+            printf 'No diagram files changed; nothing to compare.\n' >> "$SUMMARY"
+          fi
+          if [ "$errors" -gt 0 ]; then
+            printf '%s changed file(s) could not be compared.\n' "$errors" >&2
+            exit 1
           fi
       - name: Put the summary in the job summary
         if: always()
-        run: cat architecture-summary.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat "$RUNNER_TEMP/architecture-summary.md" >> "$GITHUB_STEP_SUMMARY"
