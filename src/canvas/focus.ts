@@ -7,7 +7,7 @@ import type { Point } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
 import { movePassing } from './passingMove.ts'
 import { presentationKey, questionsAbout } from '../rules/engine.ts'
-import { narrowWindow, phoneWindow } from '../state/layout.ts'
+import { narrowWindow, phoneWindow, compactReviewWindow } from '../state/layout.ts'
 import { reducedMotion } from '../state/navMove.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi, type BadgeTarget } from '../state/ui.ts'
@@ -36,9 +36,20 @@ export function beside(badge: Rect, canvas: { w: number; h: number }, size: { w:
 
 /** Reserve space for floating controls without exhausting the canvas. */
 export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions['padding'] {
+  // When Play moves right on a short screen, fit between it and the zoom controls.
+  const surface = canvasElement()
+  if (padding === FIT_ROOM && surface && surface.clientWidth >= 500 && surface.clientHeight < 300 &&
+      compactReviewWindow() && !sideStand() && !headStand() && !surface.querySelector('.legend, .react-flow__minimap') &&
+      useUi.getState().presenting === null) {
+    const play = surface.querySelector('.canvas-play')?.getBoundingClientRect()
+    const controls = surface.querySelector('.react-flow__controls')?.getBoundingClientRect()
+    const area = surface.getBoundingClientRect()
+    if (play && controls && play.left > area.left + area.width / 2 && play.left - controls.right > 100) {
+      return { left: controls.right - area.left + 8, right: area.right - play.left + 8, top: 12, bottom: 12 }
+    }
+  }
   const roomed = roomAtTheHead(roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand()), headStand())
-  const canvas = canvasElement()
-  return canvas ? roomTrimmedTo(roomed, { w: canvas.clientWidth, h: canvas.clientHeight }) : roomed
+  return surface ? roomTrimmedTo(roomed, { w: surface.clientWidth, h: surface.clientHeight }) : roomed
 }
 
 /** The options of a fit, with room left for what stands at the foot of the canvas. */
@@ -250,7 +261,7 @@ export function showBlock(flow: ReactFlowInstance, id: string, duration = 250): 
  * automatic first fit takes the floor: a view the person saved is theirs, at whatever zoom.
  * On a phone the floor would crop the drawing, so there it is none, as it is for Fit View.
  */
-export function firstFitOptions(presenting: boolean, phone = phoneWindow()): FitViewOptions {
+export function firstFitOptions(presenting: boolean, phone = compactReviewWindow()): FitViewOptions {
   // The room is asked for as the fit runs, when the key and the small map are on the page.
   return presenting
     ? roomFor(WHOLE_VIEW)

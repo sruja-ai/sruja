@@ -35,6 +35,7 @@ let phone = false
 vi.mock('../state/layout.ts', async (original) => ({
   ...await original<typeof import('../state/layout.ts')>(),
   phoneWindow: () => phone,
+  compactReviewWindow: () => phone,
 }))
 
 /** The card on its own, as the review draws it among the others. */

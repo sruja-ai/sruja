@@ -9,7 +9,7 @@ import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey, type Finding } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
-import { phoneWindow } from '../state/layout.ts'
+import { compactReviewWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
@@ -29,7 +29,7 @@ import './finding-details.css'
  */
 function showOnCanvas(targetId: string, pressedByPointer: boolean, flow: ReactFlowInstance, model: Model, leaving?: () => void): void {
   const ui = useUi.getState()
-  if (pressedByPointer && phoneWindow() && ui.panelOpen) {
+  if (pressedByPointer && compactReviewWindow() && ui.panelOpen) {
     ui.togglePanel()
     leaving?.()
   }

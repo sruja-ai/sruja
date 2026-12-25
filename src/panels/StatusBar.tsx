@@ -4,7 +4,7 @@ import type { MouseEvent, ReactNode } from 'react'
 import { counted } from '../model/notes.ts'
 import { toolShortcut } from '../canvas/toolKeys.ts'
 import { overlappingIds } from '../model/overlaps.ts'
-import { usePhoneWindow } from '../state/layout.ts'
+import { useCompactReviewWindow } from '../state/layout.ts'
 import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useSystemReview } from '../state/systemReview.ts'
@@ -46,7 +46,7 @@ export function StatusBar() {
   const tool = useUi((state) => state.tool)
   const legendShown = useUi((state) => state.legendShown)
   const reviewShowing = useUi(showsReview)
-  const phone = usePhoneWindow()
+  const compactReview = useCompactReviewWindow()
   // Set when the keys open the review from the line, so that the focus follows once the review is on screen.
   const focusReview = useRef(false)
 
@@ -77,7 +77,7 @@ export function StatusBar() {
 
   const said = count(questions, 'question')
   // The review covers the diagram on a phone, so the way to it says what a press does instead of only counting.
-  const labelled = phone && questions > 0 && !reviewShowing
+  const labelled = compactReview && questions > 0 && !reviewShowing
   const toQuestions = (
     <button
       type="button"
