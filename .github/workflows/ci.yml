@@ -239,9 +239,9 @@ jobs:
   chromium:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # apt-get for Playwright's system packages took 9 to 10 minutes on slow mirrors (#565); every
-    # other step here stays under about 3.5 minutes.
-    timeout-minutes: 20
+    # apt-get for Playwright's system packages took 9 to 11 minutes on slow mirrors (#565), and the
+    # browser checks take 8 to 10 minutes. A job that runs out of time holds back the publish.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
