@@ -183,23 +183,43 @@ async function checkFirstExample(browser, url) {
           const button = page.getByRole('button', { name: way, exact: true })
           if (way !== 'Try a review') await page.locator('.canvas-empty summary').click()
           // The view is settled as soon as the example is drawn: a tap that comes at once must not find it still sliding there.
-          const view = () => page.locator('.react-flow__viewport').evaluate(element => element.style.transform)
+          await page.locator('.react-flow__viewport').waitFor({ state: 'attached' })
           await page.evaluate(() => {
+            const view = document.querySelector('.react-flow__viewport')
+            const initial = view.style.transform
+            const fits = (window.exampleFits = [])
             const heights = (window.canvasHeights = [])
+
             const record = () => {
-              if (document.querySelector('.react-flow__node')) heights.push(document.querySelector('.canvas').clientHeight)
+              if (document.querySelector('.react-flow__node')) {
+                const canvas = document.querySelector('.canvas')
+                if (heights.at(-1) !== canvas.clientHeight) heights.push(canvas.clientHeight)
+                const transform = document.querySelector('.react-flow__viewport').style.transform
+                if ((fits.length || transform !== initial) && fits.at(-1) !== transform) fits.push(transform)
+              }
               requestAnimationFrame(record)
             }
             record()
           })
           await button.click()
           await drawn()
-          await page.waitForTimeout(150)
-          const opened = await view()
+          await page.waitForFunction(() => window.exampleFits.length > 0)
           await page.waitForTimeout(600)
-          assert.equal(await view(), opened, `${at}: the view was still moving after the example opened`)
-          const heights = await page.evaluate(() => [...new Set(window.canvasHeights)])
+          const { fits, heights } = await page.evaluate(() => ({ fits: window.exampleFits, heights: window.canvasHeights }))
+          assert.equal(fits.length, 1, `${at}: the view moved after its first fit: ${fits.join(', ')}`)
           assert.equal(heights.length, 1, `${at}: the canvas changed height after the example was drawn: ${heights.join(', ')}`)
+          if (viewport.width === 1280 && way === 'Try a review') {
+            let count = 1
+            for (const size of [{ width: 800, height: 1280 }, viewport]) {
+              await page.setViewportSize(size)
+              await page.waitForFunction(before => window.canvasHeights.length > before, count)
+              await page.waitForTimeout(600)
+              const resized = await page.evaluate(() => window.canvasHeights)
+              count += 1
+              assert.equal(resized.length, count, `${at}: rotating to ${size.width} gave canvas heights ${resized.join(', ')}`)
+              if (size === viewport) assert.equal(resized.at(-1), heights[0], `${at}: rotating back did not restore the canvas height`)
+            }
+          }
           if (viewport.width < 600) {
             // A phone opens on the whole diagram. A wider window keeps the names readable, so a large one can reach past it.
             const offScreen = await page.evaluate(() => {
