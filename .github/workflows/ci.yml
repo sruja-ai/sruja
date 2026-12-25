@@ -135,7 +135,8 @@ jobs:
           python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
           skill="$sandbox/node_modules/@sruja/cli/skills/sruja"
           cmp skills/sruja/SKILL.md "$skill/SKILL.md"
-          node "$skill/scripts/capabilities.mjs" --allow examples --require review_open --require review_preview --bin "$sandbox/node_modules/.bin/sruja"
+          node "$skill/scripts/capabilities.mjs" --allow examples --require review_open --require review_preview --bin "$sandbox/node_modules/.bin/sruja" > "$sandbox/probe.json"
+          node -e 'const probe = require(process.argv[1]); require("node:assert/strict").equal(probe.ok, true)' "$sandbox/probe.json"
       # The entry chunk held to its byte budget (scripts/bundle-budget.json): today's sizes plus
       # ~15% headroom, a warning threshold rather than a target no change could meet. It reads the
       # build the step above just made, so no second build; elkjs is lazy-loaded, so it sits under
