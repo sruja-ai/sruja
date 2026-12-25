@@ -111,6 +111,7 @@ describe('the Library', () => {
     // The same-packs choice stands under the small arrow, closed until it is asked for.
     expect(html).toMatch(/aria-label="New with the same packs" aria-expanded="false"/)
     expect(offered).toContain('Open a file…')
+    expect(offered).toContain('Browse a project…')
     expect(offered).toContain('Open from Google Drive…')
     // Saving and exporting the open diagram are More's to offer, and marking as checked is Properties'.
     expect(offered).not.toContain('Download')

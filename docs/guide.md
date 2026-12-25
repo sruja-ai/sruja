@@ -26,6 +26,7 @@ What the app can do, how sharing works and how to set up Google Drive. New here?
 | Move around | Hold Space and drag, press `Shift+H` for the hand tool, or drag with the middle button. Press `1` to fit the diagram, or use the buttons at the foot of the canvas. While the whole diagram is on show it stays on show as panels open and close and the window changes size, until you move or zoom the view yourself; `1` or the fit button brings that back. |
 | Put a question aside | The card's × button, which puts the whole question aside in one step; or the × beside one block in its list, which puts that one alone aside. "Show N put aside" at the end of the list brings them back. |
 | Keep several diagrams | The diagram's name at the top opens the **Library**: every diagram in one list — the ones on this device, most recently used first, with your links, the ones you watch and the examples. New and Open a file stand at its head, and each device row carries open, rename, duplicate and delete in its own menu. Each diagram keeps its own view. A new diagram starts with the core blocks alone; "New with the same packs" (under New's small arrow) starts one with the packs that are on. |
+| Browse a local project without importing it | Open **Library → Browse a project…** and choose a folder. Select the overview JSON file, then use the open marker on a linked block or select the block and press **O**. **Back** returns to the previous view. See [the project example](#browse-a-local-project). |
 | Find systems that need attention | Open **Needs attention** from the Library to see which systems kept in this browser have review, ownership, deployment comparison or link expiry work. Filter by owner or reason and open the relevant part of the diagram, or its Share sheet to update or stop the link. |
 | Open another diagram from a block | Click the marker on a block's corner, or select the block and press `Shift+O`. That diagram opens, and the header shows the way back: click a name there to return, landing on the block. |
 | Begin a diagram for a block | Click the block and, under Another diagram, choose "Start a new diagram for this block…", or right-click it. The new diagram opens with what feeds the block on the left, what it feeds on the right, and an empty frame for its parts. Lay it out by hand. |
@@ -66,6 +67,20 @@ the next change brings it back.
 Messages belong to the diagram they are about. One that says something went wrong stays until it is
 read, and goes when another diagram is opened or a new one is started. The same message is never
 shown twice over: the one that came later takes the first one's place.
+
+## Browse a local project
+
+Try the [project example](../examples/project-links) from a local checkout. In **Library → Browse a project…**,
+choose the **project-links** folder and open **system.json**. Follow **Payments** to see **Card processor**
+in a second file. Use **Back** to return to the overview. Close the viewer to resume editing your original drawing.
+
+The viewer reads only the selected files, loading linked drawings when you open them. Selecting files individually
+works for drawings in one directory. For links into subfolders, select their common folder and keep the relative
+paths intact. If a file moves or access changes, choose the folder again. The viewer does not save the selection,
+import the drawings into your Library or edit their contents.
+
+Use [the project format and CLI checks](cli.md#checking-links-across-files-experimental) to prepare a project.
+Ordinary single-file saves without a document ID still open through **Open a file…**.
 
 ## Share links
 
