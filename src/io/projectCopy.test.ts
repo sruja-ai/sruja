@@ -54,3 +54,28 @@ it('rejects an overview reference that would silently point into a different doc
   }), registry)
   await expect(projectCopy(project, await project.open('a.json'), 'root')).rejects.toThrow(/copy-1/)
 })
+
+it('keeps a parent-only child, its outgoing project link and case-insensitive duplicate names', async () => {
+  const project = projectResolver(async path => path === 'a.json' ? {
+    version: 2, documentId: 'a', diagrams: [
+      { id: 'root', name: 'Overview', model: drawing },
+      { id: 'child', name: 'overview', model: drawing, parent: { diagramId: 'root', blockId: 'api' } },
+    ], projectLinks: [{ ...link('b'), diagram: 'child' }],
+  } : { ...drawing, documentId: 'b' }, registry)
+  const copy = await projectCopy(project, await project.open('a.json'), 'root')
+  expect(copy.count).toBe(3)
+  const result = await parseDrawing(copy.text, registry)
+  if (!result.ok) throw Error(result.errors.join())
+  expect(result.others[0]?.name.toLowerCase()).not.toBe('overview')
+  expect(result.others[0]?.parent?.diagramId).toBe(result.id)
+  expect(result.others[0]?.model.nodes[0]?.opens).toBe(result.others[1]?.id)
+})
+
+it('keeps the identity of a single diagram linking back to itself', async () => {
+  const project = projectResolver(async () => ({ ...drawing, documentId: 'a', projectLinks: [link('a')] }), registry)
+  const copy = await projectCopy(project, await project.open('a.json'), 'root')
+  const result = await parseDrawing(copy.text, registry)
+  if (!result.ok) throw Error(result.errors.join())
+  expect(result.systems?.[0]?.rootDiagramId).toBe(result.id)
+  expect(result.model.nodes[0]?.opens).toBe(result.id)
+})

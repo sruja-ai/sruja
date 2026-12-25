@@ -83,10 +83,10 @@ export function downloadDiagram(model: Model, name?: string): void {
  * written together with their names, so the links between them survive the file. A diagram can be one that was never
  * opened here, so its saved resource matches are checked as they are on opening.
  */
-export function bundleText(stored: readonly StoredDiagram[], systems: readonly SystemRecord[] = []): string {
+export function bundleText(stored: readonly StoredDiagram[], systems: readonly SystemRecord[] = [], options?: { keepSystem?: boolean }): string {
   const diagrams = stored.map((one) => ({ ...one, model: withReadableResourceMatches(one.model) }))
   const [only] = diagrams
-  if (diagrams.length === 1 && only) return `${JSON.stringify(only.model, null, 2)}\n`
+  if (!options?.keepSystem && diagrams.length === 1 && only) return `${JSON.stringify(only.model, null, 2)}\n`
   return `${JSON.stringify(
     {
       version: 2,

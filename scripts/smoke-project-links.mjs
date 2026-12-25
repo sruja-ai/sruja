@@ -82,9 +82,15 @@ export async function checkProjectLinks(browser, url) {
       reader.setDefaultTimeout(7000)
       await reader.goto(url)
       await reader.locator('button.topbar__diagram').first().tap()
-      await reader.context().setOffline(true)
+      // The editor loads its validator on demand. Keep the local static host available.
+      await reader.route('**/*', route => {
+        const request = route.request()
+        const staticFile = ['script', 'stylesheet'].includes(request.resourceType())
+        return staticFile && new URL(request.url()).origin === new URL(url).origin ? route.continue() : route.abort()
+      })
       await reader.locator('#diagram-file').setInputFiles({ name: 'copy.json', mimeType: 'application/json', buffer })
       const node = name => reader.locator('.react-flow__node').filter({ hasText: name }).first()
+      await reader.locator('.react-flow__node[data-id="payments"]').waitFor()
       for (const service of ['Orders', 'Payments']) {
         for (const name of [service, 'Ledger']) {
           const marker = node(name).locator('.opens-marker')

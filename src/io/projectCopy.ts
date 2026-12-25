@@ -5,7 +5,7 @@ import { bundleText } from './importExport.ts'
 import type { ProjectDocument, projectResolver } from './projectLinks.ts'
 import { MAX_RESOURCE_FILE_BYTES } from './resources/resourceFile.ts'
 import type { DiagramParent, StoredDiagram } from './storage.ts'
-import { treeProblems } from './systems.ts'
+import { treeProblems, uniqueNameInSystem } from './systems.ts'
 
 type Item = { source: ProjectDocument; local: string; id: string; parent: DiagramParent | null; depth: number }
 
@@ -51,6 +51,9 @@ export async function projectCopy(project: ReturnType<typeof projectResolver>, s
       if (node.opens !== undefined) add(source, node.opens, at, depth + 1)
       for (const view of node.views ?? []) add(source, view.diagram, at, depth + 1)
     }
+    for (const child of source.diagrams.values()) {
+      if (child.parent?.diagramId === local) add(source, child.id, { ...child.parent, diagramId: id }, depth + 1)
+    }
   }
 
   // Resolve cross-diagram references only once all reachable local IDs are known.
@@ -69,7 +72,7 @@ export async function projectCopy(project: ReturnType<typeof projectResolver>, s
     for (const journey of diagram.model.overview?.journeys ?? []) requireLocal(journey.diagram)
     for (const flow of diagram.model.flows ?? []) flow.steps.forEach(checkStep)
     const name = diagram.name || (parent ? diagrams.find(d => d.id === parent.diagramId)?.model.nodes.find(n => n.id === parent.blockId)?.name : 'Project overview') || 'Diagram'
-    const copy = storedDiagram(diagram.model, null, { id: local, name, systemId: 'project' })
+    const copy = storedDiagram(diagram.model, null, { id: local, name: uniqueNameInSystem(name, diagrams.map(item => item.name)), systemId: 'project' })
     const [mapped] = reidentified([copy], map)
     const model = { ...mapped!.model }
     Reflect.deleteProperty(model, 'documentId')
@@ -94,7 +97,8 @@ export async function projectCopy(project: ReturnType<typeof projectResolver>, s
   const system = { id: 'project', rootDiagramId: root, name: diagrams[0]!.name, createdAt: now, updatedAt: now }
   const [problem] = treeProblems({ version: 3, prefs: {}, open: root, diagrams, systems: { project: system } })
   if (problem) throw Error(problem.detail)
-  const text = bundleText(diagrams, [system])
+  // Keep identity even if the only link leads back to the starting diagram.
+  const text = bundleText(diagrams, [system], { keepSystem: true })
   if (new TextEncoder().encode(text).length > MAX_RESOURCE_FILE_BYTES) throw Error('The copy exceeds 5 MiB. Start from a smaller diagram.')
   return { text, files: Array.from(ids.keys(), source => source.path), count: diagrams.length }
 }

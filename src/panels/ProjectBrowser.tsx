@@ -164,7 +164,7 @@ export function ProjectBrowser() {
         <button type="button" className="button" disabled={busy} onClick={() => files.current?.click()}>Choose files…</button>
         <input hidden name="project-files" type="file" multiple accept=".json" ref={files} onChange={event => choose(event.currentTarget)} />
       </div>
-      {project && current && <OfflineCopy key={current.id} project={project} current={current} busy={busy} />}
+      {project && current && <OfflineCopy key={"copy-" + current.id} project={project} current={current} busy={busy} />}
       {busy && <div role="status">Opening diagram…</div>}
       {problem && <div role="alert" className="form__notice is-warning">
         {problem.message}{' '}
