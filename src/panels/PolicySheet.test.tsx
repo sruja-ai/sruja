@@ -127,10 +127,11 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(said).toContain('Where does a message go that keeps failing?</strong> — q1')
   })
 
-  it('names the affected block and property on a raised question', async () => {
+  it('names the affected block and property on a raised question, as Properties names the property', async () => {
     const missing = await drawn([{ ...node('q1', 'queue'), name: 'Orders queue' }, node('q2', 'queue', { deadLetter: false })])
     expect(missing).toContain('Questions raised (1)')
-    expect(missing).toContain('Missing information for Orders queue (deadLetter).')
+    expect(missing).toContain('Missing information for Orders queue (Dead-letter queue).')
+    expect(missing).not.toContain('(deadLetter)')
 
     const explicit = await drawn([node('q1', 'queue', { deadLetter: false })])
     expect(explicit).toContain('Questions raised (1)')
