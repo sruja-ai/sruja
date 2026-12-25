@@ -1,10 +1,11 @@
 import { ChevronDown, ChevronRight, Map as MapIcon, MoreHorizontal } from 'lucide-react'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { focusStays, selectOnOpen } from '../canvas/focusedItem.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { formatChecked } from '../model/checked.ts'
 import { indentOf } from '../io/mapTree.ts'
 import type { TreeRow } from '../io/mapTree.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 
 /** What a row's count says: its own open questions, and those with the diagrams beneath it where there are any. */
 function countWordsOf(own: number, total: number): string {
@@ -34,19 +35,22 @@ function Marked({ text, at, needle }: { text: string; at: number; needle: string
 }
 
 /** The box a row's name is typed anew in: Enter says the name, Escape puts the old one back, and either hands the keys to the row. */
-function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename: (name: string | null, staysOpen?: boolean) => void; onRenameDone: (row: string) => void }) {
+function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename: (name: string | null, staysOpen?: boolean) => boolean; onRenameDone: (row: string) => void }) {
   // Whether the box is already resolved: Enter or Escape finished it, so the blur that follows the
   // box away — the line taking the focus back, or the box leaving the page — reads none of it.
   const resolved = useRef(false)
   // A taken name is stored with " (2)", so the row's name does not say whether the box has saved its text. Saving the same text
   // again on a later blur could replace a newer name from another tab.
   const lastSavedText = useRef(row.name)
-  // The name typed since the box last saved one, or null when there is nothing new to save.
-  const saidName = (value: string): string | null => {
-    const name = value.trim()
-    if (name === '' || name === lastSavedText.current) return null
-    lastSavedText.current = name
-    return name !== row.name ? name : null
+  // Closing the box gives up a name that could not be stored.
+  useEffect(() => () => useDiagrams.setState({ refusedRename: null }), [])
+  // Saves the name typed since the box last saved one. A name that could not be stored is tried again when the box is left again.
+  const saveName = (value: string, staysOpen: boolean) => {
+    const text = value.trim()
+    const isNew = text !== '' && text !== lastSavedText.current
+    const name = isNew && text !== row.name ? text : null
+    const saved = staysOpen ? onRename(name, true) : onRename(name)
+    if (isNew && saved) lastSavedText.current = text
   }
   return (
     <input
@@ -64,9 +68,7 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
         // of it. A blur from a press elsewhere keeps its own course, and steals no focus. Told
         // that the focus left because the page is going away or out of sight, the box writes
         // the name and stays.
-        const name = resolved.current ? null : saidName(event.target.value)
-        if (focusStays(event)) onRename(name, true)
-        else onRename(name)
+        saveName(resolved.current ? '' : event.target.value, focusStays(event))
       }}
       onClick={(event) => {
         // Placing the cursor in the box is not a click on the row.
@@ -80,7 +82,7 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
         // falls to the page for the canvas to read.
         if (event.key === 'Enter') {
           resolved.current = true
-          onRename(saidName(event.currentTarget.value))
+          saveName(event.currentTarget.value, false)
           onRenameDone(row.id)
         }
         if (event.key === 'Escape') {
@@ -168,8 +170,8 @@ export function MapTreeRow({
   onOpen: () => void
   onFocusRow: () => void
   onMenu: (command: MenuCommand) => void
-  /** The rename box is done: the name it holds, or null when it was put back. With `staysOpen`, the box was only told the focus left, and goes on standing. */
-  onRename: (name: string | null, staysOpen?: boolean) => void
+  /** The rename box is done: the name it holds, or null when it was put back. With `staysOpen`, the box was only told the focus left, and goes on standing. Returns false when the name could not be stored. */
+  onRename: (name: string | null, staysOpen?: boolean) => boolean
 }) {
   const hasChildren = row.children.length > 0
   const checkedTitle = row.checked ? `${formatChecked(row.checked)}${row.stale ? ' (over 90 days ago)' : ''}` : undefined

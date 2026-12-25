@@ -30,9 +30,9 @@ function control(className: string, text?: string) {
   return props
 }
 
-function draw(mode: 'rename' | 'menu') {
+function draw(mode: 'rename' | 'menu', rename: () => boolean = () => true) {
   const row = { id: 'd1', name: 'Orders', from: 'Shop', level: undefined, own: 1, total: 1, inside: [], children: [] }
-  const callbacks = { onMenu: vi.fn(), onRename: vi.fn(), onRenameDone: vi.fn(), onOpen: vi.fn(), onToggle: vi.fn(), onFocusRow: vi.fn() }
+  const callbacks = { onMenu: vi.fn(), onRename: vi.fn(rename), onRenameDone: vi.fn(), onOpen: vi.fn(), onToggle: vi.fn(), onFocusRow: vi.fn() }
   renderToStaticMarkup(
     <MapTreeRow row={row} depth={1} matched={false} needle="" folded={false} focused current
       renaming={mode === 'rename'} menuOpen={mode === 'menu'} {...callbacks} />,
@@ -70,6 +70,14 @@ it('says a name once while the box stays open, and says it again only after more
   const field = control('map-tree__rename')
   for (const value of ['Checkout', 'Checkout', 'Checkout two']) field.onBlur({ target: { value } })
   expect(onRename.mock.calls).toEqual([['Checkout'], [null], ['Checkout two']])
+})
+
+it('tries a name that could not be stored again each time the box is left, until it is stored', () => {
+  const { onRename } = draw('rename', vi.fn(() => true).mockReturnValueOnce(false))
+  const field = control('map-tree__rename')
+  for (const value of ['Checkout', 'Checkout', 'Checkout']) field.onBlur({ target: { value } })
+
+  expect(onRename.mock.calls).toEqual([['Checkout'], ['Checkout'], [null]])
 })
 
 it('keeps menu keys out of the tree and routes actions to the selected diagram', () => {

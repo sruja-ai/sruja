@@ -181,7 +181,7 @@ it.each([
   { name: 'Orders', renameTo: null },
   { name: 'Draft', renameTo: null, cancel: true },
 ])('handles a rename of "$name" when the editor loses focus', ({ name, renameTo, cancel }) => {
-  const rename = vi.spyOn(useDiagrams.getState(), 'rename').mockImplementation(() => {})
+  const rename = vi.spyOn(useDiagrams.getState(), 'rename').mockReturnValue(true)
   localRow()
   expect(click('Rename')).toContain('New name for Orders')
   const entry = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) =>
@@ -240,6 +240,21 @@ it('keeps a newer name from another tab when the box is left with a taken name i
   saveSaved(diagrams('From the other tab'), storage)
   leave(false)
   expect(nameKept()).toBe('From the other tab')
+})
+
+it('tries a name that could not be stored again when the open box is left again', () => {
+  const rename = vi.spyOn(useDiagrams.getState(), 'rename').mockReturnValueOnce(false).mockReturnValue(true)
+  localRow()
+  click('Rename')
+  for (let left = 0; left < 3; left += 1) {
+    const entry = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'input' && (props as { id?: string }).id === 'library-rename-orders')
+    if (!entry) throw new Error('Missing rename input')
+    const field = { value: 'Billing', ownerDocument: { activeElement: null as unknown } }
+    field.ownerDocument.activeElement = field
+    ;(entry[1] as { onBlur: (event: object) => void }).onBlur({ target: field, nativeEvent: { target: field } })
+    draw()
+  }
+  expect(rename.mock.calls).toEqual([['Billing', 'orders'], ['Billing', 'orders']])
 })
 
 it('uses Escape to dismiss the row menu before dismissing the Library', () => {
