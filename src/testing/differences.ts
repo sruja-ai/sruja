@@ -42,7 +42,10 @@ export function differences(original: unknown, read: Opened): Difference[] {
     // A file of several diagrams: the first is the one the file is about, and the rest are saved beside it because its blocks open them.
     byId(diagrams, [read, ...read.others].map(asSaved), 'diagrams', found)
     walk(rest, read.systems === undefined ? {} : { systems: read.systems }, '', found)
-  } else walk(file, read.model, '', found)
+  } else {
+    walk(file, read.model, '', found)
+    byId([], read.others.map(asSaved), 'diagrams', found)
+  }
   return found
 }
 

@@ -1,0 +1,64 @@
+# Find and fix a retry problem before merging
+
+[Checkout → Orders → Payments](examples/checkout-retries.json) has two retries on each
+connection. Checkout can make three attempts, and each can trigger three attempts by Orders.
+That gives **up to nine calls to Payments** for one checkout. This is a worst case allowed
+by the diagram. It does not measure production traffic.
+
+## Follow the question in the editor
+
+Open the [example JSON](examples/checkout-retries.json) from the Library in Sruja.
+In **Review**, select **What happens when retries stack on retries?** The drawing
+highlights **Orders → Payments**. If the panel closes on a phone, reopen **Review panel**.
+Select **Open the properties of Orders → Payments**, set **Retries** to **0**,
+then choose **Back to review**.
+The question disappears. Checkout still has two retries, so it can reach Payments
+up to three times. Keep the original example unchanged for the comparison below.
+
+## Reproduce a failing check and its recovery
+
+From the repository root with dependencies installed, make a corrected copy in a fresh
+temporary directory. These commands use a POSIX shell and Node 26 or later.
+
+```sh
+work=$(mktemp -d)
+cp docs/examples/checkout-retries.json "$work/stacked.json"
+node --input-type=module - "$work" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs'
+const dir = process.argv[2]
+const drawing = JSON.parse(readFileSync(dir + '/stacked.json', 'utf8'))
+drawing.edges.find(edge => edge.id === 'e2').props.retries = 0
+writeFileSync(dir + '/single.json', JSON.stringify(drawing, null, 2))
+JS
+```
+
+Treat the corrected copy as the approved base. Propose adding retries back to Orders.
+
+```sh
+node cli/src/main.ts diff --gate "$work/single.json" "$work/stacked.json"
+```
+
+Expect exit **1** and a new invariant named `core-retry-amplification@e2`.
+The first path is always the base. Reversing the files models a pull request that
+removes the extra retries from an already affected branch.
+
+```sh
+node cli/src/main.ts diff --gate "$work/stacked.json" "$work/single.json"
+```
+
+Expect exit **0** and the retry question listed as settled. To test the corrected
+proposal against the original approved base, compare `single.json` with itself.
+The gate checks for newly introduced violations. A clean gate can coexist with older
+issues. Use `node cli/src/main.ts check "$work/single.json"` for the whole drawing.
+Exit **2** means the comparison could not run. Check the paths and JSON before retrying.
+
+## Check the same evidence with an agent
+
+Start the [MCP server](cli.md#mcp-server) with `node cli/src/main.ts mcp --allow "$work"`.
+In your MCP client, call `review_open` with `{"path":"stacked.json"}` and look for
+`core-retry-amplification` on connection `e2`. Call `review_diff` with
+`{"beforePath":"stacked.json","afterPath":"single.json"}`. Its `settled` list
+contains the same question that disappeared in the editor.
+
+To run the comparison across all three interfaces without setting up a client, use
+`npm test -- cli/src/parity.test.ts -t "checkout retry"`.

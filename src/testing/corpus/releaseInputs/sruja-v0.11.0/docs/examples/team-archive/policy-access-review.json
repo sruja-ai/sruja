@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "example-access-review",
+  "name": "Example access review",
+  "version": "1.0.0",
+  "maintainer": "Security team",
+  "description": "Who may read an archive, and who decided it.",
+  "rules": [
+    {
+      "id": "archive-owner-review",
+      "severity": "warn",
+      "appliesTo": [
+        "teamArchive"
+      ],
+      "when": {
+        "prop": "ownerReviewed",
+        "ne": true
+      },
+      "question": "Has the owner reviewed who can read this archive?",
+      "why": "People change teams, and an archive keeps the access they had.",
+      "suggestion": "Ask the owner to read the access list, then set Owner reviewed.",
+      "control": {
+        "source": "Example access standard, section 2",
+        "sourceVersion": "1.0",
+        "scope": "Every team archive",
+        "owner": "Security team",
+        "evidence": "The access list, and the date the owner read it",
+        "reviewBy": "2027-06-30"
+      }
+    }
+  ]
+}
