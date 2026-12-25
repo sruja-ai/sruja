@@ -114,6 +114,7 @@ function ShareForm() {
       const restored = home && own ? idleTeamPublish(linkTo(window.location.href, { id: home.share, key: null }), '', home.version) : null
       if (restored && home) setTeamId(home.share)
       setSheet(withAuth({
+        personalEnabled: asked.value.personalTeams === true,
         check: asked.value.turnstile ?? 'none',
         link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: holds === 'out-of-date' } : null,
         tooLarge: useDiagrams.getState().toShare(includeEvidence).size > asked.value.maxBytes,
@@ -167,10 +168,7 @@ function ShareForm() {
 
   // The person may sign in from My links while this sheet is open: team links follow, the moment the sign-in is known.
   useEffect(
-    () =>
-      firebaseAuth().whenChanged((who) => {
-        setSheet((sheet) => withAuth(sheet, who, firebaseAuth().available))
-      }),
+    () => firebaseAuth().whenChanged((who) => setSheet((sheet) => withAuth(sheet, who, firebaseAuth().available))),
     [],
   )
 
@@ -382,7 +380,7 @@ function ShareForm() {
         denied={access?.denied}
         linkAccess={controls}
         opener={opener}
-        sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+        sheet={{ ...sheet, mode, teamTitle, teamDays, personalTeam: access?.access?.owned?.personalTeam ?? sheet.personalTeam, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
         actions={{ ...actions, toggleCopyWatch: () => toggleCopyWatch(access && (() => access.retry('access-lost'))) }}
       >
         {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}

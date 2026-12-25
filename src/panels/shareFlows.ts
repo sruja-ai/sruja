@@ -31,15 +31,11 @@ import type { ShareSheet as Sheet, TeamPublish } from './share.ts'
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
 
-/**
- * What the sheet knows of the sign-in, brought up to date with who is in now. A Workspace account (it has an `hd`)
- * unlocks team links; a personal one, or no one, does not. A sign-in whose confirm left the Workspace untrusted is
- * said differently under the choice: not as if the account were personal. The sheet is followed like this wherever
- * the sign-in changes under it — the person may sign in from inside this very sheet, in My links.
- */
+/** The service can stop new personal links while existing owners still manage theirs. */
 export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle'> | null, available: boolean): Sheet {
   const personalTeam = !!who?.personalGoogle && !who.hd && !who.sessionFailed
-  return { ...sheet, personalTeam, ...(personalTeam ? { teamAudience: 'named' } : {}), canTeam: available, teamReady: personalTeam || Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
+  const personalUnsupported = !!who && !who.hd && !who.sessionFailed && (!personalTeam || !sheet.personalEnabled && !sheet.team)
+  return { ...sheet, personalUnsupported, personalTeam, ...(personalTeam ? { teamAudience: 'named' } : {}), canTeam: available, teamReady: (personalTeam && !personalUnsupported) || Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
 }
 
 /** Whether the service asks for the proof of a person before it keeps a share. */

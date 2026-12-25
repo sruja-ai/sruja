@@ -271,7 +271,7 @@ export function changeShownAccess(link: LinkWithAccess, person: Person, { change
  * Workspace administrator confirmed. It leaves no open offer. Refused when the link has another owner by now.
  */
 export function moveByOperator(link: LinkWithAccess, shownOwnerUid: string, person: Person, now: number): AccessOutcome {
-  if (link.access === null || link.ownerUid !== shownOwnerUid) return { ok: false, reason: 'not-allowed' }
+  if (link.personalTeam || !link.teamDomain?.trim() || link.access === null || link.ownerUid !== shownOwnerUid) return { ok: false, reason: 'not-allowed' }
   if (person.uid === link.ownerUid) return { ok: false, reason: 'nothing-open' }
   const email = emailOf(person.email)
   const { audience, readers, publishers, changes } = currentAccess(link, now)

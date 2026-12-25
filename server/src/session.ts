@@ -44,10 +44,10 @@ export async function startSession(request: SessionRequest, deps: SessionDeps, p
   if (!user || !linked || linked.uid !== google.sub) return no()
 
   const hd = typeof google.hd === 'string' && google.hd !== '' ? google.hd : undefined
-  // `setCustomUserClaims` replaces the whole map, so keep any claim added later and only move `hd`.
+  // `setCustomUserClaims` replaces the whole map, so keep any claim added later and refresh only the account claims.
   const kept = { ...(user.customClaims ?? {}) }
   delete kept.personalGoogle
-  if (personalTeams && google.hd === undefined) kept.personalGoogle = true
+  if ((personalTeams || user.customClaims?.personalGoogle === true) && google.hd === undefined) kept.personalGoogle = true
   if (hd) kept.hd = hd
   else delete kept.hd
   await deps.setCustomClaims(caller.uid, kept)

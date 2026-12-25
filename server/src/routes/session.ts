@@ -17,7 +17,7 @@ function checked(env: Env): boolean {
 
 export function answerConfig(request: Request, env: Env, allowed: Allowed): Response {
   return request.method === 'GET'
-    ? reply(200, allowed, { turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null, maxBytes: SHARE_MAX_BYTES, days: daysIn(env) })
+    ? reply(200, allowed, { turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null, maxBytes: SHARE_MAX_BYTES, days: daysIn(env), ...(env.PERSONAL_TEAMS ? { personalTeams: true } : {}) })
     : reply(404, allowed, { error: 'unknown' })
 }
 

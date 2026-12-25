@@ -24,8 +24,8 @@ export const fixture = {
 
       let user = null
       const listeners = new Set()
-      const signIn = (uid) => {
-        user = uid === null ? null : { uid, hd: '${DOMAIN}', email: uid + '@${DOMAIN}' }
+      const signIn = (uid, personal = false) => {
+        user = uid === null ? null : personal ? { uid, hd: null, personalGoogle: true, email: uid + '@mail.example' } : { uid, hd: '${DOMAIN}', email: uid + '@${DOMAIN}' }
         sessionStorage.setItem('smoke-user', uid ?? '')
         for (const heard of [...listeners]) heard(user)
       }

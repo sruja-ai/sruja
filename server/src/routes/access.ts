@@ -75,7 +75,7 @@ export async function teamAccess(request: Request, env: Env, name: string, recor
     'change' in asked ? changeShownAccess(link, person, asked, now()) : changeAccess(link, person, asked, now()))
   if (outcome === 'gone') return reply(404, allowed, { error: 'none' })
   // Leaving as publisher can end the caller's last right to see even an outstanding offer.
-  if (outcome.ok) return mayRead(outcome, person.uid) ? reply(200, allowed, accessFor(outcome, person, now())) : reply(204, allowed)
+  if (outcome.ok) return mayRead(outcome, person.uid) ? reply(200, allowed, accessFor({ ...access.record, ...outcome }, person, now())) : reply(204, allowed)
   const [status, error] = REFUSALS[outcome.reason]
   return reply(status, allowed, { error })
 }

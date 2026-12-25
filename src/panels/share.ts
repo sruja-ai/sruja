@@ -31,6 +31,8 @@ export type ShareSheet = {
   canTeam: boolean
   /** True while the person can make a team link (signed in to a Workspace). */
   teamReady: boolean
+  personalEnabled?: boolean
+  personalUnsupported?: boolean
   personalTeam?: boolean
   /** True while the person is signed in with a Workspace whose confirm did not go through: the reason team links are off is said differently, and not as if the account were personal. */
   workspaceUnsure?: boolean

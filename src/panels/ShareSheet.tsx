@@ -75,12 +75,12 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
               />
               <span className="share__mode-words">
                 <strong>My team</strong>
-                <span>{sheet.personalTeam ? 'Choose people by their Google account email.' : 'Choose who in your Workspace can open it.'} Teammates can watch for new versions. We can read it.</span>
+                <span>{sheet.personalTeam ? 'Choose people by their Google account email.' : sheet.teamReady ? 'Choose who in your Workspace can open it.' : 'Choose who can open it.'} Teammates can watch for new versions. We can read it.</span>
                 {!sheet.teamReady && sheet.workspaceUnsure && (
                   <span className="share__note">We signed you in, but could not confirm your Workspace just now, so team links stay off. Try signing in again below.</span>
                 )}
                 {!sheet.teamReady && !sheet.workspaceUnsure && (
-                  <span className="share__note">Sign in with a Google Workspace account to make a team link. Personal accounts cannot.</span>
+                  <span className="share__note">{sheet.personalUnsupported ? 'This service requires a Google Workspace account for new team links.' : 'Sign in with Google to check whether you can make a team link.'}</span>
                 )}
                 {/* The sign-in is in the choice that needs it, not a list above: whoever is not in signs in here. While
                     that choice waits, the sign-in stands under the sheet's own primary action. */}
@@ -173,7 +173,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
           </>
         )}
         {linkAccess}
-        {!denied && !nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
+        {!sheet.personalTeam && !denied && !nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />
         <LinkedSystemsShared />

@@ -39,7 +39,7 @@ export async function signInForTeam(request: Request, env: Env, at: number): Pro
   if (auth === 'refused') return 'refused'
   if (auth === null) return null
   // Named-only personal links check freshness in matchesTeam or on first publish.
-  if (!auth.hd) return auth
+  if (!auth.hd && !auth.personalGoogle) return auth
   if (!signInIsFresh(auth, at)) return 'refused'
   return auth
 }

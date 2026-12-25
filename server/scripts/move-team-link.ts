@@ -21,6 +21,7 @@ async function moveLink(linkId: string, address: string, confirmed: string | und
   const records = shareRecords(firestoreShareDb(new Firestore()))
   const link = await records.get(linkId)
   if (link?.mode !== 'team' || link.expiresAt <= new Date()) throw new Error('No team link with this id is live.')
+  if (link.personalTeam || !link.teamDomain?.trim()) throw new Error('Only a Workspace link can be moved by an operator.')
   const user = await getAuth().getUserByEmail(address)
   // The Workspace is on the account from its last sign-in, never taken from the address.
   if (!user.emailVerified) throw new Error('Google has not verified the address of this account.')

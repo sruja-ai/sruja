@@ -27,7 +27,23 @@ The shared service endpoints are `GET /config` for client settings and `GET /hea
 
 ## My team
 
-Team links require a recent Google Workspace sign-in through Firebase. Without a token, a read returns
+By default, creating a team link requires a recent Google Workspace sign-in through Firebase.
+Set `PERSONAL_TEAMS=true` on the share service to allow personal Google accounts to create
+links. The editor reads `personalTeams: true` from `GET /config`. Sign in again after enabling it.
+The service confirms the linked Google account at session start and requires a verified email.
+An absent Workspace claim alone never authorizes creation.
+
+The first PUT for a personal link must send `audience: "personal"`. Older services reject that value.
+The record carries `personalTeam: true`, no Workspace domain, and a permanent `named` audience.
+Updates send `named`. The owner starts alone and can add verified Google addresses, including
+Workspace accounts. First access binds each address to its account. These links cannot be
+listed, opened to a Workspace, or moved by the Workspace recovery script.
+
+Disabling the setting stops new personal links. It does not revoke existing links. Owners can
+still manage them on a compatible service. Stop them before rolling back to an older service
+that cannot open them.
+
+For Workspace links, the following access rules apply. Without a token, a read returns
 404 `none`, as if the link did not exist. An invalid or expired token returns 401. A valid sign-in from a
 different Workspace returns 403 `team` on a direct read. A colleague outside the named audience
 gets 403 `restricted`. Neither answer includes details about the link.
