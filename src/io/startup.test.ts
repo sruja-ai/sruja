@@ -332,7 +332,7 @@ describe('a saved diagram with more block types than the limit', () => {
     const whole = { ...model([node('svc1', 'own23')]), blocks }
     saveSaved({ ...valid(), diagrams: [{ ...orders(), model: whole }] }, storage)
     // An older tab that had fallen behind kept its steps, and did not save over the diagram.
-    keepUndo('d1', { past: [{ ...whole, blocks: blocks.slice(0, 20) }], future: [] })
+    keepUndo('d1', { past: [{ ...whole, blocks: blocks.slice(0, 20) }], future: [] }, whole)
 
     const start = await restore(storage)
     useDiagram.getState().undo()
@@ -340,7 +340,7 @@ describe('a saved diagram with more block types than the limit', () => {
 
     useDiagrams.getState().adopt(start)
     await useDiagrams.getState().create()
-    keepUndo('d1', { past: [{ ...whole, blocks: blocks.slice(0, 20) }], future: [] })
+    keepUndo('d1', { past: [{ ...whole, blocks: blocks.slice(0, 20) }], future: [] }, whole)
     await useDiagrams.getState().open('d1')
     useDiagram.getState().undo()
     expect(useDiagram.getState().model.blocks).toEqual(blocks)
@@ -351,20 +351,31 @@ describe('the steps kept with the tab', () => {
   it('come back with the diagram that was open, so a reload takes nothing back', async () => {
     storage.setItem(STORAGE_KEY, serializeSaved(valid()))
     const before = model([node('svc1', 'service', { instances: 2 })])
-    keepUndo('d1', { past: [before], future: [model()] })
+    keepUndo('d1', { past: [before], future: [model()] }, orders().model)
 
     await restore(storage)
 
     expect(useDiagram.getState().history).toEqual({ past: [before], future: [] })
   })
 
+  it('are left out when another tab saved the diagram since, so Undo cannot put the older drawing over it', async () => {
+    storage.setItem(STORAGE_KEY, serializeSaved(valid()))
+    keepUndo('d1', { past: [model()], future: [] }, model([node('mine', 'service')]))
+
+    await restore(storage)
+    useDiagram.getState().undo()
+
+    expect(useDiagram.getState().history.past).toEqual([])
+    expect(useDiagram.getState().model.nodes).toEqual(orders().model.nodes)
+  })
+
   it('are not brought to another diagram, and there are none when the tab kept none', async () => {
     storage.setItem(STORAGE_KEY, serializeSaved(valid()))
-    keepUndo('d2', { past: [model()], future: [] })
+    keepUndo('d2', { past: [model()], future: [] }, orders().model)
     await restore(storage)
     expect(useDiagram.getState().history.past).toEqual([])
 
-    keepUndo('d1', { past: [], future: [] })
+    keepUndo('d1', { past: [], future: [] }, orders().model)
     await restore(storage)
     expect(useDiagram.getState().history.past).toEqual([])
   })
