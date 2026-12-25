@@ -71,6 +71,7 @@ export async function packageStandalone(options = {}) {
     } else {
       await buildBundle(root, stage)
     }
+    await removeSiteAddress(stage)
     await writeNotice(stage, notice, version, commit)
     await runTar(tarball, stage)
   } finally {
@@ -89,6 +90,17 @@ export async function packageStandalone(options = {}) {
     throw error
   }
   return { version, commit, tarball, sums, digest }
+}
+
+/**
+ * Removes what names sruja.ai as the address of the site: the files for search engines and security reports, and the
+ * canonical and preview tags of the page. A standalone bundle is served from an address of its own.
+ */
+async function removeSiteAddress(stage) {
+  for (const name of ['robots.txt', 'sitemap.xml', '.well-known']) await rm(join(stage, name), { recursive: true, force: true })
+  const page = join(stage, 'index.html')
+  const html = await readFile(page, 'utf8')
+  await writeFile(page, html.replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/sruja\.ai\/[^>]*>\r?\n/gm, ''))
 }
 
 /** Builds the editor into `stage` with no Vite setting present. */
