@@ -20,6 +20,7 @@ import { responsibilityWarnings, setResponsibilities } from './responsibilities.
 import { withNormalizedEvidenceKeys } from './evidence.ts'
 import { cleanDecisions } from './decisions.ts'
 import { cleanExternalLinks } from './externalLinks.ts'
+import { cleanLinkedSystems } from './linkedSystems.ts'
 import type { DeployedMemory } from './types.ts'
 import { cleanChecked } from './checked.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
@@ -326,6 +327,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   if (decisions) model.decisions = decisions
   const externalLinks = cleanExternalLinks(diagram.externalLinks, '', warnings)
   if (externalLinks) model.externalLinks = externalLinks
+  const linkedSystems = cleanLinkedSystems(diagram.linkedSystems, nodes, warnings)
+  if (linkedSystems) model.linkedSystems = linkedSystems
   // What repeated imports remember (roadmap #171), the well-shaped identifiers only.
   const deployedMemory = cleanDeployedMemory(diagram.deployed)
   if (deployedMemory) model.deployed = deployedMemory
@@ -350,7 +353,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline', 'responsibilities', 'policyRecords'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline', 'responsibilities', 'policyRecords', 'linkedSystems'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {

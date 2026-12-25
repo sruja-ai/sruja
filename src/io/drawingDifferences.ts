@@ -1,5 +1,6 @@
 import { ABOUT_FIELDS } from '../model/about.ts'
 import { interactionOf, without } from '../model/connections.ts'
+import { linkedSystemOf } from '../model/linkedSystems.ts'
 import { isNote } from '../model/notes.ts'
 import type { JsonValue, Model, ModelEdge, ModelNode, Props } from '../model/types.ts'
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
@@ -185,6 +186,8 @@ function blockChanges({ mine, other }: Pair<ModelNode>, mineDesign: Design, othe
   for (const field of ABOUT_FIELDS) {
     if (field.key !== 'owner' && (mine.about?.[field.key] ?? '') !== (other.about?.[field.key] ?? '')) changes.push({ label: field.label })
   }
+  // The label alone: the id of a link is no use to a reader, and the name of the system may not be theirs to see.
+  if (linkedSystemOf(mineDesign.model, mine.id) !== linkedSystemOf(otherDesign.model, other.id)) changes.push({ label: 'Published system it stands for' })
   if ((mine.notes ?? '') !== (other.notes ?? '')) changes.push({ label: 'Notes' })
   return changes
 }

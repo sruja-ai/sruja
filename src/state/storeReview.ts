@@ -2,6 +2,7 @@ import { structuralSnapshot } from '../io/reviewDelta.ts'
 import * as decisions from '../model/decisions.ts'
 import * as externalLinks from '../model/externalLinks.ts'
 import type { ExternalLinkTarget } from '../model/externalLinks.ts'
+import { setLinkedSystem } from '../model/linkedSystems.ts'
 import * as overview from '../model/overview.ts'
 import { setResponsibilities } from '../model/responsibilities.ts'
 import type { BlockAbout, DecisionInput, ExternalLink, OverviewMeta, Responsibility } from '../model/types.ts'
@@ -41,6 +42,8 @@ export type ReviewSlice = {
   addExternalLink: (target: ExternalLinkTarget, link: ExternalLink) => void
   /** Takes a link away by its address. The record it led to is not touched. */
   removeExternalLink: (target: ExternalLinkTarget, url: string) => void
+  /** Makes a block stand for a published system, by the id of its team link. Null takes the link away. */
+  setLinkedSystem: (block: string, link: string | null) => void
 }
 
 export function createReviewSlice(core: DiagramCore): ReviewSlice {
@@ -81,5 +84,6 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
     supersedeDecision: (oldId, input) => change((model) => decisions.supersedeDecision(model, oldId, input)),
     addExternalLink: (target, link) => change((model) => externalLinks.addExternalLink(model, target, link)),
     removeExternalLink: (target, url) => change((model) => externalLinks.removeExternalLink(model, target, url)),
+    setLinkedSystem: (block, link) => change((model) => setLinkedSystem(model, block, link)),
   }
 }

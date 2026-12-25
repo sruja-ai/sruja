@@ -176,6 +176,11 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
         description: `Confirmed inventory resource matches. Up to ${RESOURCE_MATCH_LIMIT} entries, each with source, environment, resourceId, block, name, observedAt (with time zone) and optional revision. Source, environment and revision have up to ${RESOURCE_SCOPE_TEXT_LIMIT} characters, resourceId and block up to ${RESOURCE_ID_LIMIT}, name up to ${RESOURCE_NAME_LIMIT}, observedAt up to ${RESOURCE_OBSERVED_AT_LIMIT}. A repeated source, environment and resourceId leaves out all entries with that identity. No inventory attributes are kept.`,
         examples: [[{ source: 'registry', environment: 'production', resourceId: 'ledger/007', block: 'orders', name: 'Orders ledger', observedAt: '2026-12-24T08:00:00Z' }]],
       },
+      // Checked by `cleanLinkedSystems`, so a wrong entry is left out with a warning and does not refuse the diagram.
+      linkedSystems: {
+        description: 'Blocks that stand for a system another team published: a list of { "block": the id of the block, "link": the 16-character id of the team link }. One link for each block, and none for a group or a note. Never the name or the team of that system. A share link and the file offered while sharing leave the list out. An entry that does not fit is left out with a warning.',
+        examples: [[{ block: 'payments', link: 'abcdefghijklmnop' }]],
+      },
       decisions: {
         type: 'array',
         description:

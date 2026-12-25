@@ -211,6 +211,13 @@ again unchanged. This is its shape, key by key.
   HTTP or HTTPS, or that holds a user name or password, is left out when the file is read, with a warning.
   A file you download or save keeps the links. Share links, team links and the file offered while sharing
   leave them out. Omitted when there are none.
+- `linkedSystems` lists the blocks that stand for a system another team published:
+  `[{ "block": "payments", "link": "abcdefghijklmnop" }]`. `link` is the 16-character id of that system's team
+  link. It opens nothing without a sign-in and access, and the name and team of the system are never saved. A
+  block has one link at most, and a group or a note has none. An entry that does not fit is left out when the
+  file is read, with a warning. A file you download or save and a team link keep the list. A share link, the file
+  offered while sharing and an exported picture leave it out. App versions from before this list keep it.
+  Omitted when there are none.
 - `deployed` is optional: what repeated imports of one deployment remember (roadmap #171). It is
   `{ "scope": "kubernetes:production", "mappings": { "kubernetes:production:service:checkoutapiv2": "svc1" },
   "ignored": ["kubernetes:production:service:tempworker"], "last": { "at": "2026-12-17", "unresolved": 0, "partial": false } }`.

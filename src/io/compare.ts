@@ -5,6 +5,7 @@ import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { namesOfTargets } from './targetName.ts'
 import { isRecord } from '../model/guards.ts'
+import { linkedSystemOf } from '../model/linkedSystems.ts'
 
 /**
  * The case for a change, said by the review itself (story 7): the questions the proposed design
@@ -74,6 +75,8 @@ export type DesignDiff = {
   diagramsBeneathAdded: ModelNode[]
   /** Blocks that kept their id and changed their type, settings, layer, about or notes. One that was also renamed is in `blocksRenamed` too. */
   blocksChanged: { before: ModelNode; after: ModelNode }[]
+  /** Blocks on both sides that now stand for another published system, or no longer for one. */
+  linkedSystemsChanged: ModelNode[]
   /** Comments the later version has that the earlier one did not. */
   commentsAdded: Comment[]
   /** Comments the earlier version had that the later one does not. */
@@ -165,6 +168,7 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
       const was = beforeBlocks.get(node.id)
       return was !== undefined && (was.type !== node.type || changedKeysOfBlock(was, node).length > 0) ? [{ before: was, after: node }] : []
     }),
+    linkedSystemsChanged: after.nodes.filter((node) => beforeBlocks.has(node.id) && linkedSystemOf(before, node.id) !== linkedSystemOf(after, node.id)),
     commentsAdded: (after.comments ?? []).filter((one) => !beforeComments.has(one.id)),
     commentsRemoved: (before.comments ?? []).filter((one) => !afterComments.has(one.id)),
     commentsChanged: (after.comments ?? []).flatMap((one) => {
@@ -205,6 +209,7 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
     const type = before.type === after.type ? [] : [`type ${before.type} → ${after.type}`]
     lines.push(`${after.name}: ${[...type, ...changedKeysOfBlock(before, after)].join(', ')}`)
   }
+  for (const node of diff.linkedSystemsChanged) lines.push(`${node.name}: the published system it stands for`)
   if (questions.settled.length > 0 || questions.added.length > 0) {
     lines.push(`${questions.settled.length} settled · ${questions.added.length} new${questions.added[0] ? `: "${questions.added[0].question}"` : ''}`)
   }

@@ -405,6 +405,17 @@
         ]
       ]
     },
+    "linkedSystems": {
+      "description": "Blocks that stand for a system another team published: a list of { \"block\": the id of the block, \"link\": the 16-character id of the team link }. One link for each block, and none for a group or a note. Never the name or the team of that system. A share link and the file offered while sharing leave the list out. An entry that does not fit is left out with a warning.",
+      "examples": [
+        [
+          {
+            "block": "payments",
+            "link": "abcdefghijklmnop"
+          }
+        ]
+      ]
+    },
     "decisions": {
       "type": "array",
       "description": "Architecture decisions kept beside what they were about (roadmap #172): one sentence, or a link to the ADR that says more, with why and the trade-offs. A decision whose block or connection is gone stays, and is listed apart. Omitted when there are none.",

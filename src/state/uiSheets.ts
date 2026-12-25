@@ -80,6 +80,8 @@ export type SheetsSlice = {
   impact: { diagramId: string; blockId: string } | null
   /** The link the link impact sheet is asked about, with the name to show for it, or null when it is closed. */
   linkImpact: { url: string; name: string } | null
+  /** The block a published system is being chosen for, or null when that sheet is closed. */
+  linkingSystem: string | null
   /** Whether the sheet that reads a Backstage catalog is open. */
   backstage: boolean
   /** Whether the sheet that checks the drawing against policies is open. */
@@ -132,6 +134,7 @@ export type SheetsSlice = {
   setOverview: (open: boolean, tab?: OverviewTab) => void
   setImpact: (at: { diagramId: string; blockId: string } | null) => void
   setLinkImpact: (link: { url: string; name: string } | null) => void
+  setLinkingSystem: (block: string | null) => void
   setBackstage: (open: boolean) => void
   setChecking: (open: boolean) => void
   /** Chooses a policy to check the drawing against, or leaves it out. Its findings follow. */
@@ -175,6 +178,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   overviewTab: 'home',
   impact: null,
   linkImpact: null,
+  linkingSystem: null,
   backstage: false,
   checking: false,
   checkedPolicies: [],
@@ -217,6 +221,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setOverview: (overview, overviewTab = 'home') => set({ overview, overviewTab }),
   setImpact: (impact) => set({ impact }),
   setLinkImpact: (linkImpact) => set({ linkImpact }),
+  setLinkingSystem: (linkingSystem) => set({ linkingSystem }),
   setBackstage: (backstage) => set({ backstage }),
   setChecking: (checking) => set({ checking }),
   choosePolicy: (id, checked) => set((state) => ({

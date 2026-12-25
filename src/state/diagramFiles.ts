@@ -3,6 +3,7 @@ import { bundleText, downloadDiagrams, fileStem } from '../io/importExport.ts'
 import { forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileProvider, FileRef, Problem, SaveAsOptions } from '../io/files/types.ts'
+import { hasLinkedSystems } from '../model/linkedSystems.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagrams, diagramsKeptWithLive, keptSave, linkedFileFor } from './diagrams.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
@@ -16,6 +17,9 @@ import { withInputWatched } from './watchForInput.ts'
  * The open diagram's linked file on a provider: saving to it, saving to a new one, opening from one.
  * Provider failures are turned into the messages shown while the person waits.
  */
+
+/** Said after a file is made, since a file can reach someone outside the Workspace. */
+const LINKED_SYSTEMS_KEPT = 'This file keeps the links from blocks to other teams’ systems, without their names.'
 
 function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {
     const { id, label } = provider
@@ -107,6 +111,8 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       const linked = linkedDiagrams(saved, ctx.current().id)
       const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)), saved.diagrams)
       downloadDiagrams(bundle.diagrams, ctx.current().name, bundle.systems)
+      if (!bundle.diagrams.some(({ model }) => hasLinkedSystems(model))) return
+      useUi.getState().toast('info', LINKED_SYSTEMS_KEPT, { action: { label: 'Download a copy to share', run: () => ctx.current().downloadShared() } })
     },
 
     openRemote: (providerId) => withInputWatched(async (isHeard) => {
@@ -148,7 +154,7 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       // The write went out: what the file was told is remembered, so "Saved to" says a write and not a link.
       noteFileWrite(id, linked, ctx.storage())
       if (ctx.current().id === id) useDiagrams.setState({ file: written.ref })
-      useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
+      useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`, { detail: bundle.diagrams.some(({ model }) => hasLinkedSystems(model)) ? LINKED_SYSTEMS_KEPT : undefined })
       return true
     },
 

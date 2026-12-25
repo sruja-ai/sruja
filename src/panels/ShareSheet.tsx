@@ -11,6 +11,7 @@ import { asksPerson } from './shareFlows.ts'
 import { SignInWithGoogle } from './MyLinks.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
+import { LinkedSystemsShared } from './LinkedSystemsShared.tsx'
 import { SharedNames } from './SharedNames.tsx'
 
 /**
@@ -175,6 +176,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
         {!denied && !nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />
+        <LinkedSystemsShared />
         {!nothingToMake && commentCount > 0 && (
           <p className="dialog__text">
             {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
