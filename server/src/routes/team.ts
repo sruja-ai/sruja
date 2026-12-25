@@ -380,7 +380,7 @@ export async function putTeam(
   // The link doc, its version doc and the one prune land in one transaction, which re-reads the link inside itself:
   // two publishes standing on the same version cannot both go through, and the one that finds the version moved is
   // answered 409, the same as the cheap If-Match check above says.
-  const published = await env.RECORDS.publishVersion(name, record, previousN, 20, baseline, existing ? body.audience : undefined)
+  const published = await env.RECORDS.publishVersion(name, record, previousN, 20, baseline, existing ? body.audience : undefined, env.DEPENDANTS)
   if (published === 'refused') return reply(403, allowed, { error: 'word' })
   if (published === 'stale') return reply(409, allowed, { error: 'version' })
   if (published === 'gone') return reply(404, allowed, { error: 'none' })

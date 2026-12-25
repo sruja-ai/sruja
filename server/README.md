@@ -55,6 +55,7 @@ gets 403 `restricted`. Neither answer includes details about the link.
 | `GET /me/notices` | The discussions that wait for the caller, on every link they can open now, the newest first. See below. |
 | `POST /me/notices/read` | Mark discussions as read. Returns `{"ok":true}` whether or not they were waiting. |
 | `GET /directory?q=&team=&cursor=` | Search the listed links of the caller’s Workspace by title, team or block name, 20 at a time. `team` keeps only the links of that team, and the answer names every team there is to choose from. |
+| `GET /s/<name>/dependants` | The listed systems whose published version points at this one. Answers only with `DEPENDANTS` on. See below. |
 | `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
 
 ### The Workspace directory
@@ -80,6 +81,42 @@ Each version, watcher and channel carries its link's expiry, and the TTL policy 
 publish moves the link's expiry to the day of the publish plus the link's life, and moves theirs in the same
 transaction, later or earlier: a link that is still open keeps what is under it. A link that is published again after
 it expired moves whatever the TTL has not yet taken as well.
+
+### Who depends on a system
+
+A block can stand for a system another team published, and the diagram then holds the id of that team link.
+`GET /s/<name>/dependants` answers the other way round: `{"systems":[{"id","title","team","version","publishedAt"}]}`, by
+title, for every system whose published version has a block that points at this one. It names direct neighbours only.
+
+Both ends must be listed in the directory of the Workspace, and the caller must be able to open both now. For a system
+the caller cannot open, the answer is 404 `none`, the same as for one that does not exist. A system that points here and is closed to the caller
+is left out. The answer has no count, no pages and no sign that anything is missing. An account outside a Workspace gets 403 `team` for any id.
+A question counts against the same limit per person as a search, before the link is looked at.
+
+What a link points at is recorded in `dependsOn` on its own Firestore document, one text `<workspace>/<id>` for each
+system, with the team of its directory entry in `dependsOnTeam`. Both are written with the listing, by the transaction
+that lists the link or publishes a new version. So they always belong to the published version: a publish that is refused, loses
+to another or fails changes neither. Unlisting removes them, and stopping the link removes the document. An expired link is
+left out before Firestore deletes it. A link records the first 300 different systems.
+
+An id can be used again. A system that points here counts only if it was published after this link was made. If the
+link was made again under its id, publish the systems that point at it again.
+
+The query has no limit, so ended links cannot hide live ones. It reads one document for each listed link that points at the system,
+including expired ones until the TTL policy deletes them. Firestore indexes the array by itself: there is no index or TTL
+policy to add. It would fail if someone exempted `shares.dependsOn` from indexing.
+
+A directory holds 200 live links, so a system has 199 live dependants at most. The answer then costs about 201 document
+reads: one for the system, 199 for the query and one for the rate limit. The first time a named reader sees a restricted link, tying the grant to their account takes one more read and one write for that link.
+
+#### Turning dependants on
+
+Off until `DEPENDANTS` in `src/main.ts` is `true`. Until then nothing is recorded, and the route returns the same 404 `unknown` as a path that does not
+exist. Turn it on in a later change, once this version, or a later one, serves all traffic. No setup or migration is needed.
+A link listed before that is recorded at its next publish, or when it is unlisted and listed again. Until then it is missing from the answer.
+
+Turning it off, or rolling back to an earlier version, is safe. A publish then removes what was recorded, and an unlisted
+link is left out of the answer even where an earlier version left its fields behind. Afterwards, publish those links again to record them.
 
 ### Readers, publishers and the owner
 

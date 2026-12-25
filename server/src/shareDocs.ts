@@ -1,12 +1,28 @@
 import { TITLE_LIMIT, directoryEntryOf, directoryText } from '../../src/io/directoryEntry.ts'
 import { readAccess } from './accessRules.ts'
+import { dependencyFields } from './dependencies.ts'
 import type { Hook, Landing, LinkIdentity, ListedShare, ShareRecord, ShareSummary, TeamPublish, TeamVersion, Watcher } from './records.ts'
 
 /* Converts records to and from the data of their Firestore docs. `shareRecords.ts` reads and writes the docs. */
 
-/** The data of a link with its listing, made from the Workspace and the diagram in that data. */
-export function withListing(data: Record<string, unknown>): Record<string, unknown> {
-  return { ...data, listedDomain: data.teamDomain, directoryEntry: JSON.stringify(directoryEntryOf(readJson(data.diagramJson))) }
+/**
+ * The data of a link with its listing, made from the Workspace and the diagram in that data. With `recordDependencies`
+ * it also has the systems the diagram points at.
+ */
+export function withListing(data: Record<string, unknown>, recordDependencies = false): Record<string, unknown> {
+  const published = readJson(data.diagramJson)
+  const entry = directoryEntryOf(published)
+  return {
+    ...withoutListing(data),
+    listedDomain: data.teamDomain,
+    directoryEntry: JSON.stringify(entry),
+    ...(recordDependencies ? dependencyFields(data.teamDomain, published, entry.team) : {}),
+  }
+}
+
+/** The data of a link without its listing and what is kept with it. */
+export function withoutListing({ listedDomain: _domain, directoryEntry: _entry, dependsOn: _ids, dependsOnTeam: _team, ...unlisted }: Record<string, unknown>): Record<string, unknown> {
+  return unlisted
 }
 
 /** Returns null for text that is not JSON. */

@@ -785,6 +785,9 @@ describe('a team link', () => {
       return 'gone' as const
     },
     unlist: async () => 'ok' as const,
+    async dependantsOf() {
+      return []
+    },
     async listedIn() {
       return []
     },
