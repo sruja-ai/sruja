@@ -9,7 +9,7 @@ import { mergeFindings, runRules } from '../../src/rules/engine.ts'
 import type { Question } from '../../src/rules/engine.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
-import { diagramOf } from './diagramFile.ts'
+import { diagramsOf } from './diagramFile.ts'
 import type { DiagramInput } from './diagramFile.ts'
 import { shapeProblems } from './limits.ts'
 import { InputError, textOf } from './readInput.ts'
@@ -33,11 +33,11 @@ export type Review = {
  * not a diagram, lists a pack that is not available, or does not hold together.
  */
 export async function reviewSource(file: SourceFile, registry: Registry): Promise<Review> {
-  const { diagram, name } = diagramInputOf(file)
+  const { diagram, name } = diagramInputs(file)[0]!
   return await reviewDiagram(diagram, registry, file, name)
 }
 
-function diagramInputOf(file: SourceFile): DiagramInput {
+function diagramInputs(file: SourceFile, allowMany = false): DiagramInput[] {
   let parsed: unknown
   try {
     parsed = JSON.parse(textOf(file))
@@ -45,17 +45,27 @@ function diagramInputOf(file: SourceFile): DiagramInput {
     if (error instanceof InputError) throw error
     throw new InputError(`${file.path}: is not JSON`)
   }
-  const input = diagramOf(parsed, file.path)
-  const shape = shapeProblems(input.diagram)
-  if (shape.length > 0) throw new InputError(shape.map((problem) => `${file.path}: ${problem}`))
-  return input
+  const inputs = diagramsOf(parsed, file.path, allowMany)
+  for (const input of inputs) {
+    const shape = shapeProblems(input.diagram)
+    if (shape.length > 0) throw new InputError(shape.map((problem) => `${file.path}: ${problem}`))
+  }
+  return inputs
+}
+
+export async function reviewsForDiff(file: SourceFile, registry: Registry): Promise<Review[]> {
+  const reviews: Review[] = []
+  for (const { diagram, name } of diagramInputs(file, true)) {
+    reviews.push(await reviewDiagram(diagram, registry, file, name))
+  }
+  return reviews
 }
 
 type ReadDiagramModel = Pick<Review, 'model' | 'packs'> & { resourceMatchIssues?: ResourceMatchIssues }
 
 /** Reads a diagram for resource comparison, including confirmation issues the report can show. */
 export async function readDiagramSource(file: SourceFile, registry: Registry): Promise<ReadDiagramModel> {
-  const { diagram } = diagramInputOf(file)
+  const { diagram } = diagramInputs(file)[0]!
   return await readDiagramModel(diagram, registry, file.path, true)
 }
 
