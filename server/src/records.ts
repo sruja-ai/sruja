@@ -6,6 +6,7 @@
 import type { DirectoryEntry } from '../../src/io/directoryEntry.ts'
 import type { AccessChange, Audience } from '../../src/io/linkAccess.ts'
 import type { FeedbackReceipt, FeedbackRequest, LinkFeedback } from '../../src/io/linkFeedback.ts'
+import type { LinkReview, ReviewReceipt, ReviewRequest } from '../../src/io/linkReview.ts'
 import type { AccessOutcome, Person } from './accessRules.ts'
 
 export type ShareMode = 'link' | 'team'
@@ -85,8 +86,18 @@ export type OwnerWrite = 'ok' | 'gone' | 'refused'
 
 export type FeedbackResult = LinkFeedback | FeedbackReceipt | { error: 'feedback-target' | 'feedback-missing' | 'feedback-role' | 'threads-full' | 'replies-full' }
 
+/** Result of a review read or change: the state of the link's reviews, the receipt of a change, or why it was refused. */
+export type ReviewResult = LinkReview | ReviewReceipt | { error: 'review-missing' | 'review-role' | 'review-exists' | 'reviewers' | 'reviews-full' }
+
 export type ShareStore = {
   feedback(link: ShareRecord, person: Person, asked?: FeedbackRequest): Promise<FeedbackResult | false>
+  /**
+   * Reads the reviews of a link, or makes the one change `asked` names. Called only after the caller was let in: the link is read
+   * again in the transaction, so a link that stopped, was made again under its id, or closed to the caller since answers `false`.
+   */
+  review(link: ShareRecord, person: Person, asked?: ReviewRequest): Promise<ReviewResult | false>
+  /** The versions, on any link, that still wait for a decision by this address. It says nothing about whether they may open the link now. */
+  reviewsWaitingFor(address: string): Promise<{ id: string; version: number }[]>
   get(id: string): Promise<ShareRecord | null>
   put(id: string, record: Omit<ShareRecord, 'id'>): Promise<void>
   delete(id: string): Promise<void>

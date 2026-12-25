@@ -23,6 +23,7 @@ export function aFakeDb(txGot?: string[]): ShareDb {
   const matches = (data: Record<string, unknown>, field: string, op: string, value: unknown) => {
     const kept = data[field]
     if (op === '==') return kept === value
+    if (op === 'array-contains') return Array.isArray(kept) && kept.includes(value)
     if (typeof kept !== 'number' || typeof value !== 'number') return false
     if (op === '<') return kept < value
     if (op === '<=') return kept <= value

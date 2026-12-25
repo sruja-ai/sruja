@@ -79,7 +79,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt and cancelledPublishes.expiresAt, and an index on watchers.uid"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid and reviews.waitingFor"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -124,6 +124,12 @@ gcloud firestore fields ttls update expiresAt \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
+# A live renewal moves each review of a version the same way, so past decisions live as long as their link.
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=reviews \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
 # A publish that was given up before it arrived is remembered for a day.
 gcloud firestore fields ttls update expiresAt \
   --collection-group=cancelledPublishes \
@@ -138,6 +144,16 @@ gcloud firestore indexes fields update uid \
   --index \
   --project="${PROJECT_ID}" \
   --async || true
+# What waits for a reviewer is asked across every link the same way. Without this, `GET /reviews` answers 503.
+# `gcloud firestore indexes fields update` cannot set the scope of an index, so this asks the API it calls. Asking again
+# for the same index changes nothing.
+curl --fail-with-body --silent --show-error --output /dev/null --request PATCH \
+  --header "Authorization: Bearer $(gcloud auth print-access-token)" \
+  --header "x-goog-user-project: ${PROJECT_ID}" \
+  --header 'Content-Type: application/json' \
+  --data '{"indexConfig":{"indexes":[{"queryScope":"COLLECTION_GROUP","fields":[{"fieldPath":"waitingFor","arrayConfig":"CONTAINS"}]}]}}' \
+  "https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/collectionGroups/reviews/fields/waitingFor?updateMask=indexConfig" \
+  || echo "The index on reviews.waitingFor was not made. Do not turn review writing on until it is there." >&2
 # The team diagram is one JSON string and must not be indexed field-by-field (Firestore allows at most 40,000 index
 # entries per document).
 gcloud firestore indexes fields update diagramJson \
