@@ -51,32 +51,9 @@ const FROZEN_FILES = [
   { release: 'sruja-v0.2.0', path: 'examples/web-search.json', blob: '92f0c217c5e9fed7ddfd89856591f84b9538b325' },
 ] as const
 
-/** A difference the reader is known to make in the blocks of one diagram of one file, kept exact, and the true reason for it. */
-type KnownDifference = { file: string; diagram: string; order: readonly string[]; reason: string }
-
-/**
- * What the reader is known to change in a file, kept exact, and the true reason for each. A reading of that file must
- * show this difference and no other, so one that stops happening, or that happens in any other way, fails until this is
- * rewritten. A fix for a difference removes its entry.
- */
-const KNOWN_DIFFERENCES: readonly KnownDifference[] = [
-  {
-    file: 'sruja-v0.2.0/examples/payments-platform.json',
-    diagram: 'pay-containers',
-    // The blocks that are in no group, in the order of the file, and then the three inside the group "core".
-    order: [
-      'browser', 'lb', 'api', 'checkout', 'sessionsDb', 'core', 'queue-events', 'ledger', 'ledgerDb', 'notify', 'hooks',
-      'ext-network', 'ext-store', 'ext-email', 'ext-sms', 'n1', 'svc-payments', 'db-payments', 'vault',
-    ],
-    reason:
-      'parentsFirst in src/model/groups.ts makes every grouped block wait until all the others are placed, although its comment says only a block whose group comes later in the file waits. So the three blocks inside "core" move to the end of the list. No field is lost. A known minor fault, to be fixed in its own pull request, which removes this entry.',
-  },
-]
-
 type Opened = Extract<ImportResult, { ok: true }>
 
 const textOf = (release: string, path: string): string => archiveTexts[`${ARCHIVE}${release}/${path}`]!
-const knownOf = (file: string): readonly KnownDifference[] => KNOWN_DIFFERENCES.filter((one) => one.file === file)
 /** The release a frozen file is kept under: the first listed for its path, which is kept the earliest release that has it. */
 const releaseOf = (path: string): string => FROZEN_FILES.find((one) => one.path === path)!.release
 
@@ -85,13 +62,6 @@ const STORE = 'examples/online-store.json'
 const PLATFORM = 'examples/payments-platform.json'
 /** The one file that holds custom block types, policies and confirmed resource matches. */
 const RECORDS = 'docs/examples/team-archive/diagram.json'
-
-/** A known difference as the comparison reports it. Its full order is asserted apart, on the reading itself. */
-const asDifference = (one: KnownDifference): Difference => ({ path: `diagrams[${one.diagram}].model.nodes`, kind: 'order', detail: expect.any(String) })
-
-/** The blocks of one diagram of a reading, by the id the diagram has in its file, in the order the reading holds them. */
-const blocksOf = (read: Opened, diagram: string): string[] =>
-  [read, ...read.others].find((one) => one.id === diagram)!.model.nodes.map((node) => node.id)
 
 /** Reads a file as the editor does when it is opened. A file that does not read stops the test. */
 async function open(text: string): Promise<Opened> {
@@ -135,40 +105,25 @@ describe('the files the releases shipped', () => {
 
   it.each(FROZEN_FILES)('$release $path opens, saves and reopens with nothing lost', async ({ release, path }) => {
     const original: unknown = JSON.parse(textOf(release, path))
-    const known = knownOf(`${release}/${path}`)
 
     const first = await open(textOf(release, path))
-    // Nothing of a shipped file is left out, moved or added on the way in, and nothing differs beyond what is known.
     expect(first.warnings).toEqual([])
     expect(first.leftOut).toEqual([])
-    expect(differences(original, first)).toEqual(known.map(asDifference))
+    expect(differences(original, first)).toEqual([])
 
     const saved = bundleText(keptOf(first), first.systems)
     const reopened = await open(saved)
     expect(reopened.warnings).toEqual([])
-    expect(differences(original, reopened)).toEqual(known.map(asDifference))
+    expect(differences(original, reopened)).toEqual([])
 
-    // A difference is made once. Saving again changes no field and no value, and from then on not a byte. In the
-    // first save of a file with a listed difference the keys of `layout` are still in the order of the file's blocks,
-    // which the next reading puts in the new order, so for that file alone the second save is not the first byte for byte.
-    const savedAgain = bundleText(keptOf(reopened), reopened.systems)
-    expect(sameData(JSON.parse(saved), JSON.parse(savedAgain))).toBe(true)
-    expect(savedAgain === saved).toBe(known.length === 0)
-    const second = await open(savedAgain)
-    expect(bundleText(keptOf(second), second.systems)).toBe(savedAgain)
-
-    for (const { diagram, order } of known) {
-      expect(blocksOf(first, diagram), `the first read of ${diagram}`).toEqual(order)
-      expect(blocksOf(reopened, diagram), `the reopened ${diagram}`).toEqual(order)
-    }
+    // The first save is already stable, including the layout keys in block order.
+    expect(bundleText(keptOf(reopened), reopened.systems)).toBe(saved)
   })
 })
 
 describe('a field lost on the first read', () => {
   const store = textOf(releaseOf(STORE), STORE)
   const putAside = JSON.stringify({ ...JSON.parse(store), dismissed: ['core-no-timeout:e1'] })
-  /** The one difference the reader is known to make in the file of several diagrams, as the comparison reports it. */
-  const knownOrder: Difference = { path: 'diagrams[pay-containers].model.nodes', kind: 'order', detail: expect.any(String) }
 
   /**
    * Each takes one field off a real reading, as a reader that lost it would leave it, and says where the file has it.
@@ -244,14 +199,13 @@ describe('a field lost on the first read', () => {
       name: 'a diagram saved beside the first',
       path: PLATFORM,
       lose: (read) => void read.others.pop(),
-      lost: [knownOrder, { path: 'diagrams[pay-psp]', kind: 'missing', detail: expect.any(String) }],
+      lost: [{ path: 'diagrams[pay-psp]', kind: 'missing', detail: expect.any(String) }],
     },
     {
       name: "a diagram's name beside the first",
       path: PLATFORM,
       lose: (read) => void (read.others[0]!.name = 'Renamed'),
-      // A diagram's name comes before its model in the file, so the lost name is reported before the known order.
-      lost: [{ path: 'diagrams[pay-containers].name', kind: 'changed', detail: '"Payments platform, the containers" became "Renamed"' }, knownOrder],
+      lost: [{ path: 'diagrams[pay-containers].name', kind: 'changed', detail: '"Payments platform, the containers" became "Renamed"' }],
     },
     {
       name: 'a custom block type, with its outline and where it came from',
