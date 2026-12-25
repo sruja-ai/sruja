@@ -1,6 +1,7 @@
 import { isRecord } from './guards.ts'
 import { STALE_AFTER_MS } from './checked.ts'
 import { readExternalUrl } from './externalLinks.ts'
+import { calendarToday } from './today.ts'
 
 export const categories = ['Cost', 'Performance', 'Technical debt'] as const
 export const statuses = ['Open question', 'Hypothesis', 'Observed', 'Resolved'] as const
@@ -47,7 +48,7 @@ export function cleanConcerns(entries: unknown, warnings: string[]): Concern[] |
 export function assessment(item: Concern, now = Date.now()): string {
   const day = item.assessed
   const age = !day || !validDay(day) ? 'No assessment date'
-    : Date.parse(day) > now ? 'Assessment date is in the future'
+    : day > calendarToday(new Date(now)) ? 'Assessment date is in the future'
     : now - Date.parse(day) >= STALE_AFTER_MS ? 'Stale assessment · ' + day
     : 'Assessed ' + day
   return item.source && readExternalUrl(item.source).ok ? age : 'No source · ' + age

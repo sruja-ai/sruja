@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { formatChecked, formatCheckedDate, isCheckedStale } from './checked.ts'
 import { parseModel } from './validate.ts'
 import { core } from '../packs/core/manifest.ts'
@@ -30,5 +30,18 @@ describe('diagram checked status (spec 19, N.5)', () => {
     expect(parsed.ok).toBe(true)
     if (!parsed.ok) return
     expect(parsed.model.checked).toEqual({ by: 'Asha', at: '2026-12-03' })
+  })
+
+  it('dates a check by the local calendar, not by UTC', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 25, 0, 30) })
+    try {
+      useDiagram.setState(createInitialState(), true)
+      await useDiagram.getState().open(model([node('svc1', 'service')]))
+      useDiagram.getState().markChecked('Asha')
+      expect(useDiagram.getState().model.checked?.at).toBe('2026-12-25')
+      expect(useDiagram.getState().model.reviewBaseline?.at).toBe('2026-12-25')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

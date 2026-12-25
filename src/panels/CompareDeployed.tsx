@@ -7,6 +7,7 @@ import { loadDeployedReader } from '../io/deployed/loadReader.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Model, ModelNode } from '../model/types.ts'
+import { calendarToday } from '../model/today.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { ComparisonResult } from './ComparisonResult.tsx'
@@ -71,7 +72,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
   const applyAccepted = (accepted: AcceptedDeployed) => {
     if (!diff) return
     const next = applyDeployedChanges(mine, diff, accepted, applyPacks)
-    const recorded = deployedRecordOf(diff, accepted, memory, { scope, at: new Date().toISOString().slice(0, 10) })
+    const recorded = deployedRecordOf(diff, accepted, memory, { scope, at: calendarToday() })
     void useDiagram.getState().replace({ ...next, deployed: recorded })
   }
 

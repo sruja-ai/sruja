@@ -160,7 +160,6 @@ export function SystemOverview() {
         </div>
 
         <div role="tabpanel" id={`overview-panel-${tab}`} aria-labelledby={`overview-tab-${tab}`} className="ovpage__panel">
-          {tab === 'home' && <OverviewConcerns members={members} onOpen={go} />}
           {tab === 'home' && (
             <OverviewHome
               system={system}
@@ -304,6 +303,7 @@ function OverviewHome({
           </div>
         </section>
       )}
+      <OverviewConcerns members={members} onOpen={onOpen} />
       {DependantSystems && root && <Suspense fallback={null}><DependantSystems rootId={root.id} /></Suspense>}
     </div>
   )

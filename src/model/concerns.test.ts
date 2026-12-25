@@ -48,6 +48,12 @@ it('flags absent, future and stale evidence independently of what the author bel
   expect(concerns.assessment({ ...cost, source: undefined }, now)).toContain('No source')
 })
 
+// Near midnight UTC can be on another day. The browser check runs the form in zones ahead of and behind UTC.
+it.each([new Date(2026, 11, 25, 0, 30), new Date(2026, 11, 25, 23, 30)])('reads the assessment date by the local calendar at %s', (now) => {
+  expect(concerns.assessment({ ...cost, assessed: '2026-12-25' }, now.getTime())).toBe('Assessed 2026-12-25')
+  expect(concerns.assessment({ ...cost, assessed: '2026-12-26' }, now.getTime())).toContain('future')
+})
+
 it('refuses unknown claim types instead of promoting them to observations', async () => {
   expect((await parseModel({ ...drawing, concerns: [{ ...cost, status: 'unknown' }] }, [core])).ok).toBe(false)
 })
