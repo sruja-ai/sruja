@@ -108,6 +108,42 @@ describe('the head of the open diagram\u2019s link', () => {
     expect(useTeamHead.getState().head).toBeNull()
   })
 
+  it('says the version just published, and lets no older answer that was on its way replace it', async () => {
+    let answerHead: ((version: number) => void) | null = null
+    shareFetchIs((async () => new Promise<Response>((through) => {
+      answerHead = (version) => through(new Response(JSON.stringify({ ...HEAD, version }), { status: 200 }))
+    })) as unknown as typeof fetch)
+    const published = { version: 8, publishedAt: '2026-12-18T00:00:00.000Z', note: '' }
+
+    const older = useTeamHead.getState().ask('d1', LINK)
+    await until(() => answerHead !== null)
+    useTeamHead.getState().noteTeamPublish('d1', LINK, published)
+    answerHead!(7)
+    await older
+    expect(useTeamHead.getState().head).toEqual(published)
+
+    // Somebody else published after this page did, while the ask was on its way: that is news.
+    useTeamHead.getState().clear()
+    answerHead = null
+    const newer = useTeamHead.getState().ask('d1', LINK)
+    await until(() => answerHead !== null)
+    useTeamHead.getState().noteTeamPublish('d1', LINK, published)
+    answerHead!(9)
+    await newer
+    expect(useTeamHead.getState().head?.version).toBe(9)
+  })
+
+  it('asks again at once when the open diagram gets another link', async () => {
+    const other = 'bbbbbbbbbbbbbbbb'
+    shareFetchIs((async (url: string | URL | Request) =>
+      new Response(JSON.stringify({ ...HEAD, version: String(url).includes(other) ? 1 : 7 }), { status: 200 })) as unknown as typeof fetch)
+
+    await useTeamHead.getState().ask('d1', LINK)
+    await useTeamHead.getState().ask('d1', other)
+
+    expect(useTeamHead.getState().head?.version).toBe(1)
+  })
+
   it('asks at most once a minute for the page', () => {
     expect(headCheckDue(null, 1_000)).toBe(true)
     expect(headCheckDue(1_000, 1_000 + A_MINUTE - 1)).toBe(false)
