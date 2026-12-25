@@ -7,12 +7,12 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { panelReactHooks, panelTest } from '../testing/panelTest.ts'
-import { ResponsibilitiesSection } from './ResponsibilitiesSection.tsx'
+import { ResponsibilitiesEditor } from './ResponsibilitiesEditor.tsx'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 
-const panel = panelTest(() => renderToStaticMarkup(<ResponsibilitiesSection />))
+const panel = panelTest(() => renderToStaticMarkup(<ResponsibilitiesEditor />))
 vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), ...panelReactHooks(() => panel.slots(), { ref: true }) }))
 
 type Field = { name?: string; onChange?: (event: { target: { value: string } }) => void }
@@ -50,7 +50,6 @@ describe('who is responsible, on the page of the diagram', () => {
 
   it('adds an entry with a suggested aspect in one undo step', () => {
     drawWith()
-    panel.click('Who is responsible')
     panel.click('Add who is responsible')
     panel.click('security')
     type('responsible', ' Platform team ')

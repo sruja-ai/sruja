@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 const entries = (count) => Array.from({ length: count }, (_, at) => ({ aspect: `aspect ${at + 1}`, responsible: 'Platform team' }))
 
 /** Opens a diagram that names this many people or teams, on the page of the diagram in Properties. */
-async function openProperties(browser, url, count) {
+async function openProperties(browser, url, count, prepare) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(10_000)
+  await prepare?.(page)
   await page.goto(url)
   await page.locator('.canvas-empty').waitFor()
   await page.locator('.topbar__home').first().click()
@@ -13,8 +14,22 @@ async function openProperties(browser, url, count) {
   await page.locator('#diagram-file').setInputFiles({ name: 'named.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(content)) })
   await page.locator('.react-flow__node').filter({ hasText: 'Orders' }).waitFor()
   await page.getByRole('tab', { name: 'Properties' }).click()
-  await page.locator('.responsibilities').waitFor()
   return page
+}
+
+const EDITOR_CODE = /\/ResponsibilitiesEditor-[^/]*\.js$/
+
+/** The list is fetched when its section is first open. When that fails the section says so, and the review still names people. */
+async function checkUnavailableEditor(browser, url) {
+  const page = await openProperties(browser, url, 1, (opened) => opened.route(EDITOR_CODE, (route) => route.abort('failed')))
+  try {
+    await page.getByRole('alert').filter({ hasText: 'This part could not be loaded.' }).waitFor()
+    await page.locator('.react-flow__node').filter({ hasText: 'Orders' }).waitFor()
+    await page.getByRole('tab', { name: 'Review' }).click()
+    await page.getByRole('list', { name: 'Who is responsible' }).getByText('Responsible for aspect 1: Platform team').waitFor()
+  } finally {
+    await page.close()
+  }
 }
 
 const isFocused = (control) => control.evaluate((element) => element === document.activeElement)
@@ -50,5 +65,6 @@ export async function checkResponsibilities(browser, url) {
   } finally {
     await page.close()
   }
-  console.log('Who is responsible: the focus stays after the last entry a diagram keeps, and an open form keeps its text while another entry is removed.')
+  await checkUnavailableEditor(browser, url)
+  console.log('Who is responsible: the focus stays after the last entry a diagram keeps, an open form keeps its text while another entry is removed, and a list that cannot be fetched says so.')
 }
