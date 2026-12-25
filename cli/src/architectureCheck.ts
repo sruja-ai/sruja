@@ -77,8 +77,12 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
 
   let errors = 0
   let diagrams = 0
-  let failure = 'no merge base with the base branch; no diagram was compared.'
+  let failure = 'the comparison tool could not run after it was installed; no diagram was compared.'
   try {
+    // The validator loads lazily. Detect an incomplete install even for a metadata-only change.
+    const bytes = Buffer.from('{"version":1,"nodes":[],"edges":[]}')
+    await reviewsForDiff({ path: 'startup check', bytes, revision: revisionOf(bytes) }, registry)
+    failure = 'no merge base with the base branch; no diagram was compared.'
     const commit = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').toString().trim()
     const base = git('merge-base', commit, 'HEAD').toString().trim()
     failure = 'the changed files could not be listed; no diagram was compared.'
@@ -99,7 +103,10 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
       } else if (!result.skipped) diagrams++
     }
   } catch (error) {
-    if (error instanceof Error) io.err(diagnostic(error.message))
+    if (error instanceof Error) {
+      io.err(diagnostic(error.message))
+      if (error.cause instanceof Error) io.err(diagnostic(error.cause.message))
+    }
     io.out('Error: ' + failure)
     io.err(failure)
     return 2
