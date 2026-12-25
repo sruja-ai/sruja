@@ -130,7 +130,14 @@ The two teams keep separate files in `services/`. Both reference the same
 `ledger.json` one level up. To change how entries are stored, edit that
 file alone in the checkout. Close the viewer to resume editing your original drawing.
 
-The viewer reads only the selected files, loading linked drawings when you open them. Selecting files individually
+To take the project offline, return to **system.json**, choose **Preview offline copy** and check the four
+filenames. **Download JSON** makes one independent system. Open it with **Library → Open a file…**.
+A shared target has one parent. On the other path, use the marker and choose **Linked diagram**.
+The copy keeps notes and external URLs. Check those before sharing. It omits project paths and unrelated
+diagrams. The preview stops if a required file or diagram is missing. A copy can hold up to 100 diagrams,
+32 levels, 1,000 links and 5 MiB. Starting from a service includes only diagrams reachable from there.
+
+The viewer reads only the selected files, loading linked drawings when you open them or preview a copy. Selecting files individually
 works for drawings in one directory. For links into subfolders, select their common folder and keep the relative
 paths intact. If your browser cannot select folders, use the CLI check below
 or open individual diagrams as ordinary files without cross-file navigation.
