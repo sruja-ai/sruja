@@ -22,3 +22,13 @@ The first suite checks the [lock schema](extension-lock.schema.json), exact byte
 6. Save a separate copy before adopting an upgrade. Open the diagram offline without its library and confirm the embedded definitions, links, decisions and observations remain. Reapply the previous version to roll back the library. Restore the saved copy to roll back the entire review. Decline a write if the reader cannot preserve unavailable content. A lock mismatch requires a new review before updating the pins.
 
 A lock describes the inputs of a review. It cannot certify deployment state, authenticate a reviewer or grant access to a resource.
+
+## Walkthrough on 25 December 2026
+
+The local trial used the diagram digest in the lock, Chromium at 1440 and 390 pixels, and a test worker that cached the editor assets on localhost. This setup tests a prepared offline installation. A fresh visit to the public site still needs a network connection.
+
+1. Run the [local MCP server](../company-extensions.md#let-an-agent-read-it) with access only to the example folder. Confirm the revision from `review_open` is `sha256:` followed by the diagram digest. Call `review_preview` with that revision and proposed evidence for policy `example-access-review`, check `archive-owner-review`, target `orders-archive`. The trial received an attributed proposal. Replacing the digest with 64 zeros yielded `stale_revision`. The source bytes were unchanged.
+2. Add the returned evidence record to `policyRecords` in a temporary copy. Open it offline. Under **Review**, expand the access question. It showed **proposed only**. Use **Record a decision** to request a change with a separate reviewer name and reason. The simulated reviewer asked for an owner check. The card changed to **decided**. Wait for the save to finish.
+3. Use **Custom blocks** to update to 1.1.0, repeat that import and return to 1.0.0. The repeat reported that the version was already present. Close the browser normally and reopen the same profile offline. At both widths the nodes, connections, custom definitions, policy files, resource matches and both records matched the copy saved in step 2.
+
+The trial used keyboard and touch automation with synthetic evidence. It did not measure real reviewer performance or the cost of maintaining these files in a team. Track that work in [#295](https://github.com/sruja-ai/sruja/issues/295).
