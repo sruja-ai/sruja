@@ -262,7 +262,7 @@ export type DiagramsState = Start & {
   /** What would be shared now: a mark of it, which changes with the diagram, and how large it is in bytes. Evidence is left out unless asked for. */
   toShare: (includeEvidence?: boolean) => { of: string; size: number }
   /** Offers the copy a link would carry as a file, with evidence only when asked for. */
-  downloadShared: (includeEvidence?: boolean) => void
+  downloadShared: (includeEvidence?: boolean, fileLinks?: ReadonlySet<string>) => void
   /** Whether the copy that would be sent records where any value came from, in this diagram or one it carries. */
   shareHasEvidence: () => boolean
   /** Distinct outside addresses left out of the shared copy. */

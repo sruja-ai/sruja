@@ -11,6 +11,7 @@ import { usePublishOffer } from '../state/publishOffer.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
+import { FileLinks } from './FileLinks.tsx'
 import { HelpSheet } from './HelpSheet.tsx'
 import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
@@ -18,11 +19,10 @@ import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
-const PAGE_NAMES = { main: 'More', challenges: 'Challenges', shortcuts: 'Help and shortcuts' } satisfies Record<MorePage, string>
+const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', challenges: 'Challenges', shortcuts: 'Help and shortcuts' } satisfies Record<MorePage, string>
 
 /**
  * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.
- * It has three pages: the rows, the challenges, and the shortcuts, which the ? key opens as well.
  */
 export function MoreMenu() {
   const page = useUi((state) => state.morePage)
@@ -34,6 +34,7 @@ export function MoreMenu() {
   return (
     <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide={page !== 'main'}>
       {page === 'main' && <MoreRows />}
+      {page === 'file-links' && <FileLinks />}
       {page === 'challenges' && (
         <>
           <button type="button" className="more__back" onClick={() => setPage('main')}>
@@ -64,6 +65,7 @@ function MoreRows() {
   const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   const sections = moreItems({
     hasLayers,
+    hasFileLinks: useDiagrams.getState().omittedExternalUrls().length > 0,
     layersShown: useUi((state) => state.layersShown),
     paletteOpen: useUi((state) => state.paletteOpen),
     panelOpen: useUi((state) => state.panelOpen),

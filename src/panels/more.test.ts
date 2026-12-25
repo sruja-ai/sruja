@@ -353,3 +353,11 @@ describe('describing a system from the More sheet', () => {
     useUi.setState({ describing: false })
   })
 })
+
+it('offers a file with chosen links only when the drawing contains outside records', () => {
+  const label = 'Choose links for a copy…'
+  expect(labels(moreItems(everything))).not.toContain(label)
+  expect(labels(moreItems({ ...everything, hasFileLinks: true }))).toContain(label)
+  carryOut('file-links')
+  expect(useUi.getState().morePage).toBe('file-links')
+})

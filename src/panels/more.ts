@@ -22,6 +22,7 @@ export type MoreAction =
   | 'custom-blocks'
   | 'walkthrough'
   | 'policy'
+  | 'file-links'
   | 'download'
   | 'save-drive'
   | 'export'
@@ -62,6 +63,7 @@ export type MoreSection = {
 
 /** What the rows depend on, so they can be worked out without drawing anything. */
 export type MoreView = {
+  hasFileLinks?: boolean
   /** Whether the diagram has layers, whose bands can be hidden. */
   hasLayers: boolean
   layersShown: boolean
@@ -139,6 +141,7 @@ export function moreItems(view: MoreView): MoreSection[] {
       title: 'File',
       items: [
         saveItem,
+        ...(view.hasFileLinks ? [{ label: 'Choose links for a copy…', action: 'file-links' as const }] : []),
         // Where a place to keep files is set up: the sheet asks which folder, and links the diagram to what it made.
         ...(view.hasDriveProvider ? [{ label: 'Save to Google Drive…', action: 'save-drive' as const }] : []),
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
@@ -211,6 +214,10 @@ const SHEETS: Partial<Record<MoreAction, (ui: UiState) => void>> = {
  */
 export function carryOut(action: MoreAction): void {
   const ui = useUi.getState()
+  if (action === 'file-links') {
+    ui.setMorePage('file-links')
+    return
+  }
   if (action === 'challenges') {
     ui.setMorePage('challenges')
     return

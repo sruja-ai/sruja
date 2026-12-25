@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { checkLinkImpact } from './smoke-link-impact.mjs'
 
@@ -338,6 +339,23 @@ export async function checkLinkPlaces(browser, url) {
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => document.querySelectorAll('.react-flow__node.selected, .react-flow__edge.selected').length === 0)
       assert.deepEqual(await drawing(), before, `${at}: looking at the places changed the diagram`)
+      const choose = async () => {
+        await act(page, phone, page.getByRole('button', { name: 'More', exact: true }))
+        await act(page, phone, page.getByRole('button', { name: 'Choose links for a copy…' }))
+      }
+      await choose()
+      const check = page.getByRole('checkbox', { name: new RegExp('Block · ' + one.name) })
+      if (phone) await check.tap()
+      else await check.press('Space')
+      const downloading = page.waitForEvent('download')
+      await act(page, phone, page.getByRole('button', { name: 'Download copy (1 selected)' }))
+      const file = JSON.parse(await readFile(await (await downloading).path(), 'utf8'))
+      const copied = file.diagrams?.[0].model ?? file
+      assert.deepEqual(copied.nodes.find(node => node.id === one.id).externalLinks, [{ url: ADDRESS, label: LABEL }])
+      assert.equal(JSON.stringify(file).split(ADDRESS).length, 2, 'only the chosen attachment travels')
+      await choose()
+      assert.equal(await check.isChecked(), false, 'a later file must start empty')
+      assert.deepEqual(await drawing(), before, 'preparing a copy changed the drawing')
     } finally {
       await context.close()
     }

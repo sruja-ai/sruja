@@ -210,7 +210,10 @@ again unchanged. This is its shape, key by key.
   `label` is optional. The address is kept exactly as it was pasted and is never fetched. One that is not
   HTTP or HTTPS, or that holds a user name or password, is left out when the file is read, with a warning.
   A file you download or save keeps the links. Share links, team links and the file offered while sharing
-  leave them out. Omitted when there are none.
+  leave them out. For a local JSON copy with only some links, choose **More → Choose links for a copy…**.
+  Check each address and label beside its target. Each occurrence is a separate choice, even if two blocks
+  use the same URL. The next download starts with an empty selection. Check notes and comments for private
+  text before sending the file. Omitted when there are none.
 - `linkedSystems` lists the blocks that stand for a system another team published:
   `[{ "block": "payments", "link": "abcdefghijklmnop" }]`. `link` is the 16-character id of that system's team
   link. It opens nothing without a sign-in and access, and the name and team of the system are never saved. A
