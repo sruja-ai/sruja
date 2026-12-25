@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkDescribeSentence } from './smoke-describe-sentence.mjs'
 
 const SHEET = 'Check against a policy'
 const CODE = /\/PolicySheet-[^/]*\.js$/
@@ -192,4 +193,5 @@ export async function checkSheetFocus(browser, url) {
       await context.close()
     }
   }
+  await checkDescribeSentence(browser, url)
 }

@@ -907,6 +907,11 @@
   margin-left: auto;
 }
 
+/* The example for a line that reads as a sentence, and the press that puts it in the box or puts the typed text back. */
+.describe__example {
+  margin: var(--space-8) 0 var(--space-12);
+}
+
 /* The newer-version strip above the line of status: what a copy of a team link is told of a publish, and the three
    things to do about it. Its buttons are the compact ones, as the tips' are, so the strip stays one slim row. */
 .versionbar {
