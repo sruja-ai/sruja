@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { assessment, categories, statuses, validDay, type Concern } from '../model/concerns.ts'
 import { readExternalUrl } from '../model/externalLinks.ts'
+import { calendarToday } from '../model/today.ts'
 import { useDiagram } from '../state/store.ts'
 import { FoldingSection } from './FoldingSection.tsx'
 
@@ -10,13 +11,12 @@ export function ConcernsSection({ block }: { block: string | null }) {
   const items = useDiagram(({ model }) => (block === null ? model : model.nodes.find(node => node.id === block))?.concerns) ?? empty
   const [editing, edit] = useState<{ index: number; original: Concern[]; draft: Concern } | null>(null)
   const draft = editing?.draft
-  const [today] = useState(() => new Date().toISOString().slice(0, 10))
   const update = (fields: Partial<Concern>) => {
     if (editing) edit({ ...editing, draft: { ...editing.draft, ...fields } })
   }
   const issue = editing && editing.original !== items ? 'The list changed. Cancel and reopen the concern.'
     : draft?.source?.trim() && !readExternalUrl(draft.source).ok ? 'Enter a web address without credentials.'
-    : draft?.assessed && (!validDay(draft.assessed) || draft.assessed > today) ? 'Choose today or an earlier date.'
+    : draft?.assessed && (!validDay(draft.assessed) || draft.assessed > calendarToday()) ? 'Choose today or an earlier date.'
     : null
   const save = () => {
     if (!editing || !draft?.impact.trim() || issue) return
@@ -41,16 +41,16 @@ export function ConcernsSection({ block }: { block: string | null }) {
       ))}
       {draft ? (
         <div className="decisions__form">
-          <label>Concern category<select name="concern-category" className="text-input" value={draft.category} onChange={e => update({ category: e.target.value as Concern['category'] })}>
+          <label className="field"><span className="field__label">Concern category</span><select name="concern-category" className="text-input" value={draft.category} onChange={e => update({ category: e.target.value as Concern['category'] })}>
             {categories.map(value => <option key={value}>{value}</option>)}
           </select></label>
-          <label>Assessment<select name="concern-status" className="text-input" value={draft.status} onChange={e => update({ status: e.target.value as Concern['status'] })}>
+          <label className="field"><span className="field__label">Assessment</span><select name="concern-status" className="text-input" value={draft.status} onChange={e => update({ status: e.target.value as Concern['status'] })}>
             {statuses.map(value => <option key={value}>{value}</option>)}
           </select></label>
-          <label>Impact<textarea name="concern-impact" className="text-input" rows={3} value={draft.impact} onChange={e => update({ impact: e.target.value })} /></label>
-          <label>Responsible owner<input name="concern-owner" className="text-input" value={draft.owner ?? ''} onChange={e => update({ owner: e.target.value })} /></label>
-          <label>Assessment date<input name="concern-assessed" className="text-input" type="date" value={draft.assessed ?? ''} onChange={e => update({ assessed: e.target.value })} /></label>
-          <label>Evidence URL<input name="concern-source" className="text-input" type="url" value={draft.source ?? ''} onChange={e => update({ source: e.target.value })} /></label>
+          <label className="field"><span className="field__label">Impact</span><textarea name="concern-impact" className="text-input" rows={3} value={draft.impact} onChange={e => update({ impact: e.target.value })} /></label>
+          <label className="field"><span className="field__label">Responsible owner</span><input name="concern-owner" className="text-input" value={draft.owner ?? ''} onChange={e => update({ owner: e.target.value })} /></label>
+          <label className="field"><span className="field__label">Assessment date</span><input name="concern-assessed" className="text-input" type="date" value={draft.assessed ?? ''} onChange={e => update({ assessed: e.target.value })} /></label>
+          <label className="field"><span className="field__label">Evidence URL</span><input name="concern-source" className="text-input" type="url" value={draft.source ?? ''} onChange={e => update({ source: e.target.value })} /></label>
           <p className="form__notice">Shared copies include the impact and owner. The evidence URL stays private.</p>
           {issue && <p role="alert">{issue}</p>}
           <div className="decisions__actions">

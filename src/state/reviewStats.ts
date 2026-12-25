@@ -1,6 +1,7 @@
 import { mergeFindings, presentationKey, questionKey, runRules } from '../rules/engine.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { Model } from '../model/types.ts'
+import { calendarToday } from '../model/today.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { downloadBlob } from '../io/importExport.ts'
 import { useDiagram } from './store.ts'
@@ -103,8 +104,7 @@ export function reviewStatsOf(diagrams: readonly StoredDiagram[], packsOf: (mode
 /** Offers the counts of every diagram kept here as a .json file. Nothing is sent anywhere: the file is handed over by the browser, as a diagram file is. */
 export function downloadReviewStats(diagrams: readonly StoredDiagram[], packsOf: (model: Model) => readonly PackManifest[]): void {
   const said = reviewStatsOf(diagrams, packsOf)
-  const stamp = new Date().toISOString().slice(0, 10)
-  downloadBlob(new Blob([`${JSON.stringify(said, null, 2)}\n`], { type: 'application/json' }), `review-stats-${stamp}.json`)
+  downloadBlob(new Blob([`${JSON.stringify(said, null, 2)}\n`], { type: 'application/json' }), `review-stats-${calendarToday()}.json`)
 }
 
 /**

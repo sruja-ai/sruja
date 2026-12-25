@@ -9,6 +9,7 @@ import { setResponsibilities } from '../model/responsibilities.ts'
 import type { BlockAbout, DecisionInput, ExternalLink, LinkedSystem, OverviewMeta, Responsibility } from '../model/types.ts'
 import { withReadinessProfile } from '../packs/core/readiness.ts'
 import * as ops from '../model/ops.ts'
+import { calendarToday } from '../model/today.ts'
 import type { DiagramCore } from './store.ts'
 
 /*
@@ -64,7 +65,7 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
     setDiagramAbout: (patch) => change((model) => ops.setDiagramAbout(model, patch)),
     setResponsibilities: (list) => change((model) => setResponsibilities(model, list)),
     setOverviewWords: (meta) => change((model) => overview.setOverviewMeta(model, meta)),
-    markChecked: (by, at = new Date().toISOString().slice(0, 10)) =>
+    markChecked: (by, at = calendarToday()) =>
       change((model) => {
         const who = by.trim()
         if (who === '') return model
