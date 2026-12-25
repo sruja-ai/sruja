@@ -58,6 +58,7 @@ import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkDiscussion } from './smoke-discussion.mjs'
 import { checkLinkedSystem } from './smoke-linked-system.mjs'
+import { checkPackRetry } from './smoke-pack-retry.mjs'
 import { checkNotices } from './smoke-notices.mjs'
 import { checkVersionReview } from './smoke-version-review.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
@@ -468,6 +469,7 @@ if (PERF) {
     }
     await checkStartupOffline(browser, url)
     await checkStartupScript(browser, url)
+    await checkPackRetry(browser, url)
     if (BROWSER === 'chromium') await checkStartupRecovery(browser, url)
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)

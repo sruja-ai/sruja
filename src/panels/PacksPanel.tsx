@@ -1,4 +1,4 @@
-import { CircleExclamationPoint, Package, Sparkles } from 'lucide-react'
+import { CircleExclamationPoint, Package, RotateCw, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { core } from '../packs/core/manifest.ts'
 import { READINESS_RULES, readinessProfileOn } from '../packs/core/readiness.ts'
@@ -6,6 +6,7 @@ import { packRegistry } from '../packs/appRegistry.ts'
 import type { BundledPack, LeftOut } from '../packs/registry.ts'
 import { describeLeftOut } from '../packs/registry.ts'
 import { openExample } from '../state/examples.ts'
+import { retryPacks } from '../state/packRetry.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Switch } from './fields.tsx'
@@ -33,7 +34,8 @@ export function PacksPanel() {
       setBundled(packs)
       setUnavailable(packRegistry.activeFor(listed).leftOut)
     })
-  }, [listed])
+  // The active packs change when a retry brings one in, and the list is read again then.
+  }, [listed, activePacks])
 
   const toggle = async (id: string, on: boolean) => {
     const result = await useDiagram.getState().setPackActive(id, on)
@@ -74,6 +76,12 @@ export function PacksPanel() {
                     <CircleExclamationPoint size={12} aria-hidden="true" />
                     This pack could not be loaded: {entry.problems[0]}
                   </span>
+                )}
+                {entry.canRetry && (
+                  <button type="button" className="pack__sample" aria-label={`Try loading ${entry.id} again`} onClick={() => void retryPacks()}>
+                    <RotateCw size={14} aria-hidden="true" />
+                    Try again
+                  </button>
                 )}
               </div>
               {entry.pack ? (
