@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "example.archives",
+  "version": "1.0.0",
+  "maintainer": "Records team",
+  "diagram": {
+    "file": "diagram.json",
+    "version": 1,
+    "sha256": "77d93f6f577e5b71bc881e2128e7f47395a34368437a66bb314c9b3a1cd3703d"
+  },
+  "library": {
+    "file": "library-1.0.0.json",
+    "id": "example.archives",
+    "version": "1.0.0",
+    "sha256": "3478951ffe821b6874683e969bcb5cb8ccde1c4b99a407a8c8550ada708421df"
+  },
+  "mapping": {
+    "file": "mapping.json",
+    "id": "example.archives",
+    "version": "1.0.0",
+    "sha256": "926c538de28aca198714213d51d6e19e3370a14156fab91d9740c7171cfe5fbf"
+  },
+  "profiles": [
+    {
+      "file": "policy-access-review.json",
+      "id": "example-access-review",
+      "version": "1.0.0",
+      "sha256": "89e300163a9261e62e6d66c392a071f99323c491f6a33ac561fe18909571c6c2"
+    },
+    {
+      "file": "policy-recovery-readiness.json",
+      "id": "example-recovery-readiness",
+      "version": "1.0.0",
+      "sha256": "8abc7e5ca3d4d1f8a508dba869fe4b3b3bc4e2ef52b5e40c0846285e05f5b60f"
+    }
+  ],
+  "core": {
+    "id": "core",
+    "version": "1.0.0",
+    "sha256": "ecb0a9bf5430f07b31385ac2b129aba5abe8ad16196d0737119a6b443fa9bde7"
+  }
+}
