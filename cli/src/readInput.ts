@@ -9,10 +9,13 @@ export const MAX_FILE_BYTES = MAX_RESOURCE_FILE_BYTES
 export class InputError extends Error {
   readonly lines: readonly string[]
 
-  constructor(message: string | readonly string[]) {
+  readonly format?: 'json' | 'utf8'
+
+  constructor(message: string | readonly string[], format?: 'json' | 'utf8') {
     const lines = typeof message === 'string' ? [message] : message
     super(lines.join('\n'))
     this.lines = lines
+    this.format = format
   }
 }
 
@@ -53,6 +56,6 @@ export function textOf(file: SourceFile): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(file.bytes)
   } catch {
-    throw new InputError(`${file.path}: is not UTF-8 text`)
+    throw new InputError(`${file.path}: is not UTF-8 text`, 'utf8')
   }
 }

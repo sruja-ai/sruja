@@ -43,7 +43,7 @@ function diagramInputs(file: SourceFile, allowMany = false): DiagramInput[] {
     parsed = JSON.parse(textOf(file))
   } catch (error) {
     if (error instanceof InputError) throw error
-    throw new InputError(`${file.path}: is not JSON`)
+    throw new InputError(`${file.path}: is not JSON`, 'json')
   }
   const inputs = diagramsOf(parsed, file.path, allowMany)
   for (const input of inputs) {

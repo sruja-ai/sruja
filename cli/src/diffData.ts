@@ -1,4 +1,5 @@
 import { compareDesigns, diffDesigns, summarizeChanges } from '../../src/io/compare.ts'
+import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
 
 /** What changed between two reviews of a drawing: the lines a watcher reads, and the questions settled, added or kept. */
@@ -13,4 +14,64 @@ export function diffData(before: Review, after: Review): { lines: string[]; sett
     added: questions.added.map((question) => question.question),
     kept: questions.kept.map((question) => question.question),
   }
+}
+
+/**
+ * What one blocking finding is known by to the gate diff: its rule, its subject and its property,
+ * kept apart however their names read — an id may carry a colon, so a joined text would call two
+ * different findings the same. Its outcome is left out, so a change that only confirms a number is
+ * not read as a new invariant: the invariant was already there, waiting to be proven.
+ */
+const identityOf = (finding: Finding): string => JSON.stringify([finding.ruleId, finding.targetId, finding.propertyKey ?? null])
+
+/**
+ * The same invariant as the gate names it, in the text of a diff and in `addedInvariants`: the rule, what
+ * it is about, how it came out, and which property it is about when it is about one — as every release
+ * since v0.2.0 has named it. The name is for reading, and for a CI that matches it; which invariants are
+ * new is decided by `identityOf`, which leaves the outcome out.
+ */
+const saidInvariant = (finding: Finding): string =>
+  `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}`
+
+function newInvariants(before: Review | undefined, after: Review): string[] {
+  // The gate reads only what the change made worse: an invariant the later drawing has and the
+  // earlier one did not. One that was already there, or one the change settles, does not fail it.
+  const had = new Set(before?.blocking.map(identityOf))
+  return [...new Map(after.blocking.filter((finding) => !had.has(identityOf(finding))).map((finding) => [identityOf(finding), finding] as const)).values()].sort(
+    (one, other) => saidInvariant(one).localeCompare(saidInvariant(other)),
+  ).map(saidInvariant)
+}
+
+export function compareFiles(oldReviews: Review[], newReviews: Review[]) {
+  const [first] = oldReviews
+  const [last] = newReviews
+  if (first && last && oldReviews.length === 1 && newReviews.length === 1) {
+    return { ...diffData(first, last), addedInvariants: newInvariants(first, last) }
+  }
+
+  const before = new Map(oldReviews.map((review) => [review.name, review]))
+  const after = new Map(newReviews.map((review) => [review.name, review]))
+  const result: ReturnType<typeof diffData> & { addedInvariants: string[] } = {
+    lines: [], settled: [], added: [], kept: [], addedInvariants: [],
+  }
+  for (const name of new Set([...before.keys(), ...after.keys()])) {
+    const previous = before.get(name)
+    const current = after.get(name)
+    const label = name === undefined ? '(unnamed)' : JSON.stringify(name)
+    const qualify = (line: string) => `${label}: ${line}`
+    if (!current) {
+      result.lines.push(`removed diagram ${label}`)
+      continue
+    }
+    result.addedInvariants.push(...newInvariants(previous, current).map(qualify))
+    if (!previous) {
+      result.lines.push(`added diagram ${label}`)
+      continue
+    }
+    const changes = diffData(previous, current)
+    for (const key of ['lines', 'settled', 'added', 'kept'] as const) {
+      for (const line of changes[key]) result[key].push(qualify(line))
+    }
+  }
+  return result
 }
