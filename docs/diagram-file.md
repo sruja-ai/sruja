@@ -179,6 +179,15 @@ again unchanged. This is its shape, key by key.
   when it is shown, asked about or searched, and is never written into the block's own `about`, so
   changing the diagram's default changes every block that inherits it at once. Editing a field on the
   block is the override; emptying it restores what it inherits.
+- `responsibilities` is an optional list of who is responsible for each aspect of the system:
+  `[{ "aspect": "security", "responsible": "Platform team" }, { "aspect": "cost", "responsible": "Finance" }]`.
+  Both are plain text of up to 80 characters, kept on one line. The app suggests security, cost, reliability, data and
+  operations, and any other aspect can be typed. `responsible` is a person or a team. Two entries may name one aspect, and
+  both are shown. It is information only: it gives nobody any rights, changes no question and is separate from
+  `about.owner`. There are 50 entries at most. An entry without both texts, or with one that is too long, is left out when
+  the file opens, with a warning that does not repeat it, and the command line does not refuse the file for it. Fields of an
+  entry that this version does not know are kept. The list goes with the diagram in a file, a copy, a share link and a team
+  link, as `about` does. App versions from before this list keep it and do not show it. Omitted when there are none.
 - `decisions` lists the architecture decisions kept beside what they were about: each is
   `{ "id": "d1", "target": "svc1", "statement": "Queue the fulfilment, do not call it.", "context": …,
   "tradeoffs": …, "link": …, "date": …, "status": "accepted" }`. `target` names the block or the

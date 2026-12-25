@@ -577,6 +577,19 @@ describe('the design notes of the review', () => {
   })
 })
 
+describe('who is responsible, in the review', () => {
+  it('is said once for the diagram, and takes no room where nobody is named', async () => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ reviewScope: 'diagram' })
+    const drawing = model([node('svc1', 'service')], [])
+    await useDiagram.getState().open({ ...drawing, responsibilities: [{ aspect: 'security', responsible: 'Platform team' }, { aspect: 'cost', responsible: 'Finance' }] })
+    expect(renderToStaticMarkup(<Findings />).match(/Responsible for/g)).toHaveLength(2)
+
+    await useDiagram.getState().open(drawing)
+    expect(renderToStaticMarkup(<Findings />)).not.toContain('esponsible')
+  })
+})
+
 describe('the reason a question was put aside', () => {
   /** One open question of a service something calls, as the review groups it. */
   const singleInstanceAsked = () => {

@@ -98,8 +98,10 @@ async function readDiagramModel(diagram: Record<string, unknown>, registry: Regi
   // person can still see and fix the rest. A headless review must not: a connection it dropped, a
   // group it moved, a rule it never read would make the gate pass on something the file does not say.
   const issues = reportResourceIssues ? result.resourceMatchIssues : undefined
-  const warningCount = result.warnings.length - (issues?.warnings.length ?? 0)
-  if (warningCount > 0) throw new InputError(result.warnings.slice(0, warningCount).map((warning) => `${path}: ${warning}`))
+  // Who is responsible is another matter: no question depends on it, so an entry that does not read must not change an exit code.
+  const harmless = new Set([...(issues?.warnings ?? []), ...(result.responsibilityWarnings ?? [])])
+  const refused = result.warnings.filter((warning) => !harmless.has(warning))
+  if (refused.length > 0) throw new InputError(refused.map((warning) => `${path}: ${warning}`))
 
   // The same packs the browser runs: the installed ones, plus one made from the block types the
   // drawing defines, so a block that extends a core kind is read as that kind by the rules.

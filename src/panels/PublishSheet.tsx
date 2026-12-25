@@ -4,6 +4,7 @@ import { useDiagram } from '../state/store.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
+import { SharedNames } from './SharedNames.tsx'
 import { PUBLISH_ACCESS_LOST, whoCanOpen } from './share.ts'
 import type { LinkAccessState } from './useLinkAccess.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
@@ -90,6 +91,7 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime, access, a
             {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
           </p>
         )}
+        {!denied && <SharedNames />}
         {!denied && own.conflict && (
           <div className="share__conflict">
             <p className="share__note is-warning" role="status">

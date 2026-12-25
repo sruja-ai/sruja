@@ -9,6 +9,7 @@ import type { Severity } from '../rules/types.ts'
 import type { Model } from '../model/types.ts'
 import { downloadBlob } from './importExport.ts'
 import { safeHref } from '../model/about.ts'
+import { responsibilityLines } from '../model/responsibilities.ts'
 
 /**
  * The design notes are what someone takes to the design meeting: the questions the review still asks,
@@ -56,6 +57,12 @@ function targetNameOf(model: Model, target: string, diagramName: string): string
   return target
 }
 
+/** The section that says who is responsible for each aspect. Empty where nobody is named. */
+function responsibleSection(model: Model): string[] {
+  const lines = responsibilityLines(model.responsibilities)
+  return lines.length === 0 ? [] : ['', '## Who is responsible', '', ...lines.map((line) => `- ${escapeWords(line)}`)]
+}
+
 /** The design notes as Markdown, ready to be saved or pasted into a design document. */
 export function designNotesOf(model: Model, packs: readonly PackManifest[], name: string, when = new Date()): string {
   const findings = runRules(model, packs, { includeDismissed: true })
@@ -76,6 +83,7 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
     `${when.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}. Notes from the review of this drawing in Sruja: what the rules still ask, what was put aside and why, and what the rules leave to the people in the room. They are design notes, not an audit or a compliance record.`,
     '',
     `${model.nodes.length} blocks · ${model.edges.length} connections.`,
+    ...responsibleSection(model),
   ]
 
   if (open.length > 0) {

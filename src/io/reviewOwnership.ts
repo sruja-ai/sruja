@@ -1,4 +1,5 @@
 import { resolveAbout } from '../model/about.ts'
+import { responsibilityLines } from '../model/responsibilities.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 
 /** Find the closest changed default, even when a block inherits through several groups. */
@@ -110,5 +111,8 @@ export function ownershipOf(before: Model, after: Model): string[] {
     const now = node.about?.owner
     lines.push(now ? `${node.name} is now owned by "${now}"` : `${node.name} no longer names an owner of its own`)
   }
+  const [was, is] = [before, after].map((side) => new Set(responsibilityLines(side.responsibilities))) as [Set<string>, Set<string>]
+  for (const line of was) if (!is.has(line)) lines.push(`${line} (removed)`)
+  for (const line of is) if (!was.has(line)) lines.push(`${line} (added)`)
   return lines
 }

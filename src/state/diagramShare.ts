@@ -15,6 +15,7 @@ import { publishBundleOf, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { hasExternalLinks, withoutExternalLinks } from '../model/externalLinks.ts'
 import { needsConfirmation, withNormalizedEvidenceKeys } from '../model/evidence.ts'
+import { responsibilitiesOf } from '../model/responsibilities.ts'
 import { withReadableResourceMatches } from '../model/resourceMatches.ts'
 import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
@@ -108,7 +109,7 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
 const diagramIdsIn = (result: Extract<ImportResult, { ok: true }>): string[] =>
   [result.id, ...result.others.map((one) => one.id)].filter((id) => id !== undefined)
 
-export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
+export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'shareHasExternalLinks' | 'shareNamesOwners' | 'shareNamesResponsible' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
     toShare: (includeEvidence = false) => {
       const text = sharedText(ctx, includeEvidence)
@@ -127,6 +128,10 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
     shareHasEvidence: () => someSharedModel(ctx, hasEvidence),
 
     shareHasExternalLinks: () => someSharedModel(ctx, hasExternalLinks),
+
+    shareNamesOwners: () => someSharedModel(ctx, (model) => [model, ...model.nodes].some((one) => Boolean(one.about?.owner))),
+
+    shareNamesResponsible: () => someSharedModel(ctx, (model) => responsibilitiesOf(model.responsibilities).length > 0),
 
     share: async (proof, page, includeEvidence = false) => {
       const { id } = ctx.current()

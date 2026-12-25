@@ -58,6 +58,7 @@ import { checkDiscussion } from './smoke-discussion.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkStartupScript } from './smoke-startup-script.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
+import { checkResponsibilities } from './smoke-responsibilities.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
 import { checkDraftReload } from './smoke-draft-reload.mjs'
@@ -480,6 +481,7 @@ if (PERF) {
     await checkPresent(browser, url)
     await checkPresentClear(browser, url)
     await checkEmptyCanvas(browser, url)
+    await checkResponsibilities(browser, url)
     await checkSheetLoading(browser, url)
     await checkSheetFocus(browser, url)
     await checkTeamPolicy(browser, url)

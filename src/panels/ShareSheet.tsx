@@ -11,6 +11,7 @@ import { asksPerson } from './shareFlows.ts'
 import { SignInWithGoogle } from './MyLinks.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
+import { SharedNames } from './SharedNames.tsx'
 
 /**
  * The sheet that asks one thing: who is a new link for? Anyone with the link gets an encrypted copy
@@ -179,6 +180,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
             {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
           </p>
         )}
+        {!nothingToMake && <SharedNames />}
 
         {sheet.tooLarge ? (
           <p className="share__note is-warning" role="status">
