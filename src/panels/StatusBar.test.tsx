@@ -208,4 +208,72 @@ describe('the status line of a system', () => {
 
     expect(words(renderToStaticMarkup(<StatusBar />))).not.toContain('in system')
   })
+
+  describe('on a phone', () => {
+    beforeEach(() => vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)' }) }))
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('says only what the other diagrams ask beside the labelled button', async () => {
+      await openPayments()
+      useDiagramStorage(backing)
+      useUi.setState({ panelOpen: false })
+
+      const html = renderToStaticMarkup(<StatusBar />)
+      const said = words(html)
+      expect(html).toMatch(/<button[^>]*>See 2 questions<\/button>/)
+      expect(said).toContain('7 more questions in other diagrams')
+      expect(said).not.toContain('in system')
+    })
+
+    it('uses the singular when the other diagrams ask one more question', async () => {
+      const ask = async (id: string, name: string, open: number, over: Partial<StoredDiagram> = {}, blocks: string[] = []): Promise<StoredDiagram> => {
+        const kept = await openedTrap()
+        const drawn = { ...kept, nodes: [...kept.nodes, ...blocks.map((blockId) => node(blockId, 'service'))] }
+        const aside = coreFindings(drawn).slice(open).map((finding) => findingKey(finding))
+        return stored(id, name, [], { ...over, model: { ...drawn, dismissed: aside } })
+      }
+      const root = await ask('root-one', 'Payments overview', 2, { systemId: 'pay-one' }, ['api-one'])
+      const api = await ask('api-one', 'Payment API', 1, { systemId: 'pay-one', parent: { diagramId: 'root-one', blockId: 'api-one' } })
+      const entries = new Map<string, string>()
+      backing = {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => void entries.set(key, value),
+        removeItem: (key: string) => void entries.delete(key),
+      }
+      useDiagrams.setState(createDiagramsState(), true)
+      const saved = savedWith([root, api], { open: 'root-one', systems: { 'pay-one': systemRecord('pay-one', 'Payments', 'root-one') } })
+      saveSaved(saved, backing)
+      useDiagrams.setState({ listing: summariesOf(saved), id: 'root-one', name: 'Payments overview' })
+      await useDiagram.getState().open(root.model)
+      useDiagramStorage(backing)
+      useUi.setState({ panelOpen: false })
+
+      const html = renderToStaticMarkup(<StatusBar />)
+      const said = words(html)
+      expect(html).toMatch(/<button[^>]*>See 2 questions<\/button>/)
+      expect(said).toContain('1 more question in other diagrams')
+      expect(said).not.toContain('in system')
+    })
+
+    it('says nothing of other diagrams when they ask nothing', async () => {
+      const entries = new Map<string, string>()
+      backing = {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => void entries.set(key, value),
+        removeItem: (key: string) => void entries.delete(key),
+      }
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagramStorage(backing)
+      const alone = stored('alone', 'Alone', [], { systemId: 'solo', model: model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')]) })
+      const saved = savedWith([alone], { open: 'alone', systems: { solo: systemRecord('solo', 'Alone', 'alone') } })
+      saveSaved(saved, backing)
+      useDiagrams.setState({ listing: summariesOf(saved), id: 'alone', name: 'Alone' })
+      await useDiagram.getState().open(alone.model)
+      useUi.setState({ panelOpen: false })
+
+      const said = words(renderToStaticMarkup(<StatusBar />))
+      expect(said).not.toContain('other diagrams')
+      expect(said).not.toContain('in system')
+    })
+  })
 })

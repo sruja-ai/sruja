@@ -40,4 +40,24 @@ describe('the list of shortcuts', () => {
     ])
     expect(withKeys.filter((item) => !keys.has(item.shortcut ?? ''))).toEqual([])
   })
+
+  it('describes Enter once for a selected block and F2 as the key that renames', () => {
+    const enterItems = SHORTCUTS.flatMap((group) => group.items.map((item) => ({ group: group.title, ...item }))).filter((item) =>
+      item.chords.some((chord) => chord.length === 1 && chord[0] === 'Enter'),
+    )
+    const f2Items = SHORTCUTS.flatMap((group) => group.items.map((item) => ({ group: group.title, ...item }))).filter((item) =>
+      item.chords.some((chord) => chord.length === 1 && chord[0] === 'F2'),
+    )
+
+    // Enter is listed once for the connect tool, once for presenting, and once for a selected block.
+    expect(enterItems).toEqual([
+      { group: 'Change the diagram', chords: [['Enter']], action: 'With the connect tool chosen: pick the block chosen, to start or finish the link' },
+      { group: 'Move between diagrams', chords: [['Enter']], action: 'With a block selected: open the diagram inside, or rename a block that has nothing inside' },
+      { group: 'Present a scenario', chords: [['Click'], ['Space'], ['Enter'], ['→']], action: 'Next step' },
+    ])
+    // F2 is listed once, for renaming the selected block or writing in a note.
+    expect(f2Items).toEqual([
+      { group: 'On the canvas', chords: [['F2']], action: 'Rename the block that is selected, or write in a note' },
+    ])
+  })
 })
