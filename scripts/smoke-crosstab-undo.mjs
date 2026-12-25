@@ -111,6 +111,55 @@ export async function checkUndoAcrossTabs(browser, open) {
       assert.equal((await kept(page)).diagrams.length, made, `Redo of ${step.said} did not work after another tab only looked`)
     })
 
+  /** A copy that the second tab drew in stays, and the next Undo reaches the zoom in before it (#785). */
+  const reachesOlder = async () =>
+    inTwoTabs(async (page, another) => {
+      await zoomIn.make(page)
+      await settle(page)
+      await page.locator('.topbar__home').click()
+      await page.getByRole('button', { name: 'Actions for Orders', exact: true }).first().click()
+      await page.getByRole('menuitem', { name: 'Duplicate system', exact: true }).click()
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('sruja')).diagrams.length === 6)
+      await page.keyboard.press('Escape')
+      await settle(page)
+      await renameBlock(await another(), 's2', 'Newer name')
+
+      await press(page, 'ControlOrMeta+z')
+      await page.getByText('Undo again to go on to the step before it.').waitFor()
+      assert.equal((await kept(page)).diagrams.length, 6, 'the stopped Undo changed what is kept')
+      await press(page, 'ControlOrMeta+z')
+
+      const after = (await kept(page)).diagrams
+      assert.equal(after.length, 5, 'the second Undo did not take back the zoom in')
+      assert(after.some((diagram) => diagram.model.nodes.some((block) => block.name === 'Newer name')), 'the second Undo removed the name the other tab saved')
+    })
+
+  /** The second tab opens a diagram of the copy that was never shown before, and its block grows to fit a long name (#785). */
+  const worksAfterGrowth = async () =>
+    inTwoTabs(async (page, another) => {
+      const name = 'A long name that needs several lines before all of its words fit inside the block '.repeat(3).trim()
+      await page.evaluate((name) => {
+        const saved = JSON.parse(localStorage.getItem('sruja'))
+        saved.diagrams.find((diagram) => diagram.name === 'Stock').model.nodes[0].name = name
+        localStorage.setItem('sruja', JSON.stringify(saved))
+      }, name)
+      await page.reload()
+      await page.locator('.react-flow__node[data-id="s1"]').waitFor()
+      await settle(page)
+      await duplicate.make(page)
+      await settle(page)
+      const heights = async () => (await kept(page)).diagrams.filter((diagram) => diagram.name === 'Stock').map((diagram) => Math.max(...Object.values(diagram.model.layout).map((box) => box.h)))
+      const before = await heights()
+      const other = await another()
+      await other.locator('.react-flow__node[data-id="s2"]').waitFor()
+      await openFromLibrary(other, /^Stock/)
+      await settle(other)
+      assert.notDeepEqual(await heights(), before, 'the block did not grow, so this case checks nothing')
+
+      await press(page, 'ControlOrMeta+z')
+      assert.equal((await kept(page)).diagrams.length, 2, 'Undo was refused after another tab only opened a diagram')
+    })
+
   const [zoomIn, duplicate] = STEPS
-  await Promise.all([refused(zoomIn, 'Undo'), refused(zoomIn, 'Redo'), refused(duplicate, 'Undo'), works(zoomIn), works(duplicate)])
+  await Promise.all([reachesOlder(), worksAfterGrowth(), refused(zoomIn, 'Undo'), refused(zoomIn, 'Redo'), refused(duplicate, 'Undo'), works(zoomIn), works(duplicate)])
 }

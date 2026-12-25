@@ -136,6 +136,144 @@ describe('undo after blocks were moved out, when another tab changed the diagram
   })
 })
 
+describe('undo of a step older than a move of blocks', () => {
+  it('says why it stops, and goes on to the step before it', async () => {
+    await now().remove('other')
+    await now().open('top')
+    useDiagram.getState().addBlock('cache', { x: 0, y: 0 })
+    thisTabSavesAgain()
+    await now().zoomIn('api')
+    await now().open('top')
+    await now().move(['cache1'], 'Cache')
+    useUi.setState({ toasts: [] })
+
+    await stepBackAny()
+    await stepBackAny()
+    expect(messages().at(-1)).toBe('This step cannot be undone, because a later step on "Orders" could not be undone.')
+    await stepBackAny()
+
+    expect(keptDiagram('other')).toBeDefined()
+    expect(kept().diagrams.flatMap((diagram) => diagram.model.nodes).filter((block) => block.id === 'cache1')).toHaveLength(1)
+  })
+})
+
+describe('undo past a step that another tab got in the way of', () => {
+  const nameInOtherTab = (id: string) => withDiagram(id, (diagram) => ({ ...diagram, name: 'Theirs' }))
+
+  it('goes on to an older step on other diagrams, and leaves the newer work', async () => {
+    await now().zoomIn('api')
+    await now().duplicateSystem('other')
+    const copy = now().id
+    otherTabSaves(nameInOtherTab(copy))
+    useUi.setState({ toasts: [] })
+
+    await stepBackAny()
+    expect(childOfBlock('top', 'api', kept().diagrams)).toBeDefined()
+    expect(useUi.getState().toasts[0]?.detail).toContain('Undo again to go on to the step before it.')
+    await stepBackAny()
+
+    expect(childOfBlock('top', 'api', kept().diagrams)).toBeUndefined()
+    expect(keptDiagram(copy)?.name).toBe('Theirs')
+  })
+
+  it('does not put back a diagram as it was before a step it skipped', async () => {
+    await now().zoomIn('api')
+    await now().open('top')
+    await now().remove('stock')
+    // Another tab brings "Stock" back, so only that diagram has newer work.
+    otherTabSaves((saved) => ({ ...saved, diagrams: [...saved.diagrams, stored('stock', 'Stock', [node('new', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'db' } })] }))
+    useUi.setState({ toasts: [] })
+    const before = keptText()
+
+    await stepBackAny()
+    await stepBackAny()
+
+    expect(keptText()).toBe(before)
+    expect(messages()).toEqual([
+      'This step cannot be undone, because "Stock" was changed in another tab since.',
+      'This step cannot be undone, because a later step on "Orders" could not be undone.',
+    ])
+    expect(useUi.getState().toasts[1]?.detail).toContain('by hand')
+  })
+
+  it('goes on past a drawn block whose inside is newer work', async () => {
+    await now().remove('other')
+    const block = useDiagram.getState().addBlock('service', { x: 0, y: 0 })!
+    thisTabSavesAgain()
+    otherTabSaves((saved) => ({ ...saved, diagrams: [...saved.diagrams, stored('theirs', 'Their inside', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: block } })] }))
+    useUi.setState({ toasts: [] })
+
+    await stepBackAny()
+    await stepBackAny()
+
+    expect(keptDiagram('other')).toBeDefined()
+    expect(keptDiagram('theirs')).toBeDefined()
+    expect(useDiagram.getState().model.nodes.some((one) => one.id === block)).toBe(true)
+    expect(messages()).toHaveLength(1)
+  })
+})
+
+describe('undo past a drawn block that has to stay', () => {
+  it('does not take the block away with an older step or an older change on the same diagram', async () => {
+    await now().zoomIn('api')
+    await now().open('top')
+    useDiagram.getState().addBlock('cache', { x: 400, y: 400 })
+    const block = useDiagram.getState().addBlock('service', { x: 0, y: 0 })!
+    thisTabSavesAgain()
+    otherTabSaves((saved) => ({ ...saved, diagrams: [...saved.diagrams, stored('theirs', 'Their inside', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: block } })] }))
+    const before = keptText()
+
+    for (let asked = 0; asked < 4; asked++) await stepBackAny()
+
+    expect(keptText()).toBe(before)
+    expect(useDiagram.getState().model.nodes.some((one) => one.id === block)).toBe(true)
+  })
+})
+
+describe('undo when another tab only made a block taller', () => {
+  const taller = (id: string, blockId: string) => withDiagram(id, (diagram) => {
+    const { layout } = diagram.model
+    return { ...diagram, model: { ...diagram.model, layout: { ...layout, [blockId]: { ...layout[blockId]!, h: layout[blockId]!.h + 40 } } } }
+  })
+  const heightOf = (id: string, blockId: string) => keptDiagram(id)?.model.layout[blockId]?.h
+
+  it('takes a copied system away, and Redo brings it back as tall as it was', async () => {
+    await now().duplicateSystem('top')
+    const inside = childOfBlock(now().id, 'db', kept().diagrams)!.id
+    otherTabSaves(taller(inside, 'shelf'))
+    const height = heightOf(inside, 'shelf')
+
+    await stepBackAny()
+    expect(keptDiagram(inside)).toBeUndefined()
+    await stepForwardAny()
+    expect(heightOf(inside, 'shelf')).toBe(height)
+  })
+
+  it('puts the diagram back with the new height', async () => {
+    await now().zoomIn('api')
+    otherTabSaves(taller('top', 'db'))
+    const height = heightOf('top', 'db')
+
+    await stepBackAny()
+
+    expect(childOfBlock('top', 'api', kept().diagrams)).toBeUndefined()
+    expect(heightOf('top', 'db')).toBe(height)
+  })
+
+  it.each([
+    ['moved a block', { x: 700 }],
+    ['made a block wider', { w: 500 }],
+    ['made a block lower', { h: 10 }],
+  ])('still stops when the other tab %s', async (_what, box) => {
+    await now().zoomIn('api')
+    otherTabSaves(withDiagram('top', (diagram) => ({ ...diagram, model: { ...diagram.model, layout: { ...diagram.model.layout, db: { ...diagram.model.layout.db!, ...box } } } })))
+    const before = keptText()
+    await stepBackAny()
+    expect(keptText()).toBe(before)
+    expect(messages()).toHaveLength(1)
+  })
+})
+
 describe('redo of a step after another tab changed a diagram it touches', () => {
   it.each([
     ['zoom in', 'top', () => now().zoomIn('api')],
