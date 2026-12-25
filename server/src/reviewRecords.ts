@@ -1,10 +1,10 @@
 import type { ReviewRequest } from '../../src/io/linkReview.ts'
 import { mayPublish, type Person } from './accessRules.ts'
 import type { ReviewResult, ShareRecord } from './records.ts'
-import { approvedIn, decidedBy, fingerprintOf, liveReview, reviewData, reviewerFor, reviewView, type StoredReview } from './reviewDocs.ts'
+import { approvedIn, decidedBy, decisionsBy, fingerprintOf, liveReview, mayReplaceReviewer, reviewData, reviewerFor, reviewView, type StoredReview } from './reviewDocs.ts'
 import { DECISION_LIMIT, outcomeOf, reviewersOf } from './reviewRules.ts'
 import { belongsTo } from './shareDocs.ts'
-import type { ShareDb, ShareTransaction } from './shareRecords.ts'
+import type { ShareDb, ShareTransaction } from './shareDb.ts'
 
 /*
  * The reviews of one team link, a document per version at `shares/{id}/reviews/{n}`, read and written only inside the
@@ -40,7 +40,7 @@ export function reviewRecords(db: ShareDb, id: string) {
       // Only the history's metadata is asked for. The link read in this transaction stands against a concurrent publish.
       const history = await versions.select('n', 'linkMadeAt', 'publishedAt').where('n', '<=', link.version ?? 1).get()
       const kept = new Set(history.docs.map((doc) => doc.data()).filter((row) => belongsTo(link, row.linkMadeAt, row.publishedAt)).map((row) => Number(row.n)))
-      const views = rows.map((data) => reviewView(JSON.parse(String(data.review)) as StoredReview, link, person, kept)).sort((a, b) => b.version - a.version)
+      const views = rows.map((data) => reviewView(JSON.parse(String(data.review)) as StoredReview, link, person, now, kept)).sort((a, b) => b.version - a.version)
       return {
         linkMadeAt,
         version: link.version ?? 1,
@@ -80,9 +80,23 @@ export function reviewRecords(db: ShareDb, id: string) {
     // content under the same number by now, is not decided on.
     const version = await versionOf(tx, link, asked.version)
     if (!version || (await fingerprintOf(version.diagramJson)) !== review.fingerprint) return { error: 'review-missing' }
+    if (asked.action === 'replace') {
+      if (!mayReplaceReviewer(review, link, person, now)) return { error: 'review-role' }
+      const place = review.reviewers.find((one) => one.email === asked.reviewer)
+      // Decided meanwhile, or replaced by someone else already: what is on record is not changed.
+      if (!place || place.uid !== undefined) return { error: 'review-missing' }
+      const named = reviewersOf(link, person, version.publishedBy, [asked.by])
+      if (named === 'reviewers') return { error: named }
+      const [next] = named
+      // The owner can correct a request someone else made. That person still cannot be its reviewer.
+      if (!next || next.email === review.asked.by.trim().toLowerCase() || review.reviewers.some((one) => one.email === next.email)) return { error: 'reviewers' }
+      place.email = next.email
+      await tx.set(doc, reviewData(link, review))
+      return { version: review.version, outcome: outcomeOf(review.reviewers.map((one) => decidedBy(review, one)?.outcome)) }
+    }
     const reviewer = reviewerFor(review, person)
     if (!reviewer) return { error: 'review-role' }
-    if (review.decisions.length >= DECISION_LIMIT) return { error: 'reviews-full' }
+    if (decisionsBy(review, person.uid) >= DECISION_LIMIT) return { error: 'reviews-full' }
     reviewer.uid = person.uid
     review.decisions.push({ uid: person.uid, by: person.email, at: now.toISOString(), outcome: asked.action, reason: asked.reason })
     await tx.set(doc, reviewData(link, review))

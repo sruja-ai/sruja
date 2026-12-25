@@ -51,7 +51,7 @@ it('leaves shapes that are not a map out of the undo steps a tab kept, and keeps
   const drawn = { ...model([node('ledger', '0')]), blocks: [LEDGER] }
   const unreadable = { ...drawn, blockShapes: ['pill'] as unknown as BlockShapes }
   const readable = { ...drawn, blockShapes: { 0: { future: true } } }
-  keepUndo('main', { past: [unreadable, readable], future: [] })
+  keepUndo('main', { past: [unreadable, readable], future: [] }, drawn)
 
   expect(keptUndo('main', drawn).past).toEqual([drawn, readable])
 })

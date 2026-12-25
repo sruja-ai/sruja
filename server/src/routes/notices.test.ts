@@ -52,7 +52,7 @@ async function world(audience?: 'named') {
   const markRead = (who: Who | null, ...threads: { id: string; messages: number }[]) => call(who, 'POST', NOTICES + '/read', { threads })
   const access = async (action: string, email: string) =>
     expect((await call(owner, 'POST', `/s/${SHOP}/access`, { action, email })).status).toBe(200)
-  const kept = async (who: Who) => (await db.collection('notices').doc(who.uid).get()).data?.()
+  const kept = async (who: Who) => (await db.collection(`notices/${who.uid}/waiting`).get()).docs
   await publish()
   return { env, db, read, call, publish, ask, reply, notices, markRead, access, kept, advance: (days: number) => now += days * DAY }
 }
@@ -82,7 +82,7 @@ describe('who is told', () => {
   it('tells nobody of the owner\'s own question, or of a thread being resolved', async () => {
     const { ask, call, notices, kept } = await world()
     const id = await ask(owner)
-    expect(await kept(owner)).toBeUndefined()
+    expect(await kept(owner)).toEqual([])
     const asked = await ask(asker)
     expect((await call(owner, 'POST', `/s/${SHOP}/feedback`, { action: 'resolve', id: asked })).status).toBe(200)
     expect((await call(owner, 'POST', `/s/${SHOP}/feedback`, { action: 'resolve', id })).status).toBe(200)
@@ -98,44 +98,62 @@ describe('who is told', () => {
     expect(await notices(asker)).toMatchObject([{ thread: shop, messages: 3 }])
   })
 
-  it('keeps the newest 50 threads, the newest first', async () => {
-    const { ask, notices } = await world()
+  it('lists the newest 50 threads, the newest first', async () => {
+    const { ask, notices, advance } = await world()
     const asked: string[] = []
-    for (let n = 0; n < 51; n += 1) asked.push(await ask(asker))
+    for (let n = 0; n < 51; n += 1) {
+      asked.push(await ask(asker))
+      advance(1 / 24 / 60)
+    }
     expect((await notices(owner)).map((one) => one.thread)).toEqual(asked.slice(1).reverse())
   })
 })
 
 describe('what is kept', () => {
-  it('holds no name, title or message text, and expires 90 days after the last entry', async () => {
+  it('holds no name, title or message text, and each entry expires by itself after 90 days', async () => {
     const { ask, reply, kept, advance, notices } = await world()
-    const thread = await ask(asker)
+    const [first, second] = [await ask(asker), await ask(asker)]
+    await reply(peer, first)
     advance(1)
-    await reply(peer, thread)
-    const data = (await kept(asker))!
-    expect(data.expiresAt).toEqual(new Date(NOW + 91 * DAY))
-    expect(JSON.stringify(data)).not.toMatch(/Shop|Checkout|Because|Why|@/)
-    // The TTL policy can take a day to delete a document that has expired.
-    advance(6)
-    expect(await notices(asker)).toHaveLength(1)
+    await reply(peer, second)
+    const docs = await kept(asker)
+    expect(Object.fromEntries(docs.map((one) => [one.id, one.data().expiresAt]))).toEqual({ [first]: new Date(NOW + 90 * DAY), [second]: new Date(NOW + 91 * DAY) })
+    expect(JSON.stringify(docs.map((one) => one.data()))).not.toMatch(/Shop|Checkout|Because|Why|@/)
+    expect(await notices(asker)).toHaveLength(2)
+  })
+
+  it('leaves out an entry that has expired and is not deleted yet', async () => {
+    const { db, ask, notices } = await world()
+    const thread = await ask(asker)
+    const doc = db.collection(`notices/${owner.uid}/waiting`).doc(thread)
+    await doc.set({ ...(await doc.get()).data!(), expiresAt: new Date(NOW) })
+    expect(await notices(owner)).toEqual([])
   })
 
   it('writes and reads nothing with notices off, and the message is saved', async () => {
     const { env, ask, kept, read } = await world()
     env.NOTICE_WRITES = false
     await ask(asker)
-    expect(await kept(owner)).toBeUndefined()
+    expect(await kept(owner)).toEqual([])
     expect(read.filter((key) => key.startsWith('notices/'))).toEqual([])
   })
 
-  it('saves the message where the person\'s notices cannot be read, and starts their list again', async () => {
+  it('leaves out entries that cannot be read and shows the others', async () => {
     const { db, ask, notices } = await world()
-    for (const entries of ['{not json', '{"a":1}', '[null,{"thread":7}]', 12]) {
-      await db.collection('notices').doc(owner.uid).set({ entries, expiresAt: new Date(NOW + DAY) })
-      expect(await notices(owner)).toEqual([])
-      const thread = await ask(asker)
-      expect(await notices(owner)).toMatchObject([{ thread }])
-    }
+    const thread = await ask(asker)
+    const waiting = db.collection(`notices/${owner.uid}/waiting`)
+    const good = (await waiting.doc(thread).get()).data!()
+    const bad = [{ link: 'a/b' }, { link: '' }, { link: 7 }, { kind: 'other' }, { messages: '1' }, { messages: 0 }]
+    for (const [n, fields] of bad.entries()) await waiting.doc(`00000000-0000-4000-8000-00000000000${n}`).set({ ...good, ...fields })
+    await waiting.doc('not-a-thread').set({ ...good })
+    expect(await notices(owner)).toMatchObject([{ thread }])
+  })
+
+  it('saves a question on a link that has no owner on record', async () => {
+    const { db, ask } = await world()
+    const link = db.collection('shares').doc(SHOP)
+    await link.set({ ...(await link.get()).data!(), ownerUid: '' })
+    expect(await ask(asker)).toMatch(/-/)
   })
 
   it('leaves out a thread that cannot be read and shows the others', async () => {
@@ -146,15 +164,13 @@ describe('what is kept', () => {
     expect(await notices(owner)).toMatchObject([{ thread: good }])
   })
 
-  it('reads one document when nothing waits, and otherwise one more for each link and thread', async () => {
+  it('reads nothing in a transaction, neither for the list nor while a message is saved', async () => {
     const { ask, notices, read } = await world()
+    await ask(asker)
+    expect(read.filter((key) => key.startsWith('notices/'))).toEqual([])
     read.length = 0
-    await notices(peer)
-    expect(read).toEqual([`notices/${peer.uid}`])
-    const threads = [await ask(asker), await ask(asker)]
-    read.length = 0
-    await notices(owner)
-    expect(read.sort()).toEqual([`notices/${owner.uid}`, `shares/${SHOP}`, ...threads.map((id) => `shares/${SHOP}/threads/${id}`)].sort())
+    expect(await notices(owner)).toHaveLength(1)
+    expect(read).toEqual([])
   })
 })
 
@@ -167,9 +183,8 @@ describe('lost access', () => {
     expect(await notices(asker)).toHaveLength(1)
     await access('remove-reader', asker.email)
     expect(await call(asker, 'GET', NOTICES)).toEqual(nothing)
-    const before = await kept(asker)
     await reply(owner, thread)
-    expect(await kept(asker)).toEqual(before)
+    expect((await kept(asker)).map((one) => one.data().messages)).toEqual([2])
     // Named again by address, they open the link with the same account.
     await access('add-reader', asker.email)
     expect(await notices(asker)).toMatchObject([{ thread, messages: 2 }])
@@ -218,7 +233,7 @@ describe('marking read', () => {
     expect(await notices(owner)).toMatchObject([{ thread: second }])
     expect(await notices(asker)).toMatchObject([{ thread: first }])
     await markRead(owner, { id: second, messages: 1 })
-    expect(await kept(owner)).toBeUndefined()
+    expect(await kept(owner)).toEqual([])
   })
 
   it('keeps a reply that arrived after the messages the person was shown', async () => {
@@ -230,6 +245,33 @@ describe('marking read', () => {
     expect(await notices(asker)).toMatchObject([{ thread, by: owner.email, messages: 3 }])
     await Promise.all([markRead(asker, { id: thread, messages: 3 }), reply(peer, thread)])
     expect(await notices(asker)).toMatchObject([{ thread, by: peer.email, messages: 4 }])
+  })
+
+  it('keeps a reply that is saved between the read and the delete of its entry', async () => {
+    const { db, ask, reply, notices, markRead } = await world()
+    const thread = await ask(asker)
+    await reply(peer, thread)
+    const collection = db.collection.bind(db)
+    let isFirst = true
+    vi.spyOn(db, 'collection').mockImplementation((name) => {
+      const found = collection(name)
+      if (name !== `notices/${asker.uid}/waiting`) return found
+      return { ...found, doc: (id) => {
+        const doc = found.doc(id)
+        const get = doc.get.bind(doc)
+        return Object.assign(doc, { get: async () => {
+          const before = await get()
+          if (isFirst) {
+            isFirst = false
+            await reply(owner, thread)
+          }
+          return before
+        } })
+      } }
+    })
+    expect(await markRead(asker, { id: thread, messages: 2 })).toEqual({ status: 200, body: { ok: true } })
+    expect(isFirst).toBe(false)
+    expect(await notices(asker)).toMatchObject([{ thread, messages: 3 }])
   })
 
   it('answers the same for a thread that was never waiting, and works with notices off', async () => {
@@ -253,6 +295,8 @@ describe('marking read', () => {
     expect((await markRead(null, row)).status).toBe(401)
     env.UPLOADS = { limit: vi.fn(async () => ({ success: false })) }
     expect((await markRead(owner, row)).status).toBe(429)
+    expect(await call(owner, 'GET', NOTICES)).toEqual({ status: 429, body: { error: 'often' } })
+    env.UPLOADS = undefined
     expect(await notices(owner)).toHaveLength(1)
   })
 

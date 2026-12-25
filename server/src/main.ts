@@ -63,7 +63,7 @@ const env: Omit<Env, 'clientAddress'> = {
   FEEDBACK_WRITES: true,
   // Turn on only once no revision from before reviews can run, and the TTL and the index on reviews are active. See the README.
   REVIEW_WRITES: false,
-  // Turn on only once the TTL on notices is active. See the README.
+  // Turn on only once the TTL on `waiting.expiresAt` is active. See the README.
   NOTICE_WRITES: false,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }

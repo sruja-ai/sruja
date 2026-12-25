@@ -10,8 +10,6 @@
  */
 
 import { useMemo } from 'react'
-import { diffDesigns, publishedAside } from '../io/compare.ts'
-import type { PublishedEntry } from '../io/compare.ts'
 import { providerOf } from '../io/files/providers.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { publishBundleOf, useDiagrams } from '../state/diagrams.ts'
@@ -22,6 +20,7 @@ import { useTeamHead } from '../state/teamHead.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
+import { unpublishedChangesOf } from './unpublishedChanges.ts'
 
 /** How the line acts when it is pressed: each one goes to a place that already exists. */
 export type WhereItLivesAct = 'library' | 'save' | 'download' | 'share' | 'latest'
@@ -193,47 +192,11 @@ export function useWhereItLives() {
     if (origin === null || !origin.own) return undefined
     const record = ownedRecordOf(origin.share)
     if (record?.version !== origin.version) return undefined
-    let bundle: { diagrams?: PublishedEntry[] }
-    try {
-      bundle = JSON.parse(record.diagramJson) as { diagrams?: PublishedEntry[] }
-    } catch {
-      return undefined
-    }
     // The link ships the whole system, so the comparison is the whole system's — against exactly
     // what a publish would carry now: the drawings this one opens beneath, selected, brought up to
     // date and rebased as the publish selects them, the open one read live. What this browser keeps
     // of other systems says nothing here.
-    const diagrams = Array.isArray(bundle.diagrams) ? bundle.diagrams : []
-    if (diagrams.length === 0) return undefined
-    const kept = publishBundleOf(openId, model)
-    const aside = publishedAside(diagrams, kept)
-    if (aside.same) return 0
-    let changes = 0
-    for (const one of diagrams) {
-      if (typeof one?.id !== 'string') {
-        changes += 1
-        continue
-      }
-      const live = kept.find((has) => has.id === one.id)
-      if (live === undefined || typeof one.model !== 'object' || one.model === null) continue
-      const diff = diffDesigns(one.model as Parameters<typeof diffDesigns>[0], live.model)
-      changes +=
-        diff.blocksAdded.length +
-        diff.blocksRemoved.length +
-        diff.blocksRenamed.length +
-        diff.blocksChanged.length +
-        diff.connectionsAdded.length +
-        diff.connectionsRemoved.length +
-        diff.connectionsChanged.length +
-        diff.diagramsBeneathAdded.length +
-        diff.commentsAdded.length +
-        diff.commentsRemoved.length +
-        diff.commentsChanged.length +
-        diff.flowsAdded.length +
-        diff.flowsRemoved.length +
-        diff.flowsChanged.length
-    }
-    return changes > 0 ? changes : undefined
+    return unpublishedChangesOf(record, publishBundleOf(openId, model))
   }, [origin, openId, model, sheetOpen, publishing, settingsFor])
   // The file, with whether the linked file was last confirmed written with what is on screen now:
   // "Saved to" says a write, a link alone — or the browser's autosave — does not. Read again when a

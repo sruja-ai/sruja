@@ -200,7 +200,7 @@ After that, do not roll back past the version that added feedback. Turn writing 
 Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
-`threads.expiresAt`, `reviews.expiresAt` and `notices.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
+`threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
 the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. Run `server/infra/setup.sh` again for an existing project.
 
 ### Notices of a discussion
@@ -217,24 +217,28 @@ See the [request and response types](../src/io/linkNotices.ts).
 `POST /me/notices/read` takes `{"threads":[{"id":"…","messages":3}]}`, 1 to 50 threads, with how many messages of each the
 person has been shown. A reply that arrived after those stays unread. It counts against 20 changes per account per minute.
 
-Firestore keeps one document for each person, `notices/<account>`, with the ids of the link and the thread, the kind
-and the number of messages. It has no names, titles or message text. Those are read from the link and the
+Firestore keeps one document for each thread that waits for a person, `notices/<account>/waiting/<thread>`, with the id of
+the link, the kind and the number of messages. It has no names, titles or message text. Those are read from the link and the
 thread on each GET, after the same access check as opening the link. A link that was stopped, has expired, was made again
-under the same id or is closed to the person now is left out, and is not counted. The 51st thread replaces the oldest one.
-A GET costs 1 read when nothing waits, and otherwise 1 more for each link and each thread.
+under the same id or is closed to the person now is left out, and is not counted. So is an entry that cannot be read.
+Each GET counts against 20 per account per minute. It reads up to 50 entries, and one document for each of their links and
+threads.
 
-A notice is written in the same transaction as its message, so both are saved or neither is. If Firestore refuses the
-notice, the message is refused too and the person can send it again. A list that cannot be read does not stop a message: it
-starts again with the new entry.
+A notice is written in the same transaction as its message, so both are saved or neither is. It is written without being read
+first, and each thread has its own document. So messages to one person at the same moment do not wait for each other,
+and marking a thread as read does not hold up a reply.
 
 #### Turning notices on
 
-Writing is off until `NOTICE_WRITES` in `src/main.ts` is `true`. Nothing is read or written for notices while a message is
+Writing is off until `NOTICE_WRITES` in `src/main.ts` is `true`. Nothing is written for notices while a message is
 saved. The two routes above work either way. Turn it on in a later change, once `server/infra/setup.sh` has run and the TTL on
-`notices.expiresAt` is active. It needs no index and no migration. Messages from before that are not told.
+`waiting.expiresAt` is active. No migration is needed. Messages from before that are not told.
+
+No index has to be made. The list is filtered and sorted by `expiresAt` alone, inside one person’s collection, and Firestore
+indexes every single field that way by itself. It would fail if someone exempted `waiting.expiresAt` from indexing.
 
 Rolling back to an earlier version is safe: it leaves the documents alone, and the TTL removes each one 90 days after
-its last entry was added.
+its last message.
 
 ### Review of a version
 
@@ -248,11 +252,12 @@ Workspace, a stopped or expired link, and a link made again under the same id ar
 | `{"action":"request","linkMadeAt":"…","version":2,"reviewers":["ben@acme.example","cy@acme.example"],"note":"Why"}` | The owner, or a publisher who has accepted |
 | `{"action":"approve","linkMadeAt":"…","version":2,"reason":""}` | A named reviewer of that version |
 | `{"action":"changes","linkMadeAt":"…","version":2,"reason":"Orders needs a backup"}` | A named reviewer of that version |
+| `{"action":"replace","linkMadeAt":"…","version":2,"reviewer":"bne@acme.example","by":"ben@acme.example"}` | The owner, or the person who asked while they may publish |
 
 Copy `linkMadeAt` from the GET into each POST. A request names 1 to 10 addresses of people who can open the
 link, other than the person asking and the person who published that version: those two never count as its
 reviewers. On a link open to the Workspace any address of the Workspace can be named; on a restricted one,
-a named reader or a publisher who has accepted. A request is refused whole (`400 reviewers`) if one of them
+the owner, a named reader or a publisher who has accepted. A request is refused whole (`400 reviewers`) if one of them
 cannot. The note takes up to 500 characters and may be left out.
 
 A decision belongs to the version it names, never to a newer one: a stale tab cannot approve what was
@@ -260,17 +265,21 @@ published since, and a decision that lands at the same moment as a publish stays
 The service also refuses a decision where the version's numbered copy has left the history, or holds other
 content than when its review was asked for (`409 none`). Asking for changes needs a reason; approving does not.
 A reason takes up to 1,000 characters. A reviewer who decides again on the same version is held to their latest
-decision; the earlier ones are kept. One version keeps 100 decisions (`400 reviews-full` after that).
+decision; the earlier ones are kept. Each reviewer can decide 10 times on one version (`400 reviews-full` after that).
+An account named under two addresses decides in one place only, so the other place stays open.
+
+A mistyped reviewer can be replaced until they decide (`409 none` once they have). The new one must pass the same checks.
+A reviewer of the version cannot replace another one.
 
 A version is **approved** once every named reviewer's standing decision is to approve, and **changes** while
 one of them asks for changes. The GET says which version is approved, by whom and when, beside the newest
 published version, so the two can differ. A new version starts with no review. A reviewer who loses access is
-not dropped from the review and cannot decide: the GET says they can no longer open the link, and the owner
-can give access back or the publisher can publish and ask again. Their earlier decision stands.
+not dropped from the review and cannot decide: the GET says so in `canOpen`, to the people who may ask for a review.
+The owner can give access back, or someone else can take the place of a reviewer who had not decided. Their earlier decision stands.
 
 Firestore keeps one document per reviewed version at `shares/<name>/reviews/<n>`, with who asked, who was
 asked and every decision. It carries its link's creation time and expiry; a live renewal moves the expiry in
-the publish transaction, and stopping the link deletes the reviews. When a version's numbered copy is pruned,
+the publish transaction, and stopping the link deletes the reviews. Publishing after expiry starts with none, as it does for feedback. When a version's numbered copy is pruned,
 its review stays and the GET says `inHistory` is false. `waitingFor` on the document lists the addresses that have not
 decided yet, for `GET /reviews`. A version’s own document keeps the account that published it, so that person cannot
 review it under another address. A version that does not say who published it cannot be sent for review. No answer carries an account id, only the verified

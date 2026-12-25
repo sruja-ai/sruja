@@ -108,15 +108,28 @@ export function mayRead(link: LinkWithAccess, uid: string): boolean {
 
 export const needsBinding = (link: LinkWithAccess, person: Person): boolean => link.access?.readers.some((one) => isOpenFor(one, person)) ?? false
 
+/** Changes that only the owner can make, so `by` was the owner's address at the time. */
+const OWNER_CHANGES: readonly AccessChangeKind[] = ['restricted', 'opened', 'named-reader', 'removed-reader', 'invited', 'removed', 'offered', 'withdrawn']
+
+/**
+ * The owner's address as of the last change of access that tells it, or undefined where none does. The link keeps the
+ * owner's account only. A restricted link always tells it: restricting one is such a change, and so is the invitation or
+ * offer that every change by someone else answers.
+ */
+function ownerAddress(access: AccessState): string | undefined {
+  const change = access.changes.findLast((one) => one.kind === 'took-over' || OWNER_CHANGES.includes(one.kind))
+  return change?.kind === 'took-over' && change.by === 'operator' ? change.who : change?.by
+}
+
 /**
  * Whether the person holding an address can open the link, for naming them before they have signed in. On an open link
- * every address of its Workspace can; on a restricted one a named reader, or a publisher who has accepted, can.
+ * every address of its Workspace can. On a restricted one the owner, a named reader, or a publisher who has accepted, can.
  */
 export function mayReadAddress(link: LinkWithAccess, address: string): boolean {
   const email = emailOf(address)
   if (workspaceWide(link)) return email.split('@')[1] === link.teamDomain
   const access = link.access
-  return access?.audience === 'named' && (access.publishers.some((one) => one.uid !== undefined && one.email === email) || access.readers.some((one) => one.email === email))
+  return access?.audience === 'named' && (ownerAddress(access) === email || access.publishers.some((one) => one.uid !== undefined && one.email === email) || access.readers.some((one) => one.email === email))
 }
 
 /** Rechecks the address in the transaction. A concurrent removal or claim cannot be undone by this read. */
