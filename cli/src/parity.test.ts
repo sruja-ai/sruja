@@ -307,6 +307,36 @@ describe('the same review on every surface', () => {
   })
 })
 
+it('reproduces the checkout retry walkthrough across the editor, CLI gate and MCP', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sruja-checkout-'))
+  try {
+    const context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
+    const stacked = JSON.parse(await readFile(join(ROOT, 'docs/examples/checkout-retries.json'), 'utf8'))
+    const fixed = structuredClone(stacked)
+    fixed.edges.find((edge: { id: string }) => edge.id === 'e2').props.retries = 0
+    const bad = join(dir, 'stacked.json')
+    const good = join(dir, 'single.json')
+    for (const [path, diagram] of [[bad, stacked], [good, fixed]] as const) {
+      const text = JSON.stringify(diagram)
+      await writeFile(path, text)
+      const browser = await browserSurface(diagram)
+      expectAgreement(browser, await cliSurface(path, text, diagram), await mcpSurface(context, path))
+      expect(browser.gate).toEqual(path === bad ? [expect.stringContaining('core-retry-amplification@e2:')] : [])
+    }
+    for (const [beforePath, afterPath, status] of [[good, bad, 1], [bad, good, 0]] as const) {
+      const out: string[] = []
+      const code = await runCli(['diff', '--gate', '--json', beforePath, afterPath], { out: line => out.push(line), err: message => { throw new Error(message) } })
+      expect(code).toBe(status)
+      const { added, settled } = JSON.parse(out.join(''))
+      expect(status ? added : settled).toEqual(['What happens when retries stack on retries?'])
+      const response = await callTool('review_diff', { beforePath, afterPath }, context)
+      expect(response.structuredContent).toMatchObject({ added, settled })
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 describe('the control of a policy check on every surface', () => {
   let dir: string
   let roots: readonly GrantedRoot[]
