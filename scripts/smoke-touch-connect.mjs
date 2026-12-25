@@ -3,6 +3,18 @@ import { CHILD_ID, perfSaved } from './perf-seed.mjs'
 
 const GROUP = 'g1'
 
+/** Waits until the canvas has not moved for half a second. The header gets taller for editing, and the drawing is then fitted again. */
+async function canvasStopped(page) {
+  await page.evaluate(() => {
+    window.smokeCanvas = { at: '', since: 0 }
+  })
+  await page.waitForFunction(() => {
+    const at = document.querySelector('.react-flow__viewport').style.transform
+    if (at !== window.smokeCanvas.at) window.smokeCanvas = { at, since: performance.now() }
+    return performance.now() - window.smokeCanvas.since > 500
+  })
+}
+
 /** A phone page with three blocks and a group that opens a diagram, ready to be drawn in. */
 async function openPhone(browser, url) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
@@ -30,6 +42,7 @@ async function openPhone(browser, url) {
   await page.getByRole('button', { name: 'More', exact: true }).tap()
   await page.getByRole('button', { name: 'Edit diagram' }).tap()
   await page.locator('.canvas--viewing').waitFor({ state: 'detached' })
+  await canvasStopped(page)
   return page
 }
 

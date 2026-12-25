@@ -229,8 +229,6 @@ describe('the top bar', () => {
     const bar = barButtons(html)
 
     expect(bar).toEqual(['Sruja — Library', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
-    // The bar says it is for looking, since under 600 wide its rows depend on it.
-    expect(html).toMatch(/<header class="topbar topbar--viewing">/)
   })
 
   it('keeps a phone bar to the overview, the review and More, and leaves the looking-or-drawing switch to the sheet', () => {
@@ -242,15 +240,20 @@ describe('the top bar', () => {
       expect(barButtons(html)).toEqual(['Library — Orders system example', 'System overview', 'Review panel', 'More'])
       expect(html).toContain('class="topbar__overview"')
       expect(html).toContain('<span>Overview</span>')
+      expect(html).not.toContain('topbar__second')
       // Share and Present are elsewhere on a phone: the Library, and the canvas itself.
       expect(barButtons(html)).not.toContain('Share')
       expect(barButtons(html)).not.toContain('Present a scenario')
 
-      // Drawing in, the bar adds Undo and Redo, and the switch back to looking is a named row of More.
+      // Drawing in, the first row stays as it is, and a second adds the way here, where the diagram is kept, Undo and Redo.
       useUi.setState({ viewOnly: false })
-      const editing = barButtons(renderToStaticMarkup(<Toolbar />))
-      expect(editing).toContain('Undo')
-      expect(editing).not.toContain('View only')
+      const [first, second] = renderToStaticMarkup(<Toolbar />).split('<div class="topbar__second">')
+      expect(barButtons(first!)).toEqual(['Library — Orders system example', 'System overview', 'Review panel', 'More'])
+      expect(second).toContain('aria-label="The way here"')
+      expect(second).toContain('Only in this browser')
+      expect(barButtons(second!)).toEqual(expect.arrayContaining(['Undo', 'Redo']))
+      // The switch back to looking is a named row of More.
+      expect(second).not.toContain('View only')
       useUi.getState().setMorePage('main')
       expect(rowLabels(renderToStaticMarkup(<Toolbar />))).toContain('View only')
     } finally {
@@ -936,13 +939,13 @@ describe('the link to here under the name', () => {
   })
 
   it('routes to the same handler the block menu uses, with the chosen block when one is (source pin)', () => {
-    const sources = import.meta.glob<string>(['./Toolbar.tsx', '../canvas/ContextMenu.tsx', '../state/linkToHere.ts'], {
+    const sources = import.meta.glob<string>(['./WhereItLivesLine.tsx', '../canvas/ContextMenu.tsx', '../state/linkToHere.ts'], {
       eager: true,
       query: '?raw',
       import: 'default',
     })
     // The name's item hands the one chosen block, and none where it would be ambiguous.
-    expect(sources['./Toolbar.tsx']!).toMatch(/copyLinkToHere\(chosen\.length === 1 \? chosen\[0\] : undefined\)/)
+    expect(sources['./WhereItLivesLine.tsx']!).toMatch(/copyLinkToHere\(chosen\.length === 1 \? chosen\[0\] : undefined\)/)
     // The block menu's copy-link case and the name both reach the one handler.
     expect(sources['../canvas/ContextMenu.tsx']!).toMatch(/case 'copy-link':\s*\n\s*if \(at\.target === 'pane'\) void copyLinkToHere\(\)\s*\n\s*else if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/)
     expect(sources['../state/linkToHere.ts']!).toBeDefined()
