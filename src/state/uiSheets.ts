@@ -25,7 +25,7 @@ export type TimelinePresent = {
  */
 
 /** A page of the sheet under the top bar's More button: its rows, the challenges, or every shortcut. */
-export type MorePage = 'main' | 'challenges' | 'shortcuts'
+export type MorePage = 'file-links' | 'main' | 'challenges' | 'shortcuts'
 
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
 export type DetailRequest = { kind: 'move'; blocks: string[] }

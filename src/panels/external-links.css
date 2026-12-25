@@ -105,3 +105,19 @@
     align-content: center;
   }
 }
+
+.file-links__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--space-44);
+  padding: var(--space-8);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.file-links__row strong,
+.file-links__row bdi {
+  display: block;
+}

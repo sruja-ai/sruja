@@ -18,6 +18,7 @@ import { useDiagram } from './store.ts'
 import { externalUrlsOf } from '../model/externalLinks.ts'
 import { hasLinkedSystems } from '../model/linkedSystems.ts'
 import { responsibilitiesOf } from '../model/responsibilities.ts'
+import { withFileLinks } from '../model/fileLinks.ts'
 import { sharedModel } from '../model/sharedModel.ts'
 import type { SharedWith } from '../model/sharedModel.ts'
 import type { Model } from '../model/types.ts'
@@ -168,11 +169,11 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       return { of: shareDigest(text), size: new TextEncoder().encode(text).byteLength }
     },
 
-    downloadShared: (includeEvidence = false) => {
+    downloadShared: (includeEvidence = false, fileLinks) => {
       const bundle = sharedBundle(ctx)
       downloadDiagrams(
-        bundle.diagrams.map((one) => ({ ...one, model: sharedModel(one.model, includeEvidence) })),
-        ctx.current().name,
+        bundle.diagrams.map((one) => ({ ...one, model: fileLinks ? withFileLinks(one.id, one.model, fileLinks) : sharedModel(one.model, includeEvidence) })),
+        fileLinks ? ctx.current().name + ' - selected links' : ctx.current().name,
         bundle.systems,
       )
     },
