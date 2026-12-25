@@ -7,7 +7,7 @@
  * refused when it tries to go to another diagram, and writes nothing on the way out, so a reload
  * lands on what the other tab kept and takes nothing away. A deletion from the other tab is walked
  * the same way. And edits to two separate diagrams, one in each tab, must both be kept, since the
- * one has nothing to do with the other.
+ * one has nothing to do with the other. The card is walked over an open Library as well.
  *
  * Run `npm run build` first, then `npm run smoke:crosstab`. The browser is Chromium unless
  * `SMOKE_BROWSER` names another (`npx playwright install chromium`).
@@ -151,6 +151,78 @@ const BROWSER = process.env.SMOKE_BROWSER ?? 'chromium'
 const engine = ENGINES[BROWSER]
 assert(engine, `SMOKE_BROWSER names no engine this smoke speaks: "${BROWSER}" (speak chromium, firefox or webkit)`)
 const LABEL = LABELS[BROWSER]
+
+/**
+ * The other tab adds a block to "Orders", then this tab renames "Orders" from its open Library, so the
+ * card comes up over the Library. The card must be on top with the focus in it, `press` must work both
+ * buttons, and neither tab's version may be lost.
+ */
+async function cardOverLibrary(browser, url, { size, press }) {
+  const at = `${size.width} by ${size.height}, by ${press}`
+  const context = await browser.newContext({ viewport: size, hasTouch: press === 'touch' })
+  const page = await context.newPage()
+  await page.addInitScript(seedOnce, [...KEYS, SEED])
+  const wrong = await arrived(page, url, 'the tab with the Library')
+  const other = await context.newPage()
+  await other.setViewportSize({ width: 1440, height: 900 })
+  await arrived(other, url, 'the other tab')
+  const pressButton = async (control) => {
+    if (press === 'mouse') return control.click()
+    if (press === 'touch') return control.tap()
+    for (let tabs = 0; tabs < 4 && !(await control.evaluate((one) => one === document.activeElement)); tabs += 1) await page.keyboard.press('Tab')
+    assert(await control.evaluate((one) => one === document.activeElement), `${at}: Tab did not reach the button`)
+    return page.keyboard.press('Enter')
+  }
+  const card = page.getByRole('dialog', { name: 'This diagram changed in another tab' })
+  const library = page.getByRole('dialog', { name: 'Library' })
+
+  /** Leaves this tab on the card, with its own name for "Orders" and the other tab's block in what is kept. */
+  const fallBehind = async (name, blocks) => {
+    await page.locator('button.topbar__diagram, .topbar__home').locator('visible=true').first().click()
+    await page.getByRole('button', { name: 'Actions for Orders', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Rename' }).click()
+    await page.locator('#library-rename-d1').fill(name)
+    await addBlock(other, 'Database')
+    await other.waitForFunction(
+      ([key, count]) => JSON.parse(localStorage.getItem(key)).diagrams.find((diagram) => diagram.id === 'd1').model.nodes.length === count,
+      [KEYS[0], blocks],
+    )
+    await page.locator('#library-rename-d1').press('Enter')
+    await card.waitFor()
+    await library.waitFor()
+    for (const name of ['Download it', 'Reload']) {
+      const onTop = await card.getByRole('button', { name }).evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      })
+      assert(onTop, `${at}: "${name}" is covered`)
+    }
+    assert(await card.evaluate((one) => one.contains(document.activeElement)), `${at}: the focus is not in the card`)
+  }
+
+  await fallBehind('Named here', ORDERS_BLOCKS + 1)
+  const offered = page.waitForEvent('download', { timeout: 10_000 })
+  await pressButton(card.getByRole('button', { name: 'Download it' }))
+  const download = await offered
+  assert.match(download.suggestedFilename(), /named-here/i, `${at}: the download does not carry the name typed in this tab`)
+  assert.equal(JSON.parse(await readFile(await download.path(), 'utf8')).nodes.length, ORDERS_BLOCKS, `${at}: the download is not this tab\u2019s drawing`)
+  await card.waitFor({ state: 'detached' })
+  await library.getByRole('button', { name: 'Close', exact: true }).click()
+  await library.waitFor({ state: 'detached' })
+  await page.locator('.react-flow__node').first().click()
+
+  // The tab goes on holding its version apart until it is reloaded, so the card is reached afresh for its other button.
+  await page.reload({ waitUntil: 'load' })
+  await page.locator('.react-flow__node').nth(ORDERS_BLOCKS).waitFor()
+  await fallBehind('Named here again', ORDERS_BLOCKS + 2)
+  await Promise.all([page.waitForEvent('load'), pressButton(card.getByRole('button', { name: 'Reload' }))])
+  await page.locator('.react-flow__node').nth(ORDERS_BLOCKS + 1).waitFor()
+  assert.equal(await nameOn(page), 'Orders', `${at}: the reload did not open what the other tab saved`)
+  const kept = (await keptOf(page)).diagrams.find((diagram) => diagram.id === 'd1')
+  assert.deepEqual([kept.name, kept.model.nodes.length], ['Orders', ORDERS_BLOCKS + 2], `${at}: what the other tab saved was written over`)
+  assert.deepEqual(wrong, [], `${at}: the page went wrong`)
+  await context.close()
+}
 
 const { server, url } = await serve()
 
@@ -335,6 +407,18 @@ try {
   assert.equal(await b.locator('.dialog').count(), 0, 'a card stood over the page where no diagram was shared')
   assert.equal(await a.locator('.dialog').count(), 0, 'a card stood over the first tab where no diagram was shared')
   console.log(`${LABEL}: edits to two separate diagrams were both kept, and neither tab was held back.`)
+
+  const desktop = { width: 1440, height: 900 }
+  const phone = { width: 390, height: 844 }
+  await Promise.all(
+    [
+      { size: desktop, press: 'mouse' },
+      { size: desktop, press: 'keyboard' },
+      { size: phone, press: 'touch' },
+      { size: phone, press: 'keyboard' },
+    ].map((one) => cardOverLibrary(browser, url, one)),
+  )
+  console.log(`${LABEL}: the card stood over the open Library, and both its buttons worked by mouse, touch and keyboard.`)
 
   assert.equal(wrongA.length, 0, `the first tab went wrong: ${wrongA.join(' | ')}`)
   assert.equal(wrongB.length, 0, `the second tab went wrong: ${wrongB.join(' | ')}`)
