@@ -24,6 +24,9 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
   const menu = usePopover()
   const { open, rename, remove, duplicate, duplicateSystem } = useDiagrams.getState()
 
+  // Closing the box gives up a name that could not be stored.
+  useEffect(() => (renaming ? () => useDiagrams.setState({ refusedRename: null }) : undefined), [renaming])
+
   // Move focus back to this row's Actions button after Enter saves or Escape cancels a rename.
   useEffect(() => {
     if (renaming || !restoreActionsFocus.current) return
@@ -34,8 +37,8 @@ export function DiagramRow({ row, current, context, depth, onDone }: { row: Diag
   const renameTo = (rawValue: string) => {
     const name = rawValue.trim()
     if (name === '' || name === lastSavedText.current) return
-    lastSavedText.current = name
-    if (name !== row.name) rename(name, row.id)
+    // A name that could not be stored is tried again when the box is left again.
+    if (name === row.name || rename(name, row.id)) lastSavedText.current = name
   }
   const finishRename = (rawValue: string, save: boolean, restoreFocus: boolean) => {
     if (renameFinished.current) return

@@ -291,13 +291,13 @@ jobs:
     needs: [check, server, chromium]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.second.outputs.page_url }}
     steps:
       - uses: actions/configure-pages@v6
       - uses: actions/download-artifact@v8
@@ -310,7 +310,17 @@ jobs:
         with:
           path: dist
           name: github-pages-${{ github.run_attempt }}
+      # GitHub can take a few seconds to list a finished upload, and deploy-pages asks once and fails when it is missing,
+      # so a failed deploy is tried a second time. The job fails if that one fails too.
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 15
+      - id: second
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ github.run_attempt }}

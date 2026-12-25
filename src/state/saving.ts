@@ -75,8 +75,9 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   lastSaved = shown
 
   if (saveSaved(guarded, storage)) {
-    // Everything on screen is kept now, so a message still on show that says otherwise is taken away.
-    const told = ui.toasts.find(isNotKept)
+    // Everything on screen is kept now, so a message still on show that says otherwise is taken away,
+    // unless an open name box still holds a name that was refused.
+    const told = useDiagrams.getState().refusedRename === null ? ui.toasts.find(isNotKept) : undefined
     if (told) ui.dismissToast(told.id)
     ui.setSaved('saved')
     return
