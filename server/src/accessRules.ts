@@ -13,7 +13,7 @@ const CHANGES_KEPT = 50
 const OPEN_FOR = 30 * 24 * 60 * 60 * 1000
 
 export type Person = { uid: string; email: string }
-type LinkWithAccess = Pick<ShareRecord, 'ownerUid' | 'access' | 'teamDomain'>
+type LinkWithAccess = Pick<ShareRecord, 'ownerUid' | 'access' | 'teamDomain' | 'personalTeam'>
 export type AccessOutcome = { ok: true; ownerUid: string; access: AccessState } | { ok: false; reason: 'not-allowed' | 'nothing-open' | 'bad-request' | 'full' | 'readers-full' | 'changed' }
 
 const EMAIL = /^[^\s@<>(),;]{1,64}@[^\s@<>(),;]{1,190}$/
@@ -159,7 +159,8 @@ export function accessFor(link: LinkWithAccess, person: Person, now: number): Li
     ...(part === 'owner'
       ? {
           owned: {
-            audience: access.audience,
+            ...(link.personalTeam ? { personalTeam: true } : {}),
+          audience: access.audience,
             readers: access.readers.map((one) => ({ email: one.email, bound: one.uid !== undefined })),
             publishers: access.publishers.map((one) => ({ email: one.email, accepted: one.uid !== undefined })),
             ...(access.offer ? { offeredTo: access.offer.email } : {}),
@@ -190,6 +191,7 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
   }
   if (asked.action === 'set-audience') {
     if (part !== 'owner') return refused('not-allowed')
+    if (link.personalTeam && asked.audience !== 'named') return refused('not-allowed')
     if (asked.audience === access.audience) return { ok: true, ownerUid: link.ownerUid, access }
     return changed(asked.audience === 'named' ? 'restricted' : 'opened', { audience: asked.audience })
   }
@@ -200,7 +202,7 @@ export function changeAccess(link: LinkWithAccess, person: Person, asked: Access
     if (asked.action === 'remove-reader') {
       return known ? changed('removed-reader', { readers: access.readers.filter((one) => one.email !== email) }, email) : refused('nothing-open')
     }
-    if (!EMAIL.test(email) || email === self || email.split('@')[1] !== link.teamDomain) return refused('bad-request')
+    if (!EMAIL.test(email) || email === self || (!link.personalTeam && email.split('@')[1] !== link.teamDomain)) return refused('bad-request')
     if (known) return { ok: true, ownerUid: link.ownerUid, access }
     if (access.readers.length >= READER_LIMIT) return refused('readers-full')
     return changed('named-reader', { readers: [...access.readers, { email, by: self, since: at }] }, email)
@@ -269,7 +271,7 @@ export function changeShownAccess(link: LinkWithAccess, person: Person, { change
  * Workspace administrator confirmed. It leaves no open offer. Refused when the link has another owner by now.
  */
 export function moveByOperator(link: LinkWithAccess, shownOwnerUid: string, person: Person, now: number): AccessOutcome {
-  if (link.access === null || link.ownerUid !== shownOwnerUid) return { ok: false, reason: 'not-allowed' }
+  if (link.personalTeam || !link.teamDomain?.trim() || link.access === null || link.ownerUid !== shownOwnerUid) return { ok: false, reason: 'not-allowed' }
   if (person.uid === link.ownerUid) return { ok: false, reason: 'nothing-open' }
   const email = emailOf(person.email)
   const { audience, readers, publishers, changes } = currentAccess(link, now)

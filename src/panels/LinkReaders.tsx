@@ -28,9 +28,9 @@ export function LinkReaders({ owned, busy, change }: {
       <h4 className="link-access__heading">Who can open it</h4>
       <p className="share__note" role="status">
         {named ? 'Only you, accepted publishers and named readers can open this link.' : 'Everyone in your Workspace can open this link.'}
-        {' '}Changing this keeps the reader list.
+        {!owned.personalTeam && ' Changing this keeps the reader list.'}
       </p>
-      <div className="link-access__actions">
+      {!owned.personalTeam && <div className="link-access__actions">
         <button type="button" className="button" data-access-next ref={toggle} aria-disabled={busy || confirm} onClick={() => {
           if (busy || confirm) return
           if (named) setConfirm(true)
@@ -38,8 +38,8 @@ export function LinkReaders({ owned, busy, change }: {
         }}>
           {named ? 'Open to Workspace…' : 'Limit to named people'}
         </button>
-      </div>
-      {confirm && named && (
+      </div>}
+      {!owned.personalTeam && confirm && named && (
         <div className="link-access__group">
           <p className="share__note" role="status">
             Everyone in your Workspace will be able to open this link and see earlier versions. Channels will resume on the next publish.
@@ -89,7 +89,7 @@ export function LinkReaders({ owned, busy, change }: {
         change({ action: 'add-reader', email })
       }}>
         <label className="field" htmlFor={readerId}>
-          <span className="field__label">Reader’s Workspace email</span>
+          <span className="field__label">{owned.personalTeam ? 'Reader’s Google account email' : 'Reader’s Workspace email'}</span>
           <input id={readerId} ref={input} type="email" className="text-input" required maxLength={255} value={clear ? '' : address} onChange={(event) => {
             setAddress(event.target.value)
             setSubmitted('')

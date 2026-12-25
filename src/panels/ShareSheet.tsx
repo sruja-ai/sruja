@@ -75,12 +75,12 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
               />
               <span className="share__mode-words">
                 <strong>My team</strong>
-                <span>Choose who in your Workspace can open it. Teammates can watch for new versions. We can read it.</span>
+                <span>{sheet.personalTeam ? 'Choose people by their Google account email.' : sheet.teamReady ? 'Choose who in your Workspace can open it.' : 'Choose who can open it.'} Teammates can watch for new versions. We can read it.</span>
                 {!sheet.teamReady && sheet.workspaceUnsure && (
                   <span className="share__note">We signed you in, but could not confirm your Workspace just now, so team links stay off. Try signing in again below.</span>
                 )}
                 {!sheet.teamReady && !sheet.workspaceUnsure && (
-                  <span className="share__note">Sign in with a Google Workspace account to make a team link. Personal accounts cannot.</span>
+                  <span className="share__note">{sheet.personalUnsupported ? 'This service requires a Google Workspace account for new team links.' : 'Sign in with Google to check whether you can make a team link.'}</span>
                 )}
                 {/* The sign-in is in the choice that needs it, not a list above: whoever is not in signs in here. While
                     that choice waits, the sign-in stands under the sheet's own primary action. */}
@@ -93,11 +93,11 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
           <div className="share__team">
             <div className="field" role="radiogroup" aria-labelledby="share-access-label">
               <span id="share-access-label" className="field__label">Who can open it</span>
-              <label className="share__option">
+              {!sheet.personalTeam && <label className="share__option">
                 <input type="radio" name="share-access" value="workspace" disabled={busy}
                   checked={sheet.teamAudience !== 'named'} onChange={() => actions.setTeamAudience('workspace')} />
                 Everyone in my Workspace
-              </label>
+              </label>}
               <label className="share__option">
                 <input type="radio" name="share-access" value="named" disabled={busy}
                   checked={sheet.teamAudience === 'named'} onChange={() => actions.setTeamAudience('named')} />
@@ -128,7 +128,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                 <option value={365}>365 days</option>
               </select>
             </label>
-            <p className="share__note">Team links last 90 days by default. Your team is the Workspace you signed in to.</p>
+            <p className="share__note">Team links last 90 days by default.{!sheet.personalTeam && ' Your team is the Workspace you signed in to.'}</p>
           </div>
         )}
         {/* The team link, once made here or already this diagram's own: it is copied from here, and the
@@ -173,7 +173,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
           </>
         )}
         {linkAccess}
-        {!denied && !nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
+        {!sheet.personalTeam && !denied && !nothingToMake && sheet.canTeam && teamLinkId && <DirectoryListingControl id={teamLinkId} />}
         <EvidenceOption sheet={sheet} actions={actions} />
         <ExternalLinksOmitted />
         <LinkedSystemsShared />

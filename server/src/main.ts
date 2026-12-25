@@ -66,6 +66,7 @@ const env: Omit<Env, 'clientAddress'> = {
   // Turn on only once the TTL on `waiting.expiresAt` is active. See the README.
   NOTICE_WRITES: false,
   // Turn on only once no revision from before this one takes publishes, or their systems go unrecorded. See the README.
+  PERSONAL_TEAMS: process.env.PERSONAL_TEAMS === 'true',
   DEPENDANTS: false,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }

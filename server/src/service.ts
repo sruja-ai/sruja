@@ -28,6 +28,8 @@ export type ObjectStore = {
 }
 
 export type Env = {
+  /** Permit new, explicitly named-only personal links. Off by default. */
+  PERSONAL_TEAMS?: boolean
   SHARES: ObjectStore
   /** Counts the shares made from one address, where one is bound. */
   UPLOADS?: { limit(options: { key: string }): Promise<{ success: boolean }> }
@@ -50,7 +52,7 @@ export type Env = {
    * Who is sending `Authorization: Bearer <Firebase ID token>`, if anyone. `authTime` is the seconds since the epoch
    * of their last sign-in. A token that does not verify (including a revoked one) is nothing.
    */
-  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean } | null>
+  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; personalGoogle?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean } | null>
   /** Owned and team links. Without it, only anonymous sealed shares are kept. */
   RECORDS?: ShareStore
   /** Tells a team link's chat channels: one post per webhook url. Wired in `main.ts` with `fetch`; tests stand in. */

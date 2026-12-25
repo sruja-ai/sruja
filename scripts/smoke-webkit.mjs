@@ -57,6 +57,7 @@ import { checkSheetFocus, checkSheetLoading } from './smoke-sheet-loading.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
+import { checkPersonalLinks } from './smoke-personal.mjs'
 import { checkDiscussion } from './smoke-discussion.mjs'
 import { checkLinkedSystem } from './smoke-linked-system.mjs'
 import { checkDependants } from './smoke-dependants.mjs'
@@ -465,6 +466,7 @@ if (PERF) {
       await checkLazyPart(browser, url)
       await checkLinkAccessFailure(browser)
       await checkDiscussion(browser)
+      await checkPersonalLinks(browser)
       await checkLinkedSystem(browser)
       await checkDependants(browser)
       await checkNotices(browser)

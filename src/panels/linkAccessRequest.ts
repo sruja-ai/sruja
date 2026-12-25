@@ -35,7 +35,7 @@ function accessTrouble({ reason, status }: Refused, asked?: LinkAccessChange): P
   if (reason === 'changed') return { trouble: ACCESS_CHANGED, retryable: false }
   if (reason === 'readers-full') return { trouble: shareRefusalReason(reason, 'open'), retryable: false }
   if (status === 409 && asked?.action === 'remove-reader') return { trouble: 'That reader is no longer on the list.', retryable: true }
-  if (status === 400 && asked?.action === 'add-reader') return { trouble: 'Use a teammate’s email in your Workspace, different from your own.', retryable: false }
+  if (status === 400 && asked?.action === 'add-reader') return { trouble: 'Use a teammate’s verified Google email, different from your own.', retryable: false }
   if (status === 404 && !asked) return { trouble: null, retryable: false }
   if (status === 404) return { trouble: 'This link has stopped working.', retryable: true }
   if (status === 409) return { trouble: 'That invitation or offer is no longer open.', retryable: true }

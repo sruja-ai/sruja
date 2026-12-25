@@ -3,7 +3,7 @@ import { readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
 import { accessFor, changeAccess, changeShownAccess, mayPublish, mayRead, workspaceWide, type AccessOutcome } from '../accessRules.ts'
-import { verifiedPerson } from './reader.ts'
+import { matchesTeam, verifiedPerson } from './reader.ts'
 import { admitWithoutTelling, signInForTeam } from './team.ts'
 
 /* Who may read, publish or take ownership of a team link: `GET` and `POST /s/{id}/access`. */
@@ -50,7 +50,7 @@ const REFUSALS: Record<Extract<AccessOutcome, { ok: false }>['reason'], [number,
 async function renewalAccess(request: Request, env: Env, record: ShareRecord | null, allowed: Allowed, at: number): Promise<Response> {
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  if (!who.hd || !record || record.mode !== 'team' || record.teamDomain !== who.hd ||
+  if (!record || record.mode !== 'team' || !matchesTeam(record, who, at) ||
     record.ownerUid !== who.uid || !mayPublish(record, who.uid, new Date(at))) return reply(404, allowed, { error: 'none' })
   return reply(200, allowed, { part: 'owner', audience: workspaceWide(record) ? 'workspace' : 'named' })
 }
@@ -75,7 +75,7 @@ export async function teamAccess(request: Request, env: Env, name: string, recor
     'change' in asked ? changeShownAccess(link, person, asked, now()) : changeAccess(link, person, asked, now()))
   if (outcome === 'gone') return reply(404, allowed, { error: 'none' })
   // Leaving as publisher can end the caller's last right to see even an outstanding offer.
-  if (outcome.ok) return mayRead(outcome, person.uid) ? reply(200, allowed, accessFor(outcome, person, now())) : reply(204, allowed)
+  if (outcome.ok) return mayRead(outcome, person.uid) ? reply(200, allowed, accessFor({ ...access.record, ...outcome }, person, now())) : reply(204, allowed)
   const [status, error] = REFUSALS[outcome.reason]
   return reply(status, allowed, { error })
 }

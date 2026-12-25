@@ -1,11 +1,11 @@
 import { VERSION_HEADER, SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import type { Audience } from '../../../src/io/linkAccess.ts'
-import { DAY, counted, readToLimit, reply, signedIn, type Allowed, type Who } from '../http.ts'
+import { DAY, counted, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import { hookHostOk, hookMessage, hostOf, landingOf, noticeLink } from '../words.ts'
 import type { Landing, LinkIdentity, OwnerWrite, ShareRecord, TeamPublish } from '../records.ts'
 import type { Env } from '../service.ts'
 import { changeAccess, initialWorkspaceAccess, mayPublish, workspaceWide } from '../accessRules.ts'
-import { mayOpen, signInIsFresh, verifiedPerson } from './reader.ts'
+import { matchesTeam, mayOpen, signInForTeam, signInIsFresh, verifiedPerson } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
 
 /*
@@ -18,19 +18,7 @@ const isAudience = (value: unknown): value is Audience => value === 'workspace' 
 /** How many chat channels one team link may be told on. */
 const HOOK_LIMIT = 3
 
-/**
- * Who may use a team link right now. Requires a Google Firebase sign-in, a Workspace `hd`, and a sign-in newer than
- * seven days — a refresh token keeps minting tokens with the old `hd` long after someone left the company.
- */
-export async function signInForTeam(request: Request, env: Env, at: number): Promise<Who | 'refused' | null> {
-  const auth = await signedIn(request, env)
-  if (auth === 'refused') return 'refused'
-  if (auth === null) return null
-  // A personal account has no Workspace domain: the caller says 403 `team`, not 401.
-  if (!auth.hd) return auth
-  if (!signInIsFresh(auth, at)) return 'refused'
-  return auth
-}
+export { signInForTeam } from './reader.ts'
 
 /** Who a team route admits, with the record it was admitted to, or the answer to give instead. */
 type TeamAccess = { record: ShareRecord; who: Who } | Response
@@ -45,7 +33,7 @@ export async function admitTeammate(request: Request, env: Env, record: ShareRec
   if (expired) return reply(404, allowed, { error: 'none' })
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+  if (!matchesTeam(record, who, at)) return reply(403, allowed, { error: 'team' })
   if (!(await mayOpen(env.RECORDS!, record, who, at))) return reply(403, allowed, { error: 'restricted' })
   return { record, who }
 }
@@ -57,8 +45,8 @@ export async function admitTeammate(request: Request, env: Env, record: ShareRec
 export async function admitWithoutTelling(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  if (!who.hd) return reply(403, allowed, { error: 'team' })
-  if (!record || expired || record.mode !== 'team' || record.teamDomain !== who.hd) return reply(404, allowed, { error: 'none' })
+  if (!who.hd && !record?.personalTeam) return reply(403, allowed, { error: 'team' })
+  if (!record || expired || record.mode !== 'team' || !matchesTeam(record, who, at)) return reply(404, allowed, { error: 'none' })
   if (!(await mayOpen(env.RECORDS!, record, who, at))) return reply(403, allowed, { error: 'restricted' })
   return { record, who }
 }
@@ -277,13 +265,13 @@ export async function putTeam(
   if (!env.RECORDS) return reply(503, allowed, { error: 'setup' })
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  // Personal Gmail has no Workspace domain and cannot make a team link.
-  if (!who.hd) return reply(403, allowed, { error: 'team' })
+  const personal = existing ? existing.personalTeam === true : !who.hd
+  if (personal && !existing && !(env.PERSONAL_TEAMS && who.personalGoogle && verifiedPerson(who).email && signInIsFresh(who, at))) return reply(403, allowed, { error: 'team' })
   if (existing && existing.mode === 'team' && !mayPublish(existing, who.uid, new Date(at))) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
   // The link keeps its history, watchers and channels, and all of them belong to the Workspace it was made in. An owner
   // who has moved to another Workspace stops this link and makes a new one.
-  if (existing && existing.teamDomain !== who.hd) return reply(403, allowed, { error: 'team' })
+  if (existing && !matchesTeam(existing, who, at)) return reply(403, allowed, { error: 'team' })
   // Two people publishing at once must not silently lose one publish: the browser says what it last saw, and an
   // update that says nothing is refused the same way. A first make has nothing to lose. This check is the cheap
   // refusal; the transaction in the store re-reads the link and is the authority.
@@ -317,6 +305,11 @@ export async function putTeam(
   }
   // A first publish chooses the audience. An update changes nothing about it: it says which one its publisher was shown.
   // Services before that refused an audience on an update, so one of them never publishes to people the page did not name.
+  if (personal && !existing) {
+    // Older servers reject this audience. A personal account must request it explicitly.
+    if (body?.audience !== 'personal') return reply(403, allowed, { error: 'team' })
+    body.audience = 'named'
+  }
   if (!body || (body.audience !== undefined && !isAudience(body.audience))) return reply(400, allowed, { error: 'word' })
   const diagramJson = JSON.stringify(body.diagram ?? null)
   if (diagramJson.length > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
@@ -354,7 +347,7 @@ export async function putTeam(
     ownerUid: existing?.ownerUid ?? who.uid,
     mode: 'team',
     title,
-    teamDomain: who.hd,
+    ...(personal ? { personalTeam: true } : { teamDomain: who.hd }),
     days,
     diagramJson,
     version,
