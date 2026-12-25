@@ -3,6 +3,18 @@
 A block library lets a team define its own services and resources once and use them in many diagrams.
 It is a JSON file you keep wherever your team keeps shared files, such as a repository.
 
+## Choose a kind and a shape
+
+In **More → Custom blocks → Add a block type**, choose **Is a kind of** for the review rules
+and **Shape** for the outline. All blocks of this type share the outline.
+
+- On a system diagram, a team might draw its payment service as a cylinder. Choose **Service**
+  if it runs the payment logic. Drawing a cylinder does not give it database checks.
+- Inside that service, a team might draw an approval slip as a document. Choose **General**
+  if none of the built-in kinds fits. Built-in questions do not cover General. Team policies can.
+
+The shapes are visual conventions. They do not enforce UML rules.
+
 ## Make one
 
 1. Open **More → Custom blocks** and define the block types.

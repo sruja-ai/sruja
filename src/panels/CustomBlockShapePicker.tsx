@@ -11,7 +11,7 @@ export function CustomBlockShapePicker({ id, value, inherited = 'card', onChange
 }) {
   const unknown = value !== undefined && !knownBlockShape(value)
   return (
-    <fieldset className="field custom-block-choice-group" id={id}>
+    <fieldset className="field custom-block-choice-group" id={id} aria-describedby={`${id}-hint`}>
       <legend className="field__label">Shape</legend>
       <div className="custom-block-choice__options custom-block-shapes">
         {BLOCK_SHAPES.map((shape) => {
@@ -26,6 +26,7 @@ export function CustomBlockShapePicker({ id, value, inherited = 'card', onChange
           )
         })}
       </div>
+      <span className="field__hint" id={`${id}-hint`}>The block’s kind determines which review questions apply. Shape only changes its appearance.</span>
       {unknown && <span className="field__hint">Unknown shape. Drawn as a card.</span>}
     </fieldset>
   )
