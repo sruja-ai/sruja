@@ -64,8 +64,8 @@ A clean check exits 0, including cycles. Broken links exit 1. Invalid usage, an 
 or exceeding a project traversal limit exits 2. A check allows 100 file reads, 5 MiB per file,
 25 MiB total, 32 levels and 1,000 links. An inaccessible child is reported against its source block.
 
-This preview is read-only. The browser editor does not yet navigate or reliably preserve project
-metadata on export. Keep the original files when experimenting.
+This preview is read-only. Use [Browse a project](guide.md#browse-a-local-project) in the Library to follow links.
+The ordinary editor may discard project metadata on export. Keep the original files.
 
 ### Other commands
 

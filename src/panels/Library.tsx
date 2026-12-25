@@ -30,6 +30,8 @@ import { useWhereItLives } from './whereItLives.ts'
  * diagram's Properties: none of them are copied here.
  */
 
+const ProjectBrowser = lazyPart(() => import('./ProjectBrowser.tsx').then(part => ({ default: part.ProjectBrowser })))
+
 const NeedsAttentionCount = lazy<() => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
 
 // Read directly, so a build with notices off drops the import. A part that cannot be fetched is left out of the Library.
@@ -50,6 +52,7 @@ const openerOf = (focused: HTMLElement | null): HTMLElement | null =>
 
 function LibrarySheet() {
   const close = () => useUi.getState().setLibrary(false)
+  const [browse, setBrowse] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const linkedFile = useDiagrams((state) => state.file)
   const providers = availableProviders()
@@ -74,6 +77,16 @@ function LibrarySheet() {
     close()
   }
 
+  if (browse) {
+    return (
+      <Dialog title="Local project · Read only" wide onClose={close} opener={openerOf}>
+        <Suspense fallback={<p role="status">Opening project browser…</p>}>
+          <ProjectBrowser />
+        </Suspense>
+      </Dialog>
+    )
+  }
+
   return (
     <Dialog title="Library" onClose={close} opener={openerOf}>
       <div className="library">
@@ -83,6 +96,10 @@ function LibrarySheet() {
             <button type="button" className="library__action button" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
               <FolderOpen size={14} aria-hidden="true" />
               Open a file…
+            </button>
+            <button type="button" className="library__action button" onClick={() => setBrowse(true)}>
+              <FolderOpen size={14} aria-hidden="true" />
+              Browse a project…
             </button>
             {remoteProviders.map((provider) => (
               <button type="button" className="library__action button" key={provider.id} onClick={() => then(() => openRemote(provider.id))}>
