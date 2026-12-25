@@ -231,7 +231,7 @@ function ShareForm() {
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
     const uid = firebaseAuth().current()?.uid
     const isCurrent = () => uid === firebaseAuth().current()?.uid && diagramId === useDiagrams.getState().id
-    const made = await makeTeamLink({ diagramId, diagramJson, audience: sheet.teamAudience ?? 'workspace', previousShare: previousShare.current, ...what })
+    const made = await makeTeamLink({ diagramId, diagramJson, includesEvidence: sheet.includeEvidence, audience: sheet.teamAudience ?? 'workspace', previousShare: previousShare.current, ...what })
     if (!isCurrent()) return
     if (made.ok) {
       const { id, version } = made

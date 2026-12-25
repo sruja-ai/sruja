@@ -46,6 +46,8 @@ export type TeamLinkRecord = {
   landing?: Landing
   /** The whole linked bundle as it went out, so the next publish can be said as a change from it. */
   diagramJson: string
+  /** Whether the publish carried the evidence. Unknown where an older release made the record, or it was read back from the service. */
+  includesEvidence?: boolean
   publishedAt: string
   /** The title the publish went out under, and the lifetime it was given — so a reopened sheet sends them again, not a blank. */
   title: string
@@ -182,6 +184,7 @@ function wholeRecord(value: Record<string, unknown>): TeamLinkRecord | null {
     summary: value.summary,
     ...(landing !== undefined ? { landing } : {}),
     diagramJson: value.diagramJson,
+    ...(typeof value.includesEvidence === 'boolean' ? { includesEvidence: value.includesEvidence } : {}),
     publishedAt: value.publishedAt,
     ...(publisherUid !== undefined ? { publisherUid } : {}),
     title: isText(value.title) ? value.title : '',
