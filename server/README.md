@@ -186,6 +186,11 @@ Turn writing on in a later change, once:
 1. this version, or a later one, serves all traffic and no earlier revision is still running, and
 2. `server/infra/setup.sh` has run and the TTL on `threads.expiresAt` is active.
 
+The app has its own switch: **Team discussion** is in its More menu only in a build made with `VITE_TEAM_DISCUSSION=1`.
+Turn writing on in the service first, then make that build. `scripts/smoke-discussion.mjs` tries both together with two
+people, against this service over a database in memory. To try it by hand, run `node scripts/try-discussion.mjs` from the root and
+open the addresses it prints. It needs no account.
+
 After that, do not roll back past the version that added feedback. Turn writing off or roll forward with a fix instead.
 Both keep the threads that exist.
 

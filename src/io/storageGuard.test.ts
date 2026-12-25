@@ -22,7 +22,7 @@ describe('the browser’s storages', () => {
   it('are reached behind the guard, and nowhere else', () => {
     const reaching = Object.entries(sources).filter(([, text]) => NAMING.test(withoutComments(text ?? '')))
 
-    expect(reaching.map(([path]) => path).sort()).toEqual(['../state/undoKeeper.ts', './storage.ts'])
+    expect(reaching.map(([path]) => path).sort()).toEqual(['./storage.ts'])
     for (const [path, text] of reaching) {
       for (const line of withoutComments(text ?? '').split('\n').filter((line) => NAMING.test(line))) {
         expect(line, path).toMatch(GUARDED)

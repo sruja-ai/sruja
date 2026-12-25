@@ -25,6 +25,8 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'What this link touches', load: () => import('./impactSheets.ts').then((part) => part.LinkImpactSheet), isOpen: (ui) => ui.linkImpact !== null, close: (ui) => ui.setLinkImpact(null) },
   { name: 'Compare designs', load: () => import('./CompareDialog.tsx').then((part) => part.CompareDialog), isOpen: (ui) => ui.comparing, close: (ui) => ui.setComparing(false) },
   { name: 'Sequence', load: () => import('./SequenceSheet.tsx').then((part) => part.SequenceSheet), isOpen: (ui) => ui.sequencing, close: (ui) => ui.setSequencing(false) },
+  // Read here rather than from DISCUSSION_ON: only a direct check lets a build with the switch off drop the import before it splits the files.
+  ...(import.meta.env.VITE_TEAM_DISCUSSION === '1' ? [{ name: 'Team discussion', load: () => import('./DiscussionSheet.tsx').then((part) => part.DiscussionSheet), isOpen: (ui: UiState) => ui.discussion, close: (ui: UiState) => ui.setDiscussion(false) }] : []),
 ]
 
 /** Runs once the page has nothing better to do. Returns a function that cancels it. */

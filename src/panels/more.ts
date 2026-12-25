@@ -12,6 +12,7 @@ export type MoreAction =
   | 'challenges'
   | 'compare'
   | 'timeline'
+  | 'discussion'
   | 'compare-deployed'
   | 'dossier'
   | 'backstage'
@@ -81,6 +82,8 @@ export type MoreView = {
   sharing?: boolean
   /** The open diagram's team link is this person's own, so the phone's row offers Publish rather than Share. */
   publishOffer?: boolean
+  /** The open diagram came from a team link, whose readers can discuss it. */
+  discussion?: boolean
 }
 
 export const CMD = 'Ctrl/Cmd'
@@ -147,6 +150,7 @@ export function moreItems(view: MoreView): MoreSection[] {
         ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const, hint: 'Lay it out left to right, along its connections' }]),
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
         { label: 'Architecture timeline', action: 'timeline', hint: 'Dated revisions and changes over time' },
+        ...(view.discussion ? [{ label: 'Team discussion', action: 'discussion' as const, hint: 'What the readers of its team link ask and answer' }] : []),
         { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
         { label: 'System dossier', action: 'dossier', hint: 'Owners, runbooks, docs and open questions, diagram by diagram' },
         { label: 'Import from Backstage…', action: 'backstage', hint: 'Owners and links from a catalog-info.yaml' },
@@ -184,6 +188,7 @@ const SHEETS: Partial<Record<MoreAction, (ui: UiState) => void>> = {
   export: (ui) => ui.setExporting(true),
   share: (ui) => ui.setSharing(true),
   publish: (ui) => ui.setPublishing(true),
+  discussion: (ui) => ui.setDiscussion(true),
   describe: (ui) => ui.setDescribing(true),
   tidy: (ui) => ui.setTidying(true),
   compare: (ui) => ui.setComparing(true, 'diagrams'),
