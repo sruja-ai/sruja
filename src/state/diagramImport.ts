@@ -151,7 +151,7 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
   // its own, so the canvas mounts afresh for it and fits it at once.
   async function importBundle(
     entries: readonly ImportedDiagram[],
-    options?: { replaceId?: string; systems?: readonly SystemRecord[]; stale?: () => boolean; keepsSheet?: boolean },
+    options?: { replaceId?: string; systems?: readonly SystemRecord[]; stale?: () => boolean; keepsSheet?: boolean; onKept?: (mainId: string) => void },
   ): Promise<{ main: StoredDiagram; made: StoredDiagram[] } | null> {
     if (entries.length === 0) return null
     const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name, systemId: entry.systemId, parent: entry.parent }))
@@ -229,7 +229,7 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
       useUi.getState().toast('info', 'The diagram on screen was shared while another was opening. Please try again.')
       return true
     }
-    if (!(await show(main.model, main, saved, { history: 'replace', stale: () => options?.stale?.() === true || nowLinked(), keepsSheet: options?.keepsSheet }))) return null
+    if (!(await show(main.model, main, saved, { history: 'replace', stale: () => options?.stale?.() === true || nowLinked(), keepsSheet: options?.keepsSheet, onKept: () => options?.onKept?.(main.id) }))) return null
     fileIds = nextFileIds
     sourceIds = nextSourceIds
     systemIds = nextSystemIds
@@ -242,10 +242,10 @@ export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled'
   // what is kept here and the links still hold. The diagrams keep the names they were saved with.
   // A share is put on the service in this shape, so it is opened the same way, from wherever it came.
   // Nothing is saved or shown where `stale` answers yes just before the save.
-  async function importMany(result: Extract<ImportResult, { ok: true }>, filename: string, from = '', stale?: () => boolean, keepsSheet = false): Promise<string | null> {
+  async function importMany(result: Extract<ImportResult, { ok: true }>, filename: string, from = '', stale?: () => boolean, keepsSheet = false, onKept?: (id: string) => void): Promise<string | null> {
     const mainSystemId = result.systemId ?? result.systems?.find((system) => system.rootDiagramId === result.id)?.id ?? result.systems?.[0]?.id
     const entries = [{ id: result.id, name: result.name, model: result.model, systemId: mainSystemId, parent: null, resourceMatchConflicts: result.resourceMatchConflicts }, ...result.others]
-    const imported = await importBundle(entries, { systems: result.systems, stale, keepsSheet })
+    const imported = await importBundle(entries, { systems: result.systems, stale, keepsSheet, onKept })
     if (imported === null) return null
     const { made } = imported
     const blocks = made.reduce((sum, diagram) => sum + diagram.model.nodes.length, 0)

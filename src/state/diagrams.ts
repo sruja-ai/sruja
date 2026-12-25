@@ -83,7 +83,7 @@ export type DiagramsContext = {
   goBack(saved: Saved, at: number, keepRecording?: boolean, history?: HistoryPolicy, stale?: () => boolean): Promise<boolean>
   followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[]
   importText(text: string, source: string, isHeard: () => boolean): Promise<string | null>
-  importMany(result: ImportOk, filename: string, from?: string, stale?: () => boolean, keepsSheet?: boolean): Promise<string | null>
+  importMany(result: ImportOk, filename: string, from?: string, stale?: () => boolean, keepsSheet?: boolean, onKept?: (id: string) => void): Promise<string | null>
   tellOpened(source: string, opened: string, result: ImportOk): void
 }
 
@@ -144,6 +144,8 @@ export type Arrival = {
   stale?: () => boolean
   /** True when an open Share or Publish sheet asked for this diagram, and stays open over it. */
   keepsSheet?: boolean
+  /** Called once the save is written, before the diagram becomes the open one, for what has to be recorded by then. */
+  onKept?: () => void
 }
 
 /** What a history landing restores besides the diagram: the tab, selection and journey it was left with, and the overview tab when that is on show. */
@@ -677,6 +679,7 @@ export function createDiagramsState(): DiagramsState {
     // visitor, the drawing, the recording and the history exactly as they were, and the landing can
     // be asked for again.
     if (!write(kept)) return false
+    arrival.onKept?.()
     // A person's own move leaves a new entry for the destination; the entry being left keeps the
     // screen and journey the person actually had when they moved on, so Back returns to them.
     if ((arrival.history === undefined || arrival.history === 'push') && useDiagrams.getState().id !== diagram.id) rememberCurrentVisit()
