@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "edges": [],
+  "blocks": [
+    {
+      "type": "change",
+      "label": "Proposed change",
+      "colour": "#217071",
+      "category": "Review",
+      "extends": "core.general",
+      "props": [
+        {
+          "key": "rollback",
+          "label": "rollback",
+          "type": "boolean"
+        },
+        {
+          "key": "rehearse",
+          "label": "rehearse",
+          "type": "boolean"
+        },
+        {
+          "key": "owner",
+          "label": "owner",
+          "type": "boolean"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "migration",
+      "name": "migration",
+      "type": "change",
+      "props": {
+        "rollback": false,
+        "rehearse": true,
+        "owner": false
+      }
+    }
+  ],
+  "policies": [
+    {
+      "schemaVersion": 1,
+      "id": "change-review",
+      "name": "Change review",
+      "version": "1.0.0",
+      "maintainer": "Fixture team",
+      "description": "Advisory handoff for a proposed change.",
+      "rules": [
+        {
+          "id": "rollback",
+          "severity": "warn",
+          "appliesTo": [
+            "change"
+          ],
+          "when": {
+            "prop": "rollback",
+            "eq": true
+          },
+          "question": "Is there a rollback plan for r2?",
+          "why": "Evidence is current. A schema change can strand older readers.",
+          "suggestion": "Database team — Document how to restore the previous schema."
+        },
+        {
+          "id": "rehearse",
+          "severity": "warn",
+          "appliesTo": [
+            "change"
+          ],
+          "when": {
+            "prop": "rehearse",
+            "eq": true
+          },
+          "question": "Has the team rehearsed the rollback for r2?",
+          "why": "Evidence is missing. A written rollback can still lose data.",
+          "suggestion": "Operations — Rehearse restoration on a disposable copy."
+        },
+        {
+          "id": "owner",
+          "severity": "warn",
+          "appliesTo": [
+            "change"
+          ],
+          "when": {
+            "prop": "owner",
+            "eq": true
+          },
+          "question": "Has the data owner approved the migration for r2?",
+          "why": "Evidence is superseded. Only the owner can accept the residual risk.",
+          "suggestion": "Data owner — Request a decision for this exact migration."
+        }
+      ]
+    }
+  ]
+}
