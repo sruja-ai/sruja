@@ -2,7 +2,7 @@ import type { ReviewRequest } from '../../src/io/linkReview.ts'
 import { mayPublish, type Person } from './accessRules.ts'
 import type { ReviewResult, ShareRecord } from './records.ts'
 import { approvedIn, decidedBy, decisionsBy, fingerprintOf, liveReview, mayReplaceReviewer, reviewData, reviewerFor, reviewView, type StoredReview } from './reviewDocs.ts'
-import { DECISION_LIMIT, outcomeOf, reviewersOf } from './reviewRules.ts'
+import { DECISION_LIMIT, outcomeOf, REPLACE_LIMIT, reviewersOf } from './reviewRules.ts'
 import { belongsTo } from './shareDocs.ts'
 import type { ShareDb, ShareTransaction } from './shareRecords.ts'
 
@@ -90,6 +90,9 @@ export function reviewRecords(db: ShareDb, id: string) {
       const [next] = named
       // The owner can correct a request someone else made. That person still cannot be its reviewer.
       if (!next || next.email === review.asked.by.trim().toLowerCase() || review.reviewers.some((one) => one.email === next.email)) return { error: 'reviewers' }
+      const replaced = review.replaced ?? []
+      if (replaced.length >= REPLACE_LIMIT) return { error: 'reviews-full' }
+      review.replaced = [...replaced, { uid: person.uid, by: person.email, at: now.toISOString(), from: place.email, to: next.email }]
       place.email = next.email
       await tx.set(doc, reviewData(link, review))
       return { version: review.version, outcome: outcomeOf(review.reviewers.map((one) => decidedBy(review, one)?.outcome)) }
