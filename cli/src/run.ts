@@ -8,6 +8,7 @@ import { allowedRoots } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
 import { libraryReport } from './library.ts'
 import { nodeRegistry } from './packs.ts'
+import { projectCheck } from './projectCheck.ts'
 import { policyRecordsData } from './policyRecordsData.ts'
 import { InputError, readSourceFile } from './readInput.ts'
 import { blockingText, reviewText } from './report.ts'
@@ -29,6 +30,7 @@ const HELP = `sruja · a headless review of a diagram
 
 Usage:
   sruja architecture-check <base>   Compare committed JSON drawings since the merge base with HEAD
+  sruja project-check <root> <entry>  Validate linked project files under a local directory
   sruja check [--json] <file...>     Review files and exit 1 when an invariant is violated
   sruja questions [--json] <file...> Review files and always exit 0 when the review completed
   sruja diff [--json] [--gate] <before> <after>  What changed between two versions of a drawing;
@@ -77,6 +79,7 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo, today:
       return 0
     }
     if (command === 'architecture-check') return await architectureCheck(rest, io)
+    if (command === 'project-check') return await projectCheck(rest, io)
     if (command === 'check') return await check(rest, io)
     if (command === 'questions') return await questions(rest, io, today())
     if (command === 'diff') return await diff(rest, io)

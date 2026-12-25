@@ -5,6 +5,7 @@ import { typeLabel } from '../packs/resolve.ts'
 import { startSizeOf } from './blockText.ts'
 import { forget } from './flows.ts'
 import { absoluteOf, addGroup, canJoin, descendants, dropNode, isGroup, storedOf } from './groups.ts'
+import { forgetLinkedSystems } from './linkedSystems.ts'
 import { isNote } from './notes.ts'
 import type { DiagramLevel } from './levels.ts'
 import { CUSTOM_BLOCK_LIMIT, coreRef, freshBlockProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
@@ -191,7 +192,7 @@ export function removeElements(model: Model, nodeIds: readonly string[], edgeIds
 
   return forget(
     {
-      ...model,
+      ...forgetLinkedSystems(model, removedNodes),
       nodes: kept.nodes.filter((node) => !removedNodes.has(node.id)),
       edges: model.edges.filter(stays),
       layout: Object.fromEntries(Object.entries(kept.layout).filter(([id]) => !removedNodes.has(id))),

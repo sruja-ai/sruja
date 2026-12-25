@@ -46,6 +46,43 @@ installs its runtime dependencies in the runner’s temporary directory and publ
 the job summary. It needs only read access. To upgrade, set `TOOL_COMMIT` to the full commit ID of
 a release that includes `architecture-check`.
 
+### Checking links across files (experimental)
+
+Run `npm run cli -- project-check examples/project-links system.json` from the checkout.
+The first argument grants access to one directory. The second names the entry file relative to
+that directory. The command checks links in all diagrams of each referenced document, prints
+the source block and destination, and reports cycles made of project links without following them forever.
+Same-file `opens` and named views are outside this check.
+It reads local files only. It does not scan the directory or write changes.
+
+In the [overview](../examples/project-links/system.json), the Payments block opens a diagram
+in a [separate document](../examples/project-links/services/payments.json). Each file has a
+stable top-level `documentId` and may contain a top-level `projectLinks` array. One entry looks like this.
+
+```json
+{
+  "diagram": "root",
+  "block": "payments",
+  "document": "./services/payments.json",
+  "documentId": "doc-payments",
+  "diagramId": "payments-overview"
+}
+```
+
+`diagram` and `block` identify the source. A standalone drawing uses `root`, and bundle members
+use their saved IDs. The path is relative to the source file. Both destination IDs must match.
+Keep the existing `opens` string for local links. A block may have only one primary link.
+Keep credentials, provider IDs and local handles out of the file.
+
+A clean check exits 0, including cycles. Broken links exit 1. Invalid usage, an unreadable entry
+or exceeding a project traversal limit exits 2. A check allows 100 file reads, 5 MiB per file,
+25 MiB total, 32 levels and 1,000 links. An inaccessible child is reported against its source block.
+
+This preview is read-only. Use [Browse a project](guide.md#browse-a-local-project) in the Library to follow links.
+The ordinary editor may discard project metadata on export. Keep the original files.
+
+### Other commands
+
 `freshness` reads the saved review in each file (the `reviewBaseline` a person's marking as
 checked records) and says who reviewed it, when, and how many changes a reviewer would act on
 stand between that baseline and the drawing now. With `--gate` it exits 1 when at least one

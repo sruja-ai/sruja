@@ -133,6 +133,11 @@ function mermaidText(text: string): string {
 
 /** The diagram as an SVG picture, drawn the way the canvas shows it. */
 export function svgOf(model: Model, packs: readonly PackManifest[], options: ExportOptions, colours: ExportColours, insides?: ReadonlySet<string>): string {
+  return svgPicture(model, packs, options, colours, insides).svg
+}
+
+/** The project reader places controls over the image in the same coordinates as its viewBox. */
+export function svgPicture(model: Model, packs: readonly PackManifest[], options: ExportOptions, colours: ExportColours, insides?: ReadonlySet<string>) {
   // Where the marks of a diagram's insides are drawn from: the caller knows the tree; a kept opens field says so too.
   const opensOf = (block: ModelNode): boolean => block.opens !== undefined || insides?.has(block.id) === true
   // The lines of the connections, and the boxes their words take up, are worked out as they are for the canvas.
@@ -195,7 +200,7 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
   }
   if (key) parts.push(key.svg)
   parts.push('</svg>')
-  return `${parts.join('\n')}\n`
+  return { svg: `${parts.join('\n')}\n`, left, top, width, height: total }
 }
 
 /* ---------------------------------------------------------------------------------------------- */

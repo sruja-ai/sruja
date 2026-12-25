@@ -26,6 +26,7 @@ What the app can do, how sharing works and how to set up Google Drive. New here?
 | Move around | Hold Space and drag, press `Shift+H` for the hand tool, or drag with the middle button. Press `1` to fit the diagram, or use the buttons at the foot of the canvas. While the whole diagram is on show it stays on show as panels open and close and the window changes size, until you move or zoom the view yourself; `1` or the fit button brings that back. |
 | Put a question aside | The card's × button, which puts the whole question aside in one step; or the × beside one block in its list, which puts that one alone aside. "Show N put aside" at the end of the list brings them back. |
 | Keep several diagrams | The diagram's name at the top opens the **Library**: every diagram in one list — the ones on this device, most recently used first, with your links, the ones you watch and the examples. New and Open a file stand at its head, and each device row carries open, rename, duplicate and delete in its own menu. Each diagram keeps its own view. A new diagram starts with the core blocks alone; "New with the same packs" (under New's small arrow) starts one with the packs that are on. |
+| Browse a local project without importing it | Open **Library → Browse a project…** and choose a folder. Select the overview JSON file, then use the open marker on a linked block or select the block and press **O**. **Back** returns to the previous view. See [the project example](#browse-a-local-project). |
 | Find systems that need attention | Open **Needs attention** from the Library to see which systems kept in this browser have review, ownership, deployment comparison or link expiry work. Filter by owner or reason and open the relevant part of the diagram, or its Share sheet to update or stop the link. |
 | Open another diagram from a block | Click the marker on a block's corner, or select the block and press `Shift+O`. That diagram opens, and the header shows the way back: click a name there to return, landing on the block. |
 | Begin a diagram for a block | Click the block and, under Another diagram, choose "Start a new diagram for this block…", or right-click it. The new diagram opens with what feeds the block on the left, what it feeds on the right, and an empty frame for its parts. Lay it out by hand. |
@@ -51,6 +52,7 @@ What the app can do, how sharing works and how to set up Google Drive. New here?
 | Navigate the whole system | Open the **Map** tab (`Shift+M`) in the left panel to see the system as a tree, filter by owner, or spot diagrams unchecked for 90+ days in amber. Press `Ctrl/Cmd+K` to search blocks across every diagram, use the browser's Back/Forward (`Alt+←/→`) or `Shift+U` to move between levels, rest on a marker to peek beneath, or choose **Copy link to here** from a block's right-click menu. |
 | Record ownership and operational links | Select any block and open **About** in the inspector for Owner, Repository, Docs, API, Dashboard and Runbook. Empty fields store nothing, links open in a new tab, and none appear in exported pictures. Switch on "Who owns this service?" under **Packs** if you want the review to ask about missing owners. |
 | Link to a record in another tool | Select a block or a connection, or nothing for the diagram itself, and press **Add a link** under **Links** in the inspector. A scenario open in the **Flows** tab has the same section. Any HTTP or HTTPS address works, including an internal one, and its host is always shown. Sruja never opens or reads the address by itself. When the same address is linked from other places in the diagram, they are listed under it: press one to go there, or **Show all on the diagram** to select the blocks and connections together. **What this link touches** lists every place in the system with that link, in any of its diagrams, and apart from them what depends on those blocks and connections. Links stay in your own files and are left out of shared copies. |
+| Show that a block is another team's system | Select the block and press **Link to a published system** under **Another team’s system**, then choose from your Workspace directory. The block keeps its own name and shows the team on its top edge. Click that mark, or **Open system** in the inspector, to open a copy of what the team published; the message that follows takes you back. On a touch screen, use **Open system**. Someone without access sees that the system cannot be opened, and never its name. **Change** and **Remove link** are in the same place. |
 | Mark a diagram as checked | In the inspector, with nothing selected, press **Mark as checked** to record who checked the diagram and when. |
 | See how two designs differ | Choose **More → Compare designs**, pick the other diagram, then **Show on the diagram**. To try a change, duplicate the diagram in the **Library** first and change the copy. The diagrams above and inside the open one are not offered, because they show another level of the same design. Solid outlines are only in this design, dashed ones are set differently, and the rest is dimmed. |
 | Compare or start from what is deployed | Choose **More → Compare with what is deployed…** (or the **From deployed file** tab in **Describe a system**) and pick a `docker-compose.yml`, Kubernetes manifest, or `terraform show -json` file. Everything is read in the browser and nothing changes until you accept a difference. |
@@ -65,6 +67,20 @@ the next change brings it back.
 Messages belong to the diagram they are about. One that says something went wrong stays until it is
 read, and goes when another diagram is opened or a new one is started. The same message is never
 shown twice over: the one that came later takes the first one's place.
+
+## Browse a local project
+
+Try the [project example](../examples/project-links) from a local checkout. In **Library → Browse a project…**,
+choose the **project-links** folder and open **system.json**. Follow **Payments** to see **Card processor**
+in a second file. Use **Back** to return to the overview. Close the viewer to resume editing your original drawing.
+
+The viewer reads only the selected files, loading linked drawings when you open them. Selecting files individually
+works for drawings in one directory. For links into subfolders, select their common folder and keep the relative
+paths intact. If a file moves or access changes, choose the folder again. The viewer does not save the selection,
+import the drawings into your Library or edit their contents.
+
+Use [the project format and CLI checks](cli.md#checking-links-across-files-experimental) to prepare a project.
+Ordinary single-file saves without a document ID still open through **Open a file…**.
 
 ## Share links
 

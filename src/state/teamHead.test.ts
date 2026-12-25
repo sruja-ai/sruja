@@ -6,8 +6,8 @@ import { A_MINUTE, headCheckDue, useTeamHead } from './teamHead.ts'
 
 /*
  * The head of the open diagram's team link, asked for the page and shared by everything that says
- * how far the link has come. An answer belongs to the diagram it was asked for: one that lands
- * after another diagram was opened says nothing.
+ * how far the link has come. An answer belongs to the link it was asked for: one that lands
+ * after another link was asked says nothing.
  */
 
 const LINK = 'abcdefghijklmnop'
@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 describe('the head of the open diagram\u2019s link', () => {
-  it('says what the link answers while its diagram stays open', async () => {
+  it('says what the link answers', async () => {
     shareFetchIs((async (url: string | URL | Request) => {
       if (String(url).endsWith(`/s/${LINK}/head`)) {
         return new Response(JSON.stringify(HEAD), { status: 200 })
@@ -54,12 +54,12 @@ describe('the head of the open diagram\u2019s link', () => {
       return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
     }) as unknown as typeof fetch)
 
-    await useTeamHead.getState().ask('d1', LINK)
+    await useTeamHead.getState().ask(LINK)
 
     expect(useTeamHead.getState().head?.version).toBe(7)
   })
 
-  it('holds a delayed answer back when another diagram was opened meanwhile', async () => {
+  it('holds a delayed answer back when another link was asked meanwhile', async () => {
     const letThrough: Array<() => void> = []
     shareFetchIs((async (url: string | URL | Request) => {
       const held = String(url).endsWith('/head')
@@ -71,23 +71,23 @@ describe('the head of the open diagram\u2019s link', () => {
       return held
     }) as unknown as typeof fetch)
 
-    void useTeamHead.getState().ask('d1', LINK)
+    void useTeamHead.getState().ask(LINK)
     await until(() => letThrough.length >= 1)
-    // The ask is on its way when another diagram with its own link is opened: the ask it makes
+    // The ask is on its way when another link is asked: the ask it makes
     // turns the known head over to that link's business.
-    void useTeamHead.getState().ask('d2', 'bbbbbbbbbbbbbbbbbbb')
+    void useTeamHead.getState().ask('bbbbbbbbbbbbbbbbbbb')
     await until(() => letThrough.length >= 2)
     letThrough[0]!()
     await new Promise((resolve) => setTimeout(resolve, 20))
 
-    // The first ask's answer says nothing here: it belongs to a diagram that is no longer open.
+    // The first ask's answer says nothing here: it belongs to a link that is no longer the one asked.
     expect(useTeamHead.getState().head).toBeNull()
     letThrough[1]!()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(useTeamHead.getState().head?.version).toBe(7)
   })
 
-  it('holds a delayed answer back when the diagram that was open is no longer open at all', async () => {
+  it('holds a delayed answer back when what was known has been cleared', async () => {
     let letHeadThrough: (() => void) | null = null
     shareFetchIs((async (url: string | URL | Request) => {
       if (String(url).endsWith(`/s/${LINK}/head`)) {
@@ -98,7 +98,7 @@ describe('the head of the open diagram\u2019s link', () => {
       return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
     }) as unknown as typeof fetch)
 
-    void useTeamHead.getState().ask('d1', LINK)
+    void useTeamHead.getState().ask(LINK)
     await until(() => letHeadThrough !== null)
     // A diagram with no link: the bar clears what was known.
     useTeamHead.getState().clear()
@@ -115,9 +115,9 @@ describe('the head of the open diagram\u2019s link', () => {
     })) as unknown as typeof fetch)
     const published = { version: 8, publishedAt: '2026-12-18T00:00:00.000Z', note: '' }
 
-    const older = useTeamHead.getState().ask('d1', LINK)
+    const older = useTeamHead.getState().ask(LINK)
     await until(() => answerHead !== null)
-    useTeamHead.getState().noteTeamPublish('d1', LINK, published)
+    useTeamHead.getState().noteTeamPublish(LINK, published)
     answerHead!(7)
     await older
     expect(useTeamHead.getState().head).toEqual(published)
@@ -125,21 +125,21 @@ describe('the head of the open diagram\u2019s link', () => {
     // Somebody else published after this page did, while the ask was on its way: that is news.
     useTeamHead.getState().clear()
     answerHead = null
-    const newer = useTeamHead.getState().ask('d1', LINK)
+    const newer = useTeamHead.getState().ask(LINK)
     await until(() => answerHead !== null)
-    useTeamHead.getState().noteTeamPublish('d1', LINK, published)
+    useTeamHead.getState().noteTeamPublish(LINK, published)
     answerHead!(9)
     await newer
     expect(useTeamHead.getState().head?.version).toBe(9)
   })
 
-  it('asks again at once when the open diagram gets another link', async () => {
+  it('asks again at once for another link', async () => {
     const other = 'bbbbbbbbbbbbbbbb'
     shareFetchIs((async (url: string | URL | Request) =>
       new Response(JSON.stringify({ ...HEAD, version: String(url).includes(other) ? 1 : 7 }), { status: 200 })) as unknown as typeof fetch)
 
-    await useTeamHead.getState().ask('d1', LINK)
-    await useTeamHead.getState().ask('d1', other)
+    await useTeamHead.getState().ask(LINK)
+    await useTeamHead.getState().ask(other)
 
     expect(useTeamHead.getState().head?.version).toBe(1)
   })

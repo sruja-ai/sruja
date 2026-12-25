@@ -38,6 +38,7 @@ import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
 import { checkMapNames } from './smoke-map-names.mjs'
+import { checkProjectLinks } from './smoke-project-links.mjs'
 import { checkLibraryActions } from './smoke-library-actions.mjs'
 import { checkPreview } from './smoke-preview.mjs'
 import { checkFieldActionFocus, checkKeyboardReview } from './smoke-keyboard-review.mjs'
@@ -56,6 +57,7 @@ import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkDiscussion } from './smoke-discussion.mjs'
+import { checkLinkedSystem } from './smoke-linked-system.mjs'
 import { checkNotices } from './smoke-notices.mjs'
 import { checkVersionReview } from './smoke-version-review.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
@@ -460,6 +462,7 @@ if (PERF) {
       await checkLazyPart(browser, url)
       await checkLinkAccessFailure(browser)
       await checkDiscussion(browser)
+      await checkLinkedSystem(browser)
       await checkNotices(browser)
       await checkVersionReview(browser)
     }
@@ -469,6 +472,7 @@ if (PERF) {
     await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
     await checkLibraryActions(browser, url)
+    await checkProjectLinks(browser, url)
     await checkCompare(browser, url)
     await checkLinkPlaces(browser, url)
     await checkBlockLibrary(browser, url)

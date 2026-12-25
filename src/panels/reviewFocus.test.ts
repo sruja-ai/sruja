@@ -244,6 +244,27 @@ describe('opening the properties of a finding', () => {
     expect(field.focus).toHaveBeenCalledOnce()
   })
 
+  // On a slow page a person can be in a field before the last frame comes. Taking the focus then sends their next key elsewhere.
+  it.each([
+    ['leaves the focus where the person has put it since', 'typing', 0],
+    ['takes the focus from the button that was pressed', 'opener', 1],
+    ['takes the focus when the pressed button is gone and nothing has it', 'body', 1],
+  ] as const)('%s', (_, holder, times) => {
+    const frames: Array<() => void> = []
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => (frames.push(run), frames.length))
+    const field = { focus: vi.fn(), querySelector: () => field, scrollIntoView: vi.fn() }
+    const holders = { opener: {}, typing: {}, body: {} }
+    const page = { body: holders.body, activeElement: holders.opener, getElementById: () => ({ getAttribute: () => 'tab-properties', querySelector: () => field }) }
+    vi.stubGlobal('document', page)
+
+    openFindingProperties({ ruleId: 'core-timeout-budget', packId: 'core', severity: 'warn', question: 'How long?', why: 'It waits.', targetId: 'e1' })
+    page.activeElement = holders[holder]
+    frames.shift()!()
+
+    expect(field.focus).toHaveBeenCalledTimes(times)
+    expect(field.scrollIntoView).toHaveBeenCalledOnce()
+  })
+
   // The card that was pressed goes away with the review, so without this the focus is left nowhere.
   it('puts the focus in the Properties tab, with the panel at its top, where the question names no field', () => {
     vi.stubGlobal('requestAnimationFrame', (run: () => void) => (run(), 1))

@@ -1,6 +1,6 @@
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { ArrowRight, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import type { StoredDiagram } from '../io/storage.ts'
@@ -9,6 +9,7 @@ import { useDiagram } from '../state/store.ts'
 import { useSystemReview } from '../state/systemReview.ts'
 import { usePacksReady } from '../state/packsReady.ts'
 import { useUi } from '../state/ui.ts'
+import { lazyPart } from './lazyPart.ts'
 import { OverviewContextMap } from './OverviewContextMap.tsx'
 import { OverviewEditor } from './OverviewEditor.tsx'
 import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
@@ -19,6 +20,8 @@ import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf 
 import type { OverviewWords } from './overviewJourneys.ts'
 import { blockRowsOf, compactContextOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
+
+const DependantSystems = import.meta.env.VITE_DEPENDANTS === '1' ? lazyPart(() => import('./DependantSystems.tsx').then((part) => ({ default: part.DependantSystems }))) : null
 
 /*
  * The system overview: the whole page below the top bar, in place of the drawing, with the drawing
@@ -305,6 +308,7 @@ function OverviewHome({
           </div>
         </section>
       )}
+      {DependantSystems && root && <Suspense fallback={null}><DependantSystems rootId={root.id} /></Suspense>}
     </div>
   )
 }

@@ -1,0 +1,29 @@
+/* The published system a block stands for, in the block's properties. */
+.linked-system {
+  display: grid;
+  gap: var(--space-8);
+}
+.linked-system__name,
+.linked-system__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-m);
+}
+.linked-system__team {
+  display: block;
+  color: var(--ink-500);
+}
+.linked-system__note {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.linked-system__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+@media (width < 600px), (pointer: coarse) {
+  .linked-system__actions .button {
+    min-height: var(--space-44);
+  }
+}

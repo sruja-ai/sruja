@@ -74,6 +74,9 @@ export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'mod
 /** What the directory reads of a listed link: the entry and enough information to check access. */
 export type ListedShare = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'teamDomain' | 'publishedAt' | 'expiresAt'> & { version: number; entry: DirectoryEntry }
 
+/** A listed link that points at another one, with the team its directory entry names. */
+export type Dependant = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'teamDomain' | 'version' | 'publishedAt' | 'expiresAt' | 'listedDomain'> & { team: string }
+
 /** What tells one link from another made later under the same id. */
 export type LinkIdentity = Pick<ShareRecord, 'mode' | 'ownerUid' | 'teamDomain' | 'createdAt'>
 
@@ -121,8 +124,9 @@ export type ShareStore = {
    * link that was stopped and made again under this id. `baseline` is the first version of a link made before
    * versions were kept. `'refused'` where the publisher may no longer publish, `'gone'` where the link has stopped since, and
    * `'audience'` where the link is for other people than `expectedAudience`, which the publisher was shown. A 'quiet' publish must never send a chat message.
+   * `recordDependencies` keeps, for a listed link, which systems its blocks point at.
    */
-  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number, baseline?: TeamVersion, expectedAudience?: Audience): Promise<'ok' | 'quiet' | 'stale' | 'refused' | 'gone' | 'audience'>
+  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number, baseline?: TeamVersion, expectedAudience?: Audience, recordDependencies?: boolean): Promise<'ok' | 'quiet' | 'stale' | 'refused' | 'gone' | 'audience'>
   /**
    * Settles whether a first publish whose answer was lost made a link. Returns `'made'` when this person owns a link under
    * the id. Otherwise returns `'not-made'`, and a first publish of theirs that arrives later is refused.
@@ -135,11 +139,13 @@ export type ShareStore = {
    * the link has stopped, or is another one made under the same id since it was read. A publish keeps
    * the listing as it stands when the publish lands.
    */
-  list(id: string, link: LinkIdentity, limit: number, at: Date): Promise<'ok' | 'full' | 'gone'>
+  list(id: string, link: LinkIdentity, limit: number, at: Date, recordDependencies?: boolean): Promise<'ok' | 'full' | 'gone'>
   /** Takes a team link out of the directory, if this person still owns it. Returns `'ok'` too where it was not listed. */
   unlist(id: string, link: LinkIdentity): Promise<OwnerWrite>
   /** Every link listed in a Workspace, expired ones included until they are deleted. Searches at the same time share one read. */
   listedIn(domain: string): Promise<ListedShare[]>
+  /** Every link listed in a Workspace whose published version points at the link `id`, expired ones included until they are deleted. */
+  dependantsOf(id: string, domain: string): Promise<Dependant[]>
   /** Removes a team link with its versions, watchers and channels, if this person still owns it. Team links stop through this, never plain `delete`. */
   deleteTeam(id: string, link: LinkIdentity): Promise<OwnerWrite>
   /**

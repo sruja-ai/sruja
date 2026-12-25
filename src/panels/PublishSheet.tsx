@@ -4,6 +4,7 @@ import { useDiagram } from '../state/store.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
+import { LinkedSystemsShared } from './LinkedSystemsShared.tsx'
 import { SharedNames } from './SharedNames.tsx'
 import { PUBLISH_ACCESS_LOST, whoCanOpen } from './share.ts'
 import type { LinkAccessState } from './useLinkAccess.ts'
@@ -86,6 +87,7 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime, access, a
         )}
         {!denied && <EvidenceOption sheet={sheet} actions={actions} />}
         {!denied && <ExternalLinksOmitted />}
+        {!denied && <LinkedSystemsShared />}
         {!denied && commentCount > 0 && (
           <p className="dialog__text">
             {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.

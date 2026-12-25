@@ -29,6 +29,8 @@ const find = async (words: string): Promise<DirectorySystem> => {
 
 beforeEach(async () => {
   storage = pageStorage()
+  // Where the link of a copy is recorded and read.
+  vi.stubGlobal('localStorage', storage)
   useDiagramStorage(storage)
   useUndoStorage(null)
   useDiagram.setState(createInitialState(), true)
@@ -40,7 +42,10 @@ beforeEach(async () => {
   await useDiagrams.getState().create('My draft')
   useUi.setState({ library: true, toasts: [] })
 })
-afterEach(() => team.dispose())
+afterEach(() => {
+  team.dispose()
+  vi.unstubAllGlobals()
+})
 
 it('opens at the block that matched, beside the diagrams already here', async () => {
   const before = loadSaved(storage).saved!.diagrams
@@ -97,16 +102,59 @@ it('leaves a diagram alone that was opened while a stopped link was asked for', 
   expect(toasts().map((toast) => toast.message).join()).not.toContain('This is a copy')
 })
 
-it('does not open an earlier copy of a nested diagram that is no longer published', async () => {
+it('says a block’s diagram is no longer published when there is no copy to go to', async () => {
   const system = await find('ledger')
-  await openDirectorySystem(system, system.matches[0])
-  const earlier = useDiagrams.getState().id
   await team.publish({ id: ID, title: 'Checkout', isNested: false })
   await openDirectorySystem(system, system.matches[0])
 
-  expect(useDiagrams.getState().id).not.toBe(earlier)
-  expect(useDiagrams.getState().name).toBe('Checkout (2)')
+  expect(useDiagrams.getState().name).toBe('Checkout')
   expect(toasts().map((toast) => toast.message).join()).toContain('That diagram is no longer in the published system.')
+})
+
+const kept = () => loadSaved(storage).saved!.diagrams
+
+it('goes to the copy already here, as it was left, and names its version', async () => {
+  const system = await find('checkout')
+  await openDirectorySystem(system)
+  const copy = useDiagrams.getState().id
+  useDiagram.getState().addBlock('service', { x: 400, y: 0 })
+  await useDiagrams.getState().create('Another draft')
+  await team.publish({ id: ID, title: 'Checkout', inside: 'Accounts' })
+  const before = kept()
+  useUi.setState({ library: true, toasts: [] })
+  await openDirectorySystem(await find('checkout'))
+
+  expect(useDiagrams.getState().id).toBe(copy)
+  expect(useDiagram.getState().model.nodes).toHaveLength(2)
+  expect(kept().map((one) => one.id)).toEqual(before.map((one) => one.id))
+  expect(useUi.getState()).toMatchObject({ library: false, overview: true })
+  expect(toasts().at(-1)?.message).toBe('This is the copy of “Checkout” you already have, from version 1.')
+  toasts().at(-1)?.action?.run()
+  expect(useUi.getState().library).toBe(true)
+  expect(directory().returnToId).toBe(ID)
+})
+
+it('goes to a block in a nested diagram of the copy, though a newer copy of another link has the same file ids', async () => {
+  await team.list({ id: 'link000000000002', title: 'Billing', inside: 'Invoices' })
+  const system = await find('ledger')
+  await openDirectorySystem(system, system.matches[0])
+  const nested = useDiagrams.getState().id
+  await openDirectorySystem(await find('invoices'), directory().found!.systems[0]!.matches[0])
+  await openDirectorySystem(await find('ledger'), system.matches[0])
+
+  expect(useDiagrams.getState().id).toBe(nested)
+  expect(useUi.getState()).toMatchObject({ library: false, overview: false, selected: { nodes: ['b0'] } })
+})
+
+it('goes to the Overview of the copy when the block is not in it', async () => {
+  await openDirectorySystem(await find('checkout'))
+  const copy = useDiagrams.getState().id
+  await team.publish({ id: ID, title: 'Checkout', inside: 'Accounts' })
+  const system = await find('checkout')
+  await openDirectorySystem(system, { diagram: 'in', block: 'b9', name: 'Accounts' })
+
+  expect(useDiagrams.getState().id).toBe(copy)
+  expect(useUi.getState()).toMatchObject({ overview: true, selected: { nodes: [] } })
 })
 
 it('does not open a nested diagram of another copy that came while this one was on its way', async () => {

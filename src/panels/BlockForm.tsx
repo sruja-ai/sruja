@@ -28,6 +28,7 @@ import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
+import { LinkedSystemSection } from './LinkedSystemSection.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
@@ -148,6 +149,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       )}
 
       <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
+      <LinkedSystemSection node={node} />
       <AppearsIn blockId={id} diagramId={openId} />
       <AboutSection id={id} about={node.about} reviewField={reviewField} />
       <DecisionsSection target={id} />

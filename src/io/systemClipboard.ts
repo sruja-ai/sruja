@@ -3,6 +3,7 @@ import type { Clipboard } from '../model/clipboard.ts'
 import { CUSTOM_BLOCK_LIMIT } from '../model/defaults.ts'
 import { cleanExternalLinks } from '../model/externalLinks.ts'
 import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
+import { cleanLinkedSystems } from '../model/linkedSystems.ts'
 import { LINE_STYLES } from '../model/lines.ts'
 import { evidenceSchema } from '../model/schemaElementMetadata.ts'
 import type { Evidence, EvidenceRecord, Layout, ModelEdge, ModelNode } from '../model/types.ts'
@@ -31,11 +32,14 @@ export function readClipboard(text: string): Clipboard | null {
   }
   if (!isRecord(parsed) || parsed.app !== MARKER || parsed.version !== 1) return null
 
+  const nodes = Array.isArray(parsed.nodes) ? parsed.nodes.flatMap(asNode) : []
+  const linkedSystems = cleanLinkedSystems(parsed.linkedSystems, nodes)
   return {
+    ...(linkedSystems && { linkedSystems }),
     ...(Array.isArray(parsed.blocks) && {
       uncheckedTypes: { blocks: parsed.blocks.slice(0, CUSTOM_BLOCK_LIMIT), blockShapes: parsed.blockShapes },
     }),
-    nodes: Array.isArray(parsed.nodes) ? parsed.nodes.flatMap(asNode) : [],
+    nodes,
     edges: Array.isArray(parsed.edges) ? parsed.edges.flatMap(asEdge) : [],
     layout: isRecord(parsed.layout) ? asLayout(parsed.layout) : {},
   }

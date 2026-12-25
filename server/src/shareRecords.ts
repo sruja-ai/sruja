@@ -1,4 +1,5 @@
 import type { Hook, LinkIdentity, ListedShare, OwnerWrite, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import { readDependants } from './dependants.ts'
 import { feedbackRecords } from './feedbackRecords.ts'
 import { noticeRecords } from './noticeRecords.ts'
 import { reviewRecords } from './reviewRecords.ts'
@@ -6,7 +7,7 @@ import { isAudienceShown, mayPublish, mayRead, workspaceWide } from './accessRul
 import { keptUnder, keptVersions, renewKept } from './underLink.ts'
 import type { ShareDb, ShareTransaction } from './shareDb.ts'
 import { withReader } from './readerTransaction.ts'
-import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, isLive, isSameLink, isSameOwner, listedShareOf, madeFor, SUMMARY_FIELDS, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing } from './shareDocs.ts'
+import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, isLive, isSameLink, isSameOwner, listedShareOf, madeFor, SUMMARY_FIELDS, summaryOf, toData, toHookData, toVersionData, toWatcherData, versionDataOf, when, withListing, withoutListing } from './shareDocs.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -36,6 +37,7 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, is
  * A link listed in the directory of its Workspace has `listedDomain` and `directoryEntry` on its own doc. The entry is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
+ * With it go `dependsOn` and `dependsOnTeam`, where they are recorded (`dependencies.ts`).
  * The audience, readers, publishers, and the open offer of the ownership, are one JSON string in `access` on the link doc. A publish
  * keeps it as it stands.
  *
@@ -182,7 +184,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       const asked = (await versionsAt(id).get()).docs.map((one) => one.data())
       return asked.filter((data) => belongsTo(link, data.linkMadeAt, data.publishedAt)).map(fromVersionData).sort((a, b) => a.n - b.n)
     },
-    async publishVersion(id, record, previousN, keep, baseline, expectedAudience) {
+    async publishVersion(id, record, previousN, keep, baseline, expectedAudience, recordDependencies) {
       const feedback = feedbackRecords(db, id)
       const result = await db.runTransaction(async (tx) => {
         // The link is read through the transaction: only a read tx.get makes is checked against what else wrote
@@ -226,7 +228,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         // Only now, after every refusal: a publish that is not made moves nothing.
         if (toMove) renewKept(tx, toMove, now, record.expiresAt, db.deleteField)
         const data = { ...toData(record), ...renewed.fields, ...(access === undefined ? {} : { access }) }
-        await tx.set(doc, isListed ? withListing(data) : data)
+        await tx.set(doc, isListed ? withListing(data, recordDependencies) : data)
         await tx.set(versionsAt(id).doc(String(record.version)), madeFor(record, { ...toVersionData(versionDataOf(record)), publisherUid: record.publisherUid }))
         // Exactly one id can sit below the keep line after one publish: the one its count just crossed. Doc ids are
         // String(n), so it is known without asking the db.
@@ -245,7 +247,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         return 'not-made'
       })
     },
-    async list(id, link, limit, now) {
+    async list(id, link, limit, now, recordDependencies) {
       return db.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
@@ -259,13 +261,13 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         await touchDirectory(tx, domain)
         const live = (await listedDocs(domain, 'expiresAt')).filter((one) => isLive(one.data(), now))
         if (live.length >= limit) return 'full'
-        await tx.set(doc, withListing(data))
+        await tx.set(doc, withListing(data, recordDependencies))
         return 'ok'
       })
     },
     async unlist(id, link) {
-      return asOwner(id, link, async (tx, { listedDomain, directoryEntry: _entry, ...unlisted }) => {
-        if (listedDomain !== undefined) await tx.set(at(id), unlisted)
+      return asOwner(id, link, async (tx, data) => {
+        if (data.listedDomain !== undefined) await tx.set(at(id), withoutListing(data))
       })
     },
     async changeAccess(id, link, change) {
@@ -280,6 +282,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       })
     },
     listedIn,
+    dependantsOf: (id, domain) => readDependants(db, id, domain),
     async deleteTeam(id, link) {
       // The link goes first: a publish, a watch or a channel that lands later finds none and writes nothing. What was
       // written before is deleted here and not left to the TTL policy, which may lag a day.
