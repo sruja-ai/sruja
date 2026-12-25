@@ -25,6 +25,7 @@ export function fakeTeamService(now: () => number = Date.now) {
       clientAddress: () => '192.0.2.1',
       FEEDBACK_WRITES: true,
       REVIEW_WRITES: true,
+      NOTICE_WRITES: true,
     }, now)
   }
   return { signUp, request }

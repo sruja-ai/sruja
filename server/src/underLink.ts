@@ -1,5 +1,5 @@
 import type { ShareRecord } from './records.ts'
-import type { ShareDb, ShareDoc, ShareTransaction } from './shareRecords.ts'
+import type { ShareDb, ShareDoc, ShareTransaction } from './shareDb.ts'
 import { belongsTo, when } from './shareDocs.ts'
 
 /*

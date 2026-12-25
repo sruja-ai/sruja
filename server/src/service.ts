@@ -6,6 +6,7 @@ import { cancelTeam } from './routes/cancel.ts'
 import { searchDirectory, teamListing } from './routes/directory.ts'
 import { teamFeedback } from './routes/feedback.ts'
 import { answerConfig } from './routes/session.ts'
+import { markNoticesRead, myNotices } from './routes/notices.ts'
 import { reviewsWaiting, teamReview } from './routes/review.ts'
 import { answerSealed } from './routes/share.ts'
 import { putTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
@@ -57,6 +58,8 @@ export type Env = {
   FEEDBACK_WRITES?: boolean
   /** Whether people may ask for the review of a version or decide on one. Reading reviews, and keeping them, work either way. */
   REVIEW_WRITES?: boolean
+  /** Whether a new message is added to the notices of the people it is for. Reading them, and marking them read, work either way. */
+  NOTICE_WRITES?: boolean
   /** Where the app lives, for the link a channel notice points at. */
   APP_ORIGIN?: string
 }
@@ -82,6 +85,9 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (pathname === '/config') return answerConfig(request, env, allowed)
   if (pathname === '/directory' && request.method === 'GET') return searchDirectory(request, env, allowed, now)
   if (pathname === '/reviews' && request.method === 'GET') return reviewsWaiting(request, env, allowed, now())
+
+  if (pathname === '/me/notices' && request.method === 'GET') return myNotices(request, env, allowed, now())
+  if (pathname === '/me/notices/read' && request.method === 'POST') return markNoticesRead(request, env, allowed, now())
 
   const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks|listing|access|feedback|review|cancel)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
   const name = route?.[1]

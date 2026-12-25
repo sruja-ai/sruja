@@ -28,7 +28,7 @@ export async function teamFeedback(request: Request, env: Env, record: ShareReco
   const asked = request.method === 'POST' ? await readChange(request) : undefined
   if (typeof asked === 'string') return reply(400, allowed, { error: asked })
   // Keep errors from the store, including fragments of unreadable thread data, out of request logs.
-  const result = await env.RECORDS!.feedback(access.record, person, asked).catch(() => null)
+  const result = await env.RECORDS!.feedback(access.record, person, asked, env.NOTICE_WRITES).catch(() => null)
   if (result === null) return reply(503, allowed, { error: 'unknown' })
   if (!result) return reply(403, allowed, { error: 'restricted' })
   if ('error' in result) {

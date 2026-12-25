@@ -9,7 +9,8 @@ export function withListing(data: Record<string, unknown>): Record<string, unkno
   return { ...data, listedDomain: data.teamDomain, directoryEntry: JSON.stringify(directoryEntryOf(readJson(data.diagramJson))) }
 }
 
-function readJson(text: unknown): unknown {
+/** Returns null for text that is not JSON. */
+export function readJson(text: unknown): unknown {
   try {
     return JSON.parse(String(text))
   } catch {
@@ -187,6 +188,9 @@ export function fromHookData(data: Record<string, unknown>): Hook {
     expiresAt: when(data.expiresAt),
   }
 }
+
+/** What `summaryOf` reads of a link. The diagram body is never asked for. */
+export const SUMMARY_FIELDS = ['access', 'ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
 export function summaryOf(id: string, data: Record<string, unknown>): ShareSummary {
   const full = fromData(id, data)
