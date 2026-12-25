@@ -47,4 +47,4 @@ When your installation enables directory dependencies, open the published system
 
 With version review enabled, choose **Review this system with affected teams** to check the current system’s published version. A publisher can then choose **Ask for a review**, confirm the version and enter eligible people. Opening the form sends nothing. A team name is a clue about whom to ask and grants no access.
 
-In the other direction, select a dependency block and look under **Another team’s system**. Its version is the one seen in the directory lookup. **Open system** checks access again. If a link stops working, the block remains usable. Confirm the replacement with the owner before changing the link.
+In the other direction, select a dependency block and look under **Another team’s system**. Its version is the one seen in the directory lookup. **Open system** prefers a previously saved local copy, which may be older and remains on the device after access ends. Fetching a new copy requires current access. If a link stops working, the block remains usable. Confirm the replacement with the owner before changing the link.

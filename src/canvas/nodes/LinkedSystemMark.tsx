@@ -1,5 +1,5 @@
 import { Building2 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { useLinkedSystemNames } from '../../state/linkedSystemNames.ts'
 import { openLinkedSystem } from '../../state/openLinkedSystem.ts'
 import { useUi } from '../../state/ui.ts'
@@ -9,9 +9,9 @@ import '../linked-system-mark.css'
 export function LinkedSystemMark({ id, link }: { id: string; link: string }) {
   const known = useLinkedSystemNames((state) => state.names[link])
   const isOpening = useLinkedSystemNames((state) => state.opening === link)
-  const lookUp = useLinkedSystemNames((state) => state.lookUp)
+  const refresh = useLinkedSystemNames((state) => state.tryAgain)
   const isPresenting = useUi((state) => state.presenting !== null)
-  useEffect(() => void lookUp(), [lookUp, link])
+  useLayoutEffect(() => void refresh(), [refresh, link])
 
   const team = known?.team || 'Another team'
   const said = known ? `Stands for “${known.title || 'Untitled system'}”, a published system of ${known.team || 'another team'}` : 'Stands for a published system of another team'

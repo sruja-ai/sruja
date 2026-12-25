@@ -20,6 +20,7 @@ vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   ...(await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots(), { callback: true, ref: true }),
+  useLayoutEffect: (await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots()).useEffect,
 }))
 vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: React.ReactNode }) => <div role="dialog" aria-label={title}>{children}</div> }))
 

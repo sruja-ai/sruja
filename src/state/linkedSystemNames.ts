@@ -121,7 +121,9 @@ export const useLinkedSystemNames = create<LinkedSystemNamesState>((set, get) =>
       set(({ unlisted }) => ({ unlisted: { ...unlisted, [link]: answer === null ? 'word' : answer.ok ? 'opens' : answer.reason } }))
     },
     tryAgain: async () => {
-      set({ refusal: null, unlisted: {} })
+      if (running) return running
+      generation++
+      set(NOTHING)
       await get().lookUp()
     },
     remember: ({ id, title, team, version }) =>

@@ -88,7 +88,7 @@ export async function linkedSystemWalk(browser, url, service, checkout, stopsLin
       await press(section.getByRole('button', { name: 'Open system' }))
     } else await press(mark)
     await mark.getByText('Opening…').waitFor()
-    await page.getByText(/This is a copy of the published “Checkout”/).waitFor()
+    await page.getByText(/This is a copy of the published (system|“Checkout”)/).waitFor()
     net.delay = 0
     await shot('4-opened')
     await press(page.getByRole('button', { name: /^Back to “/ }))
@@ -123,13 +123,13 @@ export async function linkedSystemWalk(browser, url, service, checkout, stopsLin
     const notice = page.getByRole('region', { name: 'Newer version' })
     const openCopy = async () => {
       await press(section.getByRole('button', { name: 'Open system' }))
-      await page.getByText('This is the copy of “Checkout” you already have').waitFor()
+      await page.getByText(/This is the copy of (that system|“Checkout”) you already have/).waitFor()
       assert.equal(await page.evaluate(() => window.discussionSmoke.countCopies()), copies)
     }
-    const goBack = async () => {
+    const goBack = async (stopped = false) => {
       await press(page.getByRole('button', { name: /^Back to “/ }))
       // The way back picks the block again, so its properties are one tab away.
-      await mark.getByText('Payments').waitFor()
+      await mark.getByText(stopped ? 'Another team' : 'Payments').waitFor()
       const properties = page.getByRole('tab', { name: 'Properties' })
       if (!(await properties.isVisible())) await press(page.getByRole('button', { name: /review panel/i }).first())
       await press(properties)
@@ -156,7 +156,7 @@ export async function linkedSystemWalk(browser, url, service, checkout, stopsLin
       await openCopy()
       assert.equal((await refused).status(), 404)
       assert.equal(await notice.count(), 0)
-      await goBack()
+      await goBack(true)
     }
     await press(section.getByRole('button', { name: 'Remove link' }))
     await section.getByRole('button', { name: 'Link to a published system' }).waitFor()
