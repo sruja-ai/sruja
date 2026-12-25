@@ -254,3 +254,59 @@ it('keeps the latest watched-link count when an older request finishes late', as
   await older
   expect(draw()).not.toContain('link with news')
 })
+
+/** A sign-in that starts with nobody, as after a reload, and tells the bar when the account is known or changes. */
+function signInLater() {
+  let who: SignedIn | null = null
+  const listeners = new Set<(who: SignedIn | null) => void>()
+  firebaseAuthIs({
+    available: true, current: () => who, idToken: async () => who?.uid ?? null,
+    signInWithGoogle: async () => null,
+    signOut: async () => {},
+    whenChanged: (heard) => {
+      listeners.add(heard)
+      heard(who)
+      return () => listeners.delete(heard)
+    },
+  })
+  return (next: SignedIn | null) => {
+    who = next
+    for (const heard of listeners) heard(next)
+  }
+}
+
+it.each([['desktop', false], ['phone', true]])('says there is news on a %s once a saved sign-in comes back after a reload', async (_name, isPhone) => {
+  phone = isPhone
+  const accountIs = signInLater()
+  shareServiceIs('https://example.com')
+  vi.mocked(listWatching).mockResolvedValue({ ok: true, value: [news] })
+  draw()
+  draw()
+  expect(listWatching).not.toHaveBeenCalled()
+
+  accountIs(owner)
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('1 watched link with news'))
+  expect(listWatching).toHaveBeenCalledExactlyOnceWith('owner')
+})
+
+it('takes the news away with the account it was for, on signing out and on a change of account', async () => {
+  const accountIs = signInLater()
+  shareServiceIs('https://example.com')
+  vi.mocked(listWatching).mockResolvedValueOnce({ ok: true, value: [news] }).mockResolvedValueOnce({ ok: true, value: [news] })
+    .mockResolvedValue({ ok: false, reason: 'no-answer' })
+  accountIs(owner)
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('link with news'))
+  accountIs(null)
+  draw()
+  expect(draw()).not.toContain('link with news')
+
+  accountIs(owner)
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('link with news'))
+  accountIs({ ...owner, uid: 'other' })
+  draw()
+  await vi.waitFor(() => expect(listWatching).toHaveBeenLastCalledWith('other'))
+  expect(draw()).not.toContain('link with news')
+})

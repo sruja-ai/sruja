@@ -4,7 +4,9 @@ import { runRules } from '../rules/engine.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
-import { asPack, coverageOf, parsePolicy } from './policy.ts'
+import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { asPack, coverageOf, parsePolicy, type CheckResult } from './policy.ts'
 import type { Condition } from '../rules/conditions.ts'
 import type { ConditionRule } from '../rules/types.ts'
 
@@ -408,5 +410,68 @@ describe('policy condition paths', () => {
       missingInformation: true,
       missingDetails: 'Missing information for Orders (owner), Orders (region), Payments (owner) and more.',
     })
+  })
+})
+
+describe('what a missing detail is called', () => {
+  const rule = dpdp().rules[0]
+  /** A policy of one check, asking `when` of what `appliesTo` names. */
+  const policyOf = (when: Condition, appliesTo: readonly string[] = ['database']) => {
+    const read = parsePolicy({ ...dpdp(), rules: [{ ...rule, appliesTo, when }] })
+    if (!read.ok) throw new Error(read.errors.join(' '))
+    return read.policy
+  }
+  const patientStore = () => model([{ ...node('db1', 'database'), name: 'Patient DB' }])
+  const checkOf = (drawing: Model, policy: ReturnType<typeof policyOf>, bundled?: readonly PackManifest[]) => coverageOf(drawing, [core], policy, bundled).checks[0]!
+
+  it('is called what Properties calls it, where a pack that is on gives it a field', () => {
+    const policy = policyOf({ prop: 'retentionDays', isEmpty: true })
+
+    expect(coverageOf(patientStore(), [core, healthcare], policy).checks[0]).toMatchObject({
+      missingDetails: 'Missing information for Patient DB (Retention (days)).',
+    })
+  })
+
+  it('is called the same where that pack is switched off, which is then named', () => {
+    const check = checkOf(patientStore(), policyOf({ prop: 'retentionDays', isEmpty: true }), [core, healthcare])
+
+    expect(check).toMatchObject({ missingDetails: 'Missing information for Patient DB (Retention (days)).', packsSwitchedOff: [healthcare] })
+  })
+
+  it('is called for a connection as for a block', () => {
+    const drawing = model([node('a', 'service'), node('b', 'database')], [edge('a', 'b')])
+
+    expect(checkOf(drawing, policyOf({ prop: 'encryptedInTransit', eq: false }, ['edge']), [core, healthcare])).toMatchObject({
+      missingDetails: 'Missing information for a → b (Encrypted in transit).',
+      packsSwitchedOff: [healthcare],
+    })
+  })
+
+  it('is called by its key where no pack gives it a field, and no pack is named', () => {
+    const check = checkOf(patientStore(), policyOf({ prop: 'owner', isEmpty: true }), [core, healthcare])
+
+    expect(check).toMatchObject({ missingDetails: 'Missing information for Patient DB (owner).' })
+    expect('packsSwitchedOff' in check).toBe(false)
+  })
+
+  it('names no pack whose detail is left out of the message', () => {
+    // Three details are said and the fourth is "and more": the fourth is the one the pack that is off would show.
+    const policy = policyOf({ all: [{ prop: 'backups', isEmpty: true }, { prop: 'replicas', isEmpty: true }, { prop: 'stateful', isEmpty: true }, { prop: 'retentionDays', isEmpty: true }] })
+    const check = checkOf(patientStore(), policy, [core, healthcare])
+
+    expect(check).toMatchObject({ missingDetails: 'Missing information for Patient DB (Backups), Patient DB (Replicas), Patient DB (Cannot be made again) and more.' })
+    expect('packsSwitchedOff' in check).toBe(false)
+  })
+
+  it('changes nothing the policy finds', () => {
+    /** What each check came to, without what it says is missing. */
+    const found = (checks: readonly CheckResult[]) =>
+      checks.map((check) => (check.status === 'raised' ? { status: check.status, findings: check.findings } : { status: check.status }))
+    const asked = [policyOf({ prop: 'retentionDays', isEmpty: true }), policyOf({ prop: 'deletionSupported', eq: false })]
+
+    for (const policy of asked) {
+      const drawing = patientStore()
+      expect(found(coverageOf(drawing, [core], policy, [core, healthcare]).checks)).toEqual(found(coverageOf(drawing, [core], policy).checks))
+    }
   })
 })

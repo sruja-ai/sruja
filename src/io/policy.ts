@@ -1,4 +1,5 @@
 import type { PackManifest } from '../packs/types.ts'
+import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import type { Condition } from '../rules/conditions.ts'
 import { missingProperties } from '../rules/conditions.ts'
 import type { ConditionRule } from '../rules/types.ts'
@@ -36,7 +37,12 @@ export function asPack(policy: Policy, runId = policy.id): PackManifest {
 }
 
 type CheckDescription = Pick<ConditionRule, 'question' | 'why' | 'suggestion'> & { ruleId: string; control?: CheckControl }
-type CheckEvidence = { missingInformation: boolean; missingDetails?: string }
+export type CheckEvidence = {
+  missingInformation: boolean
+  missingDetails?: string
+  /** The packs that are switched off and give the missing details their fields in Properties, each named once. */
+  packsSwitchedOff?: readonly PackManifest[]
+}
 
 export type RaisedCheck = CheckDescription & CheckEvidence & {
   status: 'raised'
@@ -51,9 +57,10 @@ export type CheckResult =
 
 /**
  * Returns what each check of a policy says of the diagram. The checks are read on their own: a question that another
- * policy of the diagram turns off is still checked here.
+ * policy of the diagram turns off is still checked here. `bundled` is every pack this copy of the app has, on or off: a
+ * missing detail that no pack that is on gives a field is called what the first of them that is off calls it.
  */
-export function coverageOf(model: Model, packs: readonly PackManifest[], policy: Policy): { of: number; checks: CheckResult[] } {
+export function coverageOf(model: Model, packs: readonly PackManifest[], policy: Policy, bundled: readonly PackManifest[] = packs): { of: number; checks: CheckResult[] } {
   let runId = policy.id
   while (packs.some((pack) => pack.id === runId)) runId += ' (policy)'
   const active = [...packs.map((pack) => ({ ...pack, turnsOff: undefined })), asPack(policy, runId)]
@@ -77,7 +84,7 @@ export function coverageOf(model: Model, packs: readonly PackManifest[], policy:
     const findings = byRule.get(rule.id)
     const targetIds = findings && new Set(findings.map((finding) => finding.targetId))
     const checked = targetIds ? targets.filter((target) => targetIds.has(target.id)) : targets
-    const evidence = missingEvidence(model, rule.when, checked, scope.context)
+    const evidence = missingEvidence(model, rule.when, checked, scope.context, packs, bundled)
     return findings
       ? { ...description, ...evidence, status: 'raised', findings }
       : { ...description, ...evidence, status: 'notRaised' }
@@ -87,24 +94,53 @@ export function coverageOf(model: Model, packs: readonly PackManifest[], policy:
 
 const MISSING_INPUT_LIMIT = 3
 
-function missingEvidence(model: Model, condition: Condition | undefined, targets: readonly Target[], context: Parameters<typeof missingProperties>[2]): CheckEvidence {
+function missingEvidence(
+  model: Model,
+  condition: Condition | undefined,
+  targets: readonly Target[],
+  context: Parameters<typeof missingProperties>[2],
+  packs: readonly PackManifest[],
+  bundled: readonly PackManifest[],
+): CheckEvidence {
   if (condition === undefined) return { missingInformation: false }
   const seen = new Set<string>()
   const entries: string[] = []
+  const switchedOff = new Map<string, PackManifest>()
+  /** The evidence for the details said so far. A pack is named only for a detail the message shows. */
+  const evidenceSoFar = (end: string): CheckEvidence => ({
+    missingInformation: true,
+    missingDetails: `Missing information for ${entries.join(', ')}${end}`,
+    ...(switchedOff.size > 0 ? { packsSwitchedOff: [...switchedOff.values()] } : {}),
+  })
   for (const { target, property } of missingProperties(condition, targets, context)) {
     const key = JSON.stringify([target.id, property])
     if (seen.has(key)) continue
-    if (entries.length === MISSING_INPUT_LIMIT) {
-      return { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')} and more.` }
-    }
+    if (entries.length === MISSING_INPUT_LIMIT) return evidenceSoFar(' and more.')
     seen.add(key)
     const [name] = namesOfTargets(model, [{ targetId: target.id }])
     const label = 'from' in target && target.label ? `${target.label} (${name})` : name
-    entries.push(`${label} (${property})`)
+    const field = fieldOfProperty(property, target, packs, bundled)
+    entries.push(`${label} (${field?.label ?? property})`)
+    if (field?.switchedOff) switchedOff.set(field.switchedOff.id, field.switchedOff)
   }
-  return entries.length > 0
-    ? { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')}.` }
-    : { missingInformation: false }
+  return entries.length > 0 ? evidenceSoFar('.') : { missingInformation: false }
+}
+
+/**
+ * The field Properties gives a property of a block or a connection: from a pack that is on, and else from the first
+ * bundled pack that is off and adds it, which is then `switchedOff`. Returns undefined when no pack gives it a field.
+ */
+function fieldOfProperty(property: string, target: Target, packs: readonly PackManifest[], bundled: readonly PackManifest[]): { label: string; switchedOff?: PackManifest } | undefined {
+  const fields = (of: readonly PackManifest[]) => ('from' in target ? fieldsOfEdge(of) : fieldsOfNode(of, target.type))
+  const named = fields(packs).find((field) => field.key === property)
+  if (named) return { label: named.label }
+  const off = bundled.filter((pack) => !packs.some((on) => on.id === pack.id))
+  for (const pack of off) {
+    // No pack that is on gives the property a field, so the off pack is the one adding it here.
+    const field = fields([...packs, pack]).find((field) => field.key === property)
+    if (field) return { label: field.label, switchedOff: pack }
+  }
+  return undefined
 }
 
 /** The names of what a check is about, in the words of the drawing. A name said twice is said once. */
