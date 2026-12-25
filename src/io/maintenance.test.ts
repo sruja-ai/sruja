@@ -27,7 +27,7 @@ describe('attention in this browser', () => {
     const changed = diagram('changed', { ...reviewed(), nodes: [{ ...service, name: 'New API' }] })
     const legacy = diagram('legacy', { ...reviewed(), reviewBaseline: undefined })
     const deploy = (unresolved: number) => ({ scope: 'compose:prod', mappings: {}, ignored: [], last: { at: stamp(0), unresolved, partial: true } })
-    const first = diagram('first', { ...model(), deployed: deploy(2) })
+    const first = diagram('first', { ...model([service]), deployed: deploy(2) })
     const linked = diagram('linked', reviewed())
     const quiet = diagram('quiet', { ...reviewed(), deployed: deploy(0) })
     const systems = attentionOf([first, bad, changed, legacy, quiet, linked], packs, (id) => id === 'linked' ? link(14 * day) : null, now)
@@ -84,5 +84,47 @@ describe('attention in this browser', () => {
       expect(attentionOf(kept, packs, () => record, now)).toEqual([])
     }
     expect(attentionOf(kept, packs, () => link(1), now)[0]?.reasons[0]?.kind).toBe('expiring-link')
+  })
+
+  it('leaves out a system whose diagrams hold nothing until it gets its first block', () => {
+    const blank = diagram('blank', model())
+    const blankChild = { ...diagram('blank-child', model()), parent: { diagramId: blank.id, blockId: 'placeholder' } }
+    expect(attentionOf([blank], packs, noLinks, now)).toEqual([])
+    expect(attentionOf([blank, blankChild], packs, noLinks, now)).toEqual([])
+
+    const started = diagram('blank', model([service]))
+    const systems = attentionOf([started], packs, noLinks, now)
+    expect(systems.map(({ id, reasons }) => [id, reasons.map(({ kind }) => kind)])).toEqual([
+      ['blank', ['missing-owner', 'never-reviewed']],
+    ])
+  })
+
+  it('still lists a system with an empty diagram beside a drawn one, for the drawn one only', () => {
+    const drawnTop = diagram('system', model([service]))
+    const emptyChild = { ...diagram('empty-child', model()), parent: { diagramId: drawnTop.id, blockId: service.id } }
+    const listed = attentionOf([drawnTop, emptyChild], packs, noLinks, now)
+    expect(listed.map(({ id, reasons }) => [id, reasons.map(({ kind, diagramId }) => [kind, diagramId])])).toEqual([
+      ['system', [['missing-owner', 'system'], ['never-reviewed', 'system']]],
+    ])
+
+    const quietTop = diagram('quiet', reviewed())
+    const quietEmptyChild = { ...diagram('quiet-child', model()), parent: { diagramId: quietTop.id, blockId: service.id } }
+    expect(attentionOf([quietTop, quietEmptyChild], packs, noLinks, now)).toEqual([])
+
+    const emptyTop = diagram('empty-top', model())
+    const drawnChild = { ...diagram('drawn-child', model([service])), parent: { diagramId: emptyTop.id, blockId: 'placeholder' } }
+    const fromChild = attentionOf([emptyTop, drawnChild], packs, noLinks, now)
+    expect(fromChild.map(({ id, reasons }) => [id, reasons.map(({ kind, diagramId }) => [kind, diagramId])])).toEqual([
+      ['empty-top', [['missing-owner', 'empty-top'], ['never-reviewed', 'drawn-child']]],
+    ])
+  })
+
+  it('still lists an empty diagram whose share link is about to end', () => {
+    const blank = diagram('blank', model())
+    const systems = attentionOf([blank], packs, () => link(day), now)
+    expect(systems.map(({ id, reasons }) => [id, reasons.map(({ kind }) => kind)])).toEqual([
+      ['blank', ['expiring-link']],
+    ])
+    expect(attentionOf([blank], packs, () => link(14 * day + 1), now)).toEqual([])
   })
 })

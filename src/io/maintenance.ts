@@ -62,6 +62,7 @@ export function reasonWords(reason: AttentionReason, now = new Date()): string {
 }
 
 const reference = (diagram: StoredDiagram): DiagramReference => ({ diagramId: diagram.id, diagramName: diagram.name })
+const hasNodes = (diagram: StoredDiagram): boolean => diagram.model.nodes.length > 0
 
 function diagramReasons(
   diagram: StoredDiagram,
@@ -71,14 +72,16 @@ function diagramReasons(
 ): AttentionReason[] {
   const reasons: AttentionReason[] = []
   const about = reference(diagram)
-  const fresh = freshnessOf(diagram.model, packs)
-  if (fresh.reviewed === 'never') reasons.push({ ...about, kind: 'never-reviewed' })
-  else if (isCheckedStale(fresh.reviewed, now)) reasons.push({ ...about, kind: 'overdue-review', ...fresh.reviewed })
-  if (fresh.changedSince > 0) reasons.push({ ...about, kind: 'changed-review', count: fresh.changedSince })
-  if (fresh.baselineUnreadable) reasons.push({ ...about, kind: 'unreadable-review' })
-  else if (fresh.comparisonUnavailable) reasons.push({ ...about, kind: 'unavailable-review' })
-  if (fresh.deployment && fresh.deployment.unresolved > 0) {
-    reasons.push({ ...about, kind: 'deployment', count: fresh.deployment.unresolved })
+  if (hasNodes(diagram)) {
+    const fresh = freshnessOf(diagram.model, packs)
+    if (fresh.reviewed === 'never') reasons.push({ ...about, kind: 'never-reviewed' })
+    else if (isCheckedStale(fresh.reviewed, now)) reasons.push({ ...about, kind: 'overdue-review', ...fresh.reviewed })
+    if (fresh.changedSince > 0) reasons.push({ ...about, kind: 'changed-review', count: fresh.changedSince })
+    if (fresh.baselineUnreadable) reasons.push({ ...about, kind: 'unreadable-review' })
+    else if (fresh.comparisonUnavailable) reasons.push({ ...about, kind: 'unavailable-review' })
+    if (fresh.deployment && fresh.deployment.unresolved > 0) {
+      reasons.push({ ...about, kind: 'deployment', count: fresh.deployment.unresolved })
+    }
   }
   if (share) {
     const remaining = Date.parse(share.expiresAt) - now
@@ -100,7 +103,7 @@ export function attentionOf(
     // The top diagram's About default names the system's owner. A block can name its own owner.
     const owner = aboutValueOf(resolveAbout([], top.model.about, ''), 'owner')
     const reasons = members.flatMap((diagram) => diagramReasons(diagram, packsOf(diagram.model), shareOfDiagram(diagram.id), now))
-    if (!owner) reasons.push({ ...reference(top), kind: 'missing-owner' })
+    if (!owner && members.some(hasNodes)) reasons.push({ ...reference(top), kind: 'missing-owner' })
     reasons.sort((a, b) => displayOrder.indexOf(a.kind) - displayOrder.indexOf(b.kind))
     return reasons.length > 0 ? [{ id: top.id, name: top.name, owner, reasons }] : []
   })
