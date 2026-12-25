@@ -9,6 +9,8 @@ import type { PaletteEntry } from '../../../src/packs/types.ts'
 import { StaleContext, systemContext } from '../context.ts'
 import { contextArgs } from '../contextArgs.ts'
 import { diffData } from '../diffData.ts'
+import { RECORDS_GUIDANCE, policyRecordsData } from '../policyRecordsData.ts'
+import { proposedEvidence } from '../evidenceProposal.ts'
 import { InputError, readSourceFile } from '../readInput.ts'
 import type { SourceFile } from '../readInput.ts'
 import { reviewData, questionData, blockingData, packsData } from '../reviewData.ts'
@@ -16,12 +18,15 @@ import { reviewDiagram, reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
 import { markProposalEvidence } from '../proposalEvidence.ts'
 import { shapeProblems } from '../limits.ts'
-import { applyPatch, changedBetween, isPatch } from '../proposal.ts'
+import { calendarToday } from '../today.ts'
+import { applyPatch, changedBetween, isPatch, PATCH_VERSION } from '../proposal.ts'
 import { resolveAllowedFile } from './paths.ts'
 import type { GrantedRoot } from './paths.ts'
 
-/** Everything a tool of this server may read: the granted directories and the packs on this machine. */
-export type McpContext = { roots: readonly GrantedRoot[]; registry: Registry }
+/** Everything a tool of this server may read: the granted directories, the packs on this machine, and the calendar date, which is asked for with each call. */
+export type McpContext = { roots: readonly GrantedRoot[]; registry: Registry; today?: () => string }
+
+const todayOf = ({ today = calendarToday }: McpContext): string => today()
 
 export type ToolResult = {
   content: { type: 'text'; text: string }[]
@@ -88,7 +93,7 @@ async function reviewTool(name: string, args: Record<string, unknown>, context: 
   const review = await reviewFile(stringArg(args, 'path'), context)
   const questions = review.questions.map(questionData)
   if (name === 'review_questions') return boundedText({ trust: TRUST, file: review.file.path, revision: review.file.revision, questions })
-  return boundedText({ trust: TRUST, ...reviewData(review) })
+  return boundedText({ trust: TRUST, ...reviewData(review, policyRecordsData(review, todayOf(context))) })
 }
 
 async function diffTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
@@ -124,7 +129,9 @@ function proposalOf(proposal: unknown): Record<string, unknown> {
 async function previewTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
   const path = stringArg(args, 'path')
   const baseRevision = stringArg(args, 'baseRevision')
-  const requested = args.proposal
+  if (args.proposal === undefined && args.evidence === undefined) throw new InputError('review_preview: pass a proposal, evidence or both')
+  // Evidence may come without a change, and is then previewed with the file as it is.
+  const requested = args.proposal === undefined ? { patchVersion: PATCH_VERSION, operations: [] } : args.proposal
 
   // The approved file is read again: what is previewed is the proposal against what is there now.
   const file: SourceFile = await readSourceFile(await resolveAllowedFile(path, context.roots))
@@ -133,6 +140,7 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   }
 
   const base = await reviewSource(file, context.registry)
+  const evidence = args.evidence === undefined ? undefined : proposedEvidence(base, args.evidence, todayOf(context))
   // A proposal is held to the same shape limits as a file, both as asked and as it would stand:
   // one operation may carry text that a later one would overwrite.
   const askedShape = shapeProblems(requested)
@@ -154,9 +162,11 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   const proposedBlocks = Array.isArray(proposal.blocks) ? proposal.blocks.filter((entry): entry is PaletteEntry => isRecord(entry) && typeof entry.type === 'string') : []
   for (const entry of [...(base.model.blocks ?? []), ...proposedBlocks]) blocks.set(entry.type, entry)
 
-  // The policies of the file, whatever the proposal says of them: which questions the team asks is not the agent's to change.
-  const { policies: _proposed, ...withoutPolicies } = proposal
-  const asked = base.model.policies === undefined ? withoutPolicies : { ...withoutPolicies, policies: base.model.policies }
+  // The policies of the file and its evidence and decisions, whatever the proposal says of them: neither which questions the
+  // team asks nor what a person decided is the agent's to change.
+  const { policies: _policies, policyRecords: _records, ...ofTheAgent } = proposal
+  const { policies, policyRecords } = base.model
+  const asked = { ...ofTheAgent, ...(policies !== undefined && { policies }), ...(policyRecords !== undefined && { policyRecords }) }
 
   // What the agent changed is marked as generated where it enters the review, so a proposal cannot
   // pass for a decision by claiming its own values were chosen by a person.
@@ -170,6 +180,7 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     file,
   )
 
+  const records = policyRecordsData(preview, todayOf(context))
   return boundedText({
     trust: TRUST,
     file: file.path,
@@ -180,5 +191,7 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     changed: changedBetween(base.model, preview.model),
     questions: preview.questions.map(questionData),
     blocking: blockingData(preview.blocking),
+    ...(records && { policyRecords: records }),
+    ...(evidence && { proposedEvidence: { guidance: RECORDS_GUIDANCE, records: evidence } }),
   })
 }

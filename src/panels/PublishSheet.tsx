@@ -91,7 +91,7 @@ export function PublishSheet({ sheet, actions, owner = true, lifetime, access, a
             {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
           </p>
         )}
-        {!denied && <SharedNames />}
+        {!denied && <SharedNames includeEvidence={sheet.includeEvidence} />}
         {!denied && own.conflict && (
           <div className="share__conflict">
             <p className="share__note is-warning" role="status">

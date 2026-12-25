@@ -31,7 +31,7 @@ const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/
 const readableText = (value: unknown): value is string => isText(value) && value.trim() !== '' && value.length <= CONTROL_TEXT_LIMIT
 
 /** Whether a value is a calendar date, such as 2027-02-28. 2027-02-30 is not one, nor is a timestamp. */
-const isCalendarDate = (value: unknown): value is string => isText(value) && CALENDAR_DATE.test(value) && parseIsoDate(value) !== null
+export const isCalendarDate = (value: unknown): value is string => isText(value) && CALENDAR_DATE.test(value) && parseIsoDate(value) !== null
 
 /** Returns the fields of a check's `control` that can be read: text up to the limit, and a calendar date for `reviewBy`. Undefined when there are none. */
 export function readableControl(value: unknown): CheckControl | undefined {

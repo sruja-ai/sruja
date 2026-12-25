@@ -6,6 +6,7 @@ import { defaultsOfEdge } from '../packs/properties.ts'
 import { lineage } from '../packs/resolve.ts'
 import { isServiceSetting } from './serviceSettings.ts'
 import { NOTE_SIZE, NOTE_TYPE } from './notes.ts'
+import { isRecord, isText } from './guards.ts'
 
 /** Maximum number of custom block types kept when a diagram reopens. */
 export const CUSTOM_BLOCK_LIMIT = 20
@@ -30,7 +31,7 @@ export function emptyModel(): Model {
 }
 
 /**
- * Whether nothing has been drawn in a diagram: no connection, no flow, no comment, and nothing but
+ * Whether nothing has been drawn in a diagram: no connection, no flow, no comment, no policy record, and nothing but
  * groups on the canvas — the labelled frame a new inside begins with counts as nothing, so a child
  * nobody has worked in can still be taken back whole. Notes and blocks of the packs are something.
  */
@@ -39,6 +40,7 @@ export function isBlank(m: Model): boolean {
     m.edges.length === 0 &&
     (m.flows ?? []).length === 0 &&
     (m.comments ?? []).length === 0 &&
+    m.policyRecords === undefined &&
     m.nodes.every((node) => node.type === 'group')
   )
 }
@@ -73,15 +75,21 @@ export function targetOf(key: string): string {
   return key.slice(key.lastIndexOf(':') + 1)
 }
 
+/** Returns each entry of a diagram's `policyRecords` with the id it names as its target, if any. An entry that does not read counts too, since it is kept. */
+export function recordTargets({ policyRecords }: Pick<Model, 'policyRecords'>): { record: unknown; target: unknown }[] {
+  return Array.isArray(policyRecords) ? policyRecords.map((record: unknown) => ({ record, target: isRecord(record) ? record.target : undefined })) : []
+}
+
 /**
  * Ids that must not be given to anything new: those in use, and those something in the diagram
- * still refers to, such as a question dismissed, or a resource match confirmed, for a block that is gone.
+ * still refers to, such as a question dismissed, or a resource match or policy record, for a block that is gone.
  */
-export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed' | 'comments' | 'resourceMatches'>): Set<string> {
+export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed' | 'comments' | 'resourceMatches' | 'policyRecords'>): Set<string> {
   const taken = new Set([...model.nodes, ...model.edges].map((element) => element.id))
   for (const key of model.dismissed) taken.add(targetOf(key))
   for (const comment of model.comments ?? []) taken.add(comment.id)
   for (const { block } of model.resourceMatches ?? []) taken.add(block)
+  for (const { target } of recordTargets(model)) if (isText(target)) taken.add(target)
   return taken
 }
 

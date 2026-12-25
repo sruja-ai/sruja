@@ -57,6 +57,25 @@ control comes from, who owns it, what to ask to see and when to look at it again
 `control` object in the JSON and in the MCP review. A date is given as the date alone. A policy without a
 `control` reads as it always did.
 
+### Evidence and decisions of policy checks
+
+When a diagram keeps [evidence and decisions](policies.md#evidence-and-decisions), `questions` says under each policy question
+how its check stands for each target, with the decision and its author, date and reason, the evidence, and what changed
+or expired since. After the questions come the checks that have records and ask nothing now, the records whose policy,
+check or target is gone, and one warning for each record that does not read, without its content. With `--json`, and in
+`review_open` and `review_preview` over MCP, the same is in `policyRecords`:
+
+- `guidance` says that this is design review guidance, and `today` is the calendar date of this computer, which expiry goes by.
+- `standings` has an entry for each check and target: `policy`, `check`, `target`, whether it is `asked` now, its `standing` and
+  `evidenceStanding`, the `decision` in force and the `evidence`. `changed` names the parts that differ from when a record was written:
+  `check`, `type`, `properties` or `connections`. `expired` is a date that has gone by. Evidence from an agent has `proposed`.
+  `decision unclear` means that a later decision may be in a record that does not read, or that the latest is dated after tomorrow. No
+  `decision` is given then, since an earlier one may have been withdrawn. `unread` counts the records about the check and target that do not read.
+- `detached` has the records whose subject is `gone`, and `warnings` one text for each record that does not read.
+- Restricted evidence gives `ask`, whom or where to ask, and nothing else that it says.
+
+Records change no exit code, and `check` does not show them. A diagram without records reads as it always did.
+
 Review commands require a single diagram. To explore a multi-diagram save, use `context`.
 
 ## Explore a system
@@ -238,7 +257,21 @@ network requests. Its tools are:
   so dropping one cannot hide its questions. What the agent changed from the file is marked as
   `generated` evidence (`tool: "agent proposal"`), and any evidence the proposal claims for
   itself is dropped, so a proposal cannot pass for a person's decision. Values it left exactly
-  as the file has them keep the file's evidence. Nothing is written.
+  as the file has them keep the file's evidence. The policies, evidence and decisions are always those of the file. Nothing is written.
+
+### Propose evidence as an agent
+
+Pass `evidence` to `review_preview`, with or without a `proposal`. It is a list of 1 to 100 entries:
+
+```json
+{ "agent": "review-agent", "policy": "access-review", "check": "ledger-readers", "target": "ledger",
+  "says": "supports", "words": "The access list names two readers.", "link": "https://wiki.example.com/access" }
+```
+
+`goodUntil` is optional. Restricted evidence has `"restricted": true` and `ask` in place of `words` and `link`. Each entry comes back
+in `proposedEvidence.records` as a finished record. The server adds the revision of the file, the date, an id and the fingerprint of the
+check and target in that file, not in the change proposed beside it. A person can add the record to `policyRecords`. An entry with
+any other field is refused, so an agent cannot write a decision or name a person as its author.
 
 Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and

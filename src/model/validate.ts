@@ -12,6 +12,7 @@ import { cleanBlockShapes } from './blockShapes.ts'
 import { cleanBlockSources } from './blockSources.ts'
 import { cleanAbout } from './about.ts'
 import { cleanAppliedPolicies } from './appliedPolicies.ts'
+import { policyRecordWarnings } from './policyRecordWarnings.ts'
 import { readResourceMatches } from './resourceMatches.ts'
 import type { ResourceMatchIssues } from './resourceMatches.ts'
 import { cleanOverview } from './overview.ts'
@@ -27,10 +28,12 @@ import type { EvidenceRecord, Layer, Layout, LineStyle, Model, ModelEdge, ModelN
 
 /**
  * `warnings` say what was left out or moved for the diagram to hold together; the diagram itself is fine to use.
- * `responsibilityWarnings` are those of them about who is responsible. No question depends on that, so a reader that
- * refuses a diagram with warnings has no reason to refuse it for these.
+ * `responsibilityWarnings` and `policyRecordWarnings` are those of them about who is responsible and about records that
+ * do not read. No question depends on either, so a reader that refuses a diagram with warnings has no reason to refuse it for these.
  */
-export type ParseResult = { ok: true; model: Model; warnings: string[]; resourceMatchIssues?: ResourceMatchIssues; responsibilityWarnings?: readonly string[] } | { ok: false; errors: string[] }
+export type ParseResult =
+  | { ok: true; model: Model; warnings: string[]; resourceMatchIssues?: ResourceMatchIssues; responsibilityWarnings?: readonly string[]; policyRecordWarnings?: readonly string[] }
+  | { ok: false; errors: string[] }
 
 export type ParseOptions = ReadFlowsOptions & {
   /**
@@ -72,12 +75,14 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   const { matches, ...resourceMatchIssues } = readResourceMatches(diagram.resourceMatches)
   if (matches.length > 0) model.resourceMatches = matches
   const unreadResponsibilities = responsibilityWarnings(diagram.responsibilities)
+  const recordWarnings = await policyRecordWarnings(diagram.policyRecords)
   return {
     ok: true,
     model,
-    warnings: [...warnings, ...resourceMatchIssues.warnings, ...unreadResponsibilities],
+    warnings: [...warnings, ...resourceMatchIssues.warnings, ...unreadResponsibilities, ...recordWarnings],
     ...(resourceMatchIssues.warnings.length > 0 && { resourceMatchIssues }),
     ...(unreadResponsibilities.length > 0 && { responsibilityWarnings: unreadResponsibilities }),
+    ...(recordWarnings.length > 0 && { policyRecordWarnings: recordWarnings }),
   }
 }
 
@@ -333,6 +338,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   }
   const policies = cleanAppliedPolicies(diagram.policies, warnings)
   if (policies) model.policies = policies
+  // Kept as written, so a record that does not read is not lost. `parseModel` warns about those.
+  if (diagram.policyRecords !== undefined) model.policyRecords = diagram.policyRecords
   // The canvas needs every group to come before the blocks inside it.
   model.nodes = parentsFirst(nodes)
 
@@ -343,7 +350,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline', 'responsibilities'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'blockSources', 'blockShapes', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'policies', 'about', 'overview', 'decisions', 'externalLinks', 'deployed', 'resourceMatches', 'reviewBaseline', 'responsibilities', 'policyRecords'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {
