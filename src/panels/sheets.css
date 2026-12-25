@@ -370,6 +370,11 @@
   color: var(--warn);
 }
 
+/* Takes no gap of the sheet while nothing is said. Not hidden: a screen reader must know of it before words are put in it. */
+.share__trouble:empty {
+  position: absolute;
+}
+
 /* What is said of a copy takes a row of its own under the buttons, from the left, rather than squeezing in beside them. */
 .dialog__actions > .share__note {
   flex-basis: 100%;
