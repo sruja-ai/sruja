@@ -26,3 +26,14 @@ it('finds a guide by its title and by other words, whatever their case and order
 it('opens guides in the project’s repository', () => {
   for (const guide of GUIDES) expect(guideAddress(guide)).toMatch(/^https:\/\/github\.com\/sruja-ai\/sruja\/blob\/main\/(README|docs\/[a-z-]+)\.md/)
 })
+
+it.each([
+  ['CI failure', 'docs/retry-walkthrough.md'],
+  ['checkout retries', 'docs/retry-walkthrough.md'],
+  ['storage full', 'docs/guide.md#recover-an-edit'],
+  ['publish conflict', 'docs/guide.md#recover-an-edit'],
+  ['linked folder', 'docs/guide.md#browse-a-local-project'],
+  ['team approval', 'docs/team-links.md#version-review'],
+])('finds the task guide for %s', (query, path) => {
+  expect(findGuides(query).map((guide) => guide.path)).toContain(path)
+})
