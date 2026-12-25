@@ -7,6 +7,7 @@ import { indentOf } from '../io/mapTree.ts'
 import type { TreeRow } from '../io/mapTree.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { MENU_ARROWS, movedIndex } from './movedIndex.ts'
+import { cancelRenameDraft, commitRenameDraft, createRenameDraft } from './renameDraft.ts'
 
 /** What a row's count says: its own open questions, and those with the diagrams beneath it where there are any. */
 function countWordsOf(own: number, total: number): string {
@@ -40,18 +41,14 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
   // Whether the box is already resolved: Enter or Escape finished it, so the blur that follows the
   // box away — the line taking the focus back, or the box leaving the page — reads none of it.
   const resolved = useRef(false)
-  // A taken name is stored with " (2)", so the row's name does not say whether the box has saved its text. Saving the same text
-  // again on a later blur could replace a newer name from another tab.
-  const lastSavedText = useRef(row.name)
+  // Tracks the opening name and the actual stored name so Escape restores the opening name after a
+  // tab switch saved an edit, unless another tab changed the diagram since.
+  const draft = useRef(createRenameDraft(row.name))
   // Closing the box gives up a name that could not be stored.
   useEffect(() => () => useDiagrams.setState({ refusedRename: null }), [])
   // Saves the name typed since the box last saved one. A name that could not be stored is tried again when the box is left again.
   const saveName = (value: string, staysOpen: boolean) => {
-    const text = value.trim()
-    const isNew = text !== '' && text !== lastSavedText.current
-    const name = isNew && text !== row.name ? text : null
-    const saved = staysOpen ? onRename(name, true) : onRename(name)
-    if (isNew && saved) lastSavedText.current = text
+    commitRenameDraft(draft.current, row.id, row.name, value, (name) => (staysOpen ? onRename(name, true) : onRename(name)))
   }
   return (
     <input
@@ -88,7 +85,7 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
         }
         if (event.key === 'Escape') {
           resolved.current = true
-          onRename(null)
+          cancelRenameDraft(draft.current, row.id, onRename)
           onRenameDone(row.id)
         }
       }}
