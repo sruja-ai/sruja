@@ -65,10 +65,10 @@ export type StructuralStep = {
 let past: StructuralStep[] = []
 let future: StructuralStep[] = []
 /**
- * For each diagram and system of a step that Undo passed over: the number of that step. Older steps hold the diagram as
+ * For each diagram and system of a step that Undo skipped: the number of that step. Older steps hold the diagram as
  * it was before the step, so putting them back would undo a part of it.
  */
-const passedOver = new Map<string, number>()
+const skippedSteps = new Map<string, number>()
 
 // A content change forgets the steps that could be done again, the way it forgets the content that could be.
 onContentChange(() => {
@@ -91,7 +91,7 @@ export function pushUndoingStep(step: Omit<StructuralStep, 'seq'>): void {
 
 /** The page is fresh: nothing is held. What is kept stands. */
 export function forgetSteps(): void {
-  passedOver.clear()
+  skippedSteps.clear()
   past = []
   future = []
 }
@@ -121,7 +121,7 @@ const sideOf = (step: StructuralStep, direction: 'back' | 'forward'): 'before' |
 /** What Undo would answer with next: the newest structural step, or the newest change drawn on the open diagram. */
 type UndoPile = 'step' | 'drawing'
 
-/** Says why Undo stops at what it would answer with next, and passes over it when there is something older to reach. */
+/** Says why Undo stops at what it would answer with next, and skips it when there is something older to reach. */
 function sayUndoStopped(because: string, ids: readonly string[], pile: UndoPile): void {
   const { history } = useDiagram.getState()
   const { id } = useDiagrams.getState()
@@ -131,7 +131,7 @@ function sayUndoStopped(because: string, ids: readonly string[], pile: UndoPile)
   })
   if (!hasOlder) return
   const seq = pile === 'step' ? past.at(-1)!.seq : lastContentSeq(id)
-  for (const one of pile === 'step' ? ids : [id, ...ids]) passedOver.set(one, Math.max(seq, passedOver.get(one) ?? 0))
+  for (const one of pile === 'step' ? ids : [id, ...ids]) skippedSteps.set(one, Math.max(seq, skippedSteps.get(one) ?? 0))
   if (pile === 'step') {
     past = past.slice(0, -1)
     return
@@ -143,7 +143,7 @@ function sayUndoStopped(because: string, ids: readonly string[], pile: UndoPile)
 
 /**
  * Whether newer work stands where the edit numbered `seq` would be undone or done again: another tab changed one of these
- * diagrams or systems since, or Undo passed over a later step on one. The person is told, and the caller must write nothing.
+ * diagrams or systems since, or Undo skipped a later step on one. The person is told, and the caller must write nothing.
  */
 function stoppedByNewerWork(seq: number, replaced: readonly { id: string; name: string | undefined }[], saved: Saved, direction: 'back' | 'forward', pile: UndoPile): boolean {
   const ids = replaced.map((one) => one.id)
@@ -156,7 +156,7 @@ function stoppedByNewerWork(seq: number, replaced: readonly { id: string; name: 
     else useUi.getState().toast('info', `This step cannot be done again, because ${because}.`, { detail: 'Nothing was changed, so the newer work is kept. You can still make the change by hand.' })
     return true
   }
-  const passed = direction === 'back' ? ids.find((id) => (passedOver.get(id) ?? 0) > seq) : undefined
+  const passed = direction === 'back' ? ids.find((id) => (skippedSteps.get(id) ?? 0) > seq) : undefined
   if (passed === undefined) return false
   sayUndoStopped(`a later step on "${nameOf(passed)}" could not be undone`, ids, pile)
   return true
@@ -290,7 +290,7 @@ async function stepBackNow(): Promise<boolean> {
     sayMoveStays(step.movedOut)
     // An older step can still be taken back by asking again. With none, the answer stays the same.
     if (past.length > 1) {
-      passedOver.set(step.movedOut.from, step.seq)
+      skippedSteps.set(step.movedOut.from, step.seq)
       past = past.slice(0, -1)
     }
     return false
@@ -346,7 +346,7 @@ async function stepBackAnyNow(): Promise<void> {
   )
   // Nothing hangs from the blocks that go: the drawing's own step back answers on its own, in memory.
   if (direct.length === 0) {
-    if ((passedOver.get(id) ?? 0) > lastContentSeq(id)) {
+    if ((skippedSteps.get(id) ?? 0) > lastContentSeq(id)) {
       sayUndoStopped(`a later step on "${useDiagrams.getState().name}" could not be undone`, [id], 'drawing')
       return
     }

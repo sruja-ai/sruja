@@ -176,7 +176,7 @@ describe('undo past a step that another tab got in the way of', () => {
     expect(keptDiagram(copy)?.name).toBe('Theirs')
   })
 
-  it('does not put back a diagram as it was before a step it passed over', async () => {
+  it('does not put back a diagram as it was before a step it skipped', async () => {
     await now().zoomIn('api')
     await now().open('top')
     await now().remove('stock')
