@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 /** Start with fresh storage so an example link cannot bypass the empty canvas. */
 export async function checkEmptyCanvas(browser, url) {
-  for (const [width, height] of [[320, 480], [375, 812], [667, 320], [844, 390], [568, 320], [768, 1024], [1440, 900]]) {
+  for (const [width, height, review] of [[320, 480], [375, 812], [667, 320], [844, 390, true], [667, 320, true], [568, 320, true], [600, 320, true], [640, 360, true], [667, 375, true], [768, 1024], [1440, 900]]) {
     const touch = width < 900
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, reducedMotion: 'reduce' })
     page.setDefaultTimeout(5000)
@@ -53,7 +53,7 @@ export async function checkEmptyCanvas(browser, url) {
         }
       }
 
-      if (width === 844 || width === 568) {
+      if (review) {
         await button('Try a review').tap()
         await page.locator('.react-flow__node').nth(6).waitFor()
         assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'landscape review covers the example')

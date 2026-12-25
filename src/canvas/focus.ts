@@ -45,7 +45,7 @@ export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions
     const controls = surface.querySelector('.react-flow__controls')?.getBoundingClientRect()
     const area = surface.getBoundingClientRect()
     if (play && controls && play.left > area.left + area.width / 2 && play.left - controls.right > 100) {
-      return { left: controls.right - area.left + 8, right: area.right - play.left + 8, top: 12, bottom: 12 }
+      return roomTrimmedTo({ left: controls.right - area.left + 8, right: area.right - play.left + 8, top: 12, bottom: 12 }, { w: area.width, h: area.height })
     }
   }
   const roomed = roomAtTheHead(roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand()), headStand())

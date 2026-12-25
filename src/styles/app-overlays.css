@@ -483,3 +483,30 @@
   background: var(--panel-quiet);
   font-weight: var(--weight-semibold);
 }
+
+/* Reserve one row for the actions even when a long diagram name would wrap the bar. */
+@media (width < 900px) and (height < 500px) and (orientation: landscape) and (any-pointer: coarse) {
+  .topbar:has(.topbar__home) {
+    padding-block: 0;
+    column-gap: var(--space-4);
+    padding-inline: var(--space-6);
+  }
+
+  .topbar:has(.topbar__home) .topbar__brand {
+    flex: 1 1 180px;
+    gap: var(--space-4);
+  }
+
+  .topbar:has(.topbar__home) .topbar__actions {
+    gap: 0;
+  }
+
+  .topbar:has(.topbar__home) .topbar__level {
+    display: none;
+  }
+
+  .statusbar--labelled .statusbar__totals {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+}
