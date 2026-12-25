@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { saveSaved } from '../io/storage.ts'
 import { core } from '../packs/core/manifest.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -134,6 +135,46 @@ describe('the comparison of two designs', () => {
 
     expect(said).toContain('Orders proposed')
     expect(said).not.toContain('Orders today')
+  })
+
+  describe('with a diagram inside the open one', () => {
+    const text = () => renderToStaticMarkup(<CompareDialog />).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+    beforeEach(() => {
+      const entries = new Map<string, string>()
+      const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+      vi.stubGlobal('localStorage', storage)
+      const saved = savedWith(
+        [stored('orders', 'Orders', mine().nodes, { systemId: 'one' }), stored('inside', 'Service, inside', [], { systemId: 'one', parent: { diagramId: 'orders', blockId: 'svc1' } })],
+        { systems: { one: systemRecord('one', 'Orders', 'orders') } },
+      )
+      saveSaved(saved, storage)
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagrams.setState({ id: 'orders', listing: saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) })
+      useUi.setState({ comparing: true, comparisonShown: null })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      useUi.setState({ comparisonShown: null, viewOnly: false })
+    })
+
+    it('does not offer it, and says how to get a design to compare against', () => {
+      expect(text()).not.toContain('Service, inside')
+      expect(text()).toContain('duplicate this diagram')
+    })
+
+    it('says to start editing first while the diagram is only looked at, since no copy can be made then', () => {
+      expect(text()).not.toContain('Edit diagram')
+      useUi.setState({ viewOnly: true })
+      expect(text()).toContain('first choose Edit diagram under More. Open the Library, duplicate this diagram')
+    })
+
+    it('still opens on it when it is already marked on the canvas', () => {
+      useUi.setState({ comparisonShown: { otherId: 'inside', otherName: 'Service, inside', other: { model: model(), packs: [core] } } })
+      expect(text()).toContain('What is drawn differently')
+      expect(text()).toContain('Service, inside')
+    })
   })
 })
 
