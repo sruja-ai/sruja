@@ -273,7 +273,10 @@ decision; the earlier ones are kept. Each reviewer can decide 10 times on one ve
 An account named under two addresses decides in one place only, so the other place stays open.
 
 A mistyped reviewer can be replaced until they decide (`409 none` once they have). The new one must pass the same checks.
-A reviewer of the version cannot replace another one.
+A reviewer of the version cannot replace another one. Each replacement is kept in `replaced`: who made it, when, and the
+two addresses. Every reader of the link is told. One version keeps 20 of them (`400 reviews-full` after that).
+If the person who asked can no longer publish and the owner is a reviewer, nobody can replace a reviewer of that version.
+Publish again, and ask for a review of the new version.
 
 A version is **approved** once every named reviewer's standing decision is to approve, and **changes** while
 one of them asks for changes. The GET says which version is approved, by whom and when, beside the newest

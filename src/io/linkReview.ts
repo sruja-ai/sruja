@@ -18,6 +18,9 @@ export type ReviewRequest =
 /** One decision on a version: who, when, what they decided and why. Kept for as long as the link is. */
 export type ReviewDecision = { by: string; at: string; outcome: ReviewOutcome; reason: string }
 
+/** One reviewer put in the place of another: who did it, when, and the two addresses. Kept for as long as the link is. */
+export type ReviewerReplacement = { by: string; at: string; from: string; to: string }
+
 export type ReviewerView = {
   by: string
   /** Whether they can still open the link, so can still decide. Told only to people who may ask for a review. A named reviewer who lost access is not dropped. */
@@ -41,6 +44,8 @@ export type ReviewView = {
   outcome: 'approved' | 'changes' | 'waiting'
   /** Every decision, oldest first. A later decision by the same person stands; the earlier ones are kept. */
   decisions: ReviewDecision[]
+  /** Every change of a reviewer, oldest first. Every reader is told, so nobody is taken off a review unseen. */
+  replaced: ReviewerReplacement[]
   /** The caller's standing decision, or null. */
   mine: ReviewDecision | null
   /** Whether the caller may decide on this version now: a named reviewer who is neither the person who asked nor the publisher of the version, with decisions left to make, while the version is still kept. */

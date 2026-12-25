@@ -1,4 +1,4 @@
-import type { LinkReview, ReviewDecision, ReviewView } from '../../src/io/linkReview.ts'
+import type { LinkReview, ReviewDecision, ReviewerReplacement, ReviewView } from '../../src/io/linkReview.ts'
 import { mayPublish, mayRead, mayReadAddress, type Person } from './accessRules.ts'
 import type { ShareRecord } from './records.ts'
 import { DECISION_LIMIT, outcomeOf } from './reviewRules.ts'
@@ -24,6 +24,8 @@ export type StoredReview = {
   /** Each is bound to an account at their first decision: from then on that account decides, whoever holds the address. */
   reviewers: { email: string; uid?: string }[]
   decisions: (ReviewDecision & { uid: string })[]
+  /** Missing until a reviewer is replaced. */
+  replaced?: (ReviewerReplacement & { uid: string })[]
 }
 
 /** A short digest of a version's diagram. Uses the digest every runtime has, so this file stays out of the server's imports. */
@@ -106,6 +108,7 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
     reviewers,
     outcome: outcomeOf(reviewers.map((one) => one.decision?.outcome)),
     decisions: review.decisions.map(visible),
+    replaced: (review.replaced ?? []).map(({ by, at, from, to }) => ({ by, at, from, to })),
     mine: mine ? visible(mine) : null,
     // The service refuses a decision on a version whose copy left the history, so the flag says so too.
     canDecide: person.email !== '' && kept.has(review.version) && reviewerFor(review, person) !== undefined && decisionsBy(review, person.uid) < DECISION_LIMIT,

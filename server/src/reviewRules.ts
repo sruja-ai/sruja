@@ -11,6 +11,8 @@ import type { ShareRecord } from './records.ts'
 export const REVIEWER_LIMIT = 10
 /** How many decisions one reviewer can make on one version. A later one is refused: nothing decided is dropped, and nobody can use up what another reviewer needs. */
 export const DECISION_LIMIT = 10
+/** How many times the reviewers of one version can be changed. Each change is kept, so a later one is refused. */
+export const REPLACE_LIMIT = 20
 const REASON_LIMIT = 1000
 const NOTE_LIMIT = 500
 

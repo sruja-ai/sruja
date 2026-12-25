@@ -86,7 +86,8 @@ key in the link. That is the mode: the person making it is told, in the Share sh
 - **Version reviews.** A publisher can ask named people to approve one exact version. Everyone who can read the link
   sees who was asked, each decision with the address and time of the person who made it, and the reason they wrote.
   Earlier decisions stay on show beside later ones. They stay after the version itself has left the history, and after a
-  reviewer has lost access to the link. That person can then neither see nor change them. Only people who may ask for a
+  reviewer has lost access to the link. That person can then neither see nor change them. When a reviewer is replaced,
+  everyone who can read the link sees who did it, when, and both addresses. Only people who may ask for a
   review are told that a reviewer can no longer open the link. The person who asked and the person who published the
   version cannot review it.
 - **Where reviews go.** The service stores them apart from the diagram. They stay out of downloads, anonymous links, chat

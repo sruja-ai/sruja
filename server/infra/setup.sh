@@ -145,15 +145,19 @@ gcloud firestore fields ttls update expiresAt \
   --async || true
 # The watching list asks across every link's watchers at once — a collection-group query, which Firestore answers
 # only with a single-field index made at collection-group scope: the automatic ones cover one collection at a time.
-# `gcloud firestore indexes fields update` cannot set the scope of an index, so this asks the API it calls. It sets every
-# index of the field, and asking again for the same ones changes nothing.
+# `gcloud firestore indexes fields update` cannot set the scope of an index, so this asks the API it calls. The
+# request replaces every index of the field, so it also lists the three that Firestore makes for one collection at a time.
+# Asking again for the same ones changes nothing.
 index_across_links() {
-  local group="$1" field="$2" config="$3"
+  local group="$1" field="$2" config="$3" indexes="" index
+  for index in 'COLLECTION "order":"ASCENDING"' 'COLLECTION "order":"DESCENDING"' 'COLLECTION "arrayConfig":"CONTAINS"' "COLLECTION_GROUP ${config}"; do
+    indexes+="${indexes:+,}{\"queryScope\":\"${index%% *}\",\"fields\":[{\"fieldPath\":\"${field}\",${index#* }}]}"
+  done
   curl --fail-with-body --silent --show-error --output /dev/null --request PATCH \
     --header "Authorization: Bearer $(gcloud auth print-access-token)" \
     --header "x-goog-user-project: ${PROJECT_ID}" \
     --header 'Content-Type: application/json' \
-    --data "{\"indexConfig\":{\"indexes\":[{\"queryScope\":\"COLLECTION_GROUP\",\"fields\":[{\"fieldPath\":\"${field}\",${config}}]}]}}" \
+    --data "{\"indexConfig\":{\"indexes\":[${indexes}]}}" \
     "${FIRESTORE_API:-https://firestore.googleapis.com}/v1/projects/${PROJECT_ID}/databases/(default)/collectionGroups/${group}/fields/${field}?updateMask=indexConfig" \
     || echo "The index on ${group}.${field} was not made. What needs it answers with an error until it is there." >&2
 }
