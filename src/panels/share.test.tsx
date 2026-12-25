@@ -7,6 +7,7 @@ import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { TEAM_LINKS_KEY, originOf, ownedRecordOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
+import { useTeamHead } from '../state/teamHead.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
@@ -863,6 +864,8 @@ describe('the publish flow', () => {
     expect(record?.diagramJson).toContain('queue1')
     // And the diagram remembers which team link is its own.
     expect(originOf(diagramId, storage)).toEqual({ share: TEAM_ID, version: 2 })
+    // The line under the name reads the link at the version that just went out.
+    expect(useTeamHead.getState().head?.version).toBe(2)
     // Evidence is left out unless it is asked for, and the record says which it was.
     expect(record?.includesEvidence).toBe(false)
     await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: '', team: { ...TEAM_LINK, version: 2 }, includeEvidence: true }, hear, storage)

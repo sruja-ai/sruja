@@ -21,6 +21,7 @@ import type { StorageLike } from '../io/storage.ts'
 import { useOwnLinks } from '../state/ownLinks.ts'
 import { setOrigin, forgetOrigin, forgetTeamLinkRecord, originOf, ownedRecordOf, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { useTeamHead } from '../state/teamHead.ts'
 import { emptyHooks } from './teamChannels.ts'
 export { addChannel, emptyHooks, loadTeamHooks, removeChannel, testChannel } from './teamChannels.ts'
 export type { HooksSaid } from './teamChannels.ts'
@@ -219,16 +220,16 @@ export async function publishTeamUpdate(
     if (made.ok) {
       const version = made.value.version ?? (record?.version ?? 0) + 1
       // The record keeps the title and lifetime this publish went out under, so the sheet that opens next sends them again.
+      const publishedAt = made.value.publishedAt ?? new Date().toISOString()
       setTeamLinkRecord(
         what.id,
         {
           version,
-          note: what.note,
-          summary,
+          note: what.note, summary,
           ...(landing !== undefined ? { landing } : {}),
           diagramJson: teamJson,
           includesEvidence: what.includeEvidence ?? false,
-          publishedAt: made.value.publishedAt ?? new Date().toISOString(),
+          publishedAt,
           title: made.value.title ?? (what.title || record?.title || ''),
           days: what.days ?? record?.days ?? 90,
           publisherUid: uid,
@@ -236,6 +237,7 @@ export async function publishTeamUpdate(
         storage,
       )
       setOrigin(what.diagramId, { share: what.id, version }, storage)
+      if (current()) useTeamHead.getState().noteTeamPublish(what.diagramId, what.id, { version, publishedAt, note: what.note, ...(landing !== undefined ? { landing } : {}) })
       useOwnLinks.getState().setLinkEnd(what.id, made.value.expiresAt)
       // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
       tell({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
@@ -277,21 +279,6 @@ export function publishRefusalReason(reason: Refusal, isUpdate: boolean): string
   if (reason === 'word') return 'Your sign-in is too old for a team link. Sign in again, then try once more.'
   if (reason === 'team' && isUpdate) return 'This team link belongs to another Workspace. Stop it, then make a new one for this Workspace.'
   return shareRefusalReason(reason, 'publish')
-}
-
-/**
- * Returns a function that runs one request at a time and ignores another until the first has ended. Each request
- * reports from the state it started with, so one that ends late would put the sheet back on an older version.
- */
-export function oneAtATime(): (request: () => Promise<void>) => void {
-  let running = false
-  return (request) => {
-    if (running) return
-    running = true
-    void request().finally(() => {
-      running = false
-    })
-  }
 }
 
 /**

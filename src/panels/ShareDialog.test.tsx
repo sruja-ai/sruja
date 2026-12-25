@@ -35,6 +35,8 @@ const ID = 'abcdefghijklmnop'
 const DOMAIN = 'acme.example'
 const DIAGRAM = 'open-copy'
 const ORIGINAL = firebaseAuth()
+const { toShare, openTeamVersion } = useDiagrams.getState()
+const ACTIONS = { toShare, openTeamVersion }
 const MODEL = { ...emptyModel(), nodes: [{ id: 'core', name: 'Orders', type: 'service', props: {} }] }
 const SHARE = { title: 'Orders', days: 90 as const, note: '', summary: '', lastSeen: null, diagram: MODEL }
 
@@ -94,6 +96,8 @@ afterEach(() => {
   shareServiceIs(null)
   shareFetchIs(fetch)
   vi.unstubAllGlobals()
+  // A test that replaces a store action leaves it replaced for the next one unless the actions are put back.
+  useDiagrams.setState(ACTIONS)
 })
 
 const keepBaseFor = (uid: string) =>
@@ -627,4 +631,24 @@ it('runs one reload at a time, and no publish beside it, so a late one cannot br
   click('Publish update')
   await vi.waitFor(() => expect(sent.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true))
   expect(sent.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]?.headers).toMatchObject({ 'If-Match': '2' })
+})
+
+it('opens Share as the public link was last sent, and never opens Publish with evidence chosen', async () => {
+  const withEvidence = { ...MODEL, nodes: [{ ...MODEL.nodes[0]!, props: { instances: 2 }, evidence: { instances: { origin: 'human' as const, actor: 'Asha' } } }] }
+  useDiagram.setState({ model: withEvidence })
+  noteShare(DIAGRAM, { id: 'publiclinkabcdef', key: 'k'.repeat(43), word: 'w'.repeat(43), expiresAt: '2030-01-01T00:00:00.000Z', of: useDiagrams.getState().toShare(true).of })
+  const evidenceBox = () => draw().split('<').find((tag) => tag.includes('id="share-include-evidence"'))
+
+  useUi.setState({ sharing: true })
+  draw()
+  await see('id="share-link"')
+  expect(evidenceBox()).toContain('checked')
+  expect(draw()).not.toContain('The diagram has changed since this link was made')
+
+  keepBaseFor('ana')
+  useUi.setState({ sharing: false, publishing: true })
+  remount()
+  await see('id="share-include-evidence"')
+  await see('Publish update')
+  expect(evidenceBox()).not.toContain('checked')
 })
