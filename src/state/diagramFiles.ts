@@ -3,6 +3,7 @@ import { bundleText, downloadDiagrams, fileStem } from '../io/importExport.ts'
 import { forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileProvider, FileRef, Problem, SaveAsOptions } from '../io/files/types.ts'
+import { hasExternalLinks } from '../model/externalLinks.ts'
 import { hasLinkedSystems } from '../model/linkedSystems.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagrams, diagramsKeptWithLive, keptSave, linkedFileFor } from './diagrams.ts'
@@ -19,7 +20,14 @@ import { withInputWatched } from './watchForInput.ts'
  */
 
 /** Said after a file is made, since a file can reach someone outside the Workspace. */
-const LINKED_SYSTEMS_KEPT = 'This file keeps the links from blocks to other teams’ systems, without their names.'
+function keptLinks(diagrams: readonly { model: Model }[]): string | undefined {
+  const teams = diagrams.some(({ model }) => hasLinkedSystems(model))
+  const outside = diagrams.some(({ model }) => hasExternalLinks(model))
+  if (outside) return teams
+    ? 'This file keeps links to outside records and other teams’ systems.'
+    : 'This file keeps links to outside records. They may contain private addresses.'
+  return teams ? 'This file keeps the links from blocks to other teams’ systems, without their names.' : undefined
+}
 
 function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {
     const { id, label } = provider
@@ -111,8 +119,13 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       const linked = linkedDiagrams(saved, ctx.current().id)
       const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)), saved.diagrams)
       downloadDiagrams(bundle.diagrams, ctx.current().name, bundle.systems)
-      if (!bundle.diagrams.some(({ model }) => hasLinkedSystems(model))) return
-      useUi.getState().toast('info', LINKED_SYSTEMS_KEPT, { action: { label: 'Download a copy to share', run: () => ctx.current().downloadShared() } })
+      const message = keptLinks(bundle.diagrams)
+      if (!message) return
+      const id = ctx.current().id
+      useUi.getState().toast('info', message, { action: { label: 'Download a copy to share', run: () => {
+        if (ctx.current().id === id) ctx.current().downloadShared()
+        else useUi.getState().toast('info', 'Open the original diagram again to download its copy.')
+      } } })
     },
 
     openRemote: (providerId) => withInputWatched(async (isHeard) => {
@@ -154,7 +167,7 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       // The write went out: what the file was told is remembered, so "Saved to" says a write and not a link.
       noteFileWrite(id, linked, ctx.storage())
       if (ctx.current().id === id) useDiagrams.setState({ file: written.ref })
-      useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`, { detail: bundle.diagrams.some(({ model }) => hasLinkedSystems(model)) ? LINKED_SYSTEMS_KEPT : undefined })
+      useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`, { detail: keptLinks(bundle.diagrams) })
       return true
     },
 
