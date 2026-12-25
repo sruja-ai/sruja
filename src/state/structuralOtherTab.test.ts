@@ -115,6 +115,27 @@ describe('undo of a step after another tab changed a diagram it touches', () => 
   })
 })
 
+describe('undo after blocks were moved out, when another tab changed the diagram they came from', () => {
+  it('says that the move stays, then that the older step cannot be undone, and writes nothing', async () => {
+    await now().zoomIn('api')
+    await now().open('top')
+    useDiagram.getState().addBlock('cache', { x: 0, y: 0 })
+    await now().move(['cache1'], 'Cache')
+    otherTabSaves(withBlock('top'))
+    const before = keptText()
+    useUi.setState({ toasts: [] })
+
+    await stepBackAny()
+    await stepBackAny()
+
+    expect(messages()).toEqual([
+      'Moving blocks to "Cache" cannot be undone, because either diagram may have changed since.',
+      'This step cannot be undone, because "Orders" was changed in another tab since.',
+    ])
+    expect(keptText()).toBe(before)
+  })
+})
+
 describe('redo of a step after another tab changed a diagram it touches', () => {
   it.each([
     ['zoom in', 'top', () => now().zoomIn('api')],
