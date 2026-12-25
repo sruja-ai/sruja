@@ -9,6 +9,7 @@ import type { Io } from './run.ts'
 const MAX_DEPTH = 32
 const MAX_LINKS = 1000
 
+class GitFailure extends Error {}
 class ProjectLimit extends InputError {}
 
 /** Explicitly opt into reading other documents. Ordinary file commands never traverse a project. */
@@ -40,7 +41,14 @@ export async function projectCheck(args: readonly string[], io: Io): Promise<num
   })
 }
 
-export function checkCommittedProject(root: string, entry: string, commit: string, io: Io, git: (...args: string[]) => Buffer) {
+export function checkCommittedProject(root: string, entry: string, commit: string, io: Io, execute: (...args: string[]) => Buffer) {
+  function git(...args: string[]) {
+    try {
+      return execute(...args)
+    } catch (cause) {
+      throw new GitFailure('Could not read the committed project', { cause })
+    }
+  }
   let bytes = 0
   return checkGraph(entry, io, async path => {
     const file = root === '.' ? path : root + '/' + path
@@ -86,7 +94,7 @@ async function checkGraph(entry: string, io: Io, read: (path: string) => Promise
       try {
         resolved = await project.follow(source, link)
       } catch (error) {
-        if (error instanceof ProjectLimit) throw error
+        if (error instanceof GitFailure || error instanceof ProjectLimit) throw error
         failed = true
         io.err(`${label}: ${error instanceof Error ? error.message : String(error)}`)
         continue
@@ -101,6 +109,7 @@ async function checkGraph(entry: string, io: Io, read: (path: string) => Promise
   try {
     documents.add(await project.open(entry))
   } catch (error) {
+    if (error instanceof GitFailure) throw error
     throw new InputError(`${entry}: ${error instanceof Error ? error.message : String(error)}`)
   }
   for (const document of documents) {

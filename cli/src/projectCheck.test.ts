@@ -1,3 +1,4 @@
+import { InputError } from './readInput.ts'
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -144,4 +145,15 @@ it('counts failed files once and stops before reading past the project byte limi
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it.each(['entry', 'target'])('propagates a Git execution failure reading the %s', async where => {
+  const { checkCommittedProject } = await import('./projectCheck.ts')
+  const bytes = Buffer.from(JSON.stringify(drawing('a', [link])))
+  const git = (...args: string[]) => {
+    if (where === 'entry' || args.includes('b.json')) throw Error('Git unavailable')
+    if (args.includes('ls-tree')) return Buffer.from('100644 blob abc\ta.json\0')
+    return args.includes('-s') ? Buffer.from(String(bytes.length)) : bytes
+  }
+  await expect(checkCommittedProject('.', 'a.json', 'abc', { out() {}, err() {} }, git)).rejects.not.toBeInstanceOf(InputError)
 })
