@@ -11,7 +11,7 @@ import type { Finding } from '../../rules/types.ts'
 
 /**
  * Core rules that ask about runtime deployment, scaling, replication, backups, or operations
- * readiness rather than the conceptual structure of the system. In Conceptual review these are
+ * readiness rather than the conceptual structure of the system. In the Design only view these are
  * grouped separately so their unresolved count and details stay reachable without crowding design
  * questions.
  */

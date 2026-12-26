@@ -76,9 +76,9 @@ export type ReviewSlice = {
   reviewOpen: readonly string[]
   /** What the review looks at: the diagram on screen, or every diagram of the system it belongs to. */
   reviewScope: ReviewScope
-  /** Whether deployment assumptions are shown inline (`full`) or grouped separately (`conceptual`). */
+  /** Whether questions about running the system are shown inline (`full`, All questions) or folded in their own group (`conceptual`, Design only). */
   reviewView: ReviewView
-  /** Whether the collapsible Deployment assumptions section in Conceptual review is expanded. */
+  /** Whether the group of questions about running the system is expanded in the Design only view. */
   reviewDeploymentOpen: boolean
   /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
   reviewFocus: ReviewFocus | null
@@ -106,9 +106,9 @@ export type ReviewSlice = {
   setReviewOpen: (keys: readonly string[]) => void
   /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
   setReviewScope: (scope: ReviewScope) => void
-  /** Switches between Full review and Conceptual view without altering model data, answers, or enabled rules. */
+  /** Switches between the All questions and Design only views without altering model data, answers, or enabled rules. */
   setReviewView: (view: ReviewView) => void
-  /** Expands or collapses the Deployment assumptions section in Conceptual review. */
+  /** Expands or collapses the group of questions about running the system. */
   setReviewDeploymentOpen: (open: boolean) => void
   setReviewFocus: (focus: ReviewFocus | null) => void
   setReviewReturn: (left: ReviewReturn | null) => void

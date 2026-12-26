@@ -36,7 +36,7 @@ export function ReviewSummary({
         <SeverityCount severity="info" count={counts.info} />
         {deploymentCount > 0 && (
           <span className="review__count review__count--grouped">
-            {deploymentCount} deployment {deploymentCount === 1 ? 'assumption' : 'assumptions'} grouped separately
+            {deploymentCount} about running it, grouped below
           </span>
         )}
         {broken > 0 && blockerAction ? (
@@ -61,7 +61,7 @@ export function ReviewSummary({
   )
 }
 
-/** Collapsible section holding advisory deployment assumptions in Conceptual review. */
+/** Collapsible section holding the questions about running the system, in the Design only view. */
 export function DeploymentAssumptions({
   count,
   expanded,
@@ -96,19 +96,19 @@ export function DeploymentAssumptions({
   blockerMark?: { key: string; targetId: string; token: number }
 }) {
   return (
-    <section className="review__aside review__deployment" aria-label="Deployment assumptions">
+    <section className="review__aside review__deployment" aria-label="Questions about running it">
       <button
         type="button"
         className="link-button"
         aria-expanded={expanded}
         onClick={() => useUi.getState().setReviewDeploymentOpen(!expanded)}
       >
-        {expanded ? 'Hide' : 'Show'} {count} deployment {count === 1 ? 'assumption' : 'assumptions'}
+        {expanded ? 'Hide' : 'Show'} {count} {count === 1 ? 'question' : 'questions'} about running it
       </button>
       {expanded && (
         <>
           <p className="review__deployment-note">
-            Runtime sizing, copies, backups, or operations checks. Omitted settings use pack defaults until confirmed.
+            How many copies run, what is backed up, and who looks after it. A setting nobody gave is taken at its usual value until confirmed.
           </p>
           <ul className="review__list">
             {cards.map((question) => {

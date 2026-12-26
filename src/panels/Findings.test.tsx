@@ -1127,10 +1127,10 @@ describe('conceptual review view (#226)', () => {
     const conceptualHtml = renderToStaticMarkup(<Findings />)
     expect(conceptualHtml).toContain('role="status" aria-live="polite"')
     expect(words(conceptualHtml)).toContain('6 consider')
-    expect(words(conceptualHtml)).toContain('2 deployment assumptions grouped separately')
+    expect(words(conceptualHtml)).toContain('2 about running it, grouped below')
     expect(words(conceptualHtml)).toContain('4 to confirm')
-    expect(conceptualHtml).toContain('aria-label="Deployment assumptions"')
-    expect(conceptualHtml).toContain('Show 2 deployment assumptions')
+    expect(conceptualHtml).toContain('aria-label="Questions about running it"')
+    expect(conceptualHtml).toContain('Show 2 questions about running it')
     expect(conceptualHtml).toContain('aria-expanded="false"')
     // Invariants and conceptual questions remain in the main list.
     expect(conceptualHtml).toContain('Has a person checked this value?')
@@ -1160,7 +1160,7 @@ describe('conceptual review view (#226)', () => {
     })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(html).toContain('Hide 2 deployment assumptions')
+    expect(html).toContain('Hide 2 questions about running it')
     expect(html).toContain('aria-expanded="true"')
     expect(html).toContain('What happens when this instance dies?')
   })
@@ -1178,7 +1178,7 @@ describe('conceptual review view (#226)', () => {
     })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(html).toContain('Show 2 deployment assumptions')
+    expect(html).toContain('Show 2 questions about running it')
     expect(html).toContain('aria-expanded="false"')
     expect(html).not.toContain('What happens when this instance dies?')
   })
@@ -1200,8 +1200,8 @@ describe('conceptual review view (#226)', () => {
     expect(conceptualHtml).not.toContain('How much data does this hold over time?')
     expect(conceptualHtml).toContain('What happens when the downstream hangs?')
     const deploymentCount = runRules(sizedModel, [core]).filter(isDeploymentFinding).length
-    expect(words(conceptualHtml)).toContain(`${deploymentCount} deployment assumptions grouped separately`)
-    expect(conceptualHtml).toContain(`Show ${deploymentCount} deployment assumptions`)
+    expect(words(conceptualHtml)).toContain(`${deploymentCount} about running it, grouped below`)
+    expect(conceptualHtml).toContain(`Show ${deploymentCount} questions about running it`)
     expect(fullHtml).toContain(`${deploymentCount + 1} questions`)
   })
 
@@ -1218,8 +1218,8 @@ describe('conceptual review view (#226)', () => {
     useUi.setState({ reviewView: 'conceptual' })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(words(html)).toContain('1 deployment assumption grouped separately')
-    expect(html).toContain('Show 1 deployment assumption')
+    expect(words(html)).toContain('1 about running it, grouped below')
+    expect(html).toContain('Show 1 question about running it')
     expect(words(html)).toContain('4 to confirm')
   })
 
@@ -1228,7 +1228,7 @@ describe('conceptual review view (#226)', () => {
     useUi.setState({ reviewView: 'conceptual' })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(words(html)).toContain('No conceptual questions right now. 1 deployment assumption is grouped below.')
-    expect(html).toContain('Show 1 deployment assumption')
+    expect(words(html)).toContain('No design questions right now. 1 about running it is grouped below.')
+    expect(html).toContain('Show 1 question about running it')
   })
 })
