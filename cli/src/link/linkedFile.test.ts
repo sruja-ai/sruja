@@ -10,7 +10,8 @@ import { linkedFileIn, readLinkedFile, saveLinkedFile } from './linkedFile.ts'
 // The rename is the one step a crash or a full disk can take away: a test takes it away on purpose.
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>()
-  return { ...actual, rename: vi.fn(actual.rename) }
+  // The real ones unless a test says otherwise: the steps of a save a crash, a full disk or a vanished file can take away.
+  return { ...actual, rename: vi.fn(actual.rename), stat: vi.fn(actual.stat), open: vi.fn(actual.open) }
 })
 
 const DIAGRAM = {
@@ -207,6 +208,40 @@ describe('the one file the link may read and save', () => {
     expect(await temporaryFiles()).toEqual([])
     // The next save, with the disk back, goes through.
     expect(await saveLinkedFile(linked, roots, { text: before, revision }, registry)).toMatchObject({ ok: true })
+  })
+
+  it('answers gone, not failed, when the file disappears between the last read and the write', async () => {
+    const { stat } = await import('node:fs/promises')
+    const { roots, linked } = await open()
+    const { revision } = await readLinkedFile(linked, roots)
+    const { stat: realStat } = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    // The first stat is the read of the file; the second is the one that reads its permissions, and that is where it vanishes.
+    vi.mocked(stat).mockImplementationOnce(realStat).mockRejectedValueOnce(Object.assign(new Error('vanished'), { code: 'ENOENT' }))
+    try {
+      expect(await saveLinkedFile(linked, roots, { text: textOf({ ...DIAGRAM, version: 1 }), revision }, registry)).toMatchObject({ ok: false, problem: 'gone' })
+    } finally {
+      vi.mocked(stat).mockImplementation(realStat)
+    }
+    expect(await temporaryFiles()).toEqual([])
+  })
+
+  it('removes nothing it did not make when the temporary file cannot be created', async () => {
+    const { open: openFile } = await import('node:fs/promises')
+    const { roots, linked } = await open()
+    const before = await readFile(join(project, FILE), 'utf8')
+    const { revision } = await readLinkedFile(linked, roots)
+    // A file of the temporary name's shape, standing there from something else.
+    const decoy = join(project, 'architecture', '.orders.json.abcdef012345.tmp')
+    await writeFile(decoy, 'not the link\'s')
+    vi.mocked(openFile).mockRejectedValueOnce(Object.assign(new Error('already there'), { code: 'EEXIST' }))
+    try {
+      expect(await saveLinkedFile(linked, roots, { text: textOf({ ...DIAGRAM, version: 1 }), revision }, registry)).toMatchObject({ ok: false, problem: 'failed' })
+    } finally {
+      vi.mocked(openFile).mockReset()
+    }
+    expect(await readFile(decoy, 'utf8')).toBe('not the link\'s')
+    expect(await readFile(join(project, FILE), 'utf8')).toBe(before)
+    await rm(decoy)
   })
 
   it('refuses a save when a plain --allow grant does not cover the file', async () => {

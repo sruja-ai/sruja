@@ -177,6 +177,7 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
 
     if (req.url === undefined || !req.url.startsWith('/')) throw new Refused(400, 'not a request for this address')
     // Only the exact address served: another name for this machine, another port, or a site that rebinds its name to it, is refused.
@@ -205,9 +206,10 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     const answer = route[method as (typeof METHODS)[number]]
     if (answer === undefined) throw new Refused(405, 'not a method for this request')
     if (pathname !== '/link/pair') {
+      // A stopped link is said to be stopped, not mistaken for a page that came without a code.
+      if (session.stopped) throw new Refused(410, 'stopped')
       const token = BEARER.exec(req.headers.authorization ?? '')?.[1]
       if (token === undefined || !session.authorize(token)) return unpaired(res)
-      if (session.stopped) throw new Refused(410, 'stopped')
     }
     await answer(req, res)
   }
@@ -218,6 +220,12 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
       const status = error instanceof Refused ? error.status : 500
       json(res, status, { error: status === 500 ? 'failed' : error instanceof Error ? error.message : 'failed' })
     })
+  })
+  // What the server writes for a request it cannot even parse carries the same headers: nothing it answers is without them.
+  server.on('clientError', (_error: Error, socket: { end: (chunk: string) => void }) => {
+    socket.end(
+      `HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Security-Policy: ${editor.policy}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nCross-Origin-Resource-Policy: same-origin\r\nContent-Length: 0\r\n\r\n`,
+    )
   })
   // A request has its headers and its body within these times, and the page keeps a handful of connections.
   server.headersTimeout = LINK_HEADERS_TIMEOUT_MS
