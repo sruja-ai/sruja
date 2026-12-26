@@ -60,9 +60,19 @@ If a link changed during the scan, was recreated, or the service cannot supply m
 
 Switch to **Plan peak traffic** to use the same scan and search filters. Returning to **Maintenance** keeps your planning inputs until you refresh or close the page. The **No recorded services** filter distinguishes an empty inventory from meeting a target. To estimate capacity, choose a multiplier and replace the example target of 100 requests per second per instance with a measured value. Filter to services for which the same assumption makes sense. For each service, multiply the recorded peak, divide by the target and round up. Subtract the recorded instance count, keeping a minimum of zero additional instances.
 
-For example, 160 requests per second at 3× gives 480. A target of 100 calls for five instances. A service with two would need three more under these assumptions. Missing instance counts, missing peaks and unconfirmed estimates stay unknown. **No recorded services** means there was nothing to size. Demand exactly at the target needs no extra instance, including when the inputs are decimals. The calculation assumes even distribution and linear scaling. Check dependencies, latency, headroom and failover separately before changing production.
+For example, 160 requests per second at 3× gives 480. A target of 100 calls for five instances. A service with two would need three more under these assumptions. Missing instance counts, missing peaks and unconfirmed estimates stay unknown. **No recorded services** means there was nothing to size. Demand exactly at the target needs no extra instance, including when the inputs are decimals. The calculation assumes even distribution and linear scaling. Check dependencies, latency and actual failover behavior before changing production.
 
 Use **Individual service targets** to set a different measured limit for a service in one drawing. Choose the service, enter a positive target and select **Apply target**. For example, a service measured at 240 requests per second per instance can handle 480 with two instances. **Remove** returns that service to the shared target. These settings stay in the current scan. Rescanning or leaving the portfolio clears them.
+
+### Allow for headroom and unavailable instances
+
+Choose **Headroom per instance** to leave part of each target unused, including individual service targets. Set **Unavailable instances per service** to model a fixed number of instances being offline in each service with positive demand. Both settings start at zero. Leave them at zero if the measured target already covers those conditions.
+
+For example, at 480 requests per second and a target of 240 per instance, two instances cover the peak. With 20% headroom the usable target falls to 192, so three instances must be available. Allowing one offline means four in total, two more than the current two. The planner shows the subtotal with and without reserves for the same selected systems. A recorded zero load adds no reserve. An unknown load remains unknown.
+
+This estimates throughput under a fixed loss per service. It cannot predict a zone failure, autoscaling delay, minimum replica policy or recovery time. Use a load test and a failover exercise to validate the plan. The leadership brief and JSON include active reserve settings. Comparisons treat older reports as zero reserve and flag different settings.
+
+### Compare traffic scenarios
 
 The table compares 1×, 2×, 3×, 5× and 10× peaks across the systems shown. Choose a row to update the detailed plan. If you filter by **More instances needed**, changing the peak can change the set of systems. Clear that filter to compare a fixed group. The estimate counts each appearance of a service in a drawing. Check for duplicates across diagrams before budgeting. Extra instances are a subtotal for known services. If every load is unknown, there is no subtotal.
 

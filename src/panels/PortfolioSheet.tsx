@@ -1,3 +1,5 @@
+import { noReserve, reserveLabel } from '../io/capacityReserve.ts'
+import { ReserveControls } from './ReserveControls.tsx'
 import type { Lens } from '../io/navLink.ts'
 import { visitLens } from '../state/lensNavigation.ts'
 import { MaintenanceQueue } from './MaintenanceQueue.tsx'
@@ -156,6 +158,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
   const [issue, setIssue] = useState('')
   const [policy, setPolicy] = useState('')
   const [missing, setMissing] = useState(false)
+  const [reserve, setReserve] = useState(noReserve)
   const [factor, setFactor] = useState(1)
   const [capacity, setCapacity] = useState('100')
   const [lastTarget, setLastTarget] = useState(100)
@@ -170,7 +173,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
   const limit = planning ? Number(capacity) : lastTarget
   const valid = Number.isFinite(limit) && limit > 0
   const scenario = useMemo(() => withServiceTargets(portfolio, targets), [portfolio, targets])
-  const rows = useMemo(() => portfolioFacts(scenario, factor, limit), [scenario, factor, limit])
+  const rows = useMemo(() => portfolioFacts(scenario, factor, limit, reserve), [scenario, factor, limit, reserve])
   const words = query.trim().toLowerCase()
   const hasReviews = rows.some(row => row.system.standing !== undefined)
   const hasTasks = rows.some(row => row.system.tasks !== undefined)
@@ -283,8 +286,9 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
           </label>
         </div>
         {!valid && <p role="alert">Use a target greater than zero.</p>}
+        <ReserveControls reserve={reserve} update={setReserve} />
         <ServiceTargets portfolio={portfolio} targets={targets} update={setTargets} />
-        {valid && <TrafficPlanning shown={shown} factor={factor} limit={limit} select={setFactor} />}
+        {valid && <TrafficPlanning reserve={reserve} shown={shown} factor={factor} limit={limit} select={setFactor} />}
         {valid && shown.map(row => (
           <section key={row.system.id}>
             <strong>{row.system.name}</strong>
@@ -301,12 +305,14 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
       </section>}
       <div className="portfolio__actions">
         <button type="button" className="button" disabled={!valid || !shown.length} onClick={() => {
-          const report = portfolioReport(portfolio, shown, factor, limit)
+          const report = portfolioReport(portfolio, shown, factor, limit, reserve)
           downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'system-portfolio.json')
         }}>Download shown rows</button>
         <span className="share__note">JSON includes owner and service names{!planning && ` and the last valid plan (${factor}×, default target ${lastTarget} req/s per instance)`}. Blockers include answered and set-aside findings.</span>
+        {!planning && (reserve.headroomPercent > 0 || reserve.unavailablePerService > 0) &&
+          <span className="share__note">Plan includes {reserveLabel(reserve)}.</span>}
       </div>
-      <PortfolioComparison valid={valid} current={() => portfolioReport(portfolio, shown, factor, limit)} />
+      <PortfolioComparison valid={valid} current={() => portfolioReport(portfolio, shown, factor, limit, reserve)} />
       {!shown.length && <p className="dialog__text">No matching systems.</p>}
       {!planning && shown.map(row => (
         <details className="portfolio__row" key={row.system.id}>
