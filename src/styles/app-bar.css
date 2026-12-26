@@ -697,6 +697,11 @@
 }
 
 @media (width < 600px) {
+  /* At 320px the diagram's name and where it is kept need this room. */
+  .topbar__overview {
+    padding-inline: var(--space-4);
+  }
+
   .lens-switch button {
     padding-inline: var(--space-2);
     font-size: var(--text-s);
