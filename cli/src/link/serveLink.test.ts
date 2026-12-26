@@ -150,8 +150,8 @@ describe('the local link server', () => {
     } finally {
       for (const socket of idle) socket.destroy()
     }
-    // With room again, a request goes through.
-    expect((await api('/')).status).toBe(200)
+    // With room again, a request goes through. The server lets go of each closed socket as it hears of it, which is not the instant the client closed it.
+    await expect.poll(async () => (await api('/').catch(() => null))?.status, { timeout: 5_000, interval: 50 }).toBe(200)
   })
   it('survives clients that hang up in the middle of a request on routes that never read their body', async () => {
     // A crash in the command is an uncaught exception here, which fails this file.
