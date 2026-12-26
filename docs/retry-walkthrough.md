@@ -52,6 +52,28 @@ The gate checks for newly introduced violations. A clean gate can coexist with o
 issues. Use `node cli/src/main.ts check "$work/single.json"` for the whole drawing.
 Exit **2** means the comparison could not run. Check the paths and JSON before retrying.
 
+## See a known problem get worse
+
+Raise the retries on Orders → Payments from 2 to 3 and compare with the original.
+
+```sh
+node --input-type=module - "$work" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs'
+const dir = process.argv[2]
+const drawing = JSON.parse(readFileSync(dir + '/stacked.json', 'utf8'))
+drawing.edges.find(edge => edge.id === 'e2').props.retries = 3
+writeFileSync(dir + '/worse.json', JSON.stringify(drawing, null, 2))
+JS
+node cli/src/main.ts diff --gate "$work/stacked.json" "$work/worse.json"
+```
+
+Expect `worst-case calls increased from 9 to 12: Checkout → Orders → Payments` and exit **0**.
+The problem was already there, and the gate fails only on new or unverified invariants, so read
+this line in review. With `--json`, `retryBounds` lists each increase with its `connection`, `path`,
+`before` and `after`. When a lost retry count makes the later number unknown, `change` is `unknown`
+and `after` is `null`. `unconfirmed` is true when the bound rests on a value nobody confirmed.
+Equal, lower and resolved bounds are not listed.
+
 ## See what happens when the count is lost
 
 A partial import can drop the retry count instead of setting it to 0. Remove it and compare again.
