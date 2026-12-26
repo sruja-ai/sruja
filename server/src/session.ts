@@ -27,7 +27,7 @@ export type SessionDeps = {
   setCustomClaims(uid: string, claims: Record<string, unknown>): Promise<void>
 }
 
-export async function startSession(request: SessionRequest, deps: SessionDeps, personalTeams = false): Promise<SessionReply> {
+export async function startSession(request: SessionRequest, deps: SessionDeps): Promise<SessionReply> {
   const bearer = request.bearer
   const googleIdToken = request.googleIdToken
   if (!bearer || !googleIdToken) return no()
@@ -47,7 +47,7 @@ export async function startSession(request: SessionRequest, deps: SessionDeps, p
   // `setCustomUserClaims` replaces the whole map, so keep any claim added later and refresh only the account claims.
   const kept = { ...(user.customClaims ?? {}) }
   delete kept.personalGoogle
-  if ((personalTeams || user.customClaims?.personalGoogle === true) && google.hd === undefined) kept.personalGoogle = true
+  if (google.hd === undefined) kept.personalGoogle = true
   if (hd) kept.hd = hd
   else delete kept.hd
   await deps.setCustomClaims(caller.uid, kept)

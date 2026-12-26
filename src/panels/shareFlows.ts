@@ -31,7 +31,10 @@ import type { ShareSheet as Sheet, TeamPublish } from './share.ts'
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
 
-/** The service can stop new personal links while existing owners still manage theirs. */
+/**
+ * Adds what the signed-in account may do to the sheet. A personal account needs a service that takes personal team links
+ * (`personalEnabled`), and a sign-in the service has confirmed since it began to: until then it is asked to sign in again.
+ */
 export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle'> | null, available: boolean): Sheet {
   const personalTeam = !!who?.personalGoogle && !who.hd && !who.sessionFailed
   const personalUnsupported = !!who && !who.hd && !who.sessionFailed && (!personalTeam || !sheet.personalEnabled && !sheet.team)
@@ -42,7 +45,7 @@ export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed
 export const asksPerson = (check: Sheet['check']): check is string => check !== 'asking' && check !== 'none' && check !== 'no-answer'
 
 /** What is said where an ask of the service wants a sign-in it did not get. */
-const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team link.'
+const SIGN_IN_FIRST = 'Sign in with Google to make a team link.'
 
 /** What is said where what this browser kept of its last publish cannot be read: nothing goes out blind, and the latest, fetched anew, takes its place. */
 const RECORD_UNREADABLE = 'What this browser kept of the last publish could not be read. Reload the latest, then publish again.'
