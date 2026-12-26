@@ -496,7 +496,7 @@
   justify-content: space-between;
   gap: var(--space-12);
   width: 100%;
-  padding: var(--space-8) var(--space-10);
+  padding: var(--space-4) var(--space-10);
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
@@ -543,17 +543,19 @@
   transform: rotate(45deg);
 }
 
-@media (width >= 600px) and (pointer: fine) {
-  .more__row {
-    padding-block: var(--space-4);
-  }
-
-  .popover__body section:has(> .more) .help__heading {
-    margin-block: var(--space-8) var(--space-4);
-  }
+.popover__body section:has(> .more) .help__heading {
+  margin-block: var(--space-8) var(--space-4);
 }
 
 @media (width < 600px), (pointer: coarse) {
+  .more__row {
+    padding-block: var(--space-8);
+  }
+
+  .popover__body section:has(> .more) .help__heading {
+    margin-block: var(--space-16) var(--space-8);
+  }
+
   .more__advanced {
     min-height: var(--space-44);
   }
