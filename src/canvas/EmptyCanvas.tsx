@@ -75,13 +75,17 @@ export function EmptyCanvas() {
           <span className="canvas-empty__block canvas-empty__block--far" />
         </div>
         <h2 className="canvas-empty__title">Start a system diagram</h2>
-        <p className="canvas-empty__text">Explore design questions in an example, or add the first block of your own system.</p>
+        <p className="canvas-empty__text">Explore design questions in an example, add the first block of your own system, or import one you already have.</p>
         <div className="canvas-empty__actions">
           <button type="button" className="button button--primary" disabled={!samples.length} onClick={event => void tryReview(event.detail === 0)}>
             Try a review
           </button>
           <button type="button" id="empty-add-block" className="button" onClick={addBlock} aria-haspopup="dialog">
             Add a block
+          </button>
+          {/* On the first screen, not behind the disclosure: someone with a system of their own should not have to look for the way in. */}
+          <button type="button" id="empty-import" className="button" onClick={() => useUi.getState().setImporting(true)} aria-haspopup="dialog">
+            Import existing system
           </button>
         </div>
         <details className="canvas-empty__more">

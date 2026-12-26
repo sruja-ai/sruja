@@ -24,8 +24,11 @@ export default defineConfig({
             // in scripts/bundle-budget.json, under a name that stays the same.
             // Only parts fetched later read YAML, drawing limits, the dossier or policy records, or draw a field of a policy form, so those are left out.
             // So are the parts of the team discussion and the version review, which their screens share with each other.
+            // So are the tab row, the kinds shown before a drawing and the asks of the sheet that describes a system: the sheet that
+            // imports a system shares them, and reaching for them from here would draw the first load's own modules, and the
+            // canvas glyphs, into this part at startup.
             // Keep the canvas glyphs in the icons bundle when the project viewer uses them too.
-            { name: 'shared', test: /src[\\/](?!canvas[\\/]icon|io[\\/](?:deployed[\\/]yaml|dossier|drawingLimits)\.ts|model[\\/]policyRecords\.ts|rules[\\/]policyRecord\w+\.ts|panels[\\/](?:PolicyEditorField\.tsx|[Dd]iscussion|versionReview|followForAccount|useFollowing|useLinkReview|useDraftSend)|io[\\/]team(?:Review|Feedback)\.ts)/, minShareCount: 2, priority: -1 },
+            { name: 'shared', test: /src[\\/](?!canvas[\\/]icon|io[\\/](?:deployed[\\/]yaml|dossier|drawingLimits)\.ts|model[\\/]policyRecords\.ts|rules[\\/]policyRecord\w+\.ts|panels[\\/](?:PolicyEditorField\.tsx|SheetTabs\.tsx|DescribePreview\.tsx|describeKinds\.ts|[Dd]iscussion|versionReview|followForAccount|useFollowing|useLinkReview|useDraftSend)|io[\\/]team(?:Review|Feedback)\.ts)/, minShareCount: 2, priority: -1 },
           ],
         },
       },

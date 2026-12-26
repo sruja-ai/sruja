@@ -19,7 +19,8 @@ vi.mock('react', async (original) => {
   return { ...react, useState: (initial: unknown) => (active ? active.state(initial) : react.useState(initial)) }
 })
 
-import { DescribePreview, DescribeSheet, OutlineConnections } from './DescribeSheet.tsx'
+import { DescribePreview } from './DescribePreview.tsx'
+import { DescribeSheet, OutlineConnections } from './DescribeSheet.tsx'
 import { afterPause, holdsSentence, SENTENCE_PAUSE, submitDescribed, watchOutlineInput, withKindAt } from './describeKinds.ts'
 
 /** The sentence of issue #700, which was drawn as one block named after the whole of it. */
