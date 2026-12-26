@@ -125,10 +125,10 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
   }
 
   const save = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const body = await jsonObject(req)
+    const { revision, text } = await jsonObject(req)
     // The revision is the one the page opened the file with, so it has the shape of one before it is compared with the disk.
-    if (typeof body.revision !== 'string' || !REVISION.test(body.revision) || typeof body.text !== 'string') throw new Refused(400, 'a save carries the revision it opened with and the file text')
-    const outcome = await oneAtATime(() => saveLinkedFile(file, roots, { revision: body.revision, text: body.text }, registry))
+    if (typeof revision !== 'string' || !REVISION.test(revision) || typeof text !== 'string') throw new Refused(400, 'a save carries the revision it opened with and the file text')
+    const outcome = await oneAtATime(() => saveLinkedFile(file, roots, { revision, text }, registry))
     if (outcome.ok) {
       toldUnpaired = false
       session.fileIs(outcome.revision)
