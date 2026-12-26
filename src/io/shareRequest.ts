@@ -1,4 +1,4 @@
-import { onThisMachine, READER_LIMIT } from './shareProtocol.ts'
+import { onThisMachine, PERSONAL_LINK_LIMIT, READER_LIMIT } from './shareProtocol.ts'
 
 /*
  * One request to the share service: its address, the time to wait, and the reasons it gives for a refusal. What is asked
@@ -37,9 +37,9 @@ export function sharingOn(at: string = service): boolean {
 export const shareServiceAddress = (): string => service
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
-export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'readers-full' | 'threads-full' | 'replies-full' | 'feedback-message' | 'reviewers' | 'review-exists' | 'reviews-full' | 'version' | 'audience' | 'changed' | 'address' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'restricted' | 'private-channel' | 'links-full' | 'readers-full' | 'threads-full' | 'replies-full' | 'feedback-message' | 'reviewers' | 'review-exists' | 'reviews-full' | 'version' | 'audience' | 'changed' | 'address' | 'hook' | 'hooks' | 'full' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'readers-full', 'threads-full', 'replies-full', 'feedback-message', 'reviewers', 'review-exists', 'reviews-full', 'version', 'audience', 'changed', 'address', 'hook', 'hooks', 'full', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'restricted', 'private-channel', 'links-full', 'readers-full', 'threads-full', 'replies-full', 'feedback-message', 'reviewers', 'review-exists', 'reviews-full', 'version', 'audience', 'changed', 'address', 'hook', 'hooks', 'full', 'unknown']
 
 /** `status` is the HTTP status of a refusal, given where the caller tells refusals apart by it. */
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal; status?: number }
@@ -51,6 +51,7 @@ export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal; st
 export function shareRefusalReason(reason: Refusal, about: 'link' | 'open' | 'stop' | 'publish'): string {
   if (reason === 'restricted') return 'Ask the owner to add you as a reader of this team link.'
   if (reason === 'private-channel') return 'Chat channels are paused while this link is for named readers.'
+  if (reason === 'links-full') return `A personal account can have up to ${PERSONAL_LINK_LIMIT} team links. Stop one you no longer need under My links, then try again.`
   if (reason === 'readers-full') return `This link can have up to ${READER_LIMIT} named readers. Remove readers or add fewer addresses.`
   if (reason === 'threads-full') return 'This link has 100 open threads. Resolve one to start another.'
   if (reason === 'replies-full') return 'This thread has 20 replies. Start a new thread.'

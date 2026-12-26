@@ -1,4 +1,4 @@
-import { VERSION_HEADER, SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
+import { PERSONAL_LINK_LIMIT, VERSION_HEADER, SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
 import type { Audience } from '../../../src/io/linkAccess.ts'
 import { DAY, counted, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import { hookHostOk, hookMessage, hostOf, landingOf, noticeLink } from '../words.ts'
@@ -293,6 +293,12 @@ export async function putTeam(
     for (const key of countedAs) {
       if (!(await env.UPLOADS.limit({ key })).success) return reply(429, allowed, { error: 'often' })
     }
+  }
+
+  // Bounds what one account stores. First publishes at the same moment can end slightly over; the upload limit bounds that.
+  if (personal && !existing) {
+    const live = (await env.RECORDS.listFor(who.uid)).filter((link) => link.expiresAt.getTime() > at)
+    if (live.length >= PERSONAL_LINK_LIMIT) return reply(409, allowed, { error: 'links-full' })
   }
 
   const payload = await readToLimit(request)

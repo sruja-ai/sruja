@@ -91,7 +91,10 @@ Updates send `named`. The owner starts alone and can add verified Google address
 Workspace accounts. First access binds each address to its account. These links cannot be
 listed, opened to a Workspace, or moved by the Workspace recovery script.
 
-Stop personal links before rolling back to an older service that cannot open them.
+One personal account can have 50 live links. The next first publish returns 409 `links-full`; updates still work.
+
+Do not roll back to v0.7.3 or older while personal links exist: from reading that code, it would let any personal account
+that has the link open it. Versions 0.8 to 0.11.1 refuse personal links. Version 0.12.0 and later support them.
 
 For Workspace links, the following access rules apply. Without a token, a read returns
 404 `none`, as if the link did not exist. An invalid or expired token returns 401. A valid sign-in from a
