@@ -2,6 +2,7 @@ import { importDiagram } from '../io/importExport.ts'
 import type { FeedbackAnchor, FeedbackTarget } from '../io/linkFeedback.ts'
 import { fetchTeamVersion } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
+import { flowsOf, stepsOf } from '../model/flows.ts'
 import type { Model } from '../model/types.ts'
 import { otherPacksOf } from '../packs/appRegistry.ts'
 import { questionKey, questionsAbout, runRules } from '../rules/engine.ts'
@@ -11,7 +12,7 @@ import { unreadableVersionWords } from './discussionWords.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 
 /** Something a question can be about, in the words of the published version. */
-export type AskPlace = { label: string; anchor: FeedbackAnchor }
+export type AskPlace = { label: string; anchor: FeedbackAnchor; scenarios?: Model }
 
 const WHOLE_LINK: AskPlace = { label: 'The whole link', anchor: { kind: 'link' } }
 
@@ -46,6 +47,11 @@ async function placesIn(published: unknown, version: number, openId: string, sel
   return [
     ...(chosen ? [chosen, ...(await reviewPlaces(here.model, chosen))] : []),
     ...(diagram === null ? [] : [{ label: `The diagram ${here.name}`, anchor: { kind: 'diagram' as const, diagram } }]),
+    ...(flowsOf(here.model).length ? [{
+      label: 'A scenario or step',
+      scenarios: here.model,
+      anchor: diagram === null ? WHOLE_LINK.anchor : { kind: 'diagram' as const, diagram },
+    }] : []),
     WHOLE_LINK,
   ]
 }
@@ -72,4 +78,14 @@ async function reviewPlaces(model: Model, { anchor: { kind, id, diagram } }: Sel
     label: `Review question: ${question.question}`,
     anchor: { kind: 'question', diagram, question: questionKey(question), about: { kind, id } },
   }))
+}
+
+/** Require an explicit scenario choice. A step belongs to the selected scenario's playable sequence. */
+export function questionAnchor(place: AskPlace, flow: string, step: string): FeedbackAnchor | null {
+  const { scenarios, anchor } = place
+  if (!scenarios) return anchor
+  if (anchor.kind !== 'link' && anchor.kind !== 'diagram') return null
+  const match = flowsOf(scenarios).find((one) => one.id === flow)
+  if (!flow || !match || (step && !stepsOf(scenarios, match).some((one) => one.id === step))) return null
+  return { ...anchor, scenario: step ? { flow, step } : { flow } }
 }

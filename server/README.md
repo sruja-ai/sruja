@@ -305,6 +305,13 @@ For a block or connection, send its kind, diagram and id. For example,
 `{"kind":"block","diagram":"shop","id":"cart"}`. Use the edge id for a connection.
 Set `diagram` to `null` for a single diagram.
 
+For a scenario in a bundle use `{"kind":"diagram","diagram":"shop","scenario":{"flow":"checkout","step":"pay"}}`.
+For a single model use `{"kind":"link","scenario":{"flow":"checkout"}}`. Omit `step` for the whole scenario.
+Both ids take up to 128 characters. Step numbers follow playback order including inherited steps.
+Parallel actions share their containing step. The service copies the published scenario name and optional
+step number into the thread title. Deploy the service before the client. Older clients can still open
+the containing version or diagram. Older services refuse the additional fields.
+
 A question can name a block or connection in `about`. For example,
 `{"kind":"question","diagram":"shop","question":"team:cart","about":{"kind":"block","id":"cart"}}`.
 Without `about`, it asks about the whole diagram. The service checks that the target exists in the

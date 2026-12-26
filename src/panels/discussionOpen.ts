@@ -1,5 +1,8 @@
 import type { FeedbackAnchor, FeedbackThread } from '../io/linkFeedback.ts'
 import { landAt } from '../io/landAt.ts'
+import { flowsOf, stepsOf } from '../model/flows.ts'
+import { markOverviewLanding } from '../state/overviewNavigation.ts'
+import { previewJourney } from '../state/diagramNav.ts'
 import { localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -30,14 +33,28 @@ export async function openThreadPlace(share: string, { version, anchor }: Feedba
 
 /** Selects what the anchor names in the version that was just opened. */
 async function landOnAnchor(anchor: FeedbackAnchor): Promise<void> {
-  if (anchor.kind === 'link') return
-  if (anchor.diagram !== null) {
+  if (anchor.kind !== 'link' && anchor.diagram !== null) {
     await landAt({ diagram: anchor.diagram })
     if (useDiagrams.getState().id !== localIdOf(anchor.diagram)) return
   }
   const ui = useUi.getState()
+  if (anchor.kind === 'link' || anchor.kind === 'diagram') {
+    if (!anchor.scenario) return
+    const { flow, step } = anchor.scenario
+    const model = useDiagram.getState().model
+    const found = flowsOf(model).find((one) => one.id === flow)
+    if (!found || (step && !stepsOf(model, found).some((one) => one.id === step))) {
+      ui.toast('info', 'That scenario or step could not be shown in this version.')
+      return
+    }
+    // This explicit destination wins over the phone's first fit, which runs after the canvas mounts.
+    markOverviewLanding(useDiagrams.getState().id)
+    ui.setOverview(false)
+    previewJourney(useDiagrams.getState().id, flow, { stepId: step })
+    return
+  }
   const isQuestion = anchor.kind === 'question'
-  const target = isQuestion ? anchor.about : anchor.kind === 'diagram' ? undefined : anchor
+  const target = isQuestion ? anchor.about : anchor
   if (target) {
     const { nodes, edges } = useDiagram.getState().model
     const isThere = (target.kind === 'block' ? nodes : edges).some((one) => one.id === target.id)

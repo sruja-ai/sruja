@@ -1,10 +1,12 @@
 export type FeedbackTask = { owner: string; due: string; text: string }
 export type FeedbackTarget = { kind: 'block' | 'connection'; id: string }
 
+export type ScenarioTarget = { flow: string; step?: string }
+
 /** A single published diagram has no file id. Its block, connection and question anchors use null. */
 export type FeedbackAnchor =
-  | { kind: 'link' }
-  | { kind: 'diagram'; diagram: string }
+  | { kind: 'link'; scenario?: ScenarioTarget }
+  | { kind: 'diagram'; diagram: string; scenario?: ScenarioTarget }
   | (FeedbackTarget & { diagram: string | null })
   | { kind: 'question'; diagram: string | null; question: string; about?: FeedbackTarget }
 
