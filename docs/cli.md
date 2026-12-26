@@ -15,7 +15,7 @@ npm run cli -- questions --json examples/order-saga.json
 npm run cli -- diff examples/order-saga.json examples/payments-api.json
 npm run cli -- architecture-check origin/main
 npm run cli -- freshness examples/order-saga.json
-npm run cli -- mcp --allow examples
+npm run --silent cli -- mcp --allow examples
 ```
 
 `check` reviews each file and gates on it. `questions` reviews and always exits 0 when the

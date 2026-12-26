@@ -96,7 +96,7 @@ on that connection until you enter a number.
 
 ## Check the same evidence with an agent
 
-Start the [MCP server](cli.md#mcp-server) with `npm run cli -- mcp --allow "$work"`.
+Start the [MCP server](cli.md#mcp-server) with `npm run --silent cli -- mcp --allow "$work"`.
 In your MCP client, call `review_open` with `{"path":"stacked.json"}` and look for
 `core-retry-amplification` on connection `e2`. Call `review_diff` with
 `{"beforePath":"stacked.json","afterPath":"single.json"}`. Its `settled` list
