@@ -75,6 +75,10 @@ describe('the sheet that checks a drawing against a policy', () => {
 
     expect(said).toContain('not legal advice')
     expect(said).toContain('not checked by anyone here')
+    expect(said).toContain('do not block CI')
+    expect(said).toContain('only pack invariants do')
+    expect(said).toContain('stay in this session until you add them to this diagram’s review')
+    expect(said).toContain('separate from Owner in About')
   })
 
   it('summarizes policy results with advisory wording', async () => {

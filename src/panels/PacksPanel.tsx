@@ -1,5 +1,5 @@
 import { CircleExclamationPoint, Package, RotateCw, Sparkles } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { core } from '../packs/core/manifest.ts'
 import { READINESS_RULES, readinessProfileOn } from '../packs/core/readiness.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
@@ -28,6 +28,7 @@ export function PacksPanel() {
   const readinessOn = useDiagram((state) => readinessProfileOn(state.model))
   const [bundled, setBundled] = useState<BundledPack[] | null>(null)
   const [unavailable, setUnavailable] = useState<LeftOut[]>([])
+  const policiesHeadingId = useId()
 
   useEffect(() => {
     void packRegistry.list().then((packs) => {
@@ -145,8 +146,27 @@ export function PacksPanel() {
         </div>
       )}
 
+      <section className="packs__optional" aria-labelledby={policiesHeadingId}>
+        <h3 id={policiesHeadingId} className="packs__heading">Company policies</h3>
+        <div className="packs__policy">
+          <p className="share__note">
+            No code or pull request is needed. Create or import a policy for advisory design checks — they do not block CI (only pack invariants do). New or imported policies stay in this session until you add them to this diagram’s review to save them with the file.
+          </p>
+          <p className="share__note">
+            Policy checks on the owner property read a block or connection’s owner property, separate from Owner in About (used by Production readiness).
+          </p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => useUi.getState().setChecking(true)}
+          >
+            Create or import a policy
+          </button>
+        </div>
+      </section>
+
       <p className="share__note">
-        <span className="pack__legend">Core is always on.</span> Packs are part of the build and are added by pull request.
+        <span className="pack__legend">Core is always on.</span> Built-in packs are part of the build and are added by pull request; use Company policies above for team checks without code.
       </p>
     </section>
   )
