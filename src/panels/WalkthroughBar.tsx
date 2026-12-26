@@ -64,11 +64,13 @@ export function WalkthroughBar() {
 
 /** The offer: what the walkthrough is, the way to take it, and the way to put it away for good. */
 function WalkthroughOffer({ refused, dismiss }: { refused: boolean; dismiss: (event?: MouseEvent<HTMLButtonElement>) => void }) {
+  // An empty canvas has "Try a review" as its one primary button, so this one is plain there.
+  const isCanvasEmpty = useDiagram((state) => state.model.nodes.length === 0)
   return (
     <>
       <p className="walkthrough__text">{refused ? WALKTHROUGH_REFUSED : WALKTHROUGH_OFFER}</p>
       <div className="tips__end">
-        <button type="button" className="button button--primary walkthrough__action" onClick={() => void startWalkthrough()}>
+        <button type="button" className={`button${isCanvasEmpty ? '' : ' button--primary'} walkthrough__action`} onClick={() => void startWalkthrough()}>
           Take the walkthrough
         </button>
         <button type="button" className="button" onClick={dismiss}>
