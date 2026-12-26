@@ -1,18 +1,45 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import type { RefObject } from 'react'
+import { syncFloatingLabels } from './floatingLabels.ts'
 import { applyLowZoomLabels, nextZoomDetail, zoomMeasureBucket } from './zoomDetail.ts'
 import type { ZoomDetail } from './zoomDetail.ts'
 
+function blockIdFromTarget(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null
+  const node = target.closest<HTMLElement>('.react-flow__node[data-id]')
+  if (!node || !node.querySelector(':scope > .block')) return null
+  return node.getAttribute('data-id')
+}
+
 /**
  * Tracks the canvas zoom level on the container element via `--zoom` and `data-zoom-detail`
- * (with hysteresis) so nodes never re-render on every zoom step, and updates low-zoom name
- * visibility directly in the DOM.
+ * (with hysteresis) so nodes never re-render on every zoom step, updates low-zoom name/icon
+ * visibility, and positions floating labels for focused, hovered, and keyboard-focused blocks.
  */
-export function useZoomDetail(surface: RefObject<HTMLDivElement | null>, flow: ReactFlowInstance, nodes: unknown) {
+export function useZoomDetail(
+  surface: RefObject<HTMLDivElement | null>,
+  overlay: RefObject<HTMLDivElement | null>,
+  flow: ReactFlowInstance,
+  nodes: unknown,
+  blockFocused: boolean,
+) {
   const detail = useRef<ZoomDetail>('full')
   const bucket = useRef(-1)
   const frame = useRef<number | null>(null)
+  const hoveredId = useRef<string | null>(null)
+  const keyFocusId = useRef<string | null>(null)
+
+  const syncLabels = useCallback(() => {
+    const element = surface.current
+    const layer = overlay.current
+    if (!element || !layer) return
+    syncFloatingLabels(element, layer, {
+      detail: detail.current,
+      hoveredId: hoveredId.current,
+      keyFocusId: keyFocusId.current,
+    })
+  }, [surface, overlay])
 
   const applyZoom = useCallback(
     (zoom: number, forceMeasure = false) => {
@@ -32,18 +59,23 @@ export function useZoomDetail(surface: RefObject<HTMLDivElement | null>, flow: R
         }
         bucket.current = nextBucket
         applyLowZoomLabels(element, next, zoom)
-      } else if (next === 'low' && nextBucket !== bucket.current && frame.current === null) {
+        syncLabels()
+      } else if (next === 'low' && frame.current === null) {
         frame.current = requestAnimationFrame(() => {
           frame.current = null
           const current = surface.current
           if (!current) return
           const liveZoom = flow.getZoom()
-          bucket.current = zoomMeasureBucket(liveZoom)
-          applyLowZoomLabels(current, detail.current, liveZoom)
+          const liveBucket = zoomMeasureBucket(liveZoom)
+          if (liveBucket !== bucket.current) {
+            bucket.current = liveBucket
+            applyLowZoomLabels(current, detail.current, liveZoom)
+          }
+          syncLabels()
         })
       }
     },
-    [surface, flow],
+    [surface, flow, syncLabels],
   )
 
   useEffect(() => {
@@ -55,9 +87,53 @@ export function useZoomDetail(surface: RefObject<HTMLDivElement | null>, flow: R
 
   useEffect(() => {
     const element = surface.current
-    if (!element || detail.current !== 'low') return
-    applyLowZoomLabels(element, 'low', flow.getZoom())
-  }, [surface, nodes, flow])
+    if (!element) return
+    if (detail.current === 'low') applyLowZoomLabels(element, 'low', flow.getZoom())
+    // Wait one frame so React Flow commits selection/focus classes before measuring rects.
+    const id = requestAnimationFrame(syncLabels)
+    return () => cancelAnimationFrame(id)
+  }, [surface, nodes, blockFocused, flow, syncLabels])
+
+  useEffect(() => {
+    const element = surface.current
+    if (!element) return
+    const onPointerOver = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return
+      const id = blockIdFromTarget(event.target)
+      if (id === hoveredId.current) return
+      hoveredId.current = id
+      syncLabels()
+    }
+    const onPointerOut = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return
+      const nextId = blockIdFromTarget(event.relatedTarget)
+      if (nextId === hoveredId.current) return
+      hoveredId.current = nextId
+      syncLabels()
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      const id = blockIdFromTarget(event.target)
+      if (id === keyFocusId.current) return
+      keyFocusId.current = id
+      syncLabels()
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      const nextId = blockIdFromTarget(event.relatedTarget)
+      if (nextId === keyFocusId.current) return
+      keyFocusId.current = nextId
+      syncLabels()
+    }
+    element.addEventListener('pointerover', onPointerOver)
+    element.addEventListener('pointerout', onPointerOut)
+    element.addEventListener('focusin', onFocusIn)
+    element.addEventListener('focusout', onFocusOut)
+    return () => {
+      element.removeEventListener('pointerover', onPointerOver)
+      element.removeEventListener('pointerout', onPointerOut)
+      element.removeEventListener('focusin', onFocusIn)
+      element.removeEventListener('focusout', onFocusOut)
+    }
+  }, [surface, syncLabels])
 
   return applyZoom
 }

@@ -104,12 +104,12 @@ export function useDrawnDiagram() {
         if (!isGroup(target) || touching.length > 0) {
           const keptEdges = new Set(touching.map((edge) => edge.id))
           const keptNodes = new Set([target.id, ...touching.flatMap((edge) => [edge.from, edge.to])])
-          const neighborNodes = new Set([...keptNodes].filter((id) => id !== target.id))
+          const neighbourNodes = new Set([...keptNodes].filter((id) => id !== target.id))
           return {
             nodes: new Set(model.nodes.filter((node) => !keptNodes.has(node.id)).map((node) => node.id)),
             edges: new Set(model.edges.filter((edge) => !keptEdges.has(edge.id)).map((edge) => edge.id)),
-            neighborNodes,
-            neighborEdges: keptEdges,
+            neighbourNodes,
+            neighbourEdges: keptEdges,
             blockFocused: true,
           }
         }
@@ -136,11 +136,11 @@ export function useDrawnDiagram() {
   // like the lines the badges stand on.
   const reaches = useMemo(() => badgeReachesOf(model, routes), [model, routes])
   const nodes = useMemo(
-    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, neighbor: marks.neighborNodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
+    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, neighbour: marks.neighbourNodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
     [model, pickedNodes, asked, marks, comparison, overlapping, packs, reaches],
   )
   const edges = useMemo(
-    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbor: marks.neighborEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
+    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbour: marks.neighbourEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
     [model, pickedEdges, marks, comparison, routes, asked],
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.

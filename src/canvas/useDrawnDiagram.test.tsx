@@ -37,7 +37,7 @@ function marks(drawing = diagram) {
   return dimmed
 }
 
-it('dims unrelated items after a Review block jump and focuses neighbors on a regular single-block selection', () => {
+it('dims unrelated items after a Review block jump and focuses neighbours on a regular single-block selection', () => {
   useUi.getState().select({ nodes: ['api'] }, { keepTab: true, fromReview: true })
   expect(marks()).toEqual({ nodes: ['db', 'worker'], edges: ['api->db', 'worker->db'] })
   useUi.getState().select({ nodes: ['api'] })
@@ -46,23 +46,23 @@ it('dims unrelated items after a Review block jump and focuses neighbors on a re
   expect(marks()).toEqual({ nodes: [], edges: [] })
 })
 
-it('highlights a single selected block, its connections and neighbors, and marks neighbors', () => {
+it('highlights a single selected block, its connections and neighbours, and marks neighbours', () => {
   useDiagram.setState({ model: diagram })
   useUi.getState().select({ nodes: ['api'] })
-  let result: { dimmedNodes: string[]; dimmedEdges: string[]; neighborNodes: string[]; neighborEdges: string[]; blockFocused: boolean } | undefined
+  let result: { dimmedNodes: string[]; dimmedEdges: string[]; neighbourNodes: string[]; neighbourEdges: string[]; blockFocused: boolean } | undefined
   function Diagram() {
     const { nodes, edges, blockFocused } = useDrawnDiagram()
     result = {
       dimmedNodes: nodes.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
       dimmedEdges: edges.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
-      neighborNodes: nodes.filter((item) => item.className?.split(' ').includes('is-focus-neighbor')).map((item) => item.id),
-      neighborEdges: edges.filter((item) => item.className?.split(' ').includes('is-focus-neighbor')).map((item) => item.id),
+      neighbourNodes: nodes.filter((item) => item.className?.split(' ').includes('is-focus-neighbour')).map((item) => item.id),
+      neighbourEdges: edges.filter((item) => item.className?.split(' ').includes('is-focus-neighbour')).map((item) => item.id),
       blockFocused,
     }
     return null
   }
   renderToStaticMarkup(<Diagram />)
-  expect(result).toEqual({ dimmedNodes: ['worker'], dimmedEdges: ['worker->db'], neighborNodes: ['db'], neighborEdges: ['api->db'], blockFocused: true })
+  expect(result).toEqual({ dimmedNodes: ['worker'], dimmedEdges: ['worker->db'], neighbourNodes: ['db'], neighbourEdges: ['api->db'], blockFocused: true })
 
   // Selecting several blocks clears single-block focus.
   useUi.getState().select({ nodes: ['api', 'worker'] })

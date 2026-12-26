@@ -96,6 +96,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const highContrast = useHighContrast()
   const flow = useReactFlow()
   const surface = useRef<HTMLDivElement>(null)
+  const labelOverlay = useRef<HTMLDivElement>(null)
 
   const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused } = useDrawnDiagram()
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
@@ -191,7 +192,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => observer.disconnect()
   }, [flow])
 
-  const applyZoom = useZoomDetail(surface, flow, nodes)
+  const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused)
 
   const { moving, onMoveEnd: keepMoveEnd } = useKeptView(leaveWhole, onViewportChange)
 
@@ -321,6 +322,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       </LinkWords.Provider>
 
       <LinkWordsCut over={cutAround} words={words} />
+      <div ref={labelOverlay} className="zoom-floating-labels" aria-hidden="true" />
       {model.nodes.length === 0 && !draggingType && <EmptyCanvas />}
       <LayerBands />
       {/* The key to the diagram stays in a presentation when it is on. */}

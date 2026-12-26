@@ -1,6 +1,37 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
+import { resizeBlock } from '../../model/ops.ts'
+import { storedOf } from '../../model/groups.ts'
 import { useDiagram } from '../../state/store.ts'
+
+// Batch height settlements triggered in the same render turn so opening or exiting low zoom on a
+// large diagram runs layout routing once instead of once per block.
+const pendingHeights = new Map<string, number>()
+let flushQueued = false
+
+function flushPendingHeights(): void {
+  flushQueued = false
+  if (pendingHeights.size === 0) return
+  const entries = [...pendingHeights.entries()]
+  pendingHeights.clear()
+  let next = useDiagram.getState().model
+  let changed = false
+  for (const [id, height] of entries) {
+    if (!next.nodes.some((node) => node.id === id)) continue
+    if (next.layout[id]?.h === height) continue
+    next = resizeBlock(next, id, { w: storedOf(next, id).w, h: height })
+    changed = true
+  }
+  if (changed) useDiagram.setState({ model: next })
+}
+
+function queueSettleBlock(id: string, height: number): void {
+  pendingHeights.set(id, height)
+  if (!flushQueued) {
+    flushQueued = true
+    queueMicrotask(flushPendingHeights)
+  }
+}
 
 /**
  * A block is never shorter than its words, and a note never shorter than its lines. When they
@@ -50,7 +81,7 @@ export function useHeightFollow<Element extends HTMLElement>(
     if (stored === undefined || Math.abs(stored - height) < 1) return
     // The words changed on a thing that was just tall enough for the old ones: it follows them down as well as up.
     const reworded = was !== null && was.words !== words && Math.abs(stored - was.height) < 1
-    if (height > stored || reworded) useDiagram.getState().settleBlock(id, height)
+    if (height > stored || reworded) queueSettleBlock(id, height)
   }
 
   // After each change of the words, or of what is stored for them. The latest rendering has been noted by the effect above.

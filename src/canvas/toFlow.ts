@@ -65,7 +65,7 @@ export type NodeMarks = {
   /** Differing from the design on comparison. */
   differing?: ReadonlyMap<string, DifferenceMark>
   /** Directly connected to the single selected block. */
-  neighbor?: ReadonlySet<string>
+  neighbour?: ReadonlySet<string>
 }
 
 /** How connections are marked beyond the selection. */
@@ -79,7 +79,7 @@ export type LinkMarks = {
   /** Differing from the design on comparison. */
   differing?: ReadonlyMap<string, DifferenceMark>
   /** Connected directly to the single selected block. */
-  neighbor?: ReadonlySet<string>
+  neighbour?: ReadonlySet<string>
 }
 
 const DIFFERENCE_WORDS: Record<DifferenceMark, string> = { 'only-here': 'only in this design', changed: 'set differently in the other design' }
@@ -118,7 +118,7 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
       ...(node.parent === undefined ? {} : { parentId: node.parent }),
     }
     // While a layer is highlighted or a step is on show, everything else is dimmed. What covers something else is marked, so it can be found.
-    const classNames = [marks.dimmed?.has(node.id) ? 'is-dimmed' : null, marks.neighbor?.has(node.id) ? 'is-focus-neighbor' : null, marks.overlapping?.has(node.id) ? 'is-overlapping' : null, marks.lit?.has(node.id) ? 'is-lit' : null, down ? 'is-down' : null, difference ? `is-${difference}` : null]
+    const classNames = [marks.dimmed?.has(node.id) ? 'is-dimmed' : null, marks.neighbour?.has(node.id) ? 'is-focus-neighbour' : null, marks.overlapping?.has(node.id) ? 'is-overlapping' : null, marks.lit?.has(node.id) ? 'is-lit' : null, down ? 'is-down' : null, difference ? `is-${difference}` : null]
     const shade = classNames.filter(Boolean).join(' ')
     const marked = shade ? { className: shade } : {}
     if (kind === 'block') {
@@ -166,12 +166,12 @@ export function toFlowEdges(
     const asked = questions.get(edge.id)
     const difference = marks.differing?.get(edge.id)
     const going = carries === undefined ? undefined : carries.back ? 'back' : carries.kind
-    const neighbor = marks.neighbor?.has(edge.id) === true
-    const classNames = [dimmed ? 'is-dimmed' : null, neighbor ? 'is-focus-neighbor' : null, going === undefined ? null : 'is-travelling', going === 'back' ? 'is-travelling-back' : null, difference ? `is-${difference}` : null]
+    const neighbour = marks.neighbour?.has(edge.id) === true
+    const classNames = [dimmed ? 'is-dimmed' : null, neighbour ? 'is-focus-neighbour' : null, going === undefined ? null : 'is-travelling', going === 'back' ? 'is-travelling-back' : null, difference ? `is-${difference}` : null]
     // React Flow turns this into an arrowhead at the end of the line, in the colour given. A connection carrying a dot back
     // the other way has its arrowhead at the start instead, pointing the way the dot goes.
     const arrow = { type: MarkerType.ArrowClosed, width: 16, height: 16 }
-    const colour = isSelected || neighbor || carries !== undefined || difference ? 'var(--accent)' : 'var(--link-arrow)'
+    const colour = isSelected || neighbour || carries !== undefined || difference ? 'var(--accent)' : 'var(--link-arrow)'
     return {
       id: edge.id,
       type: 'flow',

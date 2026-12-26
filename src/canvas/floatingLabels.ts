@@ -1,0 +1,235 @@
+/*
+ * Computes collision-free screen-space placements for floating block labels shown while zoomed
+ * out: the focused block and its neighbours, plus any single block on hover or keyboard focus.
+ */
+
+export type ScreenRect = { x: number; y: number; w: number; h: number }
+
+export type FloatingLabelTarget = {
+  id: string
+  text: string
+  rect: ScreenRect
+  labelW: number
+  labelH: number
+  primary: boolean
+}
+
+export type PlacedFloatingLabel = FloatingLabelTarget & {
+  placed: ScreenRect
+}
+
+const GAP = 4
+const EDGE_MARGIN = 6
+const EXTRA_STEPS = 4
+
+function intersects(a: ScreenRect, b: ScreenRect, pad = 2): boolean {
+  return !(
+    a.x + a.w + pad <= b.x ||
+    b.x + b.w + pad <= a.x ||
+    a.y + a.h + pad <= b.y ||
+    b.y + b.h + pad <= a.y
+  )
+}
+
+function overlapArea(a: ScreenRect, b: ScreenRect): number {
+  const ox = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+  const oy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+  return ox * oy
+}
+
+function clampToBounds(rect: ScreenRect, bounds: { w: number; h: number }): ScreenRect {
+  const maxX = Math.max(EDGE_MARGIN, bounds.w - rect.w - EDGE_MARGIN)
+  const maxY = Math.max(EDGE_MARGIN, bounds.h - rect.h - EDGE_MARGIN)
+  return {
+    x: Math.min(maxX, Math.max(EDGE_MARGIN, rect.x)),
+    y: Math.min(maxY, Math.max(EDGE_MARGIN, rect.y)),
+    w: rect.w,
+    h: rect.h,
+  }
+}
+
+function candidatePositions(target: FloatingLabelTarget, bounds: { w: number; h: number }): ScreenRect[] {
+  const { rect, labelW, labelH } = target
+  const centreX = rect.x + rect.w / 2 - labelW / 2
+  const centreY = rect.y + rect.h / 2 - labelH / 2
+  const raw: ScreenRect[] = [
+    { x: centreX, y: rect.y - labelH - GAP, w: labelW, h: labelH },
+    { x: centreX, y: rect.y + rect.h + GAP, w: labelW, h: labelH },
+    { x: rect.x, y: rect.y - labelH - GAP, w: labelW, h: labelH },
+    { x: rect.x + rect.w - labelW, y: rect.y - labelH - GAP, w: labelW, h: labelH },
+    { x: rect.x, y: rect.y + rect.h + GAP, w: labelW, h: labelH },
+    { x: rect.x + rect.w - labelW, y: rect.y + rect.h + GAP, w: labelW, h: labelH },
+    { x: rect.x + rect.w + GAP, y: centreY, w: labelW, h: labelH },
+    { x: rect.x - labelW - GAP, y: centreY, w: labelW, h: labelH },
+  ]
+  for (let step = 1; step <= EXTRA_STEPS; step++) {
+    const offset = step * (labelH + GAP)
+    raw.push({ x: centreX, y: rect.y - labelH - GAP - offset, w: labelW, h: labelH })
+    raw.push({ x: centreX, y: rect.y + rect.h + GAP + offset, w: labelW, h: labelH })
+  }
+  return raw.map((candidate) => clampToBounds(candidate, bounds))
+}
+
+/**
+ * Places each target label just above or below its box (falling back to sides or further vertical
+ * offsets) while staying inside `bounds` and avoiding `obstacles` and earlier placed labels.
+ */
+export function placeFloatingLabels(
+  targets: readonly FloatingLabelTarget[],
+  obstacles: readonly ScreenRect[],
+  bounds: { w: number; h: number },
+): PlacedFloatingLabel[] {
+  const ordered = [...targets].sort((a, b) => {
+    if (a.primary !== b.primary) return a.primary ? -1 : 1
+    if (Math.abs(a.rect.y - b.rect.y) > 4) return a.rect.y - b.rect.y
+    return a.rect.x - b.rect.x
+  })
+
+  const placedLabels: ScreenRect[] = []
+  const results: PlacedFloatingLabel[] = []
+
+  for (const target of ordered) {
+    const candidates = candidatePositions(target, bounds)
+    let chosen: ScreenRect | null = null
+    for (const candidate of candidates) {
+      const hitsObstacle = obstacles.some((obs) => intersects(candidate, obs))
+      if (hitsObstacle) continue
+      const hitsLabel = placedLabels.some((prev) => intersects(candidate, prev))
+      if (hitsLabel) continue
+      chosen = candidate
+      break
+    }
+    if (!chosen) {
+      // Fallback on very tight viewports: pick the candidate with the smallest total overlap.
+      let bestScore = Infinity
+      chosen = candidates[0]!
+      for (const candidate of candidates) {
+        const score =
+          obstacles.reduce((sum, obs) => sum + overlapArea(candidate, obs), 0) * 2 +
+          placedLabels.reduce((sum, prev) => sum + overlapArea(candidate, prev), 0)
+        if (score < bestScore) {
+          bestScore = score
+          chosen = candidate
+        }
+      }
+    }
+    placedLabels.push(chosen)
+    results.push({ ...target, placed: chosen })
+  }
+
+  return results
+}
+
+let cachedMeasureCtx: CanvasRenderingContext2D | null | undefined
+
+function measureLabelWidth(text: string, fontFamily: string): number {
+  if (cachedMeasureCtx === undefined) {
+    cachedMeasureCtx = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
+  }
+  const ctx = cachedMeasureCtx
+  const width = ctx
+    ? ((ctx.font = `600 12px ${fontFamily}`), ctx.measureText(text).width)
+    : text.length * 6.8
+  return Math.ceil(width) + 14
+}
+
+function readBlockName(block: HTMLElement): string {
+  const nameEl = block.querySelector<HTMLElement>('.block__name')
+  if (!nameEl) return ''
+  const parts = nameEl.querySelectorAll<HTMLElement>('.block__line')
+  return (parts.length > 0
+    ? [...parts].map((part) => part.textContent ?? '').join(' ')
+    : (nameEl.textContent ?? '')).trim()
+}
+
+export type FloatingLabelState = {
+  detail: 'full' | 'low'
+  hoveredId: string | null
+  keyFocusId: string | null
+}
+
+/**
+ * Updates the screen-space floating label overlay directly in the DOM so hover, keyboard focus,
+ * pan, zoom, and single-block focus stay responsive without re-rendering nodes.
+ */
+export function syncFloatingLabels(
+  surface: HTMLElement,
+  overlay: HTMLElement,
+  state: FloatingLabelState,
+): void {
+  if (state.detail !== 'low') {
+    if (overlay.childElementCount > 0) overlay.replaceChildren()
+    return
+  }
+
+  const surfaceRect = surface.getBoundingClientRect()
+  const bounds = { w: surfaceRect.width, h: surfaceRect.height }
+  const blockFocused = surface.hasAttribute('data-block-focus')
+  const candidateNodes = new Set<HTMLElement>()
+
+  if (blockFocused) {
+    for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.selected, .react-flow__node.is-focus-neighbour')) {
+      candidateNodes.add(el)
+    }
+  }
+  for (const id of [state.hoveredId, state.keyFocusId]) {
+    if (!id) continue
+    const el = surface.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)
+    if (el) candidateNodes.add(el)
+  }
+
+  if (candidateNodes.size === 0) {
+    if (overlay.childElementCount > 0) overlay.replaceChildren()
+    return
+  }
+
+  const fontFamily = getComputedStyle(surface).fontFamily || 'system-ui, sans-serif'
+  const obstacles: ScreenRect[] = []
+  const targets: FloatingLabelTarget[] = []
+
+  for (const nodeEl of candidateNodes) {
+    const block = nodeEl.querySelector<HTMLElement>(':scope > .block')
+    if (!block) continue
+    const rawRect = nodeEl.getBoundingClientRect()
+    const rect: ScreenRect = {
+      x: rawRect.left - surfaceRect.left,
+      y: rawRect.top - surfaceRect.top,
+      w: rawRect.width,
+      h: rawRect.height,
+    }
+    obstacles.push(rect)
+    if (!block.hasAttribute('data-name-hidden')) continue
+    const id = nodeEl.getAttribute('data-id') ?? ''
+    const text = readBlockName(block)
+    if (!id || !text) continue
+    const labelW = Math.min(bounds.w - EDGE_MARGIN * 2, measureLabelWidth(text, fontFamily))
+    const labelH = 20
+    targets.push({
+      id,
+      text,
+      rect,
+      labelW,
+      labelH,
+      primary: nodeEl.classList.contains('selected') || id === state.hoveredId || id === state.keyFocusId,
+    })
+  }
+
+  if (targets.length === 0) {
+    if (overlay.childElementCount > 0) overlay.replaceChildren()
+    return
+  }
+
+  const placed = placeFloatingLabels(targets, obstacles, bounds)
+  const fragment = document.createDocumentFragment()
+  for (const item of placed) {
+    const pill = document.createElement('div')
+    pill.className = `zoom-floating-label${item.primary ? ' is-primary' : ''}`
+    pill.setAttribute('data-for', item.id)
+    pill.textContent = item.text
+    pill.style.left = `${Math.round(item.placed.x)}px`
+    pill.style.top = `${Math.round(item.placed.y)}px`
+    pill.style.maxWidth = `${Math.round(item.placed.w)}px`
+    fragment.appendChild(pill)
+  }
+  overlay.replaceChildren(fragment)
+}
