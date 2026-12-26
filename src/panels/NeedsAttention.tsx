@@ -39,7 +39,8 @@ const NO_ENDS: Readonly<Record<string, string>> = {}
 
 function useAttention() {
   const kept = useDiagramsKept()
-  const { id, name } = useDiagrams.getState()
+  const id = useDiagrams((state) => state.id)
+  const name = useDiagrams((state) => state.name)
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const own = useOwnLinks()
@@ -108,6 +109,7 @@ function WeeklyChoice() {
       Show a weekly summary in this browser
     </label>
     <p className="attention__summary">See counts the next time you open the Library after seven days. Systems with team links are excluded. Uncheck to stop.</p>
+    {!locks && <p className="attention__summary">This browser cannot coordinate between tabs, so the weekly summary is skipped here.</p>}
     {storageTrouble && <p role="alert">Could not save this preference. Check browser storage.</p>}
   </div>
 }

@@ -34,6 +34,7 @@ export function DependantSystems({ rootId }: { rootId: string }) {
 }
 
 function Dependants({ share }: { share: string }) {
+  const openId = useDiagrams((state) => state.id)
   const follow = useCallback((tell: (state: Followed<Dependant[] | null>) => void) => followForAccount((token) => fetchDependants(share, token), tell), [share])
   const { status, heard, refusal, refresh } = useFollowing(follow, { status: 'loading', heard: null, refusal: null })
   const heading = useRef<HTMLHeadingElement>(null)
@@ -57,7 +58,7 @@ function Dependants({ share }: { share: string }) {
         Who depends on this system
       </h3>
       <p className="overview__note">Declared dependencies from systems you can open in the directory. Older systems appear after their next publish.</p>
-      {import.meta.env.VITE_VERSION_REVIEW === '1' && !!heard?.length && teamOriginOf(useDiagrams.getState().id)?.share === share && (
+      {import.meta.env.VITE_VERSION_REVIEW === '1' && !!heard?.length && teamOriginOf(openId)?.share === share && (
         <button type="button" className="button directory__more" onClick={() => {
           if (teamOriginOf(useDiagrams.getState().id)?.share === share) useUi.getState().setVersionReview(true)
         }}>Review this system with affected teams</button>
