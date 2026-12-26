@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.13.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.12.0...sruja-v0.13.0) (2026-12-26)
+
+
+### Features
+
+* **cli:** show in diff when worst-case retry calls increase ([#885](https://github.com/sruja-ai/sruja/issues/885)) ([eb4dd3f](https://github.com/sruja-ai/sruja/commit/eb4dd3ff054ca7094cb04c2905826702a39d71da)), closes [#872](https://github.com/sruja-ai/sruja/issues/872)
+* **cli:** warn when requested and evaluated pack versions differ ([#879](https://github.com/sruja-ai/sruja/issues/879)) ([0cf0c13](https://github.com/sruja-ai/sruja/commit/0cf0c1370e9dee24c4780d3d72ccea01dd1c02b4))
+* **import:** open existing systems directly from the empty canvas ([#878](https://github.com/sruja-ai/sruja/issues/878)) ([ab66a35](https://github.com/sruja-ai/sruja/commit/ab66a35445dad784714cca13e5374d5459e5480b))
+* **import:** validate AI-generated diagrams and explain corrections ([#881](https://github.com/sruja-ai/sruja/issues/881)) ([e8baffb](https://github.com/sruja-ai/sruja/commit/e8baffb163e60677bbbe19cd4213ea4fa65654c0))
+* **review:** jump from the CI blocker count to the first blocking finding ([#870](https://github.com/sruja-ai/sruja/issues/870)) ([#880](https://github.com/sruja-ai/sruja/issues/880)) ([44ec441](https://github.com/sruja-ai/sruja/commit/44ec441cb8cdb08e351ad44504d8f07c9db9f77b))
+* **review:** open company policies from pack settings ([#884](https://github.com/sruja-ai/sruja/issues/884)) ([b5ee2a3](https://github.com/sruja-ai/sruja/commit/b5ee2a39f69ac800d15eedbb731891aab0f97362))
+
+
+### Bug Fixes
+
+* **build:** load the layers editor when its section opens ([#892](https://github.com/sruja-ai/sruja/issues/892)) ([913949d](https://github.com/sruja-ai/sruja/commit/913949d6bfbe8e733ff7971bd4cb984cd81611eb))
+* **concerns:** use the local date and show team concerns below the key journeys ([#858](https://github.com/sruja-ai/sruja/issues/858)) ([e62694b](https://github.com/sruja-ai/sruja/commit/e62694baaf9d6acdf0288f60341d123d9d365e08))
+* **import:** keep import choices together on narrow screens ([#882](https://github.com/sruja-ai/sruja/issues/882)) ([a1517b6](https://github.com/sruja-ai/sruja/commit/a1517b6380f3222475cd423ff4c87df50b3e7725))
+* **phone:** keep the chosen tab when properties open after a tap ([#861](https://github.com/sruja-ai/sruja/issues/861)) ([c041fbf](https://github.com/sruja-ai/sruja/commit/c041fbffa857c549dcf8806dae2b4ee66a1f3f20))
+* **phone:** open a block's properties when it is tapped in a narrow window ([#857](https://github.com/sruja-ai/sruja/issues/857)) ([462ab4f](https://github.com/sruja-ai/sruja/commit/462ab4f40f0f091b702d07bf7b93e2e4b93e6c79))
+* **project:** clear a refused target file and show names in the link editor ([#859](https://github.com/sruja-ai/sruja/issues/859)) ([0763d67](https://github.com/sruja-ai/sruja/commit/0763d679c2f03aec91d4f9da9c91539f8becdb76))
+* **review:** keep lost retry evidence unverified across reimports ([#877](https://github.com/sruja-ai/sruja/issues/877)) ([b81eadd](https://github.com/sruja-ai/sruja/commit/b81eaddbf1730fcc1d373a1b10bf8b65127997c1))
+* **rules:** treat whitespace-only policy evidence as missing ([#865](https://github.com/sruja-ai/sruja/issues/865)) ([#883](https://github.com/sruja-ai/sruja/issues/883)) ([d6e5d37](https://github.com/sruja-ai/sruja/commit/d6e5d375c65611236a30f72153e8db6a570362db))
+* **share:** refresh the list of links for a copy and name places without IDs ([#860](https://github.com/sruja-ai/sruja/issues/860)) ([83e97ba](https://github.com/sruja-ai/sruja/commit/83e97ba4a87ca8e3bf95640f581a58b0f2674a9e))
+* **storage:** prevent duplicate migration backups and restore navigation checks ([#886](https://github.com/sruja-ai/sruja/issues/886)) ([e8f4db7](https://github.com/sruja-ai/sruja/commit/e8f4db7114321aef0043cac15fbd7e2699a3447c))
+
 ## [0.12.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.11.1...sruja-v0.12.0) (2026-12-25)
 
 
