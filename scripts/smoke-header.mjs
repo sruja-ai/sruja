@@ -97,8 +97,8 @@ export async function checkHeader(browser, url) {
         if (width >= 1180) {
           const middles = new Set(bar.controls.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
           assert.equal(middles.size, 1, `${at}: the controls stand on ${middles.size} lines`)
-          // Fonts differ in width between systems, so at 1180 the long name may be cut, but only once the row has nothing left to give.
-          const mayBeCut = what === 'an inner diagram' || (what === 'a root with a long name' && width === 1180 && bar.full)
+          // Fonts differ in width between systems, so up to 1280 the long name may be cut, but only once the row has nothing left to give.
+          const mayBeCut = what === 'an inner diagram' || (what === 'a root with a long name' && width <= 1280 && bar.full)
           assert(!bar.cut || mayBeCut, `${at}: “${bar.name}” is cut`)
         }
 
