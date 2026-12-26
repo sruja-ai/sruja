@@ -2,7 +2,7 @@ import { Firestore } from '@google-cloud/firestore'
 import { firestoreShareDb } from '../firestoreShareDb.ts'
 import { describe, expect, it, vi } from 'vitest'
 import type { AccessRequest } from '../../../src/io/linkAccess.ts'
-import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
+import { PERSONAL_LINK_LIMIT, VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
 import { moveByOperator } from '../accessRules.ts'
 import type { Who } from '../http.ts'
@@ -493,9 +493,7 @@ describe('personal team links', () => {
   const maker = { ...owner, hd: undefined, personalGoogle: true }
   const first = { ...content, audience: 'personal' }
   it('requires explicit creation, a confirmed Google account and a named-only audience', async () => {
-    const { call, env, records } = await world()
-    expect((await call(maker, 'PUT', path, first)).status).toBe(403)
-    env.PERSONAL_TEAMS = true
+    const { call, records } = await world()
     for (const who of [personal, { ...maker, emailVerified: false }, { ...maker, authTime: 0 }, owner]) {
       expect((await call(who, 'PUT', path, first)).status).toBeGreaterThanOrEqual(400)
     }
@@ -514,9 +512,19 @@ describe('personal team links', () => {
     expect((await call(maker, 'POST', path + '/access', { action: 'set-audience', audience: 'workspace' })).status).toBe(403)
   })
 
+  it('refuses a new link past the limit, still updates the ones there, and makes room when one stops', async () => {
+    const { call } = await world()
+    // This account also owns the Workspace link the setup made. My links hides it, so it must not count.
+    const at = (n: number) => `/s/personallink${String(n).padStart(4, '0')}`
+    for (let n = 1; n <= PERSONAL_LINK_LIMIT; n++) expect((await call(maker, 'PUT', at(n), first)).status).toBe(201)
+    expect(await call(maker, 'PUT', at(99), first)).toMatchObject({ status: 409, body: { error: 'links-full' } })
+    expect((await call(maker, 'PUT', at(1), { ...content, audience: 'named' }, 1)).status).toBe(200)
+    expect((await call(maker, 'DELETE', at(1))).status).toBeLessThan(300)
+    expect((await call(maker, 'PUT', at(99), first)).status).toBe(201)
+  })
+
   it('binds a verified address, supports publishing, and revokes across versions and watching', async () => {
-    const { call, env } = await world()
-    env.PERSONAL_TEAMS = true
+    const { call } = await world()
     const change = (action: string, who: Who = maker) => call(who, 'POST', path + '/access', { action, email: reader.email })
     expect((await call(maker, 'PUT', path, first)).status).toBe(201)
     expect((await call(personal, 'GET', path)).status).toBeGreaterThanOrEqual(400)

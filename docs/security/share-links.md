@@ -63,7 +63,7 @@ key in the link. That is the mode: the person making it is told, in the Share sh
 - **Named readers.** The owner can restrict a link from its first publish or later. Only the owner,
   publishers who accepted and named readers in that Workspace can read it or its history. An invitation
   or ownership offer alone gives no access. The service refuses a link if it cannot read its audience.
-- **Verified addresses.** The owner names up to 100 Workspace addresses. The first account to read with
+- **Verified addresses.** The owner of a Workspace link names up to 100 addresses in that Workspace. The first account to read with
   a matching verified address keeps that place, even if its address changes. Seeing the link in the
   directory or a watch list also counts. A later holder of the address gets no rights from that grant.
   When the owner hands the link over, their account stays on the reader list.
@@ -103,7 +103,9 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   was suspended. A 401 asks the person to sign in again, which re-runs `/me/session`.
 - **Wrong domain.** 403 `team`. No token at all: 404 `none` on a bare GET (so the link does not say it is a team link)
   and a clear "Sign in to open this team link" when the app is already following one.
-- **Personal Google accounts** can own anonymous links and cannot make or open team links. The sheet says so.
+- **Personal Google accounts** can make team links for named readers only, never for a Workspace or the directory.
+  The owner names up to 100 verified Google addresses, from any Workspace or none. An account can make a
+  new personal link while it owns fewer than 50 live ones. Taking over a link or renewing one is never refused for this.
 - **What is kept.** Title, maker, domain, lifetime (30/90/365 days, default 90) and the diagram JSON. Each new version
   also keeps the address and the account id of the person who published it, so that they cannot review it under another
   address. No answer of the service gives an account id. No Google access token is stored. Drive's token client is a separate sign-in and stays in memory only.

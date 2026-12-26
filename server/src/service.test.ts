@@ -533,12 +533,12 @@ describe('what the service says of itself', () => {
   it('tells a page whether it asks for proof, and what it allows', async () => {
     const back = await call('GET', '/config', { headers: { Origin: 'https://sruja.ai' } }, elsewhere('https://sruja.ai'))
 
-    expect(await back.json()).toEqual({ turnstile: '0x4AAA', maxBytes: MOST, days: 365 })
+    expect(await back.json()).toEqual({ turnstile: '0x4AAA', maxBytes: MOST, days: 365, personalTeams: true })
     expect(back.headers.get('access-control-allow-origin')).toBe('https://sruja.ai')
   })
 
   it('says no proof is asked where no check is set up', async () => {
-    expect(await (await call('GET', '/config')).json()).toEqual({ turnstile: null, maxBytes: MOST, days: 365 })
+    expect(await (await call('GET', '/config')).json()).toEqual({ turnstile: null, maxBytes: MOST, days: 365, personalTeams: true })
   })
 
   it('answers nothing at an address it does not know', async () => {

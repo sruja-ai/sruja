@@ -4,6 +4,8 @@
 
 /** Per-link limits shared by the access editor and service. */
 export const READER_LIMIT = 100
+/** The most live team links one personal Google account can make. Expired and stopped links do not count. */
+export const PERSONAL_LINK_LIMIT = 50
 export const PUBLISHER_LIMIT = 100
 export const REVIEWER_LIMIT = 10
 

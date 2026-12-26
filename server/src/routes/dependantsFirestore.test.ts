@@ -20,8 +20,8 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('finds 200 dependants, and follows
     }, version === 1 ? null : version - 1, 20, undefined, undefined, true)
     const ids = Array.from({ length: 200 }, aLinkId)
     // Keep setup within the emulator's transaction capacity. The competing writes below still run together.
-    for (let i = 0; i < ids.length; i += 20) {
-      const seeded = await Promise.all(ids.slice(i, i + 20).map(id => publish(id, 1, target)))
+    for (let i = 0; i < ids.length; i += 5) {
+      const seeded = await Promise.all(ids.slice(i, i + 5).map(id => publish(id, 1, target)))
       expect(seeded.every(result => result === 'ok')).toBe(true)
     }
     const pointingAt = async (id: string) => (await records.dependantsOf(id, domain)).map((one) => one.id).sort()

@@ -193,7 +193,7 @@ describe('an example opened while a team link to the blank system is being made'
   it('says to sign in where there is no sign-in, and leaves the system free to be replaced', async () => {
     firebaseAuthIs({ ...originalAuth, available: true, idToken: async () => null })
 
-    expect(await team()).toEqual({ ok: false, trouble: 'Sign in with a Google Workspace account to make a team link.' })
+    expect(await team()).toEqual({ ok: false, trouble: 'Sign in with Google to make a team link.' })
     expect(await openExample(example)).toBe('in place')
   })
 })

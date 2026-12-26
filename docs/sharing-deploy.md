@@ -124,7 +124,7 @@ Until these are set, Share shows only anonymous links: no sign-in, no team mode.
 Firestore → Rules** is still `allow read, write: if false` (step 3b): the web config is public and the rules are the
 only thing keeping a browser out of `shares/*`.
 
-Open **Share → My team** and sign in with a Workspace account. Check that you can create and reopen a
+Open **Share → My team** and sign in with a Google account. Check that you can create and reopen a
 team link using a test diagram. Check the Cloud Run request status for `POST /me/session`
 after sign-in. Expect 200. The invalid-token check in `server/scripts/smoke.ts` must still
 return 401. Record only the status, never tokens or user details.
