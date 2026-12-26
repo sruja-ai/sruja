@@ -112,6 +112,8 @@ export function SystemOverview() {
   const recorded = recordsJourneysOf(members)
   const traced = recorded ? [] : derivedPathsOf(context.participants, context.relations)
   const questions = questionRowsOf(review.diagrams, members)
+  // A new system names its first diagram "<system> overview", which only repeats the heading.
+  const diagramNameRepeatsHeading = openName === system.name || openName === `${system.name} overview`
 
   return (
     <main className="ovpage" ref={page} tabIndex={-1} aria-label="System overview">
@@ -132,9 +134,9 @@ export function SystemOverview() {
           </div>
           {/* This button only returns to the drawing, so it is named for the return and the diagram it returns to,
               never for the edit the bar's own button starts. */}
-          <button type="button" className="ovpage__switch" onClick={backToDiagram}>
+          <button type="button" className="ovpage__switch" aria-label={`Resume diagram ${openName}`} onClick={backToDiagram}>
             <span>Resume diagram</span>
-            <strong>{openName}</strong>
+            {!diagramNameRepeatsHeading && <strong>{openName}</strong>}
             <ArrowRight size={16} aria-hidden="true" />
           </button>
         </header>
