@@ -5,7 +5,7 @@
  *
  * Run `npm run build:plugins` from the repository root. The output lands in `dist-plugins/`.
  */
-import { chmod, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'vite'
@@ -85,7 +85,13 @@ async function copyLicences(plugin, packages) {
   const dir = join(plugin, 'licences')
   await mkdir(dir, { recursive: true })
   for (const file of ROOT_LICENCES) await cp(join(ROOT, file), join(dir, file))
-  for (const entry of packages) await cp(join(ROOT, 'node_modules', entry.name, 'LICENSE'), join(dir, licenceFileName(entry)))
+  for (const entry of packages) {
+    const folder = join(ROOT, 'node_modules', entry.name)
+    // Packages differ in the case of this name, which matters on Linux and not on a Mac.
+    const file = (await readdir(folder)).find((name) => /^licen[cs]e(\.(md|txt))?$/i.test(name))
+    if (file === undefined) throw new Error(`${entry.name}: has no licence file to ship with the plugin`)
+    await cp(join(folder, file), join(dir, licenceFileName(entry)))
+  }
 }
 
 /**
