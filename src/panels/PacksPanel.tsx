@@ -1,5 +1,5 @@
 import { CircleExclamationPoint, Package, RotateCw, Sparkles } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { core } from '../packs/core/manifest.ts'
 import { READINESS_RULES, readinessProfileOn } from '../packs/core/readiness.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
@@ -21,6 +21,7 @@ import { Switch } from './fields.tsx'
 const NO_RULES: readonly string[] = []
 
 export function PacksPanel() {
+  const createPolicy = useRef<HTMLButtonElement>(null)
   const listed = useDiagram((state) => state.model.packs)
   const activePacks = useDiagram((state) => state.packs)
   const enabledRules = useDiagram((state) => state.model.enabledRules ?? NO_RULES)
@@ -158,7 +159,11 @@ export function PacksPanel() {
           <button
             type="button"
             className="button"
-            onClick={() => useUi.getState().setChecking(true)}
+            ref={createPolicy}
+            onClick={() => {
+              createPolicy.current?.focus({ preventScroll: true })
+              useUi.getState().setChecking(true)
+            }}
           >
             Create or import a policy
           </button>

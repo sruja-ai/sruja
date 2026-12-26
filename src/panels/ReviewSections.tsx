@@ -59,7 +59,7 @@ export function ReviewSummary({
         ) : null}
         {toConfirm > 0 && <span className="review__count">{toConfirm} unverified · to confirm</span>}
         {/* An unconfirmed value blocks the CLI check too, so this is said only when there is neither. */}
-        {broken + toConfirm === 0 && <span className="review__count">Nothing blocks CI</span>}
+        {broken + toConfirm === 0 && <span className="review__count" title="Nothing blocks CI in the current diagram checks">No blockers in this diagram’s checks</span>}
       </p>
     </div>
   )

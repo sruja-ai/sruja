@@ -100,6 +100,7 @@ describe('the system overview page', () => {
     // The first tab answers the three questions without a fold: the context, the key journeys.
     expect(shown).toContain('System context')
     expect(shown).toContain('C4 · level 1, as drawn')
+    expect(shown).toContain('>From the system context diagram</span>')
     expect(shown).toContain("Merchant store")
     expect(shown).toContain('Key journeys')
     expect(shown).toContain('A tap to a confirmation email')
@@ -168,6 +169,7 @@ describe('the system overview page', () => {
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('derived from the diagrams, no level 1 drawn')
+    expect(shown).toContain('>Inferred from the other diagrams</span>')
     expect(shown).toContain('Shopper')
     expect(shown).toContain('Card network')
   })

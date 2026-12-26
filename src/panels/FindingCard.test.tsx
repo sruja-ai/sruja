@@ -59,7 +59,7 @@ describe('FindingCard CI blocking copy (#848)', () => {
     useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full', reviewDeploymentOpen: false })
   })
 
-  it('hides repeated "Does not block CI · " visually on ordinary nonblocking reviews while keeping the full screen-reader label and hover title', async () => {
+  it('uses a short suggestion label when no checks are blocked and keeps the technical term on hover', async () => {
     const advisoryOnly: Rule = {
       id: 'advisory-only',
       severity: 'warn',
@@ -75,14 +75,14 @@ describe('FindingCard CI blocking copy (#848)', () => {
     const spans = kindSpans(renderToStaticMarkup(<Findings />))
     expect(spans.length).toBeGreaterThan(0)
     for (const kind of spans) {
-      expect(visibleWords(kind)).toBe('advisory')
-      expect(words(kind)).toBe('Does not block CI · advisory')
+      expect(visibleWords(kind)).toBe('Suggestion')
+      expect(words(kind)).toBe('Suggestion')
       expect(kind).toContain('title="Does not block CI · advisory"')
-      expect(kind).toContain('<span class="visually-hidden">Does not block CI · </span>')
+      expect(kind).not.toContain('visually-hidden')
     }
   })
 
-  it('keeps full visible CI copy by default on standalone FindingCard and hides only when quietAdvisory is set for an advisory', async () => {
+  it('keeps the check outcome by default on standalone FindingCard and hides only when quietAdvisory is set for an advisory', async () => {
     const advisoryOnly: Rule = {
       id: 'advisory-only',
       severity: 'warn',
@@ -94,16 +94,16 @@ describe('FindingCard CI blocking copy (#848)', () => {
     const [question] = mergeFindings(runRules(useDiagram.getState().model, [pack]))
 
     const defaultKind = kindSpans(renderCard(question!, 'alpha'))[0]!
-    expect(visibleWords(defaultKind)).toBe('Does not block CI · advisory')
+    expect(visibleWords(defaultKind)).toBe('Suggestion · does not block checks')
     expect(defaultKind).not.toContain('visually-hidden')
 
     const quietKind = kindSpans(renderCard(question!, 'alpha', { quietAdvisory: true }))[0]!
-    expect(visibleWords(quietKind)).toBe('advisory')
-    expect(words(quietKind)).toBe('Does not block CI · advisory')
+    expect(visibleWords(quietKind)).toBe('Suggestion')
+    expect(words(quietKind)).toBe('Suggestion')
     expect(quietKind).toContain('title="Does not block CI · advisory"')
   })
 
-  it('shows full visible CI copy on both advisory and invariant cards in mixed reviews', async () => {
+  it('shows the check outcome on both advisory and invariant cards in mixed reviews', async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(
       model(
@@ -113,14 +113,14 @@ describe('FindingCard CI blocking copy (#848)', () => {
     )
 
     const spans = kindSpans(renderToStaticMarkup(<Findings />))
-    expect(spans.map(visibleWords)).toEqual(['Blocks CI · invariant · violated', 'Does not block CI · advisory'])
+    expect(spans.map(visibleWords)).toEqual(['Rule broken · blocks checks', 'Suggestion · does not block checks'])
     for (const kind of spans) {
       expect(kind).not.toContain('visually-hidden')
-      expect(kind).not.toContain('title=')
+      expect(kind).toContain('title=')
     }
   })
 
-  it('keeps full visible CI copy on advisory cards when the only invariant on the diagram is put aside', async () => {
+  it('keeps the check outcome on advisory cards when the only invariant on the diagram is put aside', async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(
       model(
@@ -132,11 +132,11 @@ describe('FindingCard CI blocking copy (#848)', () => {
     useDiagram.getState().setDismissed([findingKey(invariantFinding)], true)
 
     const spans = kindSpans(renderToStaticMarkup(<Findings />))
-    expect(spans.map(visibleWords)).toEqual(['Does not block CI · advisory'])
+    expect(spans.map(visibleWords)).toEqual(['Suggestion · does not block checks'])
     expect(spans[0]).not.toContain('visually-hidden')
   })
 
-  it('keeps full visible CI copy when only an unverified invariant is present', async () => {
+  it('keeps the check outcome when only an unverified invariant is present', async () => {
     const mixed: Rule = {
       id: 'mixed-unverified',
       severity: 'warn',
@@ -154,10 +154,10 @@ describe('FindingCard CI blocking copy (#848)', () => {
     )
 
     const spans = kindSpans(renderToStaticMarkup(<Findings />))
-    expect(spans.map(visibleWords)).toEqual(['Does not block CI · advisory', 'Blocks CI · invariant · unverified'])
+    expect(spans.map(visibleWords)).toEqual(['Suggestion · does not block checks', 'Needs confirmation · blocks checks'])
   })
 
-  it('keeps full visible CI copy when an invariant is answered, and never quiets an invariant even if quietAdvisory is set', async () => {
+  it('keeps the check outcome when an invariant is answered, and never quiets an invariant even if quietAdvisory is set', async () => {
     const mixed: Rule = {
       id: 'mixed-answered',
       severity: 'warn',
@@ -177,10 +177,10 @@ describe('FindingCard CI blocking copy (#848)', () => {
     useDiagram.getState().addComment(`one:mixed-answered:${invariant.findings[0]!.targetId}`, 'Asha', 'Tracked.')
 
     const spans = kindSpans(renderToStaticMarkup(<Findings />))
-    expect(spans.map(visibleWords)).toEqual(['Does not block CI · advisory', 'Blocks CI · invariant · violated'])
+    expect(spans.map(visibleWords)).toEqual(['Suggestion · does not block checks', 'Rule broken · blocks checks'])
 
     const invKind = kindSpans(renderCard(invariant, 'beta', { quietAdvisory: true }))[0]!
-    expect(visibleWords(invKind)).toBe('Blocks CI · invariant · violated')
+    expect(visibleWords(invKind)).toBe('Rule broken · blocks checks')
     expect(invKind).not.toContain('visually-hidden')
   })
 
@@ -216,7 +216,7 @@ describe('FindingCard CI blocking copy (#848)', () => {
 
     const spans = kindSpans(html)
     expect(spans).toHaveLength(1)
-    expect(visibleWords(spans[0]!)).toBe('advisory')
-    expect(words(spans[0]!)).toBe('Does not block CI · advisory')
+    expect(visibleWords(spans[0]!)).toBe('Suggestion')
+    expect(words(spans[0]!)).toBe('Suggestion')
   })
 })
