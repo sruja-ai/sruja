@@ -2,6 +2,7 @@
 // which leaves out the curve that cannot be made out at 16 pixels. write-icons.mjs writes them. This is apart from it so that a
 // test can hold what was written to the drawings.
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { deflateSync } from 'node:zlib'
 import { Resvg } from '@resvg/resvg-js'
 
@@ -20,7 +21,9 @@ const drawings = {
   'favicon-16.svg': new URL('../public/favicon-16.svg', import.meta.url),
 } as const
 
-const wordmarkLogo = new URL('../docs/brand/sruja-logo.svg', import.meta.url)
+const socialLogo = new URL('../docs/brand/sruja-logo-dark.svg', import.meta.url)
+const socialCanvas = new URL('../docs/brand/og-canvas.png', import.meta.url)
+const socialFont = new URL('../docs/brand/fonts/SpaceGrotesk-Bold-subset.ttf', import.meta.url)
 
 /** The drawing with its tile as the whole square, square corners and all. The tile is the first rectangle in it. */
 function wholeSquare(text: string): string {
@@ -114,29 +117,62 @@ export function renderIcons(): Icon[] {
 
 /**
  * The 1200x630 social preview image referenced by `og:image` and `twitter:image` in `index.html`.
- * Built solely from the outlined SVG logo so rendering needs no system fonts and is identical everywhere.
+ * Built from checked-in brand inputs only: the outlined dark logo, the Space Grotesk Bold subset and
+ * a curated canvas screenshot, so rendering needs no system fonts or network and is identical everywhere.
  */
 export function renderOgImage(): Icon {
-  const logo = readFileSync(wordmarkLogo, 'utf8')
+  const logo = readFileSync(socialLogo, 'utf8')
   const inner = logo.replace(/^[\s\S]*?<title[^>]*>[\s\S]*?<\/title>/, '').replace(/<\/svg>\s*$/, '')
   const viewBox = /viewBox="([^"]+)"/.exec(logo)?.[1]
-  if (!viewBox) throw new Error('Expected docs/brand/sruja-logo.svg to declare a viewBox.')
+  if (!viewBox) throw new Error('Expected docs/brand/sruja-logo-dark.svg to declare a viewBox.')
+  const canvas = readFileSync(socialCanvas).toString('base64')
   const svg = [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">',
     '<defs>',
-    '<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">',
-    '<circle cx="12" cy="12" r="1.4" fill="#CBD5E1"/>',
+    '<linearGradient id="social-background" x1="0" y1="0" x2="1" y2="1">',
+    '<stop offset="0" stop-color="#0C0E22"/>',
+    '<stop offset="0.55" stop-color="#14173A"/>',
+    '<stop offset="1" stop-color="#1B1C4E"/>',
+    '</linearGradient>',
+    '<radialGradient id="social-glow" cx="0.78" cy="0.52" r="0.62">',
+    '<stop offset="0" stop-color="#6366F1" stop-opacity="0.42"/>',
+    '<stop offset="0.55" stop-color="#4F46E5" stop-opacity="0.16"/>',
+    '<stop offset="1" stop-color="#4F46E5" stop-opacity="0"/>',
+    '</radialGradient>',
+    '<pattern id="social-dots" width="28" height="28" patternUnits="userSpaceOnUse">',
+    '<circle cx="14" cy="14" r="1.35" fill="#A5B4FC" fill-opacity="0.22"/>',
     '</pattern>',
+    '<clipPath id="social-canvas-clip"><rect x="528" y="140.87" width="640" height="348.27" rx="20"/></clipPath>',
+    '<filter id="social-shadow" x="-15%" y="-15%" width="135%" height="145%">',
+    '<feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#04051A" flood-opacity="0.72"/>',
+    '</filter>',
     '</defs>',
-    '<rect width="1200" height="630" fill="#F8F9FC"/>',
-    '<rect width="1200" height="630" fill="url(#dots)" opacity="0.65"/>',
-    '<rect width="1200" height="10" fill="#4F46E5"/>',
-    `<svg x="270" y="190" width="660" height="250" viewBox="${viewBox}">${inner}</svg>`,
+    '<rect width="1200" height="630" fill="url(#social-background)"/>',
+    '<rect width="1200" height="630" fill="url(#social-glow)"/>',
+    '<rect width="1200" height="630" fill="url(#social-dots)"/>',
+    `<svg x="42" y="44" width="258" height="97" viewBox="${viewBox}">${inner}</svg>`,
+    // The tagline and the pill are set in fonts/SpaceGrotesk-Bold-subset.ttf, which holds only the
+    // letters these lines use; a letter new to them draws as nothing until the subset is cut again
+    // over its new text (docs/brand/README.md has the command).
+    '<g font-family="Space Grotesk" font-weight="700" font-size="46">',
+    '<text x="54" y="250" fill="#F4F4F8">Draw your system.</text>',
+    '<text x="54" y="308" fill="#F59E0B">Spot the risks.</text>',
+    '<text x="54" y="366" fill="#F4F4F8">Review changes</text>',
+    '<text x="54" y="424" fill="#F4F4F8">together.</text>',
+    '</g>',
+    '<rect x="56" y="508" width="137" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.16"/>',
+    '<circle cx="78" cy="532" r="5" fill="#F59E0B"/>',
+    '<text x="94" y="538.5" font-family="Space Grotesk" font-weight="700" font-size="24" fill="#C7D2FE">sruja.ai</text>',
+    // The canvas shot is 1200x653; the box keeps its aspect and sits centred in the card.
+    '<rect x="528" y="140.87" width="640" height="348.27" rx="20" fill="#04051A" filter="url(#social-shadow)"/>',
+    `<image x="528" y="140.87" width="640" height="348.27" href="data:image/png;base64,${canvas}" preserveAspectRatio="xMidYMid slice" clip-path="url(#social-canvas-clip)"/>`,
+    '<rect x="528.75" y="141.62" width="638.5" height="346.77" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="1.5"/>',
     '</svg>',
   ].join('')
   const image = new Resvg(svg, {
     fitTo: { mode: 'width', value: 1200 },
-    font: { loadSystemFonts: false },
+    // The tagline uses a checked-in subset of the brand font; no machine fonts are read.
+    font: { loadSystemFonts: false, fontFiles: [fileURLToPath(socialFont)] },
   }).render()
   if (image.pixels.some((byte, at) => at % 4 === 3 && byte !== 255)) throw new Error('The social preview image is expected to cover every pixel.')
   const rendered: Rendered = { width: image.width, height: image.height, pixels: image.pixels, png: png(image.width, image.height, image.pixels) }

@@ -61,12 +61,20 @@ describe('the icons a browser and a phone ask for', () => {
     expect(render('favicon.svg', 32).pixels.subarray(0, 4)).toEqual(Buffer.from([0, 0, 0, 0]))
   })
 
-  it('keep public/og-image.png matched to the brand logo at 1200x630', () => {
+  it('keep public/og-image.png matched to the generated social card at 1200x630', () => {
     const og = renderOgImage()
     expect(og.name).toBe('og-image.png')
     expect(og.images[0]?.width).toBe(1200)
     expect(og.images[0]?.height).toBe(630)
     const file = kept(og.name)
     expect(furthestApart(pixelsOf(file), og.images[0]!.pixels), og.name).toBeLessThanOrEqual(2)
+  })
+
+  it('say the social image in both alt attributes, and say it the same way both times', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    const alt = (attribute: string) => new RegExp(`<meta\\s+${attribute}\\s+content="([^"]+)"`).exec(html)?.[1]
+    const openGraph = alt('property="og:image:alt"')
+    expect(openGraph).toBeTruthy()
+    expect(alt('name="twitter:image:alt"')).toBe(openGraph)
   })
 })
