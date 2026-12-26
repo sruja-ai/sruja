@@ -11,10 +11,10 @@ export async function checkEmptyCanvas(browser, url) {
     try {
       await page.goto(url)
       await button('Try a review').waitFor()
-      // The two ways to start, and the way in for a system that exists already.
-      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 3)
+      // The three ways to start, and the way in for a system that exists already.
+      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 4)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
-      for (const name of ['Try a review', 'Add a block', 'Import existing system']) {
+      for (const name of ['Try a review', 'Describe your system', 'Add a block', 'Import existing system']) {
         const visible = await button(name).evaluate(element => {
           const box = element.getBoundingClientRect()
           return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
