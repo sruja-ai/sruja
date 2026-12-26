@@ -112,6 +112,32 @@ describe('the contract a client discovers over MCP', () => {
     }
   })
 
+  it('pinpoints invalid operations without echoing private inputs or accepting partial work', async () => {
+    const valid = new Ajv2020().compile(TOOLS.find(tool => tool.name === 'review_preview')!.outputSchema)
+    const secret = 'private/~' + 'x'.repeat(400)
+    const update = { target: 'block', op: 'update', id: 'svc' }
+    for (const [operation, suffix, expectedType] of [
+      [null, '', 'object'],
+      [{ ...update, target: secret }, '/target', 'string'],
+      [{ ...update, changes: { name: 12 } }, '/changes/name', 'string'],
+      [{ ...update, changes: { [secret]: secret } }, '/changes', 'object'],
+      [{ ...update, changes: { props: [] } }, '/changes/props', 'object'],
+      [{ ...update, changes: { id: secret } }, '/changes', 'object'],
+      [{ ...update, id: secret, changes: {} }, '', 'object'],
+      [{ op: 'add', target: 'connection', value: { id: 'a', from: 'svc' } }, '/value/to', 'string'],
+    ] as const) {
+      const proposal = { patchVersion: 1, operations: [...patch.operations, operation] }
+      const result = await callTool('review_preview', { path, baseRevision, proposal }, context)
+      const repair = { operationIndex: 1, pointer: '/proposal/operations/1' + suffix, expectedType, hint: expect.any(String) }
+      expect(result.structuredContent).toMatchObject({ code: 'input_error', repair })
+      expect(JSON.stringify(result)).not.toContain('private/~')
+      expect(valid(result.structuredContent), JSON.stringify(valid.errors)).toBe(true)
+      expect(valid({ ...result.structuredContent, repair: undefined })).toBe(false)
+      expect(valid({ ...result.structuredContent, repair: { ...repair, hint: 'a'.repeat(201) } })).toBe(false)
+    }
+    expect((await callTool('review_open', { path }, context)).structuredContent.revision).toBe(baseRevision)
+  })
+
   it('keeps legacy text errors while identifying stale revisions and size limits', async () => {
     const stale = await callTool('review_preview', { path, baseRevision: 'older', proposal: patch }, context)
     const legacy = JSON.parse(stale.content[0]!.text)

@@ -28,7 +28,9 @@ const long = (length: number) => 'x'.repeat(length)
 describe('the policies of a review baseline', () => {
   it('compares the questions of a policy that was applied, removed or edited', () => {
     expect(since(drawing, using(policy())).questions).toEqual({ new: [owner], resolved: [], unverified: [] })
-    expect(since(using(policy()), drawing).questions).toEqual({ new: [], resolved: [owner], unverified: [] })
+    const removed = since(using(policy()), drawing)
+    expect(removed.questions).toEqual({ new: [], resolved: [], unverified: [] })
+    expect(removed.ruleChanges).toContainEqual(expect.stringContaining('No longer shown under current review settings · acme/owner'))
     expect(deltaCountOf(since(using(policy()), using(policy())))).toBe(0)
 
     const second = { ...policy().rules[0]!, id: 'region', question: 'Which region holds this store?' }
@@ -86,7 +88,11 @@ describe('the policies of a review baseline', () => {
       expect(snapshot.length).toBeLessThanOrEqual(100_000)
       expect(deltaCountOf(deltaSince(snapshot, full, packsFor(full, registry)))).toBe(0)
       const changed = { ...full, policies: ten.slice(1) }
-      expect(deltaSince(snapshot, changed, packsFor(changed, registry)).ruleChanges).toHaveLength(1)
+      const changes = deltaSince(snapshot, changed, packsFor(changed, registry)).ruleChanges
+      expect(changes.filter(line => !line.startsWith('No longer shown'))).toHaveLength(1)
+      if (changes.some(line => line.includes('removed') && !line.includes('too long'))) {
+        expect(changes).toContainEqual(expect.stringContaining('p0/owner'))
+      }
     }
   })
 

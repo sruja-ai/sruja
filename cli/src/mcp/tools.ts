@@ -1,5 +1,7 @@
 import { DEFAULT_MAX_AGE_DAYS } from '../../../src/io/resources/matchResources.ts'
 import { compareResourceFiles } from '../resources.ts'
+import { inputRepair, patchRepair, proposalRepair } from './repair.ts'
+import type { Repair } from './repair.ts'
 import { TRUST } from './contract.ts'
 import type { ErrorCode } from './contract.ts'
 import { isRecord } from '../../../src/model/guards.ts'
@@ -19,7 +21,7 @@ import type { Review } from '../review.ts'
 import { markProposalEvidence } from '../proposalEvidence.ts'
 import { shapeProblems } from '../limits.ts'
 import { calendarToday } from '../today.ts'
-import { applyPatch, changedBetween, isPatch, PATCH_VERSION } from '../proposal.ts'
+import { applyPatch, changedBetween, isPatch, OperationError, PATCH_VERSION } from '../proposal.ts'
 import { resolveAllowedFile } from './paths.ts'
 import type { GrantedRoot } from './paths.ts'
 
@@ -56,10 +58,10 @@ export async function callTool(name: string, args: Record<string, unknown>, cont
 /** The most one answer may be, so a drawing at the file cap cannot return an unbounded review. */
 export const MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 
-function refusalPayload(error: string, code: ErrorCode): ToolResult {
+function refusalPayload(error: string, code: ErrorCode, repair: Repair = inputRepair): ToolResult {
   // Keep the original two-field text response for clients that check its exact shape.
   const text = JSON.stringify({ trust: TRUST, error }, null, 2)
-  return { content: [{ type: 'text', text }], structuredContent: { trust: TRUST, error, code }, isError: true }
+  return { content: [{ type: 'text', text }], structuredContent: { trust: TRUST, error, code, ...(code === 'input_error' ? { repair } : {}) }, isError: true }
 }
 
 /** Bound both representations together, including errors that quote input. */
@@ -69,8 +71,8 @@ function boundedResult(result: ToolResult, limit: number): ToolResult {
   return refusalPayload(`the review is ${size} bytes, over the ${limit}-byte response limit. Narrow the drawing, or ask for less at once.`, 'response_too_large')
 }
 
-function refused(error: string, code: ErrorCode = 'input_error'): ToolResult {
-  return boundedResult(refusalPayload(error, code), MAX_RESPONSE_BYTES)
+function refused(error: string, code: ErrorCode = 'input_error', repair?: Repair): ToolResult {
+  return boundedResult(refusalPayload(error, code, repair), MAX_RESPONSE_BYTES)
 }
 
 export function boundedText(value: Record<string, unknown>, limit: number = MAX_RESPONSE_BYTES): ToolResult {
@@ -149,7 +151,22 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   if (askedShape.length > 0) return refused(askedShape.join('; '))
   // A patch is applied to the file as opened, so what it does not name is kept; a whole diagram is
   // taken as it is. Both are held to the same review below.
-  const proposal: Record<string, unknown> = isPatch(requested) ? applyPatch(base.model, requested) : proposalOf(requested)
+  let proposal: Record<string, unknown>
+  try {
+    if (isRecord(requested) && isPatch(requested)) {
+      const repair = patchRepair(requested)
+      if (repair) return refused(`proposal: ${repair.pointer} ${repair.hint}`, 'input_error', repair)
+      proposal = applyPatch(base.model, requested)
+    } else proposal = proposalOf(requested)
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error
+    if (error instanceof OperationError) {
+      const pointer = `/proposal/operations/${error.index}`
+      const hint = 'Check the id and properties against the base and earlier operations. New ids must be unique.'
+      return refused(`proposal: ${pointer} ${hint}`, 'input_error', { operationIndex: error.index, pointer, expectedType: 'object', hint })
+    }
+    return refused(error.message, 'input_error', proposalRepair)
+  }
   const proposedShape = shapeProblems(proposal)
   if (proposedShape.length > 0) return refused(proposedShape.join('; '))
 

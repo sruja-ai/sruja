@@ -72,5 +72,6 @@ export function retryBoundChanges(before: Review, after: Review): RetryBoundChan
 /** One change as the text of a diff says it. */
 export function retryBoundLine({ path, before, after, unconfirmed }: RetryBoundChange): string {
   const change = after === null ? `changed from ${before} to unknown, a retry count is no longer recorded` : `increased from ${before} to ${after}`
-  return `worst-case calls ${change}: ${path.join(' → ')}${unconfirmed ? ' (rests on an unconfirmed value)' : ''}`
+  const consequence = after === null ? 'Can no longer verify' : 'Worse'
+  return `${consequence} · worst-case calls ${change}: ${path.join(' → ')}${unconfirmed ? ' (rests on an unconfirmed value)' : ''}`
 }

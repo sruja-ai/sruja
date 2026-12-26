@@ -65,6 +65,9 @@ count explicitly, including `0`, to settle them. A connection that an import gav
 recognized by the two blocks it joins. If parallel connections make it unclear which one had the count,
 the question stays unverified until each of them records one. A deleted connection settles its questions.
 
+For tighter change control, use `sruja diff --gate --lock-policies --gate-retry-growth before.json after.json`.
+Each flag works independently. `--lock-policies` exits 1 if an applied policy was removed, added or edited, including changes that reuse a version. With `--json`, `changedPolicyIds` lists the affected IDs. Bundles match diagrams by name. `--gate-retry-growth` exits 1 if the worst-case call count behind an existing violation grows or becomes unknown. New violations are covered by `--gate`.
+
 Use `--gate` to fail on newly introduced invariants. It also exits 1 when the change loses the retry
 count behind an invariant the earlier drawing had. The text names each one as `unverified invariant`,
 and the JSON lists them in `unverifiedInvariants`, apart from `addedInvariants`. In CI, restore the
@@ -502,6 +505,12 @@ The example also exercises a protocol error and a stale revision, then verifies 
 | `stale_revision` | Reopen the file and reconcile changes before previewing again. |
 | `response_too_large` | Narrow the input or request only the questions. |
 | `review_error` | Inspect the review failure before retrying. |
+
+For `input_error`, read `structuredContent.repair`. Its `pointer` is a JSON Pointer relative to
+the tool arguments (empty for the whole request). It gives an `expectedType` and a short
+`hint`. When a particular patch operation fails, `operationIndex` is zero-based. For example,
+`/proposal/operations/1/changes/name` with type `string` means to correct the second operation
+and resubmit the whole patch. A preview never applies changes or approves a version.
 
 ## Input limits
 
