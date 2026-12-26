@@ -20,7 +20,10 @@ export function savedWidth() {
 export function closeDiagrams() {
   const ui = useUi.getState()
   if (ui.paletteOpen) ui.togglePalette()
-  requestAnimationFrame(() => document.getElementById('diagrams-toggle')?.focus())
+  // Focus only moves when closing the sidebar left it nowhere: a dialog opened within this frame keeps its own.
+  requestAnimationFrame(() => {
+    if (document.activeElement === null || document.activeElement === document.body) document.getElementById('diagrams-toggle')?.focus()
+  })
 }
 
 // Strip only a complete parent name followed by a separator. Keep stored names intact.
