@@ -4,7 +4,7 @@ import { isRecord, isText } from './guards.ts'
 import { isNote } from './notes.ts'
 import { isKindOf } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
-import type { Flow, Model, Step, StepType } from './types.ts'
+import type { Flow, Model, ModelEdge, Step, StepType } from './types.ts'
 
 /*
  * Flows: the stories a diagram tells, step by step. Everything here is plain work on the model,
@@ -312,9 +312,24 @@ export function endOfIn(homeModel: Pick<Model, 'flows'>, flow: Flow, targetModel
 }
 
 /**
- * The step to add when a block is clicked while recording: along the connection from where the
- * flow ended in that diagram to this block, or back along the connection the other way, or
- * lighting the block on its own when nothing joins the two.
+ * Returns the connection to a block from the latest block the flow reached before, so a service that calls several
+ * others in turn stays their caller. One the flow has travelled is left out: clicking its end again means an answer.
+ */
+function untravelledEdgeTo(homeModel: Pick<Model, 'flows'>, flow: Flow, targetModel: Pick<Model, 'nodes' | 'edges'>, blockId: string, diagramId?: string): ModelEdge | undefined {
+  const steps = stepsOf(homeModel, flow).flatMap((step) => [step, ...(step.parallel ?? [])]).filter((step) => step.diagram === diagramId)
+  const travelled = new Set(steps.map((step) => step.edge))
+  for (const step of steps.reverse()) {
+    const reached = arrivedAt(targetModel, step)
+    const edge = targetModel.edges.find((own) => own.from === reached && own.to === blockId && !travelled.has(own.id))
+    if (edge) return edge
+  }
+  return undefined
+}
+
+/**
+ * The step to add when a block is clicked while recording: along the connection to this block from where the flow
+ * ended in that diagram, or from the latest block before it that has one, or back along the connection the other way,
+ * or lighting the block on its own when nothing joins it to the flow.
  */
 export function recordedStep(model: Model, flow: Flow, blockId: string): Omit<Step, 'id'> {
   return recordedStepIn(model, flow, model, blockId)
@@ -328,16 +343,16 @@ export function recordedStepIn(homeModel: Pick<Model, 'flows'>, flow: Flow, targ
   const nameOf = (id: string) => targetModel.nodes.find((node) => node.id === id)?.name ?? id
   const from = endOfIn(homeModel, flow, targetModel, diagramId)
 
-  const base: Omit<Step, 'id'> =
-    from !== undefined
-      ? (() => {
-          const onward = targetModel.edges.find((edge) => edge.from === from && edge.to === blockId)
-          if (onward) return { type: 'message' as const, caption: describeConnection(onward, nameOf(from), nameOf(blockId)), edge: onward.id }
-          const backward = targetModel.edges.find((edge) => edge.from === blockId && edge.to === from)
-          if (backward) return { type: 'response' as const, caption: `${nameOf(blockId)} answers ${nameOf(from)}`, edge: backward.id }
-          return { type: 'process' as const, caption: nameOf(blockId), nodes: [blockId] }
-        })()
-      : { type: 'process' as const, caption: nameOf(blockId), nodes: [blockId] }
+  const edge = (tail: string | undefined, head: string | undefined) => targetModel.edges.find((own) => own.from === tail && own.to === head)
+  const onward = from === undefined ? undefined : (edge(from, blockId) ?? untravelledEdgeTo(homeModel, flow, targetModel, blockId, diagramId))
+  const backward = from === undefined ? undefined : edge(blockId, from)
+
+  let base: Omit<Step, 'id'> = { type: 'process', caption: nameOf(blockId), nodes: [blockId] }
+  if (onward) {
+    // The line on the canvas already says its interaction is unspecified; the audience is told only that the two connect.
+    const caption = onward.props.interaction === 'unspecified' ? `${nameOf(onward.from)} connects to ${nameOf(blockId)}` : describeConnection(onward, nameOf(onward.from), nameOf(blockId))
+    base = { type: 'message', caption, edge: onward.id }
+  } else if (from !== undefined && backward) base = { type: 'response', caption: `${nameOf(from)} answers ${nameOf(blockId)}`, edge: backward.id }
   return diagramId === undefined ? base : { ...base, diagram: diagramId }
 }
 
