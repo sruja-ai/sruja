@@ -27,7 +27,7 @@ No network access or account is needed. Every tool on this server is read-only; 
 
 Always probe the server instead of assuming which tools are installed.
 
-With `sruja` on `PATH`:
+With `sruja` on `PATH`, run the helper below. For an installed skill, replace `skills/sruja` with the directory containing this file and `examples` with the directory of diagrams you want to review.
 
 ```sh
 node skills/sruja/scripts/capabilities.mjs \
@@ -227,7 +227,7 @@ A proposal passed to `review_preview` is either a complete diagram object (witho
 
 ## Verification
 
-Run the capability helper tests with Node's built-in test runner:
+From a source checkout, run the capability helper tests with Node’s built-in test runner.
 
 ```sh
 node --test skills/sruja/scripts/capabilities.test.mjs

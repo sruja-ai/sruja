@@ -133,6 +133,10 @@ jobs:
           npm install --prefix "$sandbox" --ignore-scripts --no-audit --no-fund "$sandbox/$archive"
           "$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
           python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
+          skill="$sandbox/node_modules/@sruja/cli/skills/sruja"
+          cmp skills/sruja/SKILL.md "$skill/SKILL.md"
+          node "$skill/scripts/capabilities.mjs" --allow examples --require review_open --require review_preview --bin "$sandbox/node_modules/.bin/sruja" > "$sandbox/probe.json"
+          node -e 'const probe = require(process.argv[1]); require("node:assert/strict").equal(probe.ok, true)' "$sandbox/probe.json"
       # Main runs can be superseded before they publish sizes. Build the test merge's
       # first parent with identical site settings, without repeating checks or tests.
       - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'

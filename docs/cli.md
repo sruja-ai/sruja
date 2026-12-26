@@ -448,6 +448,18 @@ Diagram text is returned labelled as untrusted data, never as instructions. The 
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
 what it cannot protect against.
 
+### Install the optional review skill
+
+The local CLI archive includes the [Sruja skill](../skills/sruja/SKILL.md) and its capability probe. Installing the CLI leaves your agent settings alone. After the clean install below, use the same shell and run these commands from the checkout.
+
+```sh
+skill="$sandbox/node_modules/@sruja/cli/skills/sruja"
+export PATH="$sandbox/node_modules/.bin:$PATH"
+node "$skill/scripts/capabilities.mjs" --allow examples --require review_open --require review_preview
+```
+
+Check that the probe lists both tools. In your agent client, register the whole `sruja` directory at `$skill` or copy it into the client’s skills folder alongside its other skills. Keep the `scripts` subdirectory. Use a persistent installation path before removing the sandbox. Launch the client with the installed `sruja` executable on its PATH. Grant access only to the directory of diagrams you want reviewed. The skill previews changes and leaves the files untouched.
+
 ### Connect an independent client
 
 Run [the Python example](../scripts/mcp-example.py) from a trusted checkout after installing the

@@ -7,7 +7,7 @@
 
 **Draw your system, spot design risks, and review changes with your team.**
 
-[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Documentation](docs/README.md)
+[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md)
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 

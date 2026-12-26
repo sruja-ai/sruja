@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,9 +15,9 @@ const repoRoot = resolve(fileURLToPath(new URL('../../..', import.meta.url)))
 const cliEntry = join(repoRoot, 'cli/src/main.ts')
 const examplesDir = join(repoRoot, 'examples')
 
-async function runCli(args) {
+async function runCli(args, script = scriptPath) {
   try {
-    const { stdout, stderr } = await execFileAsync(process.execPath, [scriptPath, ...args], {
+    const { stdout, stderr } = await execFileAsync(process.execPath, [script, ...args], {
       cwd: repoRoot,
     })
     return { code: 0, stdout, stderr }
@@ -77,6 +77,19 @@ describe('capabilities helper', () => {
     assert.equal(parsed.ok, true)
     assert.ok(parsed.tools.includes('review_open'))
     assert.ok(parsed.tools.includes('review_preview'))
+  })
+
+  it('runs through a symlinked install directory and reports a missing executable', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sruja-linked-bin-'))
+    try {
+      const linked = join(dir, 'installed')
+      await symlink(import.meta.dirname, linked, 'junction')
+      const run = await runCli(['--allow', examplesDir, '--bin', join(dir, 'missing')], join(linked, 'capabilities.mjs'))
+      assert.equal(run.code, 1)
+      assert.equal(JSON.parse(run.stdout).ok, false)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('exits non-zero when the executable is missing', async () => {

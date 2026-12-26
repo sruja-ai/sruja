@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 /** MCP protocol revision this helper negotiates with `sruja mcp`. */
 export const EXPECTED_PROTOCOL_VERSION = '2025-06-18'
@@ -330,7 +328,4 @@ async function main() {
   process.exitCode = result.ok ? 0 : 1
 }
 
-const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-if (isMain) {
-  await main()
-}
+if (import.meta.main) await main()
