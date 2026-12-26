@@ -1,6 +1,5 @@
 import { DEPLOYED_SOURCE } from '../../model/evidence.ts'
 import { coreRef, defaultConnectionProps, idPrefix } from '../../model/defaults.ts'
-import type { Interaction } from '../../model/connections.ts'
 import { withCall } from '../../model/connections.ts'
 import { sizeFor } from '../../model/blockText.ts'
 import { blockSummary } from '../../model/summary.ts'
@@ -28,46 +27,6 @@ export function typeFromImage(image: string | undefined, serviceName = ''): stri
   return 'service'
 }
 
-/** Picks a default connection interaction from the kind of target block. */
-export function interactionTo(targetType: string): Interaction | undefined {
-  switch (targetType) {
-    case 'database':
-    case 'sqlDb':
-    case 'postgres':
-    case 'cosmos':
-    case 'rds':
-    case 'aurora':
-    case 'dynamodb':
-    case 'bigquery':
-    case 'bigtable':
-      return 'read-write'
-    case 'cache':
-    case 'elasticache':
-    case 'redis':
-    case 'searchIndex':
-      return 'reads'
-    case 'queue':
-    case 'sqs':
-    case 'sns':
-    case 'eventbridge':
-    case 'serviceBus':
-    case 'eventHubs':
-    case 'storageQueues':
-    case 'pubsub':
-    case 'eventLog':
-      return 'sends'
-    case 'fileStore':
-    case 's3':
-    case 'efs':
-    case 'blob':
-    case 'files':
-    case 'cloudStorage':
-      return 'writes'
-    default:
-      return undefined
-  }
-}
-
 export type DraftBlock = {
   key: string
   name: string
@@ -78,7 +37,8 @@ export type DraftBlock = {
 export type DraftLink = {
   from: string
   to: string
-  interaction?: Interaction
+  /** `unspecified` for a dependency, which says that one needs the other and not what the connection does. Left out for a route, which is a call. */
+  interaction?: 'unspecified'
 }
 
 /** Builds a valid Model (with grid-positioned layout ready for tidy or diff) from extracted blocks and links. */
@@ -128,9 +88,7 @@ export function buildDeployedModel(
     const pair = `${from}->${to}`
     if (seenPairs.has(pair)) continue
     seenPairs.add(pair)
-    const targetNode = nodes.find((n) => n.id === to)
-    const interaction = link.interaction ?? (targetNode ? interactionTo(targetNode.type) : undefined)
-    const props = interaction ? withCall({ ...baseEdgeProps, interaction }) : { ...baseEdgeProps }
+    const props = link.interaction ? withCall({ ...baseEdgeProps, interaction: link.interaction }) : { ...baseEdgeProps }
     edges.push({ id: allocId('e'), from, to, props })
   }
 
