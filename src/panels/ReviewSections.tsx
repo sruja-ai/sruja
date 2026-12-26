@@ -69,6 +69,7 @@ export function DeploymentAssumptions({
   model,
   packs,
   severalPacks,
+  quietAdvisory,
   reviewOpen,
   focus,
   nameOf,
@@ -84,6 +85,7 @@ export function DeploymentAssumptions({
   model: Model
   packs: readonly PackManifest[]
   severalPacks: boolean
+  quietAdvisory: boolean
   reviewOpen: readonly string[]
   focus: ReviewFocus | null
   nameOf: (id: string) => string
@@ -121,6 +123,7 @@ export function DeploymentAssumptions({
                   question={question}
                   about={aboutOf(question)}
                   pack={severalPacks ? packOf(question.findings[0]!) : undefined}
+                  quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
                   marked={focus?.keys.includes(key) === true || words !== undefined || jumped}

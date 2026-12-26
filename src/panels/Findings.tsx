@@ -123,7 +123,8 @@ export function Findings() {
   const { blockerAction, blockerJump, isBlockerMarked } = useBlockerJump({
     broken, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
   })
-  const showSummary = open.length > 0 || broken + toConfirm > 0 || (broken + toConfirm === 0 && said?.kind === 'cleared' && said.blocking === true)
+  const quietAdvisory = broken + toConfirm === 0
+  const showSummary = open.length > 0 || !quietAdvisory || (quietAdvisory && said?.kind === 'cleared' && said.blocking === true)
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
   const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
   const returnInDeployment = useMemo(() => {
@@ -259,6 +260,7 @@ export function Findings() {
                   question={question}
                   about={aboutOf(question)}
                   pack={severalPacks ? pack.name : undefined}
+                  quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
                   marked={focus?.keys.includes(key) === true || words !== undefined || isBlockerMarked(key, 'open')}
@@ -282,6 +284,7 @@ export function Findings() {
           model={model}
           packs={packs}
           severalPacks={severalPacks}
+          quietAdvisory={quietAdvisory}
           reviewOpen={reviewOpen}
           focus={focus}
           nameOf={nameOf}
@@ -333,6 +336,7 @@ export function Findings() {
                 question={question}
                 about={aboutOf(question)}
                 pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
+                quietAdvisory={quietAdvisory}
                 nameOf={nameOf}
                 inputs={questionInputs(question, model, packs, nameOf)}
                 answer={answerOf(question)}
@@ -363,6 +367,7 @@ export function Findings() {
                   about={aboutOf(question)}
                   pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                   putAside
+                  quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
                   marked={wordsFor(presentationKey(question), 'aside') !== undefined || isBlockerMarked(presentationKey(question), 'aside')}

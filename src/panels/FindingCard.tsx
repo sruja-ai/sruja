@@ -51,6 +51,7 @@ export function FindingCard({
   about,
   pack,
   putAside = false,
+  quietAdvisory = false,
   nameOf,
   inputs,
   marked = false,
@@ -68,6 +69,8 @@ export function FindingCard({
   about: string
   pack?: string
   putAside?: boolean
+  /** When the review has no invariants (`broken + toConfirm === 0`), hide the repeated CI prefix visually. */
+  quietAdvisory?: boolean
   nameOf: (id: string) => string
   /** Triggering inputs and provenance notes shown when "Why this question" is open. */
   inputs?: readonly TargetInputs[]
@@ -90,6 +93,8 @@ export function FindingCard({
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
+  const label = blockingLabel(question)
+  const quiet = quietAdvisory && question.kind !== 'invariant'
   // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
   const note = useDiagram((state) => state.model.dismissalNotes?.[questionKey(question)] ?? '')
   // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
@@ -177,9 +182,8 @@ export function FindingCard({
           </span>
           {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
-        {/* Whether it blocks a check and what kind it is. It is said here, where a screen reader names the button from what it
-            holds, because the severity does not stand in for it; and a put-aside invariant still blocks, so its card says so. */}
-        <span className="finding__kind">{blockingLabel(question)}</span>
+        {/* Whether it blocks a check and what kind it is (kept in full for screen readers and hover; quieted visually when no invariants exist). */}
+        <span className="finding__kind" title={quiet ? label : undefined}>{quiet ? <><span className="visually-hidden">Does not block CI · </span>advisory</> : label}</span>
         <span className="finding__question">{question.question}</span>
         {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
         {several ? (
