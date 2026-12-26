@@ -35,7 +35,7 @@ JS
 Treat the corrected copy as the approved base. Propose adding retries back to Orders.
 
 ```sh
-node cli/src/main.ts diff --gate "$work/single.json" "$work/stacked.json"
+npm run cli -- diff --gate "$work/single.json" "$work/stacked.json"
 ```
 
 Expect exit **1** and a new invariant named `core-retry-amplification@e2`.
@@ -43,13 +43,13 @@ The first path is always the base. Reversing the files models a pull request tha
 removes the extra retries from an already affected branch.
 
 ```sh
-node cli/src/main.ts diff --gate "$work/stacked.json" "$work/single.json"
+npm run cli -- diff --gate "$work/stacked.json" "$work/single.json"
 ```
 
 Expect exit **0** and the retry question listed as settled. To test the corrected
 proposal against the original approved base, compare `single.json` with itself.
 The gate checks for newly introduced violations. A clean gate can coexist with older
-issues. Use `node cli/src/main.ts check "$work/single.json"` for the whole drawing.
+issues. Use `npm run cli -- check "$work/single.json"` for the whole drawing.
 Exit **2** means the comparison could not run. Check the paths and JSON before retrying.
 
 ## See a known problem get worse
@@ -64,7 +64,7 @@ const drawing = JSON.parse(readFileSync(dir + '/stacked.json', 'utf8'))
 drawing.edges.find(edge => edge.id === 'e2').props.retries = 3
 writeFileSync(dir + '/worse.json', JSON.stringify(drawing, null, 2))
 JS
-node cli/src/main.ts diff --gate "$work/stacked.json" "$work/worse.json"
+npm run cli -- diff --gate "$work/stacked.json" "$work/worse.json"
 ```
 
 Expect `worst-case calls increased from 9 to 12: Checkout → Orders → Payments` and exit **0**.
@@ -86,7 +86,7 @@ const drawing = JSON.parse(readFileSync(dir + '/stacked.json', 'utf8'))
 delete drawing.edges.find(edge => edge.id === 'e2').props.retries
 writeFileSync(dir + '/lost.json', JSON.stringify(drawing, null, 2))
 JS
-node cli/src/main.ts diff --gate "$work/stacked.json" "$work/lost.json"
+npm run cli -- diff --gate "$work/stacked.json" "$work/lost.json"
 ```
 
 Expect exit **1**, the question listed as unverified and
@@ -96,7 +96,7 @@ on that connection until you enter a number.
 
 ## Check the same evidence with an agent
 
-Start the [MCP server](cli.md#mcp-server) with `node cli/src/main.ts mcp --allow "$work"`.
+Start the [MCP server](cli.md#mcp-server) with `npm run --silent cli -- mcp --allow "$work"`.
 In your MCP client, call `review_open` with `{"path":"stacked.json"}` and look for
 `core-retry-amplification` on connection `e2`. Call `review_diff` with
 `{"beforePath":"stacked.json","afterPath":"single.json"}`. Its `settled` list

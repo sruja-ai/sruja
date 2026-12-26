@@ -38,7 +38,7 @@ record payments to ledger SQL write timeout and retries unknown
 Save the answer as a new file named `draft.json`. Keep your previous export untouched. Remove any Markdown fences. From an installed Sruja checkout, preview the questions before loading anything into your library.
 
 ```sh
-node cli/src/main.ts questions draft.json
+npm run cli -- questions draft.json
 ```
 
 If validation fails, correct the reported field and rerun the command. For example, replace an interaction of `write` with `writes` for a database write or `call` for a service request. Neither choice changes the protocol. The [CLI guide](cli.md) explains how `questions` differs from the blocking `check` command.
@@ -49,7 +49,7 @@ Check the evidence against the source even if the file parses.
 - Both HTTP calls allow two retries. One checkout can reach Payments up to nine times. Three 2-second attempts can also exceed the 4-second caller timeout. Verify both findings.
 - The SQL connection has no recorded timeout or retry count. Leave both absent until you have evidence. An explicit zero means someone has confirmed there are no retries.
 
-If you have a prior export, run `node cli/src/main.ts diff --gate previous.json draft.json`. Losing a retry count behind a proven violation can leave it unverified. Investigate that result before replacing the earlier diagram.
+If you have a prior export, run `npm run cli -- diff --gate previous.json draft.json`. Losing a retry count behind a proven violation can leave it unverified. Investigate that result before replacing the earlier diagram.
 
 ## Keep a copy
 
