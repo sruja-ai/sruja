@@ -300,11 +300,13 @@ async function stepBackAnyNow(): Promise<void> {
   const result = undo(state.history, state.model)
   if (result === undefined) return
   const staying = new Set(result.model.nodes.map((node) => node.id))
+  const onScreen = new Set(state.model.nodes.map((node) => node.id))
   // A block going away takes everything that hangs from it: not only the diagrams the diagram on
   // screen opened, but each of theirs, whole, so no diagram is left hanging from one that goes.
   const openNow = useDiagrams.getState().id
+  // A block already missing before this step was not taken away by it, so its diagrams are kept.
   const direct = diagramsWithLive(openNow, state.model, keptSave().diagrams).filter(
-    (diagram) => diagram.parent?.diagramId === openNow && !staying.has(diagram.parent.blockId),
+    ({ parent }) => parent?.diagramId === openNow && onScreen.has(parent.blockId) && !staying.has(parent.blockId),
   )
   // Nothing hangs from the blocks that go: the drawing's own step back answers on its own, in memory.
   if (direct.length === 0) {
