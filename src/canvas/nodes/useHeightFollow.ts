@@ -2,6 +2,26 @@ import { useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useDiagram } from '../../state/store.ts'
 
+// Collect height settlements from the same turn so exiting low zoom updates the store once.
+const pendingHeights = new Map<string, number>()
+let flushQueued = false
+
+function flushPendingHeights(): void {
+  flushQueued = false
+  if (pendingHeights.size === 0) return
+  const heights = new Map(pendingHeights)
+  pendingHeights.clear()
+  useDiagram.getState().settleBlocks(heights)
+}
+
+function queueSettleBlock(id: string, height: number): void {
+  pendingHeights.set(id, height)
+  if (!flushQueued) {
+    flushQueued = true
+    queueMicrotask(flushPendingHeights)
+  }
+}
+
 /**
  * A block is never shorter than its words, and a note never shorter than its lines. When they
  * need more room than it has, it is made taller at once, before anything is painted. One that is
@@ -41,15 +61,16 @@ export function useHeightFollow<Element extends HTMLElement>(
     const box = element.current
     if (!box) return
     // While a name or a note is being written on the canvas, its words are not shown, so there is nothing to measure. Its
-    // height is left as it is until its words are back.
-    if (renaming) return
+    // height is left as it is until its words are back. Zoomed-out overview styling enlarges names for legibility without
+    // changing the stored block geometry.
+    if (renaming || box.closest('[data-zoom-detail="low"]')) return
     const height = heightOf(box.offsetHeight)
     const was = before.current
     before.current = { words, height }
     if (stored === undefined || Math.abs(stored - height) < 1) return
     // The words changed on a thing that was just tall enough for the old ones: it follows them down as well as up.
     const reworded = was !== null && was.words !== words && Math.abs(stored - was.height) < 1
-    if (height > stored || reworded) useDiagram.getState().settleBlock(id, height)
+    if (height > stored || reworded) queueSettleBlock(id, height)
   }
 
   // After each change of the words, or of what is stored for them. The latest rendering has been noted by the effect above.

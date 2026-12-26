@@ -25,7 +25,24 @@ export async function checkMobileDialogs(browser, url) {
         })
         assert(scrolled > 0, name + ' needs a long fixture')
       }
-      const bounds = await dialog.boundingBox()
+      // A dialog replacing another (e.g. Export replacing More) can briefly detach mid-swap; wait for a stable box.
+      let bounds = null
+      let lastKey = ''
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const current = await dialog.boundingBox().catch(() => null)
+        if (current && current.width > 0 && current.height > 0) {
+          const key = `${current.x.toFixed(1)},${current.y.toFixed(1)},${current.width.toFixed(1)},${current.height.toFixed(1)}`
+          if (key === lastKey) {
+            bounds = current
+            break
+          }
+          lastKey = key
+        } else {
+          lastKey = ''
+        }
+        await page.waitForTimeout(50)
+      }
+      assert(bounds !== null, JSON.stringify({ width, name, bounds }))
       assert(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 &&
         bounds.y + bounds.height <= height + 1, JSON.stringify({ width, name, bounds }))
       await page.waitForFunction(() => {

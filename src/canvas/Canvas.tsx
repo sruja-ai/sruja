@@ -10,7 +10,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
 import { fitViewNow, firstFitOptions, fitLinkedBlock, fitZoomOfWhole, followFromOpening, keepWhole, lookAtBlocks, putViewBack, showBlock, START_VIEW, ZOOM_LIMITS, READABLE_FIT } from './focus.ts'
 import { requestedDiagramOnArrival, markOverviewLanding, phoneOpensOnOverview, visitOverview } from '../state/overviewNavigation.ts'
-import { compactReviewWindow } from '../state/layout.ts'
+import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -47,6 +47,7 @@ import { useKeptView } from './useKeptView.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
 import { useShowRequest } from './useShowRequest.ts'
 import { useSelectionPrune } from './useSelectionPrune.ts'
+import { useZoomDetail } from './useZoomDetail.ts'
 import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
 import { selectionAnnouncement } from './toFlow.ts'
@@ -92,10 +93,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const presenting = useUi((state) => state.presenting)
   const legendShown = useUi((state) => state.legendShown)
   const miniMapShown = useUi((state) => state.miniMapShown)
+  const highContrast = useHighContrast()
   const flow = useReactFlow()
   const surface = useRef<HTMLDivElement>(null)
+  const labelOverlay = useRef<HTMLDivElement>(null)
 
-  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison } = useDrawnDiagram()
+  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused } = useDrawnDiagram()
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
@@ -189,14 +192,9 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => observer.disconnect()
   }, [flow])
 
-  // The zoom of the canvas is told to the canvas itself, as a number the styles can divide by: what is drawn on the canvas is
-  // drawn at its zoom, and where a finger is the pointer a badge or a dot is made a finger's size on the screen whatever it is.
-  // It is told as the view moves (below) and once at the start, for a view that was saved.
-  useEffect(() => {
-    surface.current?.style.setProperty('--zoom', flow.getZoom().toFixed(4))
-  }, [flow])
+  const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused)
 
-  const { moving, onMoveEnd } = useKeptView(leaveWhole, onViewportChange)
+  const { moving, onMoveEnd: keepMoveEnd } = useKeptView(leaveWhole, onViewportChange)
 
   /**
    * The view as it changes, by a drag as by a zoom: remembered for the diagram, and its zoom told to the canvas
@@ -205,9 +203,17 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const onViewChange = useCallback(
     (next: Viewport) => {
       moving(next)
-      surface.current?.style.setProperty('--zoom', next.zoom.toFixed(4))
+      applyZoom(next.zoom)
     },
-    [moving],
+    [moving, applyZoom],
+  )
+
+  const onMoveEnd = useCallback(
+    (event: MouseEvent | TouchEvent | null, next: Viewport) => {
+      keepMoveEnd(event, next)
+      applyZoom(next.zoom, true)
+    },
+    [keepMoveEnd, applyZoom],
   )
 
   // When a talk ends the diagram's view is put back: whole, where it went on showing the whole diagram, and as it was left where it had
@@ -232,6 +238,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     <div
       ref={surface}
       data-measuring={measuring && model.nodes.length > 0 || undefined}
+      data-high-contrast={highContrast ? 'true' : undefined}
+      data-block-focus={blockFocused ? 'true' : undefined}
       className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${viewOnly && !presenting ? ' canvas--viewing' : ''}${presenting ? ' canvas--presenting' : ''}`}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -314,6 +322,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       </LinkWords.Provider>
 
       <LinkWordsCut over={cutAround} words={words} />
+      <div ref={labelOverlay} className="zoom-floating-labels" aria-hidden="true" />
       {model.nodes.length === 0 && !draggingType && <EmptyCanvas />}
       <LayerBands />
       {/* The key to the diagram stays in a presentation when it is on. */}

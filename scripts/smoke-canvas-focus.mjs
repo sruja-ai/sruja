@@ -22,7 +22,8 @@ export async function checkCanvasFocus(browser, url) {
     const selected = async selector => {
       assert.match(await page.locator(selector).getAttribute('aria-label'), /, not selected$/)
       await press('Enter')
-      await page.locator(selector + '.selected').waitFor()
+      // Straight horizontal SVG edges have height 0 when labels and advisory badges hide at low zoom.
+      await page.locator(selector + '.selected').waitFor({ state: 'attached' })
       const label = await page.locator(selector).getAttribute('aria-label')
       assert.match(label, /, selected$/)
       assert.equal(await status.textContent(), label)
@@ -83,7 +84,14 @@ export async function checkCanvasFocus(browser, url) {
       await clear()
       await reach(second)
       await selected(second)
-      await reach('.block__badge')
+      // At 375px the example fits below 55% zoom, where advisory badges hide and node aria-labels keep the counts.
+      const lowZoom = await page.locator('.canvas[data-zoom-detail="low"]').count() > 0
+      if (lowZoom) {
+        assert.match(await page.locator(second).getAttribute('aria-label'), /open questions?/)
+        assert.equal(await page.locator('.block__badge:not(.is-blocking):visible').count(), 0)
+      } else {
+        await reach('.block__badge')
+      }
       await clear()
       await reach(second)
       await selected(second)
