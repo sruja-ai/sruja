@@ -1,3 +1,4 @@
+import { changeShownAccess } from './accessRules.ts'
 import { Firestore } from '@google-cloud/firestore'
 import { expect, it, vi } from 'vitest'
 import { firestoreShareDb } from './firestoreShareDb.ts'
@@ -34,6 +35,31 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('rechecks revoked access on a cond
     expect((await root.get()).get('threadIds')).toBeUndefined()
 
     await root.update({ access: JSON.stringify({ audience: 'workspace', readers: [], publishers: [], changes: [] }) })
+    // Simulate the SDK retrying an already committed batch with the original update-time precondition.
+    const loseThenConflict = () => {
+      const retry = client.batch()
+      const commitOnce = retry.commit.bind(retry)
+      vi.spyOn(retry, 'commit').mockImplementationOnce(async () => {
+        await commitOnce()
+        throw Object.assign(new Error('precondition after lost receipt'), { code: 9 })
+      })
+      batches.mockReturnValueOnce(retry)
+    }
+    loseThenConflict()
+    const started = await store.feedback(link, author, start, true)
+    const first = (await threads.get()).docs
+    expect(first).toHaveLength(1)
+    expect(started).toEqual({ id: first[0]!.id })
+    expect((await notices.get()).docs.map(doc => doc.id)).toEqual([first[0]!.id])
+
+    await root.update({ access: JSON.stringify({ audience: 'workspace', readers: [], publishers: [], changes: [], revision: 'before' }) })
+    loseThenConflict()
+    const result = await store.changeAccess(id, link, current => changeShownAccess(current,
+      { uid: ownerUid, email: 'owner@example.org' },
+      { revision: 'before', change: { action: 'add-reader', email: 'ben@example.org' } }, now.getTime()))
+    expect(result).toMatchObject({ ok: true, access: { readers: [{ email: 'ben@example.org' }] } })
+    expect((await store.get(id))?.access?.changes).toHaveLength(1)
+
     const lost = client.batch()
     const save = lost.commit.bind(lost)
     vi.spyOn(lost, 'commit').mockImplementationOnce(async () => {
@@ -43,9 +69,9 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('rechecks revoked access on a cond
     batches.mockReturnValueOnce(lost)
     await expect(store.feedback(link, author, start, true)).rejects.toThrow('lost receipt')
     const saved = (await threads.get()).docs
-    expect(saved).toHaveLength(1)
-    expect((await root.get()).get('threadIds')).toEqual([saved[0]!.id])
-    expect((await notices.get()).docs.map(doc => doc.id)).toEqual([saved[0]!.id])
+    expect(saved).toHaveLength(2)
+    expect((await root.get()).get('threadIds').sort()).toEqual(saved.map(doc => doc.id).sort())
+    expect((await notices.get()).docs.map(doc => doc.id).sort()).toEqual(saved.map(doc => doc.id).sort())
   } finally {
     await client.recursiveDelete(root)
     await client.recursiveDelete(notices)

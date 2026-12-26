@@ -169,8 +169,10 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
     feedback(link, person, asked, tellPeople) {
       // Check the current link identity, expiry and reader inside each queued write.
       const start = typeof asked === 'object' && asked.action === 'start'
+      // Firestore may have committed the first batch even if its internal retry reports a conflict.
+      const threadId = start ? crypto.randomUUID() : undefined
       const run = () => withReader(db, clock, link.id, link, person.uid, (tx, current, data, now) =>
-        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked, tellPeople), start ? 'start' : undefined)
+        feedbackRecords(db, link.id).feedback(tx, current, data, person, now, asked, tellPeople, threadId), start ? 'start' : undefined)
       if (!asked || asked === 'tasks') return run()
       return inOrder(JSON.stringify([link.id, asked.action === 'start' ? null : asked.id]), run)
     },
@@ -300,13 +302,23 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
       })
     },
     async changeAccess(id, link, change) {
+      let writtenRevision: string | undefined
       return db.runTransaction(async (tx) => {
         const doc = at(id)
         const kept = await tx.get(doc)
         const data = kept.data?.() ?? {}
         if (!kept.exists || !isSameLink(data, link) || !isLive(data, clock())) return 'gone'
-        const outcome = change(fromData(id, data))
-        if (outcome.ok) tx.update(doc, { ownerUid: outcome.ownerUid, access: JSON.stringify(outcome.access) })
+        const current = fromData(id, data)
+        // A retry can observe our own commit. Return current bindings, even if a reader has since signed in.
+        if (writtenRevision && current.access?.revision === writtenRevision) {
+          return { ok: true, ownerUid: current.ownerUid, access: current.access }
+        }
+        const outcome = change(current)
+        if (outcome.ok) {
+          // Binding a reader retains the prior revision and must still recheck each account.
+          if (outcome.access.revision !== current.access?.revision) writtenRevision = outcome.access.revision
+          tx.update(doc, { ownerUid: outcome.ownerUid, access: JSON.stringify(outcome.access) })
+        }
         return outcome
       }, 'single-read')
     },

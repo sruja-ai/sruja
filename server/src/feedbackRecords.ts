@@ -139,7 +139,7 @@ export function feedbackRecords(db: ShareDb, id: string) {
    * Called only inside the transaction that checks the current link and its reader. With `tellPeople`, the notices of a new
    * message are written in that transaction too, so a message is never kept without them.
    */
-  async function feedback(tx: ShareTransaction, link: ShareRecord, data: Fields, person: Person, now: Date, asked?: FeedbackRequest | 'tasks', tellPeople = false): Promise<FeedbackResult> {
+  async function feedback(tx: ShareTransaction, link: ShareRecord, data: Fields, person: Person, now: Date, asked?: FeedbackRequest | 'tasks', tellPeople = false, threadId?: string): Promise<FeedbackResult> {
     const ids = threadIds(data)
     const linkMadeAt = link.createdAt.toISOString()
     if (asked === 'tasks') return { tasks: await openTasks(tx, link, ids, now) }
@@ -160,13 +160,14 @@ export function feedbackRecords(db: ShareDb, id: string) {
     if (asked.action === 'start') {
       // The id can belong to a later link with other readers. A thread id already belongs to one link.
       if (asked.linkMadeAt !== linkMadeAt) return { error: 'feedback-missing' }
+      if (!threadId) throw new Error('Missing thread id')
+      if (ids.includes(threadId)) return { id: threadId }
       const diagram = await diagramOf(tx, link, asked.version)
       const words = diagram && targetWords(diagram, asked.anchor)
       if (!words) return { error: 'feedback-target' }
       const kept = ids.length === THREAD_LIMIT ? await makeRoom(tx, data, link, now) : ids
       if (kept.length === THREAD_LIMIT) return { error: 'threads-full' }
       const thread = { anchor: asked.anchor, words, version: asked.version, messages: [{ ...actor, text: asked.text }], resolved: false }
-      const threadId = crypto.randomUUID()
       tx.update(db.collection('shares').doc(id), { threadIds: [...kept, threadId] })
       await tx.set(threads.doc(threadId), threadData(link, thread))
       await tell([link.ownerUid], { thread: threadId, kind: 'question', messages: 1 })
