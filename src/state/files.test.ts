@@ -150,10 +150,11 @@ describe('opening and saving diagrams through a file provider', () => {
 
   it('keeps the open diagram and library intact after importing an unsupported version', async () => {
     const before = now()
+    const openModel = useDiagram.getState().model
     const text = JSON.stringify({ ...model([node('future', 'service')]), version: 2 })
     await now().importFile(new File([text], 'future.json', { type: 'application/json' }))
     expect(now().id).toBe(before.id)
-    expect(now().model).toEqual(before.model)
+    expect(useDiagram.getState().model).toBe(openModel)
     expect(now().listing).toEqual(before.listing)
     expect(now().file).toEqual(before.file)
     expect(JSON.stringify(useUi.getState().toasts.at(-1))).toContain('unsupported diagram version 2')
