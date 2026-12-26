@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, GitBranch, X } from 'lucide-react'
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
 import { STEP_TYPES } from '../model/flows.ts'
 import type { StoredDiagram } from '../io/storage.ts'
@@ -61,13 +61,17 @@ type StepRowProps = {
 /** One step: its place, its kind, its caption, and what it marks on the canvas. Chosen, it also shows what can be changed. The caption has a line of its own, so that there is room to write in it. */
 export function StepRow({ flowId, model, nameOf, step, diagramLabel, index, first, last, shared, chosen, actions }: StepRowProps) {
   const { updateStep, removeStep, moveStep, addVariant } = actions
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (chosen) row.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [chosen])
   const change = (patch: Partial<Step>) => updateStep(flowId, step.id, patch)
   // The diagram this step could go into: the one opened by the first block it lights that opens any.
   const kept = useDiagramsKept()
   const opened = openedBy(model, kept, step)
 
   return (
-    <li className={chosen ? 'flows__step is-chosen' : 'flows__step'} onClick={() => useUi.getState().setStep(step.id)}>
+    <li ref={row} className={chosen ? 'flows__step is-chosen' : 'flows__step'} onClick={() => useUi.getState().setStep(step.id)}>
       <div className="flows__line">
         <span className="flows__number">{index + 1}</span>
         {shared ? (

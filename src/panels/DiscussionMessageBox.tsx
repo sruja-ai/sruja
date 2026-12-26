@@ -7,6 +7,7 @@ import { fitsMessage, sendRefusalWords } from './discussionWords.ts'
 import { useDraftSend } from './useDraftSend.ts'
 
 type Props = {
+  needsTarget?: boolean
   label: string
   /** Where the draft is kept: the link, and the thread or the new question. */
   place: string
@@ -18,7 +19,7 @@ type Props = {
 }
 
 /** A message being written. Its text is kept until the service says that it was taken, or the person cancels it. */
-export function DiscussionMessageBox({ label, place, sendLabel, send, onSent, onCancel }: Props) {
+export function DiscussionMessageBox({ needsTarget, label, place, sendLabel, send, onSent, onCancel }: Props) {
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState(() => discussionDraft(place))
@@ -31,7 +32,7 @@ export function DiscussionMessageBox({ label, place, sendLabel, send, onSent, on
     keepDiscussionDraft(place, next)
   }
   const submit = () => {
-    if (sending) return
+    if (sending || needsTarget) return
     if (!fitsMessage(text)) {
       setTrouble(shareRefusalReason('feedback-message', 'open'))
       box.current?.focus()
@@ -64,7 +65,7 @@ export function DiscussionMessageBox({ label, place, sendLabel, send, onSent, on
       />
       <p ref={warning} id={`${id}-trouble`} className="share__note is-warning" role="status">{trouble}</p>
       <div className="discussion__buttons">
-        <button type="submit" className="button button--primary" aria-disabled={sending}>{sending ? 'Sending…' : sendLabel}</button>
+        <button type="submit" disabled={needsTarget} className="button button--primary" aria-disabled={sending || !!needsTarget}>{sending ? 'Sending…' : sendLabel}</button>
         <button
           type="button"
           className="button"
