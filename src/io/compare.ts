@@ -3,6 +3,8 @@ import type { Comment, Flow, Model, ModelEdge, ModelNode } from '../model/types.
 import type { StoredDiagram } from './storage.ts'
 import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
+import type { Finding } from '../rules/types.ts'
+import { lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import { namesOfTargets } from './targetName.ts'
 import { isRecord } from '../model/guards.ts'
 import { linkedSystemEntries } from '../model/linkedSystems.ts'
@@ -27,6 +29,8 @@ export function aboutOf(model: Model, question: Question): string {
 export type DesignComparison = {
   /** Questions this design is asked and the other is not: what the change settles. */
   settled: Question[]
+  /** Questions the other design is not asked only because it no longer records a retry count this one does. Nothing shows they were answered. */
+  unverified: Question[]
   /** Questions both designs are asked. */
   kept: Question[]
   /** Questions the other design is asked and this one is not: what the change takes on. */
@@ -38,11 +42,18 @@ export function compareDesigns(mine: Model, other: Model, minePacks: readonly Pa
   // Each design is asked what its own packs make of it, as it would be asked with the drawing open: a block of a
   // pack this design does not read is a kind of nothing, and a review run without the pack asks nothing of it.
   const mineAsked = mergeFindings(runRules(mine, minePacks))
-  const otherAsked = mergeFindings(runRules(other, otherPacks))
+  const otherFindings = runRules(other, otherPacks)
+  const otherAsked = mergeFindings(otherFindings)
   const otherKeys = keysOf(otherAsked)
   const mineKeys = keysOf(mineAsked)
+  const isUnverified = lostRetryEvidenceTest(mine, other, otherPacks, otherFindings)
+  const gone = mineAsked.filter((question) => !otherKeys.has(questionKey(question)))
+  // One question can be about several connections, of which only some lost their count.
+  const aboutThose = (keep: (finding: Finding) => boolean) =>
+    gone.map((question) => ({ ...question, findings: question.findings.filter(keep) })).filter((question) => question.findings.length > 0)
   return {
-    settled: mineAsked.filter((question) => !otherKeys.has(questionKey(question))),
+    settled: aboutThose((finding) => !isUnverified(finding)),
+    unverified: aboutThose(isUnverified),
     kept: mineAsked.filter((question) => otherKeys.has(questionKey(question))),
     added: otherAsked.filter((question) => !mineKeys.has(questionKey(question))),
   }
@@ -215,6 +226,9 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
   for (const node of diff.linkedSystemsChanged) lines.push(`${node.name}: the published system it stands for`)
   if (questions.settled.length > 0 || questions.added.length > 0) {
     lines.push(`${questions.settled.length} settled · ${questions.added.length} new${questions.added[0] ? `: "${questions.added[0].question}"` : ''}`)
+  }
+  if (questions.unverified.length > 0) {
+    lines.push(`${questions.unverified.length} unverified, a retry count is no longer recorded: "${questions.unverified[0]!.question}"`)
   }
   for (const node of diff.diagramsBeneathAdded) lines.push(`+ "${node.name} inside"`)
   for (const one of diff.commentsAdded) lines.push(`+ comment on ${nameOf(one.target)}`)

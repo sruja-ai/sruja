@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
 import { requestRemoval } from '../canvas/remove.ts'
+import { hasRecordedRetries } from '../io/lostRetryEvidence.ts'
 import { describeConnection, interactionOf } from '../model/connections.ts'
 import { DEFAULT_INTERACTION } from '../model/connections.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
@@ -112,11 +113,13 @@ export function LinkForm({ id }: { id: string }) {
         <FormSection key={sectionKeyOf(section)} title={section.title}>
           {section.fields.map((field) => {
             const evidence = edge.evidence?.[field.key]
+            // A missing count is shown empty, not as 0, so that entering 0 is an edit that records it.
+            const isUnrecorded = field.key === 'retries' && field.type === 'number' && !hasRecordedRetries(edge)
             return (
               <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
                 <PropertyField
-                  field={field}
-                  value={shown(field.key)}
+                  field={isUnrecorded ? { ...field, nullable: true } : field}
+                  value={isUnrecorded ? null : shown(field.key)}
                   onChange={(value: JsonValue) => set(field.key, value)}
                   state={stateOf(field.key)}
                 />

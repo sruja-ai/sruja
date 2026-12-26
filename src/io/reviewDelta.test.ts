@@ -56,7 +56,7 @@ describe('structuralSnapshot (roadmap #173)', () => {
     const back = readSnapshot(snapshot)
     expect(back?.nodes.find((one) => one.id === 'svc1')?.evidence).toEqual({ instances: { origin: 'inferred' } })
     expect(back?.nodes.find((one) => one.id === 'db1')?.evidence).toEqual({ replicas: { origin: 'generated', confirmed: true } })
-    expect(deltaBetween(back!, m, [core]).questions).toEqual({ new: [], resolved: [] })
+    expect(deltaBetween(back!, m, [core]).questions).toEqual({ new: [], resolved: [], unverified: [] })
   })
 
   // A snapshot sorts its blocks, so a rule that names them as it walked may word a question in
@@ -80,7 +80,7 @@ describe('structuralSnapshot (roadmap #173)', () => {
       if (back === undefined) throw new Error(`${path}'s snapshot does not read back`)
 
       const delta = deltaBetween(back, opened.model, active)
-      expect(delta.questions, path).toEqual({ new: [], resolved: [] })
+      expect(delta.questions, path).toEqual({ new: [], resolved: [], unverified: [] })
       // Not only the questions: an equal array must not read as a changed property either.
       expect(deltaCountOf(delta), path).toBe(0)
       read++

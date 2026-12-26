@@ -140,7 +140,7 @@ export async function publishTeamUpdate(
       return (id: string) => blocks.get(id) ?? labelled.get(id) ?? ''
     }
     const publishedById = new Map(published.flatMap((one) => (typeof one.id === 'string' ? [[one.id, one] as const] : [])))
-    const nothingAsked: DesignComparison = { settled: [], kept: [], added: [] }
+    const nothingAsked: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
     const lines: string[] = []
     let landing: Landing | undefined
     // The record entry the first drawing stood in where no id matched it: one pair, said once.

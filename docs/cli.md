@@ -46,7 +46,16 @@ sruja diff --base main --json architecture/old.json architecture/current.json
 Use a local branch, tag or commit as the base. The result compares that exact revision with
 the current file on disk, including unstaged edits. It lists changed blocks and connections.
 For a single drawing, the JSON fields `added` and `settled` list new and resolved questions.
-Use `--gate` to fail on newly introduced invariants. A missing file or revision exits with code 2.
+The `unverified` field lists questions that ended only because a connection's `retries` count is
+no longer recorded. Nothing shows that they were answered, so they are not in `settled`. Set the
+count explicitly, including `0`, to settle them.
+
+Use `--gate` to fail on newly introduced invariants. It also exits 1 when the change loses the retry
+count behind an invariant the earlier drawing had. The text names each one as `unverified invariant`,
+and the JSON lists them in `unverifiedInvariants`, apart from `addedInvariants`. In CI, restore the
+count or record the real one. A drawing that never recorded a count does not fail for it. The gate
+compares only the two versions given, so once a drawing without the count is the base, later runs
+have nothing to compare it with. A missing file or revision exits with code 2.
 If a file moved, specify its old path first. Renaming a diagram inside a bundle still counts as
 removing it and adding one.
 

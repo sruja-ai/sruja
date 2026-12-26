@@ -102,7 +102,7 @@ describe('what happens to the block happens to its link', () => {
 it('counts a changed link as a change, without giving its id', () => {
   const diff = diffDesigns(drawing(), linked())
   expect(diff.linkedSystemsChanged.map(({ id }) => id)).toEqual(['svc1'])
-  expect(summarizeChanges(diff, { added: [], settled: [] } as unknown as Parameters<typeof summarizeChanges>[1], (id) => id)).toEqual(['svc1: the published system it stands for'])
+  expect(summarizeChanges(diff, { added: [], settled: [], unverified: [], kept: [] }, (id) => id)).toEqual(['svc1: the published system it stands for'])
   expect(diffDesigns(linked(), linked()).linkedSystemsChanged).toEqual([])
 })
 

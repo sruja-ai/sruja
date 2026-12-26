@@ -4,6 +4,7 @@ import type { ReviewDelta } from '../io/reviewDelta.ts'
 export function DeltaGroups({ delta }: { delta: ReviewDelta }) {
   const groups: { title: string; lines: string[] }[] = [
     { title: 'New questions', lines: delta.questions.new },
+    { title: 'Unverified: a retry count is no longer recorded', lines: delta.questions.unverified },
     { title: 'Questions no longer asked', lines: delta.questions.resolved },
     { title: 'Blocks added', lines: delta.additions.map((name) => `${name} added`) },
     { title: 'Blocks removed', lines: delta.removals.map((name) => `${name} removed`) },

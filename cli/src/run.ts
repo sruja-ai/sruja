@@ -36,7 +36,8 @@ Usage:
   sruja check [--json] <file...>     Review files and exit 1 when an invariant is violated
   sruja questions [--json] <file...> Review files and always exit 0 when the review completed
   sruja diff [--json] [--gate] <before> <after>  What changed between two versions of a drawing;
-                                    --gate exits 1 when the change adds an invariant
+                                    --gate exits 1 when the change adds an invariant,
+                                    or loses the retry count that proved one
   sruja diff --base <ref> [--json] [--gate] [<old-path>] <file>  Compare a local Git revision with a working file
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
@@ -149,7 +150,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   const before = ref ? gitDrawing(ref, beforePath) : await readSourceFile(beforePath)
   const oldReviews = await reviewsForDiff(before, registry)
   const after = await readSourceFile(afterPath)
-  const { addedInvariants: added, ...diff } = compareFiles(oldReviews, await reviewsForDiff(after, registry))
+  const { addedInvariants: added, unverifiedInvariants: unverified, ...diff } = compareFiles(oldReviews, await reviewsForDiff(after, registry))
 
   if (json) {
     io.out(
@@ -158,7 +159,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
           before: { file: before.path, revision: before.revision },
           after: { file: after.path, revision: after.revision },
           ...diff,
-          ...(gate ? { addedInvariants: added } : {}),
+          ...(gate ? { addedInvariants: added, unverifiedInvariants: unverified } : {}),
         },
         null,
         2,
@@ -171,9 +172,10 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
     if (gate) {
       if (added.length === 0) io.out('  no invariant was added')
       for (const finding of added) io.out(`  new invariant: ${finding}`)
+      for (const finding of unverified) io.out(`  unverified invariant: ${finding}`)
     }
   }
-  return gate && added.length > 0 ? 1 : 0
+  return gate && added.length + unverified.length > 0 ? 1 : 0
 }
 
 /**

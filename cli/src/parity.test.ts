@@ -337,6 +337,54 @@ it('reproduces the checkout retry walkthrough across the editor, CLI gate and MC
   }
 })
 
+it('calls a lost checkout retry count unverified in the CLI gate and MCP, and settles only an explicit 0', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sruja-lost-retries-'))
+  try {
+    const context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
+    const recorded = JSON.parse(await readFile(join(ROOT, 'docs/examples/checkout-retries.json'), 'utf8'))
+    const withInner = async (name: string, retries: number | undefined) => {
+      const diagram = structuredClone(recorded)
+      if (retries === undefined) delete diagram.edges[1].props.retries
+      else diagram.edges[1].props.retries = retries
+      const path = join(dir, `${name}.json`)
+      await writeFile(path, JSON.stringify(diagram))
+      return path
+    }
+    const [two, zero, omitted] = [await withInner('two', 2), await withInner('zero', 0), await withInner('omitted', undefined)]
+    const question = ['What happens when retries stack on retries?']
+    const named = 'core-retry-amplification@e2'
+    const nothing = { settled: [], unverified: [], added: [] }
+    const cases = [
+      { files: [two, omitted], code: 1, said: { ...nothing, unverified: question }, gate: { addedInvariants: [], unverifiedInvariants: [`${named}:unverified`] } },
+      { files: [two, zero], code: 0, said: { ...nothing, settled: question }, gate: { addedInvariants: [], unverifiedInvariants: [] } },
+      { files: [two, two], code: 0, said: { ...nothing, kept: question }, gate: { addedInvariants: [], unverifiedInvariants: [] } },
+      { files: [omitted, omitted], code: 0, said: nothing, gate: { addedInvariants: [], unverifiedInvariants: [] } },
+      { files: [omitted, two], code: 1, said: { ...nothing, added: question }, gate: { addedInvariants: [`${named}:violated`], unverifiedInvariants: [] } },
+      { files: [zero, two], code: 1, said: { ...nothing, added: question }, gate: { addedInvariants: [`${named}:violated`], unverifiedInvariants: [] } },
+    ] as const
+    for (const { files: [beforePath, afterPath], code, said, gate } of cases) {
+      const run = async (...flags: string[]) => {
+        const out: string[] = []
+        const exit = await runCli(['diff', ...flags, beforePath, afterPath], { out: line => out.push(line), err: message => { throw new Error(message) } })
+        return { exit, text: out.join('\n') }
+      }
+      const json = await run('--gate', '--json')
+      expect(json.exit).toBe(code)
+      expect(JSON.parse(json.text)).toMatchObject({ ...said, ...gate })
+      const text = await run('--gate')
+      expect(text.exit).toBe(code)
+      expect(text.text.includes(`unverified invariant: ${named}:unverified`)).toBe(gate.unverifiedInvariants.length > 0)
+      expect((await run()).exit).toBe(0)
+      expect((await callTool('review_diff', { beforePath, afterPath }, context)).structuredContent).toMatchObject(said)
+    }
+
+    // A file that never recorded the count opens and passes as before.
+    expect(await runCli(['check', omitted], { out: () => {}, err: () => {} })).toBe(0)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 describe('the control of a policy check on every surface', () => {
   let dir: string
   let roots: readonly GrantedRoot[]

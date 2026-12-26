@@ -213,7 +213,7 @@ const outputs = {
   review_open: object({ ...review, name: string, policyRecords }, Object.keys(review)),
   review_questions: object({ trust, ...source, questions }),
   review_diff: object({
-    trust, before: object(source), after: object(source), lines: strings, settled: strings, added: strings, kept: strings,
+    trust, before: object(source), after: object(source), lines: strings, settled: strings, unverified: strings, added: strings, kept: strings,
   }),
   review_preview: object({
     ...review, policyRecords, proposedEvidence: object({ guidance: string, records: list(evidenceRecord) }), applied: { const: false },

@@ -85,6 +85,10 @@ again unchanged. This is its shape, key by key.
 - An explicit `interaction: "unspecified"` leaves out the `call` property. The editor draws a dotted
   line and skips checks that require a synchronous call. Older files with neither field still default
   to a synchronous call.
+- `retries` on a connection is optional. The review reads a missing count as `0`, so existing version 1
+  files open and pass as before. A comparison keeps the two apart: `0` is a decision, a missing count
+  is unknown. Opening, saving and exporting never write the default into the file. A connection drawn
+  in the editor stores `0` from the start, which counts as recorded.
 - A connection can say it is `idempotent`: that arriving twice does the same as once. Nothing is
   stored for it until someone says so, so a connection that does not say it has no such key.
 - A block can carry the numbers it is sized with, and what it asks of whoever reaches it. Each is
