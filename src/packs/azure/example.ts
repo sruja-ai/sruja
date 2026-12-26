@@ -67,7 +67,7 @@ const flows: Model['flows'] = [
 export const azureExample: Example = {
   id: 'azure-orders',
   name: 'Orders on Azure',
-  description: 'A load balancer in front of the compute, the database behind it, a cache beside it, and a queue to one side.',
+  description: 'Azure Load Balancer in front of Container Apps, Cosmos DB behind it, Azure Cache for Redis beside it, and a Service Bus queue to one side.',
   // The example is a file like any other: it lists the packs it was drawn with, core first.
   model: {
     version: 1,
