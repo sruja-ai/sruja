@@ -186,7 +186,8 @@ try {
     assert(nearCount?.some((className) => String(className).includes('block__badge')), `the middle of the count of a selected block is the count, not ${nearCount?.[0]}`)
 
     const zoomOut = page.locator('.react-flow__controls-zoomout')
-    for (let at = 0; at < 3 && (await zoomOut.isVisible()); at += 1) {
+    // The first view can be fitted before or after the review panel closes, so the number of steps to pass 55% differs.
+    for (let at = 0; at < 6 && (at < 3 || (await viewportOf(page)).zoom >= 0.55); at += 1) {
       await zoomOut.click()
       await page.waitForTimeout(200)
       checkCount(await marksOf(page, 'Orders API'))
@@ -198,7 +199,7 @@ try {
       `the corner of a selected block is the resize handle, not ${corner[0]}`,
     )
     // At the far-out zoom below 55%, advisory counts hide by design.
-    assert.equal(await page.locator('.canvas[data-zoom-detail="low"]').count(), 1, 'three zoom-out steps enter low-zoom detail')
+    assert.equal(await page.locator('.canvas[data-zoom-detail="low"]').count(), 1, 'zooming out past 55% enters low-zoom detail')
     assert.equal(
       await page.evaluate(() => {
         const selected = [...document.querySelectorAll('.react-flow__node.selected')].find((one) => one.textContent?.includes('Orders API'))
@@ -225,7 +226,7 @@ try {
     await blockingPage.locator('.react-flow__node').filter({ hasText: 'Orders API' }).first().click()
     await blockingPage.waitForSelector('.react-flow__node.selected', { timeout: 4000 })
     const blockingZoomOut = blockingPage.locator('.react-flow__controls-zoomout')
-    for (let at = 0; at < 3 && (await blockingZoomOut.isVisible()); at += 1) {
+    for (let at = 0; at < 6 && (at < 3 || (await viewportOf(blockingPage)).zoom >= 0.55); at += 1) {
       await blockingZoomOut.click()
       await blockingPage.waitForTimeout(200)
     }
