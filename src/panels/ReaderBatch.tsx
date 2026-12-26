@@ -1,3 +1,4 @@
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { useId, useState } from 'react'
 import type { LinkAccessChange } from '../io/linkAccess.ts'
@@ -12,7 +13,8 @@ export function ReaderBatch({ readers, busy, change, personal }: {
   const id = useId()
   const [text, setText] = useState('')
   const [submitted, setSubmitted] = useState(false)
-  const { emails, invalid, skipped, overflow } = previewReaders(text, readers)
+  const account = firebaseAuth().current()
+  const { emails, invalid, skipped, overflow } = previewReaders(text, readers, account?.email, personal ? null : account?.hd)
   if (submitted && !emails.length) {
     setText('')
     setSubmitted(false)

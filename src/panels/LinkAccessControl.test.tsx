@@ -129,7 +129,7 @@ afterEach(() => {
 
 it('invites, accepts, publishes local edits from the open copy, then removes the publisher', async () => {
   draw()
-  await see('Publishers can only publish')
+  await see('Accepted publishers can publish updates')
   expect(draw()).toContain('directory listing, channels, lifetime and access, or stop the link')
   state.change({ action: 'invite', email: 'ben@acme.example' })
   await see('· Invited')
@@ -205,7 +205,7 @@ it('makes an offer, withdraws it, handles a decline, and hands a live link over'
   signIn('ben')
   await see('Accept ownership')
   state.change({ action: 'accept-ownership' })
-  await see('Publishers can only publish')
+  await see('Accepted publishers can publish updates')
   expect(draw()).toContain('Accepted ownership · ben@acme.example')
   expect(draw()).toContain('>Publish</button>')
   expect(ownedRecordOf(ID)).toMatchObject({ publisherUid: 'ben', version: 1 })

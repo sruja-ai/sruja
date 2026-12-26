@@ -1,9 +1,9 @@
+import { REVIEWER_LIMIT } from '../io/shareProtocol.ts'
 import type { LinkReview, ReviewView } from '../io/linkReview.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import type { Refusal } from '../io/shareRequest.ts'
 import { mayHaveBeenSent } from './discussionWords.ts'
 
-export const REVIEWER_LIMIT = 10
 export const NOTE_LIMIT = 500
 export const REASON_LIMIT = 1000
 

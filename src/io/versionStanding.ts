@@ -1,5 +1,5 @@
 import { isRecord } from '../model/guards.ts'
-import { sharePath } from './shareProtocol.ts'
+import { REVIEWER_LIMIT, sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, WAIT_ASK } from './shareRequest.ts'
 
 export type VersionStanding = {
@@ -18,7 +18,7 @@ const count = (n: unknown): n is number => typeof n === 'number' && Number.isSaf
 export function readStanding(value: unknown, version: unknown): VersionStanding | null {
   if (!isRecord(value) || !count(version) || !version) return null
   const { total, approved, changes, lastApproved } = value
-  if (!count(total) || !count(approved) || !count(changes) || approved + changes > total || total > 10) return null
+  if (!count(total) || !count(approved) || !count(changes) || approved + changes > total || total > REVIEWER_LIMIT) return null
   if (lastApproved !== null && (!count(lastApproved) || !lastApproved || lastApproved > version)) return null
   const outcome = !total ? 'unrequested' : changes ? 'changes' : approved === total ? 'approved' : 'waiting'
   if (outcome !== value.outcome || (lastApproved === version) !== (outcome === 'approved')) return null

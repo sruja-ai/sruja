@@ -11,3 +11,10 @@ it('identifies malformed addresses and warns about exceeding the available slots
   expect(previewReaders('ana@team.example,ben', readers)).toMatchObject({ invalid: ['ben'], overflow: true })
   expect(previewReaders('ana@team.example,USER1@team.example', readers)).toMatchObject({ skipped: 1, overflow: false })
 })
+
+it('identifies the owner and addresses outside the signed-in Workspace before submitting', () => {
+  const batch = 'OWNER@team.example another@elsewhere.example member@team.example'
+  expect(previewReaders(batch, [], ' Owner@team.example ', 'TEAM.EXAMPLE').invalid)
+    .toEqual(['owner@team.example', 'another@elsewhere.example'])
+  expect(previewReaders(batch, [], 'owner@team.example', null).invalid).toEqual(['owner@team.example'])
+})

@@ -62,7 +62,7 @@ export function AccessReview({ uid, settings }: { uid: string; settings: (link: 
         <label className="field">Teammate email
           <input id="access-review-email" type="email" required autoComplete="off" value={email} onChange={event => { reset(); setEmail(event.target.value) }} />
         </label>
-        <label><input type="checkbox" checked={includeReviews} onChange={event => { reset(); setIncludeReviews(event.target.checked) }} /> Include pending version reviews (one extra request per team link)</label>
+        <label><input type="checkbox" name="access-review-assignments" checked={includeReviews} onChange={event => { reset(); setIncludeReviews(event.target.checked) }} /> Include pending version reviews (one extra request per team link)</label>
         <button type="submit" className="button" disabled={busy || !email.trim()}>{rows ? 'Scan again' : 'Check access'}</button>
         {busy && <button type="button" className="text-button" onClick={reset}>Cancel scan</button>}
       </form>
