@@ -38,6 +38,13 @@ describe('the count of questions on a block', () => {
     )
   })
 
+  it('reserves the blocking class for invariant questions while keeping the severity class', () => {
+    expect(drawn({ count: 1, severity: 'high' })).toContain('class="block__badge nodrag is-high"')
+    expect(drawn({ count: 1, severity: 'high' })).not.toContain('is-blocking')
+    expect(drawn({ count: 2, severity: 'high', blocking: true })).toContain('class="block__badge nodrag is-high is-blocking"')
+    expect(drawn({ count: 1, severity: 'warn', blocking: true })).toContain('class="block__badge nodrag is-warn is-blocking"')
+  })
+
   it('is not drawn where there is no question', () => {
     expect(drawn(null)).not.toContain('block__badge')
   })

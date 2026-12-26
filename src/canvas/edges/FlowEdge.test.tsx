@@ -70,6 +70,14 @@ describe('the count of questions on a connection', () => {
     expect(asked(null)).not.toContain('<title>')
   })
 
+  it('reserves the blocking class on edge badges for invariant questions while keeping the severity class', () => {
+    const advisory = drawn(['sends'], true, { count: 1, severity: 'high' })
+    expect(advisory).toContain('class="link__badge is-high"')
+    expect(advisory).not.toContain('is-blocking')
+    const blocker = drawn(['sends'], true, { count: 1, severity: 'high', blocking: true })
+    expect(blocker).toContain('class="link__badge is-high is-blocking"')
+  })
+
   it('points, for someone who cannot see it, to the list beside it, and only while that list is its own', () => {
     expect(asked('ab')).toContain('aria-describedby="question-tip"')
     expect(asked('other')).not.toContain('aria-describedby')

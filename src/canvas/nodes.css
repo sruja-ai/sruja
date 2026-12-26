@@ -530,8 +530,11 @@ button.block__badge {
 }
 
 .block__badge.is-high {
-  background: var(--high);
-  color: var(--on-high);
+  background: var(--warn-soft);
+  color: var(--warn);
+  box-shadow:
+    0 0 0 2px var(--canvas),
+    inset 0 0 0 1px color-mix(in srgb, var(--warn) 65%, transparent);
 }
 
 .block__badge.is-warn {
@@ -548,6 +551,13 @@ button.block__badge {
   box-shadow:
     0 0 0 2px var(--canvas),
     inset 0 0 0 1px color-mix(in srgb, var(--info) 35%, transparent);
+}
+
+/* Red is reserved for actual invariant blockers, regardless of severity label. */
+.block__badge.is-blocking {
+  background: var(--high);
+  color: var(--on-high);
+  box-shadow: 0 0 0 2px var(--canvas);
 }
 
 @keyframes block-badge-in {

@@ -194,7 +194,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
             // The badge's own second press is the badge's: it must not open the diagram the block opens.
             event.stopPropagation()
           }}
-          className={`block__badge nodrag is-${questions.severity}`}
+          className={`block__badge nodrag is-${questions.severity}${questions.blocking ? ' is-blocking' : ''}`}
           aria-label={`${questions.count} open ${questions.count === 1 ? 'question' : 'questions'}. Show them in the review.`}
           aria-describedby={listed ? 'question-tip' : undefined}
           // Nothing said in the browser's own way, and not the block's own words either: the list beside it says it.

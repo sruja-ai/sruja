@@ -52,7 +52,7 @@ export function QuestionTip() {
       </p>
       <ul className="question-tip__list">
         {shown.map((question) => (
-          <li key={presentationKey(question)} className={`question-tip__item is-${question.severity}`}>
+          <li key={presentationKey(question)} className={`question-tip__item is-${question.severity}${question.kind === 'invariant' ? ' is-blocking' : ''}`}>
             <span className="question-tip__severity">{severityLabel(question.severity)}</span>
             <span className="question-tip__question">{question.question}</span>
           </li>

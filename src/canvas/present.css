@@ -56,7 +56,7 @@
 }
 
 .question-tip__item.is-high .question-tip__severity {
-  color: var(--high);
+  color: var(--warn);
 }
 
 .question-tip__item.is-warn .question-tip__severity {
@@ -65,6 +65,10 @@
 
 .question-tip__item.is-info .question-tip__severity {
   color: var(--info);
+}
+
+.question-tip__item.is-blocking .question-tip__severity {
+  color: var(--high);
 }
 
 .question-tip__question {

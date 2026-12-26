@@ -721,11 +721,23 @@
 }
 
 .link__badge-disc {
-  fill: var(--high);
+  fill: var(--warn-soft);
+  stroke: var(--warn);
+  stroke-width: 1;
 }
 
 .link__badge text {
-  fill: var(--on-high);
+  fill: var(--warn);
+}
+
+.link__badge.is-high .link__badge-disc {
+  fill: var(--warn-soft);
+  stroke: var(--warn);
+  stroke-width: 1.5;
+}
+
+.link__badge.is-high text {
+  fill: var(--warn);
 }
 
 .link__badge.is-warn .link__badge-disc {
@@ -746,6 +758,16 @@
 
 .link__badge.is-info text {
   fill: var(--info);
+}
+
+/* Red is reserved for actual invariant blockers, regardless of severity label. */
+.link__badge.is-blocking .link__badge-disc {
+  fill: var(--high);
+  stroke: none;
+}
+
+.link__badge.is-blocking text {
+  fill: var(--on-high);
 }
 
 

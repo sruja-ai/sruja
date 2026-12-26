@@ -185,7 +185,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       {/* The count of open questions is a button, as a block's is: a press takes it to the review, and its questions are listed beside it while the pointer rests on it or the keys hold it (QuestionTip.tsx). */}
       {questions && badge && (
         <g
-          className={`link__badge is-${questions.severity}`}
+          className={`link__badge is-${questions.severity}${questions.blocking ? ' is-blocking' : ''}`}
           role="button"
           tabIndex={0}
           aria-label={`${questions.count} open ${questions.count === 1 ? 'question' : 'questions'}. Show ${questions.count === 1 ? 'it' : 'them'} in the review.`}

@@ -21,8 +21,8 @@ import type { DifferenceMark } from './comparisonMarks.ts'
  * changes.
  */
 
-/** How many open questions a block carries, and how severe the most serious of them is. */
-type Questions = { count: number; severity: Severity }
+/** How many open questions a block carries, how severe the most serious of them is, and whether any is a blocking invariant. */
+type Questions = { count: number; severity: Severity; blocking?: boolean }
 
 /** Which way a connection carries a dot for the step on show: out towards its target, or back towards its source. */
 type Going = 'call' | 'back' | 'timeout' | 'retry' | 'breaker'
@@ -199,7 +199,13 @@ function questionsByTarget(findings: readonly Finding[]): Map<string, Questions>
   const byTarget = new Map<string, Questions>()
   for (const finding of findings) {
     const seen = byTarget.get(finding.targetId)
-    byTarget.set(finding.targetId, seen ? { ...seen, count: seen.count + 1 } : { count: 1, severity: finding.severity })
+    const blocking = finding.kind === 'invariant'
+    byTarget.set(
+      finding.targetId,
+      seen
+        ? { ...seen, count: seen.count + 1, ...(seen.blocking || blocking ? { blocking: true } : {}) }
+        : { count: 1, severity: finding.severity, ...(blocking ? { blocking: true } : {}) },
+    )
   }
   return byTarget
 }
