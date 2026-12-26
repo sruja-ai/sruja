@@ -15,39 +15,15 @@ function rankOf(card: Question): number {
   return SEVERITY_RANK[card.severity]
 }
 
-const ruleKeyOf = (card: Question): string => JSON.stringify([card.packId, card.ruleId])
-
-/**
- * Picks up to three original review cards to start from when more than three are open.
- * Ranks violated invariants, unverified invariants, then high/warn/info advisories, preserving
- * input order for ties, and prefers distinct `(packId, ruleId)` rules before repeating a rule.
- */
+// Sorting is stable. Each of the three slots prefers a rule we have not shown yet.
 export function startHere(cards: readonly Question[]): Question[] {
   if (cards.length <= MAX_START_HERE) return []
-
-  const ranked = cards
-    .map((card, index) => ({ card, rank: rankOf(card), index }))
-    .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
-
-  const seenRules = new Set<string>()
+  const ranked = cards.toSorted((a, b) => rankOf(a) - rankOf(b))
   const picked: Question[] = []
-  const repeats: Question[] = []
-
-  for (const { card } of ranked) {
-    const key = ruleKeyOf(card)
-    if (seenRules.has(key)) {
-      repeats.push(card)
-    } else {
-      seenRules.add(key)
-      picked.push(card)
-      if (picked.length === MAX_START_HERE) return picked
-    }
-  }
-
-  for (const card of repeats) {
+  for (const card of ranked) {
+    if (picked.some(previous => previous.packId === card.packId && previous.ruleId === card.ruleId)) continue
     picked.push(card)
-    if (picked.length === MAX_START_HERE) break
+    if (picked.length === MAX_START_HERE) return picked
   }
-
-  return picked
+  return picked.concat(ranked.filter(card => !picked.includes(card))).slice(0, MAX_START_HERE)
 }
