@@ -481,6 +481,16 @@
   font-size: var(--text-s);
 }
 
+/* Keep the three import choices together even with wider system fonts. */
+.import .describe__tabs {
+  flex-wrap: nowrap;
+}
+
+.import .describe__tab {
+  padding-inline: var(--space-6);
+  overflow-wrap: anywhere;
+}
+
 .describe__tab.is-chosen {
   border-color: var(--line-strong);
   background: var(--panel-quiet);
