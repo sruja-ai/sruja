@@ -47,7 +47,7 @@ export function readCompose(text: string): DeployedReadResult {
 
     for (const dep of readDependsOn(svc.depends_on)) {
       if (knownServices.has(dep)) {
-        links.push({ from: name, to: dep })
+        links.push({ from: name, to: dep, interaction: 'unspecified' })
       } else {
         warnings.push(`${name}: depends_on "${dep}" is not listed under services.`)
       }

@@ -70,7 +70,7 @@ describe('Terraform import without optional cloud packs', () => {
     expect(result.model.edges).toHaveLength(2)
     expect(result.model.edges).toEqual(expect.arrayContaining([
       expect.objectContaining({ from: ids.get('api'), to: ids.get('app') }),
-      expect.objectContaining({ from: ids.get('api'), to: ids.get('order-events'), props: expect.objectContaining({ interaction: 'sends' }) }),
+      expect.objectContaining({ from: ids.get('api'), to: ids.get('order-events'), props: expect.objectContaining({ interaction: 'unspecified' }) }),
     ]))
   })
 

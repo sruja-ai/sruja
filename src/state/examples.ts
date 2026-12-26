@@ -1,3 +1,4 @@
+import type { Model } from '../model/types.ts'
 import { systemFromMermaid } from '../model/fromMermaid.ts'
 import { systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
@@ -196,9 +197,15 @@ export function openDescribedDeployed(text: string, filename = '', name?: string
     const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied }, isHeard)
     if (opened === 'refused') return 'refused'
     // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
-    for (const warning of read.warnings) useUi.getState().toast('info', warning)
+    for (const warning of [...read.warnings, connectionsToCheck(read.model)]) useUi.getState().toast('info', warning)
     return opened
   })
+}
+
+/** Says that a deployed file may leave connections out, and that some of those drawn still need their meaning. */
+function connectionsToCheck(model: Model): string {
+  const unspecified = model.edges.some((edge) => edge.props.interaction === 'unspecified')
+  return `This file may not list every connection. Add any that are missing${unspecified ? ', and say what the unspecified ones do' : ''}.`
 }
 
 /** What came of a link to an example. */

@@ -143,7 +143,7 @@ export function readTerraform(text: string, availablePacks: readonly PackManifes
     for (const dep of rawDeps) {
       const targets = knownAddresses.has(dep) ? [dep] : (baseToAddresses.get(baseAddress(dep)) ?? [])
       for (const target of targets) {
-        if (target !== res.address) links.push({ from: res.address, to: target })
+        if (target !== res.address) links.push({ from: res.address, to: target, interaction: 'unspecified' })
       }
     }
   }

@@ -8,6 +8,7 @@ import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed,
 import type { DeployedDiff } from './diff.ts'
 import type { DeployedMemory } from '../../model/types.ts'
 import { updateBlock } from '../../model/blockOps.ts'
+import { interactionOf } from '../../model/connections.ts'
 import { confirmEvidence } from '../../model/evidence.ts'
 import { parseModel } from '../../model/validate.ts'
 
@@ -86,6 +87,17 @@ services:
     }
     // An imported block is not a guess, so nothing waits for a confirmation that would block CI.
     expect(runRules(added, [core]).filter(({ kind }) => kind === 'invariant')).toEqual([])
+  })
+
+  it('draws a dependency as an unspecified connection, and adds it as one', () => {
+    const deployed = readCompose('services:\n  worker:\n    build: .\n    depends_on: [events, db]\n  events:\n    image: apache/kafka\n  db:\n    image: postgres:17\n')
+    if (!deployed.ok) throw new Error(deployed.error)
+    const current = model([])
+    const diff = diffDeployed(current, deployed.model)
+    const accepted = { addNodes: new Set(diff.addedNodes.map(({ id }) => id)), addEdges: new Set(diff.addedEdges.map((item) => item.edge.id)) }
+    for (const { edges } of [deployed.model, applyDeployedChanges(current, diff, accepted, [core])]) {
+      expect(edges.map((one) => [interactionOf(one), 'call' in one.props])).toEqual([['unspecified', false], ['unspecified', false]])
+    }
   })
 
   it('keeps current diagram untouched when nothing is accepted', () => {

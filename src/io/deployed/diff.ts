@@ -1,4 +1,4 @@
-import { nextId, defaultConnectionProps, idPrefix } from '../../model/defaults.ts'
+import { nextId, idPrefix } from '../../model/defaults.ts'
 import { isGroup } from '../../model/groups.ts'
 import { isNote } from '../../model/notes.ts'
 import { isStandIn } from '../../model/standIn.ts'
@@ -302,7 +302,6 @@ export function applyDeployedChanges(
   }
 
   const addedEdges: ModelEdge[] = []
-  const baseEdgeProps = defaultConnectionProps(packs)
   for (const item of diff.addedEdges) {
     if (!accepted.addEdges?.has(item.edge.id)) continue
     const from = resolveKey(item.fromKey)
@@ -313,7 +312,7 @@ export function applyDeployedChanges(
       id: nextId({ ...next, edges: [...next.edges, ...addedEdges] }, 'e'),
       from,
       to,
-      props: { ...baseEdgeProps, ...item.edge.props },
+      props: item.edge.props,
     })
   }
   if (addedEdges.length > 0) {
