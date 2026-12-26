@@ -21,6 +21,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { hideBlocksPanel } from './blocksPanel.ts'
 import { IconButton } from './IconButton.tsx'
 import { MapPanel } from './MapPanel.tsx'
+import { useScrollCue } from './scrollCue.ts'
 import { MapRail } from './MapRail.tsx'
 import { PaletteViewOnly } from './PaletteViewOnly.tsx'
 
@@ -62,7 +63,7 @@ export function Palette() {
   const recent = useUi((state) => state.recent)
   const selected = useUi((state) => state.selected.nodes)
   const flow = useReactFlow()
-  const list = useRef<HTMLElement>(null)
+  const { ref: list, className: cue } = useScrollCue<HTMLElement>('', open && iconsOnly && !rail)
   const header = useRef<HTMLElement>(null)
   const [query, setQuery] = useState('')
   // In the rail an icon alone cannot say why its block is there twice, so the blocks used lately are left to the full list.
@@ -172,7 +173,7 @@ export function Palette() {
   }
 
   return (
-    <aside ref={list} className={rail ? 'palette palette--rail' : iconsOnly ? 'palette palette--compact' : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
+    <aside ref={list} className={rail ? 'palette palette--rail' : iconsOnly ? `palette palette--compact ${cue}` : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
       <header ref={header} className="palette__header">
         <div className="tabs quiet-scroll palette__tabs" role="tablist" aria-label="Left panel sections" onKeyDown={onTabKeyDown}>
           <button

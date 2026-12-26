@@ -42,6 +42,7 @@ function fakePage() {
         innerText: async () => [state.note && `Question: ${state.note}`, ...state.results.map((one) => one.text)].join('\n'),
       }
     }
+    if (name === 'Advanced tools') return { press: async () => {} }
     if (name === 'Try a review') return { click: async () => {} }
     if (name instanceof RegExp && name.source === '^More') return { first: () => ({ press: async () => {} }) }
     if (name instanceof RegExp && name.source === '^Fetch$') {

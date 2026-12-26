@@ -155,6 +155,7 @@ export async function checkPolicyRecordsUnavailable(browser, url) {
     await openLedger(page, url, { ...diagram, nodes: [...diagram.nodes, service] })
     await page.locator('.finding').getByText(said).first().waitFor()
     await page.getByRole('button', { name: 'More', exact: true }).press('Enter')
+    await page.getByRole('button', { name: 'Advanced tools' }).press('Enter')
     await page.getByText('Check against a policy', { exact: true }).first().click()
     const sheet = page.getByRole('dialog', { name: 'Check against a policy' })
     await sheet.getByText('Reliability basics', { exact: true }).first().click()

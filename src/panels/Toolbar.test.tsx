@@ -160,9 +160,8 @@ describe('the top bar', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null })
 
-    // Four short headings. The view's choices start folded: their heading stands closed, with the
-    // rows behind it — nothing is lost. The show-and-hide rows need no fold; they are few.
-    const shown = [...offered.slice(0, 3), offered[4]!]
+    const shown = offered.filter((section) => !section.fold)
+    expect(html).toContain('>Advanced tools</button>')
     expect(rowLabels(html)).toEqual(shown.flatMap((section) => section.items.map((item) => item.label)))
     expect(html).toContain('>View</button>')
     expect(html).toContain('aria-expanded="false"')

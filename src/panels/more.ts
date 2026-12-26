@@ -118,7 +118,7 @@ export function moreItems(view: MoreView): MoreSection[] {
     ? { label: 'Save', action: 'download', shortcut: `${CMD}+S`, hint: `To "${view.file.name}" on ${view.file.label}` }
     : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
 
-  // Four short headings, easier to scan than a fold to open. Starting and opening are the Library's,
+  // Keep advanced tools and themes folded until requested. Starting and opening are the Library's,
   // documentation is the status line's, Share is the top bar's on a wide window — the phone's row above
   // has to say it here — and what is chosen everything on the canvas is the canvas menu's and Ctrl/Cmd+A's:
   // none of them are said twice here.
@@ -151,13 +151,20 @@ export function moreItems(view: MoreView): MoreSection[] {
       key: 'tools',
       title: 'Tools',
       items: [
-        { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline or a Mermaid flowchart' },
+        { label: 'Describe a system', action: 'describe', hint: 'From an outline or Mermaid flowchart' },
         // Tidying lays out the drawing, which is not on show under the overview.
         ...(view.overviewOpen ? [] : [{ label: 'Tidy diagram', action: 'tidy' as const, hint: 'Lay it out left to right, along its connections' }]),
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
         { label: 'Architecture timeline', action: 'timeline', hint: 'Dated revisions and changes over time' },
         ...(view.discussion ? [{ label: 'Team discussion', action: 'discussion' as const, hint: 'What the readers of its team link ask and answer' }] : []),
         ...(view.versionReview ? [{ label: 'Version review', action: 'version-review' as const, hint: 'Which version of its team link is approved, and by whom' }] : []),
+      ],
+    },
+    {
+      key: 'advanced',
+      title: 'Advanced tools',
+      fold: true,
+      items: [
         { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
         { label: 'System dossier', action: 'dossier', hint: 'Owners, runbooks, docs and open questions, diagram by diagram' },
         { label: 'Import from Backstage…', action: 'backstage', hint: 'Owners and links from a catalog-info.yaml' },

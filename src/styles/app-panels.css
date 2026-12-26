@@ -531,16 +531,32 @@
 
 .more__advanced::after {
   content: '';
-  width: var(--space-2);
-  height: var(--space-2);
-  margin-left: var(--space-2);
-  border-right: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line-strong);
+  width: var(--space-6);
+  height: var(--space-6);
+  margin-left: auto;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
   transform: rotate(-45deg);
 }
 
 .more__advanced[aria-expanded='true']::after {
   transform: rotate(45deg);
+}
+
+@media (width >= 600px) and (pointer: fine) {
+  .more__row {
+    padding-block: var(--space-4);
+  }
+
+  .popover__body section:has(> .more) .help__heading {
+    margin-block: var(--space-8) var(--space-4);
+  }
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .more__advanced {
+    min-height: var(--space-44);
+  }
 }
 
 /* The counts of the review: one row per diagram, and all of them together. */
@@ -887,6 +903,18 @@ kbd {
 .palette--compact {
   width: 60px;
   padding: 0 var(--space-6) var(--space-20);
+  scroll-padding-bottom: var(--space-32);
+}
+
+/* The palette is its own scroll container. Keep the fade on its visible edge without adding scroll height. */
+.palette--compact.scroll-cue::after {
+  position: sticky;
+  display: block;
+  margin-top: calc(-1 * var(--space-32));
+}
+
+.palette--compact.scroll-cue::before {
+  content: none;
 }
 
 /* Collapsed further, on the Map tab: a 48px column of the way down, the map's own rail. Nothing in
