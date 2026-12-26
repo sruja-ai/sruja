@@ -136,6 +136,14 @@ describe('the offer of the walkthrough', () => {
     expect(useWalkthrough.getState().at).toBeNull()
   })
 
+  it('is a plain button on an empty canvas, where Try a review is the primary one, and primary once blocks are drawn', async () => {
+    useUi.setState({ tips: true })
+    expect(panel.draw()).toContain('class="button walkthrough__action"')
+
+    await useDiagram.getState().open(sample)
+    expect(panel.draw()).toContain('class="button button--primary walkthrough__action"')
+  })
+
   it('is not shown on a returning visit, nor while a talk is on', () => {
     expect(panel.draw()).toBe('')
 

@@ -931,6 +931,41 @@ describe('the review of the whole system', () => {
     expect(html.indexOf('Payment API')).toBeLessThan(html.indexOf('Fraud detection'))
   })
 
+  it('hides the scope and the view on an empty canvas when no diagram of the system asks anything, even with the whole system chosen before', async () => {
+    await openRootOf([stored('blank', 'Blank overview', [], { systemId: 'blank' })])
+    useDiagramStorage(backing)
+    for (const reviewScope of ['diagram', 'system'] as const) {
+      useUi.setState({ reviewScope })
+      const html = renderToStaticMarkup(<Findings />)
+      expect(html).not.toContain('aria-label="Review scope"')
+      expect(html).not.toContain('aria-label="Review view"')
+      expect(words(html)).toContain('Add a few blocks and connect them.')
+    }
+  })
+
+  it('keeps the scope on an empty canvas while another diagram of the system asks something, and lists it', async () => {
+    const root = await diagramAsking('root', 'Payments overview', 2, { systemId: 'pay' }, ['api'])
+    const blank = stored('blank', 'Payment API', [], { systemId: 'pay', parent: { diagramId: 'root', blockId: 'api' } })
+    await openRootOf([root, blank], 'blank')
+    useDiagramStorage(backing)
+    const own = renderToStaticMarkup(<Findings />)
+    expect(own).toContain('aria-label="Review scope"')
+    expect(own).not.toContain('aria-label="Review view"')
+
+    useUi.setState({ reviewScope: 'system' })
+    const whole = renderToStaticMarkup(<Findings />)
+    expect(whole).toContain('aria-label="Review scope"')
+    expect(words(whole)).toContain('Payments overview')
+  })
+
+  it('keeps both choices once a block is drawn, though nothing is asked', async () => {
+    await openRootOf([stored('one', 'One block', [node('svc1', 'service')], { systemId: 'one' })])
+    useDiagramStorage(backing)
+    const html = renderToStaticMarkup(<Findings />)
+    expect(html).toContain('aria-label="Review scope"')
+    expect(html).toContain('aria-label="Review view"')
+  })
+
   it('says plainly when the system it belongs to asks nothing', async () => {
     await openRootOf([stored('quiet', 'Quiet overview', [node('hush', 'service')], { systemId: 'calm' }), stored('hush', 'Hush, inside', [], { systemId: 'calm', parent: { diagramId: 'quiet', blockId: 'hush' } })])
     useDiagramStorage(backing)

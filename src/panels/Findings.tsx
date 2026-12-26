@@ -50,7 +50,7 @@ export function Findings() {
   const reviewReturn = useUi((state) => state.reviewReturn)
   // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
   // The walk behind both is one and the same, cached; only what is drawn differs by the scope.
-  const scope = useUi((state) => state.reviewScope)
+  const chosenScope = useUi((state) => state.reviewScope)
   const view = useUi((state) => state.reviewView)
   const deploymentShown = useUi((state) => state.reviewDeploymentOpen)
   const system = useSystemReview(true)
@@ -76,6 +76,10 @@ export function Findings() {
       toConfirm: included.filter((finding) => finding.kind === 'invariant' && finding.outcome === 'unverified').length,
     }
   }, [model, packs])
+  // An empty canvas with nothing recorded has nothing to filter. The scope stays while another diagram of the system asks something.
+  const showsView = model.nodes.length > 0 || open.length + putAside.length + answered.length > 0
+  const showsScope = showsView || system.diagrams.length > 0
+  const scope: ReviewScope = showsScope ? chosenScope : 'diagram'
   // A card put aside or answered is still on screen: one the review left from is landed on where it is, and not said to be gone.
   const asideCards = useMemo(() => mergeFindings(putAside), [putAside])
   const answeredCards = useMemo(() => mergeFindings(answered), [answered])
@@ -119,7 +123,8 @@ export function Findings() {
   const { blockerAction, blockerJump, isBlockerMarked } = useBlockerJump({
     broken, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
   })
-  const showSummary = open.length > 0 || broken + toConfirm > 0 || (broken + toConfirm === 0 && said?.kind === 'cleared' && said.blocking === true)
+  const quietAdvisory = broken + toConfirm === 0
+  const showSummary = open.length > 0 || !quietAdvisory || (quietAdvisory && said?.kind === 'cleared' && said.blocking === true)
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
   const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
   const returnInDeployment = useMemo(() => {
@@ -179,16 +184,18 @@ export function Findings() {
         <h2 className="panel-title">Questions to consider</h2>
         {/* The review looks at the diagram on screen, or at every diagram of the system it belongs to. The choice
             is kept while a question of the system is followed from one diagram to another. */}
-        <Segmented
-          ariaLabel="Review scope"
-          options={[
-            { value: 'diagram', label: 'This diagram' },
-            { value: 'system', label: 'Whole system' },
-          ]}
-          value={scope}
-          onChange={(value) => useUi.getState().setReviewScope(value as ReviewScope)}
-        />
-        {scope === 'diagram' && (
+        {showsScope && (
+          <Segmented
+            ariaLabel="Review scope"
+            options={[
+              { value: 'diagram', label: 'This diagram' },
+              { value: 'system', label: 'Whole system' },
+            ]}
+            value={scope}
+            onChange={(value) => useUi.getState().setReviewScope(value as ReviewScope)}
+          />
+        )}
+        {showsView && scope === 'diagram' && (
           <Segmented
             ariaLabel="Review view"
             options={[
@@ -253,6 +260,7 @@ export function Findings() {
                   question={question}
                   about={aboutOf(question)}
                   pack={severalPacks ? pack.name : undefined}
+                  quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
                   marked={focus?.keys.includes(key) === true || words !== undefined || isBlockerMarked(key, 'open')}
@@ -276,6 +284,7 @@ export function Findings() {
           model={model}
           packs={packs}
           severalPacks={severalPacks}
+          quietAdvisory={quietAdvisory}
           reviewOpen={reviewOpen}
           focus={focus}
           nameOf={nameOf}
@@ -327,6 +336,7 @@ export function Findings() {
                 question={question}
                 about={aboutOf(question)}
                 pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
+                quietAdvisory={quietAdvisory}
                 nameOf={nameOf}
                 inputs={questionInputs(question, model, packs, nameOf)}
                 answer={answerOf(question)}
@@ -357,6 +367,7 @@ export function Findings() {
                   about={aboutOf(question)}
                   pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                   putAside
+                  quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
                   marked={wordsFor(presentationKey(question), 'aside') !== undefined || isBlockerMarked(presentationKey(question), 'aside')}
