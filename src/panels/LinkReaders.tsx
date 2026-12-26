@@ -59,8 +59,9 @@ export function LinkReaders({ owned, busy, change }: {
         </div>
       )}
       <h4 className="link-access__heading">Named readers</h4>
+      <p className="share__note">Adding readers gives them access. Only people you name in a version review need to approve it.</p>
       {!named && <p className="share__note">This list limits access only when you choose named people.</p>}
-      <p className="share__note">{readers.length} of {READER_LIMIT} readers · {readers.filter(reader => reader.bound).length} opened</p>
+      <p className="share__note">{readers.length} of {READER_LIMIT} readers</p>
       <ReaderBatch personal={owned.personalTeam} readers={readers} busy={busy} change={change} />
       {(readers.length > 8 || search) && (
         <input name="find-reader" type="search" aria-label="Find a reader" placeholder="Find a reader" className="text-input"
@@ -75,7 +76,7 @@ export function LinkReaders({ owned, busy, change }: {
             const duplicate = same.length > 1
             return (
               <li key={`${reader.email}-${position}`} className="link-access__row">
-                <span className="link-access__person">{reader.email} <span className="share__note">· {reader.bound ? 'Opened' : 'Not opened yet'}</span></span>
+                <span className="link-access__person">{reader.email} <span className="share__note">· {reader.bound ? 'Account linked' : 'Account not linked yet'}</span></span>
                 {position === 0 && (
                   <button type="button" className="button" aria-label={`Remove ${duplicate ? 'both readers' : 'reader'} ${reader.email}`} aria-disabled={busy} onClick={(event) => {
                     if (busy) return

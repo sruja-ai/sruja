@@ -89,7 +89,7 @@ it('shows both accounts after a handover and removes them together by address', 
   const html = renderToStaticMarkup(<LinkAccessOwner owned={owned} busy={false} change={() => {}} />)
   expect(html).toContain('Removing this address removes both readers')
   expect(html.match(/aria-label="Remove both readers/g)).toHaveLength(1)
-  expect(html.match(/· Opened</g)).toHaveLength(2)
+  expect(html.match(/· Account linked</g)).toHaveLength(2)
   await changeLinkAccess(made.id, { action: 'remove-reader', email }, 'ben')
   for (const uid of ['ana', 'cam']) expect(await fetchTeamShare(made.id, uid)).toEqual({ ok: false, reason: 'restricted' })
 })

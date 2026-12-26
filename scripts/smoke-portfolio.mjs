@@ -158,6 +158,10 @@ try {
   }
   const { linkMadeAt } = await review('owner')
   await review('owner', { action: 'request', version: 1, linkMadeAt, reviewers: ['qa@example.org', 'security@example.org'], note: 'Private review note' })
+  const viewer = await review('user99')
+  assert.equal(viewer.reviews[0].canDecide, false)
+  assert.equal(viewer.reviews[0].mine, null)
+  assert.deepEqual(viewer.reviews[0].reviewers.map(person => person.by).sort(), ['qa@example.org', 'security@example.org'])
   await review('qa', { action: 'approve', version: 1, linkMadeAt, reason: 'Private signoff' })
   await review('security', { action: 'approve', version: 1, linkMadeAt, reason: 'Private signoff' })
   await reviewer.evaluate(() => window.openLibrary())

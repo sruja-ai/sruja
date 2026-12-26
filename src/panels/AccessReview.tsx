@@ -6,7 +6,7 @@ import type { MyShare } from '../io/share.ts'
 function assignment({ roles }: ReviewedLink) {
   if (!roles) return 'Could not check access'
   return [
-    roles.reader === 'bound' ? 'Reader with linked account' : roles.reader === 'unbound' ? 'Named reader awaiting first open' : '',
+    roles.reader === 'bound' ? 'Reader with linked account' : roles.reader === 'unbound' ? 'Named reader without a linked account' : '',
     roles.publisher === 'accepted' ? 'Publisher' : roles.publisher === 'invited' ? 'Publisher invitation pending' : '',
     roles.offered ? 'Ownership offered' : '',
   ].filter(Boolean).join(' · ')

@@ -7,9 +7,9 @@ In **Share**, choose **My team**, then choose who can open the link.
 
 The owner can change this choice under **Who can open it** in **Link settings**. Both choices keep the reader list. Opening the link to everyone asks for confirmation because they’ll see earlier versions too. Listing a link in the Workspace directory never changes who can open it.
 
-Only the owner sees the reader list. You can name up to 100 readers. Choose **Add multiple readers**, paste addresses separated by commas or new lines, then check the preview. Existing readers and duplicates are skipped. Invalid addresses or a stale list cancel the update. Send the link to your teammates yourself.
+Only the owner sees the reader list. You can name up to 100 readers. Opening the link is optional. For example, a team can give 100 people access and request approval from just two reviewers. Choose **Add multiple readers**, paste addresses separated by commas or new lines, then check the preview. Existing readers and duplicates are skipped. Invalid addresses or a stale list cancel the update. Send the link to your teammates yourself.
 
-The first time someone uses their verified address to read the link, access stays with that account. A directory or watching result also counts as a read. If the address goes to someone else, remove it before adding it again. After a handover, two accounts may have the same address. Removing that address removes both as readers.
+The first time someone uses their verified address to read the link, access stays with that account. A directory or watching result can also link the account. **Account linked** does not tell you whether the person viewed the diagram or approved a version. If the address goes to someone else, remove it before adding it again. After a handover, two accounts may have the same address. Removing that address removes both as readers.
 
 ## Review a teammate’s access
 
