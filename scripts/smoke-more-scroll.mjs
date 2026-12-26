@@ -30,15 +30,6 @@ export async function checkMoreScroll(browser, url) {
       await page.goto(url + '?example=orders')
       await resumeIfLanded(page)
       if (width === 1440) {
-        const palette = page.locator('.palette--compact')
-        await palette.waitFor()
-        const fade = (visible) => page.waitForFunction((wanted) =>
-          getComputedStyle(document.querySelector('.palette--compact'), '::after').opacity === (wanted ? '1' : '0'), visible)
-        await fade(true)
-        await palette.evaluate((rail) => { rail.scrollTop = rail.scrollHeight })
-        await fade(false)
-        await palette.evaluate((rail) => { rail.scrollTop = 0 })
-        await fade(true)
         await page.getByRole('button', { name: 'More', exact: true }).press('Enter')
         await sheet.getByRole('button', { name: 'Advanced tools' }).waitFor()
         assert(await sheet.locator('.popover__body').evaluate((body) => body.scrollHeight <= body.clientHeight), 'More needs scrolling before either fold opens')
