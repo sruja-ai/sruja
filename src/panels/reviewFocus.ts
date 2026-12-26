@@ -1,3 +1,4 @@
+import { useDiagrams } from '../state/diagrams.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { propertyAskedAbout } from '../packs/core/deployment.ts'
 import { presentationKey } from '../rules/engine.ts'
@@ -24,28 +25,34 @@ export type BlockerJumpMark = { key: string; section: ReviewSection; targetId: s
 
 const BLOCKER_SECTIONS: readonly ReviewSection[] = ['open', 'answered', 'aside']
 
-/** Returns the first violated invariant in rendered review order (`open`, `answered`, `aside`), or null when none block. */
+/** Start in reading order or continue from the last jump. Wrap at the end. */
 export function firstBlockerIn(
   where: ReviewCards,
   deploymentKeys: ReadonlySet<string>,
   conceptual: boolean,
+  after?: Pick<BlockerTarget, 'key' | 'section'>,
 ): BlockerTarget | null {
+  let first: BlockerTarget | null = null
+  let next = !after
   for (const section of BLOCKER_SECTIONS) {
     for (const question of where[section]) {
       if (question.kind !== 'invariant' || question.outcome === 'unverified') continue
       const finding = question.findings[0]
       if (!finding) continue
       const key = presentationKey(question)
-      return {
+      const target = {
         question,
         finding,
         key,
         section,
         inDeployment: conceptual && section === 'open' && deploymentKeys.has(key),
       }
+      if (next) return target
+      first ??= target
+      next = after?.section === section && key === after.key
     }
   }
-  return null
+  return first
 }
 
 /** Returns the first sentence of a finding reason for use in a compact accessible label. */
@@ -90,9 +97,12 @@ export function useBlockerJump({
   const blockerSeq = useRef(0)
   const lastFocusedToken = useRef<number | null>(null)
   const activeJump = broken === 0 ? null : blockerJump
+  const [lastJump, setLastJump] = useState<{ key: string; section: ReviewSection; diagram: string }>()
+  const diagram = useDiagrams(state => state.id)
+  const after = lastJump?.diagram === diagram ? lastJump : undefined
   const firstBlocker = useMemo(
-    () => (broken > 0 ? firstBlockerIn(where, deploymentKeys, view === 'conceptual') : null),
-    [broken, where, deploymentKeys, view],
+    () => (broken > 0 ? firstBlockerIn(where, deploymentKeys, view === 'conceptual', after) : null),
+    [broken, where, deploymentKeys, view, after],
   )
 
   useEffect(() => {
@@ -115,7 +125,7 @@ export function useBlockerJump({
     const reason = firstReasonSentence(firstBlocker.question.why)
     const ariaLabel = broken === 1
       ? `${label}: ${target}${sectionNote}. ${reason}`
-      : `${label}. First: ${target}${sectionNote}. ${reason}`
+      : `${label}. ${after ? 'Next' : 'First'}: ${target}${sectionNote}. ${reason}`
     return {
       label,
       ariaLabel,
@@ -125,6 +135,7 @@ export function useBlockerJump({
         if (firstBlocker.question.findings.length > 1 && !useUi.getState().reviewOpen.includes(firstBlocker.key)) {
           useUi.getState().setReviewOpen([...useUi.getState().reviewOpen, firstBlocker.key])
         }
+        setLastJump({ section: firstBlocker.section, key: firstBlocker.key, diagram })
         blockerSeq.current += 1
         setBlockerJump({ key: firstBlocker.key, section: firstBlocker.section, targetId: firstBlocker.finding.targetId, token: blockerSeq.current })
       },

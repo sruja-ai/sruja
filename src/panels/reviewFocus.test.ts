@@ -328,6 +328,11 @@ describe('jumping to the first CI blocker', () => {
     const asideBlocker = makeQuestion('gate-aside', 'c', { kind: 'invariant', outcome: 'violated' })
     const openBlocker = makeQuestion('gate-open', 'd', { kind: 'invariant', outcome: 'violated' })
 
+    const where = { open: [openBlocker, highAdvisory, unverified], answered: [], aside: [asideBlocker] }
+    const first = firstBlockerIn(where, new Set(), false)!
+    const second = firstBlockerIn(where, new Set(), false, first)!
+    expect(second.question).toBe(asideBlocker)
+    expect(firstBlockerIn(where, new Set(), false, second)).toEqual(first)
     expect(firstBlockerIn({ open: [highAdvisory, unverified, openBlocker], answered: [], aside: [asideBlocker] }, new Set(), false)).toMatchObject({
       key: presentationKey(openBlocker),
       section: 'open',
