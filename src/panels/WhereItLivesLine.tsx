@@ -9,7 +9,7 @@ import type { WhereItLivesAct } from './whereItLives.ts'
 import { useWhereItLives } from './whereItLives.ts'
 
 /** The quiet line of the top bar: where the open diagram is kept, what can be done about it, and the link to here. */
-export function WhereItLivesLine() {
+export function WhereItLivesLine({ compact = false }: { compact?: boolean }) {
   const name = useDiagrams((state) => state.name)
   const chosen = useUi((state) => state.selected.nodes)
   const { said, label, origin, head } = useWhereItLives()
@@ -28,7 +28,7 @@ export function WhereItLivesLine() {
         const { act } = said
         return act === 'library' ? (
           <span className="topbar__line" title={said.words}>
-            {said.words}
+            {compact ? said.compact ?? said.words : said.words}
           </span>
         ) : (
           <button type="button" className="topbar__line" title={said.title} onClick={() => doAct(act)}>

@@ -341,13 +341,31 @@
     padding-inline: var(--space-6);
   }
 
+  /* Start with the full status width so the system name and the cue still share space as the trail grows. */
+  .topbar .topbar__second span.topbar__line {
+    width: 116px;
+    text-align: center;
+    padding-inline: 0;
+  }
+
   .topbar .topbar__level,
   .topbar .topbar__diagram svg {
     display: none;
   }
 
-  .topbar .topbar__diagram-name {
+  .topbar__title {
+    display: grid;
     min-width: 0;
+    text-align: left;
+  }
+
+  .topbar__storage {
+    color: var(--ink-500);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   /* So that the name can be cut short: without this its anchor asks for the whole of it. */

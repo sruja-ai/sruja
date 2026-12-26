@@ -241,6 +241,8 @@ describe('the top bar', () => {
       expect(html).toContain('class="topbar__overview"')
       expect(html).toContain('<span>Overview</span>')
       expect(html).not.toContain('topbar__second')
+      expect(html).toContain('aria-describedby="phone-storage"')
+      expect(html).toContain('>Browser only</span>')
       // Share and Present are elsewhere on a phone: the Library, and the canvas itself.
       expect(barButtons(html)).not.toContain('Share')
       expect(barButtons(html)).not.toContain('Present a scenario')
@@ -250,7 +252,7 @@ describe('the top bar', () => {
       const [first, second] = renderToStaticMarkup(<Toolbar />).split('<div class="topbar__second">')
       expect(barButtons(first!)).toEqual(['Library — Orders system example', 'System overview', 'Review panel', 'More'])
       expect(second).toContain('aria-label="The way here"')
-      expect(second).toContain('Only in this browser')
+      expect(second).toContain('>Browser only</span>')
       expect(barButtons(second!)).toEqual(expect.arrayContaining(['Undo', 'Redo']))
       // The switch back to looking is a named row of More.
       expect(second).not.toContain('View only')

@@ -11,6 +11,7 @@ import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import { recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
+import { usePhoneWindow } from '../state/layout.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
@@ -228,6 +229,7 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   const openId = useDiagrams((state) => state.id)
   const viewOnly = useUi((state) => state.viewOnly)
   const { said } = useWhereItLives()
+  const phone = usePhoneWindow()
 
   const diagrams = useDiagramsKept()
   const contextOf = useMemo(() => {
@@ -277,10 +279,21 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   return (
     <section className="library__section">
       <h3 className="help__heading">On this device</h3>
-      {/* While only looking, a window under 600 wide hides the bar's line, and this sheet is where
-          such a visit is sent — so the sentence stands here, plain words, with no button: its own
-          action ('library') would open the sheet it already stands in. */}
-      {viewOnly && <p className="library__where">{said.words}</p>}
+      {(phone || viewOnly) && <p className="library__where">{said.words}</p>}
+      {phone && (
+        <>
+          <button type="button" className="library__action button" onClick={() => {
+            useDiagrams.getState().saveAs()
+            onDone()
+          }}>
+            Download a backup
+          </button>
+          <p className="share__note">
+            To remove a local copy, tap … beside its name and choose Delete.
+            {sharingOn() && ' To share, open More on the diagram.'}
+          </p>
+        </>
+      )}
       {rows.length === 0 ? (
         <p className="share__note">No diagrams kept here yet. New, or an example below, begins one.</p>
       ) : (
