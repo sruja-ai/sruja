@@ -199,8 +199,8 @@ export function Findings() {
           <Segmented
             ariaLabel="Review view"
             options={[
-              { value: 'full', label: 'Full review' },
-              { value: 'conceptual', label: 'Conceptual' },
+              { value: 'full', label: 'All questions' },
+              { value: 'conceptual', label: 'Design only' },
             ]}
             value={view}
             onChange={(value) => useUi.getState().setReviewView(value as ReviewView)}
@@ -228,7 +228,7 @@ export function Findings() {
       {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
 
       {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentOpen.length > 0 && (
-        <EmptyReview text={`No conceptual questions right now. ${deploymentOpen.length} deployment ${deploymentOpen.length === 1 ? 'assumption is' : 'assumptions are'} grouped below.`} />
+        <EmptyReview text={`No design questions right now. ${deploymentOpen.length} about running it ${deploymentOpen.length === 1 ? 'is' : 'are'} grouped below.`} />
       )}
 
       {scope === 'system' && <WholeSystem system={system} focus={focus} />}

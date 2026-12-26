@@ -264,13 +264,13 @@ export async function checkBlockerJump(browser, url) {
       const reviewTab = page.getByRole('tab', { name: /Review/ })
       if ((await reviewTab.getAttribute('aria-selected')) !== 'true') await activate(reviewTab)
 
-      // Switch to Conceptual view (when open blocker is tested, confirm the high advisory is grouped separately
+      // Switch to Design only view (when open blocker is tested, confirm the high advisory is grouped separately
       // and the blocker stays visible, then verify the chosen view survives fixing and returning).
       const viewGroup = page.getByRole('radiogroup', { name: 'Review view' })
       await viewGroup.waitFor()
-      const conceptualRadio = viewGroup.getByRole('radio', { name: 'Conceptual' })
+      const conceptualRadio = viewGroup.getByRole('radio', { name: 'Design only' })
       await activate(conceptualRadio)
-      assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true', `${run.label}: Conceptual view not active`)
+      assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true', `${run.label}: Design only view not active`)
 
       const blockerButton = page.locator('.review__blocker-jump')
       await blockerButton.waitFor()
@@ -327,13 +327,13 @@ export async function checkBlockerJump(browser, url) {
       await activate(backButton)
 
       await viewGroup.waitFor()
-      assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true', `${run.label}: Conceptual view was not preserved on return`)
+      assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true', `${run.label}: Design only view was not preserved on return`)
       const statusText = (await page.locator('#inspector-panel [role="status"]').first().innerText()).replace(/\s+/g, ' ').trim()
       assert.match(statusText, /Nothing blocks CI/, `${run.label}: gate clear not announced: ${statusText}`)
       assert.equal(await page.locator('.review__blocker-jump').count(), 0, `${run.label}: blocker button still present after fixing`)
       assert.equal(await cardOf(page, 'What happens to a message that keeps failing?', 'Jobs').count(), 1, `${run.label}: advisory queue card disappeared`)
-      assert.match(statusText, /1 deployment assumption grouped separately/, `${run.label}: high advisory deployment count missing`)
-      console.log(`Blocker jump (${run.label}): reached blocker, opened properties, fixed retries, returned to Conceptual view with Nothing blocks CI and advisories intact.`)
+      assert.match(statusText, /1 about running it, grouped below/, `${run.label}: high advisory deployment count missing`)
+      console.log(`Blocker jump (${run.label}): reached blocker, opened properties, fixed retries, returned to Design only view with Nothing blocks CI and advisories intact.`)
     } finally {
       await context.close()
     }
