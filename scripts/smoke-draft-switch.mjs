@@ -145,7 +145,7 @@ async function backAfterSwitching(browser, url) {
     onClosed: (s) => s.page.locator('.react-flow__node').filter({ hasText: 'Triage Desk' }).waitFor(),
   })
   for (const phone of [false, true]) {
-    await escapeRestoresDiagramName(browser, url, "the diagram's name in the Library", libraryName, (s, original) => s.page.getByRole('button', { name: `Actions for ${original}`, exact: true }).waitFor(), { phone })
+    await escapeRestoresDiagramName(browser, url, "the diagram's name in the Library", libraryName, (s, original) => s.page.locator('.library__row').getByRole('button', { name: `Actions for ${original}`, exact: true }).waitFor(), { phone })
   }
   await escapeRestoresDiagramName(browser, url, "the diagram's name in the map", mapName, (s, original) => s.page.getByRole('treeitem').filter({ hasText: original }).first().waitFor())
   await escapeKeepsOtherTabDiagramName(browser, url, "the diagram's name in the Library", libraryName)

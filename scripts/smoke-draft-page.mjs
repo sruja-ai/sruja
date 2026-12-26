@@ -4,7 +4,7 @@
  * scripts/smoke-webkit.mjs runs in the engine `SMOKE_BROWSER` names.
  */
 import assert from 'node:assert/strict'
-import { openDiagrams } from './smoke-landing.mjs'
+import { openDiagrams, resumeIfLanded } from './smoke-landing.mjs'
 
 /** The keys the app keeps under: the diagrams (STORAGE_KEY, src/io/storage.ts) and the steps back of the tab (UNDO_KEY, src/state/undoKeeper.ts). */
 export const KEPT = 'sruja'
@@ -36,7 +36,8 @@ export async function settled(s, page) {
   if (await page.locator('.ovpage').isVisible()) await s.activate(page.getByRole('button', { name: /Resume diagram/ }))
   await page.locator('.react-flow__node, .canvas-empty').first().waitFor()
   if ((await page.locator('.react-flow__node').count()) === 0) await s.activate(page.getByRole('button', { name: 'Try a review' }))
-  await page.locator(BLOCK).waitFor()
+  if (s.phone) await resumeIfLanded(page, BLOCK)
+  else await page.locator(BLOCK).waitFor()
   // A phone only looks at the diagram until someone asks to draw in it.
   if (s.phone && (await page.getByRole('button', { name: 'Undo', exact: true }).count()) === 0) {
     await s.activate(page.getByRole('button', { name: 'More', exact: true }))
@@ -118,7 +119,7 @@ export async function purpose(s) {
 /** The box the open diagram is renamed in from the Library. */
 export async function libraryName(s) {
   await s.activate(s.page.locator(s.phone ? 'button.topbar__diagram' : '.topbar__home'))
-  await s.activate(s.page.getByRole('button', { name: /^Actions for / }).first())
+  await s.activate(s.page.locator('.library__row').getByRole('button', { name: /^Actions for / }).first())
   await s.activate(s.page.getByRole('menuitem', { name: 'Rename' }))
   return s.page.locator('input[id^="library-rename-"]').first()
 }
