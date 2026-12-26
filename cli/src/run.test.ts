@@ -576,6 +576,55 @@ describe('sruja on the command line', () => {
       expect(err.length, args.join(' ')).toBeGreaterThan(0)
     }
   })
+
+  it('names --link in the usage text, and refuses it without a file, with a file outside the grant, or without a grant', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['--help'], io)).toBe(0)
+    expect(out.join('\n')).toContain('sruja mcp --project <dir> --link <file>')
+
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-link-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const file = join(project, 'architecture', 'system.json')
+      await writeFile(file, JSON.stringify(ADVISORY))
+      await writeFile(join(project, 'package.json'), '{}')
+      const refused = [
+        ['mcp', '--project', project, '--link'],
+        ['mcp', '--project', project, '--link', 'system.json'],
+        ['mcp', '--project', project, '--link', join(project, 'package.json')],
+        ['mcp', '--project', project, '--link', join(dir, 'advisory.json')],
+        ['mcp', '--link', file],
+        ['mcp', '--allow', dir, '--link', file],
+        ['mcp', '--project', project, '--link', file, '--no-open', '--nope'],
+        ['mcp', '--project', project, '--no-open'],
+        ['mcp', '--project', project, '--link', file, '--link', file],
+      ]
+      for (const args of refused) {
+        const { io, err } = recorder()
+        expect(await runCli(args, io), args.join(' ')).toBe(2)
+        expect(err.length, args.join(' ')).toBeGreaterThan(0)
+      }
+      // A file under a plain --allow grant is accepted the same way.
+      expect((await runCli(['mcp', '--allow', dir, '--link', join(dir, 'advisory.json')], recorder().io))).toBe(2)
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses --link from a checkout before serving, since only the packed command carries the editor', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-link-source-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const file = join(project, 'architecture', 'system.json')
+      await writeFile(file, JSON.stringify(ADVISORY))
+      const { io, err, out } = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', file], io)).toBe(2)
+      expect(err.join('\n')).toContain('packed command')
+      expect(out).toEqual([])
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
   it('locks applied policies independently of new violations and reports edited IDs', async () => {
     const rule = { id: 'owner', appliesTo: ['database'], severity: 'warn', question: 'Who owns this?', why: 'Route incidents.', when: { prop: 'owner', isEmpty: true } }
     const policy = { schemaVersion: 1, id: 'risk', name: 'Risk', version: '1', maintainer: 'Security', description: '', rules: [rule] }

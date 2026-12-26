@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { execFile, spawn } from 'node:child_process'
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -105,8 +105,11 @@ describe('the plugin build', () => {
   it('bundles every npm package the tool needs, and only those, and keeps their licence notices', async () => {
     const packages = await bundledPackages()
     expect(packages.map((entry) => entry.name).sort()).toEqual(['ajv', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse', 'require-from-string'])
-    // One file, with no assets folder beside it: the tool is reached through cli/sruja.js alone.
-    expect(await readdir(join(built, 'codex/sruja/cli'))).toEqual(['package.json', 'sruja.js'])
+    // One file for the tool itself, with no assets folder beside it: the tool is reached through cli/sruja.js alone.
+    // The editor beside it is what the local link serves, and nothing else reaches it.
+    expect(await readdir(join(built, 'codex/sruja/cli'))).toEqual(['editor', 'package.json', 'sruja.js'])
+    expect(JSON.parse(await readFile(join(built, 'codex/sruja/cli/editor/files.json'), 'utf8')).files).toEqual(expect.arrayContaining(['index.html']))
+    expect(await readFile(join(built, 'codex/sruja/cli/editor/index.html'), 'utf8')).not.toContain('https://sruja.ai/')
     // Nothing is asked of a package that is not there: the only modules left to Node are its own.
     // ajv keeps a few `require("...")` calls as text, for the source it would write into a validator
     // it generates; those are strings, not loads, so a load is a call that stands outside quotes.
@@ -216,4 +219,76 @@ describe('the plugin build', () => {
       stderr: `Sruja needs Node.js ^18 || ^20, and this is Node.js ${version}: the launcher cannot read that version range.\n`,
     })
   })
+
+  it('serves the editor for one linked file from the packed tool, pairs once, and lets the agent read what is open', async () => {
+    const tool = join(elsewhere, 'codex/sruja/cli/sruja.js')
+    const project = join(elsewhere, 'linked-project')
+    const diagram = JSON.stringify({ version: 1, nodes: [{ id: 'svc', type: 'service', name: 'Orders', props: { instances: 1 } }], edges: [] }, null, 2) + '\n'
+    await mkdir(join(project, 'architecture'), { recursive: true })
+    await writeFile(join(project, 'architecture', 'orders.json'), diagram)
+    // The command names the file by the working directory, which on macOS is the folder's real name for itself.
+    const path = await realpath(join(project, 'architecture', 'orders.json'))
+
+    // One child process: the server runs until its input ends.
+    const child = spawn(process.execPath, [tool, 'mcp', '--project', project, '--link', 'architecture/orders.json', '--no-open'], { cwd: project })
+    let stdout = ''
+    let stderr = ''
+    const lines = () => stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    const until = async (read) => {
+      for (let waited = 0; waited < 200; waited++) {
+        const found = read()
+        if (found !== undefined) return found
+        await new Promise((done) => setTimeout(done, 50))
+      }
+      throw new Error(`the packed tool did not answer.\nstdout: ${stdout}\nstderr: ${stderr}`)
+    }
+    child.stdout.on('data', (chunk) => (stdout += chunk.toString()))
+    child.stderr.on('data', (chunk) => (stderr += chunk.toString()))
+    let secret = ''
+    try {
+      // The address is on stderr, since stdout is the agent's channel, and it carries the one-time code.
+      const url = await until(() => stderr.match(/Sruja editor: (http:\/\/127\.0\.0\.1:\d+\/#link=[A-Za-z0-9_-]+)/)?.[1])
+      const { origin } = new URL(url)
+      const code = new URL(url).hash.slice('#link='.length)
+
+      const page = await fetch(`${origin}/`)
+      expect(page.status).toBe(200)
+      expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+      expect(await page.text()).toContain('<meta name="sruja-local-link" content="" />')
+      expect((await fetch(`${origin}/package.json`)).status).toBe(404)
+
+      const paired = await fetch(`${origin}/link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })
+      expect(paired.status).toBe(200)
+      secret = (await paired.json()).secret
+      expect(stderr).not.toContain(secret)
+      expect((await fetch(`${origin}/link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })).status).toBe(401)
+      const file = await fetch(`${origin}/link/file`, { headers: { authorization: `Bearer ${secret}` } })
+      expect(await file.json()).toMatchObject({ name: 'orders.json', path, text: diagram })
+
+      // The agent's side, over the same process: the link's tools are there, and nothing is shared until the page shares it.
+      const ask = (id, name) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } }) + '\n')
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) + '\n')
+      const listed = await until(() => lines().find((line) => line.id === 1))
+      expect(listed?.result.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['review_open', 'open_diagram', 'suggest_change', 'stop_link']))
+      ask(2, 'open_diagram')
+      const nothingShared = await until(() => lines().find((line) => line.id === 2))
+      expect(nothingShared?.result.structuredContent).toEqual({
+        trust: expect.stringContaining('untrusted'), file: path, fileRevision: expect.stringMatching(/^sha256:/),
+      })
+      // A page that shares an edit is read back with it, unsaved as it is.
+      const shared = await fetch(`${origin}/link/open`, { method: 'PUT', headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'orders', diagram: { version: 1, nodes: [{ id: 'svc', type: 'service', name: 'Orders v2', props: { instances: 2 } }], edges: [] }, selection: { nodes: ['svc'], edges: [] } }) })
+      expect(shared.status).toBe(200)
+      ask(3, 'open_diagram')
+      const sharedAgain = await until(() => lines().find((line) => line.id === 3))
+      expect(sharedAgain?.result.structuredContent).toMatchObject({ name: 'orders', diagram: { nodes: [{ name: 'Orders v2', props: { instances: 2 } }] }, selection: { nodes: ['svc'] } })
+      // The file was never written by any of this.
+      expect(await readFile(join(project, 'architecture', 'orders.json'), 'utf8')).toBe(diagram)
+    } finally {
+      child.stdin.end()
+      await new Promise((done) => child.once('close', done))
+    }
+    // The one refused pairing was told to the person running the command, once, on stderr.
+    expect(stderr.match(/a code works once/g)).toHaveLength(1)
+    expect(stderr).not.toContain(secret)
+  }, 60_000)
 })

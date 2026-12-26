@@ -1,5 +1,7 @@
 import { changedPolicyIds } from '../../src/io/reviewCoverage.ts'
 import { policiesOf } from '../../src/model/appliedPolicies.ts'
+import { spawn } from 'node:child_process'
+import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { freshnessOf, freshnessWords } from '../../src/io/freshness.ts'
 import { handoff } from './handoff.ts'
@@ -8,7 +10,14 @@ import { parseContextCommand } from './contextArgs.ts'
 import { architectureCheck } from './architectureCheck.ts'
 import { compareFiles } from './diffData.ts'
 import { allowedRoots, projectRoot } from './mcp/paths.ts'
+import type { GrantedRoot } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
+import { packagedEditor } from './link/editorFiles.ts'
+import { linkedFileIn } from './link/linkedFile.ts'
+import { serveLink } from './link/serveLink.ts'
+import type { LinkServer } from './link/serveLink.ts'
+import { createLinkSession } from './link/session.ts'
+import type { LinkSession } from './link/session.ts'
 import { libraryReport } from './library.ts'
 import { nodeRegistry } from './packs.ts'
 import { gitDrawing } from './gitDrawing.ts'
@@ -55,6 +64,9 @@ Usage:
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
   sruja mcp --project <dir>          Serve the review of a project's architecture folder only;
                                      the folder may be made after the server starts
+  sruja mcp --project <dir> --link <file>  The same, and serve the editor on 127.0.0.1 with that one
+                                     diagram file open and linked to the agent's tools;
+                                     --no-open prints the address instead of opening a browser
   sruja --help                      This text
 
 Exit codes for check: 0 no blocking finding, 1 an invariant is violated, 2 the check could not run.
@@ -237,34 +249,79 @@ async function library(args: readonly string[], io: Io): Promise<number> {
   return report.canBeAdded ? 0 : 1
 }
 
+/** Said when the editor page comes without a working code. stdout is the agent's channel, so it goes to stderr. */
+const HOW_TO_GET_A_CODE = [
+  'The editor page was opened again without a working code: a code works once, and for 60 seconds.',
+  'To open the editor again, stop this command and start it once more. It prints and opens a new address then.',
+].join('\n')
+
+/** Opens the browser on this machine at `url`, without a shell. Nothing is said when none comes up: the address is printed either way. */
+function openBrowser(url: string): void {
+  const [command, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]]
+  const child = spawn(command, args, { stdio: 'ignore', detached: true })
+  child.on('error', () => undefined)
+  child.unref()
+}
+
+/**
+ * Serves the editor of one diagram file on 127.0.0.1, linked to the server's tools. Exits 2,
+ * before anything is served, when the file is not inside the grants or no editor is packaged
+ * beside the command. With `open`, the browser is opened on the page with its one-time code.
+ */
+async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, open: boolean): Promise<{ server: LinkServer; session: LinkSession }> {
+  // The path is the person's, read from where they run the command; the grants hold it as the agent's tools would.
+  const file = await linkedFileIn(path, roots)
+  const editor = await packagedEditor()
+  const session = createLinkSession({ file: file.given })
+  const server = await serveLink({ session, file, roots, editor, registry: nodeRegistry(), onUnpaired: () => io.err(HOW_TO_GET_A_CODE) })
+  io.err(`Sruja editor: ${server.url}`)
+  io.err(open ? 'It opens in the browser now. The address works once, for 60 seconds.' : 'Open this address within 60 seconds. It works once.')
+  if (open) openBrowser(server.url)
+  return { server, session }
+}
+
 /**
  * Serves the review over stdio until the input ends. Every directory must be granted with
  * `--allow`, or named as a project with `--project`, which reaches only its `architecture` folder;
  * the server reaches nothing else, and never writes. Exits 2, before serving, when a granted
- * directory is missing or a project's `architecture` folder is a link.
+ * directory is missing or a project's `architecture` folder is a link. With `--link`, the editor
+ * is served for one file under the grants as well, and the link's tools are added; only a person's
+ * save in that editor writes the file.
  */
 async function mcp(args: readonly string[], io: Io, today: () => string): Promise<number> {
   const allow: string[] = []
   let project: string | undefined
+  let linked: string | undefined
+  let open = true
   for (let at = 0; at < args.length; at++) {
     const arg = args[at]
-    if (arg !== '--allow' && arg !== '--project') throw new InputError(`mcp: unknown option "${arg}"`)
-    const directory = args[at + 1]
-    if (directory === undefined) throw new InputError(`mcp: ${arg} needs a directory`)
-    if (arg === '--allow') allow.push(directory)
-    else if (project === undefined && directory !== '') project = directory
-    else throw new InputError('mcp: --project names one project folder')
+    if (arg === '--no-open') {
+      open = false
+      continue
+    }
+    if (arg !== '--allow' && arg !== '--project' && arg !== '--link') throw new InputError(`mcp: unknown option "${arg}"`)
+    const value = args[at + 1]
+    if (value === undefined) throw new InputError(`mcp: ${arg} needs ${arg === '--link' ? 'a diagram file' : 'a directory'}`)
+    if (arg === '--allow') allow.push(value)
+    else if (arg === '--project') {
+      if (project === undefined && value !== '') project = value
+      else throw new InputError('mcp: --project names one project folder')
+    } else if (linked === undefined) linked = value
+    else throw new InputError('mcp: --link names one diagram file')
     at++
   }
   if (project !== undefined && allow.length > 0) throw new InputError('mcp: use either --project or --allow, not both')
   if (project === undefined && allow.length === 0) throw new InputError('mcp: grant at least one directory with --allow <dir>, or a project with --project <dir>')
+  if (linked === undefined && !open) throw new InputError('mcp: --no-open goes with --link')
 
   const roots = project === undefined ? await allowedRoots(allow) : [await projectRoot(project)]
+  const link = linked === undefined ? undefined : await startLink(resolve(linked), roots, io, open)
   const input = createInterface({ input: process.stdin })
   try {
-    await serveMcp({ roots, registry: nodeRegistry(), today }, input, io.out)
+    await serveMcp({ roots, registry: nodeRegistry(), today, ...(link === undefined ? {} : { link: link.session }) }, input, io.out)
   } finally {
     input.close()
+    await link?.server.close()
   }
   return 0
 }
