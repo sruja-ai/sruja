@@ -105,7 +105,7 @@ function Directory({ owner }: { owner: string }) {
   }, [running, owner, includeTasks, includeReviews])
   return (
     <>
-      <p className="dialog__text">Reads the latest designs listed for your account. This counts as opening each link. Results stay in memory until you leave this view.</p>
+      <p className="dialog__text">Reads the latest designs listed for your account. This counts as opening each link and clears its new-version indicator. Results stay in memory until you leave this view.</p>
       <label><input name="portfolio-tasks" type="checkbox" disabled={running} checked={includeTasks}
         onChange={event => { setIncludeTasks(event.target.checked); setResult(null) }} /> Include open tasks from discussions (one extra request per link)</label>
       <label><input name="portfolio-reviews" type="checkbox" disabled={running} checked={includeReviews}

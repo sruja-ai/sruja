@@ -267,7 +267,7 @@ async function checkFlowLink(browser, url, { kept, one }) {
       assert.equal(await page.locator('.flows__pick.is-active .flows__pick-name').innerText(), scenario.name, `${at}: the scenario is not the one open`)
       const overflow = await page.locator('#inspector-panel').evaluate((panel) => panel.scrollWidth - panel.clientWidth)
       assert(overflow <= 0, `${at}: the panel scrolls sideways by ${overflow}px`)
-      await goTo('The diagram itself', 'Properties')
+      await goTo('The diagram itself', 'Diagram settings')
     } finally {
       await context.close()
     }
