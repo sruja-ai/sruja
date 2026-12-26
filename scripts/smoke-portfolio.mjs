@@ -1,6 +1,7 @@
 // Run with VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs. The browser uses the share routes
 // with synthetic identities and an in-memory store. No Firebase project is needed.
 import { checkAccessReview, routeMyLinks } from './smoke-access-review.mjs'
+import { checkAgendaReset, checkTaskAgenda } from './smoke-task-agenda.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
@@ -112,7 +113,9 @@ try {
         useDiagram.setState({ model: { version: 1, policies, nodes: [{ id: 'svc', name: 'Internal', type: 'service', props: {} }],
           edges: [], layout: {}, packs: [], dismissed: [], about: { owner: 'Platform' } } })
         useUi.getState().setLibrary(true)
-        root.render(createElement(Library))
+        const { DiscussionSheet } = await import('/src/panels/DiscussionSheet.tsx')
+        const Discussion = () => useUi(state => state.discussion) ? createElement(DiscussionSheet) : null
+        root.render(createElement('div', null, createElement(Library), createElement(Discussion)))
       }
     }, { uid, id })
 
@@ -224,6 +227,7 @@ try {
   await reviewer.getByText(/Workload by owner/).click()
   await reviewer.getByRole('button', { name: 'Filter tasks for Recovery team', exact: true }).click()
   await reviewer.getByText('Matching tasks (1)').waitFor()
+  await checkTaskAgenda(reviewer)
   assert.equal(await reviewer.getByText(/Recovery team QA · due/).count(), 0)
   await reviewer.getByText('Clear task owner').click()
   await reviewer.locator('select[name=portfolio-issue]').selectOption({ label: 'Overdue follow-ups' })
@@ -324,7 +328,7 @@ try {
   await reviewer.getByText('Clear comparison').click()
   await reviewer.waitForFunction(() => !document.querySelector('.portfolio__brief').textContent.includes('CHANGE SINCE'))
   assert.equal(await reviewer.getByText('Owner · Commerce → Platform').count(), 0)
-  await reviewer.getByRole('button', { name: 'On this device' }).click()
+  await checkAgendaReset(reviewer)
   await reviewer.locator('summary').filter({ hasText: 'Local design' }).click()
   await reviewer.getByRole('button', { name: 'Review Local design' }).click()
   await reviewer.getByRole('dialog').waitFor({ state: 'hidden' })

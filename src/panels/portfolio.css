@@ -162,3 +162,16 @@
 .systems-page .portfolio__actions .button {
   min-height: var(--space-44);
 }
+
+.task-agenda .field {
+  max-width: 24rem;
+}
+
+.task-agenda .text-input {
+  min-width: 0;
+  width: 100%;
+}
+
+.task-agenda :is(summary, .button, select) {
+  min-height: var(--space-44);
+}

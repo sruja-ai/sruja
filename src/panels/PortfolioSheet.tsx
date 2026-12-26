@@ -18,6 +18,7 @@ import { useUi } from '../state/ui.ts'
 import { followUpDay } from '../io/followUpDay.ts'
 import type { OpenTask } from '../io/openTasks.ts'
 import { ServiceTargets, TrafficPlanning } from './TrafficPlanning.tsx'
+import { TaskAgenda, TaskDiscussion } from './TaskAgenda.tsx'
 import { PortfolioWorkload } from './PortfolioWorkload.tsx'
 import { PortfolioComparison } from './PortfolioComparison.tsx'
 import { Dialog } from './Dialog.tsx'
@@ -126,7 +127,30 @@ function Directory({ owner }: { owner: string }) {
 
 const capacityFlags = new Set(['More instances needed', 'No recorded services', 'Unknown service load'])
 
+/** Return to the task that opened the discussion without keeping a detached button alive. */
+function useTaskVisit() {
+  const origin = useRef<HTMLButtonElement | null>(null)
+  const [visited, setVisited] = useState(false)
+  const reading = useUi(state => state.discussionThread !== null)
+  useEffect(() => {
+    const button = origin.current
+    if (reading || !button) return
+    const frame = requestAnimationFrame(() => {
+      origin.current = null
+      const focused = document.activeElement
+      if (button.isConnected && (focused === document.body || focused === button.closest('[role="dialog"]'))) button.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [reading])
+  function visit(button: HTMLButtonElement) {
+    origin.current = button
+    setVisited(true)
+  }
+  return { visit, visited }
+}
+
 function Results({ portfolio }: { portfolio: Portfolio }) {
+  const { visit, visited } = useTaskVisit()
   const [taskOwner, setTaskOwner] = useState('')
   const [query, setQuery] = useState('')
   const [issue, setIssue] = useState('')
@@ -153,10 +177,11 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
   const today = followUpDay(new Date(portfolio.at))
   const inWindow = (task: OpenTask) => issue !== 'Overdue follow-ups' || task.due < today
   const matchesTask = (task: OpenTask) => (!taskOwner || task.owner.trim() === taskOwner) && inWindow(task)
-  const candidates = rows.filter(({ system, flags }) =>
+  const candidates = useMemo(() => rows.filter(({ system, flags }) =>
     (!issue || Object.entries(flags).some(([kind, active]) => kind === issue && active)) &&
     (!policy || system.drawings.some(d => d.policies.some(p => JSON.stringify([p.id, p.version]) === policy) !== missing)) &&
-    [system.name, system.owner, ...(system.tasks ?? []).map(task => task.owner), ...system.drawings.flatMap(d => [d.name, ...d.controls.flatMap(c => [c.owner ?? '', c.check])])].some(text => text.toLowerCase().includes(words)))
+    [system.name, system.owner, ...(system.tasks ?? []).map(task => task.owner), ...system.drawings.flatMap(d => [d.name, ...d.controls.flatMap(c => [c.owner ?? '', c.check])])].some(text => text.toLowerCase().includes(words))), [rows, issue, policy, missing, words])
+  const systems = useMemo(() => candidates.map(row => row.system), [candidates])
   const shown = taskOwner ? candidates.filter(row => row.system.tasks?.some(matchesTask)) : candidates
   const count = (flag: keyof PortfolioRow['flags']) => shown.filter(row => row.flags[flag]).length
   const drawings = portfolio.systems.flatMap(system => system.drawings)
@@ -216,8 +241,11 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
         <label><input type="checkbox" name="portfolio-missing" checked={missing} onChange={event => setMissing(event.target.checked)} /> Show systems with a diagram missing this version</label>
       )}
       {!planning && <>
-        {hasTasks && <PortfolioWorkload systems={candidates.map(({ system }) =>
+        {visited && <p className="share__note is-warning" role="status">This scan predates the discussion you opened. Scan again to see any changes.</p>}
+        {hasTasks && <PortfolioWorkload systems={systems.map(system =>
           issue === 'Overdue follow-ups' && system.tasks ? { ...system, tasks: system.tasks.filter(inWindow) } : system)} at={portfolio.at} selected={taskOwner} choose={setTaskOwner} />}
+        {hasTasks && <TaskAgenda systems={systems} at={portfolio.at} owner={taskOwner} complete={portfolio.complete}
+          overdueOnly={issue === 'Overdue follow-ups'} visit={visit} />}
         <div className="portfolio__metrics" role="status">
           <span><strong>{shown.length} / {rows.length}</strong> {portfolio.workspace ? 'links' : 'systems'}</span>
           <span><strong>{count('Blocking findings')}</strong> with blockers</span>
@@ -306,10 +334,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
             <strong>{taskOwner || issue === 'Overdue follow-ups' ? 'Matching tasks' : 'Open follow-ups'} ({row.system.tasks.filter(matchesTask).length})</strong>
             {row.system.tasks.filter(matchesTask).map(({ thread, owner, due, version }, index) => <div key={thread ?? index}>
               <p>{owner} · due {due} · v{version}</p>
-              {thread && import.meta.env.VITE_TEAM_DISCUSSION === '1' && <button className="button" type="button"
-                onClick={() => useUi.getState().setDiscussion(true, { share: row.system.id, title: row.system.name, thread })}>
-                View discussion
-              </button>}
+              <TaskDiscussion share={row.system.id} title={row.system.name} owner={owner} due={due} version={version} thread={thread} visit={visit} />
             </div>)}
           </div>}
           {row.system.drawings.map(d => (

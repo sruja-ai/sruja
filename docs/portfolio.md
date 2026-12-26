@@ -78,6 +78,12 @@ After scanning with tasks enabled, expand **Workload by owner**. Owners with the
 
 Choose **Show tasks** for one owner, then expand a matching system. Owner labels match exactly after trimming. A person and a team with the same label share one row. **Clear task owner** restores the other tasks. The download and comparison always count all open tasks in each matching system, including work assigned to other owners.
 
+### Review upcoming deadlines
+
+Expand **Follow-ups by due date** to see tasks across the filtered systems, earliest first. The list follows the selected owner. Choose overdue tasks, tasks due today or the next seven days starting tomorrow. These dates use your local calendar when you scanned. The date selector changes only this list. If you selected **Overdue follow-ups** above, clear that filter to see other dates.
+
+Choose **View discussion** to read the task in its original thread. Closing the discussion returns you to the same scan and filters. Scan again to see changes made since the scan. Switching accounts clears the scan.
+
 ## Compare two portfolio reports
 
 1. At the start of a review cycle, choose a source and use **Download shown rows**. Keep the JSON file with the date and workspace name. It can contain system and owner names.
