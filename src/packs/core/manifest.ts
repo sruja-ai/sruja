@@ -109,7 +109,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       label: 'Search index',
       extends: 'database',
       description: 'A store built to be looked through: it is made from other data, and made again when it is lost.',
-      icon: 'database',
+      icon: 'searchIndex',
       colour: '#0E9F8A',
       category: 'Data',
       tags: ['stores-data'],
