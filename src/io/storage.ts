@@ -2,9 +2,8 @@ import type { Viewport } from '@xyflow/react'
 import { isRecord } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
 import type { Theme } from '../state/ui.ts'
-import { migrateToSystems } from './migrate.ts'
-import type { MigrationReport } from './migrate.ts'
 import { treeProblems } from './systems.ts'
+import { safely, movedIntoSystems, pruneBackups } from './storageMigration.ts'
 
 /**
  * Everything kept in this browser between visits, under one key: the diagrams, which one is open,
@@ -22,14 +21,8 @@ export const UNREADABLE_KEY = `${STORAGE_KEY}:unreadable`
 /** Where the save that went before is kept, so an accidental wipe can be undone. */
 export const PREVIOUS_KEY = `${STORAGE_KEY}:previous`
 
-/** Where a migrated save is copied before anything is written, so a migration that goes wrong loses nothing. */
-export const BACKUP_PREFIX = `${STORAGE_KEY}.backup.`
-
-/** Says that the diagrams were gathered into systems and the report has not been shown yet, so it is shown once. */
-export const MIGRATED_FLAG = 'sruja.migrated-report-pending'
-
-/** How long the save a migration replaced is kept: a month, or until the report is dismissed (the change, migration). */
-const BACKUP_KEEP = 30 * 24 * 60 * 60 * 1000
+/** Re-exported from storageMigration.ts to keep the public API stable. */
+export { BACKUP_PREFIX, MIGRATED_FLAG } from './storageMigration.ts'
 
 /** One software system: the container the map shows, holding one tree of diagrams. */
 export type SystemId = string
@@ -132,8 +125,8 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & 
   keys?: () => string[]
 }
 
-/** What is said when the diagrams could not be gathered into systems, so they stay as they were. */
-export const NOT_MOVED = 'The diagrams could not be gathered into systems, so they are kept as they were. Nothing is lost.'
+/** Re-exported from storageMigration.ts to keep the public API stable. */
+export { NOT_MOVED } from './storageMigration.ts'
 
 /** An id for a new diagram that no other one made before or after it will have. */
 export function newDiagramId(): string {
@@ -221,40 +214,6 @@ export function parseSaved(raw: string | null, storage?: StorageLike, deferMigra
   return { saved }
 }
 
-/**
- * Gathers a save from before systems into systems: the original text is kept under a backup key first, so a move that
- * goes wrong leaves the save as it was (the change, migration). Says the report has not been shown yet, so it is shown
- * once. Nothing here runs where no storage is handed in — reading the way back, or a test.
- */
-function movedIntoSystems(
-  view: SavedV2, raw: string, storage?: StorageLike, deferMigration?: (commit: CommitMigration) => void,
-): Unpacked {
-  try {
-    const { saved, report } = migrateToSystems(view)
-    if (storage !== undefined) {
-      const commit: CommitMigration = (showReport) => keepMigrationBackup(storage, raw, showReport ? report : undefined)
-      if (deferMigration) deferMigration(commit)
-      else if (!commit(true)) return { unreadable: raw, error: NOT_MOVED }
-    }
-    return { saved }
-  } catch (error) {
-    console.error('The move of the diagrams into systems did not go through, so the save stays as it was.', error)
-    return { unreadable: raw, error: NOT_MOVED }
-  }
-}
-
-function keepMigrationBackup(storage: StorageLike, raw: string, report?: MigrationReport): boolean {
-  let at = Date.now()
-  // A recovery backup must survive dismissal of a report prepared by an earlier read.
-  if (!report && pendingMigrationReport(storage)?.at === at) at += 1
-  if (!safely(() => {
-    storage.setItem(`${BACKUP_PREFIX}2.${at}`, raw)
-    return true
-  })) return false
-  if (report) safely(() => storage.setItem(MIGRATED_FLAG, JSON.stringify({ at, report })))
-  return true
-}
-
 /** The systems as they were kept. One that cannot be read is left out; the rest stand as they were. */
 function systemsOf(value: unknown): Record<string, SystemRecord> {
   if (!isRecord(value)) return {}
@@ -311,53 +270,8 @@ export function loadSaved(storage: StorageLike = pageStorage()): Unpacked {
   return unpacked
 }
 
-/**
- * The report a migration left to be shown once, with the moment it happened. Nothing when there is
- * none, or when what the flag holds is not a report.
- */
-export function pendingMigrationReport(store: StorageLike): { at: number; report: MigrationReport } | null {
-  let raw: string | null
-  try {
-    raw = store.getItem(MIGRATED_FLAG)
-  } catch {
-    return null
-  }
-  if (raw === null) return null
-  try {
-    const read = JSON.parse(raw) as { at?: unknown; report?: MigrationReport }
-    if (typeof read.at !== 'number' || !Array.isArray(read.report?.systems) || !Array.isArray(read.report.dropped)) return null
-    return { at: read.at, report: read.report }
-  } catch {
-    return null
-  }
-}
-
-/**
- * Done with the report: the flag goes, and so does the backup the migration kept at that very
- * moment — the one that can be named as belonging to it. Every other backup keeps its own thirty
- * days (the change, migration).
- */
-export function dismissMigrationReport(store: StorageLike): void {
-  const pending = pendingMigrationReport(store)
-  try {
-    store.removeItem(MIGRATED_FLAG)
-    if (pending !== null) store.removeItem(`${BACKUP_PREFIX}2.${pending.at}`)
-  } catch {
-    // A storage that refuses the letting-go keeps the flag: the report may be shown again, which is
-    // the honest outcome next to a backup that cannot be lifted.
-  }
-}
-
-/** Lets go of the backups a migration kept longer than a month. Where the storage cannot say what it holds, nothing is let go. */
-function pruneBackups(storage: StorageLike): void {
-  if (storage.keys === undefined) return
-  const cutoff = Date.now() - BACKUP_KEEP
-  for (const key of storage.keys()) {
-    if (!key.startsWith(BACKUP_PREFIX)) continue
-    const savedAt = Number(key.slice(BACKUP_PREFIX.length + 2))
-    if (Number.isFinite(savedAt) && savedAt < cutoff) safely(() => storage.removeItem(key))
-  }
-}
+/** Re-exported from storageMigration.ts to keep the public API stable. */
+export { pendingMigrationReport, dismissMigrationReport } from './storageMigration.ts'
 
 /**
  * What is told of every save this page writes, once it is written. A save this page writes is what
@@ -475,14 +389,6 @@ function keeperOf(browser: StorageLike): StorageLike {
  */
 export const NOT_KEPT = 'This browser could not save the diagram. It may be full, or in a private mode that keeps nothing.'
 
-/** Storage can be full, or refuse a write, as a private mode may. The app still works; it just does not remember. */
-function safely<T>(attempt: () => T): T | null {
-  try {
-    return attempt()
-  } catch {
-    return null
-  }
-}
 
 function asStored(value: unknown): StoredDiagram[] {
   // An entry needs an id of its own, or it could never be opened, renamed or removed by.
