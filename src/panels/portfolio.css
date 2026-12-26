@@ -35,6 +35,10 @@
   color: var(--accent-strong);
 }
 
+.control-worklist :is(.button, select, summary) {
+  min-height: var(--space-44);
+}
+
 .portfolio__metrics {
   background: var(--panel-quiet);
 }

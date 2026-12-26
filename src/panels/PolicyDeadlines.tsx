@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import type { PortfolioRow } from '../io/portfolio.ts'
+import type { ControlListProps } from './ControlWorklist.tsx'
 import { policyDeadlines } from '../io/policyDeadlines.ts'
 
-type Props = { rows: PortfolioRow[]; at: number; opening: boolean; open: (row: PortfolioRow, diagram: string) => Promise<void> }
+type Props = ControlListProps & { at: number }
 
 export function PolicyDeadlines({ rows, at, opening, open }: Props) {
   const [days, setDays] = useState(30)
@@ -24,7 +24,7 @@ export function PolicyDeadlines({ rows, at, opening, open }: Props) {
           {overdue ? (count ? ' · Expired' : ' · Overdue') : due === today && ' · Today'}
           <div>{row.system.name} · {drawing.name} · {check} · {owner || 'No control owner'}</div>
         </div>
-        <button type="button" className="button" disabled={opening} onClick={() => void open(row, drawing.id)}>Open {row.system.name}</button>
+        <button type="button" className="button" disabled={opening} onClick={() => void open(row, drawing.id, check)}>Open {row.system.name}</button>
       </div>)}
     {items.length > limit && <button type="button" className="button" onClick={() => setLimit(limit + 20)}>Show more deadlines ({items.length - limit} left)</button>}
   </details>

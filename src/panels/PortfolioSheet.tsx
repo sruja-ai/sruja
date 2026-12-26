@@ -4,6 +4,7 @@ import type { Lens } from '../io/navLink.ts'
 import { visitLens } from '../state/lensNavigation.ts'
 import { MaintenanceQueue } from './MaintenanceQueue.tsx'
 import { questionWords, blockerWords } from '../io/reviewCounts.ts'
+import { ControlWorklist } from './ControlWorklist.tsx'
 import { PolicyDeadlines } from './PolicyDeadlines.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
@@ -188,7 +189,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
   const shown = taskOwner ? candidates.filter(row => row.system.tasks?.some(matchesTask)) : candidates
   const count = (flag: keyof PortfolioRow['flags']) => shown.filter(row => row.flags[flag]).length
   const drawings = portfolio.systems.flatMap(system => system.drawings)
-  const open = async (row: PortfolioRow, diagram?: string, lens: Lens = 'questions') => {
+  const open = async (row: PortfolioRow, diagram?: string, lens: Lens = 'questions', check?: string) => {
     if (opening) return
     setOpening(true)
     try {
@@ -203,10 +204,15 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
       }
       useUi.getState().setOverview(false)
       visitLens(lens, true)
+      if (check) {
+        const policy = row.system.drawings.find(d => d.id === diagram)?.policies.find(p => p.id === check.split('/')[0])
+        if (policy) useUi.getState().setChecking(true, { diagram: useDiagrams.getState().id, version: policy.version, check })
+      }
     } finally {
       if (live.current) setOpening(false)
     }
   }
+  const reviewControl = (row: PortfolioRow, diagram: string, check: string) => open(row, diagram, 'questions', check)
   return (
     <div className="portfolio">
       <p className="dialog__text">{portfolio.workspace ? 'Listed links' : 'Local systems'} · {new Date(portfolio.at).toLocaleString()} · Nonempty diagrams only.</p>
@@ -266,7 +272,10 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
           </p>}
           <p className="share__note">Approval applies only to the version shown. Diagram check dates and policy findings are tracked separately.</p>
         </div>}
-        {shown.some(row => row.system.drawings.some(d => d.controls.length)) && <PolicyDeadlines rows={shown} at={portfolio.at} opening={opening} open={open} />}
+        {shown.some(row => row.system.drawings.some(d => d.controls.length)) && <>
+          <PolicyDeadlines rows={shown} at={portfolio.at} opening={opening} open={reviewControl} />
+          <ControlWorklist rows={shown} opening={opening} open={reviewControl} />
+        </>}
       </>}
       {planning && <section aria-label="Peak traffic">
         <strong>{shown.length} of {rows.length} shown · {factor}× · {valid ? count('More instances needed') + ' above target' : 'Enter a target'}</strong>
