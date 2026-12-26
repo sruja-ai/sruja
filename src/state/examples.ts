@@ -108,6 +108,17 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
 }
 
 /**
+ * Whether a drawing opened now would take the place of the system on screen: a blank one that was never named, drawn
+ * in, linked to a file or shared, so nothing in it is lost and no link with it. Read before anything is chosen as
+ * well, to say where what is brought in will go.
+ */
+export function openInPlaceOfBlank(): boolean {
+  const diagram = useDiagram.getState()
+  const diagrams = useDiagrams.getState()
+  return diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
+}
+
+/**
  * Opens an example. A blank system that was never named has nothing in it to keep, so the
  * example takes its place and names it. Any other diagram is left as it is, and the example
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
@@ -115,10 +126,8 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
  * Once `isHeard` returns true it is refused, since text still in a field would be lost, and a toast says so.
  */
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
-  const diagram = useDiagram.getState()
   const diagrams = useDiagrams.getState()
-  // A blank diagram linked to a file, or with a share or team link, is left alone, so that link is not lost.
-  const inPlace = diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
+  const inPlace = openInPlaceOfBlank()
 
   const refuse = () => {
     if (isHeard()) tellNotOpened(`"${sample.name}"`)

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { BlockIcon } from '../canvas/icons.tsx'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { INTERACTIONS, interactionOf, type Interaction } from '../model/connections.ts'
 import { outlineKinds, systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
 import { core } from '../packs/core/manifest.ts'
 import { useUi } from '../state/ui.ts'
+import { DescribePreview } from './DescribePreview.tsx'
 import { Dialog } from './Dialog.tsx'
 import { afterPause, holdsSentence, submitDescribed, watchOutlineInput, withKindAt } from './describeKinds.ts'
 import type { DescribeSource } from './describeKinds.ts'
-import { movedIndex, TAB_ARROWS } from './movedIndex.ts'
+import { SheetTabs } from './SheetTabs.tsx'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
@@ -38,9 +38,6 @@ const SOURCE_TABS: readonly { source: DescribeSource; label: string }[] = [
   { source: 'deployed', label: 'From deployed file' },
 ]
 
-/** The kinds a thing can be said to be: the core's own, without the annotations. */
-const KINDS = core.palette.filter((entry) => !entry.baseOnly && entry.type !== 'note' && entry.type !== 'group')
-
 /** The mark that shows how deep a line sits, said once for each step. */
 const KIND_MARK = '· '
 
@@ -58,52 +55,6 @@ export function DescribeSheet() {
   const open = useUi((state) => state.describing)
   if (!open) return null
   return <DescribeForm />
-}
-
-/** One thing of the system, its kind beside it, and every kind to change it to. */
-export function DescribePreview({
-  lines,
-  overrides,
-  onKind,
-  outline = true,
-}: {
-  lines: { name: string; kind: string; depth: number }[]
-  overrides: readonly string[]
-  onKind: (at: number, kind: string) => void
-  outline?: boolean
-}) {
-  return (
-    <ul className="describe__kinds">
-      {lines.map((line, at) => {
-        const kind = overrides[at] || line.kind
-        const said = KINDS.find((one) => one.type === kind)
-        const guess = KINDS.find((one) => one.type === line.kind)?.label ?? line.kind
-        return (
-          <li key={at} className="describe__kind">
-            <span className="describe__kind-name">
-              {KIND_MARK.repeat(line.depth)}
-              {line.name}
-            </span>
-            {said && <BlockIcon icon={said.icon} />}
-            <select
-              id={`describe-kind-${at}`}
-              className="describe__kind-select"
-              aria-label={`Kind of ${line.name}`}
-              value={outline ? (overrides[at] ?? '') : kind}
-              onChange={(event) => onKind(at, event.target.value)}
-            >
-              {outline && <option value="">{guess} (guessed)</option>}
-              {KINDS.filter((one) => outline || one.type !== 'unclassified').map((one) => (
-                <option key={one.type} value={one.type}>
-                  {one.type === 'unclassified' ? 'Decide later' : one.label}
-                </option>
-              ))}
-            </select>
-          </li>
-        )
-      })}
-    </ul>
-  )
 }
 
 export function OutlineConnections({ outline, overrides, interactions, onChange }: {
@@ -242,31 +193,7 @@ function DescribeForm() {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
-        <div className="describe__tabs" role="tablist" aria-label="What the system is said in">
-          {SOURCE_TABS.map((tab, index) => (
-            <button
-              key={tab.source}
-              type="button"
-              role="tab"
-              id={`describe-tab-${tab.source}`}
-              aria-selected={source === tab.source}
-              aria-controls="describe-tab-panel"
-              tabIndex={source === tab.source ? 0 : -1}
-              className={`describe__tab${source === tab.source ? ' is-chosen' : ''}`}
-              onClick={() => take(tab.source)}
-              onKeyDown={(event) => {
-                const next = movedIndex(event.key, index, SOURCE_TABS.length, TAB_ARROWS)
-                if (next === undefined) return
-                event.preventDefault()
-                const target = SOURCE_TABS[next]!.source
-                take(target)
-                document.getElementById(`describe-tab-${target}`)?.focus()
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <SheetTabs id="describe" label="What the system is said in" tabs={SOURCE_TABS} chosen={source} onChoose={take} />
         <div className="describe__panel" role="tabpanel" id="describe-tab-panel" aria-labelledby={`describe-tab-${source}`}>
           {source !== 'deployed' && <p className="dialog__text">{HINTS[source]}</p>}
           {source === 'outline' ? (

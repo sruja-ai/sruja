@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkImportExistingSystem } from './smoke-import-existing.mjs'
 
 /** Start with fresh storage so an example link cannot bypass the empty canvas. */
 export async function checkEmptyCanvas(browser, url) {
@@ -10,9 +11,10 @@ export async function checkEmptyCanvas(browser, url) {
     try {
       await page.goto(url)
       await button('Try a review').waitFor()
-      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 2)
+      // The two ways to start, and the way in for a system that exists already.
+      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 3)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
-      for (const name of ['Try a review', 'Add a block']) {
+      for (const name of ['Try a review', 'Add a block', 'Import existing system']) {
         const visible = await button(name).evaluate(element => {
           const box = element.getBoundingClientRect()
           return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
@@ -142,6 +144,7 @@ export async function checkEmptyCanvas(browser, url) {
   await checkFirstExample(browser, url)
   await checkChosenPackKept(browser, url)
   await checkSharedSystemKept(browser, url)
+  await checkImportExistingSystem(browser, url)
 }
 
 /** A blank system with a share link stays beside an example after a reload, under the id Stop sharing finds the link by. */
