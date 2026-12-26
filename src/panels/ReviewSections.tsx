@@ -14,6 +14,8 @@ import type { ReturnAccount } from '../state/uiReview.ts'
 import { FindingCard } from './FindingCard.tsx'
 import { toggled } from './reviewWords.ts'
 
+type JumpAction = { label: string; ariaLabel: string; onJump: () => void }
+
 /** Announced review counts: open questions by severity, an action to jump to the first CI blocker, and unconfirmed values. */
 export function ReviewSummary({
   summary,
@@ -22,13 +24,15 @@ export function ReviewSummary({
   broken,
   toConfirm,
   blockerAction,
+  confirmationAction,
 }: {
   summary: string
   findings: readonly Finding[]
   deploymentCount: number
   broken: number
   toConfirm: number
-  blockerAction?: { label: string; ariaLabel: string; onJump: () => void }
+  blockerAction?: JumpAction
+  confirmationAction?: JumpAction
 }) {
   const counts = countBySeverity(findings)
   return (
@@ -57,7 +61,12 @@ export function ReviewSummary({
             {broken} {broken === 1 ? 'blocks' : 'block'} CI
           </span>
         ) : null}
-        {toConfirm > 0 && <span className="review__count">{toConfirm} unverified · to confirm</span>}
+        {confirmationAction ? (
+          <button type="button" className="review__count review__confirm-jump"
+            aria-label={confirmationAction.ariaLabel} onClick={confirmationAction.onJump}>
+            {confirmationAction.label}
+          </button>
+        ) : toConfirm > 0 && <span className="review__count">{toConfirm} unverified · to confirm</span>}
         {/* An unconfirmed value blocks the CLI check too, so this is said only when there is neither. */}
         {broken + toConfirm === 0 && <span className="review__count">Nothing blocks CI</span>}
       </p>

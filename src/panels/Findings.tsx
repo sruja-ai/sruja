@@ -125,8 +125,8 @@ export function Findings() {
   const leaveFrom = (question: Question) => (finding: Finding) =>
     useUi.getState().setReviewReturn(returnWordOf(question, finding, nameOf, openCards.map(presentationKey)))
   const { said, asideShown, openAside, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
-  const { blockerAction, blockerJump, isBlockerMarked } = useBlockerJump({
-    broken, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
+  const { blockerAction, confirmationAction, blockerJump, isBlockerMarked } = useBlockerJump({
+    broken, toConfirm, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
   })
   const quietAdvisory = broken + toConfirm === 0
   const showSummary = open.length > 0 || !quietAdvisory || (quietAdvisory && said?.kind === 'cleared' && said.blocking === true)
@@ -221,6 +221,7 @@ export function Findings() {
             broken={broken}
             toConfirm={toConfirm}
             blockerAction={blockerAction}
+            confirmationAction={confirmationAction}
           />
         )}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}

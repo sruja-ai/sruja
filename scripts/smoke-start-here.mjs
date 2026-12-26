@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import { resumeIfLanded } from './smoke-landing.mjs'
 
 const vite = await createServer({ cacheDir: 'node_modules/.vite-939', server: { host: '127.0.0.1', port: 0, hmr: false } })
 let browser
 try {
   await vite.listen()
-  browser = await chromium.launch()
+  browser = await (process.env.SMOKE_BROWSER === 'webkit' ? webkit : chromium).launch()
   for (const example of ['hospital-appointments', 'payments-platform']) {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       const page = await browser.newPage({ viewport: { width, height }, hasTouch: width === 390, reducedMotion: 'reduce' })

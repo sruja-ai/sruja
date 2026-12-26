@@ -473,11 +473,11 @@ describe('whether a question blocks a check', () => {
       'Consider beta · One Blocks CI · invariant · violated Why? Show it on the canvas.',
       'Consider gamma · One Blocks CI · invariant · unverified Why? Show it on the canvas.',
     ])
-    expect(summaryOf(html)).toBe('3 questions 3 consider Show 1 CI blocker 1 unverified · to confirm')
+    expect(summaryOf(html)).toBe('3 questions 3 consider Show 1 CI blocker Show 1 unverified check')
     // Red is kept for the rule proven broken.
     expect(html).toContain('class="review__count review__blocker-jump is-high"')
     expect(html).toContain('>Show 1 CI blocker</button>')
-    expect(html).toContain('<span class="review__count">1 unverified · to confirm</span>')
+    expect(html).toContain('>Show 1 unverified check</button>')
   })
 
   it('names the lower-severity blocking invariant when a high-severity advisory stands above it, and announces gate clear after resolution', async () => {
@@ -565,7 +565,7 @@ describe('whether a question blocks a check', () => {
     }
     await askedBy(guessed, model([node('alpha', 'service'), node('beta', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
 
-    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 question in 2 places 1 consider 1 unverified · to confirm')
+    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 question in 2 places 1 consider Show 1 unverified check')
   })
 
   // Severity cannot stand in for the kind: the CLI exits 0 on a drawing whose only finding is a high advisory.
@@ -1120,7 +1120,7 @@ describe('conceptual review view (#226)', () => {
     expect(fullHtml).toContain('aria-label="Review view"')
     expect(words(fullHtml)).toContain('1 high')
     expect(words(fullHtml)).toContain('3 consider')
-    expect(words(fullHtml)).toContain('1 unverified · to confirm')
+    expect(words(fullHtml)).toContain('Show 1 unverified check')
     expect(words(fullHtml)).not.toMatch(/\d+ blocks? CI/)
     expect(fullHtml).toContain('What happens when this instance dies?')
 
@@ -1129,7 +1129,7 @@ describe('conceptual review view (#226)', () => {
     expect(conceptualHtml).toContain('role="status" aria-live="polite"')
     expect(words(conceptualHtml)).toContain('3 consider')
     expect(words(conceptualHtml)).toContain('1 about running it, grouped below')
-    expect(words(conceptualHtml)).toContain('1 unverified · to confirm')
+    expect(words(conceptualHtml)).toContain('Show 1 unverified check')
     expect(conceptualHtml).toContain('aria-label="Questions about running it"')
     expect(conceptualHtml).toContain('Show 1 question about running it')
     expect(conceptualHtml).toContain('aria-expanded="false"')
@@ -1221,7 +1221,7 @@ describe('conceptual review view (#226)', () => {
     const html = renderToStaticMarkup(<Findings />)
     expect(words(html)).toContain('1 about running it, grouped below')
     expect(html).toContain('Show 1 question about running it')
-    expect(words(html)).toContain('1 unverified · to confirm')
+    expect(words(html)).toContain('Show 1 unverified check')
   })
 
   it('explains conceptual-only empty state when only deployment assumptions remain', async () => {

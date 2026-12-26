@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { propertyAskedAbout } from '../packs/core/deployment.ts'
 import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
-import type { Finding } from '../rules/types.ts'
+import type { Finding, FindingOutcome } from '../rules/types.ts'
 import type { ReviewCards, ReviewReturn, ReviewSection } from '../state/uiReview.ts'
 import { useUi } from '../state/ui.ts'
 import { accountStands, landingOfReturn } from './reviewReturn.ts'
@@ -11,7 +11,7 @@ import { accountStands, landingOfReturn } from './reviewReturn.ts'
 /** How long a blocker jump keeps its card highlighted. */
 const BLOCKER_MARK_HOLDS = 5000
 
-/** The first violated invariant card in rendered review order, with its section and target finding. */
+/** The next matching invariant card in rendered review order, with its section and target finding. */
 export type BlockerTarget = {
   question: Question
   finding: Finding
@@ -31,12 +31,13 @@ export function firstBlockerIn(
   deploymentKeys: ReadonlySet<string>,
   conceptual: boolean,
   after?: Pick<BlockerTarget, 'key' | 'section'>,
+  outcome: FindingOutcome = 'violated',
 ): BlockerTarget | null {
   let first: BlockerTarget | null = null
   let next = !after
   for (const section of BLOCKER_SECTIONS) {
     for (const question of where[section]) {
-      if (question.kind !== 'invariant' || question.outcome === 'unverified') continue
+      if (question.kind !== 'invariant' || (question.outcome ?? 'violated') !== outcome) continue
       const finding = question.findings[0]
       if (!finding) continue
       const key = presentationKey(question)
@@ -74,6 +75,7 @@ export function focusBlockerCard(key: string, section: ReviewSection): void {
 /** Manages jumping from the CI blocker summary count to the first blocking card, expanding its container once. */
 export function useBlockerJump({
   broken,
+  toConfirm,
   where,
   deploymentKeys,
   scope,
@@ -84,6 +86,7 @@ export function useBlockerJump({
   nameOf,
 }: {
   broken: number
+  toConfirm: number
   where: ReviewCards
   deploymentKeys: ReadonlySet<string>
   scope: 'diagram' | 'system'
@@ -93,23 +96,20 @@ export function useBlockerJump({
   openAside: () => void
   nameOf: (id: string) => string
 }) {
-  const [blockerJump, setBlockerJump] = useState<BlockerJumpMark | null>(null)
+  type Cursor = { key: string; section: ReviewSection; diagram: string }
+  const [blockerJump, setBlockerJump] = useState<(BlockerJumpMark & { diagram: string }) | null>(null)
   const blockerSeq = useRef(0)
   const lastFocusedToken = useRef<number | null>(null)
-  const activeJump = broken === 0 ? null : blockerJump
-  const [lastJump, setLastJump] = useState<{ key: string; section: ReviewSection; diagram: string }>()
+  const [lastJump, setLastJump] = useState<Partial<Record<FindingOutcome, Cursor>>>({})
   const diagram = useDiagrams(state => state.id)
-  const after = lastJump?.diagram === diagram && where[lastJump.section].some(card => presentationKey(card) === lastJump.key)
-    ? lastJump : undefined
-  const firstBlocker = useMemo(
-    () => (broken > 0 ? firstBlockerIn(where, deploymentKeys, view === 'conceptual', after) : null),
-    [broken, where, deploymentKeys, view, after],
-  )
+  const present = (cursor: Cursor | null | undefined) =>
+    cursor?.diagram === diagram && where[cursor.section].some(card => presentationKey(card) === cursor.key)
+  const activeJump = present(blockerJump) ? blockerJump : null
 
   useEffect(() => {
     if (!activeJump) return
     if (activeJump.section === 'aside' && !asideShown) return
-    if (scope === 'diagram' && view === 'conceptual' && deploymentKeys.has(activeJump.key) && !deploymentShown) return
+    if (activeJump.section === 'open' && scope === 'diagram' && view === 'conceptual' && deploymentKeys.has(activeJump.key) && !deploymentShown) return
     if (lastFocusedToken.current !== activeJump.token) {
       lastFocusedToken.current = activeJump.token
       focusBlockerCard(activeJump.key, activeJump.section)
@@ -118,13 +118,18 @@ export function useBlockerJump({
     return () => clearTimeout(timer)
   }, [activeJump, asideShown, scope, view, deploymentKeys, deploymentShown])
 
-  const blockerAction = (() => {
-    if (broken === 0 || !firstBlocker) return undefined
-    const label = `Show ${broken} CI ${broken === 1 ? 'blocker' : 'blockers'}`
+  function actionFor(outcome: FindingOutcome, count: number) {
+    if (!count) return undefined
+    const cursor = lastJump[outcome]
+    const after = present(cursor) ? cursor : undefined
+    const firstBlocker = firstBlockerIn(where, deploymentKeys, view === 'conceptual', after, outcome)
+    if (!firstBlocker) return undefined
+    const kind = outcome === 'violated' ? 'CI blocker' : 'unverified check'
+    const label = `Show ${count} ${kind}${count === 1 ? '' : 's'}`
     const target = nameOf(firstBlocker.finding.targetId)
     const sectionNote = firstBlocker.section === 'aside' ? ' (put aside)' : firstBlocker.section === 'answered' ? ' (answered)' : ''
     const reason = firstReasonSentence(firstBlocker.question.why)
-    const ariaLabel = broken === 1
+    const ariaLabel = count === 1
       ? `${label}: ${target}${sectionNote}. ${reason}`
       : `${label}. ${after ? 'Next' : 'First'}: ${target}${sectionNote}. ${reason}`
     return {
@@ -136,15 +141,16 @@ export function useBlockerJump({
         if (firstBlocker.question.findings.length > 1 && !useUi.getState().reviewOpen.includes(firstBlocker.key)) {
           useUi.getState().setReviewOpen([...useUi.getState().reviewOpen, firstBlocker.key])
         }
-        setLastJump({ section: firstBlocker.section, key: firstBlocker.key, diagram })
+        setLastJump(previous => ({ ...previous, [outcome]: { section: firstBlocker.section, key: firstBlocker.key, diagram } }))
         blockerSeq.current += 1
-        setBlockerJump({ key: firstBlocker.key, section: firstBlocker.section, targetId: firstBlocker.finding.targetId, token: blockerSeq.current })
+        setBlockerJump({ diagram, key: firstBlocker.key, section: firstBlocker.section, targetId: firstBlocker.finding.targetId, token: blockerSeq.current })
       },
     }
-  })()
+  }
 
   return {
-    blockerAction,
+    blockerAction: actionFor('violated', broken),
+    confirmationAction: actionFor('unverified', toConfirm),
     blockerJump: activeJump,
     isBlockerMarked: (key: string, section: ReviewSection) => activeJump?.key === key && activeJump.section === section,
   }
