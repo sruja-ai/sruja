@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { reviewStampOf } from '../io/reviewDelta.ts'
 import { ABOUT_FIELDS } from '../model/about.ts'
 import { formatChecked, isCheckedStale } from '../model/checked.ts'
@@ -14,9 +14,11 @@ import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { ResponsibilitiesSection } from './ResponsibilitiesSection.tsx'
 import { ReviewChanges } from './ReviewChanges.tsx'
-import { LayersPanel } from './LayersPanel.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { FoldingSection } from './FoldingSection.tsx'
 import { FormSection, TextField } from './fields.tsx'
+
+const LayersPanel = lazyPart(() => import('./LayersPanel.tsx').then(({ LayersPanel }) => ({ default: LayersPanel })))
 
 /**
  * The diagram's own page, with nothing selected: its name, the packs it runs with, its layers, who
@@ -36,7 +38,9 @@ export function DiagramPage() {
         <PacksPanel />
       </FormSection>
       <FoldingSection title="Layers" defaultOpen={hasLayers}>
-        <LayersPanel />
+        <Suspense fallback={<p role="status">Loading layers…</p>}>
+          <LayersPanel />
+        </Suspense>
       </FoldingSection>
       <CheckedForm />
       <ReviewChanges />
