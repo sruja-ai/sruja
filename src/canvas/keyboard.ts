@@ -14,7 +14,7 @@ import { focusMapFilter } from '../panels/mapFilter.ts'
 import { deferToFocusedItem, focusBlock, keepItemFocus } from './focusedItem.ts'
 import { chooseTool, connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
-import { requestRemoval } from './remove.ts'
+import { requestRemoval, requestUngroup } from './remove.ts'
 import { pasteBlocks, showPasted } from './pasteBlocks.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { TYPING_GAP, TOOL_KEYS, WAY_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
@@ -361,7 +361,7 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
     showPasted(flow, result.nodeIds, result.edgeIds)
   } else if (key === 'g' && !viewOnly) {
     event.preventDefault()
-    if (event.shiftKey) useDiagram.getState().ungroup(selected.nodes)
+    if (event.shiftKey) requestUngroup(selected.nodes)
     else useDiagram.getState().group(selected.nodes)
   } else if (key === 'a') {
     event.preventDefault()
