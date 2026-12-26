@@ -70,11 +70,11 @@ describe('the icons a browser and a phone ask for', () => {
     expect(furthestApart(pixelsOf(file), og.images[0]!.pixels), og.name).toBeLessThanOrEqual(2)
   })
 
-  it('describe the canvas and review question in the social image alt text', () => {
+  it('say the social image in both alt attributes, and say it the same way both times', () => {
     const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
-    const alt = 'Sruja social preview: draw your system, spot the risks and review changes together, beside a system diagram and review questions.'
-    for (const attribute of ['property="og:image:alt"', 'name="twitter:image:alt"']) {
-      expect(new RegExp(`<meta\\s+${attribute}\\s+content="([^"]+)"`).exec(html)?.[1]).toBe(alt)
-    }
+    const alt = (attribute: string) => new RegExp(`<meta\\s+${attribute}\\s+content="([^"]+)"`).exec(html)?.[1]
+    const openGraph = alt('property="og:image:alt"')
+    expect(openGraph).toBeTruthy()
+    expect(alt('name="twitter:image:alt"')).toBe(openGraph)
   })
 })

@@ -142,7 +142,7 @@ export function renderOgImage(): Icon {
     '<pattern id="social-dots" width="28" height="28" patternUnits="userSpaceOnUse">',
     '<circle cx="14" cy="14" r="1.35" fill="#A5B4FC" fill-opacity="0.22"/>',
     '</pattern>',
-    '<clipPath id="social-canvas-clip"><rect x="528" y="120" width="640" height="389" rx="20"/></clipPath>',
+    '<clipPath id="social-canvas-clip"><rect x="528" y="140.87" width="640" height="348.27" rx="20"/></clipPath>',
     '<filter id="social-shadow" x="-15%" y="-15%" width="135%" height="145%">',
     '<feDropShadow dx="0" dy="22" stdDeviation="22" flood-color="#04051A" flood-opacity="0.72"/>',
     '</filter>',
@@ -150,19 +150,23 @@ export function renderOgImage(): Icon {
     '<rect width="1200" height="630" fill="url(#social-background)"/>',
     '<rect width="1200" height="630" fill="url(#social-glow)"/>',
     '<rect width="1200" height="630" fill="url(#social-dots)"/>',
-    `<svg x="56" y="44" width="258" height="97" viewBox="${viewBox}">${inner}</svg>`,
+    `<svg x="42" y="44" width="258" height="97" viewBox="${viewBox}">${inner}</svg>`,
+    // The tagline and the pill are set in fonts/SpaceGrotesk-Bold-subset.ttf, which holds only the
+    // letters these lines use; a letter new to them draws as nothing until the subset is cut again
+    // over its new text (docs/brand/README.md has the command).
     '<g font-family="Space Grotesk" font-weight="700" font-size="46">',
-    '<text x="64" y="250" fill="#F4F4F8">Draw your system.</text>',
-    '<text x="64" y="308" fill="#F59E0B">Spot the risks.</text>',
-    '<text x="64" y="366" fill="#F4F4F8">Review changes</text>',
-    '<text x="64" y="424" fill="#F4F4F8">together.</text>',
+    '<text x="54" y="250" fill="#F4F4F8">Draw your system.</text>',
+    '<text x="54" y="308" fill="#F59E0B">Spot the risks.</text>',
+    '<text x="54" y="366" fill="#F4F4F8">Review changes</text>',
+    '<text x="54" y="424" fill="#F4F4F8">together.</text>',
     '</g>',
-    '<rect x="56" y="508" width="172" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.16"/>',
+    '<rect x="56" y="508" width="137" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.16"/>',
     '<circle cx="78" cy="532" r="5" fill="#F59E0B"/>',
-    '<text x="94" y="541" font-family="Space Grotesk" font-weight="700" font-size="24" fill="#C7D2FE">sruja.ai</text>',
-    '<rect x="528" y="120" width="640" height="389" rx="20" fill="#04051A" filter="url(#social-shadow)"/>',
-    `<image x="528" y="120" width="640" height="389" href="data:image/png;base64,${canvas}" preserveAspectRatio="xMidYMid slice" clip-path="url(#social-canvas-clip)"/>`,
-    '<rect x="528.75" y="120.75" width="638.5" height="387.5" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="1.5"/>',
+    '<text x="94" y="538.5" font-family="Space Grotesk" font-weight="700" font-size="24" fill="#C7D2FE">sruja.ai</text>',
+    // The canvas shot is 1200x653; the box keeps its aspect and sits centred in the card.
+    '<rect x="528" y="140.87" width="640" height="348.27" rx="20" fill="#04051A" filter="url(#social-shadow)"/>',
+    `<image x="528" y="140.87" width="640" height="348.27" href="data:image/png;base64,${canvas}" preserveAspectRatio="xMidYMid slice" clip-path="url(#social-canvas-clip)"/>`,
+    '<rect x="528.75" y="141.62" width="638.5" height="346.77" rx="19.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="1.5"/>',
     '</svg>',
   ].join('')
   const image = new Resvg(svg, {
