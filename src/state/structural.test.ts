@@ -45,6 +45,21 @@ function seedWorld(childModel = model([node('auth', 'service')])): { top: Stored
 }
 
 describe('structural steps', () => {
+  it('keep an inner diagram when the undone step did not add its block', async () => {
+    const { top } = seedWorld()
+    const withStore = model([...top.model.nodes, node('db', 'database')])
+    useDiagram.getState().openReady(withStore)
+    // The block leaves without its diagram, as an import or a comparison can do.
+    await useDiagram.getState().replace(model([node('db', 'database')]))
+    useDiagram.getState().updateBlock('db', { name: 'Orders' })
+
+    await stepBackAny()
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toContain('child')
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.map((block) => block.id)).toEqual(['api', 'db'])
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toContain('child')
+  })
+
   /** The world as the step's action left it: the child already gone from what is kept. */
   function seedWorldAfterRemoval(childModel = model([node('auth', 'service')])): { top: StoredDiagram; child: StoredDiagram } {
     const { top, child } = seedWorld(childModel)

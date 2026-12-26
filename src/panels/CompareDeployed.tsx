@@ -1,3 +1,4 @@
+import { removeMissingBlock } from './removeMissingBlock.ts'
 import { useRef, useState } from 'react'
 import { applyDeployedChanges, deployedRecordOf, toggleIgnoredIdentity, valueChangeId } from '../io/deployed/diff.ts'
 import type { AcceptedDeployed } from '../io/deployed/diff.ts'
@@ -358,7 +359,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                             type="button"
                             className="button"
                             disabled={stale || scopeBlocked}
-                            onClick={() => applyAccepted({ removeNodes: new Set([n.id]) })}
+                            onClick={() => removeMissingBlock(n.id, reviewBase, applyAccepted)}
                           >
                             Remove
                           </button>
