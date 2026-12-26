@@ -1,13 +1,18 @@
 // Run with VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs. The browser uses the share routes
 // with synthetic identities and an in-memory store. No Firebase project is needed.
 import { checkAccessReview, routeMyLinks } from './smoke-access-review.mjs'
+import { checkAgendaReset, checkTaskAgenda } from './smoke-task-agenda.mjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { answer } from '../server/src/service.ts'
 import { shareRecords } from '../server/src/shareRecords.ts'
+import { checkPortfolioHistory } from './smoke-portfolio-history.mjs'
 import { aFakeDb } from '../server/test/shareDb.ts'
+import { checkReserve } from './smoke-capacity-reserve.mjs'
+
+import { checkControls, controlFixture } from './smoke-control-worklist.mjs'
 
 const id = 'abcdefghijklmnop'
 const emulator = process.env.FIRESTORE_EMULATOR_HOST
@@ -28,6 +33,7 @@ const service = {
 }
 async function publish(version, team = 'Commerce') {
   const diagram = {
+    policies: [controlFixture],
     version: 1, layout: {}, packs: [], dismissed: [], about: { owner: team },
     nodes: [{ id: 'tiny', name: 'Batch', type: 'service', props: { instances: 3, requestsPerSecond: 0.1 } },
       { id: 'a', name: 'Store', type: 'service', props: { instances: 2, requestsPerSecond: 160 } },
@@ -112,7 +118,9 @@ try {
         useDiagram.setState({ model: { version: 1, policies, nodes: [{ id: 'svc', name: 'Internal', type: 'service', props: {} }],
           edges: [], layout: {}, packs: [], dismissed: [], about: { owner: 'Platform' } } })
         useUi.getState().setLibrary(true)
-        root.render(createElement(Library))
+        const { DiscussionSheet } = await import('/src/panels/DiscussionSheet.tsx')
+        const Discussion = () => useUi(state => state.discussion) ? createElement(DiscussionSheet) : null
+        root.render(createElement('div', null, createElement(Library), createElement(Discussion)))
       }
     }, { uid, id })
 
@@ -199,6 +207,7 @@ try {
   await manager.getByText(/2 awaiting access/).waitFor()
   await manager.close()
   await setAudience('workspace')
+  await checkControls(open)
   await review('qa', { action: 'approve', version: 1, linkMadeAt, reason: 'Private signoff' })
   await review('security', { action: 'approve', version: 1, linkMadeAt, reason: 'Private signoff' })
   await reviewer.evaluate(() => window.openLibrary())
@@ -224,6 +233,7 @@ try {
   await reviewer.getByText(/Workload by owner/).click()
   await reviewer.getByRole('button', { name: 'Filter tasks for Recovery team', exact: true }).click()
   await reviewer.getByText('Matching tasks (1)').waitFor()
+  await checkTaskAgenda(reviewer)
   assert.equal(await reviewer.getByText(/Recovery team QA · due/).count(), 0)
   await reviewer.getByText('Clear task owner').click()
   await reviewer.locator('select[name=portfolio-issue]').selectOption({ label: 'Overdue follow-ups' })
@@ -248,6 +258,8 @@ try {
   await reviewer.getByRole('button', { name: 'Apply target' }).click()
   await reviewer.getByText(/Store · 480 req.*0 more at target · Target 240/).waitFor()
   assert.deepEqual(await triple.locator('td').allTextContents(), ['0 of 2', '1', '0'])
+  await checkReserve(reviewer, triple)
+  await reviewer.getByText('Individual service targets (1)').click()
   await reviewer.getByRole('button', { name: /Remove target for .*Store/ }).click()
   await reviewer.getByText('Individual service targets (0)').click()
   await reviewer.getByLabel('Peak multiplier').selectOption('3')
@@ -316,6 +328,7 @@ try {
   const brief = await downloading
   assert.equal(brief.suggestedFilename(), 'portfolio-brief.txt')
   assert.equal(await readFile(await brief.path(), 'utf8'), summary)
+  await checkPortfolioHistory(reviewer, report)
   for (const width of [1440, 320, 390]) {
     await reviewer.setViewportSize({ width, height: 844 })
     assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
@@ -324,7 +337,7 @@ try {
   await reviewer.getByText('Clear comparison').click()
   await reviewer.waitForFunction(() => !document.querySelector('.portfolio__brief').textContent.includes('CHANGE SINCE'))
   assert.equal(await reviewer.getByText('Owner · Commerce → Platform').count(), 0)
-  await reviewer.getByRole('button', { name: 'On this device' }).click()
+  await checkAgendaReset(reviewer)
   await reviewer.locator('summary').filter({ hasText: 'Local design' }).click()
   await reviewer.getByRole('button', { name: 'Review Local design' }).click()
   await reviewer.getByRole('dialog').waitFor({ state: 'hidden' })

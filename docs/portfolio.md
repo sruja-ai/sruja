@@ -32,11 +32,27 @@ Trends require an exact, unique system name and matching inventories of diagram 
 
 The text excludes names, links, search terms, messages and decision details. Dates and aggregate counts can still identify a small group. Check the selection and audience before sharing. Keep the JSON separately if you plan to compare again.
 
+### Track changes across review cycles
+
+Under **Compare earlier report**, select two to twelve earlier JSON reports in one file selection. Each file can be up to 5 MiB, with a combined limit of 20 MiB. Use reports from the same workspace or device. Sruja checks the source type but cannot verify the workspace identity. Scan times must be distinct and earlier than the current scan.
+
+**Review history** orders the scans by time, with the current selection last. Choose blockers, overdue controls, expired exceptions or overdue tasks. Each bar shows the number of affected systems out of the same group on every date. A system needs a unique matching name and the same inventory of diagrams and policy checks throughout. Empty systems and diagrams marked incomplete are excluded. If a task list was unavailable in March, that system is excluded from the overdue task history for every month. Its control deadlines can still count.
+
+**Compare current scan with** selects the earlier date for detailed changes. It defaults to the most recent earlier scan. This two-date comparison may include systems missing from other dates. The leadership brief includes both the selected comparison and the full history of aggregate counts. **Clear comparison** removes all loaded reports.
+
 ## Review policy deadlines
 
 Expand **Policy deadlines** for the systems shown. Choose 7, 30 or 90 days ahead. The list includes past deadlines, today and the last day of the selected window. Dates use the local calendar at scan time. Refresh after midnight.
 
 A control review is due on its recorded date. An exception still applies on its last day. Exceptions with the same check and date in one diagram share a row, with each affected target counted once. The owner is the control owner. Open the system and review the named check before renewing an exception. Reopened or unclear decisions appear under **Decision needs review**. Use **Control review date missing** to find unscheduled checks.
+
+### Review controls by owner
+
+In **Maintenance**, expand **Policy controls by owner**. Choose a control owner or **Unassigned**, then narrow the list to overdue reviews, missing review dates or missing evidence requests. These filters apply only to this list. It includes checks that raise no question and counts each check separately in each diagram. Overdue reviews come first, followed by checks without a review date.
+
+**Review control** opens the check applied to the diagram. Opening a policy deadline takes you to the same place. A Workspace visit opens a local copy of the scanned publication. Look at the owner, review date and evidence request. Where available, expand **Evidence and decisions** to see records for affected targets. A missing question alone does not establish compliance.
+
+To change the owner or date, select **Change a copy of this control**. The editor opens the whole policy at the check. For an update, keep the IDs, change the policy version and preview the result. **Use in this session** lets you inspect the proposed policy. Choose **Update this diagram** to apply it. Built-in policies receive a new ID when copied. Other diagrams and published versions do not change automatically. Scan again to check the rollout.
 
 ## Check published versions
 
@@ -52,9 +68,19 @@ If a link changed during the scan, was recreated, or the service cannot supply m
 
 Switch to **Plan peak traffic** to use the same scan and search filters. Returning to **Maintenance** keeps your planning inputs until you refresh or close the page. The **No recorded services** filter distinguishes an empty inventory from meeting a target. To estimate capacity, choose a multiplier and replace the example target of 100 requests per second per instance with a measured value. Filter to services for which the same assumption makes sense. For each service, multiply the recorded peak, divide by the target and round up. Subtract the recorded instance count, keeping a minimum of zero additional instances.
 
-For example, 160 requests per second at 3× gives 480. A target of 100 calls for five instances. A service with two would need three more under these assumptions. Missing instance counts, missing peaks and unconfirmed estimates stay unknown. **No recorded services** means there was nothing to size. Demand exactly at the target needs no extra instance, including when the inputs are decimals. The calculation assumes even distribution and linear scaling. Check dependencies, latency, headroom and failover separately before changing production.
+For example, 160 requests per second at 3× gives 480. A target of 100 calls for five instances. A service with two would need three more under these assumptions. Missing instance counts, missing peaks and unconfirmed estimates stay unknown. **No recorded services** means there was nothing to size. Demand exactly at the target needs no extra instance, including when the inputs are decimals. The calculation assumes even distribution and linear scaling. Check dependencies, latency and actual failover behavior before changing production.
 
 Use **Individual service targets** to set a different measured limit for a service in one drawing. Choose the service, enter a positive target and select **Apply target**. For example, a service measured at 240 requests per second per instance can handle 480 with two instances. **Remove** returns that service to the shared target. These settings stay in the current scan. Rescanning or leaving the portfolio clears them.
+
+### Allow for headroom and unavailable instances
+
+Choose **Headroom per instance** to leave part of each target unused, including individual service targets. Set **Unavailable instances per service** to model a fixed number of instances being offline in each service with positive demand. Both settings start at zero. Leave them at zero if the measured target already covers those conditions.
+
+For example, at 480 requests per second and a target of 240 per instance, two instances cover the peak. With 20% headroom the usable target falls to 192, so three instances must be available. Allowing one offline means four in total, two more than the current two. The planner shows the subtotal with and without reserves for the same selected systems. A recorded zero load adds no reserve. An unknown load remains unknown.
+
+This estimates throughput under a fixed loss per service. It cannot predict a zone failure, autoscaling delay, minimum replica policy or recovery time. Use a load test and a failover exercise to validate the plan. The leadership brief and JSON include active reserve settings. Comparisons treat older reports as zero reserve and flag different settings.
+
+### Compare traffic scenarios
 
 The table compares 1×, 2×, 3×, 5× and 10× peaks across the systems shown. Choose a row to update the detailed plan. If you filter by **More instances needed**, changing the peak can change the set of systems. Clear that filter to compare a fixed group. The estimate counts each appearance of a service in a drawing. Check for duplicates across diagrams before budgeting. Extra instances are a subtotal for known services. If every load is unknown, there is no subtotal.
 
@@ -77,6 +103,12 @@ In **System portfolio** → **Workspace directory**, select **Include open tasks
 After scanning with tasks enabled, expand **Workload by owner**. Owners with the most overdue tasks appear first. Check the earliest deadline, work due today and the number of systems involved. The summary follows the system filters. Selecting **Overdue follow-ups** limits it to past deadlines. Unavailable or unscanned task lists are counted separately.
 
 Choose **Show tasks** for one owner, then expand a matching system. Owner labels match exactly after trimming. A person and a team with the same label share one row. **Clear task owner** restores the other tasks. The download and comparison always count all open tasks in each matching system, including work assigned to other owners.
+
+### Review upcoming deadlines
+
+Expand **Follow-ups by due date** to see tasks across the filtered systems, earliest first. The list follows the selected owner. Choose overdue tasks, tasks due today or the next seven days starting tomorrow. These dates use your local calendar when you scanned. The date selector changes only this list. If you selected **Overdue follow-ups** above, clear that filter to see other dates.
+
+Choose **View discussion** to read the task in its original thread. Closing the discussion returns you to the same scan and filters. Scan again to see changes made since the scan. Switching accounts clears the scan.
 
 ## Compare two portfolio reports
 

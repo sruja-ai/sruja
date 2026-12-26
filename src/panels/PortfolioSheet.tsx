@@ -1,7 +1,10 @@
+import { noReserve, reserveLabel } from '../io/capacityReserve.ts'
+import { ReserveControls } from './ReserveControls.tsx'
 import type { Lens } from '../io/navLink.ts'
 import { visitLens } from '../state/lensNavigation.ts'
 import { MaintenanceQueue } from './MaintenanceQueue.tsx'
 import { questionWords, blockerWords } from '../io/reviewCounts.ts'
+import { ControlWorklist } from './ControlWorklist.tsx'
 import { PolicyDeadlines } from './PolicyDeadlines.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
@@ -18,6 +21,7 @@ import { useUi } from '../state/ui.ts'
 import { followUpDay } from '../io/followUpDay.ts'
 import type { OpenTask } from '../io/openTasks.ts'
 import { ServiceTargets, TrafficPlanning } from './TrafficPlanning.tsx'
+import { TaskAgenda, TaskDiscussion } from './TaskAgenda.tsx'
 import { PortfolioWorkload } from './PortfolioWorkload.tsx'
 import { PortfolioComparison } from './PortfolioComparison.tsx'
 import { Dialog } from './Dialog.tsx'
@@ -126,12 +130,36 @@ function Directory({ owner }: { owner: string }) {
 
 const capacityFlags = new Set(['More instances needed', 'No recorded services', 'Unknown service load'])
 
+/** Return to the task that opened the discussion without keeping a detached button alive. */
+function useTaskVisit() {
+  const origin = useRef<HTMLButtonElement | null>(null)
+  const [visited, setVisited] = useState(false)
+  const reading = useUi(state => state.discussionThread !== null)
+  useEffect(() => {
+    const button = origin.current
+    if (reading || !button) return
+    const frame = requestAnimationFrame(() => {
+      origin.current = null
+      const focused = document.activeElement
+      if (button.isConnected && (focused === document.body || focused === button.closest('[role="dialog"]'))) button.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [reading])
+  function visit(button: HTMLButtonElement) {
+    origin.current = button
+    setVisited(true)
+  }
+  return { visit, visited }
+}
+
 function Results({ portfolio }: { portfolio: Portfolio }) {
+  const { visit, visited } = useTaskVisit()
   const [taskOwner, setTaskOwner] = useState('')
   const [query, setQuery] = useState('')
   const [issue, setIssue] = useState('')
   const [policy, setPolicy] = useState('')
   const [missing, setMissing] = useState(false)
+  const [reserve, setReserve] = useState(noReserve)
   const [factor, setFactor] = useState(1)
   const [capacity, setCapacity] = useState('100')
   const [lastTarget, setLastTarget] = useState(100)
@@ -146,21 +174,22 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
   const limit = planning ? Number(capacity) : lastTarget
   const valid = Number.isFinite(limit) && limit > 0
   const scenario = useMemo(() => withServiceTargets(portfolio, targets), [portfolio, targets])
-  const rows = useMemo(() => portfolioFacts(scenario, factor, limit), [scenario, factor, limit])
+  const rows = useMemo(() => portfolioFacts(scenario, factor, limit, reserve), [scenario, factor, limit, reserve])
   const words = query.trim().toLowerCase()
   const hasReviews = rows.some(row => row.system.standing !== undefined)
   const hasTasks = rows.some(row => row.system.tasks !== undefined)
   const today = followUpDay(new Date(portfolio.at))
   const inWindow = (task: OpenTask) => issue !== 'Overdue follow-ups' || task.due < today
   const matchesTask = (task: OpenTask) => (!taskOwner || task.owner.trim() === taskOwner) && inWindow(task)
-  const candidates = rows.filter(({ system, flags }) =>
+  const candidates = useMemo(() => rows.filter(({ system, flags }) =>
     (!issue || Object.entries(flags).some(([kind, active]) => kind === issue && active)) &&
     (!policy || system.drawings.some(d => d.policies.some(p => JSON.stringify([p.id, p.version]) === policy) !== missing)) &&
-    [system.name, system.owner, ...(system.tasks ?? []).map(task => task.owner), ...system.drawings.flatMap(d => [d.name, ...d.controls.flatMap(c => [c.owner ?? '', c.check])])].some(text => text.toLowerCase().includes(words)))
+    [system.name, system.owner, ...(system.tasks ?? []).map(task => task.owner), ...system.drawings.flatMap(d => [d.name, ...d.controls.flatMap(c => [c.owner ?? '', c.check])])].some(text => text.toLowerCase().includes(words))), [rows, issue, policy, missing, words])
+  const systems = useMemo(() => candidates.map(row => row.system), [candidates])
   const shown = taskOwner ? candidates.filter(row => row.system.tasks?.some(matchesTask)) : candidates
   const count = (flag: keyof PortfolioRow['flags']) => shown.filter(row => row.flags[flag]).length
   const drawings = portfolio.systems.flatMap(system => system.drawings)
-  const open = async (row: PortfolioRow, diagram?: string, lens: Lens = 'questions') => {
+  const open = async (row: PortfolioRow, diagram?: string, lens: Lens = 'questions', check?: string) => {
     if (opening) return
     setOpening(true)
     try {
@@ -175,10 +204,15 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
       }
       useUi.getState().setOverview(false)
       visitLens(lens, true)
+      if (check) {
+        const policy = row.system.drawings.find(d => d.id === diagram)?.policies.find(p => p.id === check.split('/')[0])
+        if (policy) useUi.getState().setChecking(true, { diagram: useDiagrams.getState().id, version: policy.version, check })
+      }
     } finally {
       if (live.current) setOpening(false)
     }
   }
+  const reviewControl = (row: PortfolioRow, diagram: string, check: string) => open(row, diagram, 'questions', check)
   return (
     <div className="portfolio">
       <p className="dialog__text">{portfolio.workspace ? 'Listed links' : 'Local systems'} · {new Date(portfolio.at).toLocaleString()} · Nonempty diagrams only.</p>
@@ -216,8 +250,11 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
         <label><input type="checkbox" name="portfolio-missing" checked={missing} onChange={event => setMissing(event.target.checked)} /> Show systems with a diagram missing this version</label>
       )}
       {!planning && <>
-        {hasTasks && <PortfolioWorkload systems={candidates.map(({ system }) =>
+        {visited && <p className="share__note is-warning" role="status">This scan predates the discussion you opened. Scan again to see any changes.</p>}
+        {hasTasks && <PortfolioWorkload systems={systems.map(system =>
           issue === 'Overdue follow-ups' && system.tasks ? { ...system, tasks: system.tasks.filter(inWindow) } : system)} at={portfolio.at} selected={taskOwner} choose={setTaskOwner} />}
+        {hasTasks && <TaskAgenda systems={systems} at={portfolio.at} owner={taskOwner} complete={portfolio.complete}
+          overdueOnly={issue === 'Overdue follow-ups'} visit={visit} />}
         <div className="portfolio__metrics" role="status">
           <span><strong>{shown.length} / {rows.length}</strong> {portfolio.workspace ? 'links' : 'systems'}</span>
           <span><strong>{count('Blocking findings')}</strong> with blockers</span>
@@ -235,7 +272,10 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
           </p>}
           <p className="share__note">Approval applies only to the version shown. Diagram check dates and policy findings are tracked separately.</p>
         </div>}
-        {shown.some(row => row.system.drawings.some(d => d.controls.length)) && <PolicyDeadlines rows={shown} at={portfolio.at} opening={opening} open={open} />}
+        {shown.some(row => row.system.drawings.some(d => d.controls.length)) && <>
+          <PolicyDeadlines rows={shown} at={portfolio.at} opening={opening} open={reviewControl} />
+          <ControlWorklist rows={shown} opening={opening} open={reviewControl} />
+        </>}
       </>}
       {planning && <section aria-label="Peak traffic">
         <strong>{shown.length} of {rows.length} shown · {factor}× · {valid ? count('More instances needed') + ' above target' : 'Enter a target'}</strong>
@@ -255,8 +295,9 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
           </label>
         </div>
         {!valid && <p role="alert">Use a target greater than zero.</p>}
+        <ReserveControls reserve={reserve} update={setReserve} />
         <ServiceTargets portfolio={portfolio} targets={targets} update={setTargets} />
-        {valid && <TrafficPlanning shown={shown} factor={factor} limit={limit} select={setFactor} />}
+        {valid && <TrafficPlanning reserve={reserve} shown={shown} factor={factor} limit={limit} select={setFactor} />}
         {valid && shown.map(row => (
           <section key={row.system.id}>
             <strong>{row.system.name}</strong>
@@ -273,12 +314,14 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
       </section>}
       <div className="portfolio__actions">
         <button type="button" className="button" disabled={!valid || !shown.length} onClick={() => {
-          const report = portfolioReport(portfolio, shown, factor, limit)
+          const report = portfolioReport(portfolio, shown, factor, limit, reserve)
           downloadBlob(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'system-portfolio.json')
         }}>Download shown rows</button>
         <span className="share__note">JSON includes owner and service names{!planning && ` and the last valid plan (${factor}×, default target ${lastTarget} req/s per instance)`}. Blockers include answered and set-aside findings.</span>
+        {!planning && (reserve.headroomPercent > 0 || reserve.unavailablePerService > 0) &&
+          <span className="share__note">Plan includes {reserveLabel(reserve)}.</span>}
       </div>
-      <PortfolioComparison valid={valid} current={() => portfolioReport(portfolio, shown, factor, limit)} />
+      <PortfolioComparison valid={valid} current={() => portfolioReport(portfolio, shown, factor, limit, reserve)} />
       {!shown.length && <p className="dialog__text">No matching systems.</p>}
       {!planning && shown.map(row => (
         <details className="portfolio__row" key={row.system.id}>
@@ -306,10 +349,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
             <strong>{taskOwner || issue === 'Overdue follow-ups' ? 'Matching tasks' : 'Open follow-ups'} ({row.system.tasks.filter(matchesTask).length})</strong>
             {row.system.tasks.filter(matchesTask).map(({ thread, owner, due, version }, index) => <div key={thread ?? index}>
               <p>{owner} · due {due} · v{version}</p>
-              {thread && import.meta.env.VITE_TEAM_DISCUSSION === '1' && <button className="button" type="button"
-                onClick={() => useUi.getState().setDiscussion(true, { share: row.system.id, title: row.system.name, thread })}>
-                View discussion
-              </button>}
+              <TaskDiscussion share={row.system.id} title={row.system.name} owner={owner} due={due} version={version} thread={thread} visit={visit} />
             </div>)}
           </div>}
           {row.system.drawings.map(d => (
