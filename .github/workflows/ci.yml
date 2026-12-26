@@ -110,7 +110,7 @@ jobs:
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
       - if: env.DOCS_ONLY != 'true'
         run: npm run check:build
-        env:
+        env: &site-build
           VITE_SHARE_SERVICE: ${{ vars.SHARE_SERVICE_URL }}
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_GOOGLE_API_KEY: ${{ vars.VITE_GOOGLE_API_KEY }}
@@ -133,10 +133,21 @@ jobs:
           npm install --prefix "$sandbox" --ignore-scripts --no-audit --no-fund "$sandbox/$archive"
           "$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
           python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
-      # The entry chunk held to its byte budget (scripts/bundle-budget.json): today's sizes plus
-      # ~15% headroom, a warning threshold rather than a target no change could meet. It reads the
-      # build the step above just made, so no second build; elkjs is lazy-loaded, so it sits under
-      # a warn-only budget and is only reported.
+      # Main runs can be superseded before they publish sizes. Build the test merge's
+      # first parent with identical site settings, without repeating checks or tests.
+      - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
+        name: Measure the base for startup growth
+        env: *site-build
+        run: |
+          base=$(mktemp -d)
+          git archive HEAD^1 | tar -x -C "$base"
+          if git diff --quiet HEAD^1 HEAD -- package.json package-lock.json .npmrc; then
+            ln -s "$PWD/node_modules" "$base/node_modules"
+          else
+            npm ci --prefix "$base" --prefer-offline --no-audit --no-fund
+          fi
+          (cd "$base" && node_modules/.bin/vite build --logLevel error)
+          echo "BUDGET_BASELINE=$base/dist" >> "$GITHUB_ENV"
       - if: env.DOCS_ONLY != 'true'
         run: npm run budget
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
