@@ -1,4 +1,4 @@
-import { needsConfirmation, withNormalizedEvidenceKeys } from './evidence.ts'
+import { isConfirmed, isPartialSource, needsConfirmation, withNormalizedEvidenceKeys } from './evidence.ts'
 import { withoutExternalLinks } from './externalLinks.ts'
 import { withoutLinkedSystems } from './linkedSystems.ts'
 import { withReadableResourceMatches } from './resourceMatches.ts'
@@ -7,13 +7,18 @@ import type { EvidenceRecord, Model, ModelEdge, ModelNode } from './types.ts'
 /**
  * Evidence as a shared copy carries it by default: a value that is still a guess keeps only its
  * origin, so whoever opens the copy is still asked to confirm it, while the tool, the person, the
- * time and the confidence stay in the diagram they were recorded in. Anything else is left out.
+ * time and the confidence stay in the diagram they were recorded in. An outline, a flowchart or a
+ * deployed file is still named, since without it the copy would state unknown settings as facts.
+ * Anything else is left out.
  */
 function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | undefined {
   if (evidence === undefined) return undefined
   const kept: EvidenceRecord = {}
   for (const [key, entry] of Object.entries(evidence)) {
-    if (needsConfirmation(entry)) kept[key] = { origin: entry.origin }
+    const isSource = (key === '' || key === 'type') && isPartialSource(entry.tool)
+    // A confirmed guess goes as a person's own choice, so the copy does not ask about it again or say who confirmed it.
+    if (isSource) kept[key] = { origin: isConfirmed(entry) ? 'human' : entry.origin, tool: entry.tool }
+    else if (needsConfirmation(entry)) kept[key] = { origin: entry.origin }
   }
   return Object.keys(kept).length === 0 ? undefined : kept
 }

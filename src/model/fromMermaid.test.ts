@@ -84,7 +84,7 @@ describe('a drawing from a Mermaid flowchart', () => {
     expect(chosen.ok).toBe(true)
     if (!chosen.ok) return
     expect(chosen.model.nodes[1]?.type).toBe('queue')
-    expect(chosen.model.nodes[1]?.evidence).toBeUndefined()
+    expect(chosen.model.nodes[1]?.evidence).toEqual({ type: { origin: 'human', tool: 'mermaid import' } })
   })
 
   it('says so when the text holds no box, or is not a flowchart at all', () => {

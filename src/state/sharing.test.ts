@@ -275,6 +275,21 @@ describe('what a shared copy carries of evidence', () => {
     expect(copy.edges[0]?.evidence).toEqual({ retries: { origin: 'inferred' } })
   })
 
+  it('keeps that a block came from an outline or a file, so a copy does not state unknown settings as facts', async () => {
+    const outline = { origin: 'inferred', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: AT } as const
+    await now().importModel(model([
+      { ...node('svc1', 'service'), evidence: { '': outline } },
+      { ...node('db1', 'database'), props: {}, evidence: { '': { origin: 'imported', tool: 'deployed file', at: AT } } },
+    ]), 'Imported')
+    const made = await now().share(null, PAGE)
+    storage = useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+    expect(useDiagram.getState().model.nodes.map(({ evidence }) => evidence)).toEqual([
+      { '': { origin: 'human', tool: 'outline import' } },
+      { '': { origin: 'imported', tool: 'deployed file' } },
+    ])
+  })
+
   // The key an older version wrote, with the tool and confidence in it, and the stable one it means.
   const LEGACY = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
   const STABLE = `core:core-unconfirmed-evidence:warn:instances was inferred, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`

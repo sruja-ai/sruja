@@ -1,3 +1,4 @@
+import { MERMAID_SOURCE } from './evidence.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { idPrefix, nextId } from './defaults.ts'
 import { kindOfWord } from './fromOutline.ts'
@@ -172,8 +173,10 @@ export function systemFromMermaid(text: string, packs: readonly PackManifest[], 
     takenNames.add(name)
     // The kind is guessed from the label unless the person chose it in the sheet; a guess is recorded
     // as inferred, so the review asks for it to be confirmed before trusting it.
-    const evidence: EvidenceRecord | undefined = overrides[at] ? undefined : { '': { origin: 'inferred', tool: 'mermaid import' } }
-    const node: ModelNode = { id, type: kind, name, props: {}, ...(evidence ? { evidence } : {}) }
+    const evidence: EvidenceRecord = overrides[at]
+      ? { type: { origin: 'human', tool: MERMAID_SOURCE } }
+      : { '': { origin: 'inferred', tool: MERMAID_SOURCE } }
+    const node: ModelNode = { id, type: kind, name, props: {}, evidence }
     nodes.push(node)
     nodeOf.set(box.id, node)
   })
