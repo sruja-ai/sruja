@@ -16,6 +16,7 @@ export async function checkPolicyDismiss(browser, url) {
       const dialog = page.getByRole('dialog', { name: 'Check against a policy' })
       const open = async () => {
         await button(/^More/).first().press('Enter')
+        await page.getByRole('button', { name: 'Advanced tools' }).press('Enter')
         await page.getByText('Check against a policy', { exact: true }).first().click()
         await dialog.waitFor()
       }

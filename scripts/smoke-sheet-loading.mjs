@@ -144,7 +144,9 @@ export async function checkSheetFocus(browser, url) {
     }
     const openSheet = async (name) => {
       await press(more)
-      await press(page.getByRole('button', { name: new RegExp(`^${name}`) }))
+      const row = page.getByRole('button', { name: new RegExp(`^${name}`) })
+      if (!(await row.isVisible())) await press(page.getByRole('button', { name: 'Advanced tools' }))
+      await press(row)
       const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Close', exact: true }) })
       await dialog.waitFor()
       await page.getByText('Loading…').waitFor({ state: 'hidden' })

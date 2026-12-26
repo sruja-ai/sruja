@@ -228,6 +228,18 @@ describe('the system overview page', () => {
     expect(viewing).not.toContain('Back to the diagram')
   })
 
+  it.each([
+    ['Payments platform', false],
+    ['Payments platform overview', false],
+    ['Payment service, inside', true],
+  ])('returning to "%s": shows the diagram name only when it differs from the heading, and always keeps it in the accessible name', (name, isShown) => {
+    openOn('pay-top')
+    useDiagrams.setState({ name })
+    const button = renderToStaticMarkup(<SystemOverview />).match(/<button[^>]*class="ovpage__switch"[^>]*>.*?<\/button>/)![0]
+    expect(button).toContain(`aria-label="Resume diagram ${name}"`)
+    expect(button.includes(`<strong>${name}</strong>`)).toBe(isShown)
+  })
+
   it('reads an empty drawing honestly', () => {
     saved = {
       version: 3,

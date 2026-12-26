@@ -496,7 +496,7 @@
   justify-content: space-between;
   gap: var(--space-12);
   width: 100%;
-  padding: var(--space-8) var(--space-10);
+  padding: var(--space-4) var(--space-10);
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
@@ -531,16 +531,34 @@
 
 .more__advanced::after {
   content: '';
-  width: var(--space-2);
-  height: var(--space-2);
-  margin-left: var(--space-2);
-  border-right: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line-strong);
+  width: var(--space-6);
+  height: var(--space-6);
+  margin-left: auto;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
   transform: rotate(-45deg);
 }
 
 .more__advanced[aria-expanded='true']::after {
   transform: rotate(45deg);
+}
+
+.popover__body section:has(> .more) .help__heading {
+  margin-block: var(--space-8) var(--space-4);
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .more__row {
+    padding-block: var(--space-8);
+  }
+
+  .popover__body section:has(> .more) .help__heading {
+    margin-block: var(--space-16) var(--space-8);
+  }
+
+  .more__advanced {
+    min-height: var(--space-44);
+  }
 }
 
 /* The counts of the review: one row per diagram, and all of them together. */
@@ -887,6 +905,18 @@ kbd {
 .palette--compact {
   width: 60px;
   padding: 0 var(--space-6) var(--space-20);
+  scroll-padding-bottom: var(--space-32);
+}
+
+/* The palette is its own scroll container. Keep the fade on its visible edge without adding scroll height. */
+.palette--compact.scroll-cue::after {
+  position: sticky;
+  display: block;
+  margin-top: calc(-1 * var(--space-32));
+}
+
+.palette--compact.scroll-cue::before {
+  content: none;
 }
 
 /* Collapsed further, on the Map tab: a 48px column of the way down, the map's own rail. Nothing in
@@ -1356,8 +1386,8 @@ button.topbar__line:focus-visible {
 /* Starting and opening stand at the head, above every list, so they are found without scrolling. */
 .library__head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--space-8);
   padding-bottom: var(--space-12);
   margin-bottom: var(--space-12);
@@ -1366,29 +1396,53 @@ button.topbar__line:focus-visible {
 
 .library__new {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-right: var(--space-8);
+  min-width: 0;
 }
 
-/* The open actions stand in one group of their own, and the group, not a button of it, is what
-   wraps: where the head runs out of room the whole group moves to the next row, so no single
-   button strands there alone. Its own wrapping only takes over where the group itself is wider
-   than the row it has — the narrowest windows, where each action fills a row of its own. */
+.library__new > .button--primary {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The open actions stand in one group of their own, and the group is the unit that wraps: on
+   desktop two actions share a row evenly and any overflow fills its row cleanly; on mobile each
+   action takes a full row of its own. */
 .library__opens {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: stretch;
   gap: var(--space-8);
-  flex: 0 0 max-content;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+}
+
+.library__opens > .library__action {
+  flex: 1 1 160px;
+  min-width: 0;
 }
 
 .library__action {
-  height: var(--control-l);
+  min-height: var(--control-l);
 }
 
-.library__arrow {
+.library__head .button {
+  height: auto;
+  min-height: var(--control-l);
+  justify-content: center;
+  padding: var(--space-4) var(--space-12);
+  line-height: var(--leading-tight);
+  text-align: center;
+}
+
+.library__head .button > svg {
+  flex: none;
+}
+
+.library__head .library__arrow {
+  flex: none;
   width: var(--control-l);
   padding: 0;
 }
@@ -1396,8 +1450,9 @@ button.topbar__line:focus-visible {
 /* The choice under the small arrow: one quiet row, so the head stays short. */
 .library__same-packs {
   flex: 1 1 100%;
-  height: var(--control-l);
-  padding: 0 var(--space-8);
+  min-height: var(--control-l);
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-8);
   border: 0;
   border-radius: var(--radius-s);
   background: none;
@@ -1410,6 +1465,17 @@ button.topbar__line:focus-visible {
 .library__same-packs:hover {
   background: var(--panel-quiet);
   color: var(--ink-900);
+}
+
+@media (width < 600px) {
+  .library__opens {
+    flex-direction: column;
+  }
+
+  .library__opens > .library__action {
+    flex: 0 0 auto;
+    width: 100%;
+  }
 }
 
 .library__section {

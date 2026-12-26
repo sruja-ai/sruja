@@ -261,6 +261,7 @@ async function walk(browser, url) {
   await page.locator('.toast').filter({ hasText: 'did not answer' }).waitFor()
 
   await button('More').click()
+  await button('Advanced tools').click()
   await page.getByRole('button', { name: /^Check against a policy/ }).click()
   await page.locator('#policy-url').fill('https://example.invalid/policy.json')
   await page.getByRole('button', { name: 'Fetch', exact: true }).click()

@@ -10,7 +10,7 @@ import { useDiagram } from '../../state/store.ts'
 import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
-import { markAsideOf, markScaleWithin } from '../markSize.ts'
+import { MARK_SIZE, markAsideOf, markScaleWithin } from '../markSize.ts'
 import type { BadgeReach } from '../routing.ts'
 import { PeekCard } from '../../panels/PeekCard.tsx'
 import { LONG_PRESS, PEEK_DELAY } from '../../state/peek.ts'
@@ -121,13 +121,15 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
   const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
   const aboveWords = above > 0 ? `${above} ${above === 1 ? 'level' : 'levels'} above` : null
   // The mark's own scale: the counter-scale the zoom asks for, kept within the block it hangs on.
-  const scale = corner ? markScaleWithin(zoom, height ?? Infinity, width ?? Infinity) : 1
+  const shown = count > 99 ? '99+' : String(count)
+  const span = count > 0 ? 22 + 8 * shown.length : MARK_SIZE
+  const scale = corner ? markScaleWithin(zoom, height ?? Infinity, width ?? Infinity, span) : 1
   // A connection's question badge standing where the mark hangs takes the mark's click: the mark
   // steps left of it. The step is worked out at this zoom, from where the badges stand and how
   // large the mark is drawn now; with none in the way, the mark keeps the place the styles give it.
   const aside =
     corner && reaches !== undefined && width !== undefined
-      ? markAsideOf(reaches, width, node?.locked === true, scale)
+      ? markAsideOf(reaches, width, node?.locked === true, scale, span)
       : undefined
 
   return (
@@ -181,13 +183,13 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
                   ? `Open "${target.name}", ${count} open question${count === 1 ? '' : 's'}`
                   : `Open "${target.name}"`
         }
-        // Drawn about its middle, so the steps the styles give its wrapper keep its top edge and its
+        // Drawn about a point 10 units from the right, so the steps the styles give its wrapper keep its top edge and its
         // right edge where they were at 100% however much it is enlarged, with the rest hanging below
         // the block; and never drawn larger than the block it sits on allows, so at a far-out zoom it
         // cannot swallow the block it stands on. The mark's own scale is told to the wrapper, so the
         // room to press and the steps divide by both scales and stay the hand's breadth the styles
         // promise.
-        style={corner ? { transform: `scale(${scale})` } : undefined}
+        style={corner ? { transform: `scale(${scale})`, width: span } : undefined}
         title={
           still
             ? 'While presenting, use Next or Back to leave this diagram.'
@@ -262,7 +264,7 @@ export function OpensMarker({ id, corner = false, reaches }: { id: string; corne
         <OpensIcon />
         {count > 0 && (
           <span className="opens-marker__counts" aria-hidden="true">
-            {count}
+            {shown}
           </span>
         )}
       </button>

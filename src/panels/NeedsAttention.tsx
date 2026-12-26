@@ -94,7 +94,7 @@ function WeeklyChoice() {
     return () => window.removeEventListener('storage', refresh)
   }, [])
   if (!locks && !enabled) return null
-  return <div>
+  return <div className="attention__weekly-choice">
     <label className="attention__weekly">
       <input type="checkbox" name="weekly-attention" disabled={saving} checked={enabled} onChange={async event => {
         const next = event.target.checked
@@ -192,7 +192,6 @@ function AttentionList() {
         <p className="attention__summary" role="status">{shown.length} {shown.length === 1 ? 'system' : 'systems'} shown</p>
         {shown.length === 0 && <p className="dialog__text">Nothing here needs attention with these filters.</p>}
       </>}
-      <WeeklyChoice />
       {shown.map((system) => (
         <section className="attention__system" key={system.id}>
           <h3 tabIndex={-1} data-first={at?.systemId === system.id || undefined}>{system.name}</h3>
@@ -211,6 +210,7 @@ function AttentionList() {
         </section>
       ))}
       {unknownEnds > 0 && <p className="attention__summary">The end date of {plural(unknownEnds, 'team link')} is not known here. My links in the Library shows the dates of the links you made, once you are signed in.</p>}
+      <WeeklyChoice />
     </Dialog>
   )
 }

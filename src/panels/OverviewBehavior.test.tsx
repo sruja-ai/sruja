@@ -357,7 +357,7 @@ describe('walking the system overview page', () => {
     const second = draw()
     expect(second.byTitle('Open "Payments platform"')['aria-current']).toBe(true)
     expect(second.byTitle('Open "Payment service, inside"')['aria-current']).toBeUndefined()
-    expect(second.markup).toContain('<strong>Payments platform</strong>')
+    expect(second.markup).toContain('aria-label="Resume diagram Payments platform"')
   })
 
   it('leaves the page standing when the diagram a row named is no longer kept', async () => {

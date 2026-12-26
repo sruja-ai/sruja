@@ -381,7 +381,9 @@ mark.map-tree__hit {
 .opens-marker__counts {
   margin-inline-start: 2px;
   font-size: var(--text-xs);
-  color: var(--ink-500);
+  line-height: var(--leading-none);
+  font-weight: var(--weight-medium);
+  color: inherit;
   white-space: nowrap;
 }
 

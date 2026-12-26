@@ -85,8 +85,7 @@ function MoreRows() {
     discussion: import.meta.env.VITE_TEAM_DISCUSSION === '1' && teamOriginOf(openId) !== null,
     versionReview: import.meta.env.VITE_VERSION_REVIEW === '1' && teamOriginOf(openId) !== null,
   })
-  // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
-  const [folded, setFolded] = useState<string | null>('View')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   return (
     <>
@@ -96,9 +95,9 @@ function MoreRows() {
             section.fold ? (
               <button
                 type="button"
-                className="form-section__fold"
-                aria-expanded={folded !== section.title}
-                onClick={() => setFolded((current) => (current === section.title ? null : section.title ?? null))}
+                className="more__advanced"
+                aria-expanded={!!expanded[section.key]}
+                onClick={() => setExpanded((current) => ({ ...current, [section.key]: !current[section.key] }))}
               >
                 {section.title}
               </button>
@@ -106,7 +105,7 @@ function MoreRows() {
               <h3 className="help__heading">{section.title}</h3>
             )
           )}
-          {(!section.fold || folded !== section.title) && (
+          {(!section.fold || !!expanded[section.key]) && (
             <ul className={section.choices ? 'menu' : 'more'} role={section.choices ? 'radiogroup' : undefined} aria-label={section.title}>
               {section.items.map((item) => (
                 <li key={item.action}>

@@ -270,7 +270,7 @@ describe('the mark as it is drawn', () => {
       /\.opens-marker::before[^{]*\{[^}]*max\(100%, min\(calc\(24px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\), calc\(44px \/ var\(--mark-scale, 1\)\)\)\)/,
     )
     // The mark is drawn no taller or wider than its block allows, however far out the canvas is zoomed.
-    expect(marker).toMatch(/markScaleWithin\(zoom, height \?\? Infinity, width \?\? Infinity\)/)
+    expect(marker).toMatch(/markScaleWithin\(zoom, height \?\? Infinity, width \?\? Infinity, span\)/)
     expect(marker).toMatch(/'--mark-scale'/)
     // A locked block's chip keeps the bottom corner it always had, so the mark steps left of the
     // chip and the words keep the padding they already had — locking a marked block must not
