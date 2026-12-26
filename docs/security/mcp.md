@@ -1,7 +1,8 @@
 # The trust boundary of the MCP server
 
 `sruja mcp --allow <dir>` lets an agent read diagram files and ask the review questions about
-them, over stdio. This page says what it trusts, what it refuses, and what it cannot protect
+them, over stdio. `sruja mcp --project <dir>` does the same for one project, reaching only its
+`architecture` folder. This page says what it trusts, what it refuses, and what it cannot protect
 against. The tests it names are in `cli/src/mcp/`.
 
 ## What the server is
@@ -47,6 +48,32 @@ The operator grants directories with `--allow`. Nothing else is reachable.
   cannot point out.
 - The file itself must be a regular file and not a symbolic link. Directories, missing files and
   null bytes in the path are refused.
+
+### A project grant: `--project`
+
+`--project <dir>` grants one project folder and reaches only the `architecture` folder inside it.
+The rules are exact:
+
+- The project folder must exist when the server starts. If it does not, the server exits with
+  code 2 before serving anything.
+- The `architecture` folder may be missing when the server starts, because an agent creates it
+  after asking for the project. The server starts anyway. A request made before it exists is
+  refused with an `input_error` that says the project has no `architecture` folder yet.
+- The server never creates the folder. Once something else creates it, a request reads it without
+  a restart, because the folder is looked at again on every request rather than once at start.
+- If `architecture` is a symbolic link, the server refuses it: at start, by exiting with code 2,
+  and on every request after, by refusing the request. A link swapped in after the server started
+  is refused the same way. This holds whether the link points out of the project or into it.
+- Only files inside `architecture` are reachable. The project's own files beside it, such as
+  `package.json`, are refused whether a request names them relatively (`package.json`,
+  `../package.json`) or by an absolute path. An absolute path outside the project is refused.
+- `--project` takes one project and cannot be combined with `--allow`, so a path always means the
+  same file.
+
+The agent plugin for Claude Code starts the server with `--project` and the project Claude Code
+names. The plugin for Codex starts no server, because a Codex plugin is never told its project;
+the agent there runs the bundled tool as a command instead, which grants nothing beyond the files
+it is asked to read.
 
 ## Stage C: what leaves the server
 
@@ -103,6 +130,8 @@ The server's part is to make the preview accurate and to leave the source bytes 
   server labels the data; it cannot make the agent treat it as data.
 - The operator granting a directory that holds secrets, or a whole home directory. Grant the
   narrowest directory that holds the drawings.
+- A project folder that holds secrets beside its `architecture` folder. A project grant reaches
+  only that folder, so this is the safer grant for an agent working in a real checkout.
 - A malicious host process, or an attacker who already runs as the same user. A writer inside a
   granted directory could still swap a parent directory for a link between the real-path check
   and the read; the server only reads, so this cannot make it write, but it could make it read
@@ -121,7 +150,10 @@ outside this server.
 
 ## Tests
 
-- `cli/src/mcp/paths.test.ts` - granted directories, traversal, links, missing files.
+- `cli/src/mcp/paths.test.ts` - granted directories, traversal, links, missing files, and a project
+  grant: the folder missing then created, a link at start and swapped in later, and the project's
+  own files refused.
+- `cli/src/run.test.ts` - `--project` end to end through the real stdio process.
 - `cli/src/mcp/server.test.ts` - the protocol, labelled output, revisions, stale refusals.
 - `cli/src/mcp/security.test.ts` - the boundary end to end: refused paths without a filesystem
   call, refused sizes, labelled refusals, no writes, no network, no apply tool, and the real

@@ -1,6 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { structuralSnapshot } from '../../src/io/reviewDelta.ts'
 import { parseModel } from '../../src/model/validate.ts'
@@ -489,5 +491,89 @@ describe('sruja on the command line', () => {
     const { io, err } = recorder()
     expect(await runCli(['check', '--gate', join(dir, 'advisory.json')], io)).toBe(2)
     expect(err.join('\n')).toContain('unknown option "--gate"')
+  })
+
+  it('names --project in the usage text, and refuses an mcp run that grants nothing', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['--help'], io)).toBe(0)
+    expect(out.join('\n')).toContain('sruja mcp --project <dir>')
+    const nothing = recorder()
+    expect(await runCli(['mcp'], nothing.io)).toBe(2)
+    expect(nothing.err.join('\n')).toContain('--project')
+  })
+
+  it('serves only the architecture folder of a project, before and after the folder exists', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-project-'))
+    await writeFile(join(project, 'package.json'), '{}')
+    // The server runs until its input ends, so the whole conversation is one child process.
+    const main = fileURLToPath(new URL('./main.ts', import.meta.url))
+    const conversation = (path: string) =>
+      new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+        const child = spawn(process.execPath, [main, 'mcp', '--project', project], { cwd: project })
+        let stdout = ''
+        let stderr = ''
+        child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()))
+        child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
+        child.on('close', (code) => resolve({ code: code ?? 0, stdout, stderr }))
+        child.stdin.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'review_open', arguments: { path } } }) + '\n')
+      })
+    type Answer = { result: { isError?: boolean; structuredContent: { code?: string; error?: string; file?: string } } }
+    const answer = (run: { stdout: string }) => (JSON.parse(run.stdout) as Answer).result
+    try {
+      // Before the folder exists the server starts, and a request is refused in clear words.
+      const early = await conversation('system.json')
+      expect(early.code).toBe(0)
+      expect(early.stderr).toBe('')
+      expect(answer(early).isError).toBe(true)
+      expect(answer(early).structuredContent.code).toBe('input_error')
+      expect(answer(early).structuredContent.error).toContain('architecture')
+
+      // The project's own files are not reachable, whether named relatively or absolutely.
+      for (const path of ['../package.json', 'package.json', join(project, 'package.json')]) {
+        expect(answer(await conversation(path)).isError, path).toBe(true)
+      }
+      await expect(readFile(join(project, 'package.json'), 'utf8')).resolves.toBe('{}')
+
+      // Once an agent makes the folder, the same command reads it; the server never made it.
+      await mkdir(join(project, 'architecture'))
+      await writeFile(join(project, 'architecture', 'system.json'), JSON.stringify(ADVISORY))
+      const opened = answer(await conversation('system.json'))
+      // A successful result leaves isError out, as the protocol allows.
+      expect(opened.isError).not.toBe(true)
+      expect(opened.structuredContent.file).toContain('architecture')
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses to start for a project folder that does not exist, and for one whose architecture is a link', async () => {
+    const missing = recorder()
+    expect(await runCli(['mcp', '--project', join(dir, 'nowhere')], missing.io)).toBe(2)
+    expect(missing.err.join('\n')).toContain('not a directory that exists')
+
+    const base = await mkdtemp(join(tmpdir(), 'sruja-mcp-linked-'))
+    const project = join(base, 'project')
+    const outside = join(base, 'outside')
+    await mkdir(project)
+    await mkdir(outside)
+    await symlink(outside, join(project, 'architecture'))
+    const linked = recorder()
+    expect(await runCli(['mcp', '--project', project], linked.io)).toBe(2)
+    expect(linked.err.join('\n')).toContain('symbolic link')
+    await rm(base, { recursive: true, force: true })
+  })
+
+  it('takes one project, and not together with --allow, so a path always means the same file', async () => {
+    for (const args of [['--project', dir, '--allow', dir], ['--project', dir, '--project', dir], ['--project', '']]) {
+      expect(await runCli(['mcp', ...args], recorder().io), args.join(' ')).toBe(2)
+    }
+  })
+
+  it('refuses an unknown option to mcp, and a --project or --allow without a directory', async () => {
+    for (const args of [['mcp', '--nope', dir], ['mcp', '--project'], ['mcp', '--allow'], ['mcp', 'extra']]) {
+      const { io, err } = recorder()
+      expect(await runCli(args, io), args.join(' ')).toBe(2)
+      expect(err.length, args.join(' ')).toBeGreaterThan(0)
+    }
   })
 })

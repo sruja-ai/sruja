@@ -31,6 +31,7 @@
     "compare": "node scripts/compare-diagrams.ts",
     "check:cli": "tsc -p tsconfig.cli.json",
     "build:cli": "node scripts/build-cli.mjs",
+    "build:plugins": "node scripts/build-plugins.mjs",
     "cli": "node cli/src/main.ts",
     "report:invariants": "node cli/src/writeInvariantReport.ts",
     "bench": "node scripts/benchmark-review.ts",
