@@ -2,7 +2,7 @@ import { ArrowRight, CircleExclamationPoint, ExternalLink, Lock, LockOpen, MoreH
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
-import { requestRemoval } from '../canvas/remove.ts'
+import { requestRemoval, requestUngroup } from '../canvas/remove.ts'
 import { ABOUT_FIELDS, resolveAbout, safeHref } from '../model/about.ts'
 import { sortedLayers } from '../model/layers.ts'
 import { blocksInside, GROUP_KINDS, GROUP_KIND_LABEL, groupKind, isGroup } from '../model/groups.ts'
@@ -49,7 +49,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
 
   const entry = paletteEntry(packs, node.type)
   const layerList = sortedLayers(storedLayers ?? [])
-  const { updateBlock, ungroup, setLayer, confirmEvidence } = useDiagram.getState()
+  const { updateBlock, setLayer, confirmEvidence } = useDiagram.getState()
   const group = isGroup(node)
   // A group is shown in the colour of its kind, as it is on the canvas.
   const colour = group ? `var(--group-${groupKind(node)})` : (entry?.colour ?? 'var(--ink-400)')
@@ -112,7 +112,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
             to take them out.
           </p>
           {inside > 0 && (
-            <button type="button" className="button" onClick={() => ungroup([id])}>
+            <button type="button" className="button" onClick={() => requestUngroup([id])}>
               <Ungroup size={14} aria-hidden="true" />
               Take the group away, keep the blocks
             </button>

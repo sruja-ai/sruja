@@ -19,7 +19,7 @@ import { contextMenuItems } from './contextMenuItems.ts'
 import type { MenuAction } from './contextMenuItems.ts'
 import { copySelection, cutSelection } from './keyboard.ts'
 import { pasteBlocks, showPasted } from './pasteBlocks.ts'
-import { requestRemoval } from './remove.ts'
+import { requestRemoval, requestUngroup } from './remove.ts'
 
 /**
  * The menu that opens with a right click on a block, a connection or the canvas, and with
@@ -153,7 +153,7 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
       diagram.group(nodes)
       break
     case 'ungroup':
-      diagram.ungroup(nodes)
+      requestUngroup(nodes)
       break
     case 'rename':
       if (nodes.length === 1) useUi.getState().setRenaming(nodes[0] ?? null)

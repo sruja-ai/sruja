@@ -31,7 +31,7 @@ import {
 } from '../io/diagrams.ts'
 import { childOfBlock, descendantIds, stopsTo, treeProblems, uniqueNameInSystem } from '../io/systems.ts'
 import { nameForUntitledSystem } from '../io/untouchedSystem.ts'
-import { DEFAULT_VIEWPORT, NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
+import { DEFAULT_VIEWPORT, NOT_KEPT, TREE_NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import type { Stop } from '../io/storage.ts'
 import { existingSelection, journeyOf, restoreJourney, restoredTab, screenOf, remember } from './navHistory.ts'
@@ -544,7 +544,11 @@ export function guardTree(saved: Saved): Saved | null {
   const problems = treeProblems(saved)
   if (problems.length === 0) return saved
   console.error('A change would have left the diagrams in a state that cannot be kept, so it was refused.', problems.map((problem) => problem.detail).join(' '))
-  useUi.getState().toast('error', 'That change would have left the diagrams in a state that cannot be kept, so it was not saved.')
+  useUi.getState().toast('error', TREE_NOT_KEPT, {
+    detail: 'Use Undo to return to the last saved state, or download a copy first.',
+    action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
+    stays: true,
+  })
   return null
 }
 

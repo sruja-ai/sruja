@@ -1,3 +1,4 @@
+import { closeDiagrams } from './diagramSidebarState.ts'
 import { ArrowLeft, ArrowUp, ChevronDown, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
@@ -62,7 +63,7 @@ export function Toolbar() {
         <button id="diagrams-toggle" className="icon-button" data-tip={diagramsOpen ? 'Hide diagrams' : 'Show diagrams'} type="button" aria-label={diagramsOpen ? 'Hide diagrams' : 'Show diagrams'}
           aria-expanded={diagramsOpen} onClick={() => {
             const ui = useUi.getState()
-            if (diagramsOpen) ui.togglePalette()
+            if (diagramsOpen) closeDiagrams()
             else {
               if (!ui.paletteOpen) ui.togglePalette()
               requestAnimationFrame(() => document.getElementById('map-filter')?.focus())
