@@ -1,5 +1,4 @@
 import { Download } from 'lucide-react'
-import { downloadDesignNotes } from '../io/designNotes.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -10,7 +9,11 @@ import { openDiagramProperties } from './reviewFocus.ts'
  * that they went, where the button that asked for them is.
  */
 async function downloadNotes(): Promise<void> {
-  const offered = await downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)
+  // Keep the selected diagram even if the user switches while the exporter loads.
+  const { model, packs } = useDiagram.getState()
+  const { name } = useDiagrams.getState()
+  const notes = await import('../io/designNotes.ts').catch(() => null)
+  const offered = notes !== null && await notes.downloadDesignNotes(model, packs, name)
   useUi.getState().toast(offered ? 'success' : 'error', offered ? 'Design notes downloaded.' : 'The design notes could not be made. Reload the page and try again.')
 }
 

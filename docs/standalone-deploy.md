@@ -36,7 +36,9 @@ existing archive of the same version unless `--force` is passed, so a rebuilt
 archive is never mistaken for the one that was already checked. Package from a
 release tag (`sruja-v<version>`) when you can: `main` keeps the same version
 between releases, so two checkouts of different commits package to the same
-archive name, and only the notice inside records the commit.
+archive name, and only the notice inside records the commit. GitHub releases do
+not currently attach pre-built standalone tarballs, so package directly from the
+release tag when you need two pinned archives.
 
 The build inside is the ordinary Vite build with every Vite setting taken out:
 the packager clears all `VITE_*` variables (the share service, Firebase, Google
@@ -178,6 +180,16 @@ build that goes out with `VITE_SHARE_SERVICE` set. Bringing team storage and
 identity inside a private network is the next part of the private-deployment
 work, not a setting on this bundle.
 
+| Capability | Standalone bundle | Requires separate service or access |
+| --- | --- | --- |
+| Drawing, review questions, and local deep links | Included (browser-local storage) | No |
+| Diagram JSON download and reimport backup | Included (local files) | No |
+| Check against a policy file | Included (local file import) | No |
+| Fetch a policy from a URL | Only when a user enters a URL and clicks Fetch | Outbound access to that URL |
+| Share / Publish links | Hidden; opening a link refuses locally | Share service (`#288`) |
+| Team links, sign-in, discussions, and version history | Unavailable; no sign-in prompt | Share service and identity (`#288`, `#289`) |
+| Save to / open from Google Drive | Hidden | Google Drive configuration |
+
 ## How this is verified
 
 `scripts/smoke-standalone.mjs` unpacks the archive, serves it from a folder of
@@ -190,10 +202,91 @@ node scripts/package-standalone.mjs
 node scripts/smoke-standalone.mjs
 ```
 
-It creates a block, names it, reloads and finds the work back, follows the deep
-link the app offers, downloads the diagram file and opens it again into an empty
-diagram, opens an unknown path and lands back at the app, follows a share link
-and reads the refusal, fetches a policy address it types while importing a local
-policy file instead, and restores two unrelated diagrams in a fresh browser —
-and passes only when the sole request outside the serving origin is that policy
-address, no cloud row was offered and no page went wrong.
+It verifies a sibling `SHA256SUMS.txt` when present (requiring exactly one
+matching entry and rejecting a tampered or mismatched hash); in single-archive
+mode, a missing `SHA256SUMS.txt` is still allowed for compatibility and logged as
+`checksum not checked`. It creates a block, names it, reloads and finds the work
+back,
+follows the deep link the app offers, downloads the diagram file and opens it
+again into an empty diagram, opens an unknown path and lands back at the app,
+follows a share link and reads the refusal, fetches a policy address it types
+while importing a local policy file instead, and restores two unrelated diagrams
+in a fresh browser — and passes only when the sole request outside the serving
+origin is that policy address, no cloud row was offered and no page went wrong.
+
+To rehearse an upgrade and rollback between two pinned archives on the same
+origin using the documented symlink switch:
+
+```sh
+SMOKE_STANDALONE=/path/to/old/sruja-standalone-<old>.tar.gz \
+SMOKE_STANDALONE_UPGRADE=/path/to/new/sruja-standalone-<new>.tar.gz \
+node scripts/smoke-standalone.mjs
+```
+
+The rehearsal requires a sibling `SHA256SUMS.txt` beside **both** archives,
+each with exactly one matching entry and a valid SHA-256 digest, before
+launching Chromium or extracting either archive. It unpacks both releases beside
+a `sruja` symlink, serves the symlink with `Cache-Control: no-store` and
+per-request path resolution, runs the full walk on the original release,
+switches the symlink to the upgrade and checks `/STANDALONE.md`, saved diagrams,
+storage keys and Review-tab findings, switches back to the original archive and
+asserts zero diagram or finding loss, restores the untouched pre-upgrade JSON
+backups in a fresh browser context, and runs the startup-failure check.
+
+## Verified upgrade and rollback rehearsal (#874)
+
+Recorded on macOS with Node `v26.11.0` and headless Chromium `160.0.8195.19`
+using two clean release tags built with `node scripts/package-standalone.mjs`:
+
+| Release tag | Commit | Archive size | SHA-256 | Packaging time |
+| --- | --- | --- | --- | --- |
+| `sruja-v0.11.1` | `e0f24cae` | 1,189,338 bytes | `513a2a27c30e37a0b5efb4574281dbb7fec0124aedd9e11910466d383f8b7adc` | 1.14 s |
+| `sruja-v0.12.0` | `5395e761` | 1,240,244 bytes | `8fc9b8c20b9625274d20f3a31e90c5b4b53a43e71898f0d6fbec7c51005de6d8` | 0.63 s |
+
+### Manual vs automated steps
+
+- **Manual:** check out each release tag in an isolated temporary worktree, run
+  `node scripts/package-standalone.mjs`, confirm `shasum -a 256 -c SHA256SUMS.txt`,
+  and invoke `scripts/smoke-standalone.mjs` with `SMOKE_STANDALONE` and
+  `SMOKE_STANDALONE_UPGRADE` (plus negative upgrade-mode checks for a missing
+  manifest on either side, wrong checksum on either side, missing entry, and
+  duplicate entry, and a legacy single-archive run with no `SHA256SUMS.txt`).
+- **Automated (`scripts/smoke-standalone.mjs`):** checksum check, unpack and
+  `ln -sfn` install, baseline offline walk, symlink upgrade to `0.12.0`,
+  diagram/finding comparison, symlink rollback to `0.11.1`, untouched backup
+  restore in a fresh context, and startup-failure recovery check.
+
+### Results and timings
+
+| Phase | Elapsed | Storage / data result | Network observations |
+| --- | --- | --- | --- |
+| Unpack both archives and link `sruja` | 61 ms | `STANDALONE.md` reports `sruja-v0.11.1` | Local filesystem only |
+| Baseline walk (`0.11.1`) | 1,662 ms | Edit, reload, deep link, export, reimport, unknown-path redirect, share refusal, and local policy import passed | 193 same-origin; 1 blocked outside (`https://example.invalid/policy.json`, typed by the test) |
+| Upgrade (`0.11.1` → `0.12.0`) | 325 ms | `STANDALONE.md` switched to `sruja-v0.12.0`; storage keys unchanged (`sruja`, `sruja:previous`, `sruja:tips`), no `sruja:unreadable`; no cloud rows | 183 same-origin across upgrade+rollback; 0 outside requests |
+| Rollback (`0.12.0` → `0.11.1`) | 266 ms | `STANDALONE.md` returned to `sruja-v0.11.1`; storage keys unchanged; zero diagrams or findings lost | Included in upgrade+rollback count above; 0 outside requests |
+| Untouched backup restore (fresh browser on `0.11.1`) | 455 ms | Both pre-upgrade JSON backups restored with matching node content, edge counts, and Review-tab findings (fresh local diagram IDs generated on import) | 75 same-origin; 0 outside requests |
+
+Total automated rehearsal runtime (including startup-failure checks): **11.22 s**.
+Zero page errors and zero unintended external requests occurred in any phase.
+
+Synthetic findings comparison across `0.11.1` → `0.12.0` → `0.11.1`:
+- `Orders service` (single default Service block): 0 unchanged, 0 added, 0 removed.
+- `Payments service` (single default Database block): 2 unchanged
+  (`core-db-no-replica` high, `core-db-no-backup` warn), 0 added, 0 removed.
+
+### Simulation limits
+
+- Served over loopback HTTP (`http://127.0.0.1:<port>/`) with Node's static
+  server rather than internal HTTPS with a company CA and Nginx or Caddy.
+- Outbound isolation used Playwright route interception (`abort('blockedbyclient')`)
+  instead of an OS firewall, air-gapped VLAN, or proxy deny policy.
+- Ran on one macOS developer host with headless Chromium rather than a separate
+  clean Linux VM or enterprise-managed browser profile.
+- Exercised two single-block synthetic diagrams (no cross-diagram edges, no team
+  service, no identity provider); full team-service upgrade and recovery remains
+  under `#290`.
+- Tested rollback from `0.12.0` before writing a new `0.12.0`-only save format
+  field; older builds still require downloading backups before rollback in case
+  a future release changes the saved schema.
+- GitHub release tags do not attach pre-built standalone tarballs, so the two
+  pinned archives were packaged locally from those exact tags.

@@ -81,7 +81,10 @@ export function ComparisonResult({ mine, other, packs, otherName, withDrawing = 
   return (
     <div className="compare__result" ref={at}>
       {withDrawing && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} onShow={onShow && (() => onShow(otherPacks))} />}
-      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
+      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty={said.unverified.length > 0 ? 'Nothing is settled.' : 'Nothing is settled: every question this design is asked, the other is asked too.'} />
+      {said.unverified.length > 0 && (
+        <ComparisonGroup title={`Unverified in ${otherName}: a retry count is not recorded`} questions={said.unverified} names={mine} empty="" />
+      )}
       <ComparisonGroup title="Asked by both designs" questions={said.kept} names={mine} empty="The change answers none of the questions that stay." />
       <ComparisonGroup title={`Added by ${otherName}`} questions={said.added} names={other} empty="The change asks nothing new." />
     </div>

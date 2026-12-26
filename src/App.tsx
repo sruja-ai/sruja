@@ -89,6 +89,7 @@ export function App() {
   const presenting = useUi((state) => state.presenting !== null)
   const overview = useUi((state) => state.overview)
   const describing = useUi((state) => state.describing)
+  const importing = useUi((state) => state.importing)
   const deleting = useUi((state) => state.deleting)
   // A selector must return the same value until the state really changes, so several settings are selected through a
   // comparison of their values: what is kept of the interface between visits changes only when one of them does.
@@ -153,11 +154,11 @@ export function App() {
   }, [])
 
   // The report a migration left to be shown once, read after the startup and the links have settled,
-  // and held back while a talk is on show (the change, phase 5B) — read when it is not.
+  // and held back while a talk is on show or a sheet has the focus (the change, phase 5B) — read when neither is.
   useEffect(() => {
-    if (!ready || presenting || describing || deleting !== null) return
+    if (!ready || presenting || describing || importing || deleting !== null) return
     useUi.getState().setMigrationReport(pendingMigrationReport(pageStorage()))
-  }, [ready, presenting, describing, deleting])
+  }, [ready, presenting, describing, importing, deleting])
 
   // A talk a link asked for starts once the canvas is on screen to show it.
   useEffect(() => {

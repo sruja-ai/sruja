@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { jsxDEV } from 'react/jsx-dev-runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredDiagram } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
@@ -12,6 +13,7 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 
 // It is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react/jsx-dev-runtime', { spy: true })
 
 import { EmptyCanvas } from './EmptyCanvas.tsx'
 
@@ -52,14 +54,29 @@ describe('the empty canvas', () => {
     keepSystem()
   })
 
-  it('offers two first actions and keeps the rest behind a closed disclosure', () => {
+  it('offers three first actions and keeps the rest behind a closed disclosure', () => {
     const [start, more] = draw().split('<details class="canvas-empty__more">')
-    expect(start?.match(/<button /g)).toHaveLength(2)
+    expect(start?.match(/<button /g)).toHaveLength(3)
     expect(start).toContain('Try a review')
     expect(start).toContain('Add a block')
+    expect(start).toContain('Import existing system')
     expect(more).toContain('<summary>More ways to start</summary>')
     expect(more).toContain('Describe your system')
     expect(more).not.toContain('Show the blocks panel')
+  })
+
+  // A developer with a system of their own should not have to know that a file opens from the Library, or a flowchart
+  // from inside Describe: the way in stands on the first screen, and needs only a press.
+  it('opens the sheet that imports a system from the button on the first screen, for a pointer or a key', () => {
+    vi.mocked(jsxDEV).mockClear()
+    draw()
+    const opener = vi.mocked(jsxDEV).mock.calls.flatMap(([type, props]) => (type === 'button' ? [props as { id?: string; children?: unknown; onClick: () => void; 'aria-haspopup'?: string }] : [])).find((props) => props.children === 'Import existing system')
+
+    expect(opener?.id).toBe('empty-import')
+    expect(opener?.['aria-haspopup']).toBe('dialog')
+    expect(useUi.getState().importing).toBe(false)
+    opener?.onClick()
+    expect(useUi.getState().importing).toBe(true)
   })
 
   it('keeps a way to open the hidden palette without requiring a keyboard', () => {

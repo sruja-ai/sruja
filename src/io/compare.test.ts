@@ -111,7 +111,7 @@ describe('saying what changed between two versions', () => {
     )
 
   /** No questions to count, so the summary says only what the drawing itself changed. */
-  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const noQuestions: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
 
   /** One question, as the review would hand it over: only its words matter here. */
   const askedOf = (question: string): Question => ({ ruleId: 'core-db-no-replica', packId: 'core', severity: 'warn', question, why: 'The store has one copy.', findings: [] })
@@ -255,6 +255,7 @@ describe('saying what changed between two versions', () => {
     )
     const questions: DesignComparison = {
       settled: [askedOf('What happens if the primary fails?')],
+      unverified: [],
       kept: [],
       added: [askedOf('How much data does the store hold in time?')],
     }
@@ -345,7 +346,7 @@ describe('landingBlockOf', () => {
 
 describe('diffDesigns', () => {
   const base = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
-  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const noQuestions: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
   const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
 
   it('says a block whose technology or words changed, where its id kept', () => {
@@ -520,7 +521,7 @@ describe('publishedAside', () => {
 
 describe('summarizeChanges', () => {
   const base = () => model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till.' }], [])
-  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const noQuestions: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
   const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
 
   it('says a kept block whose settings moved, with which of them moved', () => {
