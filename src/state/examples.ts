@@ -1,3 +1,4 @@
+import type { Model } from '../model/types.ts'
 import { systemFromMermaid } from '../model/fromMermaid.ts'
 import { systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
@@ -63,13 +64,13 @@ export const BUNDLED_SAMPLES: readonly { packId: string; id: string; name: strin
     packId: 'aws',
     id: 'aws-orders',
     name: 'Orders on AWS',
-    description: 'A load balancer in front of the compute, the database behind it, a cache beside it, and a queue to one side.',
+    description: 'Elastic Load Balancing in front of Fargate, DynamoDB behind it, ElastiCache beside it, and an SQS queue to one side.',
   },
   {
     packId: 'azure',
     id: 'azure-orders',
     name: 'Orders on Azure',
-    description: 'A load balancer in front of the compute, the database behind it, a cache beside it, and a queue to one side.',
+    description: 'Azure Load Balancer in front of Container Apps, Cosmos DB behind it, Azure Cache for Redis beside it, and a Service Bus queue to one side.',
   },
   {
     packId: 'component-design',
@@ -108,6 +109,17 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
 }
 
 /**
+ * Whether a drawing opened now would take the place of the system on screen: a blank one that was never named, drawn
+ * in, linked to a file or shared, so nothing in it is lost and no link with it. Read before anything is chosen as
+ * well, to say where what is brought in will go.
+ */
+export function openInPlaceOfBlank(): boolean {
+  const diagram = useDiagram.getState()
+  const diagrams = useDiagrams.getState()
+  return diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
+}
+
+/**
  * Opens an example. A blank system that was never named has nothing in it to keep, so the
  * example takes its place and names it. Any other diagram is left as it is, and the example
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
@@ -115,10 +127,8 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
  * Once `isHeard` returns true it is refused, since text still in a field would be lost, and a toast says so.
  */
 export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }, isHeard: () => boolean = () => false): Promise<'in place' | 'new' | 'refused'> {
-  const diagram = useDiagram.getState()
   const diagrams = useDiagrams.getState()
-  // A blank diagram linked to a file, or with a share or team link, is left alone, so that link is not lost.
-  const inPlace = diagrams.file === null && !hasDiagramLink(diagrams.id) && isUntouchedSystem({ id: diagrams.id, name: diagrams.name, model: diagram.model }, keptSave())
+  const inPlace = openInPlaceOfBlank()
 
   const refuse = () => {
     if (isHeard()) tellNotOpened(`"${sample.name}"`)
@@ -187,9 +197,15 @@ export function openDescribedDeployed(text: string, filename = '', name?: string
     const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied }, isHeard)
     if (opened === 'refused') return 'refused'
     // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
-    for (const warning of read.warnings) useUi.getState().toast('info', warning)
+    for (const warning of [...read.warnings, connectionsToCheck(read.model)]) useUi.getState().toast('info', warning)
     return opened
   })
+}
+
+/** Says that a deployed file may leave connections out, and that some of those drawn still need their meaning. */
+function connectionsToCheck(model: Model): string {
+  const unspecified = model.edges.some((edge) => edge.props.interaction === 'unspecified')
+  return `This file may not list every connection. Add any that are missing${unspecified ? ', and say what the unspecified ones do' : ''}.`
 }
 
 /** What came of a link to an example. */

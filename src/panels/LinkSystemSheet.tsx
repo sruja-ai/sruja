@@ -1,5 +1,6 @@
 import type { DirectorySystem } from '../io/workspaceDirectory.ts'
-import { linkedSystemOf } from '../model/linkedSystems.ts'
+import type { LinkedSystem } from '../model/types.ts'
+import { linkedSystemEntries } from '../model/linkedSystems.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useLinkedSystemNames } from '../state/linkedSystemNames.ts'
 import { useDiagram } from '../state/store.ts'
@@ -33,7 +34,7 @@ export function LinkSystemSheet() {
       {account.state === 'ready' && (
         <DirectoryFinder
           key={account.owner}
-          intro={`Choose the system “${name}” stands for. The block keeps its own name, and people who can open that system can go to it from the block.`}
+          intro={`Choose the system “${name}” stands for. Search for a block by name to link directly to it. Only IDs are saved.`}
           drawResult={(system) => <SystemChoice key={system.id} system={system} block={block} />}
         />
       )}
@@ -42,14 +43,16 @@ export function LinkSystemSheet() {
 }
 
 function SystemChoice({ system, block }: { system: DirectorySystem; block: string }) {
-  const isChosen = useDiagram((state) => linkedSystemOf(state.model, block) === system.id)
+  const links = useDiagram(state => state.model.linkedSystems)
+  const current = linkedSystemEntries({ linkedSystems: links }).find(item => item.block === block && item.link === system.id)
+  const isChosen = current && !current.target
   const openId = useDiagrams((state) => state.id)
   const isThisDiagram = teamOriginOf(openId)?.share === system.id
   const title = system.title || 'Untitled system'
 
-  const choose = () => {
+  const choose = (target?: LinkedSystem['target']) => {
     useLinkedSystemNames.getState().remember(system)
-    useDiagram.getState().setLinkedSystem(block, system.id)
+    useDiagram.getState().setLinkedSystem(block, system.id, target)
     close()
     // The button that opened this sheet may have been replaced, so the focus goes to the one in its place.
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-link-system]')?.focus())
@@ -63,9 +66,23 @@ function SystemChoice({ system, block }: { system: DirectorySystem; block: strin
       {isThisDiagram || isChosen ? (
         <span className="directory__facts">{isThisDiagram ? 'This is the diagram you have open.' : 'This block stands for it now.'}</span>
       ) : (
-        <button type="button" id={resultIdOf(system.id)} className="button" aria-label={`Link to ${title}, ${system.team || 'team unknown'}`} onClick={choose}>
+        <button type="button" id={resultIdOf(system.id)} className="button" aria-label={`Link to ${title}, ${system.team || 'team unknown'}`} onClick={() => choose()}>
           Link to this system
         </button>
+      )}
+      {!isThisDiagram && system.matches.length > 0 && (
+        <ul className="directory__matches" aria-label={`Matching blocks in ${title}`}>
+          {system.matches.map(match => (
+            <li key={(match.diagram ?? '') + ':' + match.block}>
+              <button type="button" className="text-button"
+                aria-pressed={current?.target?.block === match.block && current.target.diagram === match.diagram}
+                onClick={() => choose(match)}>
+                Link to {match.name} in {match.diagramName || title} ({match.diagram ? match.diagram + '/' : ''}{match.block})
+              </button>
+            </li>
+          ))}
+          {system.matchCount > system.matches.length && <li>Refine your search to see more matches.</li>}
+        </ul>
       )}
     </li>
   )

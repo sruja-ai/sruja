@@ -19,7 +19,7 @@ import type { ReviewSection } from '../state/uiReview.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
-import { useReviewReturn } from './reviewFocus.ts'
+import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
@@ -50,7 +50,7 @@ export function Findings() {
   const reviewReturn = useUi((state) => state.reviewReturn)
   // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
   // The walk behind both is one and the same, cached; only what is drawn differs by the scope.
-  const scope = useUi((state) => state.reviewScope)
+  const chosenScope = useUi((state) => state.reviewScope)
   const view = useUi((state) => state.reviewView)
   const deploymentShown = useUi((state) => state.reviewDeploymentOpen)
   const system = useSystemReview(true)
@@ -76,6 +76,10 @@ export function Findings() {
       toConfirm: included.filter((finding) => finding.kind === 'invariant' && finding.outcome === 'unverified').length,
     }
   }, [model, packs])
+  // An empty canvas with nothing recorded has nothing to filter. The scope stays while another diagram of the system asks something.
+  const showsView = model.nodes.length > 0 || open.length + putAside.length + answered.length > 0
+  const showsScope = showsView || system.diagrams.length > 0
+  const scope: ReviewScope = showsScope ? chosenScope : 'diagram'
   // A card put aside or answered is still on screen: one the review left from is landed on where it is, and not said to be gone.
   const asideCards = useMemo(() => mergeFindings(putAside), [putAside])
   const answeredCards = useMemo(() => mergeFindings(answered), [answered])
@@ -115,7 +119,12 @@ export function Findings() {
   // they are read. What is said of it stands in the card the review lands on, in whatever section, and marks that card.
   const leaveFrom = (question: Question) => (finding: Finding) =>
     useUi.getState().setReviewReturn(returnWordOf(question, finding, nameOf, openCards.map(presentationKey)))
-  const { said, asideShown, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
+  const { said, asideShown, openAside, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
+  const { blockerAction, blockerJump, isBlockerMarked } = useBlockerJump({
+    broken, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
+  })
+  const quietAdvisory = broken + toConfirm === 0
+  const showSummary = open.length > 0 || !quietAdvisory || (quietAdvisory && said?.kind === 'cleared' && said.blocking === true)
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
   const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
   const returnInDeployment = useMemo(() => {
@@ -175,21 +184,23 @@ export function Findings() {
         <h2 className="panel-title">Questions to consider</h2>
         {/* The review looks at the diagram on screen, or at every diagram of the system it belongs to. The choice
             is kept while a question of the system is followed from one diagram to another. */}
-        <Segmented
-          ariaLabel="Review scope"
-          options={[
-            { value: 'diagram', label: 'This diagram' },
-            { value: 'system', label: 'Whole system' },
-          ]}
-          value={scope}
-          onChange={(value) => useUi.getState().setReviewScope(value as ReviewScope)}
-        />
-        {scope === 'diagram' && (
+        {showsScope && (
+          <Segmented
+            ariaLabel="Review scope"
+            options={[
+              { value: 'diagram', label: 'This diagram' },
+              { value: 'system', label: 'Whole system' },
+            ]}
+            value={scope}
+            onChange={(value) => useUi.getState().setReviewScope(value as ReviewScope)}
+          />
+        )}
+        {showsView && scope === 'diagram' && (
           <Segmented
             ariaLabel="Review view"
             options={[
-              { value: 'full', label: 'Full review' },
-              { value: 'conceptual', label: 'Conceptual' },
+              { value: 'full', label: 'All questions' },
+              { value: 'conceptual', label: 'Design only' },
             ]}
             value={view}
             onChange={(value) => useUi.getState().setReviewView(value as ReviewView)}
@@ -197,12 +208,13 @@ export function Findings() {
         )}
         {/* Said while there is anything to count. One that blocks is counted though it is put aside or answered: the check
             still blocks on it, which the list below no longer says. */}
-        {scope === 'diagram' && (open.length > 0 || broken + toConfirm > 0) && (
+        {scope === 'diagram' && showSummary && (
           <ReviewSummary
             findings={displayedOpen}
             deploymentCount={view === 'conceptual' ? deploymentOpen.length : 0}
             broken={broken}
             toConfirm={toConfirm}
+            blockerAction={blockerAction}
           />
         )}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
@@ -216,7 +228,7 @@ export function Findings() {
       {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
 
       {scope === 'diagram' && view === 'conceptual' && conceptualOpen.length === 0 && deploymentOpen.length > 0 && (
-        <EmptyReview text={`No conceptual questions right now. ${deploymentOpen.length} deployment ${deploymentOpen.length === 1 ? 'assumption is' : 'assumptions are'} grouped below.`} />
+        <EmptyReview text={`No design questions right now. ${deploymentOpen.length} about running it ${deploymentOpen.length === 1 ? 'is' : 'are'} grouped below.`} />
       )}
 
       {scope === 'system' && <WholeSystem system={system} focus={focus} />}
@@ -248,10 +260,12 @@ export function Findings() {
                   question={question}
                   about={aboutOf(question)}
                   pack={severalPacks ? pack.name : undefined}
+                  quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
-                  marked={focus?.keys.includes(key) === true || words !== undefined}
-                  markedRow={focus?.target}
+                  marked={focus?.keys.includes(key) === true || words !== undefined || isBlockerMarked(key, 'open')}
+                  markedRow={isBlockerMarked(key, 'open') ? blockerJump?.targetId : focus?.target}
+                  revealReason={isBlockerMarked(key, 'open') ? blockerJump?.token : undefined}
                   account={words}
                   leave={leaveFrom(question)}
                 />
@@ -270,6 +284,7 @@ export function Findings() {
           model={model}
           packs={packs}
           severalPacks={severalPacks}
+          quietAdvisory={quietAdvisory}
           reviewOpen={reviewOpen}
           focus={focus}
           nameOf={nameOf}
@@ -277,6 +292,7 @@ export function Findings() {
           packOf={packOf}
           wordsFor={(key) => wordsFor(key, 'open')}
           leaveFrom={leaveFrom}
+          blockerMark={blockerJump?.section === 'open' ? blockerJump : undefined}
         />
       )}
 
@@ -320,10 +336,13 @@ export function Findings() {
                 question={question}
                 about={aboutOf(question)}
                 pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
+                quietAdvisory={quietAdvisory}
                 nameOf={nameOf}
                 inputs={questionInputs(question, model, packs, nameOf)}
                 answer={answerOf(question)}
-                marked={wordsFor(presentationKey(question), 'answered') !== undefined}
+                marked={wordsFor(presentationKey(question), 'answered') !== undefined || isBlockerMarked(presentationKey(question), 'answered')}
+                markedRow={isBlockerMarked(presentationKey(question), 'answered') ? blockerJump?.targetId : undefined}
+                revealReason={isBlockerMarked(presentationKey(question), 'answered') ? blockerJump?.token : undefined}
                 account={wordsFor(presentationKey(question), 'answered')}
                 leave={leaveFrom(question)}
               />
@@ -348,9 +367,12 @@ export function Findings() {
                   about={aboutOf(question)}
                   pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                   putAside
+                  quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
-                  marked={wordsFor(presentationKey(question), 'aside') !== undefined}
+                  marked={wordsFor(presentationKey(question), 'aside') !== undefined || isBlockerMarked(presentationKey(question), 'aside')}
+                  markedRow={isBlockerMarked(presentationKey(question), 'aside') ? blockerJump?.targetId : undefined}
+                  revealReason={isBlockerMarked(presentationKey(question), 'aside') ? blockerJump?.token : undefined}
                   account={wordsFor(presentationKey(question), 'aside')}
                   leave={leaveFrom(question)}
                 />

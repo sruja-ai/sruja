@@ -58,6 +58,7 @@ export async function checkCustomBlockEditor(browser, url) {
         await press(button('Edit diagram'))
       }
       await press(button('More'))
+      await press(button('Advanced tools'))
       await press(page.getByRole('button', { name: /^Custom blocks/ }))
       await press(button('Add a block type'))
       const form = page.locator('.custom-block-editor')

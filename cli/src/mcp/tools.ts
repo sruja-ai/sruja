@@ -93,7 +93,9 @@ async function reviewTool(name: string, args: Record<string, unknown>, context: 
   const review = await reviewFile(stringArg(args, 'path'), context)
   const questions = review.questions.map(questionData)
   if (name === 'review_questions') return boundedText({ trust: TRUST, file: review.file.path, revision: review.file.revision, questions })
-  return boundedText({ trust: TRUST, ...reviewData(review, policyRecordsData(review, todayOf(context))) })
+  // The published output schema of review_open takes no other fields, so the CLI's pack warnings stay out.
+  const { packWarnings: _packWarnings, ...data } = reviewData(review, policyRecordsData(review, todayOf(context)))
+  return boundedText({ trust: TRUST, ...data })
 }
 
 async function diffTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {

@@ -1,45 +1,42 @@
-// Holds the chunks named in scripts/bundle-budget.json to their byte budgets, read off the build
-// in dist/ after "vite build". The budgets are the sizes today's build makes plus ~15% headroom —
-// a warning threshold, not a target no change could meet (issue #162). The gzip size is what
-// node:zlib's gzipSync (at its default level, what a server's on-the-fly gzip does) makes of the
-// file. A chunk over its budget fails the run; one marked warnOnly (elkjs, lazy-loaded from
-// src/model/tidy.ts, so never a startup cost) is only reported. Run with "npm run budget" after a
-// build; CI runs it on the build its check step already made. An argument names another build
-// directory, the way the smoke scripts build into their own.
+// Run npm run budget after vite build. Supply BUDGET_BASELINE to compare
+// startup chunks with another dist directory built under the same settings.
+// Absolute caps always apply, including when no comparison was requested.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 
 const BUDGET_FILE = new URL('bundle-budget.json', import.meta.url)
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
-const DIST = join(ROOT, process.argv[2] ?? 'dist')
+const DIST = resolve(ROOT, process.argv[2] ?? 'dist')
 
 const fmt = (n) => n.toLocaleString('en-US')
 
-const { chunks } = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'))
-let assetNames
-try {
-  assetNames = readdirSync(join(DIST, 'assets'))
-} catch {
-  console.error(`no build in ${DIST} — run "npm run build" first, then "npm run budget"`)
-  process.exit(1)
+const { chunks, maxGzipGrowthBytes } = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'))
+function readBuild(dir) {
+  let assetNames
+  try {
+    assetNames = readdirSync(join(dir, 'assets'))
+  } catch {
+    console.error(`no build in ${dir} — run "npm run build" first, then "npm run budget"`)
+    process.exit(1)
+  }
+  // The entry chunk is the one index.html loads. That the file the pattern found is that one is
+  // checked, not assumed: a rename in the build would otherwise let a budget quietly guard nothing.
+  const indexHtmlPath = join(dir, 'index.html')
+  if (!existsSync(indexHtmlPath)) {
+    console.error(`no index.html in ${dir} — run "npm run build" first, then "npm run budget"`)
+    process.exit(1)
+  }
+  const indexHtml = readFileSync(indexHtmlPath, "utf8")
+  return { dir, assetNames, indexHtml }
 }
-// The entry chunk is the one index.html loads. That the file the pattern found is that one is
-// checked, not assumed: a rename in the build would otherwise let a budget quietly guard nothing.
-const indexHtmlPath = join(DIST, "index.html")
-if (!existsSync(indexHtmlPath)) {
-  console.error(`no index.html in ${DIST} — run "npm run build" first, then "npm run budget"`)
-  process.exit(1)
-}
-const indexHtml = readFileSync(indexHtmlPath, "utf8")
 
-let overGates = 0
-for (const chunk of chunks) {
+function measure({ dir, assetNames, indexHtml }, chunk) {
   const matches = assetNames.filter((name) => new RegExp(chunk.pattern).test(name))
   if (matches.length !== 1) {
     console.error(
-      `${chunk.name}: the pattern ${chunk.pattern} matches ${matches.length} files in dist/assets` +
+      `${chunk.name}: the pattern ${chunk.pattern} matches ${matches.length} files in ${dir}/assets` +
         (matches.length === 0 ? '' : ` (${matches.join(', ')})`) +
         ' — a budget needs exactly one file to guard.',
     )
@@ -50,15 +47,25 @@ for (const chunk of chunks) {
     console.error(`${chunk.name}: ${file} matched, but index.html does not load it.`)
     process.exit(1)
   }
-  const raw = readFileSync(join(DIST, 'assets', file))
-  const rawBytes = raw.length
-  const gzipBytes = gzipSync(raw).length
+  const raw = readFileSync(join(dir, 'assets', file))
+  return { file, rawBytes: raw.length, gzipBytes: gzipSync(raw).length }
+}
 
+const current = readBuild(DIST)
+const baseline = process.env.BUDGET_BASELINE ? readBuild(process.env.BUDGET_BASELINE) : null
+let overGates = 0
+for (const chunk of chunks) {
+  const { file, rawBytes, gzipBytes } = measure(current, chunk)
   console.log(`${chunk.name}${chunk.warnOnly ? ' (warn-only)' : ''} — ${file}`)
-  for (const [what, bytes, budget] of [
+  const gates = [
     ['raw', rawBytes, chunk.maxRawBytes],
     ['gzip', gzipBytes, chunk.maxGzipBytes],
-  ]) {
+  ]
+  if (baseline && chunk.loadedByIndexHtml && !chunk.warnOnly) {
+    const previous = measure(baseline, chunk)
+    gates.push(['gzip growth', gzipBytes - previous.gzipBytes, maxGzipGrowthBytes])
+  }
+  for (const [what, bytes, budget] of gates) {
     const spare = budget - bytes
     const verdict =
       spare >= 0

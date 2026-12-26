@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -80,4 +80,73 @@ it('quotes workflow commands in diagnostics and handles long Markdown delimiters
   expect(result.log).toContain('fake command')
   expect(result.log).not.toContain('::error::')
   expect(result.summary).toContain('\n' + '`'.repeat(90_001) + '\n')
+})
+
+async function linkedCheck(root = '.') {
+  const out: string[] = []
+  const errors: string[] = []
+  const status = await architectureCheck(['HEAD~1', '--project', root, 'system.json'], {
+    out: line => out.push(line), err: line => errors.push(line),
+  }, cwd)
+  return { status, summary: out.join('\n'), log: errors.join('\n') }
+}
+
+const overview = { ...drawing('System'), documentId: 'system', projectLinks: [
+  { diagram: 'root', block: 'api', document: './service.json', documentId: 'service', diagramId: 'root' },
+] }
+const service = { ...drawing('Service'), documentId: 'service' }
+
+it('flags an unchanged overview pointing to a moved file even when restored locally', async () => {
+  write('system.json', overview)
+  write('service.json', service)
+  commit()
+  git('mv', 'service.json', 'other.json')
+  commit()
+  write('service.json', service)
+  expect((await check()).status).toBe(0)
+  const result = await linkedCheck()
+  expect(result.status).toBe(1)
+  expect(result.summary).toContain('Base project: valid')
+  expect(result.summary).toContain('HEAD project: invalid')
+  expect(result.log).toMatch(/system.json#root\/api.*service.json/)
+})
+
+it('allows repairing an old identity mismatch and checks each commit independently', async () => {
+  write('system.json', overview)
+  write('service.json', { ...service, documentId: 'other' })
+  commit()
+  write('service.json', service)
+  commit()
+  write('system.json', {})
+  const result = await linkedCheck()
+  expect(result.status).toBe(0)
+  expect(result.summary).toContain('Base project: invalid')
+  expect(result.summary).toContain('HEAD project: valid')
+})
+
+it('confines links to the selected subdirectory in both trees', async () => {
+  mkdirSync(join(cwd, 'diagrams'))
+  write('diagrams/system.json', overview)
+  write('diagrams/service.json', service)
+  write('service.json', service)
+  commit()
+  write('diagrams/system.json', { ...overview, projectLinks: [{ ...overview.projectLinks[0], document: '../service.json' }] })
+  commit()
+  const result = await linkedCheck('diagrams')
+  expect(result.status).toBe(1)
+  expect(result.summary).toContain('Base project: valid')
+  expect(result.log).toContain('escapes the project root')
+  expect((await linkedCheck('../outside')).status).toBe(2)
+})
+
+it('refuses a committed symlink even if it resolves to the intended drawing', async () => {
+  write('system.json', overview)
+  write('service.json', service)
+  commit()
+  git('mv', 'service.json', 'other.json')
+  symlinkSync('other.json', join(cwd, 'service.json'))
+  commit()
+  const result = await linkedCheck()
+  expect(result.status).toBe(1)
+  expect(result.log).toContain('expected a committed regular file')
 })

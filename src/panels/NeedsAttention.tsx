@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { ATTENTION_LABELS, attentionOf, linkCopiesOf, reasonWords } from '../io/maintenance.ts'
 import type { AttentionReason, LinkCopy } from '../io/maintenance.ts'
+import { pageStorage } from '../io/storage.ts'
+import { weeklyAttention, weeklyCounts } from '../io/weeklyAttention.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { plural } from '../model/summary.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
@@ -37,7 +39,8 @@ const NO_ENDS: Readonly<Record<string, string>> = {}
 
 function useAttention() {
   const kept = useDiagramsKept()
-  const { id, name } = useDiagrams.getState()
+  const id = useDiagrams((state) => state.id)
+  const name = useDiagrams((state) => state.name)
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const own = useOwnLinks()
@@ -60,8 +63,58 @@ export function ReadLinkCopies({ onRead }: { onRead: (copies: ReadonlyMap<string
   return null
 }
 
-export function NeedsAttentionCount() {
-  return <> ({useAttention().systems.length})</>
+export function NeedsAttentionCount({ onSummary }: { onSummary: (summary: string) => void }) {
+  const { diagrams, systems } = useAttention()
+  useEffect(() => {
+    const timer = weeklyAttention(pageStorage())
+    if (!timer.enabled()) return
+    let active = true
+    function deliver() {
+      if (!active || !timer.take(Date.now())) return
+      const { total, counts } = weeklyCounts(diagrams, systems, id => !!originOf(id))
+      const details = Object.entries(counts).map(([kind, count]) => ATTENTION_LABELS[kind as keyof typeof ATTENTION_LABELS] + ' (' + count + ')')
+      onSummary('Weekly summary · ' + plural(total, 'local system') + ' needing attention. ' + details.join(' · '))
+    }
+    // Two tabs can open the Library together after the same quiet week.
+    if (navigator.locks) void navigator.locks.request('sruja.weeklyAttention', deliver).catch(() => {})
+    return () => { active = false }
+  }, [diagrams, systems, onSummary])
+  return <> ({systems.length})</>
+}
+
+function WeeklyChoice() {
+  const timer = weeklyAttention(pageStorage())
+  const [enabled, setEnabled] = useState(timer.enabled)
+  const [storageTrouble, setStorageTrouble] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const refresh = () => setEnabled(weeklyAttention(pageStorage()).enabled())
+    window.addEventListener('storage', refresh)
+    return () => window.removeEventListener('storage', refresh)
+  }, [])
+  if (!locks && !enabled) return null
+  return <div className="attention__weekly-choice">
+    <label className="attention__weekly">
+      <input type="checkbox" name="weekly-attention" disabled={saving} checked={enabled} onChange={async event => {
+        const next = event.target.checked
+        setSaving(true)
+        const save = () => timer.set(next, Date.now())
+        const saved = locks ? await locks.request('sruja.weeklyAttention', save).catch(() => false) : save()
+        setSaving(false)
+        setStorageTrouble(!saved)
+        if (saved) setEnabled(next)
+      }} />
+      Show a weekly summary in this browser
+    </label>
+    <p className="attention__summary">
+      {locks
+        ? 'See counts the next time you open the Library after seven days. Systems with team links are excluded.'
+        : 'Weekly summaries are paused because this browser cannot coordinate between tabs.'} Uncheck to stop.
+    </p>
+    {storageTrouble && <p role="alert">Could not save this preference. Check browser storage.</p>}
+  </div>
 }
 
 export function NeedsAttention() {
@@ -162,6 +215,7 @@ function AttentionList() {
         </section>
       ))}
       {unknownEnds > 0 && <p className="attention__summary">The end date of {plural(unknownEnds, 'team link')} is not known here. My links in the Library shows the dates of the links you made, once you are signed in.</p>}
+      <WeeklyChoice />
     </Dialog>
   )
 }

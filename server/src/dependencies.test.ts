@@ -27,3 +27,12 @@ it('stops at the limit of one link', () => {
   const published = { nodes: many.map((n) => ({ id: `b${n}` })), linkedSystems: many.map((n) => ({ block: `b${n}`, link: idOf(n) })) }
   expect(linkedSystemIdsOf(published)).toEqual(many.slice(0, DEPENDENCY_LIMIT).map(idOf))
 })
+
+it('discards malformed service targets before claiming the local block', () => {
+  const linkedSystems = [
+    { block: 'a', link: idOf(1), target: { diagram: '../bad', block: 'api' } },
+    { block: 'a', link: idOf(2), target: { diagram: 'inner', block: 'api' } },
+    { block: 'b', link: idOf(3), target: {} },
+  ]
+  expect(linkedSystemIdsOf({ nodes, linkedSystems })).toEqual([idOf(2)])
+})

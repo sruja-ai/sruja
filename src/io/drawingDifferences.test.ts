@@ -220,3 +220,10 @@ describe('what differs between two drawings', () => {
     expect(differenceCount(compare(orders(), other))).toBe(0)
   })
 })
+
+it('flags a service change inside one publication without disclosing IDs', () => {
+  const scoped = (block: string) => ({ ...orders(), linkedSystems: [{ block: 'svc1', link: 'abcdefghijklmnop', target: { diagram: 'sensitive', block } }] })
+  const diff = compare(scoped('private1'), scoped('private2'))
+  expect(differenceCount(diff)).toBe(1)
+  expect(JSON.stringify(diff)).not.toMatch(/private1|private2|sensitive|abcdefghijklmnop/)
+})

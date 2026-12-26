@@ -35,6 +35,7 @@ let phone = false
 vi.mock('../state/layout.ts', async (original) => ({
   ...await original<typeof import('../state/layout.ts')>(),
   phoneWindow: () => phone,
+  compactReviewWindow: () => phone,
 }))
 
 /** The card on its own, as the review draws it among the others. */
@@ -955,7 +956,7 @@ describe('the head of the review', () => {
 
     ;(notes[1] as Control).onClick()
 
-    expect(downloadDesignNotes).toHaveBeenCalled()
+    await vi.waitFor(() => expect(downloadDesignNotes).toHaveBeenCalledWith(useDiagram.getState().model, useDiagram.getState().packs, expect.any(String)))
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone, message }))
   })
 
@@ -1045,5 +1046,68 @@ describe('showing a question on the canvas from a phone window', () => {
     control('finding__main')({ detail: 1 })
     expect(useUi.getState().panelOpen).toBe(true)
     expect(useUi.getState().reviewOpen).toEqual([presentationKey(question)])
+  })
+})
+
+describe('jumping from the CI blocker count', () => {
+  const retryStack = () =>
+    model(
+      [
+        { ...node('checkout', 'service', { instances: 2, stateless: true, autoscaling: true }), name: 'Checkout' },
+        { ...node('orders', 'service', { instances: 2, stateless: true, autoscaling: true }), name: 'Orders' },
+        { ...node('payments', 'service', { instances: 2, stateless: true, autoscaling: true }), name: 'Payments' },
+      ],
+      [
+        edge('checkout', 'orders', { call: 'sync', retries: 2, timeoutMs: 4000, idempotent: true, circuitBreaker: true }),
+        edge('orders', 'payments', { call: 'sync', retries: 2, timeoutMs: 1000, idempotent: true, circuitBreaker: true }),
+      ],
+    )
+
+  it('expands a put-aside blocker, reveals its reason and properties link, focuses it, and keeps the review view on return', async () => {
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+    await useDiagram.getState().open(retryStack())
+    const blockerKey = findingKey(useDiagram.getState().findings[0]!)
+    const blockerCard = mergeFindings(useDiagram.getState().findings)[0]!
+    useDiagram.getState().setDismissed([blockerKey], true)
+    useUi.setState({ reviewScope: 'diagram', reviewView: 'conceptual', reviewOpen: [], reviewReturn: null, selected: { nodes: [], edges: [] } })
+
+    const focused: string[] = []
+    const pageWithAside = {
+      ...page,
+      querySelectorAll: () => [
+        {
+          dataset: { question: presentationKey(blockerCard) },
+          closest: () => ({ dataset: { section: 'aside' } }),
+          scrollIntoView: () => undefined,
+          querySelector: (selector: string) => (selector === '.finding__main' ? { focus: () => void focused.push('aside-blocker') } : null),
+        },
+      ],
+    }
+    vi.stubGlobal('document', pageWithAside)
+
+    shown = 'review'
+    panel.reset()
+    const initial = panel.draw()
+    expect(initial).toContain('Show 1 CI blocker')
+    expect(initial).toContain('Show 1 put aside')
+    expect(initial).not.toContain('Open the properties of Orders → Payments')
+
+    const afterJump = panel.click(/Show 1 CI blocker/)
+    expect(afterJump).toContain('Hide 1 put aside')
+    expect(afterJump).toContain('is-marked')
+    expect(afterJump).toContain('class="finding__why"')
+    expect(afterJump).toContain('Open the properties of Orders → Payments')
+    expect(focused).toEqual(['aside-blocker'])
+
+    // Following the properties link keeps the return word marked as blocking and preserves scope/view.
+    const propButton = vi.mocked(jsxDEV).mock.calls.filter(([tag, props]) => tag === 'button' && (props as { className?: string }).className === 'link-button finding__open').at(-1)
+    if (!propButton) throw new Error('Missing button: Open the properties of Orders → Payments')
+    ;(propButton[1] as { onClick: () => void }).onClick()
+
+    expect(useUi.getState().tab).toBe('properties')
+    expect(useUi.getState().reviewField).toBe('retries')
+    expect(useUi.getState().reviewScope).toBe('diagram')
+    expect(useUi.getState().reviewView).toBe('conceptual')
+    expect(useUi.getState().reviewReturn).toMatchObject({ blocking: true, followed: { key: blockerKey, about: 'Orders → Payments' } })
   })
 })

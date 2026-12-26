@@ -147,4 +147,102 @@ export async function checkPolicyEditor(browser, url) {
       await page.close()
     }
   }
+  await checkPolicyDiscoveryFromPacks(browser, url)
+}
+
+/** Verifies reaching the policy editor from Review → change packs by keyboard and touch, focus return, and session vs saved persistence (#864). */
+async function checkPolicyDiscoveryFromPacks(browser, url) {
+  for (const [width, height] of [[1366, 768], [390, 844]]) {
+    const phone = width === 390
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: phone, ...(phone ? { isMobile: true } : {}), reducedMotion: 'reduce' })
+    const page = await context.newPage()
+    page.setDefaultTimeout(10000)
+    const dialog = page.getByRole('dialog', { name: 'Check against a policy' })
+    const openPacks = async () => {
+      const act = (control) => (phone ? control.tap() : control.click())
+      const tab = page.getByRole('tab', { name: /^Review/ })
+      if (!(await tab.isVisible())) await act(page.getByRole('button', { name: /review panel/i }).first())
+      await tab.waitFor()
+      if ((await tab.getAttribute('aria-selected')) !== 'true') await act(tab)
+      await act(page.getByRole('button', { name: 'change packs', exact: true }))
+      const trigger = page.getByRole('button', { name: 'Create or import a policy', exact: true })
+      await trigger.waitFor()
+      await trigger.scrollIntoViewIfNeeded()
+      return trigger
+    }
+    try {
+      await page.goto(`${url}?example=orders`)
+      await page.locator('.react-flow__node').first().waitFor()
+      const trigger = await openPacks()
+      if (phone) {
+        const box = await trigger.boundingBox()
+        assert(box && box.width >= 44 && box.height >= 44, `phone Create or import a policy target too small: ${JSON.stringify(box)}`)
+      }
+      assert(!(await page.locator('.inspector').evaluate((el) => el.scrollWidth > el.clientWidth)), `packs panel overflows at ${width}px`)
+      if (phone) await trigger.tap()
+      else {
+        await trigger.focus()
+        await page.keyboard.press('Enter')
+      }
+      await dialog.waitFor()
+      await dialog.getByText(/do not block CI/i).waitFor()
+      await dialog.getByText(/Owner in About/i).waitFor()
+      const newPolicy = dialog.getByRole('button', { name: 'New policy', exact: true })
+      if (phone) await newPolicy.tap()
+      else await newPolicy.press('Enter')
+      await dialog.getByLabel('Policy name', { exact: true }).waitFor()
+      if (phone) await dialog.getByRole('button', { name: 'Close', exact: true }).tap()
+      else await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      assert(await trigger.evaluate((el) => el === document.activeElement), `${width}px closing policy editor did not return focus to Create or import a policy`)
+
+      // Session-only policy stays on sheet reopen, clears on reload, and persists once added to the diagram's review.
+      await (phone ? trigger.tap() : trigger.press('Enter'))
+      await dialog.waitFor()
+      await (phone ? newPolicy.tap() : newPolicy.press('Enter'))
+      await dialog.getByLabel('Policy name', { exact: true }).fill('DB ownership')
+      await dialog.getByLabel('Maintainer', { exact: true }).fill('Platform')
+      await dialog.getByLabel('Description', { exact: true }).fill('Check database owner.')
+      await dialog.getByLabel('Question', { exact: true }).fill('Who owns this database?')
+      await dialog.getByLabel('Why ask this?', { exact: true }).fill('Ownership is required.')
+      await dialog.getByRole('button', { name: 'Use in this session', exact: true }).click()
+      const applied = dialog.getByRole('region', { name: 'In this diagram’s review' })
+      await applied.getByText(/No policy yet/).waitFor()
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      await (phone ? trigger.tap() : trigger.press('Enter'))
+      await dialog.getByRole('heading', { name: 'DB ownership' }).waitFor()
+
+      await page.reload()
+      await page.locator('.react-flow__node').first().waitFor()
+      const afterReload = await openPacks()
+      await (phone ? afterReload.tap() : afterReload.press('Enter'))
+      await dialog.waitFor()
+      assert.equal(await dialog.getByRole('heading', { name: 'DB ownership' }).count(), 0, `${width}px session-only policy persisted after reload`)
+
+      await page.locator('#policy-file').setInputFiles({
+        name: 'db-owner.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({
+          schemaVersion: 1,
+          id: 'db-owner-check',
+          name: 'DB ownership',
+          version: '1.0.0',
+          maintainer: 'Platform',
+          description: 'Check database owner property.',
+          rules: [{ id: 'owner-prop', severity: 'warn', appliesTo: ['database'], question: 'Who owns this database?', why: 'Ownership is required.' }],
+        })),
+      })
+      await dialog.getByRole('button', { name: 'Add to this diagram’s review', exact: true }).click()
+      await applied.getByText('DB ownership').waitFor()
+      await page.waitForFunction(() => localStorage.getItem('sruja')?.includes('db-owner-check'))
+      await page.reload()
+      await page.locator('.react-flow__node').first().waitFor()
+      const savedTrigger = await openPacks()
+      await (phone ? savedTrigger.tap() : savedTrigger.press('Enter'))
+      await dialog.getByRole('region', { name: 'In this diagram’s review' }).getByText('DB ownership').waitFor()
+    } finally {
+      await context.close()
+    }
+  }
 }

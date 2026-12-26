@@ -1,5 +1,5 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { challengeSample } from '../challenges/open.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
@@ -13,11 +13,14 @@ import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
 import { choicesOf } from '../state/fileChoices.ts'
 import { FileLinks } from './FileLinks.tsx'
+import { lazyPart } from './lazyPart.ts'
 import { HelpSheet } from './HelpSheet.tsx'
 import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
+
+const BrowserReview = lazyPart(() => import('./BrowserReview.tsx').then(part => ({ default: part.BrowserReview })))
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
 const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', challenges: 'Challenges', shortcuts: 'Help and shortcuts' } satisfies Record<MorePage, string>
@@ -82,8 +85,7 @@ function MoreRows() {
     discussion: import.meta.env.VITE_TEAM_DISCUSSION === '1' && teamOriginOf(openId) !== null,
     versionReview: import.meta.env.VITE_VERSION_REVIEW === '1' && teamOriginOf(openId) !== null,
   })
-  // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
-  const [folded, setFolded] = useState<string | null>('View')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   return (
     <>
@@ -93,9 +95,9 @@ function MoreRows() {
             section.fold ? (
               <button
                 type="button"
-                className="form-section__fold"
-                aria-expanded={folded !== section.title}
-                onClick={() => setFolded((current) => (current === section.title ? null : section.title ?? null))}
+                className="more__advanced"
+                aria-expanded={!!expanded[section.key]}
+                onClick={() => setExpanded((current) => ({ ...current, [section.key]: !current[section.key] }))}
               >
                 {section.title}
               </button>
@@ -103,7 +105,7 @@ function MoreRows() {
               <h3 className="help__heading">{section.title}</h3>
             )
           )}
-          {(!section.fold || folded !== section.title) && (
+          {(!section.fold || !!expanded[section.key]) && (
             <ul className={section.choices ? 'menu' : 'more'} role={section.choices ? 'radiogroup' : undefined} aria-label={section.title}>
               {section.items.map((item) => (
                 <li key={item.action}>
@@ -122,6 +124,9 @@ function MoreRows() {
                   </button>
                 </li>
               ))}
+              {section.key === 'tools' && typeof document !== 'undefined' && 'modelContext' in document && (
+                <Suspense fallback={null}><BrowserReview /></Suspense>
+              )}
             </ul>
           )}
         </section>

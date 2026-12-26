@@ -141,6 +141,12 @@ export async function checkTouchConnect(browser, url) {
     await touch('touchStart', [p3])
     await touch('touchEnd', [])
     await settled('p1>p2', 'the touch after a cancelled one joins nothing')
+    // That touch was a tap on a block, which opens its properties over the canvas. Only Chromium turns the sent touches into a click.
+    if (browser.browserType().name() === 'chromium') {
+      await page.locator('#inspector-panel').waitFor()
+      await page.getByRole('button', { name: 'Review panel', exact: true }).tap()
+      await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
+    }
 
     await touch('touchStart', [dot])
     await move(dot, p3)

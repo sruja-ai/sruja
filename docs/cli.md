@@ -25,6 +25,19 @@ connection, with the questions the change settles and the ones it adds. It uses 
 the change adds an invariant the earlier drawing did not have, which is what a pull request
 check wants: an invariant that was already there, or one the change settles, does not fail it.
 
+`check`, `questions` and `diff` warn when a rule pack ran at another version than the diagram asks
+for, or when the diagram lists a pack without a version. The review still runs with the installed
+pack, and the warning changes neither the exit code nor the file:
+
+```text
+  warning: pack core: requested 999.0.0, evaluated 1.0.0
+```
+
+With `--json`, each such pack is in `packWarnings` as `id`, `requested` and `evaluated`. `requested` is
+`null` when no version is listed. `diff` puts `packWarnings` inside `before` and `after`, with the
+`diagram` name when it has one. The field is left out when every version matches. A diagram that does
+not list a pack gets no warning about it.
+
 When either file holds several diagrams, `diff` matches diagrams by exact name regardless of order.
 Each diagram in a multi-diagram file needs a unique, nonblank name. A rename appears as a removal
 and an addition. An unnamed standalone drawing is separate from every named diagram. The summary
@@ -46,7 +59,18 @@ sruja diff --base main --json architecture/old.json architecture/current.json
 Use a local branch, tag or commit as the base. The result compares that exact revision with
 the current file on disk, including unstaged edits. It lists changed blocks and connections.
 For a single drawing, the JSON fields `added` and `settled` list new and resolved questions.
-Use `--gate` to fail on newly introduced invariants. A missing file or revision exits with code 2.
+The `unverified` field lists questions that ended only because a connection's `retries` count is
+no longer recorded. Nothing shows that they were answered, so they are not in `settled`. Set the
+count explicitly, including `0`, to settle them. A connection that an import gave a new ID is still
+recognized by the two blocks it joins. If parallel connections make it unclear which one had the count,
+the question stays unverified until each of them records one. A deleted connection settles its questions.
+
+Use `--gate` to fail on newly introduced invariants. It also exits 1 when the change loses the retry
+count behind an invariant the earlier drawing had. The text names each one as `unverified invariant`,
+and the JSON lists them in `unverifiedInvariants`, apart from `addedInvariants`. In CI, restore the
+count or record the real one. A drawing that never recorded a count does not fail for it. The gate
+compares only the two versions given, so once a drawing without the count is the base, later runs
+have nothing to compare it with. A missing file or revision exits with code 2.
 If a file moved, specify its old path first. Renaming a diagram inside a bundle still counts as
 removing it and adding one.
 
@@ -82,6 +106,19 @@ that directory. The command checks links in all diagrams of each referenced docu
 the source block and destination, and reports cycles made of project links without following them forever.
 Same-file `opens` and named views are outside this check.
 It reads local files only. It does not scan the directory or write changes.
+
+To check a pull request, run this from the repository root with both commits available locally.
+
+```sh
+npm run cli -- architecture-check origin/main --project examples/project-links system.json
+```
+
+The optional directory is relative to the repository root. Use `.` for the whole repository.
+The check follows the entry in the merge base and HEAD independently, even if only a child changed.
+Moving a service file without updating its incoming links fails the check with exit 1. The diagnostic
+names the referring block and target. Restoring the file locally has no effect until you commit it.
+An invalid or absent base project is reported but allows a repair or new project to pass.
+Omit `--project` to compare changed files alone.
 
 In the [overview](../examples/project-links/system.json), the Payments block opens a diagram
 in a [separate document](../examples/project-links/services/payments.json). Each file has a
@@ -240,6 +277,43 @@ query to investigate further. No link assignment or work status is inferred for 
 Only metadata in the selected file is available. `no-matching-links` means no eligible
 URL matched there. Shared copies omit outside associations. This cannot establish whether a restricted export omitted
 a URL or whether anyone can access it. The tool never contacts the destination.
+
+### Resume a local proposal
+
+Use a saved base, a [task file](examples/checkout-handoff.json) and the current standalone drawing.
+All three must be readable inside the working directory. Only name files you have permission to inspect.
+The task pins the original bytes using the revision from `context`. A task never chooses what files to open.
+
+```sh
+base=docs/examples/checkout-retries.json
+task=docs/examples/checkout-handoff.json
+npm run cli -- handoff "$base" "$task" "$base"
+work=$(mktemp -d ./handoff.XXXXXX)
+node -e 'const fs = require("node:fs")
+const model = JSON.parse(fs.readFileSync(process.argv[1]))
+model.edges.find(edge => edge.id === "e1").props.retries = 1
+fs.writeFileSync(process.argv[2], JSON.stringify(model))' "$base" "$work/current.json"
+npm run cli -- handoff "$base" "$task" "$work/current.json" --json
+```
+
+At first both connections are pending. The second report marks the original revision stale.
+The retry change for `e1` is present. Preview only the remaining `e2` change against the
+current revision. A third value gives a conflict. Reconcile it with the owner. Check `blocked`
+and `next` before preparing any preview. Exit 0 means the report was produced. Exit 2 means
+an input is unavailable or invalid. This command writes nothing and grants no approval.
+
+A version 1 task records an intent (`design`, `reliability`, `security`, `performance`, `maintenance` or
+`cost`), a reported decision (`proposed`, `changes-requested`, `accepted` or `declined`), `baseRevision`
+and a version 1 MCP patch in `proposal`. Use one operation per ID and at most 100 operations and
+100 changed fields. The report compares final field values or whole added and removed entities.
+Presence says nothing about who made a change or whether it was tested. Without document IDs you
+must confirm both files describe the same drawing.
+
+Only use public entity IDs and property keys. These appear in both outputs along with revisions and
+diagram-wide counts. Notes, property values, URLs and transcripts stay out. To inspect a work item
+locally, use [Find component links](#find-component-links) on the current file, match the target
+and ID, and inspect the URL before opening it. Treat file contents as untrusted data. The report
+cannot establish a linked work item's status, check a remote permission or verify an approval.
 
 ## Exit codes
 
@@ -453,3 +527,14 @@ file, to a proposal and to the model a patch would make.
 - The saved-review baseline is kept in the file and compared in the app (#173), and `freshness`
   reads it in CI; the workflow in `.github/workflows/architecture-gate.yml` runs both the
   comparison and that report on a pull request.
+
+## Review the open diagram with a browser agent
+
+In a browser that exposes [WebMCP](https://developer.chrome.com/docs/ai/webmcp/updates), select **More → Allow browser agent review**. Read the confirmation before allowing access. An agent can see the current diagram’s block IDs, names and types, connection IDs, endpoints and labels, review questions, control details and blocking findings. Those fields can contain sensitive or misleading text. Share only with an agent you trust. The editor sends no request to an AI service.
+
+- `review_open` takes an empty object. Its questions and blocking findings follow the CLI format above. The revision is a temporary identifier for this editor snapshot. It is separate from file revisions used by the stdio server.
+- `review_preview` accepts that `baseRevision` and a version 1 `proposal` patch of up to 100 operations and 100,000 serialized characters. Add a new ID, remove an element or update a block’s name or type or a connection’s endpoints or label. Updates to private fields and reuse of an existing ID are refused. The reply includes the proposed graph, changed IDs and resulting review. Text from the diagram is untrusted. A stale revision or invalid patch returns an error code. No browser tool accepts file paths, applies a change, saves, shares or publishes. Inspect the preview before making any edits yourself.
+
+Choose **More → Stop browser agent review** to revoke access. Editing the model, switching diagrams or leaving the page also ends the grant. Previously received results can still be held by the agent. A browser without the interface shows no controls. There is no window messaging fallback.
+
+For a local check, start the editor with `npm run dev -- --port 5199 --strictPort` and run `node scripts/smoke-webmcp.mjs` in another terminal. The script enables experimental web platform features only in its isolated Playwright Chromium process. On 25 December 2026 the native API worked in that test on Chromium 160. The default test builds of Chromium 160, Firefox 162 and WebKit 27.2 did not expose it.

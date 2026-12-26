@@ -9,7 +9,7 @@ import { presentationKey, questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey, type Finding } from '../rules/types.ts'
 import { blockingLabel, severityLabel } from '../rules/severity.ts'
-import { phoneWindow } from '../state/layout.ts'
+import { compactReviewWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { CommentTime } from './CommentTime.tsx'
@@ -29,7 +29,7 @@ import './finding-details.css'
  */
 function showOnCanvas(targetId: string, pressedByPointer: boolean, flow: ReactFlowInstance, model: Model, leaving?: () => void): void {
   const ui = useUi.getState()
-  if (pressedByPointer && phoneWindow() && ui.panelOpen) {
+  if (pressedByPointer && compactReviewWindow() && ui.panelOpen) {
     ui.togglePanel()
     leaving?.()
   }
@@ -51,10 +51,12 @@ export function FindingCard({
   about,
   pack,
   putAside = false,
+  quietAdvisory = false,
   nameOf,
   inputs,
   marked = false,
   markedRow,
+  revealReason,
   answer,
   leave,
   account,
@@ -67,6 +69,8 @@ export function FindingCard({
   about: string
   pack?: string
   putAside?: boolean
+  /** When the review has no invariants (`broken + toConfirm === 0`), hide the repeated CI prefix visually. */
+  quietAdvisory?: boolean
   nameOf: (id: string) => string
   /** Triggering inputs and provenance notes shown when "Why this question" is open. */
   inputs?: readonly TargetInputs[]
@@ -74,6 +78,8 @@ export function FindingCard({
   marked?: boolean
   /** What that badge is on, when the question is about several things: its row is the one marked. */
   markedRow?: string
+  /** Monotonic token set when jumping from the CI blocker count so the reason and properties link open once. */
+  revealReason?: number
   /** The comment that answers this question, when there is one. */
   answer?: Comment
   /**
@@ -87,6 +93,8 @@ export function FindingCard({
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
+  const label = blockingLabel(question)
+  const quiet = quietAdvisory && question.kind !== 'invariant'
   // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
   const note = useDiagram((state) => state.model.dismissalNotes?.[questionKey(question)] ?? '')
   // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
@@ -109,7 +117,14 @@ export function FindingCard({
     if (answering) answerForm.current?.querySelector('textarea')?.focus()
   }, [answering])
   // The why and the suggestion of the question, opened on demand and put away again.
-  const [whyOpen, setWhyOpen] = useState(false)
+  const [whyOpen, setWhyOpen] = useState(revealReason !== undefined)
+  const lastRevealed = useRef<number | undefined>(revealReason)
+  useEffect(() => {
+    if (revealReason !== undefined && lastRevealed.current !== revealReason) {
+      lastRevealed.current = revealReason
+      setWhyOpen(true)
+    }
+  }, [revealReason])
   const keys = question.findings.map(findingKey)
   // What the question is about that is picked on the canvas, if any. The review stays open while it is shown there, so the
   // way to its properties is offered from the card.
@@ -167,9 +182,8 @@ export function FindingCard({
           </span>
           {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
-        {/* Whether it blocks a check and what kind it is. It is said here, where a screen reader names the button from what it
-            holds, because the severity does not stand in for it; and a put-aside invariant still blocks, so its card says so. */}
-        <span className="finding__kind">{blockingLabel(question)}</span>
+        {/* Whether it blocks a check and what kind it is (kept in full for screen readers and hover; quieted visually when no invariants exist). */}
+        <span className="finding__kind" title={quiet ? label : undefined}>{quiet ? <><span className="visually-hidden">Does not block CI · </span>advisory</> : label}</span>
         <span className="finding__question">{question.question}</span>
         {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
         {several ? (

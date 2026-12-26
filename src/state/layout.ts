@@ -97,3 +97,17 @@ export function useTightWindow(): boolean {
 export function useHighContrast(): boolean {
   return useWindowQuery('(forced-colors: active), (prefers-contrast: more)')
 }
+
+// Short touch screens also lose the example under the review when held sideways.
+// Keep the editing mode and panel preferences independent of this choice.
+const LANDSCAPE_REVIEW = '(max-width: 899px) and (max-height: 499px) and (orientation: landscape) and (any-pointer: coarse)'
+
+export function compactReviewWindow(): boolean {
+  return phoneWindow() || holds(LANDSCAPE_REVIEW)
+}
+
+export function useCompactReviewWindow(): boolean {
+  const phone = usePhoneWindow()
+  const landscape = useWindowQuery(LANDSCAPE_REVIEW)
+  return phone || landscape
+}

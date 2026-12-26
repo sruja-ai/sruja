@@ -87,6 +87,7 @@ export function systemInLink(hash: string): string | null {
 }
 
 export type ShareConfig = {
+  personalTeams?: true
   /** The key of the check the service wants proof of a person from, or null where it asks for none. */
   turnstile: string | null
   maxBytes: number
@@ -100,7 +101,7 @@ export async function askShareService(): Promise<Reply<ShareConfig>> {
   if (!response.ok) return { ok: false, reason: await readRefusal(response) }
   const said = (await response.json().catch(() => null)) as Partial<ShareConfig> | null
   if (!said || typeof said.maxBytes !== 'number' || typeof said.days !== 'number') return { ok: false, reason: 'bad-answer' }
-  return { ok: true, value: { turnstile: typeof said.turnstile === 'string' ? said.turnstile : null, maxBytes: said.maxBytes, days: said.days } }
+  return { ok: true, value: { turnstile: typeof said.turnstile === 'string' ? said.turnstile : null, maxBytes: said.maxBytes, days: said.days, ...(said.personalTeams === true ? { personalTeams: true } : {}) } }
 }
 
 /** Fetches the encrypted bytes kept under a share name. */
@@ -160,7 +161,7 @@ function readLanding(raw: unknown): Landing | undefined {
  */
 export async function sendTeamShare(
   id: string,
-  share: TeamShare & { audience?: Audience; expectedAudience?: Audience; note: string; summary: string; lastSeen: number | null; landing?: Landing },
+  share: TeamShare & { audience?: Audience | 'personal'; expectedAudience?: Audience; note: string; summary: string; lastSeen: number | null; landing?: Landing },
   idToken: string,
 ): Promise<Reply<TeamLink & { version?: number; publishedAt?: string }> | { ok: false; reason: 'publish-access' }> {
   const response = await askShareServiceFor(

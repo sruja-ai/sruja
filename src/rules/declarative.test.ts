@@ -108,6 +108,24 @@ describe('a rule written as data', () => {
     expect(asked({ appliesTo: ['database'], when: { prop: 'region', isEmpty: true } }, stored)).toEqual(['a', 'b', 'c', 'd'])
   })
 
+  it('treats whitespace as missing evidence while preserving zero and false', () => {
+    const stored = model([
+      node('spaces', 'database', { owner: '   ' }),
+      node('tab', 'database', { owner: '\t' }),
+      node('nbsp', 'database', { owner: '\u00a0' }),
+      node('missing', 'database'),
+      node('null', 'database', { owner: null }),
+      node('named', 'database', { owner: ' Finance ' }),
+      node('zero', 'database', { owner: 0 }),
+      node('false', 'database', { owner: false }),
+    ])
+
+    expect(asked({ appliesTo: ['database'], when: { prop: 'owner', isEmpty: true } }, stored))
+      .toEqual(['spaces', 'tab', 'nbsp', 'missing', 'null'])
+    expect(asked({ appliesTo: ['database'], when: { prop: 'owner', isSet: true } }, stored))
+      .toEqual(['named', 'zero', 'false'])
+  })
+
   it('looks inside a list', () => {
     const flows = model([node('a', 'service'), node('b', 'service')], [
       edge('a', 'b', { dataCarried: ['none', 'anonymised'] }, 'declared-none'),

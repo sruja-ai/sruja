@@ -381,7 +381,9 @@ mark.map-tree__hit {
 .opens-marker__counts {
   margin-inline-start: 2px;
   font-size: var(--text-xs);
-  color: var(--ink-500);
+  line-height: var(--leading-none);
+  font-weight: var(--weight-medium);
+  color: inherit;
   white-space: nowrap;
 }
 
@@ -867,6 +869,13 @@ mark.map-tree__hit {
   font-size: var(--text-s);
   font-weight: var(--weight-semibold);
   color: var(--ink-700);
+}
+
+.packs__policy {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
 }
 
 .compare__deployed,

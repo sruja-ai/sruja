@@ -25,6 +25,14 @@ again unchanged. This is its shape, key by key.
 }
 ```
 
+- `version` is the diagram format version. Only `1` is supported (multi-diagram bundles wrap
+  `version: 1` diagram models in a `version: 2` bundle envelope). There is no automatic version
+  migration. When a file carries any other `version`, it is refused before anything changes: the
+  error reports the detected version and supported version (`1`), advises keeping the original file
+  unchanged, and gives safe upgrade or backup recovery guidance (upgrade Sruja for a newer integer
+  version, open an older integer version in a supporting release to upgrade a copy, or restore a
+  version `1` backup). Input bytes and the diagram open in the browser are left untouched, and the
+  CLI exits with code `2`.
 - `nodes` and `edges` say what the system is. `layout` says where each block sits, so a reload puts
   everything back where it was.
 - `dismissed` lists the review questions the user put aside, each written "ruleId:targetId".
@@ -85,6 +93,10 @@ again unchanged. This is its shape, key by key.
 - An explicit `interaction: "unspecified"` leaves out the `call` property. The editor draws a dotted
   line and skips checks that require a synchronous call. Older files with neither field still default
   to a synchronous call.
+- `retries` on a connection is optional. The review reads a missing count as `0`, so existing version 1
+  files open and pass as before. A comparison keeps the two apart: `0` is a decision, a missing count
+  is unknown. Opening, saving and exporting never write the default into the file. A connection drawn
+  in the editor stores `0` from the start, which counts as recorded.
 - A connection can say it is `idempotent`: that arriving twice does the same as once. Nothing is
   stored for it until someone says so, so a connection that does not say it has no such key.
 - A block can carry the numbers it is sized with, and what it asks of whoever reaches it. Each is
@@ -216,7 +228,10 @@ again unchanged. This is its shape, key by key.
   text before sending the file. Omitted when there are none.
 - `linkedSystems` lists the blocks that stand for a system another team published:
   `[{ "block": "payments", "link": "abcdefghijklmnop" }]`. `link` is the 16-character id of that system's team
-  link. It opens nothing without a sign-in and access, and the name and team of the system are never saved. A
+  link. An optional `"target": { "diagram": "inside", "block": "api" }` names a block in the published file.
+  Omit `diagram` for a standalone drawing. Both IDs use 1–100 letters, digits, underscores or hyphens.
+  Older readers may drop the target and open the system instead. A new download requires sign-in and access.
+  The link saves no directory names. A
   block has one link at most, and a group or a note has none. An entry that does not fit is left out when the
   file is read, with a warning. A file you download or save and a team link keep the list. A share link, the file
   offered while sharing and an exported picture leave it out. App versions from before this list keep it.

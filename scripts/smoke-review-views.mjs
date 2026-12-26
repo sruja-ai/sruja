@@ -50,7 +50,7 @@ async function serveDist() {
   return { server, url: `http://127.0.0.1:${address.port}` }
 }
 
-/** Exercises Conceptual vs Full review on desktop and phone with keyboard access and explicit counts. */
+/** Exercises the Design only and All questions views on desktop and phone with keyboard access and explicit counts. */
 export async function checkReviewViews(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(5000)
@@ -70,7 +70,7 @@ export async function checkReviewViews(browser, url) {
     await reviewTab.click()
   }
 
-  // Full review shows the single-instance question with omitted default provenance.
+  // All questions shows the single-instance question with omitted default provenance.
   const status = page.locator('#inspector-panel [role="status"]').first()
   const fullSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(fullSummary, /2 high/)
@@ -84,21 +84,21 @@ export async function checkReviewViews(browser, url) {
   assert.match(omittedDetails, /Orders API · Instances: not supplied — assumed default 1/)
   assert.match(omittedDetails, /Billing API · Instances: not supplied — assumed default 1/)
 
-  // Switch to Conceptual via arrow-key navigation and confirm counts and disclosure.
+  // Switch to Design only via arrow-key navigation and confirm counts and disclosure.
   const viewGroup = page.getByRole('radiogroup', { name: 'Review view' })
-  const conceptualRadio = viewGroup.getByRole('radio', { name: 'Conceptual' })
-  const fullRadio = viewGroup.getByRole('radio', { name: 'Full review' })
+  const conceptualRadio = viewGroup.getByRole('radio', { name: 'Design only' })
+  const fullRadio = viewGroup.getByRole('radio', { name: 'All questions' })
   await fullRadio.focus()
   await fullRadio.press('ArrowRight')
   assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true')
   assert.equal(await conceptualRadio.evaluate((el) => document.activeElement === el), true)
   const conceptualSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(conceptualSummary, /6 consider/)
-  assert.match(conceptualSummary, /2 deployment assumptions grouped separately/)
+  assert.match(conceptualSummary, /2 about running it, grouped below/)
   assert.match(conceptualSummary, /4 to confirm/)
   assert.equal(await singleInstanceCard.count(), 0)
 
-  // Keyboard-activating a deployment badge while Conceptual is collapsed must keep focus and draft past 5s expiry,
+  // Keyboard-activating a deployment badge while Design only is collapsed must keep focus and draft past 5s expiry,
   // and Hide must still collapse the section immediately.
   const ordersBadge = page.locator('.react-flow__node').filter({ hasText: 'Orders API' }).locator('button.block__badge')
   await ordersBadge.focus()
@@ -112,16 +112,16 @@ export async function checkReviewViews(browser, url) {
   assert.equal(await singleInstanceCard.count(), 1, 'deployment card must stay mounted after 5s focus highlight expires')
   assert.equal(await answerInput.inputValue(), 'Scaling plan in Q1.', 'answer draft must stay intact past 5s')
   assert.equal(await answerInput.evaluate((el) => document.activeElement === el), true, 'focus must stay in answer textarea past 5s')
-  await page.getByRole('button', { name: 'Hide 2 deployment assumptions', exact: true }).click()
+  await page.getByRole('button', { name: 'Hide 2 questions about running it', exact: true }).click()
   assert.equal(await singleInstanceCard.count(), 0, 'Hide must collapse deployment assumptions immediately')
 
-  const toggle = page.getByRole('button', { name: 'Show 2 deployment assumptions', exact: true })
+  const toggle = page.getByRole('button', { name: 'Show 2 questions about running it', exact: true })
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
   await toggle.focus()
   await toggle.press('Enter')
-  assert.equal(await page.getByRole('button', { name: 'Hide 2 deployment assumptions', exact: true }).getAttribute('aria-expanded'), 'true')
+  assert.equal(await page.getByRole('button', { name: 'Hide 2 questions about running it', exact: true }).getAttribute('aria-expanded'), 'true')
   assert.equal(await singleInstanceCard.count(), 1)
-  assert.match(await page.locator('.review__deployment').innerText(), /Omitted settings use pack defaults until confirmed/)
+  assert.match(await page.locator('.review__deployment').innerText(), /A setting nobody gave is taken at its usual value until confirmed/)
 
   // Change Orders API to 2 instances and Billing API to confirmed 1 instance.
   const orders = page.locator('.react-flow__node').filter({ hasText: 'Orders API' })
@@ -139,7 +139,7 @@ export async function checkReviewViews(browser, url) {
   await reviewTab.click()
   assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true')
   const updatedSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
-  assert.match(updatedSummary, /1 deployment assumption grouped separately/)
+  assert.match(updatedSummary, /1 about running it, grouped below/)
   assert.match(updatedSummary, /4 to confirm/)
   assert.equal(await singleInstanceCard.count(), 1)
 
@@ -153,7 +153,7 @@ export async function checkReviewViews(browser, url) {
   await page.screenshot({ path: '/tmp/review-views-desktop.png' })
 
   // Check contrast of .finding__input.is-default on a default-based finding or restore omitted instance via Undo.
-  // Returning to Full review restores the full summary without losing changes.
+  // Returning to All questions restores the full summary without losing changes.
   await fullRadio.focus()
   await fullRadio.press('Enter')
   assert.equal(await fullRadio.getAttribute('aria-checked'), 'true')
@@ -162,7 +162,7 @@ export async function checkReviewViews(browser, url) {
   assert.match(restoredSummary, /6 consider/)
   assert.match(restoredSummary, /4 to confirm/)
 
-  // Phone viewport check: reopen Review drawer after the responsive layout collapses it, then confirm Conceptual view fits.
+  // Phone viewport check: reopen Review drawer after the responsive layout collapses it, then confirm Design only view fits.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(100)
   if (!(await viewGroup.isVisible().catch(() => false))) {

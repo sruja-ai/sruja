@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react'
 import { isConfirmed } from '../model/evidence.ts'
-import { isServiceSetting, serviceSettingStatus } from '../model/serviceSettings.ts'
+import { isFromPartialSource, isServiceSetting, isUnknownSetting } from '../model/serviceSettings.ts'
 import type { JsonValue, ModelNode } from '../model/types.ts'
 import { GENERAL_KIND } from '../packs/generalKind.ts'
 import { defaultsOfNode, sectionKeyOf, sectionsOfNode } from '../packs/properties.ts'
@@ -34,7 +34,7 @@ export function BlockProperties({ node, packs, reviewField }: {
 
   // A property left at its default is marked as such, and one that was changed can go back to it.
   const stateOf = (key: string): FieldState => {
-    const stored = isServiceSetting(packs, node.type, key) ? node.props[key] !== undefined : isSet(node.props[key], defaults[key])
+    const stored = isServiceSetting(packs, node.type, key) || isFromPartialSource(node.evidence) ? node.props[key] !== undefined : isSet(node.props[key], defaults[key])
     return {
       automatic: defaults[key] !== undefined && !stored,
       onReset: stored ? () => updateBlock(id, { removeProps: [key] }) : undefined,
@@ -51,7 +51,7 @@ export function BlockProperties({ node, packs, reviewField }: {
           {section.fields.map((field) => {
             const evidence = node.evidence?.[field.key]
             const setting = isServiceSetting(packs, node.type, field.key)
-            const unknown = setting && serviceSettingStatus(field.key, node.props[field.key], node.evidence) === 'unknown'
+            const unknown = isUnknownSetting(packs, node, field.key)
             const confirmed = isConfirmed(evidence)
             const instances = setting && field.key === 'instances' && field.type === 'number'
             const canConfirm = !confirmed && !(instances && pendingInstances)
@@ -69,7 +69,7 @@ export function BlockProperties({ node, packs, reviewField }: {
                 {reviewField === field.key && <BackToReviewSkip />}
                 {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={setting ? undefined : () => confirmEvidence(id, field.key)} />}
                 {unknown && <span className="field__hint">Unknown. The control shows the suggested default.</span>}
-                {setting && (
+                {(setting || unknown) && (
                   <span className="evidence">
                     <button
                       type="button"

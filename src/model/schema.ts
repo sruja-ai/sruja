@@ -1,6 +1,8 @@
+import { SUPPORTED_DIAGRAM_VERSION } from './diagramVersion.ts'
 import { RESOURCE_MATCH_LIMIT, RESOURCE_SCOPE_TEXT_LIMIT, RESOURCE_ID_LIMIT, RESOURCE_NAME_LIMIT, RESOURCE_OBSERVED_AT_LIMIT } from './resourceMatches.ts'
 import { RESPONSIBILITY_LIMIT, RESPONSIBILITY_TEXT_LIMIT } from './responsibilities.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
+import { BLOCK_SHAPES } from './blockShapes.ts'
 import { STEP_TYPES } from './flows.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import { LAYER_ORIENTATIONS } from './layers.ts'
@@ -33,7 +35,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
     additionalProperties: true,
     required: ['version', 'nodes', 'edges'],
     properties: {
-      version: { const: 1, description: 'The format version. Only 1 exists.' },
+      version: { const: SUPPORTED_DIAGRAM_VERSION, description: 'The format version. Only 1 exists.' },
       level: {
         type: 'string',
         description: `The level the diagram is drawn at, from C4: the system among the people and systems around it ("system-context"), the containers that make it up ("containers"), or the parts inside one container ("components"). Left out when it is none of them. Known levels: ${DIAGRAM_LEVELS.join(', ')}. One this version does not know is left out when the file is read, with a warning.`,
@@ -178,7 +180,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
       },
       // Checked by `cleanLinkedSystems`, so a wrong entry is left out with a warning and does not refuse the diagram.
       linkedSystems: {
-        description: 'Blocks that stand for a system another team published: a list of { "block": the id of the block, "link": the 16-character id of the team link }. One link for each block, and none for a group or a note. Never the name or the team of that system. A share link and the file offered while sharing leave the list out. An entry that does not fit is left out with a warning.',
+        description: 'Blocks that stand for a system another team published: a list of { "block": the id of the block, "link": the 16-character id of the team link }. An optional target names a block by block ID and, for a bundle, diagram ID. One link for each block, and none for a group or a note. Never the name or the team of that system. A share link and the file offered while sharing leave the list out. An entry that does not fit is left out with a warning.',
         examples: [[{ block: 'payments', link: 'abcdefghijklmnop' }]],
       },
       decisions: {
@@ -311,6 +313,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           notes: { type: 'string' },
           parent: { type: 'string', minLength: 1, description: 'The id of the group this block sits inside. Its position is then relative to that group.' },
           layer: { type: 'string', minLength: 1, description: 'The id of a layer in the diagram\'s "layers" that this block belongs to.' },
+          outline: { enum: BLOCK_SHAPES, description: 'The outline of this block only. Review rules still follow its type.' },
           locked: { type: 'boolean', description: 'A locked block stays where it is when it is dragged.' },
           views: namedViewsSchema,
           opens: {

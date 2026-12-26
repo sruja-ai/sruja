@@ -1,7 +1,8 @@
 import { ownershipOf } from './reviewOwnership.ts'
-import { diffDesigns, endsMoved, sameValue } from './compare.ts'
+import { reviewDiff, endsMoved, sameValue } from './compare.ts'
 import type { DiagramChecked, EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { laterTargetOf, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import { runRules } from '../rules/engine.ts'
 import { keepPolicies, packsOfEachSide, policyChanges, readKeptPolicies } from './policyBaseline.ts'
 import type { BaselineModel, KeptPolicies } from './policyBaseline.ts'
@@ -148,7 +149,8 @@ export type ReviewDelta = {
   connections: string[]
   propertyEdits: string[]
   ownership: string[]
-  questions: { new: string[]; resolved: string[] }
+  /** `unverified` holds the questions that are gone only because a retry count is no longer recorded. */
+  questions: { new: string[]; resolved: string[]; unverified: string[] }
   ruleChanges: string[]
 }
 
@@ -166,7 +168,7 @@ const ruleDiff = (before: readonly string[] | undefined, after: readonly string[
 
 /** What changed between the baseline and the live drawing (roadmap #173). Pure; the words name blocks by name. */
 export function deltaBetween(before: BaselineModel, after: Model, packs: readonly PackManifest[]): ReviewDelta {
-  const diff = diffDesigns(before, after)
+  const diff = reviewDiff(before, after)
   const sides = packsOfEachSide(before, after, packs)
   const additions = diff.blocksAdded.map((node) => node.name)
   const removals = diff.blocksRemoved.map((node) => node.name)
@@ -179,9 +181,10 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
       const from = nameOf(after, pair.after.from)
       const to = nameOf(after, pair.after.to)
       const keys = new Set([...Object.keys(pair.before.props), ...Object.keys(pair.after.props)].filter((key) => !sameValue(pair.before.props[key], pair.after.props[key])))
+      const id = pair.before.id === pair.after.id ? ' changed' : `: ID ${pair.before.id} → ${pair.after.id}`
       const label = pair.before.label !== pair.after.label ? (pair.after.label !== undefined ? ` now says “${pair.after.label}”` : ', its words taken away') : ''
       const was = endsMoved(pair) ? `, it was ${nameOf(before, pair.before.from)} → ${nameOf(before, pair.before.to)}` : ''
-      return `${from} → ${to} changed${was}${keys.size > 0 ? ` (${[...keys].join(', ')})` : ''}${label}`
+      return `${from} → ${to}${id}${was}${keys.size > 0 ? ` (${[...keys].join(', ')})` : ''}${label}`
     }),
   ]
 
@@ -207,16 +210,22 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
   // came out: a confirmation proves the question the rule already asked, and the answer it settles
   // is the evidence question alone, so a question that only changed its outcome is neither new nor
   // no longer asked.
-  const identityOf = (finding: Finding): string =>
-    [finding.packId, finding.ruleId, finding.targetId, finding.severity, finding.kind ?? '', finding.propertyKey ?? ''].join(':')
+  const target = laterTargetOf(before, after)
+  const identityOf = (finding: Finding, id: string | null): string =>
+    JSON.stringify([finding.packId, finding.ruleId, id, finding.severity, finding.kind, finding.propertyKey])
+  const earlierKey = (finding: Finding) => identityOf(finding, target(finding))
+  const laterKey = (finding: Finding) => identityOf(finding, finding.targetId)
   const beforeFindings = runRules(before, sides.before)
   const afterFindings = runRules(after, sides.after)
-  const had = new Set(beforeFindings.map(identityOf))
-  const has = new Set(afterFindings.map(identityOf))
+  const had = new Set(beforeFindings.map(earlierKey))
+  const has = new Set(afterFindings.map(laterKey))
+  const gone = beforeFindings.filter((finding) => !has.has(earlierKey(finding)))
+  const isUnverified = lostRetryEvidenceTest(before, after, sides.after, afterFindings)
   // The words are still what a person reads, once per distinct sentence.
   const questions = {
-    new: [...new Set(afterFindings.filter((finding) => !had.has(identityOf(finding))).map((finding) => finding.question))],
-    resolved: [...new Set(beforeFindings.filter((finding) => !has.has(identityOf(finding))).map((finding) => finding.question))],
+    new: [...new Set(afterFindings.filter((finding) => !had.has(laterKey(finding))).map((finding) => finding.question))],
+    resolved: [...new Set(gone.filter((finding) => !isUnverified(finding)).map((finding) => finding.question))],
+    unverified: [...new Set(gone.filter(isUnverified).map((finding) => finding.question))],
   }
 
   const diagramDefaultsChanged = (Object.keys(before.about ?? {}) as (keyof NonNullable<Model['about']>)[])
@@ -305,7 +314,7 @@ function sameOwnerStory(one: ModelNode, other: ModelNode): boolean {
 }
 
 function emptyDelta(): ReviewDelta {
-  return { additions: [], removals: [], renames: [], connections: [], propertyEdits: [], ownership: [], questions: { new: [], resolved: [] }, ruleChanges: [] }
+  return { additions: [], removals: [], renames: [], connections: [], propertyEdits: [], ownership: [], questions: { new: [], resolved: [], unverified: [] }, ruleChanges: [] }
 }
 
 /** The one count of a delta, for every reader that says "N changes since the review" (roadmap #173,
@@ -320,6 +329,7 @@ export function deltaCountOf(delta: ReviewDelta): number {
     delta.ownership.length +
     delta.questions.new.length +
     delta.questions.resolved.length +
+    delta.questions.unverified.length +
     delta.ruleChanges.length
   )
 }

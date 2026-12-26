@@ -28,6 +28,21 @@ export async function checkMoreScroll(browser, url) {
     try {
       await page.goto(url + '?example=orders')
       await page.locator('.react-flow__node').first().waitFor()
+      if (width === 1440) {
+        const palette = page.locator('.palette--compact')
+        await palette.waitFor()
+        const fade = (visible) => page.waitForFunction((wanted) =>
+          getComputedStyle(document.querySelector('.palette--compact'), '::after').opacity === (wanted ? '1' : '0'), visible)
+        await fade(true)
+        await palette.evaluate((rail) => { rail.scrollTop = rail.scrollHeight })
+        await fade(false)
+        await palette.evaluate((rail) => { rail.scrollTop = 0 })
+        await fade(true)
+        await page.getByRole('button', { name: 'More', exact: true }).press('Enter')
+        await sheet.getByRole('button', { name: 'Advanced tools' }).waitFor()
+        assert(await sheet.locator('.popover__body').evaluate((body) => body.scrollHeight <= body.clientHeight), 'More needs scrolling before either fold opens')
+        await page.keyboard.press('Escape')
+      }
       await page.getByRole('button', { name: 'Overview' }).first().click()
       await page.getByRole('button', { name: 'More', exact: true }).click()
       await sheet.waitFor()
@@ -39,6 +54,14 @@ export async function checkMoreScroll(browser, url) {
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
       assert(await rows.first().evaluate((row) => row === document.activeElement), `${where}: the Overview took the focus from the More sheet`)
 
+      // Both folds open independently. Their combined rows exercise the fades even on desktop.
+      const advanced = sheet.getByRole('button', { name: 'Advanced tools' })
+      assert.equal(await advanced.getAttribute('aria-expanded'), 'false')
+      await advanced.press('Enter')
+      await sheet.getByRole('button', { name: 'View', exact: true }).press('Space')
+      await sheet.getByRole('button', { name: /^Custom blocks/ }).waitFor()
+      await sheet.getByRole('radio', { name: 'Dark', exact: true }).waitFor()
+      await scrollTo(0)
       await cueIs(false, true)
       await scrollTo(0.5)
       await cueIs(true, true)

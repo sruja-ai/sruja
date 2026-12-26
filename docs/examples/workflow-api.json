@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "edges": [],
+  "blocks": [
+    {
+      "type": "change",
+      "label": "Proposed change",
+      "colour": "#217071",
+      "category": "Review",
+      "extends": "core.general",
+      "props": [
+        {
+          "key": "contract",
+          "label": "contract",
+          "type": "boolean"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "api",
+      "name": "api",
+      "type": "change",
+      "props": {
+        "contract": true
+      }
+    }
+  ],
+  "policies": [
+    {
+      "schemaVersion": 1,
+      "id": "change-review",
+      "name": "Change review",
+      "version": "1.0.0",
+      "maintainer": "Fixture team",
+      "description": "Advisory handoff for a proposed change.",
+      "rules": [
+        {
+          "id": "contract",
+          "severity": "warn",
+          "appliesTo": [
+            "change"
+          ],
+          "when": {
+            "prop": "contract",
+            "eq": true
+          },
+          "question": "Are the contract tests current for r2?",
+          "why": "Evidence is expired. Clients rely on the response shape.",
+          "suggestion": "API team — Run the contract suite on this revision."
+        }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import { paletteEntry } from '../packs/resolve.ts'
 import type { PackManifest, PropField } from '../packs/types.ts'
 import { freshConnectionProps } from './connectionDefaults.ts'
 import { describeConnection, interactionOf, without } from './connections.ts'
-import { evidenceAfterChange, OUTLINE_SOURCE } from './evidence.ts'
+import { evidenceAfterChange, isPartialSource, MERMAID_SOURCE, OUTLINE_SOURCE } from './evidence.ts'
 import { isGroup } from './groups.ts'
 import { isNote } from './notes.ts'
 import { isStandIn } from './standIn.ts'
@@ -46,9 +46,9 @@ export function planBlockTypeChange(model: Model, packs: readonly PackManifest[]
   // Outline and Mermaid imports record the type guess under the empty key.
   // Other importers use that key for the block itself, so retain their provenance.
   const source = node.evidence?.['']
-  const guessedType = source?.origin === 'inferred' && (source.tool === OUTLINE_SOURCE || source.tool === 'mermaid import')
+  const guessedType = source?.origin === 'inferred' && (source.tool === OUTLINE_SOURCE || source.tool === MERMAID_SOURCE)
   const typeKey = guessedType ? '' : 'type'
-  const tool = source?.tool === OUTLINE_SOURCE || node.evidence?.type?.tool === OUTLINE_SOURCE ? OUTLINE_SOURCE : undefined
+  const tool = [source?.tool, node.evidence?.type?.tool].find(isPartialSource)
   const replacement: ModelNode = {
     ...node,
     type,

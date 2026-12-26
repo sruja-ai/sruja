@@ -429,3 +429,24 @@
     top: min(50%, calc(100% - 22px / var(--zoom, 1) + 12px));
   }
 }
+
+/* Keep the middle clear for the diagram on short touch screens. */
+@media (width < 900px) and (height < 500px) and (orientation: landscape) and (any-pointer: coarse) {
+  .app__body:not(:has(> .inspector)) .canvas .canvas-play {
+    left: auto;
+    right: var(--space-16);
+    translate: none;
+    max-width: 32%;
+  }
+}
+
+@media (width < 600px) and (height < 500px) and (orientation: landscape) and (any-pointer: coarse) {
+  .app__body:not(:has(> .inspector)) .canvas .canvas-play {
+    width: 44px;
+    justify-content: center;
+  }
+
+  .app__body:not(:has(> .inspector)) .canvas-play span {
+    display: none;
+  }
+}

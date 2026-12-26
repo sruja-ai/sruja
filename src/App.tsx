@@ -16,17 +16,16 @@ import { MoveDialog } from './panels/MoveDialog.tsx'
 import { offerRefusedVersion } from './state/refusedVersion.ts'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
-import { TimelineDialog } from './panels/TimelineDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
 const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { TidySheet } from './panels/TidySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
-import { ShareDialog } from './panels/ShareDialog.tsx'
 import { Library } from './panels/Library.tsx'
 import { DriveSaveDialog } from './panels/DriveSaveDialog.tsx'
 import { SearchDialog } from './panels/SearchDialog.tsx'
+import { BrowserReviewAsk } from './panels/BrowserReviewAsk.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { AppFoot } from './panels/AppFoot.tsx'
@@ -89,6 +88,7 @@ export function App() {
   const presenting = useUi((state) => state.presenting !== null)
   const overview = useUi((state) => state.overview)
   const describing = useUi((state) => state.describing)
+  const importing = useUi((state) => state.importing)
   const deleting = useUi((state) => state.deleting)
   // A selector must return the same value until the state really changes, so several settings are selected through a
   // comparison of their values: what is kept of the interface between visits changes only when one of them does.
@@ -153,11 +153,11 @@ export function App() {
   }, [])
 
   // The report a migration left to be shown once, read after the startup and the links have settled,
-  // and held back while a talk is on show (the change, phase 5B) — read when it is not.
+  // and held back while a talk is on show or a sheet has the focus (the change, phase 5B) — read when neither is.
   useEffect(() => {
-    if (!ready || presenting || describing || deleting !== null) return
+    if (!ready || presenting || describing || importing || deleting !== null) return
     useUi.getState().setMigrationReport(pendingMigrationReport(pageStorage()))
-  }, [ready, presenting, describing, deleting])
+  }, [ready, presenting, describing, importing, deleting])
 
   // A talk a link asked for starts once the canvas is on screen to show it.
   useEffect(() => {
@@ -231,17 +231,16 @@ export function App() {
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
-        {!presenting && <OnDemandSheets />}
-        {!presenting && <TimelineDialog />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
         {!presenting && <TidySheet />}
         {!presenting && <Library />}
         {/* Link settings can open over the Library from a link row. */}
-        {!presenting && <ShareDialog />}
+        {!presenting && <OnDemandSheets />}
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
         {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
+        {!presenting && <BrowserReviewAsk />}
         {/* Last, so it is drawn over any open dialog and takes the focus from it. */}
         <StaleTabDialog />
         <Toasts />

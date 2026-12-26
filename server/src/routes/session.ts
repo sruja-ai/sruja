@@ -17,7 +17,7 @@ function checked(env: Env): boolean {
 
 export function answerConfig(request: Request, env: Env, allowed: Allowed): Response {
   return request.method === 'GET'
-    ? reply(200, allowed, { turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null, maxBytes: SHARE_MAX_BYTES, days: daysIn(env) })
+    ? reply(200, allowed, { turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null, maxBytes: SHARE_MAX_BYTES, days: daysIn(env), ...(env.PERSONAL_TEAMS ? { personalTeams: true } : {}) })
     : reply(404, allowed, { error: 'unknown' })
 }
 
@@ -174,7 +174,7 @@ export async function meSession(request: Request, res: MeRes, env: MeEnv, sessio
     return
   }
   const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
-  const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session)
+  const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session, env.PERSONAL_TEAMS)
   if (!back.ok) {
     // A token that does not verify is 401; the word is the same one the share routes use.
     reply(401, { error: back.error })

@@ -53,6 +53,46 @@ describe('comparing two designs', () => {
     expect(same.kept.length).toBeGreaterThan(0)
   })
 
+  describe('between versions of one design', () => {
+    const DIES = 'core-single-instance-service'
+    const shop = (instances: Record<string, number>, names: Record<string, string> = {}) =>
+      model(
+        [node('client1', 'client'), ...['orders', 'payments', 'stock'].map((id) => ({ ...node(id, 'service', { instances: instances[id] ?? 3 }), name: names[id] ?? id }))],
+        ['orders', 'payments', 'stock'].map((id) => edge('client1', id)),
+      )
+    const targets = (questions: readonly Question[]) => questions.filter((q) => q.ruleId === DIES).flatMap((q) => q.findings.map((finding) => finding.targetId))
+
+    it('adds a question for another block although it was already asked about one', () => {
+      const said = compareDesigns(shop({ payments: 1 }), shop({ payments: 1, orders: 1 }), [core], [core])
+      expect([targets(said.added), targets(said.kept), targets(said.settled)]).toEqual([['orders'], ['payments'], []])
+    })
+
+    it('settles a question for the one block that answered it', () => {
+      const said = compareDesigns(shop({ payments: 1, orders: 1 }), shop({ payments: 1 }), [core], [core])
+      expect([targets(said.added), targets(said.kept), targets(said.settled)]).toEqual([[], ['payments'], ['orders']])
+    })
+
+    it('follows a block through a rename', () => {
+      const said = compareDesigns(shop({ payments: 1 }), shop({ payments: 1 }, { payments: 'Billing' }), [core], [core])
+      expect([targets(said.added), targets(said.kept), targets(said.settled)]).toEqual([[], ['payments'], []])
+    })
+
+    it('follows a connection that an import numbered afresh', () => {
+      const before = shop({})
+      const after = { ...before, edges: before.edges.map((one, at) => ({ ...one, id: `new${at}` })) }
+      const said = compareDesigns(before, after, [core], [core])
+      expect([said.added, said.settled]).toEqual([[], []])
+      expect(said.kept.length).toBeGreaterThan(0)
+    })
+  })
+
+  it('matches questions by their words alone where two designs only happen to share ids', () => {
+    const one = model([{ ...node('svc1', 'service'), name: 'Orders' }, { ...node('svc2', 'service', { instances: 3 }), name: 'Stock' }])
+    const two = model([{ ...node('svc1', 'service', { instances: 3 }), name: 'Search' }, { ...node('svc2', 'service'), name: 'Maps' }])
+    const said = compareDesigns(one, two, [core], [core])
+    expect([said.added, said.settled]).toEqual([[], []])
+  })
+
   it('says what each settled question is about, in the names of the drawing', () => {
     const said = compareDesigns(mine(), other(), [core], [core])
 
@@ -111,7 +151,7 @@ describe('saying what changed between two versions', () => {
     )
 
   /** No questions to count, so the summary says only what the drawing itself changed. */
-  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const noQuestions: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
 
   /** One question, as the review would hand it over: only its words matter here. */
   const askedOf = (question: string): Question => ({ ruleId: 'core-db-no-replica', packId: 'core', severity: 'warn', question, why: 'The store has one copy.', findings: [] })
@@ -255,6 +295,7 @@ describe('saying what changed between two versions', () => {
     )
     const questions: DesignComparison = {
       settled: [askedOf('What happens if the primary fails?')],
+      unverified: [],
       kept: [],
       added: [askedOf('How much data does the store hold in time?')],
     }
@@ -345,7 +386,7 @@ describe('landingBlockOf', () => {
 
 describe('diffDesigns', () => {
   const base = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
-  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const noQuestions: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
   const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
 
   it('says a block whose technology or words changed, where its id kept', () => {
@@ -520,7 +561,7 @@ describe('publishedAside', () => {
 
 describe('summarizeChanges', () => {
   const base = () => model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till.' }], [])
-  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const noQuestions: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
   const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
 
   it('says a kept block whose settings moved, with which of them moved', () => {

@@ -16,7 +16,7 @@ import { ungroup } from '../model/ops.ts'
 import { separateOverlaps } from '../model/overlaps.ts'
 import { resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
 import { defaultsOfNode } from '../packs/properties.ts'
-import { isServiceSetting } from '../model/serviceSettings.ts'
+import { isServiceSetting, isUnknownSetting } from '../model/serviceSettings.ts'
 import { confirmEvidence as confirmValue } from '../model/evidence.ts'
 import type { BlockPatch, EdgePatch, Point } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
@@ -266,7 +266,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       const by = useUi.getState().author.trim() || 'Someone'
       change((model, packs) => {
         const node = model.nodes.find((candidate) => candidate.id === targetId)
-        const fallback = node && isServiceSetting(packs, node.type, key) ? defaultsOfNode(packs, node.type)[key] : undefined
+        const fallback = node && (isServiceSetting(packs, node.type, key) || isUnknownSetting(packs, node, key)) ? defaultsOfNode(packs, node.type)[key] : undefined
         return confirmValue(model, targetId, key, by, new Date().toISOString(), fallback)
       })
     },

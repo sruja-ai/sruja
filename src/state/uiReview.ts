@@ -41,6 +41,8 @@ export type ReviewReturn = {
   followed: { key: string; about: string }
   /** The open cards as they stood, in the order they were read: where the question is gone and its card with it, the review lands on the one after it. */
   order: readonly string[]
+  /** True when the card left behind was a violated CI-blocking invariant, so clearing it can announce the gate is clear even with no open findings left. */
+  blocking?: boolean
 }
 
 /** Where a card of the review stands: among the open questions, the put aside, or the answered. */
@@ -58,7 +60,7 @@ export type ReturnAccount =
    * where its own card goes on asking it of another thing, and says so in itself; `none` where its place among the open
    * cards is not known, or nothing is left to land on.
    */
-  | { kind: 'cleared'; followed: string; landed: string | null; section: ReviewSection | null; stood: 'before' | 'after' | 'here' | 'none'; question: string; about: string }
+  | { kind: 'cleared'; followed: string; landed: string | null; section: ReviewSection | null; stood: 'before' | 'after' | 'here' | 'none'; question: string; about: string; blocking?: boolean }
 
 /** What the review looks at: the diagram on screen, or the whole system it belongs to. */
 export type ReviewScope = 'diagram' | 'system'
@@ -74,9 +76,9 @@ export type ReviewSlice = {
   reviewOpen: readonly string[]
   /** What the review looks at: the diagram on screen, or every diagram of the system it belongs to. */
   reviewScope: ReviewScope
-  /** Whether deployment assumptions are shown inline (`full`) or grouped separately (`conceptual`). */
+  /** Whether questions about running the system are shown inline (`full`, All questions) or folded in their own group (`conceptual`, Design only). */
   reviewView: ReviewView
-  /** Whether the collapsible Deployment assumptions section in Conceptual review is expanded. */
+  /** Whether the group of questions about running the system is expanded in the Design only view. */
   reviewDeploymentOpen: boolean
   /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
   reviewFocus: ReviewFocus | null
@@ -104,9 +106,9 @@ export type ReviewSlice = {
   setReviewOpen: (keys: readonly string[]) => void
   /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
   setReviewScope: (scope: ReviewScope) => void
-  /** Switches between Full review and Conceptual view without altering model data, answers, or enabled rules. */
+  /** Switches between the All questions and Design only views without altering model data, answers, or enabled rules. */
   setReviewView: (view: ReviewView) => void
-  /** Expands or collapses the Deployment assumptions section in Conceptual review. */
+  /** Expands or collapses the group of questions about running the system. */
   setReviewDeploymentOpen: (open: boolean) => void
   setReviewFocus: (focus: ReviewFocus | null) => void
   setReviewReturn: (left: ReviewReturn | null) => void

@@ -2,7 +2,7 @@ import { sameValue } from '../../io/compare.ts'
 import { aboutValueOf, resolveAbout, safeHref } from '../../model/about.ts'
 import { interactionOf } from '../../model/connections.ts'
 import { isConfirmed, needsConfirmation } from '../../model/evidence.ts'
-import { isFromOutline, isServiceSetting } from '../../model/serviceSettings.ts'
+import { isServiceSetting, isUnknownSetting } from '../../model/serviceSettings.ts'
 import type { Model, ModelEdge, ModelNode, Props } from '../../model/types.ts'
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode } from '../properties.ts'
 import type { PackManifest, PropField } from '../types.ts'
@@ -11,7 +11,7 @@ import type { Finding } from '../../rules/types.ts'
 
 /**
  * Core rules that ask about runtime deployment, scaling, replication, backups, or operations
- * readiness rather than the conceptual structure of the system. In Conceptual review these are
+ * readiness rather than the conceptual structure of the system. In the Design only view these are
  * grouped separately so their unresolved count and details stay reachable without crowding design
  * questions.
  */
@@ -158,7 +158,7 @@ function nodeInputs(ruleId: string, node: ModelNode, model: Model, packs: readon
     if (!field) continue
     if (!shouldIncludeContextKey(ruleId, key, node.props, defaults)) continue
     const serviceSetting = isServiceSetting(packs, node.type, key)
-    inputs.push(describeProp(field, node.props, defaults, node.evidence, 'block', serviceSetting, isFromOutline(node.evidence) && serviceSetting))
+    inputs.push(describeProp(field, node.props, defaults, node.evidence, 'block', serviceSetting, isUnknownSetting(packs, node, key)))
   }
   if (ruleId === 'core-data-size-follows-rate') {
     const writing = new Set(['writes', 'read-write'])
@@ -220,7 +220,7 @@ function describeProp(
   evidence: ModelNode['evidence'] | ModelEdge['evidence'],
   kind: 'block' | 'connection',
   serviceSetting: boolean,
-  fromOutlineServiceSetting: boolean,
+  unknownSetting: boolean,
 ): FindingInput {
   const stored = props[field.key]
   const fallback = defaults[field.key]
@@ -247,7 +247,7 @@ function describeProp(
   if (fallback === undefined || fallback === null || fallback === '') {
     return { key: field.key, label: field.label, value: 'not set', source: 'unset' }
   }
-  if (fromOutlineServiceSetting) {
+  if (unknownSetting) {
     return { key: field.key, label: field.label, value: `not supplied — assumed default ${formatted}`, source: 'default' }
   }
   return { key: field.key, label: field.label, value: `${formatted} (default — not set on this ${kind})`, source: 'default' }

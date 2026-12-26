@@ -110,6 +110,32 @@ async function groupsOf(page) {
   )
 }
 
+/** Opens the system switcher from the bar when shown, or from the Map tab when the root shares its system's name (#498). */
+async function openSwitcher(page) {
+  const barTrigger = page.locator('.topbar__trail .system-switcher__trigger')
+  if ((await barTrigger.count()) > 0 && (await barTrigger.first().isVisible())) {
+    await barTrigger.first().click()
+    return
+  }
+  const mapTab = page.locator('#palette-tab-map')
+  if ((await mapTab.count()) > 0) await mapTab.click()
+  const expand = page.getByRole('button', { name: 'Show the map' })
+  if ((await expand.count()) > 0) await expand.click()
+  await page.locator('.system-switcher__trigger').first().click()
+}
+
+/** The bar's accessible location: nav label, ancestor crumbs, and current diagram name. */
+async function wayParts(page) {
+  return page.evaluate(() => {
+    const nav = document.querySelector('.topbar__trail')
+    return {
+      navLabel: nav?.getAttribute('aria-label') ?? null,
+      ancestors: Array.from(nav?.querySelectorAll('.topbar__crumb-name') ?? []).map((one) => one.textContent?.trim() ?? ''),
+      current: document.querySelector('.topbar__diagram-name')?.textContent?.trim() ?? null,
+    }
+  })
+}
+
 /** A whole-system question of one block, of the group named — a question of several things opens to name them, and is not the one followed. */
 const rowOf = (page, group) => page.locator('.review__group', { hasText: group }).locator('.finding__main[aria-label]').first()
 
@@ -178,7 +204,7 @@ async function run() {
     // The bundled packs are held back a moment, so the page first counts without them, as a visit
     // on a slow road would (the PR #135 review's second finding).
     let heldBack = 0
-    await context.route(/\/manifest[^/]*\.js$/, async (route) => {
+    await context.route(/\/(?:manifest|packs)[^/]*\.js$/, async (route) => {
       heldBack += 1
       await new Promise((done) => setTimeout(done, 700))
       await route.continue()
@@ -221,11 +247,13 @@ async function run() {
     assert.ok(!groups.includes('Ledger, inside'), 'the child that asks nothing is not listed')
     const said = await page.evaluate(() => document.querySelector('.review')?.textContent ?? '')
     assert.ok(said.includes('Payments overview ›'), 'the way from the top is said under the name')
-    // The groups add up to what the line says the system asks.
-    const groupCounts = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('.review__group[aria-label] .review__pack-count')).map((one) => Number(/\d+/.exec(one.textContent ?? '')?.[0])),
-    )
-    assert.equal(groupCounts.reduce((sum, one) => sum + one, 0), inSystem, 'the groups add up to what the line says of the system')
+    // A delayed pack can add findings between choosing the scope and reading its groups.
+    // Compare both displays in one browser snapshot, independent of when the pack arrives.
+    const { groupCounts, systemCount } = await page.evaluate(() => ({
+      groupCounts: Array.from(document.querySelectorAll('.review__group[aria-label] .review__pack-count')).map((one) => Number(/\d+/.exec(one.textContent ?? '')?.[0])),
+      systemCount: Number(/(\d+) in system/.exec(document.querySelector('.statusbar__system')?.textContent ?? '')?.[1]),
+    }))
+    assert.equal(groupCounts.reduce((sum, one) => sum + one, 0), systemCount, 'the groups add up to what the line says of the system')
 
     // ---------------------------------------------------------------- 4. following a question to its diagram, and back
     console.error('step 4.');
@@ -237,15 +265,21 @@ async function run() {
     assert.equal(await page.evaluate(() => history.length), historyBefore + 1, 'exactly one entry pushed')
     assert.ok(address(page).includes(`diagram=${FRAUD_ID}`), `the address follows: ${address(page)}`)
     assert.equal(await page.getByRole('radio', { name: 'Whole system', checked: true }).count(), 1, 'the scope is kept while the question is followed')
-    const way = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('.topbar__trail .topbar__crumb-name')).map((one) => one.textContent?.trim() ?? ''),
+    const way = await wayParts(page)
+    assert.equal(way.navLabel, 'The way here', 'the breadcrumb nav has its accessible label')
+    assert.deepEqual(
+      way.ancestors,
+      ['Payments overview', 'Payment API, inside', 'Authorization, inside'],
+      `the bar lists the ancestor path: ${way.ancestors.join(' › ')}`,
     )
-    assert.ok(way.includes('Fraud detection, inside'), `the bar tells the way to what was followed: ${way.join(' › ')}`)
+    assert.equal(way.current, 'Fraud detection, inside', 'the bar title names the followed diagram')
+    assert.ok(!way.ancestors.includes('Fraud detection, inside'), 'the followed diagram is not duplicated in the ancestor crumbs')
     await shot(page, '03-followed-to-fraud')
     await page.goBack()
     await waitDiagram(page, ROOT_ID)
     await page.waitForTimeout(400)
     assert.equal(await openId(page), ROOT_ID, "the browser's own Back comes home")
+    assert.equal(await page.getByRole('radio', { name: 'Whole system', checked: true }).count(), 1, 'Back retains the Whole system scope')
     const viewBack = await viewOf(page)
     assert.ok(viewBefore && viewBack && Math.abs(viewBack.zoom - viewBefore.zoom) < 0.05, `the view comes back with you: ${JSON.stringify(viewBack)} against ${JSON.stringify(viewBefore)}`)
 
@@ -271,8 +305,27 @@ async function run() {
     await page.waitForTimeout(400)
     assert.equal(await openId(page), API_ID, 'following the pointing opens the child')
     const writes = await page.evaluate(() => window.__historyWrites)
-    assert.deepEqual(writes.filter(([kind]) => kind === 'push').length, 1, `one entry pushed, as any move of the person's own: ${JSON.stringify(writes)}`)
-    assert.deepEqual(writes.filter(([kind]) => kind === 'replace').length, 0, `nothing stood in the place of another entry: ${JSON.stringify(writes)}`)
+    const pushes = writes.filter(([kind]) => kind === 'push')
+    const replaces = writes.filter(([kind]) => kind === 'replace')
+    assert.equal(pushes.length, 1, `one entry pushed, as any move of the person's own: ${JSON.stringify(writes)}`)
+    assert.ok(pushes[0][1].includes(`diagram=${API_ID}`), `the push targets the child diagram: ${JSON.stringify(writes)}`)
+    assert.ok(replaces.length <= 1, `at most one replace to save the leaving visit (#216): ${JSON.stringify(writes)}`)
+    if (replaces.length === 1) {
+      assert.ok(replaces[0][1].includes(`diagram=${ROOT_ID}`), `the replace updates the leaving root entry, not another: ${JSON.stringify(writes)}`)
+      const replaceAt = writes.findIndex(([kind]) => kind === 'replace')
+      const pushAt = writes.findIndex(([kind]) => kind === 'push')
+      assert.ok(replaceAt < pushAt, `the leaving entry is updated before pushing the child: ${JSON.stringify(writes)}`)
+    }
+    // Back returns to the root with the Review panel and This diagram scope intact; Forward returns to the child.
+    await page.goBack()
+    await waitDiagram(page, ROOT_ID)
+    await page.waitForTimeout(300)
+    assert.equal(await openId(page), ROOT_ID, 'Back returns to the root after following the pointing')
+    assert.equal(await page.getByRole('radio', { name: 'This diagram', checked: true }).count(), 1, 'Back retains This diagram scope')
+    await page.goForward()
+    await waitDiagram(page, API_ID)
+    await page.waitForTimeout(300)
+    assert.equal(await openId(page), API_ID, 'Forward returns to the child')
     // Undo is not the way back from a visit: nothing of the drawing was changed by it.
     await page.keyboard.press(`${CMD}+z`)
     await page.waitForTimeout(300)
@@ -439,7 +492,7 @@ async function run() {
     // for all the same: the choosing stays open to try again, and the diagram being moved stands
     // exactly where it stood — which, once the keeping is given back, keeps the move.
     // The walk goes into the system of one diagram, whose move the switcher offers.
-    await page5b.locator('.system-switcher__trigger').click()
+    await openSwitcher(page5b)
     await page5b.getByRole('menuitemradio', { name: /C overview/ }).click()
     await page5b.waitForTimeout(600)
     await page5b.evaluate(() => {
@@ -457,7 +510,7 @@ async function run() {
         return window.__keeping.call(this, key, value)
       }
     })
-    await page5b.locator('.system-switcher__trigger').click()
+    await openSwitcher(page5b)
     await page5b.getByRole('menuitem', { name: 'Move into a system…' }).click()
     await page5b.waitForSelector('.move', { timeout: 5000 })
     await page5b.locator('.move').getByRole('button', { name: 'A overview' }).click()
@@ -519,13 +572,13 @@ async function run() {
     await pageBack.waitForTimeout(300)
 
     // Onto the standalone diagram, by the map: an entry of the person's own is written.
-    await pageBack.locator('.system-switcher__trigger').click()
+    await openSwitcher(pageBack)
     await pageBack.getByRole('menuitemradio', { name: /Sole overview/ }).click()
     await pageBack.waitForTimeout(600)
     assert.equal(await pageBack.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').open), 's-root', 'the walk stands on the standalone')
 
     // The switcher offers the move for a system of one: the diagram on screen goes into the other.
-    await pageBack.locator('.system-switcher__trigger').click()
+    await openSwitcher(pageBack)
     await pageBack.getByRole('menuitem', { name: 'Move into a system…' }).click()
     await pageBack.waitForSelector('.move', { timeout: 5000 })
     await pageBack.locator('.move').getByRole('button', { name: 'Target overview' }).click()
@@ -536,21 +589,21 @@ async function run() {
     const addressAfterMove = pageBack.url()
     assert.ok(addressAfterMove.includes('diagram=s-root'), `the page is re-landed on the moved diagram: ${addressAfterMove}`)
 
-    // Taken back: the diagram stands where it stood, and the way to it is the old way.
+    // Taken back: the diagram stands where it stood, and the bar shows it at its own top.
     await pageBack.keyboard.press(`${CMD}+z`)
     await pageBack.waitForTimeout(500)
-    const crumbsAfterUndo = await pageBack.evaluate(() => Array.from(document.querySelectorAll('.topbar__trail .topbar__crumb-name')).map((one) => one.textContent?.trim() ?? ''))
-    // The way to it is the tree's: its parent alone. The diagram on screen is a crumb as well.
-    assert.deepEqual(crumbsAfterUndo, ['Sole overview'], `the way to the diagram on screen is the old way: ${crumbsAfterUndo.join(' › ')}`)
+    const afterUndo = await wayParts(pageBack)
+    assert.deepEqual(afterUndo.ancestors, [], `no ancestors after undoing the move: ${afterUndo.ancestors.join(' › ')}`)
+    assert.equal(afterUndo.current, 'Sole overview', `the diagram on screen is the old standalone: ${afterUndo.current}`)
 
     // The browser's own Back goes to the entry that was there before the move was made.
     await pageBack.goBack()
     await waitDiagram(pageBack, 't-root')
     await pageBack.waitForTimeout(400)
     assert.ok(pageBack.url().includes('diagram=t-root'), `the address is the one before the move: ${pageBack.url()}`)
-    const crumbsAfterBack = await pageBack.evaluate(() => Array.from(document.querySelectorAll('.topbar__trail .topbar__crumb-name')).map((one) => one.textContent?.trim() ?? ''))
-    // At the target's top there is no way; the crumb is the diagram itself.
-    assert.deepEqual(crumbsAfterBack, ['Target overview'], `the way at the target's top is no way at all: ${crumbsAfterBack.join(' › ')}`)
+    const afterBack = await wayParts(pageBack)
+    assert.deepEqual(afterBack.ancestors, [], `the way at the target's top has no ancestors: ${afterBack.ancestors.join(' › ')}`)
+    assert.equal(afterBack.current, 'Target overview', `the bar title names the target overview: ${afterBack.current}`)
 
     assert.deepEqual(errorsBack, [], 'the page raised no error across the back-and-forth')
     await contextBack.close()

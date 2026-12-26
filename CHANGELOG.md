@@ -1,5 +1,131 @@
 # Changelog
 
+## [0.13.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.12.0...sruja-v0.13.0) (2026-12-26)
+
+
+### Features
+
+* **cli:** show in diff when worst-case retry calls increase ([#885](https://github.com/sruja-ai/sruja/issues/885)) ([eb4dd3f](https://github.com/sruja-ai/sruja/commit/eb4dd3ff054ca7094cb04c2905826702a39d71da)), closes [#872](https://github.com/sruja-ai/sruja/issues/872)
+* **cli:** warn when requested and evaluated pack versions differ ([#879](https://github.com/sruja-ai/sruja/issues/879)) ([0cf0c13](https://github.com/sruja-ai/sruja/commit/0cf0c1370e9dee24c4780d3d72ccea01dd1c02b4))
+* **import:** open existing systems directly from the empty canvas ([#878](https://github.com/sruja-ai/sruja/issues/878)) ([ab66a35](https://github.com/sruja-ai/sruja/commit/ab66a35445dad784714cca13e5374d5459e5480b))
+* **import:** validate AI-generated diagrams and explain corrections ([#881](https://github.com/sruja-ai/sruja/issues/881)) ([e8baffb](https://github.com/sruja-ai/sruja/commit/e8baffb163e60677bbbe19cd4213ea4fa65654c0))
+* **review:** jump from the CI blocker count to the first blocking finding ([#870](https://github.com/sruja-ai/sruja/issues/870)) ([#880](https://github.com/sruja-ai/sruja/issues/880)) ([44ec441](https://github.com/sruja-ai/sruja/commit/44ec441cb8cdb08e351ad44504d8f07c9db9f77b))
+* **review:** open company policies from pack settings ([#884](https://github.com/sruja-ai/sruja/issues/884)) ([b5ee2a3](https://github.com/sruja-ai/sruja/commit/b5ee2a39f69ac800d15eedbb731891aab0f97362))
+
+
+### Bug Fixes
+
+* **build:** load the layers editor when its section opens ([#892](https://github.com/sruja-ai/sruja/issues/892)) ([913949d](https://github.com/sruja-ai/sruja/commit/913949d6bfbe8e733ff7971bd4cb984cd81611eb))
+* **concerns:** use the local date and show team concerns below the key journeys ([#858](https://github.com/sruja-ai/sruja/issues/858)) ([e62694b](https://github.com/sruja-ai/sruja/commit/e62694baaf9d6acdf0288f60341d123d9d365e08))
+* **import:** keep import choices together on narrow screens ([#882](https://github.com/sruja-ai/sruja/issues/882)) ([a1517b6](https://github.com/sruja-ai/sruja/commit/a1517b6380f3222475cd423ff4c87df50b3e7725))
+* **phone:** keep the chosen tab when properties open after a tap ([#861](https://github.com/sruja-ai/sruja/issues/861)) ([c041fbf](https://github.com/sruja-ai/sruja/commit/c041fbffa857c549dcf8806dae2b4ee66a1f3f20))
+* **phone:** open a block's properties when it is tapped in a narrow window ([#857](https://github.com/sruja-ai/sruja/issues/857)) ([462ab4f](https://github.com/sruja-ai/sruja/commit/462ab4f40f0f091b702d07bf7b93e2e4b93e6c79))
+* **project:** clear a refused target file and show names in the link editor ([#859](https://github.com/sruja-ai/sruja/issues/859)) ([0763d67](https://github.com/sruja-ai/sruja/commit/0763d679c2f03aec91d4f9da9c91539f8becdb76))
+* **review:** keep lost retry evidence unverified across reimports ([#877](https://github.com/sruja-ai/sruja/issues/877)) ([b81eadd](https://github.com/sruja-ai/sruja/commit/b81eaddbf1730fcc1d373a1b10bf8b65127997c1))
+* **rules:** treat whitespace-only policy evidence as missing ([#865](https://github.com/sruja-ai/sruja/issues/865)) ([#883](https://github.com/sruja-ai/sruja/issues/883)) ([d6e5d37](https://github.com/sruja-ai/sruja/commit/d6e5d375c65611236a30f72153e8db6a570362db))
+* **share:** refresh the list of links for a copy and name places without IDs ([#860](https://github.com/sruja-ai/sruja/issues/860)) ([83e97ba](https://github.com/sruja-ai/sruja/commit/83e97ba4a87ca8e3bf95640f581a58b0f2674a9e))
+* **storage:** prevent duplicate migration backups and restore navigation checks ([#886](https://github.com/sruja-ai/sruja/issues/886)) ([e8f4db7](https://github.com/sruja-ai/sruja/commit/e8f4db7114321aef0043cac15fbd7e2699a3447c))
+
+## [0.12.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.11.1...sruja-v0.12.0) (2026-12-25)
+
+
+### Features
+
+* **blocks:** explain how shape and kind affect a review ([#816](https://github.com/sruja-ai/sruja/issues/816)) ([94a1662](https://github.com/sruja-ai/sruja/commit/94a1662573d887fbd4498c88063acf373e66f130))
+* **blocks:** let a single block use a different shape without changing its type ([#845](https://github.com/sruja-ai/sruja/issues/845)) ([948ad52](https://github.com/sruja-ai/sruja/commit/948ad52d2911f3ff4967aeaecf2ae30c646fc8bd))
+* **cli:** check linked projects in both Git trees during architecture review ([#837](https://github.com/sruja-ai/sruja/issues/837)) ([b3b838d](https://github.com/sruja-ai/sruja/commit/b3b838d9b892b739735ac1226da2ce537248a2f7))
+* **cli:** compare a working diagram with a local Git revision ([#815](https://github.com/sruja-ai/sruja/issues/815)) ([45c0157](https://github.com/sruja-ai/sruja/commit/45c01570a78dd20a07ff93525803e21073728af1)), closes [#247](https://github.com/sruja-ai/sruja/issues/247)
+* **cli:** compare multi-diagram files by name in sruja diff ([#793](https://github.com/sruja-ai/sruja/issues/793)) ([92331c1](https://github.com/sruja-ai/sruja/commit/92331c1407b46c7f9fe19e0aa81857efea355324))
+* **cli:** run the architecture comparison in one command ([#795](https://github.com/sruja-ai/sruja/issues/795)) ([5c95848](https://github.com/sruja-ai/sruja/commit/5c95848c8022dfee7b34950536d013ec122b51b0))
+* **cli:** validate diagram links across local project files ([#799](https://github.com/sruja-ai/sruja/issues/799)) ([00047f4](https://github.com/sruja-ai/sruja/commit/00047f4319f1b0f1de9411a3b843eaa563f2d0af))
+* **context:** trace labeled links on diagrams, flows and connections ([#825](https://github.com/sruja-ai/sruja/issues/825)) ([16c01be](https://github.com/sruja-ai/sruja/commit/16c01be39b8460af79016c86e25d3c8502cd7df4))
+* **directory:** link a block to another team's published system ([#794](https://github.com/sruja-ai/sruja/issues/794)) ([8f8af6a](https://github.com/sruja-ai/sruja/commit/8f8af6a92662e9b6db10c1394101997fb9a63aa1))
+* **directory:** link directly to a service inside a published system ([#833](https://github.com/sruja-ai/sruja/issues/833)) ([256db7b](https://github.com/sruja-ai/sruja/commit/256db7befd344c5c27bfdf2fd8cfbafe49443e4f))
+* **download:** choose outside links per attachment for one JSON copy ([#830](https://github.com/sruja-ai/sruja/issues/830)) ([1f550d9](https://github.com/sruja-ai/sruja/commit/1f550d9b0b602226f34865b91f1c83c2690cc766))
+* **editor:** offer opt-in, read-only WebMCP review and patch previews ([#835](https://github.com/sruja-ai/sruja/issues/835)) ([de62fe3](https://github.com/sruja-ai/sruja/commit/de62fe372d0ec18c7b85c98c7c8f53e150af47f7))
+* **help:** find team review, project navigation and recovery guides ([#824](https://github.com/sruja-ai/sruja/issues/824)) ([dbfa4bf](https://github.com/sruja-ai/sruja/commit/dbfa4bf01d717e1a89078545dd01378cb5eaa4eb))
+* **library:** browse linked diagrams from a local project folder ([#802](https://github.com/sruja-ai/sruja/issues/802)) ([7ea3fd2](https://github.com/sruja-ai/sruja/commit/7ea3fd2adf62f9634716f438883e4fbdc30a74f5))
+* **library:** show which directory systems and team links need attention ([#780](https://github.com/sruja-ai/sruja/issues/780)) ([295aba9](https://github.com/sruja-ai/sruja/commit/295aba9e4619b918a1fc04ad3e3289ead276590f))
+* **overview:** show declared dependency versions and open team review ([#831](https://github.com/sruja-ai/sruja/issues/831)) ([4d2103c](https://github.com/sruja-ai/sruja/commit/4d2103caa36f62ccef49c5f65ad3c54d30dfa5da))
+* **overview:** show which systems depend on a published one ([#235](https://github.com/sruja-ai/sruja/issues/235), switched off) ([#801](https://github.com/sruja-ai/sruja/issues/801)) ([f41a776](https://github.com/sruja-ai/sruja/commit/f41a776fdbcff3702b6279acc374dc32ab2cd76d))
+* **overview:** trace team concerns to evidence and affected flows ([#829](https://github.com/sruja-ai/sruja/issues/829)) ([15f9219](https://github.com/sruja-ai/sruja/commit/15f92197554453d6065d9c737c395055484e5762))
+* **policies:** add evidence and record decisions in the review and the policy sheet ([#750](https://github.com/sruja-ai/sruja/issues/750)) ([f79f0a6](https://github.com/sruja-ai/sruja/commit/f79f0a61899cc328a4a7787c34e99e9d6213dfb6))
+* **policies:** keep evidence and decisions of policy checks, and show them in the CLI and MCP ([#749](https://github.com/sruja-ai/sruja/issues/749)) ([9f98792](https://github.com/sruja-ai/sruja/commit/9f987928edfd0c4398e60bca475251088487c56a))
+* **project:** choose a diagram and repair moved files from the local viewer ([#842](https://github.com/sruja-ai/sruja/issues/842)) ([490c6c6](https://github.com/sruja-ai/sruja/commit/490c6c679c8b7a8857a93a7ebc9bfa300f21a154))
+* **project:** preview and download a linked system for offline review ([#839](https://github.com/sruja-ai/sruja/issues/839)) ([58fc9cf](https://github.com/sruja-ai/sruja/commit/58fc9cfd52c0fc4c2c8c5d5ca0082e0d8f2ddaab))
+* **review:** discuss the exact version from its review card ([#814](https://github.com/sruja-ai/sruja/issues/814)) ([b9810a8](https://github.com/sruja-ai/sruja/commit/b9810a84120fca8190229ecbdb14816b826fdbad))
+* **review:** name who is responsible for each part of a system ([#736](https://github.com/sruja-ai/sruja/issues/736)) ([1081fbc](https://github.com/sruja-ai/sruja/commit/1081fbcf4005fd1ec2f329267f60dd106bc90748))
+* **review:** resume local proposed changes from a verified diagram revision ([#843](https://github.com/sruja-ai/sruja/issues/843)) ([032fc27](https://github.com/sruja-ai/sruja/commit/032fc27da00793c1be0063adcfd8d394fd793c73))
+* **share:** ask for the review of an exact version of a team link, and record the decision ([#761](https://github.com/sruja-ai/sruja/issues/761)) ([8b25dbe](https://github.com/sruja-ai/sruja/commit/8b25dbea701c1bc9c1df2918a5f78cce452805c6))
+* **share:** discuss a team link's version in the app ([#734](https://github.com/sruja-ai/sruja/issues/734)) ([5617fe8](https://github.com/sruja-ai/sruja/commit/5617fe8f3c1673cb23a51011f919a191edc89aa9))
+* **share:** keep the discussions that wait for each person ([#732](https://github.com/sruja-ai/sruja/issues/732)) ([#769](https://github.com/sruja-ai/sruja/issues/769)) ([a5ec077](https://github.com/sruja-ai/sruja/commit/a5ec077af8cdb6da2307bd74149deafadbf2e8d1))
+* **share:** let people write in team discussions ([#748](https://github.com/sruja-ai/sruja/issues/748)) ([6aabec1](https://github.com/sruja-ai/sruja/commit/6aabec1fa5f81b4c7aee47cbe35b0f3ed940c593))
+* **share:** preview the outside addresses omitted from a copy ([#817](https://github.com/sruja-ai/sruja/issues/817)) ([e7b9370](https://github.com/sruja-ai/sruja/commit/e7b93704f42cb44e83bf8ec399329d675e5118bc))
+* **share:** record which systems a listed link points at and list its dependants ([#796](https://github.com/sruja-ai/sruja/issues/796)) ([596733e](https://github.com/sruja-ai/sruja/commit/596733e9e95bc82d1fd896440e57446384e6812b)), closes [#235](https://github.com/sruja-ai/sruja/issues/235)
+* **share:** record who replaced a reviewer, and tell every reader ([#777](https://github.com/sruja-ai/sruja/issues/777)) ([5effe3e](https://github.com/sruja-ai/sruja/commit/5effe3eff9de07b0c238abe8392aae0d7f8aa193))
+* **share:** review a version of a team link in the app ([#779](https://github.com/sruja-ai/sruja/issues/779)) ([0f518f8](https://github.com/sruja-ai/sruja/commit/0f518f81ed40bc6eb9e90c77b500c8b16cb955a1))
+* **share:** show the discussions that wait for a person ([#732](https://github.com/sruja-ai/sruja/issues/732)) ([#783](https://github.com/sruja-ai/sruja/issues/783)) ([2bd9af0](https://github.com/sruja-ai/sruja/commit/2bd9af03ae7d532e46cdcff8a58602a3110d1c59))
+* **sharing:** support named personal Google accounts on opted-in services ([#841](https://github.com/sruja-ai/sruja/issues/841)) ([4596880](https://github.com/sruja-ai/sruja/commit/4596880eadd7676172cdb64ebb74bce4e6bed656))
+* tell search engines and visitors without JavaScript what sruja.ai is ([#790](https://github.com/sruja-ai/sruja/issues/790)) ([21dd422](https://github.com/sruja-ai/sruja/commit/21dd42251fc179ce4af24f5035e94dd2d0b98e62))
+* **ui:** ask for a star on GitHub in the status line ([#744](https://github.com/sruja-ai/sruja/issues/744)) ([0e5509c](https://github.com/sruja-ai/sruja/commit/0e5509c3f16b5e2013dc90a206bf39f9aec844e0))
+* **workspace:** add an opt-in weekly Library summary for local systems ([#844](https://github.com/sruja-ai/sruja/issues/844)) ([620ce80](https://github.com/sruja-ai/sruja/commit/620ce806356eac200e25a94b3f6c703937e567e2))
+
+
+### Bug Fixes
+
+* **a11y:** fix the audit findings that block keyboard and screen reader users ([#788](https://github.com/sruja-ai/sruja/issues/788)) ([6d0b429](https://github.com/sruja-ai/sruja/commit/6d0b429c1450e60876a6a1281480c3f32008bd5c))
+* **canvas:** resize once on rotation with reduced motion ([#812](https://github.com/sruja-ai/sruja/issues/812)) ([0d071f5](https://github.com/sruja-ai/sruja/commit/0d071f58c8a8eab585c5c25fc77af6964d7b07bb)), closes [#720](https://github.com/sruja-ai/sruja/issues/720)
+* **ci:** compare archived files against the actual merge parent ([#822](https://github.com/sruja-ai/sruja/issues/822)) ([23f07b7](https://github.com/sruja-ai/sruja/commit/23f07b73b91afaec20203fd60d879486159d4365))
+* **compare:** leave out the diagrams above and inside the open one ([#704](https://github.com/sruja-ai/sruja/issues/704)) ([#757](https://github.com/sruja-ai/sruja/issues/757)) ([9b2a8ec](https://github.com/sruja-ai/sruja/commit/9b2a8ec82f16694a2361c68529d7ce3e4bb39121))
+* **describe:** keep sentence hints through edits and recover on keydown ([#811](https://github.com/sruja-ai/sruja/issues/811)) ([f46064a](https://github.com/sruja-ai/sruja/commit/f46064a8e78161fce42c5991db8f0f6b57f7220c)), closes [#721](https://github.com/sruja-ai/sruja/issues/721)
+* **dialog:** give a box the focus back when a background dialog took it ([#807](https://github.com/sruja-ai/sruja/issues/807)) ([2676dc5](https://github.com/sruja-ai/sruja/commit/2676dc5d5669dcab6ac1397ea546413d01e75c82))
+* **directory:** open the copy you already have instead of making another ([#804](https://github.com/sruja-ai/sruja/issues/804)) ([b247935](https://github.com/sruja-ai/sruja/commit/b24793546b83d711e6f844dba0be5342ac486005))
+* **download:** warn about outside addresses and offer a copy without them ([#827](https://github.com/sruja-ai/sruja/issues/827)) ([b4b2293](https://github.com/sruja-ai/sruja/commit/b4b22936280de928d378cd9c94efca3d8dbfc4b6))
+* **editor:** keep the sample and play controls visible on landscape phones ([#838](https://github.com/sruja-ai/sruja/issues/838)) ([09de1f2](https://github.com/sruja-ai/sruja/commit/09de1f22abb6fd87a30afa6f3528ee85d3ef7d79))
+* **files:** keep what is being typed when a file opens ([#746](https://github.com/sruja-ai/sruja/issues/746)) ([a5eee18](https://github.com/sruja-ai/sruja/commit/a5eee18dae2e7f9bea01aa00b59df4f25a498c51))
+* **help:** clarify Enter and F2 descriptions for a selected block ([#747](https://github.com/sruja-ai/sruja/issues/747)) ([a8c3a8f](https://github.com/sruja-ai/sruja/commit/a8c3a8f19ab4c4715da3eabd287712ac591fdcde))
+* **library:** make and duplicate diagrams while one is only being viewed ([#759](https://github.com/sruja-ai/sruja/issues/759)) ([#760](https://github.com/sruja-ai/sruja/issues/760)) ([e7f7e1d](https://github.com/sruja-ai/sruja/commit/e7f7e1d88910f989060592b6d0901e69ea38c6c9))
+* **library:** restore a diagram's opening name on Escape after a tab switch ([#805](https://github.com/sruja-ai/sruja/issues/805)) ([ff739bf](https://github.com/sruja-ai/sruja/commit/ff739bf9dd4f6bb1bf4f7fdfae0773c2567729ea))
+* **library:** show a new name only when the browser stored it ([#762](https://github.com/sruja-ai/sruja/issues/762)) ([ebf9e2e](https://github.com/sruja-ai/sruja/commit/ebf9e2e8325dce271c4442f723389624ca21064c)), closes [#724](https://github.com/sruja-ai/sruja/issues/724)
+* **mermaid:** show a line to copy in the message for a text with no box ([#753](https://github.com/sruja-ai/sruja/issues/753)) ([5c7823b](https://github.com/sruja-ai/sruja/commit/5c7823bafdde28819c57655eeb2b4cadc1cf5b5f))
+* **model:** preserve grouped block order when reopening diagrams ([#818](https://github.com/sruja-ai/sruja/issues/818)) ([7f7356f](https://github.com/sruja-ai/sruja/commit/7f7356f6751cb68a268a0b8ffe02717437c19806))
+* **packs:** offer to load the bundled packs again when their file fails ([#810](https://github.com/sruja-ai/sruja/issues/810)) ([81f2c71](https://github.com/sruja-ai/sruja/commit/81f2c714057a0523211207d8722626691389e53b))
+* **policy:** name a missing detail as Properties does, and offer to switch on its pack ([#751](https://github.com/sruja-ai/sruja/issues/751)) ([49374e7](https://github.com/sruja-ai/sruja/commit/49374e79440d63e253f7bc7ff0b278b7d85eb6e7))
+* **present:** show the scenario name whole in a phone's playback bar ([#800](https://github.com/sruja-ai/sruja/issues/800)) ([2be0071](https://github.com/sruja-ai/sruja/commit/2be00718a9776772295f60ed7853760c24bf7971))
+* **project:** keep focus and latest view during browser navigation ([#809](https://github.com/sruja-ai/sruja/issues/809)) ([bf6c153](https://github.com/sruja-ai/sruja/commit/bf6c153bf844cb9c19303ac0e9aa18faddb7bdb5))
+* **publish:** leave evidence that was not published out of the unpublished changes ([#765](https://github.com/sruja-ai/sruja/issues/765)) ([6d8ba5e](https://github.com/sruja-ai/sruja/commit/6d8ba5e8978958b9b80d4fa6c070ab2c25a5bd08))
+* **review:** count unconfirmed values as values to confirm ([#698](https://github.com/sruja-ai/sruja/issues/698)) ([#756](https://github.com/sruja-ai/sruja/issues/756)) ([6ff32d2](https://github.com/sruja-ai/sruja/commit/6ff32d2b4227c42ddaa44b9e490e35d402216bc6))
+* **review:** leave the focus alone when a person has moved on before the properties are drawn ([#798](https://github.com/sruja-ai/sruja/issues/798)) ([1dd0fcb](https://github.com/sruja-ai/sruja/commit/1dd0fcbb63a265f18c1a8069efff45edb980212a))
+* **saving:** ignore key order when comparing a diagram between tabs ([#766](https://github.com/sruja-ai/sruja/issues/766)) ([dadcd4e](https://github.com/sruja-ai/sruja/commit/dadcd4e9ef8f799217e98bc3844c373390d3e52b)), closes [#689](https://github.com/sruja-ai/sruja/issues/689)
+* **saving:** keep every refused version until its message is answered ([#787](https://github.com/sruja-ai/sruja/issues/787)) ([498b61a](https://github.com/sruja-ai/sruja/commit/498b61ad6cfeb9f481d4297f10eca42c5783b291))
+* **saving:** offer this tab's version after a reload when another tab saved first ([#776](https://github.com/sruja-ai/sruja/issues/776)) ([3cb5a78](https://github.com/sruja-ai/sruja/commit/3cb5a78b73f8265d82a423653f5d4a68f9d8ee48)), closes [#775](https://github.com/sruja-ai/sruja/issues/775)
+* **saving:** show the changed-in-another-tab card over an open Library ([#764](https://github.com/sruja-ai/sruja/issues/764)) ([71c506a](https://github.com/sruja-ai/sruja/commit/71c506a8174dc462447e5650abb8dd9d6df34cc0)), closes [#716](https://github.com/sruja-ai/sruja/issues/716)
+* **share:** copy the notices file into the service image ([#781](https://github.com/sruja-ai/sruja/issues/781)) ([fb5f522](https://github.com/sruja-ai/sruja/commit/fb5f522e062bf88dfe5befe3f93e37124c4893ef))
+* **share:** keep ended links from hiding discussions that wait ([#732](https://github.com/sruja-ai/sruja/issues/732)) ([#784](https://github.com/sruja-ai/sruja/issues/784)) ([4aae80a](https://github.com/sruja-ai/sruja/commit/4aae80a63ec9b648494e6eac57ea4a294563be38))
+* **share:** keep the discussion open until the version it opens is on show ([#739](https://github.com/sruja-ai/sruja/issues/739)) ([1fb746f](https://github.com/sruja-ai/sruja/commit/1fb746fcf87e893f284b389a69b379753a63a994))
+* **share:** keep what is being typed when a link opens ([#743](https://github.com/sruja-ai/sruja/issues/743)) ([3475cb3](https://github.com/sruja-ai/sruja/commit/3475cb3a638560f7d078a1d6cf6961cb21cb68ca))
+* **share:** keep what is being typed when a version arrives ([#742](https://github.com/sruja-ai/sruja/issues/742)) ([2e72093](https://github.com/sruja-ai/sruja/commit/2e7209372420b00bd2fd6dcf337c09ae4aa5be81))
+* **share:** limit review decisions per reviewer and let the owner of a restricted link review ([#772](https://github.com/sruja-ai/sruja/issues/772)) ([98470c1](https://github.com/sruja-ai/sruja/commit/98470c1c2b10a1ead17b2ccd5d0295a2c8974496)), closes [#233](https://github.com/sruja-ai/sruja/issues/233)
+* **share:** record a copy's link before the copy is the open diagram ([#803](https://github.com/sruja-ai/sruja/issues/803)) ([67b0576](https://github.com/sruja-ai/sruja/commit/67b0576d1d4d681474973736d970772ec519fc31))
+* **share:** say a link is up to date straight after a publish or a public link with evidence ([#786](https://github.com/sruja-ai/sruja/issues/786)) ([ab3f926](https://github.com/sruja-ai/sruja/commit/ab3f926e559f515b9b4b31c7709538962fff6a87))
+* **share:** say what went wrong while a share link is on show ([#740](https://github.com/sruja-ai/sruja/issues/740)) ([460f832](https://github.com/sruja-ai/sruja/commit/460f832876d60a8ac374b23f2199a56fbda2eec7))
+* **share:** show the watched-links dot once a saved sign-in is restored ([#754](https://github.com/sruja-ai/sruja/issues/754)) ([57c7c5f](https://github.com/sruja-ai/sruja/commit/57c7c5ff5c3fa8460ebc3350f66db8079d8b55e6))
+* **startup:** open the newer save when another tab saves while the page starts ([#731](https://github.com/sruja-ai/sruja/issues/731)) ([6851344](https://github.com/sruja-ai/sruja/commit/68513441a8e9ba6db03ed723d05e8660cecb3520))
+* **status:** keep the review button focused when a phone rotates ([#820](https://github.com/sruja-ai/sruja/issues/820)) ([7cda2d0](https://github.com/sruja-ai/sruja/commit/7cda2d0371c47d066522463209f081d01facb20f))
+* **status:** show only other diagrams' questions beside phone review button ([#745](https://github.com/sruja-ai/sruja/issues/745)) ([78e12e4](https://github.com/sruja-ai/sruja/commit/78e12e48560dcc776863146cdedbe5f1e331bb8f))
+* **ui:** keep the phone header at two rows while a diagram is edited ([#741](https://github.com/sruja-ai/sruja/issues/741)) ([5c28d6f](https://github.com/sruja-ai/sruja/commit/5c28d6f374916161e5149626e8140139f9ca3e99))
+* **undo:** drop steps kept from before another tab's newer save ([#767](https://github.com/sruja-ai/sruja/issues/767)) ([c2ff442](https://github.com/sruja-ai/sruja/commit/c2ff442c210101a485dea12f7e645fd1e7d7af8b)), closes [#690](https://github.com/sruja-ai/sruja/issues/690)
+* **undo:** go on past a step that another tab got in the way of ([#789](https://github.com/sruja-ai/sruja/issues/789)) ([330f41a](https://github.com/sruja-ai/sruja/commit/330f41a5ae2e0b3c20ae4a840e5d235d3fb283a2))
+* **undo:** say why moving blocks to a new diagram cannot be undone ([#770](https://github.com/sruja-ai/sruja/issues/770)) ([c110136](https://github.com/sruja-ai/sruja/commit/c11013607df3312fdc8d3c6776db4f15db265dda)), closes [#755](https://github.com/sruja-ai/sruja/issues/755)
+* **undo:** stop undo and redo of a step when another tab changed a diagram it touches ([#778](https://github.com/sruja-ai/sruja/issues/778)) ([939151b](https://github.com/sruja-ai/sruja/commit/939151be45f0896b8e13ce189839fb0f30417b50))
+* **workspace:** identify partial deployment snapshots in Needs attention ([#840](https://github.com/sruja-ai/sruja/issues/840)) ([0daa268](https://github.com/sruja-ai/sruja/commit/0daa268bc064d91d4e6899530b3481e158e3d494))
+
+
+### Performance Improvements
+
+* **review:** check waiting links in batches without reading diagram bodies ([#813](https://github.com/sruja-ai/sruja/issues/813)) ([dc99113](https://github.com/sruja-ai/sruja/commit/dc99113a1f8bf31f3f466a6dc11c2cde96cf38f4)), closes [#771](https://github.com/sruja-ai/sruja/issues/771)
+* **share:** keep the team discussion out of the startup files when it is switched on ([#737](https://github.com/sruja-ai/sruja/issues/737)) ([d64d41f](https://github.com/sruja-ai/sruja/commit/d64d41f867ee693213e4cbf8a60767904b999aa3))
+
 ## [0.11.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.11.0...sruja-v0.11.1) (2026-12-25)
 
 

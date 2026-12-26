@@ -22,6 +22,15 @@ export type FindingOutcome = 'violated' | 'unverified'
 /** Retain the wording used by saved answers without exporting it in JSON reports. */
 export const originalReason = Symbol('originalReason')
 
+/** Holds the worst case behind a retry amplification finding, for comparing versions without exporting it in JSON reports. */
+export const retryBound = Symbol('retryBound')
+
+/** The blocks a path has passed through, latest first, starting at the first one that retries. */
+export type RetryRoute = { blockId: string; before: RetryRoute | null }
+
+/** The most calls one request can cause at the end of a path. `unconfirmed` is true when that rests on a value nobody confirmed. */
+export type RetryBound = { calls: number; unconfirmed: boolean; route: RetryRoute }
+
 /** A review question raised by a rule, about one block or one connection. */
 export type Finding = {
   ruleId: string
@@ -34,6 +43,7 @@ export type Finding = {
   /** One or two sentences on why it matters. */
   why: string
   [originalReason]?: string
+  [retryBound]?: RetryBound
   /** A change that would make the rule stop asking. */
   suggestion?: string
   /** Where the rule comes from, for orientation only. */

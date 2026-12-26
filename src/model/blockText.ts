@@ -1,7 +1,7 @@
 import { typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { CYLINDER_RIM } from './blockOutline.ts'
-import { shapeOf } from './blockShapes.ts'
+import { outlineOf, shapeOf } from './blockShapes.ts'
 import type { BlockShape } from './blockShapes.ts'
 import { DEFAULT_SIZE, freshBlockProps, GROUP_SIZE, uniqueName } from './defaults.ts'
 import { isGroup, rectOf } from './groups.ts'
@@ -87,7 +87,7 @@ export function startSizeOf(model: Model, packs: readonly PackManifest[], type: 
 /** The outline’s box, including the room for text in a custom shape before the canvas has measured it. */
 export function shapeBoxOf(model: Model, node: ModelNode, packs?: readonly PackManifest[]) {
   const box = rectOf(model, node.id)
-  const shape = isGroup(node) || isNote(node) ? 'card' : shapeOf(model, node.type)
+  const shape = isGroup(node) || isNote(node) ? 'card' : outlineOf(model, node)
   if (shape === 'card' || !packs) return { ...box, shape }
   const lines = blockLines(node.name, blockSummary(packs, node.type, node.props, node.evidence), box.w, shape)
   return { ...box, shape, h: Math.max(box.h, blockHeight(lines, shape, node.locked)) }

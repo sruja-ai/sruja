@@ -102,7 +102,7 @@ describe('what happens to the block happens to its link', () => {
 it('counts a changed link as a change, without giving its id', () => {
   const diff = diffDesigns(drawing(), linked())
   expect(diff.linkedSystemsChanged.map(({ id }) => id)).toEqual(['svc1'])
-  expect(summarizeChanges(diff, { added: [], settled: [] } as unknown as Parameters<typeof summarizeChanges>[1], (id) => id)).toEqual(['svc1: the published system it stands for'])
+  expect(summarizeChanges(diff, { added: [], settled: [], unverified: [], kept: [] }, (id) => id)).toEqual(['svc1: the published system it stands for'])
   expect(diffDesigns(linked(), linked()).linkedSystemsChanged).toEqual([])
 })
 
@@ -110,4 +110,17 @@ it('takes every link out for a copy anyone can open', () => {
   expect(withoutLinkedSystems(linked())).toEqual(drawing())
   const plain = drawing()
   expect(withoutLinkedSystems(plain)).toBe(plain)
+})
+
+it('keeps only scoped IDs, reports scope changes and strips them from anonymous copies', async () => {
+  const target = { diagram: 'payments', block: 'api' }
+  const scoped = setLinkedSystem(linked(), 'svc1', LINK, { ...target, ...{ name: 'Secret' } })
+  expect((await reopened(scoped)).model.linkedSystems).toEqual([{ block: 'svc1', link: LINK, target }])
+  expect(setLinkedSystem(scoped, 'svc1', LINK, target)).toBe(scoped)
+  expect(setLinkedSystem(scoped, 'svc1', LINK)).toEqual(linked())
+  expect(diffDesigns(linked(), scoped).linkedSystemsChanged).toHaveLength(1)
+  const copy = pasted(readClipboard(clipboardText(copyOf(scoped, ['svc1'])))!, scoped, [core])
+  expect(copy.model.linkedSystems?.[1]?.target).toEqual(target)
+  expect(withoutLinkedSystems(scoped)).toEqual(drawing())
+  expect(setLinkedSystem(scoped, 'svc1', LINK, { block: '../bad' })).toBe(scoped)
 })

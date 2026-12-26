@@ -28,6 +28,7 @@ export type WhereItLivesAct = 'library' | 'save' | 'download' | 'share' | 'lates
 
 export type WhereItLives = {
   words: string
+  compact?: string
   /** What a click does, said for the one who cannot see the words as a place. */
   title: string
   act: WhereItLivesAct
@@ -92,7 +93,7 @@ function placeOf(told: WhereItLivesTold): WhereItLives {
 
   if (told.origin !== null) return teamOf(told)
   if (link !== null) return { words: link, title: TITLES.share, act: 'share' }
-  return { words: 'Only in this browser', title: TITLES.library, act: 'library' }
+  return { words: 'Only in this browser', compact: 'Browser only', title: TITLES.library, act: 'library' }
 }
 
 /** What the team link says: its version, and how far the changes have gone out. */

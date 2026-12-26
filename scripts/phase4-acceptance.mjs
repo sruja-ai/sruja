@@ -10,20 +10,21 @@
  *   SMOKE_BROWSER=webkit node scripts/phase4-acceptance.mjs
  *   node scripts/phase4-acceptance.mjs --shots            (also writes the screenshots)
  */
+import { build } from 'vite'
+import { encryptShare } from '../src/io/shareCrypto.ts'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, firefox, webkit } from 'playwright'
-import { phase4Saved, PAYMENTS_ID, ROOT_ID, API_ID, AUTH_ID, FRAUD_ID, LEDGER_ID, CHAT_ID, CHAT_ROOT_ID, API_BLOCK } from './phase4-seed.mjs'
+import { phase4Saved, PAYMENTS_ID, ROOT_ID, API_ID, AUTH_ID, FRAUD_ID, LEDGER_ID, CHAT_ID, CHAT_ROOT_ID, API_BLOCK, AUTH_BLOCK } from './phase4-seed.mjs'
 
 const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
 const SHOTS = process.argv.includes('--shots')
 const SHOT_DIR = resolve(fileURLToPath(new URL('../docs/superpowers/screenshots/phase4', import.meta.url)))
 const ENGINE = process.env.SMOKE_BROWSER ?? 'chromium'
-const skipped = []
 
 const TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -36,15 +37,16 @@ const TYPES = new Map([
   ['.woff2', 'font/woff2'],
 ])
 
-function serve() {
+function serve(root = DIST) {
   return new Promise((done) => {
     const server = createServer(async (request, response) => {
       try {
         const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
-        const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
-        if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+        const file = resolve(root, pathname === '/' ? 'index.html' : `.${pathname}`)
+        if (!file.startsWith(root)) return void response.writeHead(403).end()
+        const body = await readFile(file)
         response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
-        response.end(await import('node:fs/promises').then((fs) => fs.readFile(file)))
+        response.end(body)
       } catch {
         response.writeHead(404).end()
       }
@@ -81,12 +83,30 @@ const viewOf = (page) =>
 const openId = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').open)
 const address = (page) => page.url()
 
-/** The way the bar tells it: the system, then each crumb's name, top first. */
-async function theWay(page) {
+/** The bar's accessible location: nav label, switcher (when shown), ancestor crumbs, fold button, and current diagram name. */
+async function wayParts(page) {
   return page.evaluate(() => {
-    const names = Array.from(document.querySelectorAll('.topbar__trail .system-switcher__trigger, .topbar__trail .topbar__crumb-name')).map((one) => one.textContent?.trim() ?? '')
-    return names
+    const nav = document.querySelector('.topbar__trail')
+    const systemEl = nav?.querySelector('.system-switcher__trigger')
+    const system = systemEl?.textContent?.trim() ?? null
+    const ancestors = Array.from(nav?.querySelectorAll('.topbar__crumb-name') ?? []).map((one) => one.textContent?.trim() ?? '')
+    const fold = nav?.querySelector('.topbar__crumb-fold')
+    const current = document.querySelector('.topbar__diagram-name')?.textContent?.trim() ?? null
+    return {
+      navLabel: nav?.getAttribute('aria-label') ?? null,
+      system,
+      ancestors,
+      foldLabel: fold?.getAttribute('aria-label') ?? null,
+      foldCount: nav?.querySelectorAll('.topbar__crumb-fold').length ?? 0,
+      current,
+    }
   })
+}
+
+/** The way the bar tells it: the system (when shown), each ancestor crumb, then the current diagram name. */
+async function theWay(page) {
+  const parts = await wayParts(page)
+  return [...(parts.system ? [parts.system] : []), ...parts.ancestors, ...(parts.current ? [parts.current] : [])]
 }
 
 const rowOf = (page, name) => page.locator('[role="treeitem"]', { hasText: name }).first()
@@ -108,6 +128,39 @@ async function jumpTo(page, name) {
 
 /** The marker on the block named, wherever it stands. */
 const markerOf = (page, blockName) => page.locator('.react-flow__node', { hasText: blockName }).first().locator('.opens-marker--corner')
+
+// Only this context needs a service-enabled build. Keep the ordinary dist untouched.
+async function checkSealedLink(browser, pageErrors) {
+  const outDir = await mkdtemp(join(tmpdir(), 'phase4-share-'))
+  const context = await browser.newContext()
+  try {
+    const service = 'https://share.invalid'
+    await build({
+      define: { 'import.meta.env.VITE_SHARE_SERVICE': JSON.stringify(service) },
+      build: { outDir },
+      logLevel: 'error',
+    })
+    const origin = await serve(outDir)
+    const id = 'abcdefghijklmnop'
+    const { diagrams } = phase4Saved()
+    const bundle = { version: 2, diagrams: diagrams.slice(0, 2).map(({ id, name, model }) => ({ id, name, model })) }
+    const sealed = await encryptShare(new TextEncoder().encode(JSON.stringify(bundle)))
+    const page = await context.newPage()
+    page.on('pageerror', (error) => pageErrors.push(String(error)))
+    await page.route(`${service}/s/${id}`, route => route.fulfill({
+      contentType: 'application/octet-stream',
+      headers: { 'Access-Control-Allow-Origin': origin },
+      body: Buffer.from(sealed.bytes),
+    }))
+    // Target the second diagram so simply opening the default one cannot pass.
+    await arrive(page, `${origin}/#s=${id}&k=${sealed.key}&d=${API_ID}&b=${AUTH_BLOCK}`)
+    await page.locator(`.react-flow__node.selected[data-id="${AUTH_BLOCK}"]`).waitFor({ timeout: 8000 })
+    assert.equal(new URL(page.url()).hash, '', 'the sealed link left the address')
+  } finally {
+    await context.close()
+    await rm(outDir, { recursive: true, force: true })
+  }
+}
 
 async function run() {
   const url = await serve()
@@ -151,37 +204,82 @@ async function run() {
     assert.equal(await openId(page), API_ID, 'the marker opens the child')
     assert.equal(await page.evaluate(() => history.length), historyBefore + 1, 'exactly one entry pushed')
     assert.ok(address(page).includes(`system=${PAYMENTS_ID}&diagram=${API_ID}`), `the address names the child: ${address(page)}`)
+    const wayInfo = await wayParts(page)
+    assert.equal(wayInfo.navLabel, 'The way here', 'the breadcrumb nav has its accessible label')
+    assert.equal(wayInfo.current, 'Payment API, inside', 'the current diagram is shown in the bar title')
+    assert.ok(!wayInfo.ancestors.includes('Payment API, inside'), 'the current diagram is not duplicated as an ancestor crumb')
     const way = await theWay(page)
     assert.deepEqual(way, ['Payments', 'Payments overview', 'Payment API, inside'], `the bar tells the way: ${way.join(' › ')}`)
     assert.equal(await page.evaluate(() => document.querySelector('.react-flow__node.selected')?.getAttribute('data-id') ?? null), null, 'nothing is picked on a plain arrival')
     await shot(page, '02-in-the-api-by-the-marker')
 
-    // The press: the room round the mark is measured at three zooms, read from the styles themselves,
-    // so the measure needs no click and cannot be put off by where the block happens to stand. The
-    // edge presses are taken at the fitted view, where the mark stands clear of the bar; the one
-    // place a mark is covered is with its block flush against the header, which a pan moves aside —
-    // the same corner the count of questions has always hung from.
+    // The press: the room round the mark is measured at three settled zooms (100%, ~50%, ~20%).
+    // The room itself includes the mark's counter-scale (--mark-scale), so the true screen size is
+    // `room * zoom * markScale`. Since PR #444 caps the room at 44 canvas units so it cannot bleed
+    // into adjacent blocks, the expected screen size is 24×24 when 44*zoom >= 24 (zoom >= ~0.545),
+    // and max(markRect, 44*zoom) below that. We also check real hit-testing via elementFromPoint.
     const up = page.getByRole('button', { name: 'Open the diagram above' })
+    const settleZoom = async (targetZoom) => {
+      await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } })
+      await page.keyboard.press('0')
+      await page.waitForTimeout(300)
+      for (let step = 0; step < 14; step++) {
+        const current = await viewOf(page)
+        if (current && current.zoom <= targetZoom + 0.02) break
+        await page.keyboard.press('-')
+        await page.waitForTimeout(260)
+      }
+      await page.waitForTimeout(300)
+    }
     const roomAt = () =>
       page.evaluate(() => {
         const mark = document.querySelector('.opens-marker--corner')
         if (!mark) return null
+        const wrap = mark.closest('.opens-marker-wrap')
         const room = getComputedStyle(mark, '::before')
         const canvas = mark.closest('.canvas')
         const zoom = Number((canvas && getComputedStyle(canvas).getPropertyValue('--zoom')) || 1) || 1
-        // The 0.5 of the assertion below is the reading of the zoom against the drawn transform, a
-        // rounding of the measurement alone; the room itself is 24.
-        return { w: parseFloat(room.width) * zoom, h: parseFloat(room.height) * zoom, y: mark.getBoundingClientRect().y }
+        const markScale = Number((wrap && getComputedStyle(wrap).getPropertyValue('--mark-scale')) || 1) || 1
+        const rect = mark.getBoundingClientRect()
+        const barBottom = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0
+        const centerX = rect.left + rect.width / 2
+        const centerY = rect.top + rect.height / 2
+        const uncovered =
+          centerY > barBottom && centerY < window.innerHeight && centerX > 0 && centerX < window.innerWidth
+        const hit = uncovered ? document.elementFromPoint(centerX, centerY) : null
+        return {
+          zoom,
+          markScale,
+          w: parseFloat(room.width) * zoom * markScale,
+          h: parseFloat(room.height) * zoom * markScale,
+          markW: rect.width,
+          markH: rect.height,
+          y: rect.y,
+          uncovered,
+          hitsMark: Boolean(hit?.closest('.opens-marker-wrap')),
+        }
       })
 
-    for (const [name, steps] of [['100%', 0], ['50%', 3], ['20%', 6]]) {
+    for (const [name, targetZoom] of [['100%', 1], ['50%', 0.512], ['20%', 0.2]]) {
       if ((await openId(page)) !== ROOT_ID) await up.click()
       await page.waitForTimeout(350)
-      await page.keyboard.press('0')
-      for (let at = 0; at < steps; at++) await page.keyboard.press('-')
-      await page.waitForTimeout(250)
+      await settleZoom(targetZoom)
       const room = await roomAt()
-      assert.ok(room && room.w >= 23.5 && room.h >= 23.5, `the mark is pressable at ${name}: ${room?.w}×${room?.h} on the screen`)
+      assert.ok(room, `the mark is present at ${name}`)
+      assert.ok(Math.abs(room.zoom - targetZoom) <= 0.08, `settled near ${name} zoom (got ${room.zoom.toFixed(3)})`)
+      if (44 * room.zoom >= 24) {
+        assert.ok(room.w >= 23.5 && room.h >= 23.5, `the mark is pressable at ${name}: ${room.w.toFixed(2)}×${room.h.toFixed(2)} on the screen`)
+      } else {
+        const expectedW = Math.max(room.markW, 44 * room.zoom)
+        const expectedH = Math.max(room.markH, 44 * room.zoom)
+        assert.ok(
+          Math.abs(room.w - expectedW) <= 0.8 && Math.abs(room.h - expectedH) <= 0.8,
+          `the mark keeps its capped #444 hit room at ${name} (zoom ${room.zoom.toFixed(3)}): got ${room.w.toFixed(2)}×${room.h.toFixed(2)}, expected ${expectedW.toFixed(2)}×${expectedH.toFixed(2)}`,
+        )
+      }
+      if (room.uncovered) {
+        assert.equal(room.hitsMark, true, `the mark answers elementFromPoint at ${name} (zoom ${room.zoom.toFixed(3)})`)
+      }
     }
 
     // The edges: at the fitted view, where the mark stands in the open. A press near each corner
@@ -286,13 +384,18 @@ async function run() {
     assert.equal(await openId(page), CHAT_ROOT_ID, 'the switcher opens Chat where its visitor was')
     await jumpTo(page, 'Level 8, inside')
     assert.equal(await openId(page), await page.evaluate(() => JSON.parse(localStorage.getItem('sruja')).diagrams.find((one) => one.name === 'Level 8, inside').id), 'the deep level opens')
+    let foldedInfo = await wayParts(page)
     let foldedWay = await theWay(page)
-    assert.ok(foldedWay.length <= 4 && (await page.locator('.topbar__crumb-fold').count()) === 1, `the way is folded: ${foldedWay.join(' › ')}`)
+    assert.ok(foldedWay.length <= 4 && foldedInfo.foldCount === 1, `the way is folded: ${foldedWay.join(' › ')}`)
+    assert.equal(foldedInfo.current, 'Level 8, inside', 'the folded bar still names the current diagram')
+    assert.ok(foldedInfo.foldLabel?.includes('Diagrams between') && foldedInfo.foldLabel?.includes('Level 8, inside'), `the fold button describes its hidden range: ${foldedInfo.foldLabel}`)
     await shot(page, '06-folded-eight-deep')
 
     // The fold's names are reached by the keys alone.
     await page.locator('.topbar__crumb-fold').click()
     await page.waitForSelector('[role="menu"] [role="menuitem"]')
+    const foldedNames = await page.locator('[role="menu"] [role="menuitem"]').allTextContents()
+    assert.ok(foldedNames.includes('Level 3, inside'), `the fold lists hidden ancestors: ${foldedNames.join(', ')}`)
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(450)
@@ -303,7 +406,7 @@ async function run() {
       `the fold opened a hidden level by the keys: ${walkedTo?.name}`,
     )
 
-    // An ancestor renamed, and the bar says so at once.
+    // An ancestor renamed, and the bar says so at once (including inside the fold menu).
     await jumpTo(page, 'Level 3, inside')
     await jumpTo(page, 'Level 8, inside')
     // Rename the level 3 diagram from the Map's own row menu.
@@ -317,8 +420,19 @@ async function run() {
     await renameBox.fill('Vault, inside')
     await renameBox.press('Enter')
     await page.waitForTimeout(500)
+    foldedInfo = await wayParts(page)
     foldedWay = await theWay(page)
-    assert.ok(foldedWay.some((one) => one === 'Level 3, inside') === false || (await page.locator('.topbar__crumb-fold').count()) === 0, 'the bar no longer says the old name where it showed it')
+    assert.ok(!foldedWay.includes('Level 3, inside'), 'the visible bar no longer says the old name')
+    if (foldedInfo.foldCount > 0) {
+      await page.locator('.topbar__crumb-fold').click()
+      await page.waitForSelector('[role="menu"] [role="menuitem"]')
+      const renamedFold = await page.locator('[role="menu"] [role="menuitem"]').allTextContents()
+      assert.ok(renamedFold.includes('Vault, inside'), `the fold menu shows the renamed ancestor: ${renamedFold.join(', ')}`)
+      assert.ok(!renamedFold.includes('Level 3, inside'), `the fold menu dropped the old name: ${renamedFold.join(', ')}`)
+      await page.keyboard.press('Escape')
+    } else {
+      assert.ok(foldedWay.includes('Vault, inside'), `the unfolded bar shows the renamed ancestor: ${foldedWay.join(' › ')}`)
+    }
 
     // The switcher opens from the bar itself, with the Map folded away.
     await page.getByRole('button', { name: 'Show only icons' }).click()
@@ -489,9 +603,6 @@ async function run() {
 
     // ---------------------------------------------------------------- 12. a link into a fresh browser
     console.error('step 12.');
-    // The walk has no share service to stand behind a real link, so what is asserted here is the
-    // local half of the same road: an example link lands on its diagram and is taken out of the
-    // address, and a block target named beside it is honoured.
     {
       const fresh = await browser.newContext({ viewport: { width: 1440, height: 900 } })
       const freshPage = await fresh.newPage()
@@ -504,8 +615,8 @@ async function run() {
       assert.ok(!freshPage.url().includes('example='), 'the example left the address once opened')
       await freshPage.close()
       await fresh.close()
-      skipped.push('step 12 (sealed share link in a fresh context) — no share service in the walk; the import-and-land road is covered by unit tests and the example-link half here')
     }
+    await checkSealedLink(browser, pageErrors)
 
     // ---------------------------------------------------------------- 13. a keeper that refuses leaves everything as it was
     console.error('step 13.');
@@ -602,7 +713,6 @@ async function run() {
 
     assert.equal(pageErrors.length, 0, `no page errors: ${pageErrors.join(' | ')}`)
     console.log(`phase 4 acceptance, ${ENGINE}: every step stood.`)
-    if (skipped.length > 0) console.log(`skipped:\n  - ${skipped.join('\n  - ')}`)
   } finally {
     await browser.close()
     if (home) await rm(home, { recursive: true, force: true }).catch(() => {})

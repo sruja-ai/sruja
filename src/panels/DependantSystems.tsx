@@ -10,6 +10,7 @@ import { openTeamSystem } from '../state/openTeamSystem.ts'
 import { visitOverview } from '../state/overviewNavigation.ts'
 import { useTeamLinkRevision } from '../state/publishOffer.ts'
 import { originOf } from '../state/teamLinks.ts'
+import { useUi } from '../state/ui.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { dependantRefusalWords } from './dependantWords.ts'
 import { followForAccount } from './followForAccount.ts'
@@ -33,6 +34,7 @@ export function DependantSystems({ rootId }: { rootId: string }) {
 }
 
 function Dependants({ share }: { share: string }) {
+  const openId = useDiagrams((state) => state.id)
   const follow = useCallback((tell: (state: Followed<Dependant[] | null>) => void) => followForAccount((token) => fetchDependants(share, token), tell), [share])
   const { status, heard, refusal, refresh } = useFollowing(follow, { status: 'loading', heard: null, refusal: null })
   const heading = useRef<HTMLHeadingElement>(null)
@@ -55,7 +57,12 @@ function Dependants({ share }: { share: string }) {
       <h3 className="overview__subheading" id="overview-dependants-heading" ref={heading} tabIndex={-1}>
         Who depends on this system
       </h3>
-      <p className="overview__note">Only systems in the directory that you can open are shown, and older ones appear after their next publish.</p>
+      <p className="overview__note">Declared dependencies from systems you can open in the directory. Older systems appear after their next publish.</p>
+      {import.meta.env.VITE_VERSION_REVIEW === '1' && !!heard?.length && teamOriginOf(openId)?.share === share && (
+        <button type="button" className="button directory__more" onClick={() => {
+          if (teamOriginOf(useDiagrams.getState().id)?.share === share) useUi.getState().setVersionReview(true)
+        }}>Review this system with affected teams</button>
+      )}
       <p className={refusal === null ? 'share__note' : 'share__note is-warning'} role="status">
         {said}
       </p>
@@ -104,7 +111,7 @@ function DependantList({ systems, onGone }: { systems: readonly Dependant[]; onG
               {system.title || 'Untitled system'}
             </button>
             <span className="directory__facts">
-              {opening === system.id ? 'Opening…' : `${system.team || 'Team unknown'}${system.publishedAt === '' ? '' : ` · Published ${formatCheckedDate(system.publishedAt)}`}`}
+              {opening === system.id ? 'Opening…' : `Version ${system.version} · ${system.team || 'Team unknown'}${system.publishedAt === '' ? '' : ` · Published ${formatCheckedDate(system.publishedAt)}`}`}
             </span>
           </li>
         ))}

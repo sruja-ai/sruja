@@ -29,7 +29,7 @@ function readAccess(value: unknown): LinkAccess | null {
       !Array.isArray(owned.publishers) || !owned.publishers.every(isPublisher) ||
       !Array.isArray(owned.changes) || !owned.changes.every(isChange)) return null
     const { publishers, offeredTo, changes } = owned
-    return { part, ...revision, owned: { audience: owned.audience, readers: owned.readers, publishers, changes, ...(isText(offeredTo) ? { offeredTo } : {}) } }
+    return { part, ...revision, owned: { ...(owned.personalTeam === true ? { personalTeam: true } : {}), audience: owned.audience, readers: owned.readers, publishers, changes, ...(isText(offeredTo) ? { offeredTo } : {}) } }
   }
   if (part !== 'publisher' && part !== 'invited' && part !== 'reader') return null
   return {

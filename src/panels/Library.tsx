@@ -11,6 +11,7 @@ import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import { recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
+import { usePhoneWindow } from '../state/layout.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
@@ -32,7 +33,7 @@ import { useWhereItLives } from './whereItLives.ts'
 
 const ProjectBrowser = lazyPart(() => import('./ProjectBrowser.tsx').then(part => ({ default: part.ProjectBrowser })))
 
-const NeedsAttentionCount = lazy<() => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
+const NeedsAttentionCount = lazy<(props: { onSummary: (summary: string) => void }) => React.ReactNode>(() => import('./NeedsAttention.tsx').then((part) => ({ default: part.NeedsAttentionCount }), () => ({ default: () => null })))
 
 // Read directly, so a build with notices off drops the import. A part that cannot be fetched is left out of the Library.
 const WaitingDiscussions = import.meta.env.VITE_DISCUSSION_NOTICES === '1' ? lazy<() => React.ReactNode>(() => import('./WaitingDiscussions.tsx').then((part) => ({ default: part.WaitingDiscussions }), () => ({ default: () => null }))) : null
@@ -52,6 +53,7 @@ const openerOf = (focused: HTMLElement | null): HTMLElement | null =>
 
 function LibrarySheet() {
   const close = () => useUi.getState().setLibrary(false)
+  const [summary, setSummary] = useState('')
   const [browse, setBrowse] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const linkedFile = useDiagrams((state) => state.file)
@@ -79,7 +81,7 @@ function LibrarySheet() {
 
   if (browse) {
     return (
-      <Dialog title="Local project · Read only" wide onClose={close} opener={openerOf}>
+      <Dialog title="Local project" wide onClose={close} opener={openerOf}>
         <Suspense fallback={<p role="status">Opening project browser…</p>}>
           <ProjectBrowser />
         </Suspense>
@@ -113,8 +115,9 @@ function LibrarySheet() {
         {WaitingDiscussions && <Suspense fallback={null}><WaitingDiscussions /></Suspense>}
         {teamLinksOn && WaitingReviews && <Suspense fallback={null}><WaitingReviews /></Suspense>}
 
+        {summary && <p role="status" className="dialog__text">{summary}</p>}
         <button id="library-needs-attention" type="button" className="button" onClick={() => useUi.getState().setNeedsAttention(true)}>
-          Needs attention<Suspense fallback={null}><NeedsAttentionCount /></Suspense>
+          Needs attention<Suspense fallback={null}><NeedsAttentionCount onSummary={setSummary} /></Suspense>
         </button>
 
         <OnThisDevice onDone={close} />
@@ -226,6 +229,7 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   const openId = useDiagrams((state) => state.id)
   const viewOnly = useUi((state) => state.viewOnly)
   const { said } = useWhereItLives()
+  const phone = usePhoneWindow()
 
   const diagrams = useDiagramsKept()
   const contextOf = useMemo(() => {
@@ -275,10 +279,21 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   return (
     <section className="library__section">
       <h3 className="help__heading">On this device</h3>
-      {/* While only looking, a window under 600 wide hides the bar's line, and this sheet is where
-          such a visit is sent — so the sentence stands here, plain words, with no button: its own
-          action ('library') would open the sheet it already stands in. */}
-      {viewOnly && <p className="library__where">{said.words}</p>}
+      {(phone || viewOnly) && <p className="library__where">{said.words}</p>}
+      {phone && (
+        <>
+          <button type="button" className="library__action button" onClick={() => {
+            useDiagrams.getState().saveAs()
+            onDone()
+          }}>
+            Back up this diagram
+          </button>
+          <p className="share__note">
+            To remove a local copy, tap … beside its name and choose Delete.
+            {sharingOn() && ' To share, open More on the diagram.'}
+          </p>
+        </>
+      )}
       {rows.length === 0 ? (
         <p className="share__note">No diagrams kept here yet. New, or an example below, begins one.</p>
       ) : (

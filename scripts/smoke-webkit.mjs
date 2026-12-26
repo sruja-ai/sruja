@@ -48,6 +48,7 @@ import { checkReviewProperties } from './smoke-review-properties.mjs'
 import { checkFit } from './smoke-fit.mjs'
 import { checkLegend } from './smoke-legend.mjs'
 import { checkPresent, checkPresentClear } from './smoke-present.mjs'
+import { checkPhoneProperties } from './smoke-phone-properties.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkPolicyRetry } from './smoke-policy-retry.mjs'
 import { checkPolicyEditor } from './smoke-policy-editor.mjs'
@@ -57,8 +58,10 @@ import { checkSheetFocus, checkSheetLoading } from './smoke-sheet-loading.mjs'
 import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
+import { checkPersonalLinks } from './smoke-personal.mjs'
 import { checkDiscussion } from './smoke-discussion.mjs'
 import { checkLinkedSystem } from './smoke-linked-system.mjs'
+import { checkDependants } from './smoke-dependants.mjs'
 import { checkPackRetry } from './smoke-pack-retry.mjs'
 import { checkNotices } from './smoke-notices.mjs'
 import { checkVersionReview } from './smoke-version-review.mjs'
@@ -464,7 +467,9 @@ if (PERF) {
       await checkLazyPart(browser, url)
       await checkLinkAccessFailure(browser)
       await checkDiscussion(browser)
+      await checkPersonalLinks(browser)
       await checkLinkedSystem(browser)
+      await checkDependants(browser)
       await checkNotices(browser)
       await checkVersionReview(browser)
     }
@@ -492,6 +497,7 @@ if (PERF) {
     await checkReviewReturn(browser, url)
     await checkFieldActionFocus(browser, url)
     await checkReviewProperties(browser, url)
+    await checkPhoneProperties(browser, url)
     await checkCanvasFocus(browser, url)
     await checkFit(browser, url)
     await checkLegend(browser, url)

@@ -111,6 +111,14 @@ describe('a file that holds several diagrams', () => {
     const broken = { id: 'd2', name: 'Ingestion detail', model: { version: 1, nodes: [node('db1', 'database')] } }
 
     expect(await importDiagram(saved([lake, broken]), coreOnly)).toEqual({ ok: false, errors: ['Ingestion detail: the diagram: is missing "edges"'] })
+
+    const newer = { id: 'd2', name: 'Ingestion detail', model: { version: 2, nodes: [node('db1', 'database')], edges: [] } }
+    const refused = await importDiagram(saved([lake, newer]), coreOnly)
+    expect(refused.ok).toBe(false)
+    if (!refused.ok) {
+      expect(refused.errors[0]).toContain('Ingestion detail: version: unsupported diagram version 2 (supported: 1).')
+      expect(refused.errors[0]).toContain('Keep the original file unchanged.')
+    }
   })
 
   it('is refused when an entry has no diagram in it, or no name', async () => {

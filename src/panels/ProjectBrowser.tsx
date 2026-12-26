@@ -2,6 +2,8 @@ import { ArrowLeft, Minus, Plus } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
 import { browserProject } from '../io/browserProject.ts'
+import { projectCopy } from '../io/projectCopy.ts'
+import { downloadBlob } from '../io/importExport.ts'
 import { coloursOf } from '../io/exportFile.ts'
 import { svgPicture } from '../io/exports.ts'
 import type { ImportedDiagram } from '../io/parseDrawing.ts'
@@ -10,6 +12,7 @@ import { shapeBoxOf } from '../model/blockText.ts'
 import { isGroup } from '../model/groups.ts'
 import { packRegistry, packsOfModel } from '../packs/appRegistry.ts'
 import { IconButton } from './IconButton.tsx'
+import { ProjectLinkEditor } from './ProjectLinkEditor.tsx'
 import './project.css'
 
 type Project = ReturnType<typeof browserProject>
@@ -162,6 +165,7 @@ export function ProjectBrowser() {
         <button type="button" className="button" disabled={busy} onClick={() => files.current?.click()}>Choose files…</button>
         <input hidden name="project-files" type="file" multiple accept=".json" ref={files} onChange={event => choose(event.currentTarget)} />
       </div>
+      {project && current && <OfflineCopy key={"copy-" + current.id} project={project} current={current} busy={busy} />}
       {busy && <div role="status">Opening diagram…</div>}
       {problem && <div role="alert" className="form__notice is-warning">
         {problem.message}{' '}
@@ -176,12 +180,13 @@ export function ProjectBrowser() {
           }} onClick={() => open(project, path)}>{path}</button>)}
         </div>
       </>}
-      {current && <Drawing key={current.id} initial={current} viewRef={viewRef} loading={pending} follow={follow} busy={busy} />}
+      {project && current && <Drawing project={project} key={current.id} initial={current} viewRef={viewRef} loading={pending} follow={follow} busy={busy} />}
     </div>
   )
 }
 
-function Drawing({ initial, viewRef, loading, follow, busy }: {
+function Drawing({ project, initial, viewRef, loading, follow, busy }: {
+  project: Project
   initial: Visit
   viewRef: { current: ViewState | undefined }
   loading: { current: boolean }
@@ -243,7 +248,7 @@ function Drawing({ initial, viewRef, loading, follow, busy }: {
   }
 
   return <div className="project" onKeyDown={event => {
-    if (event.key.toLowerCase() === 'o' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.repeat && selected) enter(selected)
+    if (canvas.current?.contains(event.target as Node) && event.key.toLowerCase() === 'o' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.repeat && selected) enter(selected)
   }}>
     <div className="project__row">
       <div className="project__name" role="status">
@@ -277,6 +282,38 @@ function Drawing({ initial, viewRef, loading, follow, busy }: {
         })}
       </div>
     </div>
+    {selected && <ProjectLinkEditor key={selected} project={project} source={source} diagram={diagram.id} block={selected} busy={busy} />}
     {blocks.some(block => block.link) && <div className="project__row project__hint"><OpensIcon /><span>Open a linked diagram with its marker, or select the block and press <kbd>O</kbd>.</span></div>}
+  </div>
+}
+
+function OfflineCopy({ project, current, busy }: { project: Project; current: Visit; busy: boolean }) {
+  const [copy, setCopy] = useState<Awaited<ReturnType<typeof projectCopy>>>()
+  const [error, setError] = useState<string>()
+  const [working, setWorking] = useState(false)
+  async function preview() {
+    setWorking(true)
+    setError(undefined)
+    try {
+      setCopy(await projectCopy(project, current.source, current.diagram.id))
+    } catch (cause) {
+      setError(messageOf(cause))
+    } finally {
+      setWorking(false)
+    }
+  }
+  return <div>
+    <button type="button" className="button" disabled={busy || working}
+      aria-expanded={!!copy} onClick={() => copy ? setCopy(undefined) : void preview()}>
+      {working ? 'Checking links…' : copy ? 'Hide preview' : 'Preview offline copy'}
+    </button>
+    {error && <p role="alert" className="form__notice is-warning">{error}</p>}
+    {copy && <>
+      <p role="status">The copy includes {copy.count} {copy.count === 1 ? 'diagram' : 'diagrams'} from these files.</p>
+      <ul className="project__files">{copy.files.map(path => <li key={path}>{path}</li>)}</ul>
+      <p>Open this JSON as one system without the folder. It keeps notes and external links. Check them before sharing.</p>
+      <button type="button" className="button button--primary" disabled={busy}
+        onClick={() => downloadBlob(new Blob([copy.text], { type: 'application/json' }), 'project-copy.json')}>Download JSON</button>
+    </>}
   </div>
 }

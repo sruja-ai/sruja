@@ -6,9 +6,10 @@ import type { ExternalLinkTarget } from '../model/externalLinks.ts'
 import { setLinkedSystem } from '../model/linkedSystems.ts'
 import * as overview from '../model/overview.ts'
 import { setResponsibilities } from '../model/responsibilities.ts'
-import type { BlockAbout, DecisionInput, ExternalLink, OverviewMeta, Responsibility } from '../model/types.ts'
+import type { BlockAbout, DecisionInput, ExternalLink, LinkedSystem, OverviewMeta, Responsibility } from '../model/types.ts'
 import { withReadinessProfile } from '../packs/core/readiness.ts'
 import * as ops from '../model/ops.ts'
+import { calendarToday } from '../model/today.ts'
 import type { DiagramCore } from './store.ts'
 
 /*
@@ -45,7 +46,7 @@ export type ReviewSlice = {
   /** Takes a link away by its address. The record it led to is not touched. */
   removeExternalLink: (target: ExternalLinkTarget, url: string) => void
   /** Makes a block stand for a published system, by the id of its team link. Null takes the link away. */
-  setLinkedSystem: (block: string, link: string | null) => void
+  setLinkedSystem: (block: string, link: string | null, target?: LinkedSystem['target']) => void
 }
 
 export function createReviewSlice(core: DiagramCore): ReviewSlice {
@@ -64,7 +65,7 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
     setDiagramAbout: (patch) => change((model) => ops.setDiagramAbout(model, patch)),
     setResponsibilities: (list) => change((model) => setResponsibilities(model, list)),
     setOverviewWords: (meta) => change((model) => overview.setOverviewMeta(model, meta)),
-    markChecked: (by, at = new Date().toISOString().slice(0, 10)) =>
+    markChecked: (by, at = calendarToday()) =>
       change((model) => {
         const who = by.trim()
         if (who === '') return model
@@ -96,6 +97,6 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
     supersedeDecision: (oldId, input) => change((model) => decisions.supersedeDecision(model, oldId, input)),
     addExternalLink: (target, link) => change((model) => externalLinks.addExternalLink(model, target, link)),
     removeExternalLink: (target, url) => change((model) => externalLinks.removeExternalLink(model, target, url)),
-    setLinkedSystem: (block, link) => change((model) => setLinkedSystem(model, block, link)),
+    setLinkedSystem: (block, link, target) => change((model) => setLinkedSystem(model, block, link, target)),
   }
 }

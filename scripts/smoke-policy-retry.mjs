@@ -12,6 +12,7 @@ export async function checkPolicyRetry(browser, url) {
       await button('Try a review').click()
       await page.locator('.react-flow__node').first().waitFor()
       await button(/^More/).first().press('Enter')
+      await page.getByRole('button', { name: 'Advanced tools' }).press('Enter')
       await page.getByText('Check against a policy', { exact: true }).first().click()
       const feedback = page.locator('.policy__import')
       const status = feedback.getByRole('status')

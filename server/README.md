@@ -12,6 +12,33 @@ Both modes use `/s/<name>`. [The request handler](src/service.ts) routes request
 [snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
 [protocol constants](../src/io/shareProtocol.ts). Firestore also tracks upload rates.
 
+## Hosted rollout status
+
+Checked 26 December 2026 against the [site build](../.github/workflows/ci.yml), repository variables
+and the [service switches](src/main.ts) at the deployed image commit `4596880e`. These are the settings
+for sruja.ai. A self-hosted build can use different settings.
+
+| Feature | Site build | Cloud Run | Next decision |
+| --- | --- | --- | --- |
+| Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES=true` | Keep available. Verify the standalone build before retiring the switches. |
+| Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
+| Version reviews | `VITE_VERSION_REVIEW` absent from CI | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
+| Dependants | `VITE_DEPENDANTS` absent from CI | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
+| Personal accounts for teams | Service policy | `PERSONAL_TEAMS` unset, defaults to false | Decide hosted access separately. Keep the Workspace-only option for self-hosting. |
+
+[Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,
+measure startup budgets on Linux with all four client features compiled in. Enable and verify the service
+first, then publish the matching client. Keep endpoint and sign-in configuration deployment-specific.
+
+- [Following links](https://github.com/sruja-ai/sruja/issues/773) uses the ready collection-group
+  index on `watchers.uid`. Production logs show successful `GET /me/watching` responses. Confirm a signed-in
+  reader sees the followed link and the new-version dot after a reload.
+- [Review expiry](https://github.com/sruja-ai/sruja/issues/855) is enforced at read time. The link
+  must still be current and unexpired. Firestore deletes records asynchronously. All nine TTL policies
+  were active, including `reviews.expiresAt` and `waiting.expiresAt`, and the collection-group index
+  on `reviews.waitingFor` was ready. Neither policy status nor a route test establishes that a particular
+  expired production record has been deleted.
+
 ## Anyone with the link
 
 Changes to the drawing stay local until the author updates the snapshot. The edit credential is separate
@@ -27,7 +54,23 @@ The shared service endpoints are `GET /config` for client settings and `GET /hea
 
 ## My team
 
-Team links require a recent Google Workspace sign-in through Firebase. Without a token, a read returns
+By default, creating a team link requires a recent Google Workspace sign-in through Firebase.
+Set `PERSONAL_TEAMS=true` on the share service to allow personal Google accounts to create
+links. The editor reads `personalTeams: true` from `GET /config`. Sign in again after enabling it.
+The service confirms the linked Google account at session start and requires a verified email.
+An absent Workspace claim alone never authorizes creation.
+
+The first PUT for a personal link must send `audience: "personal"`. Older services reject that value.
+The record carries `personalTeam: true`, no Workspace domain, and a permanent `named` audience.
+Updates send `named`. The owner starts alone and can add verified Google addresses, including
+Workspace accounts. First access binds each address to its account. These links cannot be
+listed, opened to a Workspace, or moved by the Workspace recovery script.
+
+Disabling the setting stops new personal links. It does not revoke existing links. Owners can
+still manage them on a compatible service. Stop them before rolling back to an older service
+that cannot open them.
+
+For Workspace links, the following access rules apply. Without a token, a read returns
 404 `none`, as if the link did not exist. An invalid or expired token returns 401. A valid sign-in from a
 different Workspace returns 403 `team` on a direct read. A colleague outside the named audience
 gets 403 `restricted`. Neither answer includes details about the link.

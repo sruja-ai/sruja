@@ -1,3 +1,4 @@
+import { knownBlockShape } from '../model/blockShapes.ts'
 import { cleanConcerns } from '../model/concerns.ts'
 import { cleanAbout } from '../model/about.ts'
 import type { Clipboard } from '../model/clipboard.ts'
@@ -94,6 +95,7 @@ function asNode(value: unknown): ModelNode[] {
   for (const key of ['parent', 'layer', 'notes', 'opens'] as const) {
     if (isText(value[key])) node[key] = value[key]
   }
+  if (knownBlockShape(value.outline)) node.outline = value.outline
   if (typeof value.locked === 'boolean') node.locked = value.locked
   if (typeof value.standIn === 'boolean') node.standIn = value.standIn
   else if (isRecord(value.standIn) && isText(value.standIn.diagram) && isText(value.standIn.block)) node.standIn = { diagram: value.standIn.diagram, block: value.standIn.block }

@@ -1,6 +1,8 @@
 import { mergeFindings, presentationKey, questionKey, runRules } from '../rules/engine.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { withLostRetriesRestored } from '../io/lostRetryEvidence.ts'
 import type { Model } from '../model/types.ts'
+import { calendarToday } from '../model/today.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { downloadBlob } from '../io/importExport.ts'
 import { useDiagram } from './store.ts'
@@ -15,7 +17,8 @@ import { useDiagrams } from './diagrams.ts'
  * What was raised and what was put aside are read from each diagram as it is kept. What a change
  * settled can only be seen while it happens — a question that was open at the last change of the
  * diagram and is gone now, with nothing put aside — so those are counted as the app works and kept
- * for this session alone.
+ * for this session alone. One that is gone only because a retry count is no longer recorded is not
+ * counted, until the count is recorded again and answers it.
  */
 
 /** The counts of one diagram: what was raised, how much of it was put aside, and what a change settled. */
@@ -50,26 +53,40 @@ export function statsOfDiagram(model: Model, packs: readonly PackManifest[]): { 
  * key is taken out again as soon as any card carries it, under whatever name and outcome it returns.
  */
 const settled = new Map<string, Set<string>>()
-/** What the diagram on screen asked at its last change: each card's name, with the saved key its question keeps. Nothing until a diagram is seen. */
-let asking: Map<string, string> | undefined
+/**
+ * The diagram on screen at its last change: the saved keys of the questions still open, those waiting on a lost retry
+ * count included, and the model with such counts put back, to read the next change against. Undefined until a diagram is seen.
+ */
+let lastSeen: { open: Set<string>; model: Model } | undefined
 
-/** Reads one change of the diagram on screen: what it asks now, against what it asked at the change before. */
+/** The saved keys of the questions a diagram asks, counting those put aside. */
+const savedKeysOf = (model: Model, packs: readonly PackManifest[]): Set<string> => new Set(askedOf(model, packs).values())
+
+/** Reads one change of the diagram on screen: what it asks now, against what was open at the change before. */
 export function observeModel(id: string, model: Model, packs: readonly PackManifest[]): void {
-  const now = askedOf(model, packs)
-  if (asking) {
-    const askedNow = new Set(now.values())
-    const kept = settled.get(id) ?? new Set<string>()
-    for (const saved of new Set(asking.values())) if (!askedNow.has(saved)) kept.add(saved)
-    for (const saved of askedNow) kept.delete(saved)
-    if (kept.size > 0) settled.set(id, kept)
-    else settled.delete(id)
+  const askedNow = savedKeysOf(model, packs)
+  if (lastSeen === undefined) {
+    lastSeen = { open: askedNow, model }
+    return
   }
-  asking = now
+  const restored = withLostRetriesRestored(lastSeen.model, model)
+  const askedWhenRestored = restored === model ? askedNow : savedKeysOf(restored, packs)
+  const kept = settled.get(id) ?? new Set<string>()
+  const open = new Set(askedNow)
+  for (const saved of lastSeen.open) {
+    if (askedNow.has(saved)) continue
+    if (askedWhenRestored.has(saved)) open.add(saved)
+    else kept.add(saved)
+  }
+  for (const saved of askedNow) kept.delete(saved)
+  if (kept.size > 0) settled.set(id, kept)
+  else settled.delete(id)
+  lastSeen = { open, model: restored }
 }
 
 /** Reads a diagram put on screen — another one opened, not a change of this one — so the next change is read against it, and nothing is counted. */
 export function observeOpened(model: Model, packs: readonly PackManifest[]): void {
-  asking = askedOf(model, packs)
+  lastSeen = { open: savedKeysOf(model, packs), model }
 }
 
 /** What this session has seen settle for a diagram. A diagram never opened here says nothing was settled in it: the session cannot know. */
@@ -80,7 +97,7 @@ export function resolvedOf(id: string): number {
 /** Forgets what this session has seen: one test's counts are not another's. */
 export function resetResolved(): void {
   settled.clear()
-  asking = undefined
+  lastSeen = undefined
 }
 
 /** The counts of every diagram kept here, per diagram and in total. Each diagram is asked with the packs it runs with. */
@@ -103,8 +120,7 @@ export function reviewStatsOf(diagrams: readonly StoredDiagram[], packsOf: (mode
 /** Offers the counts of every diagram kept here as a .json file. Nothing is sent anywhere: the file is handed over by the browser, as a diagram file is. */
 export function downloadReviewStats(diagrams: readonly StoredDiagram[], packsOf: (model: Model) => readonly PackManifest[]): void {
   const said = reviewStatsOf(diagrams, packsOf)
-  const stamp = new Date().toISOString().slice(0, 10)
-  downloadBlob(new Blob([`${JSON.stringify(said, null, 2)}\n`], { type: 'application/json' }), `review-stats-${stamp}.json`)
+  downloadBlob(new Blob([`${JSON.stringify(said, null, 2)}\n`], { type: 'application/json' }), `review-stats-${calendarToday()}.json`)
 }
 
 /**

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { manifest as aws } from '../../packs/aws/manifest.ts'
 import { core } from '../../packs/core/manifest.ts'
+import { runRules } from '../../rules/engine.ts'
 import { model, node } from '../../testing/fixtures.ts'
 import { readCompose } from './compose.ts'
 import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity } from './diff.ts'
 import type { DeployedDiff } from './diff.ts'
 import type { DeployedMemory } from '../../model/types.ts'
 import { updateBlock } from '../../model/blockOps.ts'
+import { interactionOf } from '../../model/connections.ts'
 import { confirmEvidence } from '../../model/evidence.ts'
 import { parseModel } from '../../model/validate.ts'
 
@@ -70,6 +72,32 @@ services:
     const diff = diffDeployed(current, deployed.model)
     const accepted = { addNodes: new Set(diff.addedNodes.map((block) => block.id)) }
     expect(applyDeployedChanges(current, diff, accepted, [core]).nodes.map((block) => block.props)).toEqual(expected)
+  })
+
+  it('stores only what the file gives, and records that the rest came from a file', () => {
+    const deployed = readCompose('services:\n  proxy:\n    image: nginx\n  db:\n    image: postgres:17\n')
+    if (!deployed.ok) throw new Error(deployed.error)
+    const current = model([])
+    const diff = diffDeployed(current, deployed.model)
+    const added = applyDeployedChanges(current, diff, { addNodes: new Set(diff.addedNodes.map((block) => block.id)) }, [core])
+    for (const { nodes } of [deployed.model, added]) {
+      expect(nodes.map(({ props, evidence }) => ({ props, evidence }))).toEqual(
+        nodes.map(() => ({ props: {}, evidence: { '': { origin: 'imported', tool: 'deployed file' } } })),
+      )
+    }
+    // An imported block is not a guess, so nothing waits for a confirmation that would block CI.
+    expect(runRules(added, [core]).filter(({ kind }) => kind === 'invariant')).toEqual([])
+  })
+
+  it('draws a dependency as an unspecified connection, and adds it as one', () => {
+    const deployed = readCompose('services:\n  worker:\n    build: .\n    depends_on: [events, db]\n  events:\n    image: apache/kafka\n  db:\n    image: postgres:17\n')
+    if (!deployed.ok) throw new Error(deployed.error)
+    const current = model([])
+    const diff = diffDeployed(current, deployed.model)
+    const accepted = { addNodes: new Set(diff.addedNodes.map(({ id }) => id)), addEdges: new Set(diff.addedEdges.map((item) => item.edge.id)) }
+    for (const { edges } of [deployed.model, applyDeployedChanges(current, diff, accepted, [core])]) {
+      expect(edges.map((one) => [interactionOf(one), 'call' in one.props])).toEqual([['unspecified', false], ['unspecified', false]])
+    }
   })
 
   it('keeps current diagram untouched when nothing is accepted', () => {
@@ -465,7 +493,7 @@ services:
       addedEdges: [],
       missingEdges: [],
       renameOptions: [{ current: a1, deployed: model([{ ...node('x', 'service'), name: 'orders' }]).nodes[0]! }],
-      ambiguous: [{ deployed: model([{ ...node('y', 'service'), name: 'helper' }]).nodes[0]!, options: [a1, a2] }],
+      changedValues: [], ambiguous: [{ deployed: model([{ ...node('y', 'service'), name: 'helper' }]).nodes[0]!, options: [a1, a2] }],
       ignored: [],
     }
 

@@ -262,3 +262,48 @@ describe('opening the system', () => {
     expect(words()).toEqual({ note: expect.stringContaining('was stopped or has run out'), canOpen: false })
   })
 })
+
+it('drops old directory metadata when an owner unlists a system during the same sign-in', async () => {
+  await team.list({ id: LINK, title: TITLE, owner: TEAM })
+  link()
+  await names().lookUp()
+  expect(names().names[LINK]?.version).toBe(1)
+  await team.unlist(LINK)
+  const refreshed = names().tryAgain()
+  expect(words().title).toBeUndefined()
+  await refreshed
+  await names().checkAccess(LINK)
+  expect(words().title).toBeUndefined()
+  expect(words().canOpen).toBe(true)
+  expect(linkOf()).toBe(LINK)
+})
+
+it('opens the selected nested service by ID on first visit and in the kept copy', async () => {
+  vi.stubGlobal('localStorage', storage)
+  await team.list({ id: LINK, title: TITLE, owner: TEAM })
+  useDiagram.getState().setLinkedSystem('svc1', LINK, { diagram: 'in', block: 'b0' })
+  const mine = useDiagrams.getState().id
+  const shared = useDiagrams.getState().toShare(false)
+  expect(JSON.stringify(shared)).not.toContain(LINK)
+  for (const visit of [1, 2]) {
+    await openLinkedSystem(LINK, 'svc1')
+    expect(useDiagram.getState().model.nodes[0]?.name, String(visit)).toBe('Ledger')
+    expect(useUi.getState().selected.nodes).toEqual(['b0'])
+    lastToast()?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().id).toBe(mine))
+  }
+})
+
+it('reports a missing service after opening either a fresh or a kept copy', async () => {
+  vi.stubGlobal('localStorage', storage)
+  await team.list({ id: LINK, title: TITLE })
+  useDiagram.getState().setLinkedSystem('svc1', LINK, { diagram: 'removed', block: 'b0' })
+  const mine = useDiagrams.getState().id
+  for (const where of ['publication', 'copy']) {
+    await openLinkedSystem(LINK, 'svc1')
+    expect(useUi.getState().overview).toBe(true)
+    expect(useUi.getState().toasts.some(item => item.message.includes('missing from this ' + where))).toBe(true)
+    lastToast()?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().id).toBe(mine))
+  }
+})

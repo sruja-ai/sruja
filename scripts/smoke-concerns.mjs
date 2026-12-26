@@ -1,7 +1,34 @@
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
+/** Today is the reader's own day: just after midnight in India UTC is a day behind, and in a New York evening it is a day ahead. */
+async function checkLocalDate(browser, url) {
+  for (const [timezoneId, now] of [['Asia/Kolkata', '2026-12-24T20:30:00Z'], ['America/New_York', '2026-12-26T01:00:00Z']]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 844 }, timezoneId })
+    page.setDefaultTimeout(6000)
+    const button = name => page.getByRole('button', { name, exact: true })
+    try {
+      await page.clock.setFixedTime(new Date(now))
+      await page.goto(url + '?example=orders')
+      await page.locator('.react-flow__node').filter({ hasText: 'Orders API' }).click()
+      await button('Team concerns').click()
+      await button('Add concern').click()
+      await page.getByLabel('Impact', { exact: true }).fill('Slow checkout')
+      const date = page.getByLabel('Assessment date', { exact: true })
+      await date.fill('2026-12-26')
+      await page.getByRole('alert').filter({ hasText: 'Choose today or an earlier date.' }).waitFor()
+      assert(await button('Keep concern').isDisabled(), `tomorrow was accepted in ${timezoneId}`)
+      await date.fill('2026-12-25')
+      await button('Keep concern').click()
+      await page.getByText(/Assessed 2026-12-25/).waitFor()
+    } finally {
+      await page.close()
+    }
+  }
+}
+
 export async function checkConcerns(browser, url) {
+  await checkLocalDate(browser, url)
   for (const width of [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 })
     page.setDefaultTimeout(6000)
@@ -19,7 +46,6 @@ export async function checkConcerns(browser, url) {
       await page.getByRole('textbox', { name: 'Search for a block to add' }).fill('Service')
       await page.keyboard.press('Enter')
       await page.locator('.react-flow__node').first().click()
-      if (width === 390) await act(button('Review panel'))
       await act(page.getByRole('tab', { name: 'Properties' }))
       await act(button('Team concerns'))
       for (const [category, status, impact] of [
@@ -44,6 +70,8 @@ export async function checkConcerns(browser, url) {
       const panel = page.getByRole('region', { name: 'Team concerns' })
       await panel.waitFor()
       assert.equal(await panel.locator('details').count(), 3)
+      const journeys = await page.getByRole('region', { name: /^Key journeys/ }).boundingBox()
+      assert((await panel.boundingBox()).y >= journeys.y + journeys.height, 'the concerns stand above the key journeys')
       assert.match(await panel.innerText(), /Stale assessment/)
       assert.match(await panel.innerText(), /No source/)
       const item = panel.locator('details').filter({ hasText: 'A slow lookup' })

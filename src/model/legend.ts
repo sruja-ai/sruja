@@ -1,4 +1,4 @@
-import { shapeOf } from './blockShapes.ts'
+import { outlineOf } from './blockShapes.ts'
 import type { BlockShape } from './blockShapes.ts'
 import { callOf } from './connections.ts'
 import { isNote } from './notes.ts'
@@ -51,11 +51,13 @@ export const OPENS_MEANING = 'Opens another diagram'
 export function legendOf(model: Model, packs: readonly PackManifest[]): Legend {
   const blocks = new Map<string, LegendBlock>()
   for (const node of model.nodes) {
-    // A group is in the key by its kind, not as a block, and a note stands for nothing but its words. Each kind is in the key once.
-    if (isGroup(node) || isNote(node) || blocks.has(node.type)) continue
+    // A group is in the key by its kind, not as a block, and a note stands for nothing but its words. Show each combination of type and outline once.
+    if (isGroup(node) || isNote(node)) continue
     const entry = paletteEntry(packs, node.type)
-    const shape = shapeOf(model, node.type)
-    blocks.set(node.type, { ...(shape === 'card' ? {} : { shape }), type: node.type, label: typeLabel(packs, node.type),
+    const shape = outlineOf(model, node)
+    const key = JSON.stringify([node.type, shape])
+    if (blocks.has(key)) continue
+    blocks.set(key, { ...(shape === 'card' ? {} : { shape }), type: node.type, label: typeLabel(packs, node.type),
       ...(entry?.colour ? { colour: entry.colour } : {}), icon: iconOf(packs, node.type),
     })
   }

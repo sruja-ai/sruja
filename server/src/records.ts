@@ -29,6 +29,8 @@ export type ShareRecord = {
   title: string
   /** The maker's own Workspace domain. Only set for `team`. */
   teamDomain?: string
+  /** A team link with no domain and a permanently named audience. */
+  personalTeam?: true
   /** 30, 90 or 365 days. Anonymous links use the service's `SHARE_DAYS` instead. */
   days?: number
   /** Digest of the edit word, for `link` shares that the browser can still replace or stop. */
@@ -69,16 +71,16 @@ export type Watcher = { uid: string; since: Date; lastSeenVersion: number; /** W
 export type Hook = { n: number; url: string; failures: number; disabled: boolean; createdAt: Date; /** When its link stopped working as it was added: the doc goes with the link. */ expiresAt: Date }
 
 /** What My links needs: names, titles, times and modes — never the diagram body. */
-export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
+export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'mode' | 'title' | 'personalTeam' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
 
 /** What the directory reads of a listed link: the entry and enough information to check access. */
-export type ListedShare = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'teamDomain' | 'publishedAt' | 'expiresAt'> & { version: number; entry: DirectoryEntry }
+export type ListedShare = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'personalTeam' | 'teamDomain' | 'publishedAt' | 'expiresAt'> & { version: number; entry: DirectoryEntry }
 
 /** A listed link that points at another one, with the team its directory entry names. */
-export type Dependant = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'teamDomain' | 'version' | 'publishedAt' | 'expiresAt' | 'listedDomain'> & { team: string }
+export type Dependant = Pick<ShareRecord, 'id' | 'ownerUid' | 'access' | 'createdAt' | 'mode' | 'title' | 'personalTeam' | 'teamDomain' | 'version' | 'publishedAt' | 'expiresAt' | 'listedDomain'> & { team: string }
 
 /** What tells one link from another made later under the same id. */
-export type LinkIdentity = Pick<ShareRecord, 'mode' | 'ownerUid' | 'teamDomain' | 'createdAt'>
+export type LinkIdentity = Pick<ShareRecord, 'mode' | 'ownerUid' | 'personalTeam' | 'teamDomain' | 'createdAt'>
 
 type LinkMade = Pick<LinkIdentity, 'createdAt'>
 

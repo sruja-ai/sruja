@@ -231,4 +231,8 @@ The sheet counts checks by result.
   in that policy. Use **Restore** to return a check to the results.
 
 Missing information is based on properties checked directly on each block or connection. An
-absent property, null, or empty text counts as missing. Defaults can affect whether a question is raised.
+absent property, null, or blank text counts as missing. Spaces, tabs and nonbreaking spaces alone
+are blank. Zero and false are supplied values. Defaults can affect whether a question is raised.
+
+Rechecking a diagram may bring back an ownership question if the stored name contains only
+whitespace. The check leaves the stored value unchanged. A name alone cannot verify ownership.

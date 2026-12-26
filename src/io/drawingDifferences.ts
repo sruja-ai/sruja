@@ -1,12 +1,13 @@
 import { ABOUT_FIELDS } from '../model/about.ts'
 import { interactionOf, without } from '../model/connections.ts'
-import { linkedSystemOf } from '../model/linkedSystems.ts'
+import { linkedSystemEntries } from '../model/linkedSystems.ts'
 import { isNote } from '../model/notes.ts'
 import type { JsonValue, Model, ModelEdge, ModelNode, Props } from '../model/types.ts'
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import type { PackManifest, PropField } from '../packs/types.ts'
 import { sameValue } from './compare.ts'
+import { hasRecordedRetries } from './lostRetryEvidence.ts'
 
 /*
  * What differs between two diagrams, for the Compare designs sheet.
@@ -187,15 +188,19 @@ function blockChanges({ mine, other }: Pair<ModelNode>, mineDesign: Design, othe
     if (field.key !== 'owner' && (mine.about?.[field.key] ?? '') !== (other.about?.[field.key] ?? '')) changes.push({ label: field.label })
   }
   // The label alone: the id of a link is no use to a reader, and the name of the system may not be theirs to see.
-  if (linkedSystemOf(mineDesign.model, mine.id) !== linkedSystemOf(otherDesign.model, other.id)) changes.push({ label: 'Published system it stands for' })
+  const destination = (model: Model, id: string) => {
+    const entry = linkedSystemEntries(model).find(item => item.block === id)
+    return JSON.stringify([entry?.link, entry?.target])
+  }
+  if (destination(mineDesign.model, mine.id) !== destination(otherDesign.model, other.id)) changes.push({ label: 'Published system it stands for' })
   if ((mine.notes ?? '') !== (other.notes ?? '')) changes.push({ label: 'Notes' })
   return changes
 }
 
 function connectionChanges({ mine, other }: Pair<ModelEdge>, minePacks: readonly PackManifest[], otherPacks: readonly PackManifest[]): SettingChange[] {
   const changes = propChanges(
-    { props: connectionProps(mine, minePacks), fields: fieldsOfEdge(minePacks) },
-    { props: connectionProps(other, otherPacks), fields: fieldsOfEdge(otherPacks) },
+    { props: connectionProps(mine, minePacks), fields: fieldsOfEdge(minePacks), ...unrecordedIn(mine) },
+    { props: connectionProps(other, otherPacks), fields: fieldsOfEdge(otherPacks), ...unrecordedIn(other) },
   )
   if ((mine.label ?? '') !== (other.label ?? '')) changes.push({ label: 'Label', before: mine.label || NOT_SET, after: other.label || NOT_SET })
   return changes
@@ -206,7 +211,10 @@ function connectionProps(edge: ModelEdge, packs: readonly PackManifest[]): Props
   return without({ ...defaultsOfEdge(packs), ...edge.props, interaction: interactionOf(edge) }, ['call'])
 }
 
-type Settings = { props: Props; fields: readonly PropField[] }
+/** Names the retry count when the connection stores none. It still compares as its default, 0, but the row must not show a 0 nobody entered. */
+const unrecordedIn = (edge: ModelEdge): Pick<Settings, 'unrecorded'> => (hasRecordedRetries(edge) ? {} : { unrecorded: 'retries' })
+
+type Settings = { props: Props; fields: readonly PropField[]; unrecorded?: string }
 
 function propChanges(mine: Settings, other: Settings): SettingChange[] {
   const keys = new Set([...Object.keys(mine.props), ...Object.keys(other.props)])
@@ -215,7 +223,7 @@ function propChanges(mine: Settings, other: Settings): SettingChange[] {
     const before = mine.props[key]
     const after = other.props[key]
     if (sameValue(before ?? null, after ?? null)) return []
-    return [{ label: field?.label ?? key, before: valueText(before, field), after: valueText(after, field) }]
+    return [{ label: field?.label ?? key, before: mine.unrecorded === key ? NOT_SET : valueText(before, field), after: other.unrecorded === key ? NOT_SET : valueText(after, field) }]
   })
 }
 

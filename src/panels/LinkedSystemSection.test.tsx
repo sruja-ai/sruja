@@ -20,6 +20,7 @@ vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   ...(await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots(), { callback: true, ref: true }),
+  useLayoutEffect: (await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots()).useEffect,
 }))
 vi.mock('./Dialog.tsx', () => ({ Dialog: ({ title, children }: { title: string; children: React.ReactNode }) => <div role="dialog" aria-label={title}>{children}</div> }))
 
@@ -72,6 +73,7 @@ it('links a block to a system picked from the directory, then removes the link',
   // The name is there at once, without asking the directory for it again.
   const html = show(() => <LinkedSystemSection node={block()} />)
   expect(html).toMatch(/Checkout<span[^>]*>Payments/)
+  expect(html).toContain('Declared dependency · Version 1')
   expect(html).toContain('Open system')
   panel.click('Remove link')
   expect(linkOf()).toBeUndefined()
@@ -100,4 +102,15 @@ it('names the team on the block only for someone who may see it, and does not op
   expect(html).not.toMatch(/Checkout|Payments/)
   useUi.setState({ presenting: {} as never })
   expect(panel.draw()).not.toContain('<button')
+})
+
+it('can link directly to a matching service inside the publication without recording names', async () => {
+  useUi.getState().setLinkingSystem('svc1')
+  show(() => <LinkSystemSheet />)
+  panel.draw()
+  await settled()
+  await useDirectorySearch.getState().search({ words: 'Ledger', team: '' })
+  expect(panel.draw()).toContain('Link to Ledger')
+  panel.click(/Link to Ledger/)
+  expect(useDiagram.getState().model.linkedSystems).toEqual([{ block: 'svc1', link: LINK, target: { diagram: 'in', block: 'b0' } }])
 })

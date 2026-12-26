@@ -18,6 +18,7 @@ export type SignedIn = {
   hd: string | null
   /** Set when the confirm of the Workspace (`POST /me/session`) did not go through at sign-in: the account may still be a Workspace one, and the sheets say so rather than treat it as personal. */
   sessionFailed?: true
+  personalGoogle?: true
 }
 
 export type AuthApi = {
@@ -87,14 +88,14 @@ export function noteUnsure(storage: StorageLike = pageStorage(), uid: string, un
 
 async function ofUser(user: UserLite | null, hdHint?: string | null): Promise<SignedIn | null> {
   if (!user) return null
-  const fromToken = await user
+  const claims = await user
     .getIdTokenResult()
-    .then((result) => hdOf(result.claims))
+    .then((result) => result.claims)
     .catch(() => null)
-  const hd = fromToken ?? hdHint ?? null
+  const hd = (claims && hdOf(claims)) ?? hdHint ?? null
   // The claims say nothing of a Workspace: a personal account — unless this person's last sign-in left its confirm unfinished.
   if (hd !== null) return { uid: user.uid, email: user.email, hd }
-  return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : {}) }
+  return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : claims?.personalGoogle === true ? { personalGoogle: true } : {}) }
 }
 
 function wire(): AuthApi {

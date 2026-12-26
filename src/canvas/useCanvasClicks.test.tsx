@@ -56,7 +56,10 @@ beforeEach(async () => {
   await useDiagram.getState().open(parent.model)
 })
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 // Read the callbacks React receives on one render. The browser smoke test exercises native dispatch.
 function capture<T>(read: () => T): T {
@@ -241,5 +244,76 @@ describe('clicks while editing', () => {
     useUi.setState({ viewOnly: false })
     click('api')
     expect(ui().linkFrom).toBe('api')
+  })
+})
+
+describe('clicks in a narrow window', () => {
+  const windowNarrow = (narrow: boolean) => vi.stubGlobal('window', { matchMedia: () => ({ matches: narrow }) })
+  const pick = (id: string) => {
+    ui().setSelected('nodes', id, true)
+    click(id)
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    windowNarrow(true)
+    useUi.setState({ panelOpen: false })
+  })
+
+  it('opens the properties of one block, and again after the panel was closed with the block still selected', () => {
+    pick('db')
+    vi.runAllTimers()
+    expect(ui()).toMatchObject({ panelOpen: true, tab: 'properties' })
+    ui().togglePanel()
+    expect(ui().selected.nodes).toEqual(['db'])
+    click('db')
+    vi.runAllTimers()
+    expect(ui().panelOpen).toBe(true)
+    expect(ui().panelsChosen.panel).toBe(false)
+  })
+
+  it('opens the properties of a connection', () => {
+    ui().setSelected('edges', 'api->db', true)
+    capture(useCanvasClicks).onEdgeClick({} as MouseEvent, { id: 'api->db' })
+    vi.runAllTimers()
+    expect(ui()).toMatchObject({ panelOpen: true, tab: 'properties' })
+  })
+
+  it('opens at once where a double-click does nothing, and waits on a block that opens a diagram', () => {
+    useUi.setState({ viewOnly: true })
+    pick('db')
+    expect(ui().panelOpen).toBe(true)
+    useUi.setState({ panelOpen: false })
+    ui().select({})
+    pick('api')
+    expect(ui().panelOpen).toBe(false)
+    vi.runAllTimers()
+    expect(ui().panelOpen).toBe(true)
+  })
+
+  it('leaves the tab alone when the reader opened the panel and moved on during the wait', () => {
+    pick('db')
+    ui().togglePanel()
+    ui().setTab('flows')
+    vi.runAllTimers()
+    expect(ui()).toMatchObject({ panelOpen: true, tab: 'flows' })
+  })
+
+  it.each([
+    ['a second block is added to the selection', () => ui().setSelected('nodes', 'api', true)],
+    ['a double-click renames the block', () => ui().setRenaming('db')],
+    ['a double-click opened another diagram', () => ui().select({})],
+  ])('keeps the panel closed when %s', (_, next) => {
+    pick('db')
+    next()
+    vi.runAllTimers()
+    expect(ui().panelOpen).toBe(false)
+  })
+
+  it('leaves a panel hidden by hand alone in a wide window', () => {
+    windowNarrow(false)
+    pick('db')
+    vi.runAllTimers()
+    expect(ui().panelOpen).toBe(false)
   })
 })

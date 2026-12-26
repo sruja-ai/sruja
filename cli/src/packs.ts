@@ -6,6 +6,7 @@ import { manifest as healthcareIndia } from '../../src/packs/healthcareIndia/man
 import { createRegistry } from '../../src/packs/registry.ts'
 import type { Registry } from '../../src/packs/registry.ts'
 import type { PackManifest } from '../../src/packs/types.ts'
+import type { Review } from './review.ts'
 
 /*
  * The packs a headless run can load. The browser finds them with Vite's `import.meta.glob`;
@@ -19,4 +20,15 @@ const bundled = bundledManifests.map((pack) => ({ folder: pack.id, load: () => P
 /** A registry over every pack shipped in the repository, for a command that runs outside a browser. */
 export function nodeRegistry(): Registry {
   return createRegistry(bundled)
+}
+
+/** A listed pack that ran at another version than the diagram asks for. `requested` is null when the diagram lists the pack without a version. */
+export type PackVersionMismatch = { id: string; requested: string | null; evaluated: string }
+
+/** Returns the listed packs whose requested version is missing or differs from the version the review ran with. */
+export function packVersionMismatches({ model, packs }: Pick<Review, 'model' | 'packs'>): PackVersionMismatch[] {
+  return model.packs.flatMap(({ id, version }) => {
+    const evaluated = packs.find((pack) => pack.id === id)?.version
+    return evaluated === undefined || evaluated === version ? [] : [{ id, requested: version ?? null, evaluated }]
+  })
 }

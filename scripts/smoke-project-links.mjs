@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -20,7 +21,7 @@ export async function checkProjectLinks(browser, url) {
     await library.click()
     const original = await rows.allTextContents()
     await button('Browse a project…').click()
-    const dialog = page.getByRole('dialog', { name: 'Local project · Read only' })
+    const dialog = page.getByRole('dialog', { name: 'Local project', exact: true })
     // The overview remains usable with a missing target. Reselect the full folder to repair it.
     await dialog.locator('input[name="project-files"]').setInputFiles(join(folder, 'system.json'))
     await button('Open Payments').click()
@@ -69,6 +70,42 @@ export async function checkProjectLinks(browser, url) {
       await button('Select ' + caller).waitFor()
       await button('Back').click()
       await button('Select ' + service).waitFor()
+    }
+    await button('Preview offline copy').click()
+    await dialog.getByText(/4 diagrams from these files/).waitFor()
+    const download = page.waitForEvent('download')
+    await button('Download JSON').click()
+    const buffer = await readFile(await (await download).path())
+    assert(!buffer.toString().includes('projectLinks'))
+    const reader = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' })
+    try {
+      reader.setDefaultTimeout(7000)
+      await reader.goto(url)
+      await reader.locator('button.topbar__diagram').first().tap()
+      // The editor loads its validator on demand. Keep the local static host available.
+      await reader.route('**/*', route => {
+        const request = route.request()
+        const staticFile = ['script', 'stylesheet'].includes(request.resourceType())
+        return staticFile && new URL(request.url()).origin === new URL(url).origin ? route.continue() : route.abort()
+      })
+      await reader.locator('#diagram-file').setInputFiles({ name: 'copy.json', mimeType: 'application/json', buffer })
+      const node = name => reader.locator('.react-flow__node').filter({ hasText: name }).first()
+      await reader.locator('.react-flow__node[data-id="payments"]').waitFor()
+      for (const service of ['Orders', 'Payments']) {
+        for (const name of [service, 'Ledger']) {
+          const marker = node(name).locator('.opens-marker')
+          const menu = await marker.getAttribute('aria-haspopup')
+          await marker.tap()
+          if (menu) await reader.locator('.peek-card__go').filter({ hasText: 'Linked diagram' }).tap()
+        }
+        await node('Ledger writer').waitFor()
+        await reader.goBack()
+        await node('Ledger').waitFor()
+        await reader.goBack()
+        await node('Orders').waitFor()
+      }
+    } finally {
+      await reader.close()
     }
     await button('Back').click()
     await button('system.json').waitFor()
@@ -201,6 +238,28 @@ export async function checkProjectLinks(browser, url) {
       delete window.__projectReads
       delete window.__releaseAlpha
     })
+
+    // Repair only the moved path. Check the new source in a fresh selection.
+    const moved = { ...projectFiles[1], name: 'moved.json' }
+    const chooser = dialog.locator('input[name="project-files"]')
+    await chooser.setInputFiles([projectFiles[0], moved, projectFiles[2]])
+    await button('system.json').press('Enter')
+    await button('Select Alpha').press('Enter')
+    await button('Repair link · Alpha').press('Enter')
+    const target = dialog.getByLabel('Target file')
+    await target.selectOption('beta.json')
+    await dialog.getByText('beta.json is not the file this link opened. Choose the one that was at ./alpha.json.').waitFor()
+    assert.equal(await target.inputValue(), '', 'the refused file stayed chosen')
+    await target.selectOption('moved.json')
+    await dialog.getByText('Alpha → moved.json', { exact: true }).waitFor()
+    const repaired = page.waitForEvent('download')
+    await button('Download revised file').press('Enter')
+    const revision = await readFile(await (await repaired).path())
+    assert.equal(revision.toString(), projectFiles[0].buffer.toString().replace('./alpha.json', './moved.json'))
+    await chooser.setInputFiles([{ ...projectFiles[0], buffer: revision }, moved, projectFiles[2]])
+    await button('system.json').click()
+    await button('Open Alpha').click()
+    await button('Select Alpha child').waitFor()
 
     await page.keyboard.press('Escape')
     await library.click()

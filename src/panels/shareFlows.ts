@@ -31,14 +31,11 @@ import type { ShareSheet as Sheet, TeamPublish } from './share.ts'
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
 
-/**
- * What the sheet knows of the sign-in, brought up to date with who is in now. A Workspace account (it has an `hd`)
- * unlocks team links; a personal one, or no one, does not. A sign-in whose confirm left the Workspace untrusted is
- * said differently under the choice: not as if the account were personal. The sheet is followed like this wherever
- * the sign-in changes under it — the person may sign in from inside this very sheet, in My links.
- */
-export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed'> | null, available: boolean): Sheet {
-  return { ...sheet, canTeam: available, teamReady: Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
+/** The service can stop new personal links while existing owners still manage theirs. */
+export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle'> | null, available: boolean): Sheet {
+  const personalTeam = !!who?.personalGoogle && !who.hd && !who.sessionFailed
+  const personalUnsupported = !!who && !who.hd && !who.sessionFailed && (!personalTeam || !sheet.personalEnabled && !sheet.team)
+  return { ...sheet, personalUnsupported, personalTeam, ...(personalTeam ? { teamAudience: 'named' } : {}), canTeam: available, teamReady: (personalTeam && !personalUnsupported) || Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
 }
 
 /** Whether the service asks for the proof of a person before it keeps a share. */
@@ -143,7 +140,7 @@ export async function publishTeamUpdate(
       return (id: string) => blocks.get(id) ?? labelled.get(id) ?? ''
     }
     const publishedById = new Map(published.flatMap((one) => (typeof one.id === 'string' ? [[one.id, one] as const] : [])))
-    const nothingAsked: DesignComparison = { settled: [], kept: [], added: [] }
+    const nothingAsked: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
     const lines: string[] = []
     let landing: Landing | undefined
     // The record entry the first drawing stood in where no id matched it: one pair, said once.

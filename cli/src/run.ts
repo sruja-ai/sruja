@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline'
 import { freshnessOf, freshnessWords } from '../../src/io/freshness.ts'
+import { handoff } from './handoff.ts'
 import { systemContext } from './context.ts'
 import { parseContextCommand } from './contextArgs.ts'
 import { architectureCheck } from './architectureCheck.ts'
@@ -12,8 +13,8 @@ import { gitDrawing } from './gitDrawing.ts'
 import { projectCheck } from './projectCheck.ts'
 import { policyRecordsData } from './policyRecordsData.ts'
 import { InputError, readSourceFile } from './readInput.ts'
-import { blockingText, reviewText } from './report.ts'
-import { reviewData } from './reviewData.ts'
+import { blockingText, diffPackWarningLines, reviewText } from './report.ts'
+import { diffPackWarningsData, reviewData } from './reviewData.ts'
 import { resourcesCommand } from './resources.ts'
 import { reviewsForDiff, reviewSource } from './review.ts'
 import type { Review } from './review.ts'
@@ -30,15 +31,17 @@ export const consoleIo: Io = {
 const HELP = `sruja · a headless review of a diagram
 
 Usage:
-  sruja architecture-check <base>   Compare committed JSON drawings since the merge base with HEAD
+  sruja architecture-check <base> [--project <root> <entry>]   Compare committed JSON drawings since the merge base with HEAD
   sruja project-check <root> <entry>  Validate linked project files under a local directory
   sruja check [--json] <file...>     Review files and exit 1 when an invariant is violated
   sruja questions [--json] <file...> Review files and always exit 0 when the review completed
   sruja diff [--json] [--gate] <before> <after>  What changed between two versions of a drawing;
-                                    --gate exits 1 when the change adds an invariant
+                                    --gate exits 1 when the change adds an invariant,
+                                    or loses the retry count that proved one
   sruja diff --base <ref> [--json] [--gate] [<old-path>] <file>  Compare a local Git revision with a working file
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
+  sruja handoff [--json] <base> <task> <current>  Check proposal progress without applying it
   sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID]
                 [--links all|URL] [--offset N --revision SHA]  Read system context as JSON
   sruja library [--json] <library> [<diagram>]  Check a block library, or preview adding it to a
@@ -76,6 +79,7 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo, today:
       io.out(HELP)
       return 0
     }
+    if (command === 'handoff') return await handoff(rest, io)
     if (command === 'context') {
       io.out(JSON.stringify(await systemContext(parseContextCommand(rest), nodeRegistry())))
       return 0
@@ -146,16 +150,17 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   const before = ref ? gitDrawing(ref, beforePath) : await readSourceFile(beforePath)
   const oldReviews = await reviewsForDiff(before, registry)
   const after = await readSourceFile(afterPath)
-  const { addedInvariants: added, ...diff } = compareFiles(oldReviews, await reviewsForDiff(after, registry))
+  const newReviews = await reviewsForDiff(after, registry)
+  const { addedInvariants: added, unverifiedInvariants: unverified, ...diff } = compareFiles(oldReviews, newReviews)
 
   if (json) {
     io.out(
       JSON.stringify(
         {
-          before: { file: before.path, revision: before.revision },
-          after: { file: after.path, revision: after.revision },
+          before: { file: before.path, revision: before.revision, ...diffPackWarningsData(oldReviews) },
+          after: { file: after.path, revision: after.revision, ...diffPackWarningsData(newReviews) },
           ...diff,
-          ...(gate ? { addedInvariants: added } : {}),
+          ...(gate ? { addedInvariants: added, unverifiedInvariants: unverified } : {}),
         },
         null,
         2,
@@ -163,14 +168,16 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
     )
   } else {
     io.out(`${before.path} → ${after.path}`)
+    for (const line of [...diffPackWarningLines('before', oldReviews), ...diffPackWarningLines('after', newReviews)]) io.out(line)
     if (diff.lines.length === 0) io.out('  nothing changed')
     for (const line of diff.lines) io.out(`  ${line}`)
     if (gate) {
       if (added.length === 0) io.out('  no invariant was added')
       for (const finding of added) io.out(`  new invariant: ${finding}`)
+      for (const finding of unverified) io.out(`  unverified invariant: ${finding}`)
     }
   }
-  return gate && added.length > 0 ? 1 : 0
+  return gate && added.length + unverified.length > 0 ? 1 : 0
 }
 
 /**

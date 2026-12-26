@@ -172,3 +172,31 @@ it('uses the end dates of team links read for this account only, and says when o
     firebaseAuthIs(original)
   }
 })
+
+it('shows the weekly summary preference below the results list and its notes', () => {
+  vi.stubGlobal('navigator', { locks: { request: vi.fn() } })
+  origins.mockImplementation((id) => id === 'root' ? { share: 'team-link', version: 2 } : null)
+
+  const html = panel.draw()
+  const weekly = html.indexOf('Show a weekly summary in this browser')
+  const lastSystem = html.lastIndexOf('class="attention__system"')
+  const unknownNote = html.indexOf('The end date of 1 team link is not known here.')
+
+  expect(weekly).toBeGreaterThan(-1)
+  expect(weekly).toBeGreaterThan(lastSystem)
+  expect(weekly).toBeGreaterThan(unknownNote)
+
+  useUi.setState({ attentionFilters: { owner: 'Platform', reason: 'never-reviewed' } })
+  const empty = panel.draw()
+  expect(empty).toContain('Nothing here needs attention with these filters.')
+  expect(empty.indexOf('Show a weekly summary in this browser')).toBeGreaterThan(empty.indexOf('Nothing here needs attention with these filters.'))
+})
+
+it('explains a paused weekly summary without promising delivery when tab locks are unavailable', () => {
+  vi.stubGlobal('navigator', {})
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'sruja.weeklyAttention' ? '1234' : null })
+  const html = panel.draw()
+  expect(html).toContain('Weekly summaries are paused')
+  expect(html).not.toContain('after seven days')
+  expect(html).toContain('Uncheck to stop')
+})

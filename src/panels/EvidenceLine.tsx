@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import { isConfirmed, needsConfirmation, OUTLINE_SOURCE } from '../model/evidence.ts'
+import { isConfirmed, isPartialSource, needsConfirmation } from '../model/evidence.ts'
 import type { Evidence, EvidenceOrigin } from '../model/types.ts'
 
 /** How each origin is said, in the words a person reads in the inspector. */
@@ -17,7 +17,7 @@ const dayOf = (at: string): string => at.slice(0, 10)
  * and whether a person has confirmed it. An unconfirmed guess offers the way to confirm it.
  */
 export function EvidenceLine({ entry, onConfirm, what }: { entry: Evidence; onConfirm?: () => void; what?: string }) {
-  const by = entry.origin === 'human' && entry.tool === OUTLINE_SOURCE ? entry.actor : (entry.tool ?? entry.actor)
+  const by = entry.origin === 'human' && isPartialSource(entry.tool) ? entry.actor : (entry.tool ?? entry.actor)
   return (
     <span className={`evidence evidence--${entry.origin}`}>
       <span className="evidence__origin">{ORIGIN_WORD[entry.origin]}</span>

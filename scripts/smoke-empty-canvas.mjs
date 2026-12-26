@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { checkImportExistingSystem } from './smoke-import-existing.mjs'
 
 /** Start with fresh storage so an example link cannot bypass the empty canvas. */
 export async function checkEmptyCanvas(browser, url) {
-  for (const [width, height] of [[320, 480], [375, 812], [667, 320], [768, 1024], [1440, 900]]) {
+  for (const [width, height, review] of [[320, 480], [375, 812], [667, 320], [844, 390, true], [667, 320, true], [568, 320, true], [600, 320, true], [640, 360, true], [667, 375, true], [768, 1024], [1440, 900]]) {
     const touch = width < 900
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, reducedMotion: 'reduce' })
     page.setDefaultTimeout(5000)
@@ -10,9 +11,10 @@ export async function checkEmptyCanvas(browser, url) {
     try {
       await page.goto(url)
       await button('Try a review').waitFor()
-      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 2)
+      // The three ways to start, and the way in for a system that exists already.
+      assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 4)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
-      for (const name of ['Try a review', 'Add a block']) {
+      for (const name of ['Try a review', 'Describe your system', 'Add a block', 'Import existing system']) {
         const visible = await button(name).evaluate(element => {
           const box = element.getBoundingClientRect()
           return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
@@ -53,6 +55,26 @@ export async function checkEmptyCanvas(browser, url) {
         }
       }
 
+      if (review) {
+        await button('Try a review').tap()
+        await page.locator('.react-flow__node').nth(6).waitFor()
+        assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'landscape review covers the example')
+        await page.waitForFunction(() => {
+          const canvas = document.querySelector('.canvas').getBoundingClientRect()
+          const controls = ['.canvas-play', '.react-flow__controls'].map(selector => document.querySelector(selector).getBoundingClientRect())
+          return [...document.querySelectorAll('.react-flow__node')].every(node => {
+            const b = node.getBoundingClientRect()
+            return b.width > 20 && b.left >= canvas.left && b.top >= canvas.top && b.right <= canvas.right && b.bottom <= canvas.bottom &&
+              controls.every(c => b.bottom <= c.top || b.top >= c.bottom || b.left >= c.right || b.right <= c.left)
+          })
+        })
+        await button('See 9 questions').tap()
+        await page.locator('.finding__main').first().tap()
+        await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
+        await button('See 9 questions').waitFor()
+        continue
+      }
+
       if (width === 375) {
         await button('Try a review').tap()
         await page.locator('.react-flow__node').nth(6).waitFor()
@@ -62,8 +84,8 @@ export async function checkEmptyCanvas(browser, url) {
         // A keyboard user rotating a phone should be able to continue from the same control.
         await see.focus()
         await page.setViewportSize({ width: 844, height: 390 })
-        await button('9 questions').waitFor()
-        assert(await button('9 questions').evaluate(el => el === document.activeElement), 'rotation lost focus on the question count')
+        await page.waitForFunction(() => window.innerWidth === 844)
+        assert(await see.evaluate(el => el === document.activeElement), 'rotation lost focus on the question count')
         await page.setViewportSize({ width: 568, height: 320 })
         await see.waitFor()
         assert(await see.evaluate(el => el === document.activeElement), 'rotation back lost focus on the review button')
@@ -75,6 +97,7 @@ export async function checkEmptyCanvas(browser, url) {
         assert(sameRow, 'the review button took an extra row in a short window')
         await page.setViewportSize({ width, height })
         await page.waitForFunction(w => window.innerWidth === w, width)
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
         const place = await see.boundingBox()
         assert(place && place.height >= 44 && place.x >= 0 && place.x + place.width <= width && place.y + place.height <= height, `the way to the questions is not on show: ${JSON.stringify(place)}`)
         const canvasHeight = () => page.locator('.canvas').evaluate(element => element.clientHeight)
@@ -121,6 +144,7 @@ export async function checkEmptyCanvas(browser, url) {
   await checkFirstExample(browser, url)
   await checkChosenPackKept(browser, url)
   await checkSharedSystemKept(browser, url)
+  await checkImportExistingSystem(browser, url)
 }
 
 /** A blank system with a share link stays beside an example after a reload, under the id Stop sharing finds the link by. */

@@ -160,9 +160,8 @@ describe('the top bar', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null })
 
-    // Four short headings. The view's choices start folded: their heading stands closed, with the
-    // rows behind it — nothing is lost. The show-and-hide rows need no fold; they are few.
-    const shown = [...offered.slice(0, 3), offered[4]!]
+    const shown = offered.filter((section) => !section.fold)
+    expect(html).toContain('>Advanced tools</button>')
     expect(rowLabels(html)).toEqual(shown.flatMap((section) => section.items.map((item) => item.label)))
     expect(html).toContain('>View</button>')
     expect(html).toContain('aria-expanded="false"')
@@ -241,6 +240,8 @@ describe('the top bar', () => {
       expect(html).toContain('class="topbar__overview"')
       expect(html).toContain('<span>Overview</span>')
       expect(html).not.toContain('topbar__second')
+      expect(html).toContain('aria-describedby="phone-storage"')
+      expect(html).toContain('>Browser only</span>')
       // Share and Present are elsewhere on a phone: the Library, and the canvas itself.
       expect(barButtons(html)).not.toContain('Share')
       expect(barButtons(html)).not.toContain('Present a scenario')
@@ -250,7 +251,7 @@ describe('the top bar', () => {
       const [first, second] = renderToStaticMarkup(<Toolbar />).split('<div class="topbar__second">')
       expect(barButtons(first!)).toEqual(['Library — Orders system example', 'System overview', 'Review panel', 'More'])
       expect(second).toContain('aria-label="The way here"')
-      expect(second).toContain('Only in this browser')
+      expect(second).toContain('>Browser only</span>')
       expect(barButtons(second!)).toEqual(expect.arrayContaining(['Undo', 'Redo']))
       // The switch back to looking is a named row of More.
       expect(second).not.toContain('View only')

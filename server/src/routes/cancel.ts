@@ -1,3 +1,4 @@
+import { signInIsFresh } from './reader.ts'
 import { reply, type Allowed } from '../http.ts'
 import type { Env } from '../service.ts'
 import { signInForTeam } from './team.ts'
@@ -9,7 +10,7 @@ import { signInForTeam } from './team.ts'
 export async function cancelTeam(request: Request, env: Env, name: string, allowed: Allowed, at: number): Promise<Response> {
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  if (!who.hd) return reply(403, allowed, { error: 'team' })
+  if (!who.hd && !(who.personalGoogle && signInIsFresh(who, at))) return reply(403, allowed, { error: 'team' })
   if (!env.RECORDS) return reply(503, allowed, { error: 'setup' })
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `access:${who.uid}` })).success) return reply(429, allowed, { error: 'often' })
   return reply(200, allowed, { made: (await env.RECORDS.cancelFirstPublish(name, who.uid)) === 'made' })

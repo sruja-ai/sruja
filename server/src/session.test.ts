@@ -120,3 +120,21 @@ describe('POST /me/session', () => {
     expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer' })
   })
 })
+
+it('marks a confirmed personal sign-in only when enabled and clears it on Workspace sign-in', async () => {
+  const deps = fakeDeps({ verifyGoogle: async () => ({ sub: 'google-sub-1' }) })
+  await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps, true)
+  expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true })
+  const work = fakeDeps({ findUser: async () => ({ providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims: { personalGoogle: true } }) })
+  await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, work, true)
+  expect(work.claims.get('user-1')).toEqual({ hd: 'example.com' })
+})
+
+it('keeps a confirmed personal account able to manage existing links after creation is disabled', async () => {
+  const deps = fakeDeps({
+    verifyGoogle: async () => ({ sub: 'google-sub-1' }),
+    findUser: async () => ({ providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims: { personalGoogle: true } }),
+  })
+  await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps, false)
+  expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true })
+})

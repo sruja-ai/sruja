@@ -6,7 +6,7 @@ import { focusReview } from '../panels/reviewFocus.ts'
 import { hasDiagramLink } from '../state/diagramLink.ts'
 import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES, bundledExamples, openExample, type Sample } from '../state/examples.ts'
-import { phoneWindow } from '../state/layout.ts'
+import { compactReviewWindow } from '../state/layout.ts'
 import { dropIn } from '../state/starters.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -52,7 +52,7 @@ export function EmptyCanvas() {
     const opened = await openExample(orders)
     if (opened === 'refused') return
     // The review covers the canvas on a phone, so the diagram is shown first and the status line leads to its questions.
-    if (phoneWindow()) {
+    if (compactReviewWindow()) {
       if (keyboard) requestAnimationFrame(() => document.getElementById('review-trigger')?.focus())
       return
     }
@@ -75,21 +75,25 @@ export function EmptyCanvas() {
           <span className="canvas-empty__block canvas-empty__block--far" />
         </div>
         <h2 className="canvas-empty__title">Start a system diagram</h2>
-        <p className="canvas-empty__text">Explore design questions in an example, or add the first block of your own system.</p>
+        <p className="canvas-empty__text">Explore design questions in an example, describe or draw your own system, or import one you already have.</p>
+        {/* On the first screen, not behind the disclosure: someone with a system of their own should not have to look for the way in. */}
         <div className="canvas-empty__actions">
           <button type="button" className="button button--primary" disabled={!samples.length} onClick={event => void tryReview(event.detail === 0)}>
             Try a review
           </button>
+          <button type="button" className="button" onClick={() => useUi.getState().setDescribing(true)} aria-haspopup="dialog">
+            Describe your system
+          </button>
           <button type="button" id="empty-add-block" className="button" onClick={addBlock} aria-haspopup="dialog">
             Add a block
+          </button>
+          <button type="button" id="empty-import" className="button" onClick={() => useUi.getState().setImporting(true)} aria-haspopup="dialog">
+            Import existing system
           </button>
         </div>
         <details className="canvas-empty__more">
           <summary>More ways to start</summary>
           <div className="canvas-empty__options">
-            <button type="button" className="button" onClick={() => useUi.getState().setDescribing(true)}>
-              Describe your system
-            </button>
             {!untouchedSystem && (
               <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
                 New system

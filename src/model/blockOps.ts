@@ -13,6 +13,7 @@ export type BlockPatch = {
   props?: Props
   removeProps?: readonly string[]
   locked?: boolean
+  outline?: ModelNode['outline'] | null
   opens?: string | null
   standIn?: boolean | StandInRef
   about?: BlockAbout
@@ -35,6 +36,8 @@ function patched(node: ModelNode, patch: BlockPatch): ModelNode {
     if (evidence === undefined) delete next.evidence
     else next.evidence = evidence
   }
+  if (patch.outline === null) delete next.outline
+  else if (patch.outline !== undefined) next.outline = patch.outline
   if (patch.notes === '') delete next.notes
   else if (patch.notes !== undefined) next.notes = patch.notes
   // Unlocked is the usual state, so it is left out of the file rather than written as false.

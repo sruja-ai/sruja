@@ -114,8 +114,12 @@
 
 .ovpage__switch svg {
   grid-column: 2;
-  grid-row: 1 / 3;
+  grid-row: 1;
   color: var(--accent-strong);
+}
+
+.ovpage__switch strong + svg {
+  grid-row: 1 / 3;
 }
 
 .ovpage__switch:hover {
@@ -1016,7 +1020,7 @@
 }
 
 .overview__concerns {
-  margin-bottom: var(--space-20);
+  grid-column: 1 / -1;
   overflow-wrap: anywhere;
 }
 

@@ -1,5 +1,6 @@
 {
-  "_comment": "Sizes measured with node:zlib's gzipSync (its default level, what a server's on-the-fly gzip does). The app's own code at startup is two chunks: the entry (501,730 B raw, 151,039 B gzipped) and what it shares with the sheets fetched later (327,284 B raw, 104,524 B gzipped), measured on 25 December 2026 with team discussions and responsibilities in; the gzipped sizes include the 250 B a Linux build adds. Both load at startup, so both have a budget, about 6% over the measured size. A new feature should load when it is opened, not at startup. elkjs - lazy-loaded from src/model/tidy.ts, so not a startup cost - has round, warn-only budgets (issue #162). The check that reads this is scripts/bundle-budget.mjs, run in CI on the build the check step already made. A chunk over a budget whose warnOnly is true is reported but never fails the run.",
+  "_comment": "Measure gzip with node:zlib defaults. Linux and local results differ by build. Each startup chunk has absolute raw and gzip limits plus a per-PR gzip growth limit against the merge base built on the same runner. Lazy elkjs is warn-only. See scripts/bundle-budget.mjs and #846.",
+  "maxGzipGrowthBytes": 1024,
   "chunks": [
     {
       "name": "entry",

@@ -21,13 +21,13 @@ export function showFocusedControl(event: Pick<FocusEvent, 'target'>): void {
  * Returns a ref for a scrollable element and the class names for the element around it, which fades the edges
  * that have more content past them. `contentKey` changes when the children do, so that new ones are measured.
  */
-export function useScrollCue<T extends HTMLElement>(contentKey = '') {
+export function useScrollCue<T extends HTMLElement>(contentKey = '', enabled = true) {
   const ref = useRef<T>(null)
   const [edges, setEdges] = useState({ above: false, below: false })
 
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !enabled) return
     const measure = () => {
       const next = scrollEdgesOf(el)
       setEdges((prev) => (prev.above === next.above && prev.below === next.below ? prev : next))
@@ -44,7 +44,7 @@ export function useScrollCue<T extends HTMLElement>(contentKey = '') {
       el.removeEventListener('focusin', showFocusedControl)
       observer?.disconnect()
     }
-  }, [contentKey])
+  }, [contentKey, enabled])
 
   const className = ['scroll-cue', edges.above && 'is-more-above', edges.below && 'is-more-below'].filter(Boolean).join(' ')
   return { ref, className }

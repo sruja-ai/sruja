@@ -125,6 +125,10 @@ describe('the Library', () => {
     expect(opens).toContain('Open a file…')
     expect(opens).toContain('Open from Google Drive…')
     expect(panelsCss).toMatch(/\.library__opens\s*\{[^}]*?flex-wrap:\s*wrap/s)
+    expect(panelsCss).toMatch(/\.library__head\s*\{[^}]*?flex-direction:\s*column/s)
+    expect(panelsCss).toMatch(/\.library__new\s*\{[^}]*?flex-wrap:\s*wrap/s)
+    expect(panelsCss).toMatch(/\.library__opens\s*>\s*\.library__action\s*\{[^}]*?flex:\s*1\s+1\s+160px/s)
+    expect(panelsCss).toMatch(/@media\s*\(width < 600px\)\s*\{\s*\.library__opens\s*\{[^}]*?flex-direction:\s*column/s)
   })
 
   it('asks the local file picker where there is no local provider, and offers each remote one', () => {

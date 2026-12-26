@@ -41,7 +41,14 @@ function sectionAsking(followed: string, where: ReviewCards): { section: ReviewS
 
 /** The word the review leaves behind from a card, having followed `followed` to the properties. `order` is the open cards as they stand, in the order they are read. */
 export function returnWordOf(question: Question, followed: Finding, nameOf: (id: string) => string, order: readonly string[]): ReviewReturn {
-  return { key: presentationKey(question), question: question.question, followed: { key: findingKey(followed), about: nameOf(followed.targetId) }, order }
+  const blocking = question.kind === 'invariant' && question.outcome !== 'unverified'
+  return {
+    key: presentationKey(question),
+    question: question.question,
+    followed: { key: findingKey(followed), about: nameOf(followed.targetId) },
+    order,
+    ...(blocking ? { blocking: true } : {}),
+  }
 }
 
 /**
@@ -68,7 +75,16 @@ export function landingOfReturn(left: ReviewReturn, where: ReviewCards): Landing
   const cleared = (landed: string | null, stood: 'before' | 'after' | 'here' | 'none', section: ReviewSection | null): Landing => ({
     landed,
     section,
-    account: { kind: 'cleared', followed: left.followed.key, landed, section, stood, question: left.question, about: left.followed.about },
+    account: {
+      kind: 'cleared',
+      followed: left.followed.key,
+      landed,
+      section,
+      stood,
+      question: left.question,
+      about: left.followed.about,
+      ...(left.blocking ? { blocking: true } : {}),
+    },
   })
   // The card goes on asking the question of another call, and is still a question to consider: the words stand in it.
   if (where.open.some((card) => presentationKey(card) === left.key)) return cleared(left.key, 'here', 'open')

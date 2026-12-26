@@ -41,16 +41,16 @@ describe('what the More sheet offers', () => {
     ])
   })
 
-  it('stands under four short headings, and folds the view\u2019s choices', () => {
+  it('folds advanced tools and themes independently', () => {
     const sections = moreItems(everything)
 
-    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Learn', 'View', undefined])
+    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', 'Learn', 'View', undefined])
     expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
-    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline', 'Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
-    expect(labels([sections[2]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
-    // The view's choices fold, so the menu is short until they are wanted.
-    expect(sections[3]!.fold).toBe(true)
-    expect(sections[4]!.title).toBeUndefined()
+    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline'])
+    expect(labels([sections[2]!])).toEqual(['Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
+    expect(labels([sections[3]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
+    expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'view'])
+    expect(sections[5]!.title).toBeUndefined()
   })
 
   it('leaves nothing out: every action of the sheet is still on it', () => {

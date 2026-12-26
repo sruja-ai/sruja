@@ -3,9 +3,11 @@ import type { Comment, Flow, Model, ModelEdge, ModelNode } from '../model/types.
 import type { StoredDiagram } from './storage.ts'
 import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
+import type { Finding } from '../rules/types.ts'
+import { matchConnections, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import { namesOfTargets } from './targetName.ts'
 import { isRecord } from '../model/guards.ts'
-import { linkedSystemOf } from '../model/linkedSystems.ts'
+import { linkedSystemEntries } from '../model/linkedSystems.ts'
 
 /**
  * The case for a change, said by the review itself (story 7): the questions the proposed design
@@ -13,10 +15,12 @@ import { linkedSystemOf } from '../model/linkedSystems.ts'
  * side by side.
  *
  * Questions are matched by their key — the rule that asks, how seriously, and in what words — so a
- * question that reads the same in both designs counts as asked by both, whatever its target. The
- * two drawings need not share how their blocks were numbered: each question is named from the
- * design the review asked it of, so an id that both drawings gave to different blocks is no
- * confusion.
+ * question that reads the same in two separate designs counts as asked by both, whatever its target.
+ * They need not share how their blocks were numbered: each question is named from the design the
+ * review asked it of, so an id that both drawings gave to different blocks is no confusion.
+ *
+ * Two versions of one design do share their ids, so there each block and connection counts on its own:
+ * a question that was asked about one block and is now asked about another too is added for that other.
  */
 
 /** What a question is about, in the names of the drawing: one name, or several, or the two ends of a connection. */
@@ -27,6 +31,8 @@ export function aboutOf(model: Model, question: Question): string {
 export type DesignComparison = {
   /** Questions this design is asked and the other is not: what the change settles. */
   settled: Question[]
+  /** Questions the other design is not asked only because it no longer records a retry count this one does. Nothing shows they were answered. */
+  unverified: Question[]
   /** Questions both designs are asked. */
   kept: Question[]
   /** Questions the other design is asked and this one is not: what the change takes on. */
@@ -38,14 +44,51 @@ export function compareDesigns(mine: Model, other: Model, minePacks: readonly Pa
   // Each design is asked what its own packs make of it, as it would be asked with the drawing open: a block of a
   // pack this design does not read is a kind of nothing, and a review run without the pack asks nothing of it.
   const mineAsked = mergeFindings(runRules(mine, minePacks))
-  const otherAsked = mergeFindings(runRules(other, otherPacks))
+  const otherFindings = runRules(other, otherPacks)
+  const otherAsked = mergeFindings(otherFindings)
   const otherKeys = keysOf(otherAsked)
   const mineKeys = keysOf(mineAsked)
+  const isUnverified = lostRetryEvidenceTest(mine, other, otherPacks, otherFindings)
+  // Of each question, only the findings to keep. A question left with none is dropped.
+  const aboutThose = (asked: readonly Question[], keep: (finding: Finding, question: Question) => boolean) =>
+    asked.map((question) => ({ ...question, findings: question.findings.filter((finding) => keep(finding, question)) })).filter((question) => question.findings.length > 0)
+  const isSameDesign = areVersionsOfOneDesign(mine, other)
+  const mineSubjects = subjectsByQuestion(mine, mineAsked)
+  const otherSubjects = subjectsByQuestion(other, otherAsked)
+  const isInOther = (finding: Finding, question: Question) =>
+    isSameDesign ? otherSubjects.get(questionKey(question))?.has(subjectOf(mine, finding)) === true : otherKeys.has(questionKey(question))
+  const isInMine = (finding: Finding, question: Question) =>
+    isSameDesign ? mineSubjects.get(questionKey(question))?.has(subjectOf(other, finding)) === true : mineKeys.has(questionKey(question))
   return {
-    settled: mineAsked.filter((question) => !otherKeys.has(questionKey(question))),
-    kept: mineAsked.filter((question) => otherKeys.has(questionKey(question))),
-    added: otherAsked.filter((question) => !mineKeys.has(questionKey(question))),
+    settled: aboutThose(mineAsked, (finding, question) => !isInOther(finding, question) && !isUnverified(finding)),
+    unverified: aboutThose(mineAsked, (finding, question) => !isInOther(finding, question) && isUnverified(finding)),
+    kept: aboutThose(mineAsked, isInOther),
+    added: aboutThose(otherAsked, (finding, question) => !isInMine(finding, question)),
   }
+}
+
+/** Whether most blocks of the smaller drawing stand in the other under the same id and name. Ids alone do not tell: every drawing numbers its first service `svc1`. */
+function areVersionsOfOneDesign(mine: Model, other: Model): boolean {
+  const names = new Map(mine.nodes.map((node) => [node.id, node.name]))
+  const shared = other.nodes.filter((node) => names.get(node.id) === node.name).length
+  return shared * 2 > Math.min(mine.nodes.length, other.nodes.length)
+}
+
+/** What a finding is about, the same in every version of a design: the id of a block, or the ends of a connection, since an import numbers connections afresh. */
+function subjectOf(model: Model, { targetId }: Finding): string {
+  const edge = model.edges.find((one) => one.id === targetId)
+  return edge ? JSON.stringify([edge.from, edge.to]) : targetId
+}
+
+function subjectsByQuestion(model: Model, asked: readonly Question[]): Map<string, Set<string>> {
+  const subjects = new Map<string, Set<string>>()
+  for (const question of asked) {
+    const key = questionKey(question)
+    const known = subjects.get(key) ?? new Set<string>()
+    for (const finding of question.findings) known.add(subjectOf(model, finding))
+    subjects.set(key, known)
+  }
+  return subjects
 }
 
 /**
@@ -110,6 +153,7 @@ export function sameValue(one: unknown, other: unknown): boolean {
 function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
   const keys = new Set([...Object.keys(before.props), ...Object.keys(after.props)])
   const changed = [...keys].filter((key) => !sameValue(before.props[key], after.props[key]))
+  if (before.id !== after.id) changed.unshift(`ID ${before.id} → ${after.id}`)
   if (before.label !== after.label) changed.push('label')
   return changed
 }
@@ -139,6 +183,23 @@ function sameFlow(before: Flow, after: Flow): boolean {
   return before.name === after.name && JSON.stringify(before.steps) === JSON.stringify(after.steps) && (before.base ?? '') === (after.base ?? '') && (before.branchAfter ?? '') === (after.branchAfter ?? '')
 }
 
+/** Report a unique reimport as one structural change instead of claiming reachability was lost. */
+export function reviewDiff(before: Model, after: Model): DesignDiff {
+  const diff = diffDesigns(before, after)
+  if (!diff.connectionsAdded.length || !diff.connectionsRemoved.length) return diff
+  const oldIds = new Set<string>()
+  const newIds = new Set<string>()
+  for (const { earlier, later } of matchConnections({ edges: diff.connectionsRemoved }, { edges: diff.connectionsAdded })) {
+    if (earlier.length !== 1 || later.length !== 1) continue
+    oldIds.add(earlier[0]!.id)
+    newIds.add(later[0]!.id)
+    diff.connectionsChanged.push({ before: earlier[0]!, after: later[0]! })
+  }
+  diff.connectionsRemoved = diff.connectionsRemoved.filter(edge => !oldIds.has(edge.id))
+  diff.connectionsAdded = diff.connectionsAdded.filter(edge => !newIds.has(edge.id))
+  return diff
+}
+
 /** What changed between two versions of one drawing, matched by id. Pure, synchronous, and asked nothing about packs or questions. */
 export function diffDesigns(before: Model, after: Model): DesignDiff {
   const beforeBlocks = new Map(before.nodes.map((node) => [node.id, node]))
@@ -146,6 +207,9 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
   const beforeConnections = new Map(before.edges.map((edge) => [edge.id, edge]))
   const afterConnections = new Map(after.edges.map((edge) => [edge.id, edge]))
   const openedBefore = new Set(before.nodes.flatMap((node) => (node.opens === undefined ? [] : [node.opens])))
+  const linksByBlock = (model: Model) => new Map(linkedSystemEntries(model).map(item => [item.block, JSON.stringify(item)]))
+  const beforeLinks = linksByBlock(before)
+  const afterLinks = linksByBlock(after)
   const beforeComments = new Map((before.comments ?? []).map((one) => [one.id, one]))
   const afterComments = new Map((after.comments ?? []).map((one) => [one.id, one]))
   const beforeFlows = new Map((before.flows ?? []).map((one) => [one.id, one]))
@@ -168,7 +232,7 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
       const was = beforeBlocks.get(node.id)
       return was !== undefined && (was.type !== node.type || changedKeysOfBlock(was, node).length > 0) ? [{ before: was, after: node }] : []
     }),
-    linkedSystemsChanged: after.nodes.filter((node) => beforeBlocks.has(node.id) && linkedSystemOf(before, node.id) !== linkedSystemOf(after, node.id)),
+    linkedSystemsChanged: after.nodes.filter((node) => beforeBlocks.has(node.id) && beforeLinks.get(node.id) !== afterLinks.get(node.id)),
     commentsAdded: (after.comments ?? []).filter((one) => !beforeComments.has(one.id)),
     commentsRemoved: (before.comments ?? []).filter((one) => !afterComments.has(one.id)),
     commentsChanged: (after.comments ?? []).flatMap((one) => {
@@ -212,6 +276,9 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
   for (const node of diff.linkedSystemsChanged) lines.push(`${node.name}: the published system it stands for`)
   if (questions.settled.length > 0 || questions.added.length > 0) {
     lines.push(`${questions.settled.length} settled · ${questions.added.length} new${questions.added[0] ? `: "${questions.added[0].question}"` : ''}`)
+  }
+  if (questions.unverified.length > 0) {
+    lines.push(`${questions.unverified.length} unverified, a retry count is no longer recorded: "${questions.unverified[0]!.question}"`)
   }
   for (const node of diff.diagramsBeneathAdded) lines.push(`+ "${node.name} inside"`)
   for (const one of diff.commentsAdded) lines.push(`+ comment on ${nameOf(one.target)}`)

@@ -66,6 +66,8 @@ export type SheetsSlice = {
   tidying: boolean
   /** Whether the sheet for describing a system in words is open. */
   describing: boolean
+  /** Whether the sheet for importing a system that exists already is open. */
+  importing: boolean
   /** The diagram the visitor is choosing a new place for, by its id. Nothing when no such choosing is on. */
   movingInto: { childId: string } | null
   /** The system the open choosing has picked, by its id. Nothing until a system is picked, and nothing again when another choosing begins. */
@@ -136,6 +138,7 @@ export type SheetsSlice = {
   setVersionReview: (open: boolean) => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
+  setImporting: (open: boolean) => void
   /** Opens and shuts the choosing of a new place for a diagram. */
   setMovingInto: (movingInto: { childId: string } | null) => void
   setMigrationReport: (report: { at: number; report: MigrationReport } | null) => void
@@ -183,6 +186,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
+  importing: false,
   movingInto: null,
   movingIntoPicked: null,
   migrationReport: null,
@@ -230,6 +234,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setVersionReview: (versionReview) => set({ versionReview }),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
+  setImporting: (importing) => set({ importing }),
   // A new choosing begins with no system picked: the one the choosing before it had picked says
   // nothing of this one.
   setMovingInto: (movingInto) => set({ movingInto, movingIntoPicked: null }),

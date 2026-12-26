@@ -24,10 +24,10 @@ The files are in [`examples/team-archive`](examples/team-archive). Copy them and
 
 Only the browser changes a diagram. The command line and MCP read files and write nothing.
 
-There is no package manifest or lock file that ties these files together, so keep track of their versions
-yourself. A diagram cannot hold evidence or a reviewer’s decision for a policy check yet
-([#626](https://github.com/sruja-ai/sruja/issues/626), [#627](https://github.com/sruja-ai/sruja/issues/627)).
-A question that is no longer asked means that a property was filled in. It does not show that a control is met.
+Use the [example lock](examples/team-archive.lock.json) to identify the exact inputs of this walkthrough.
+The [prototype contract](spec/extension-lock.md) explains how to check the files and what remains manual.
+A reviewer can [record evidence and a decision](policies.md#evidence-and-decisions) for each policy check.
+An unanswered question or a quiet review gives no assurance that a control is met.
 
 Run the commands below from a checkout, after `npm ci`.
 

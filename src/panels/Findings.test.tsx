@@ -364,7 +364,7 @@ describe('whether a question blocks a check', () => {
     const pack: PackManifest = { id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [rule] }
     useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(pack) }])), true)
     await useDiagram.getState().open(drawing)
-    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
   }
 
   /** What the header counts, in the order it says it. */
@@ -382,7 +382,7 @@ describe('whether a question blocks a check', () => {
   const openMixedKinds = async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(mixedKinds())
-    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
   }
 
   // The evidence on #197: `npm run cli -- check --json` exits 1 with `orders->payments` (warn · invariant · violated) in
@@ -408,9 +408,10 @@ describe('whether a question blocks a check', () => {
 
     const html = renderToStaticMarkup(<Findings />)
 
-    expect(summaryOf(html)).toBe('1 info 1 blocks CI')
+    expect(summaryOf(html)).toBe('1 info Show 1 CI blocker')
     expect(cardNames(html)).toEqual([callCardName('Info', 'Ledger', 'Does not block CI · advisory')])
     expect(words(html)).toContain('Show 1 put aside')
+    expect(html).toMatch(/<button[^>]*class="review__count review__blocker-jump is-high"[^>]*aria-label="Show 1 CI blocker: Orders → Payments \(put aside\)\.[^"]*"[^>]*>Show 1 CI blocker<\/button>/)
 
     // The card as the put-aside list draws it.
     const asked = runRules(useDiagram.getState().model, [core], { includeDismissed: true }).filter((finding) => findingKey(finding) === PAYMENTS_ASKED)
@@ -421,13 +422,13 @@ describe('whether a question blocks a check', () => {
     // With the advisory put aside too, nothing is open and one still blocks: the header says so above the empty review.
     useDiagram.getState().setDismissed(['core-timeout-budget:orders->ledger'], true)
     const none = renderToStaticMarkup(<Findings />)
-    expect(summaryOf(none)).toBe('1 blocks CI')
+    expect(summaryOf(none)).toBe('Show 1 CI blocker')
     expect(words(none)).toContain('Every question about this diagram has been put aside.')
   })
 
   it('counts how many findings block beside the severity counts, as the CLI counts them', async () => {
     await openMixedKinds()
-    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 consider 1 info 1 blocks CI')
+    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 consider 1 info Show 1 CI blocker')
 
     // With only the hasty caller, both calls outlast every caller: two proven overruns, both blocking.
     useDiagram.setState(createInitialState(), true)
@@ -442,7 +443,8 @@ describe('whether a question blocks a check', () => {
       callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated'),
       callCardName('Consider', 'Ledger', 'Blocks CI · invariant · violated'),
     ])
-    expect(summaryOf(html)).toBe('2 consider 2 block CI')
+    expect(summaryOf(html)).toBe('2 consider Show 2 CI blockers')
+    expect(html).toMatch(/aria-label="Show 2 CI blockers\. First: Orders → Payments\.[^"]*"/)
   })
 
   // The strict pair: one rule at one severity, an invariant that is proven and one that is unverified, beside an advisory.
@@ -470,10 +472,84 @@ describe('whether a question blocks a check', () => {
       'Consider beta · One Blocks CI · invariant · violated Why? Show it on the canvas.',
       'Consider gamma · One Blocks CI · invariant · unverified Why? Show it on the canvas.',
     ])
-    expect(summaryOf(html)).toBe('3 consider 1 blocks CI 1 to confirm')
+    expect(summaryOf(html)).toBe('3 consider Show 1 CI blocker 1 to confirm')
     // Red is kept for the rule proven broken.
-    expect(html).toContain('<span class="review__count is-high">1 blocks CI</span>')
+    expect(html).toContain('class="review__count review__blocker-jump is-high"')
+    expect(html).toContain('>Show 1 CI blocker</button>')
     expect(html).toContain('<span class="review__count">1 to confirm</span>')
+  })
+
+  it('names the lower-severity blocking invariant when a high-severity advisory stands above it, and announces gate clear after resolution', async () => {
+    const highAdvisory: Rule = {
+      id: 'loud',
+      severity: 'high',
+      kind: 'advisory',
+      question: 'Loud question?',
+      why: 'Just advisory.',
+      evaluate: ({ raise, nodes }) => raise([nodes[0]!]),
+    }
+    const lowBlocker: Rule = {
+      id: 'gate',
+      severity: 'warn',
+      kind: 'invariant',
+      question: 'Stacked retries?',
+      why: 'Retries multiply across calls. Fix one layer.',
+      evaluate: ({ raise, nodes }) => (nodes.length > 1 ? raise([nodes[1]!]) : []),
+    }
+    const pack: PackManifest = { id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [highAdvisory, lowBlocker] }
+    useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(pack) }])), true)
+    await useDiagram.getState().open(model([node('alpha', 'service'), node('beta', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'conceptual' })
+
+    try {
+      const html = renderToStaticMarkup(<Findings />)
+      expect(summaryOf(html)).toBe('1 high 1 consider Show 1 CI blocker')
+      expect(html).toContain('aria-label="Show 1 CI blocker: beta. Retries multiply across calls."')
+
+      // Removing the blocking target leaves the high advisory visible and announces that nothing blocks CI.
+      await useDiagram.getState().open(model([node('alpha', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+      const after = renderToStaticMarkup(<Findings />)
+      expect(summaryOf(after)).toBe('1 high Nothing blocks CI')
+      expect(words(after)).toContain('Loud question?')
+    } finally {
+      useUi.setState({ reviewView: 'full' })
+    }
+  })
+
+  it('shows Nothing blocks CI after returning from a cleared blocker when no other findings remain', async () => {
+    const gate: Rule = {
+      id: 'gate',
+      severity: 'warn',
+      kind: 'invariant',
+      question: 'Stacked retries?',
+      why: 'Retries multiply across calls.',
+      evaluate: ({ raise, nodes }) => (nodes.length > 1 ? raise([nodes[1]!]) : []),
+    }
+    const pack: PackManifest = { id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [gate] }
+    useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(pack) }])), true)
+    await useDiagram.getState().open(model([node('alpha', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+    useUi.setState({
+      reviewScope: 'diagram',
+      reviewView: 'full',
+      reviewAccount: {
+        kind: 'cleared',
+        followed: 'gate:beta',
+        landed: null,
+        section: null,
+        stood: 'none',
+        question: 'Stacked retries?',
+        about: 'beta',
+        blocking: true,
+      },
+    })
+
+    try {
+      const html = renderToStaticMarkup(<Findings />)
+      expect(summaryOf(html)).toBe('Nothing blocks CI')
+      expect(html).toContain('role="status" aria-live="polite"')
+    } finally {
+      useUi.setState({ reviewAccount: null })
+    }
   })
 
   // A value that nobody has checked still blocks the command line's check, so the header must not say that nothing blocks.
@@ -818,7 +894,7 @@ describe('the review of the whole system', () => {
     const listing = summariesOf(saved)
     useDiagrams.setState({ listing, id: onScreen, name: diagrams.find((diagram) => diagram.id === onScreen)?.name ?? '' })
     await useDiagram.getState().open(diagrams.find((diagram) => diagram.id === onScreen)!.model)
-    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
   }
 
   beforeEach(async () => {
@@ -853,6 +929,41 @@ describe('the review of the whole system', () => {
     // In the order the tree hangs: root, its child, its child's child.
     expect(html.indexOf('Payments overview')).toBeLessThan(html.indexOf('Payment API'))
     expect(html.indexOf('Payment API')).toBeLessThan(html.indexOf('Fraud detection'))
+  })
+
+  it('hides the scope and the view on an empty canvas when no diagram of the system asks anything, even with the whole system chosen before', async () => {
+    await openRootOf([stored('blank', 'Blank overview', [], { systemId: 'blank' })])
+    useDiagramStorage(backing)
+    for (const reviewScope of ['diagram', 'system'] as const) {
+      useUi.setState({ reviewScope })
+      const html = renderToStaticMarkup(<Findings />)
+      expect(html).not.toContain('aria-label="Review scope"')
+      expect(html).not.toContain('aria-label="Review view"')
+      expect(words(html)).toContain('Add a few blocks and connect them.')
+    }
+  })
+
+  it('keeps the scope on an empty canvas while another diagram of the system asks something, and lists it', async () => {
+    const root = await diagramAsking('root', 'Payments overview', 2, { systemId: 'pay' }, ['api'])
+    const blank = stored('blank', 'Payment API', [], { systemId: 'pay', parent: { diagramId: 'root', blockId: 'api' } })
+    await openRootOf([root, blank], 'blank')
+    useDiagramStorage(backing)
+    const own = renderToStaticMarkup(<Findings />)
+    expect(own).toContain('aria-label="Review scope"')
+    expect(own).not.toContain('aria-label="Review view"')
+
+    useUi.setState({ reviewScope: 'system' })
+    const whole = renderToStaticMarkup(<Findings />)
+    expect(whole).toContain('aria-label="Review scope"')
+    expect(words(whole)).toContain('Payments overview')
+  })
+
+  it('keeps both choices once a block is drawn, though nothing is asked', async () => {
+    await openRootOf([stored('one', 'One block', [node('svc1', 'service')], { systemId: 'one' })])
+    useDiagramStorage(backing)
+    const html = renderToStaticMarkup(<Findings />)
+    expect(html).toContain('aria-label="Review scope"')
+    expect(html).toContain('aria-label="Review view"')
   })
 
   it('says plainly when the system it belongs to asks nothing', async () => {
@@ -1016,10 +1127,10 @@ describe('conceptual review view (#226)', () => {
     const conceptualHtml = renderToStaticMarkup(<Findings />)
     expect(conceptualHtml).toContain('role="status" aria-live="polite"')
     expect(words(conceptualHtml)).toContain('6 consider')
-    expect(words(conceptualHtml)).toContain('2 deployment assumptions grouped separately')
+    expect(words(conceptualHtml)).toContain('2 about running it, grouped below')
     expect(words(conceptualHtml)).toContain('4 to confirm')
-    expect(conceptualHtml).toContain('aria-label="Deployment assumptions"')
-    expect(conceptualHtml).toContain('Show 2 deployment assumptions')
+    expect(conceptualHtml).toContain('aria-label="Questions about running it"')
+    expect(conceptualHtml).toContain('Show 2 questions about running it')
     expect(conceptualHtml).toContain('aria-expanded="false"')
     // Invariants and conceptual questions remain in the main list.
     expect(conceptualHtml).toContain('Has a person checked this value?')
@@ -1049,7 +1160,7 @@ describe('conceptual review view (#226)', () => {
     })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(html).toContain('Hide 2 deployment assumptions')
+    expect(html).toContain('Hide 2 questions about running it')
     expect(html).toContain('aria-expanded="true"')
     expect(html).toContain('What happens when this instance dies?')
   })
@@ -1067,7 +1178,7 @@ describe('conceptual review view (#226)', () => {
     })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(html).toContain('Show 2 deployment assumptions')
+    expect(html).toContain('Show 2 questions about running it')
     expect(html).toContain('aria-expanded="false"')
     expect(html).not.toContain('What happens when this instance dies?')
   })
@@ -1089,8 +1200,8 @@ describe('conceptual review view (#226)', () => {
     expect(conceptualHtml).not.toContain('How much data does this hold over time?')
     expect(conceptualHtml).toContain('What happens when the downstream hangs?')
     const deploymentCount = runRules(sizedModel, [core]).filter(isDeploymentFinding).length
-    expect(words(conceptualHtml)).toContain(`${deploymentCount} deployment assumptions grouped separately`)
-    expect(conceptualHtml).toContain(`Show ${deploymentCount} deployment assumptions`)
+    expect(words(conceptualHtml)).toContain(`${deploymentCount} about running it, grouped below`)
+    expect(conceptualHtml).toContain(`Show ${deploymentCount} questions about running it`)
     expect(fullHtml).toContain(`${deploymentCount + 1} questions`)
   })
 
@@ -1107,8 +1218,8 @@ describe('conceptual review view (#226)', () => {
     useUi.setState({ reviewView: 'conceptual' })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(words(html)).toContain('1 deployment assumption grouped separately')
-    expect(html).toContain('Show 1 deployment assumption')
+    expect(words(html)).toContain('1 about running it, grouped below')
+    expect(html).toContain('Show 1 question about running it')
     expect(words(html)).toContain('4 to confirm')
   })
 
@@ -1117,7 +1228,7 @@ describe('conceptual review view (#226)', () => {
     useUi.setState({ reviewView: 'conceptual' })
 
     const html = renderToStaticMarkup(<Findings />)
-    expect(words(html)).toContain('No conceptual questions right now. 1 deployment assumption is grouped below.')
-    expect(html).toContain('Show 1 deployment assumption')
+    expect(words(html)).toContain('No design questions right now. 1 about running it is grouped below.')
+    expect(html).toContain('Show 1 question about running it')
   })
 })
