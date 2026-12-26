@@ -247,11 +247,13 @@ async function run() {
     assert.ok(!groups.includes('Ledger, inside'), 'the child that asks nothing is not listed')
     const said = await page.evaluate(() => document.querySelector('.review')?.textContent ?? '')
     assert.ok(said.includes('Payments overview ›'), 'the way from the top is said under the name')
-    // The groups add up to what the line says the system asks.
-    const groupCounts = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('.review__group[aria-label] .review__pack-count')).map((one) => Number(/\d+/.exec(one.textContent ?? '')?.[0])),
-    )
-    assert.equal(groupCounts.reduce((sum, one) => sum + one, 0), inSystem, 'the groups add up to what the line says of the system')
+    // A delayed pack can add findings between choosing the scope and reading its groups.
+    // Compare both displays in one browser snapshot, independent of when the pack arrives.
+    const { groupCounts, systemCount } = await page.evaluate(() => ({
+      groupCounts: Array.from(document.querySelectorAll('.review__group[aria-label] .review__pack-count')).map((one) => Number(/\d+/.exec(one.textContent ?? '')?.[0])),
+      systemCount: Number(/(\d+) in system/.exec(document.querySelector('.statusbar__system')?.textContent ?? '')?.[1]),
+    }))
+    assert.equal(groupCounts.reduce((sum, one) => sum + one, 0), systemCount, 'the groups add up to what the line says of the system')
 
     // ---------------------------------------------------------------- 4. following a question to its diagram, and back
     console.error('step 4.');
