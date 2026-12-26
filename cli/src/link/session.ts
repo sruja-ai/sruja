@@ -77,10 +77,19 @@ class Session {
   #stopped = false
   #opened: OpenDiagram | null = null
   #waiting: Suggestion[] = []
+  #onStop = new Set<() => void>()
 
   constructor(now: () => number) {
     this.#now = now
     this.#bornAt = now()
+  }
+
+  /** Hears, once, that the session was stopped. Returns what stops it hearing that. */
+  onStop(listener: () => void): () => void {
+    this.#onStop.add(listener)
+    return () => {
+      this.#onStop.delete(listener)
+    }
   }
 
   /** The one-time code the page's address carries. */
@@ -137,11 +146,14 @@ class Session {
     return { ok: true, held: suggestion }
   }
 
-  /** Ends the access now: nothing pairs or authorizes afterwards, and what was shared is let go. */
+  /** Ends the access now: nothing pairs or authorizes afterwards, what was shared is let go, and the listeners hear it once. */
   stop(): void {
+    if (this.#stopped) return
     this.#stopped = true
     this.#opened = null
     this.#waiting = []
+    for (const listener of this.#onStop) listener()
+    this.#onStop.clear()
   }
 }
 

@@ -1,0 +1,260 @@
+import { createServer } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Socket } from 'node:net'
+import { isRecord } from '../../../src/model/guards.ts'
+import type { Registry } from '../../../src/packs/registry.ts'
+import { shapeProblems } from '../limits.ts'
+import type { GrantedRoot } from '../mcp/paths.ts'
+import { InputError } from '../readInput.ts'
+import type { EditorFiles } from './editorFiles.ts'
+import { LINK_HEADERS_TIMEOUT_MS, LINK_REQUEST_TIMEOUT_MS, MAX_LINK_BODY_BYTES, MAX_LINK_CONNECTIONS } from './limits.ts'
+import { readLinkedFile, saveLinkedFile } from './linkedFile.ts'
+import type { LinkedFile } from './linkedFile.ts'
+import type { LinkSession } from './session.ts'
+
+/*
+ * The link's own small HTTP server. It listens on 127.0.0.1 only, answers only the exact address
+ * it listens on (Host and Origin), serves the packaged editor from memory, and offers the page
+ * four things behind the session secret: read the one file, save it, share what is open, and stop.
+ * Nothing here is reached by an agent's tool: those go through the session directly.
+ */
+
+export type LinkServer = {
+  /** The exact address served, and the only Host and Origin answered: `http://127.0.0.1:<port>`. */
+  readonly origin: string
+  readonly port: number
+  /** The page's address for the browser, carrying the one-time code after its #. */
+  readonly url: string
+  /** Resolved once the server has closed, after a stop or `close`. */
+  readonly closed: Promise<void>
+  /** Stops the session and closes the server. */
+  close(): Promise<void>
+}
+
+export type LinkServerOptions = {
+  session: LinkSession
+  file: LinkedFile
+  roots: readonly GrantedRoot[]
+  editor: EditorFiles
+  registry: Registry
+  /** Called when a page asks without a valid code or secret, once per run of such asks, so the command can say how to get a new code. */
+  onUnpaired: () => void
+}
+
+/** A request that is answered with a status and a short reason instead of what it asked for. */
+class Refused extends Error {
+  readonly status: number
+  constructor(status: number, reason: string) {
+    super(reason)
+    this.status = status
+  }
+}
+
+const BEARER = /^Bearer ([A-Za-z0-9_-]+)$/
+const REVISION = /^sha256:[0-9a-f]{64}$/
+const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'] as const
+
+type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>
+
+/**
+ * Reads one request body whole, refusing it over the cap. A body past the cap is still read to
+ * its end before the refusal goes back: closing the socket on an unread body would reset the
+ * connection before the browser could read the answer.
+ */
+function readBody(req: IncomingMessage): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    let over = false
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.byteLength
+      if (size > MAX_LINK_BODY_BYTES) over = true
+      else chunks.push(chunk)
+    })
+    req.on('end', () => (over ? reject(new Refused(413, 'the body is over the limit')) : resolve(Buffer.concat(chunks))))
+    req.on('error', () => reject(new Refused(400, 'the body could not be read')))
+  })
+}
+
+/** The body as one JSON object within the shape limits, or a refusal. */
+async function jsonObject(req: IncomingMessage): Promise<Record<string, unknown>> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse((await readBody(req)).toString('utf8'))
+  } catch (error) {
+    if (error instanceof Refused) throw error
+    throw new Refused(400, 'the body is not JSON')
+  }
+  if (!isRecord(parsed) || shapeProblems(parsed).length > 0) throw new Refused(400, 'the body is not one JSON object')
+  return parsed
+}
+
+/** Starts the link on a free port of 127.0.0.1 and returns its address. Nothing is served before this resolves. */
+export async function serveLink(options: LinkServerOptions): Promise<LinkServer> {
+  const { session, file, roots, editor, registry, onUnpaired } = options
+  const sockets = new Set<Socket>()
+  let toldUnpaired = false
+
+  const json = (res: ServerResponse, status: number, value: Record<string, unknown>): void => {
+    const bytes = Buffer.from(JSON.stringify(value))
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': bytes.byteLength })
+    res.end(bytes)
+  }
+
+  // A page without a valid code or secret is told so; the command hears of it once per run, not per request.
+  const unpaired = (res: ServerResponse): void => {
+    json(res, 401, { error: 'unpaired' })
+    if (toldUnpaired) return
+    toldUnpaired = true
+    onUnpaired()
+  }
+
+  const save = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const body = await jsonObject(req)
+    // The revision is the one the page opened the file with, so it has the shape of one before it is compared with the disk.
+    if (typeof body.revision !== 'string' || !REVISION.test(body.revision) || typeof body.text !== 'string') throw new Refused(400, 'a save carries the revision it opened with and the file text')
+    const outcome = await saveLinkedFile(file, roots, { revision: body.revision, text: body.text }, registry)
+    if (outcome.ok) {
+      toldUnpaired = false
+      return json(res, 200, { revision: outcome.revision })
+    }
+    const status = { conflict: 409, moved: 410, gone: 410, tooLarge: 413, unreadable: 400, failed: 500 }[outcome.problem]
+    json(res, status, { error: outcome.problem, reason: outcome.reason })
+  }
+
+  const routes: Record<string, Partial<Record<(typeof METHODS)[number], Handler>>> = {
+    '/link/pair': {
+      POST: async (req, res) => {
+        const pairing = session.pair((await jsonObject(req)).code)
+        if (pairing.ok) {
+          toldUnpaired = false
+          return json(res, 200, { secret: pairing.secret })
+        }
+        if (pairing.reason === 'stopped') return json(res, 410, { error: 'stopped' })
+        unpaired(res)
+      },
+    },
+    '/link/file': {
+      GET: async (_req, res) => {
+        try {
+          const read = await readLinkedFile(file, roots)
+          toldUnpaired = false
+          json(res, 200, { name: file.name, path: file.given, revision: read.revision, text: read.text })
+        } catch (error) {
+          if (!(error instanceof InputError)) throw error
+          json(res, 410, { error: 'gone', reason: error.message.slice(0, 200) })
+        }
+      },
+      PUT: save,
+    },
+    '/link/open': {
+      GET: async (_req, res) => {
+        json(res, 200, { revision: session.opened?.revision ?? null, suggestion: session.suggestion })
+      },
+      PUT: async (req, res) => {
+        const shared = session.share(await jsonObject(req))
+        if (shared.ok) return json(res, 200, { revision: shared.revision })
+        throw new Refused(400, shared.reason)
+      },
+    },
+    '/link/stop': {
+      POST: async (req, res) => {
+        await jsonObject(req)
+        // Answered first, then closed: the page reads that the stop was taken before its socket goes.
+        res.once('finish', () => session.stop())
+        json(res, 200, { stopped: true })
+      },
+    },
+  }
+
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    res.setHeader('Content-Security-Policy', editor.policy)
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('Cache-Control', 'no-store')
+
+    if (req.url === undefined || !req.url.startsWith('/')) throw new Refused(400, 'not a request for this address')
+    // Only the exact address served: another name for this machine, another port, or a site that rebinds its name to it, is refused.
+    const host = `127.0.0.1:${port}`
+    if (req.headers.host !== host || (req.headers.origin !== undefined && req.headers.origin !== origin)) throw new Refused(403, 'refused')
+    const method = req.method ?? ''
+    let pathname: string
+    try {
+      pathname = decodeURIComponent(new URL(req.url, origin).pathname)
+    } catch {
+      throw new Refused(400, 'the path cannot be read')
+    }
+
+    // The editor's files: only what the packaged list names, looked up as asked for, so no path reaches the disk.
+    if (!pathname.startsWith('/link/')) {
+      if (method !== 'GET' && method !== 'HEAD') throw new Refused(405, 'not a method for a file')
+      const found = editor.files.get(pathname === '/' ? 'index.html' : pathname.slice(1))
+      if (found === undefined) throw new Refused(404, 'no such file')
+      res.writeHead(200, { 'Content-Type': found.type, 'Content-Length': found.bytes.byteLength })
+      res.end(method === 'HEAD' ? undefined : found.bytes)
+      return
+    }
+
+    const route = routes[pathname]
+    if (route === undefined) throw new Refused(404, 'no such request')
+    const answer = route[method as (typeof METHODS)[number]]
+    if (answer === undefined) throw new Refused(405, 'not a method for this request')
+    if (pathname !== '/link/pair') {
+      const token = BEARER.exec(req.headers.authorization ?? '')?.[1]
+      if (token === undefined || !session.authorize(token)) return unpaired(res)
+      if (session.stopped) throw new Refused(410, 'stopped')
+    }
+    await answer(req, res)
+  }
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch((error: unknown) => {
+      if (res.headersSent) return res.destroy()
+      const status = error instanceof Refused ? error.status : 500
+      json(res, status, { error: status === 500 ? 'failed' : error instanceof Error ? error.message : 'failed' })
+    })
+  })
+  // A request has its headers and its body within these times, and the page keeps a handful of connections.
+  server.headersTimeout = LINK_HEADERS_TIMEOUT_MS
+  server.requestTimeout = LINK_REQUEST_TIMEOUT_MS
+  server.timeout = LINK_REQUEST_TIMEOUT_MS
+  server.on('connection', (socket) => {
+    if (sockets.size >= MAX_LINK_CONNECTIONS) return socket.destroy()
+    sockets.add(socket)
+    socket.once('close', () => sockets.delete(socket))
+  })
+
+  const closed = new Promise<void>((resolve) => server.once('close', () => resolve()))
+  const closeServer = (): void => {
+    if (!server.listening) return
+    server.close()
+    for (const socket of sockets) socket.destroy()
+  }
+  session.onStop(closeServer)
+
+  let port = 0
+  let origin = ''
+  await new Promise<void>((resolve, reject) => {
+    const failed = (error: Error): void => reject(error)
+    server.once('error', failed)
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', failed)
+      const address = server.address()
+      if (address === null || typeof address === 'string') return reject(new Error('the link could not listen on 127.0.0.1'))
+      port = address.port
+      origin = `http://127.0.0.1:${port}`
+      resolve()
+    })
+  })
+  return {
+    origin,
+    port,
+    url: `${origin}/#link=${session.code}`,
+    closed,
+    close: async () => {
+      session.stop()
+      if (server.listening) closeServer()
+      await closed
+    },
+  }
+}

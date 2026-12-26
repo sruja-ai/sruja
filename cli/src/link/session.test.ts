@@ -114,6 +114,32 @@ describe('the link session', () => {
     expect(session.suggestion).toBeNull()
   })
 
+  it('names the file it serves, and the revision the link last read or wrote it with', () => {
+    const session = createLinkSession({ file: '/work/project/architecture/orders.json' })
+    expect(session.file).toBe('/work/project/architecture/orders.json')
+    expect(session.fileRevision).toBeNull()
+    session.fileIs('sha256:abc')
+    expect(session.fileRevision).toBe('sha256:abc')
+    session.stop()
+    expect(session.fileRevision).toBeNull()
+  })
+
+  it('tells its listeners when it is stopped, once, and not before', () => {
+    const session = createLinkSession()
+    const heard: number[] = []
+    const off = session.onStop(() => heard.push(1))
+    session.onStop(() => heard.push(2))
+    session.authorize('nothing')
+    session.pair('wrong')
+    expect(heard).toEqual([])
+    session.stop()
+    session.stop()
+    expect(heard).toEqual([1, 2])
+    off()
+    session.stop()
+    expect(heard).toEqual([1, 2])
+  })
+
   it('ends at once when stopped: nothing pairs, authorizes, shares or is read afterwards', () => {
     const session = createLinkSession()
     const { secret } = session.pair(session.code) as { secret: string }
