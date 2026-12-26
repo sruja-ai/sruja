@@ -14,6 +14,37 @@
 Choose **Try a review** on an empty canvas or paste a Mermaid flowchart. Select a question in **Review**
 to find the block or connection it concerns. Change a setting and the review updates as you draw.
 
+## One order, nine payment attempts
+
+The card processor approves a payment. The ledger records it. Then the response gets lost.
+**How many times could Payments see the same request?** Checkout and Orders each allow
+two retries. If each attempt fails to return a usable response and neither circuit breaker
+opens, three attempts at each hop can produce **nine calls to Payments** from one click.
+That is an upper bound on calls, not a count of successful charges.
+
+![Checkout incident in Sruja. The review explains how retries multiply across Checkout, Orders and Payments. The ledger has a separate ownership warning.](docs/images/checkout-incident.png)
+
+1. Download the raw [incident diagram](docs/examples/checkout-incident.json) and drop it onto
+   the [canvas](https://sruja.ai). In **Flows**, select **Lost payment response** and press
+   its play button. Step through both retry loops, then press **Esc** to return.
+2. In **Review**, open **What happens when retries stack on retries?** and **Why this question**
+   to see the calculation. Set **Retries** on **Orders → Payments** to **0** so only Checkout
+   retries. The incident also embeds the [finance policy](docs/examples/finance-policy.json);
+   its ledger warning is advisory. The [fixed diagram](docs/examples/checkout-fixed.json)
+   removes the inner retries and assigns the ledger to Money, clearing both questions.
+   [Adapt the policy](docs/policies.md) for your team.
+3. Try the CI gate after [installing Sruja](#run-it). From the repository root:
+
+```sh
+npm run cli -- diff --gate docs/examples/checkout-fixed.json docs/examples/checkout-incident.json
+npm run cli -- diff --gate docs/examples/checkout-incident.json docs/examples/checkout-fixed.json
+```
+
+The first comparison reintroduces the incident, adds `core-retry-amplification@e2`, and exits **1**.
+The second applies the repair, settles both questions, and exits **0**. The ownership question is
+advisory; only the retry invariant blocks. The gate checks diagram changes, not deployed services.
+[Walk through the same repair in the editor, CLI and MCP](docs/retry-walkthrough.md).
+
 [![Check](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml)
 [![Coverage Status](https://coveralls.io/repos/github/sruja-ai/sruja/badge.svg?branch=main)](https://coveralls.io/github/sruja-ai/sruja?branch=main)
 [![Latest release](https://img.shields.io/github/v/release/sruja-ai/sruja)](https://github.com/sruja-ai/sruja/releases/latest)
@@ -21,19 +52,11 @@ to find the block or connection it concerns. Change a setting and the review upd
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18413/badge)](https://www.bestpractices.dev/projects/18413)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licence)
 
-**Why can one checkout reach Payments nine times?** In the [checkout example](docs/examples/checkout-retries.json),
-both connections allow two retries. That gives Checkout up to three attempts, each of which
-can trigger three more calls from Orders to Payments.
-
-1. Download the example JSON and drop it onto the canvas.
-2. In **Review**, select the question about stacked retries and open **Why this question**.
-3. Open the properties of **Orders → Payments** and set **Retries** to **0**.
-4. Return to **Review**. Checkout can still retry, but the stacked retries question is gone.
-
 - **Working on your own?** Draw without signing in. Sruja saves your work in the browser.
   Download a JSON file to keep a separate copy or save to [Google Drive](#google-drive) where configured.
 - **Reviewing as a team?** [Share a copy or publish a version](#share-links) where sharing is enabled.
-  Anonymous links carry the decryption key. Workspace team links require sign-in and the service can read the diagram.
+  Anonymous links carry the decryption key. [Workspace team links](docs/team-links.md) require sign-in
+  and the service can read the diagram; readers, publishers and version history are managed there.
 - **Reviewing a pull request?** Run `npm run cli -- diff --gate before.json after.json`
   to [fail CI on new invariant violations](docs/cli.md). Advisory questions stay available for discussion.
 
@@ -83,13 +106,24 @@ Draw a small system and see what the review asks about it. Everything else the a
 | Delete | Select, then press Delete or Backspace. |
 | Find a key or a guide | Press `?`, or choose Help and shortcuts under **More** (top right), under Learn. The search box finds both. A letter on its own always searches for a block; a tool is chosen with Shift and a letter. The tools have no buttons: the status line says their keys while nothing else is being done. |
 
+## More guides
+
+| To | Read |
+| --- | --- |
+| Check an AI-generated diagram before importing it | [Review an AI draft](docs/ai-import.md) |
+| Follow a retry problem from the editor through `diff --gate` and MCP | [Retry walkthrough](docs/retry-walkthrough.md) |
+| Write a policy as data, and keep its control source, owner, evidence and decisions | [Policies](docs/policies.md) |
+| Invite readers and publishers, watch versions and remove access | [Who can open a team link](docs/team-links.md) |
+| Browse a multi-file project without importing it | [Browse a local project](docs/guide.md#browse-a-local-project) |
+| Compare a block library, a resource inventory or deployed files | [Block library](docs/block-library.md), [resource inventory](docs/resource-inventory.md) and [the user guide](docs/guide.md#everything-you-can-do) |
+
 ## Everything you can do
 
 Group blocks, play scenarios, compare designs, present and export. The [user guide](docs/guide.md#everything-you-can-do) lists every task with its steps and keys.
 
 ## Share links
 
-Send an encrypted copy to anyone with the link, or publish versions to your team. See [how sharing works](docs/guide.md#share-links), what the server can read and how long links last.
+Send an encrypted copy to anyone with the link, or publish versions to your team. See [how sharing works](docs/guide.md#share-links), [who can open a team link](docs/team-links.md), what the server can read and how long links last.
 
 ## Google Drive
 
