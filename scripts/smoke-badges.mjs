@@ -162,49 +162,81 @@ try {
 
     // A selected block keeps its resize corner at every zoom: the handle answers over the mark's
     // room to press, so the corner resizes instead of opening the diagram.
+    const chainAt = (page, part) =>
+      page.evaluate((part) => {
+        const selected = [...document.querySelectorAll('.react-flow__node.selected')].find((one) => one.textContent?.includes('Orders API'))
+        if (!selected) return null
+        const target = part === 'corner' ? selected : selected.querySelector('.block__badge')
+        if (!target) return null
+        const r = target.getBoundingClientRect()
+        if (r.width === 0 || r.height === 0) return null
+        const el = part === 'corner' ? document.elementFromPoint(r.right - 2, r.bottom - 2) : document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+        if (!el) return null
+        const chain = []
+        for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
+        return chain
+      }, part)
     const node = page.locator('.react-flow__node').filter({ hasText: 'Orders API' }).first()
     await node.click()
     await page.waitForSelector('.react-flow__node.selected', { timeout: 4000 })
+    // At the initial zoom where the advisory count is shown, its middle hits the count and the corner is the resize handle.
+    const nearCorner = await chainAt(page, 'corner')
+    assert(nearCorner?.some((className) => String(className).includes('block__resize-handle')), `the corner of a selected block is the resize handle, not ${nearCorner?.[0]}`)
+    const nearCount = await chainAt(page, 'badge')
+    assert(nearCount?.some((className) => String(className).includes('block__badge')), `the middle of the count of a selected block is the count, not ${nearCount?.[0]}`)
+
     const zoomOut = page.locator('.react-flow__controls-zoomout')
     for (let at = 0; at < 3 && (await zoomOut.isVisible()); at += 1) {
       await zoomOut.click()
       await page.waitForTimeout(200)
       checkCount(await marksOf(page, 'Orders API'))
     }
-    const corner = await page.evaluate(() => {
-      const selected = [...document.querySelectorAll('.react-flow__node.selected')].find((one) => one.textContent?.includes('Orders API'))
-      if (!selected) return null
-      const r = selected.getBoundingClientRect()
-      const el = document.elementFromPoint(r.right - 2, r.bottom - 2)
-      if (!el) return null
-      const chain = []
-      for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
-      return chain
-    })
+    const corner = await chainAt(page, 'corner')
     assert(corner, 'something answers at the corner of a selected block')
     assert(
       corner.some((className) => String(className).includes('block__resize-handle')),
       `the corner of a selected block is the resize handle, not ${corner[0]}`,
     )
-    // Only that handle is raised: the count of questions, still selected, answers to itself in
-    // its own middle — its handle was not put above it.
-    const countPress = await page.evaluate(() => {
-      const selected = [...document.querySelectorAll('.react-flow__node.selected')].find((one) => one.textContent?.includes('Orders API'))
-      const count = selected?.querySelector('.block__badge')
-      if (!count) return null
-      const r = count.getBoundingClientRect()
-      const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-      if (!el) return null
-      const chain = []
-      for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
-      return chain
-    })
-    assert(countPress, 'something answers at the middle of the count of a selected block')
-    assert(
-      countPress.some((className) => String(className).includes('block__badge')),
-      `the middle of the count of a selected block is the count, not ${countPress[0]}`,
+    // At the far-out zoom below 55%, advisory counts hide by design.
+    assert.equal(await page.locator('.canvas[data-zoom-detail="low"]').count(), 1, 'three zoom-out steps enter low-zoom detail')
+    assert.equal(
+      await page.evaluate(() => {
+        const selected = [...document.querySelectorAll('.react-flow__node.selected')].find((one) => one.textContent?.includes('Orders API'))
+        const count = selected?.querySelector('.block__badge')
+        return count ? getComputedStyle(count).display : null
+      }),
+      'none',
+      'the advisory count is hidden at the far-out zoom',
     )
-    said.push(`${LABEL}: the corner of a selected block resizes at every zoom, and the count keeps its own middle to press.`)
+    // A blocking count stays visible and pressable in its own middle at the same far-out zoom.
+    const savedOrders = await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('sruja') ?? '{}')
+      const diagram = saved.diagrams?.find((one) => one.id === saved.open)
+      const orders = diagram?.model?.nodes?.find((one) => one.name?.includes('Orders API'))
+      if (orders) orders.evidence = { timeoutMs: { origin: 'inferred', tool: 'outline import' } }
+      return JSON.stringify(saved)
+    })
+    const blockingContext = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const blockingPage = await blockingContext.newPage()
+    await blockingPage.addInitScript((saved) => localStorage.setItem('sruja', saved), savedOrders)
+    await blockingPage.goto(url, { waitUntil: 'load' })
+    await blockingPage.locator('.react-flow__node').first().waitFor()
+    await putAway(blockingPage)
+    await blockingPage.locator('.react-flow__node').filter({ hasText: 'Orders API' }).first().click()
+    await blockingPage.waitForSelector('.react-flow__node.selected', { timeout: 4000 })
+    const blockingZoomOut = blockingPage.locator('.react-flow__controls-zoomout')
+    for (let at = 0; at < 3 && (await blockingZoomOut.isVisible()); at += 1) {
+      await blockingZoomOut.click()
+      await blockingPage.waitForTimeout(200)
+    }
+    assert.equal(await blockingPage.locator('.canvas[data-zoom-detail="low"]').count(), 1, 'blocking check enters low-zoom detail')
+    const blockingPress = await chainAt(blockingPage, 'badge')
+    assert(
+      blockingPress?.some((className) => String(className).includes('block__badge') && String(className).includes('is-blocking')),
+      `the middle of a blocking count stays visible and pressable at low zoom, not ${blockingPress?.[0]}`,
+    )
+    await blockingContext.close()
+    said.push(`${LABEL}: the corner of a selected block resizes at every zoom; the count keeps its middle where shown, advisory hides at low zoom, and blocking stays pressable.`)
 
     // The playback of a scenario draws the same blocks: the mark keeps its place there too.
     await page.getByRole('button', { name: /Place an order/ }).click()
@@ -350,21 +382,38 @@ try {
     // The mark is drawn about its middle, and its top edge stays where it is at 100%, inside the
     // room a block keeps below its words: however large it is drawn at a far-out zoom, it never
     // reaches the last line of a block whose words fill it, nor takes a press on that line.
+    // First check at the lowest full-detail zoom (just above 55%) where the summary is shown.
+    const nearFull = await zoomOutTo(0.6)
+    assert(nearFull, 'the view stands at a reduced full-detail zoom')
+    const wrappedFull = await marksOf(page, 'epsilon')
+    assert(
+      wrappedFull.summary && wrappedFull.marker && wrappedFull.marker.w > 0 && wrappedFull.marker.h > 0,
+      'the block whose words fill it is drawn with its summary and its mark at reduced full detail',
+    )
+    assert(
+      wrappedFull.summary.h / nearFull.zoom > 20,
+      `the summary is drawn on more lines than one (${(wrappedFull.summary.h / nearFull.zoom).toFixed(1)} units tall)`,
+    )
+    const reach = (wrappedFull.marker.y - (wrappedFull.summary.y + wrappedFull.summary.h)) / nearFull.zoom
+    assert(
+      reach >= 3,
+      `the mark's top edge stands ${reach.toFixed(1)} units clear of the last line of the summary at zoom ${nearFull.zoom.toFixed(3)} (below zero: over it)`,
+    )
+    // At reduced full detail (0.6), the lock chip is still shown and the counter-scaled mark must clear it.
+    const nearGamma = await marksOf(page, 'Gamma')
+    assert(nearGamma.marker && nearGamma.chip && nearGamma.chip.w > 0, 'the mark and lock chip are both drawn at reduced full detail')
+    assert(nearGamma.marker.x + nearGamma.marker.w <= nearGamma.chip.x + 0.5, 'the scaled mark clears the lock chip at reduced full detail')
+    assert(
+      (nearGamma.chip.x - (nearGamma.marker.x + nearGamma.marker.w)) / nearFull.zoom >= 10,
+      `the scaled mark clears the lock chip by ${((nearGamma.chip.x - (nearGamma.marker.x + nearGamma.marker.w)) / nearFull.zoom).toFixed(1)} units at zoom ${nearFull.zoom.toFixed(3)}: a step that did not grow with the scale would not`,
+    )
+    // Now zoom into low-detail (0.3): the summary hides by design, the mark stays drawn, and the last-line area still hits the block.
     const near = await zoomOutTo(0.3)
     assert(near, 'the view stands at a far-out zoom')
     const wrapped = await marksOf(page, 'epsilon')
     assert(
-      wrapped.summary && wrapped.marker && wrapped.marker.w > 0 && wrapped.marker.h > 0,
-      'the block whose words fill it is drawn with its summary and its mark at a far-out zoom',
-    )
-    assert(
-      wrapped.summary.h / near.zoom > 20,
-      `the summary is drawn on more lines than one (${(wrapped.summary.h / near.zoom).toFixed(1)} units tall)`,
-    )
-    const reach = (wrapped.marker.y - (wrapped.summary.y + wrapped.summary.h)) / near.zoom
-    assert(
-      reach >= 3,
-      `the mark's top edge stands ${reach.toFixed(1)} units clear of the last line of the summary at zoom ${near.zoom.toFixed(3)} (below zero: over it)`,
+      (!wrapped.summary || wrapped.summary.h === 0) && wrapped.marker && wrapped.marker.w > 0 && wrapped.marker.h > 0,
+      'at low zoom the summary hides while the mark stays drawn',
     )
     const lastLine = await page.evaluate(() => {
       const block = document.querySelector('.react-flow__node[data-id="epsilon"]')
@@ -382,11 +431,7 @@ try {
     assert(farView && farView.zoom <= 0.21, `the view stands at a far-out zoom (it reads ${farView?.zoom})`)
     const far = await marksOf(page, 'Gamma')
     assert(far.marker && far.marker.w > 0 && far.marker.h > 0, 'the mark is drawn on a tall locked block at a far-out zoom')
-    assert(far.marker.x + far.marker.w <= far.chip.x + 0.5, 'the scaled mark clears the lock chip at a far-out zoom')
-    assert(
-      (far.chip.x - (far.marker.x + far.marker.w)) / farView.zoom >= 10,
-      `the scaled mark clears the lock chip by ${((far.chip.x - (far.marker.x + far.marker.w)) / farView.zoom).toFixed(1)} units at zoom ${farView.zoom.toFixed(3)}: a step that did not grow with the scale would not`,
-    )
+    assert(!far.chip || far.chip.w === 0, 'the lock chip hides by design at low zoom')
     assert(far.marker.w <= far.block.w * 0.4 + 1, 'the locked mark is capped by its block')
     assert(
       far.marker.x >= far.block.x - 0.5 && far.marker.x + far.marker.w <= far.block.x + far.block.w + 0.5,
@@ -436,15 +481,22 @@ try {
     assert(marks.marker && marks.marker.w > 0 && marks.marker.h > 0, 'the mark is drawn at the fit view of a phone')
     // The mark is drawn no taller than its block allows, so it cannot swallow the name beside it.
     assert(marks.marker.h <= marks.block.h * 0.4 + 2, 'the mark is drawn within its block')
-    assert(apart(marks.marker, marks.name), 'the mark stands clear of the name')
-    assert(
-      marks.badge && marks.badge.w > 0 && marks.badge.h > 0,
-      'the count of questions is drawn at the fit view of a phone',
-    )
-    assert(apart(marks.badge, marks.name), 'the count of questions stands clear of the name')
-    if (marks.summary) {
+    const phoneLowZoom = await page.locator('.canvas[data-zoom-detail="low"]').count() > 0
+    if (marks.name && marks.name.w > 0) {
+      assert(apart(marks.marker, marks.name), 'the mark stands clear of the name')
+    }
+    if (phoneLowZoom) {
+      assert(!marks.badge || marks.badge.w === 0, 'the advisory count of questions hides at the low-zoom fit view of a phone')
+    } else {
+      assert(
+        marks.badge && marks.badge.w > 0 && marks.badge.h > 0,
+        'the count of questions is drawn at the fit view of a phone',
+      )
+      if (marks.name && marks.name.w > 0) assert(apart(marks.badge, marks.name), 'the count of questions stands clear of the name')
+    }
+    if (marks.summary && marks.summary.w > 0) {
       assert(apart(marks.marker, marks.summary), 'the mark stands clear of the summary')
-      assert(apart(marks.badge, marks.summary), 'the count stands clear of the summary')
+      if (!phoneLowZoom) assert(apart(marks.badge, marks.summary), 'the count stands clear of the summary')
       // What stands under the middle of the summary is the summary's own, as the name's is.
       const overSummary = await page.evaluate(() => {
         const block = [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes('Orders API'))
@@ -464,29 +516,38 @@ try {
     }
 
     // What stands under the middle of the name is the name's own, not a mark's room to press.
-    const under = await page.evaluate(() => {
-      const block = [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes('Orders API'))
-      const name = block.querySelector('.block__name')
-      const r = name.getBoundingClientRect()
-      const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-      if (!el) return null
-      const chain = []
-      for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
-      return chain
-    })
-    assert(under, 'something stands under the name')
-    assert(!under.some((className) => className.includes('opens-marker')), 'the middle of the name is not a mark')
-    assert(!under.some((className) => className.includes('block__badge')), 'the middle of the name is not the count of questions')
+    if (marks.name && marks.name.w > 0) {
+      const under = await page.evaluate(() => {
+        const block = [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes('Orders API'))
+        const name = block.querySelector('.block__name')
+        const r = name.getBoundingClientRect()
+        const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+        if (!el) return null
+        const chain = []
+        for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
+        return chain
+      })
+      assert(under, 'something stands under the name')
+      assert(!under.some((className) => className.includes('opens-marker')), 'the middle of the name is not a mark')
+      assert(!under.some((className) => className.includes('block__badge')), 'the middle of the name is not the count of questions')
+    }
     said.push(`${LABEL}: at the fit view of a phone, the marks leave the name standing and pressable.`)
 
     // The count is the primary action: in editing on a touch pointer the connection dot's room is
     // live and reaches the count at low zoom, and a press on the middle of the count must still
-    // open the review, not quick-add.
+    // open the review, not quick-add. Where the fit sits below 55%, zoom in to the lowest full-detail
+    // zoom where advisory counts are drawn so all four corners of the count are still checked.
     const edit = page.getByRole('button', { name: 'Edit diagram' })
     if (await edit.isVisible()) await edit.click()
     if (await fit.isVisible()) await fit.click()
     await page.waitForTimeout(600)
     const viewAtFit = await viewportOf(page)
+    const zoomIn = page.locator('.react-flow__controls-zoomin')
+    for (let at = 0; at < 10 && (await page.locator('.canvas[data-zoom-detail="low"]').count()) > 0; at += 1) {
+      if (!(await zoomIn.isVisible())) break
+      await zoomIn.click()
+      await page.waitForTimeout(200)
+    }
     const overCount = await page.evaluate(() => {
       const block = [...document.querySelectorAll('.react-flow__node')].find((one) => one.textContent?.includes('Orders API'))
       const count = block?.querySelector('.block__badge')
@@ -518,7 +579,6 @@ try {
 
     // What the view was, it stays: a reload keeps the drawing, the marks and the view. The view is
     // moved off the fit first, so a reload that reset it to the fit would not pass.
-    const zoomIn = page.locator('.react-flow__controls-zoomin')
     if (await zoomIn.isVisible()) await zoomIn.click()
     await page.waitForTimeout(700)
     const nodes = await page.locator('.react-flow__node').count()
@@ -629,7 +689,8 @@ try {
         version: 1,
         nodes: [
           { id: 'upper', type: 'service', name: 'Upper', props: { instances: 3, stateless: true, autoscaling: true }, opens: 'in-upper' },
-          { id: 'lower', type: 'service', name: 'Lower', props: { instances: 1 } },
+          // Give lower an unconfirmed-evidence invariant so its blocking count stays visible at 0.5 zoom.
+          { id: 'lower', type: 'service', name: 'Lower', props: { instances: 1 }, evidence: { timeoutMs: { origin: 'inferred', tool: 'outline import' } } },
         ],
         edges: [{ id: 'e1', from: 'upper', to: 'lower', props: { call: 'sync', timeoutMs: 3000 } }],
         layout: {
@@ -756,6 +817,48 @@ try {
     const zoomOut = page.locator('.react-flow__controls-zoomout')
     for (let at = 0; at < 20; at += 1) {
       const now = await viewportOf(page)
+      if (!now || now.zoom <= 0.72) break
+      await zoomOut.click()
+      await page.waitForTimeout(120)
+    }
+    await page.waitForTimeout(300)
+    const nearAside = await viewportOf(page)
+    assert(nearAside && nearAside.zoom >= 0.55, `the view stands where the link badge is shown (it reads ${nearAside?.zoom})`)
+
+    const there = (name) =>
+      page.evaluate((name) => Boolean([...document.querySelectorAll('.react-flow__node')].some((one) => one.textContent?.includes(name))), name)
+    const probeAt = () =>
+      page.evaluate(() => {
+        const rect = (el) => {
+          const r = el.getBoundingClientRect()
+          return { x: r.x, y: r.y, w: r.width, h: r.height }
+        }
+        const alpha = [...document.querySelectorAll('.react-flow__node')].find((one) => one.getAttribute('data-id') === 'alpha')
+        const marker = alpha?.querySelector('.opens-marker')
+        const badge = document.querySelector('.link__badge')
+        return {
+          marker: marker ? rect(marker) : null,
+          badge: badge ? rect(badge) : null,
+          badgeDisplay: badge ? getComputedStyle(badge).display : null,
+        }
+      })
+    const nearProbe = await probeAt()
+    assert(nearProbe.marker, 'the locked block carries its mark')
+    assert(nearProbe.badge && nearProbe.badge.w > 0, 'the connection that leaves under the mark carries the badge of its open question')
+    const covers = (box, point) => point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h
+    const badgeCenter = { x: nearProbe.badge.x + nearProbe.badge.w / 2, y: nearProbe.badge.y + nearProbe.badge.h / 2 }
+    assert(
+      !covers(nearProbe.marker, badgeCenter),
+      `the mark's drawn size does not cover the badge (mark ${JSON.stringify(nearProbe.marker)}, badge middle ${JSON.stringify(badgeCenter)})`,
+    )
+    await page.mouse.click(badgeCenter.x, badgeCenter.y)
+    await page.waitForTimeout(400)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(200)
+    assert(await there('Alpha'), 'a press where the badge hangs does not open the diagram the mark opens')
+
+    for (let at = 0; at < 20; at += 1) {
+      const now = await viewportOf(page)
       if (!now || now.zoom <= 0.251) break
       await zoomOut.click()
       await page.waitForTimeout(120)
@@ -763,32 +866,9 @@ try {
     await page.waitForTimeout(300)
     const view = await viewportOf(page)
     assert(view && view.zoom <= 0.26, `the view stands at a quarter zoom or less (it reads ${view?.zoom})`)
-
-    const there = (name) =>
-      page.evaluate((name) => Boolean([...document.querySelectorAll('.react-flow__node')].some((one) => one.textContent?.includes(name))), name)
-    const probe = await page.evaluate(() => {
-      const rect = (el) => {
-        const r = el.getBoundingClientRect()
-        return { x: r.x, y: r.y, w: r.width, h: r.height }
-      }
-      const alpha = [...document.querySelectorAll('.react-flow__node')].find((one) => one.getAttribute('data-id') === 'alpha')
-      const marker = alpha?.querySelector('.opens-marker')
-      const badge = document.querySelector('.link__badge')
-      return { marker: marker ? rect(marker) : null, badge: badge ? rect(badge) : null }
-    })
+    const probe = await probeAt()
     assert(probe.marker, 'the locked block carries its mark at a quarter zoom')
-    assert(probe.badge, 'the connection that leaves under the mark carries the badge of its open question')
-    const covers = (box, point) => point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h
-    const badgeCenter = { x: probe.badge.x + probe.badge.w / 2, y: probe.badge.y + probe.badge.h / 2 }
-    assert(
-      !covers(probe.marker, badgeCenter),
-      `the mark's drawn size does not cover the badge (mark ${JSON.stringify(probe.marker)}, badge middle ${JSON.stringify(badgeCenter)})`,
-    )
-    await page.mouse.click(badgeCenter.x, badgeCenter.y)
-    await page.waitForTimeout(400)
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(200)
-    assert(await there('Alpha'), 'a press where the badge hangs does not open the diagram the mark opens')
+    assert.equal(probe.badgeDisplay, 'none', 'the advisory connection badge hides at a quarter zoom')
     const markCenter = { x: probe.marker.x + probe.marker.w / 2, y: probe.marker.y + probe.marker.h / 2 }
     await page.mouse.click(markCenter.x, markCenter.y)
     await page.waitForTimeout(400)
@@ -822,6 +902,12 @@ try {
       await resumeIfLanded(page)
       await putAway(page)
       await page.waitForTimeout(600)
+      const zoomIn = page.locator('.react-flow__controls-zoomin')
+      for (let step = 0; step < 10 && (await page.locator('.canvas[data-zoom-detail="low"]').count()) > 0; step += 1) {
+        if (!(await zoomIn.isVisible())) break
+        await zoomIn.click()
+        await page.waitForTimeout(200)
+      }
       for (const kind of kinds) {
         const badge = await openBadge(page, kind)
         assert(badge, `${at}: a ${kind} can be tapped`)
