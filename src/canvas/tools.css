@@ -201,9 +201,10 @@
 
 /* The mark on a block or a group that opens another diagram: quiet, and lit under the pointer. */
 .opens-marker {
-  display: grid;
-  place-items: center;
-  width: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
   height: 16px;
   padding: 0;
   border: 0;
@@ -251,7 +252,7 @@
 /* Position the wrapper so the menu stays anchored to the marker. The corner mark hangs
    straddling the bottom edge, in from the right edge and left of the bottom-right resize
    corner, clear of the connection handles and of the question badge that keeps the top
-   corner to itself. The mark is drawn about its middle, so both steps grow with its
+   corner to itself. The mark scales around a point 10 units from its right, so both steps grow with its
    counter-scale: the top edge stays where it is at 100%, in the room a block keeps below its
    words, and the rest of the mark hangs below the edge; and the drawn right edge stays 12
    units in from the block's right edge, however far out the canvas is zoomed. Where the block
@@ -266,7 +267,7 @@
 }
 
 .opens-marker--corner {
-  width: 20px;
+  transform-origin: calc(100% - 10px) center;
   height: 20px;
   box-shadow: 0 0 0 2px var(--canvas);
   animation: block-badge-in var(--dur) var(--ease);

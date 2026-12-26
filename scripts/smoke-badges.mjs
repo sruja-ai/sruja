@@ -78,7 +78,7 @@ const marksOf = async (page, name) => {
       const r = el.getBoundingClientRect()
       return { x: r.x, y: r.y, w: r.width, h: r.height }
     }
-    return { block: { x: r.x, y: r.y, w: r.width, h: r.height }, name: pick('.block__name'), summary: pick('.block__summary'), badge: pick('.block__badge'), marker: pick('.opens-marker'), chip: pick('.block__lock') }
+    return { block: { x: r.x, y: r.y, w: r.width, h: r.height }, name: pick('.block__name'), summary: pick('.block__summary'), badge: pick('.block__badge'), marker: pick('.opens-marker'), icon: pick('.opens-marker svg'), count: pick('.opens-marker__counts'), chip: pick('.block__lock') }
   }, name)
   assert(marks, `a block named ${name} is drawn`)
   return marks
@@ -86,6 +86,18 @@ const marksOf = async (page, name) => {
 
 const apart = (first, second) =>
   first.x + first.w <= second.x + 0.5 || second.x + second.w <= first.x + 0.5 || first.y + first.h <= second.y + 0.5 || second.y + second.h <= first.y + 0.5
+
+/** A second grid row used to let the count spill below the marker, even while its button fit. */
+const checkCount = ({ marker, icon, count, summary, block }) => {
+  assert(marker && icon && count, 'the drill-down marker shows its icon and open question count')
+  assert(icon.x + icon.w <= count.x, 'the icon and count share one row without colliding')
+  for (const part of [icon, count]) {
+    assert(part.x >= marker.x && part.x + part.w <= marker.x + marker.w, 'the content fits the marker width')
+    assert(part.y >= marker.y && part.y + part.h <= marker.y + marker.h, 'the content fits the marker height')
+  }
+  assert(marker.x + marker.w < block.x + block.w, 'the marker clears the right border')
+  if (summary) assert(summary.y + summary.h < marker.y, 'there is a gap below the summary')
+}
 
 /** Where the canvas's view stands: its pan and zoom, as React Flow writes them on the viewport. */
 const viewportOf = (page) =>
@@ -123,6 +135,7 @@ try {
     await putAway(page)
 
     const marks = await marksOf(page, 'Orders API')
+    checkCount(marks)
     assert(marks.marker, 'the block that opens a diagram carries the mark')
     assert(marks.badge, 'the block with open questions carries the count')
     assert(apart(marks.marker, marks.badge), 'the mark and the count of questions stand apart')
@@ -144,6 +157,7 @@ try {
     for (let at = 0; at < 3 && (await zoomOut.isVisible()); at += 1) {
       await zoomOut.click()
       await page.waitForTimeout(200)
+      checkCount(await marksOf(page, 'Orders API'))
     }
     const corner = await page.evaluate(() => {
       const selected = [...document.querySelectorAll('.react-flow__node.selected')].find((one) => one.textContent?.includes('Orders API'))
@@ -406,6 +420,7 @@ try {
     await page.waitForTimeout(600)
 
     const marks = await marksOf(page, 'Orders API')
+    checkCount(marks)
     assert(marks.marker && marks.marker.w > 0 && marks.marker.h > 0, 'the mark is drawn at the fit view of a phone')
     // The mark is drawn no taller than its block allows, so it cannot swallow the name beside it.
     assert(marks.marker.h <= marks.block.h * 0.4 + 2, 'the mark is drawn within its block')

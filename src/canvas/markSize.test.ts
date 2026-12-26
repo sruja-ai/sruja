@@ -26,6 +26,13 @@ describe('markAsideOf', () => {
     expect(markAsideOf([reach(70)], 140, false, 1)).toBeUndefined()
   })
 
+  it('keeps room for the count when avoiding a badge at low zoom', () => {
+    const span = 38
+    const scale = markScaleWithin(0.1, 400, 140, span)
+    expect(span * scale).toBeCloseTo(56)
+    expect(markAsideOf([reach(65)], 140, false, scale, span)).toBeCloseTo(65 + 9 + 4 + 10 * (scale - 1))
+  })
+
   it('steps the mark left of a badge that stands where the mark hangs', () => {
     // A 140-wide block at a quarter zoom, its mark drawn 2.8×: 56 canvas units across, its right
     // edge 12 in from the block's right edge. A badge's middle stands 70 from the right edge. The
