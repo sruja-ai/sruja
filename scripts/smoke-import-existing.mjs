@@ -345,7 +345,7 @@ async function withTouch(browser, url, files) {
 async function leavingKeepsWork(browser, url, files) {
   await fromFirstScreen(browser, url, { width: 1280, height: 800 }, async (page, { opener, dialog, sheetReady }) => {
     await page.locator('#empty-add-block').click()
-    const search = page.getByRole('textbox', { name: 'Search for a block to add' })
+    const search = page.getByRole('combobox', { name: 'Search for a block to add' })
     await search.fill('Service')
     await search.press('Enter')
     await page.locator('.react-flow__node').waitFor()

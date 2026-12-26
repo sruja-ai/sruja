@@ -110,7 +110,7 @@ export async function layerName(s) {
 
 /** The system's purpose, in the sheet the overview opens for it. */
 export async function purpose(s) {
-  await s.activate(s.page.getByRole('button', { name: s.phone ? 'System overview' : 'Overview', exact: true }))
+  await s.activate(s.page.locator('#topbar-overview'))
   await s.activate(s.page.getByRole('button', { name: /^(Write what it is for|Improve this)$/ }))
   return s.page.locator('[role="dialog"]').getByLabel("The system's purpose, in a sentence")
 }

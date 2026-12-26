@@ -206,7 +206,7 @@ async function walk(browser, url, { width, height }) {
 
     // Draw a block of the type and give it a value for each property.
     await act(phone, page.locator('#empty-add-block'))
-    const search = page.getByRole('textbox', { name: 'Search for a block to add' })
+    const search = page.getByRole('combobox', { name: 'Search for a block to add' })
     await search.fill(TYPE)
     if (phone) await page.getByRole('option').first().tap()
     else await search.press('Enter')

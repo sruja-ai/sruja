@@ -47,7 +47,7 @@ export async function checkEmptyCanvas(browser, url) {
       await button('GCP data lake').click({ trial: true })
       await more.press('Enter')
 
-      const search = page.getByRole('textbox', { name: 'Search for a block to add' })
+      const search = page.getByRole('combobox', { name: 'Search for a block to add' })
       if (width === 320 || !touch) {
         const viewing = page.locator('.canvas--viewing')
         const add = page.locator('#empty-add-block')
