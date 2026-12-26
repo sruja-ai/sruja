@@ -12,6 +12,9 @@ export const ARCHITECTURE_FOLDER = 'architecture'
  */
 export type GrantedRoot = { given: string; real: string; project?: true }
 
+/** Refusal for a project whose `architecture` folder has not been created, which is allowed at start. */
+class MissingArchitectureFolder extends InputError {}
+
 /** Whether a path is a root or lies under it. */
 function contains(root: string, path: string): boolean {
   return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep)
@@ -36,7 +39,9 @@ export async function allowedRoots(directories: readonly string[]): Promise<Gran
  */
 export async function projectRoot(project: string): Promise<GrantedRoot> {
   const root: GrantedRoot = { ...await grantedRoot(project), project: true }
-  await architectureBounds(root)
+  await architectureBounds(root).catch((error: unknown) => {
+    if (!(error instanceof MissingArchitectureFolder)) throw error
+  })
   return root
 }
 
@@ -63,19 +68,13 @@ async function grantedRoot(directory: string): Promise<GrantedRoot> {
 export async function resolveAllowedFile(requested: string, roots: readonly GrantedRoot[]): Promise<string> {
   if (requested === '' || requested.includes('\0')) throw new InputError('the path is empty or holds a null byte')
   if (roots.length === 0) throw new InputError('no directory was granted to this server')
-  // The bounds of each grant as this request finds them: a project grant's are its architecture folder.
-  const found = await Promise.all(roots.map((root) => (root.project ? architectureBounds(root) : root)))
-  const bounds = found.filter((bound) => bound !== null)
-  // A project without the folder reaches nothing, and must not stop the other grants from being read.
-  const outsideReason = bounds.length < found.length
-    ? `the project has no ${ARCHITECTURE_FOLDER} folder yet, and no other granted directory holds this path`
-    : 'is outside the directories this server was allowed'
-  if (bounds.length === 0) throw new InputError(`${requested}: ${outsideReason}`)
+  // A project grant is looked at again on each request, so its folder can be created after the server starts.
+  const bounds = await Promise.all(roots.map((root) => (root.project ? architectureBounds(root) : root)))
 
   // A relative path is read under the first granted directory; `..` is resolved without touching anything.
   const absolute = isAbsolute(requested) ? resolve(requested) : resolve(bounds[0]?.given ?? '.', requested)
   const inside = (path: string) => bounds.some((root) => contains(root.given, path) || contains(root.real, path))
-  if (!inside(absolute)) throw new InputError(`${requested}: ${outsideReason}`)
+  if (!inside(absolute)) throw new InputError(`${requested}: is outside the directories this server was allowed`)
 
   const stats = await lstat(absolute).catch(() => null)
   if (stats === null) throw new InputError(`${requested}: cannot be read`)
@@ -89,15 +88,14 @@ export async function resolveAllowedFile(requested: string, roots: readonly Gran
 }
 
 /**
- * Where a project grant's `architecture` folder is, as the two paths a request is held to, or null
- * when the project has none yet. Looked at again on every call, since the folder may be made, or
- * replaced by a link, after the server started. Throws InputError when it is a symbolic link, not
- * a folder, or not inside the project it was found in. Nothing is made.
+ * Where a project grant's `architecture` folder is, as the two paths a request is held to. Throws
+ * InputError when the folder is missing, is a symbolic link, is not a folder, or is not inside the
+ * project it was found in. Nothing is created.
  */
-async function architectureBounds(root: GrantedRoot): Promise<GrantedRoot | null> {
+async function architectureBounds(root: GrantedRoot): Promise<GrantedRoot> {
   const folder = join(root.given, ARCHITECTURE_FOLDER)
   const stats = await lstat(folder).catch(() => null)
-  if (stats === null) return null
+  if (stats === null) throw new MissingArchitectureFolder(`the project has no ${ARCHITECTURE_FOLDER} folder yet`)
   if (stats.isSymbolicLink()) throw new InputError(`${folder}: is a symbolic link, which this server does not follow`)
   if (!stats.isDirectory()) throw new InputError(`${folder}: is not a folder`)
   const real = await realpath(folder)

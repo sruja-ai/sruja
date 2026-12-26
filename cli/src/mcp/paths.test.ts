@@ -139,35 +139,6 @@ describe('a project grant', () => {
     await expect(resolveAllowedFile('notes.json', [root])).rejects.toThrow('symbolic link')
   })
 
-  it('leaves --allow unchanged when a project is granted beside it', async () => {
-    const allowed = await mkdtemp(join(tmpdir(), 'sruja-mcp-allowed-'))
-    await writeFile(join(allowed, 'granted.json'), '{}')
-    const project = await projectNamed('beside-allow')
-    await writeFile(join(project, 'architecture', 'system.json'), '{}')
-    try {
-      const roots = [...(await allowedRoots([allowed])), await projectRoot(project)]
-      await expect(resolveAllowedFile('granted.json', roots)).resolves.toContain('granted.json')
-      await expect(resolveAllowedFile(join(allowed, 'granted.json'), roots)).resolves.toContain('granted.json')
-      // The project grant beside it widens nothing: its files are refused, and the allowed folder does not reach it.
-      await expect(resolveAllowedFile(join(project, 'package.json'), roots)).rejects.toThrow()
-      await expect(resolveAllowedFile('architecture/system.json', roots)).rejects.toThrow()
-      await expect(resolveAllowedFile(join(project, 'architecture', 'system.json'), roots)).resolves.toContain('system.json')
-    } finally {
-      await rm(allowed, { recursive: true, force: true })
-    }
-  })
-
-  it('still reads an allowed directory while the project beside it has no architecture folder', async () => {
-    const allowed = join(base, 'allowed-beside-unmapped')
-    const project = join(base, 'unmapped')
-    await mkdir(allowed)
-    await mkdir(project)
-    await writeFile(join(allowed, 'granted.json'), '{}')
-    const roots = [...(await allowedRoots([allowed])), await projectRoot(project)]
-    await expect(resolveAllowedFile('granted.json', roots)).resolves.toBe(await realpath(join(allowed, 'granted.json')))
-    await expect(resolveAllowedFile(join(project, 'architecture', 'system.json'), roots)).rejects.toThrow('no architecture folder yet')
-  })
-
   it('refuses a project folder that does not exist', async () => {
     await expect(projectRoot(join(base, 'nowhere'))).rejects.toThrow('not a directory that exists')
   })

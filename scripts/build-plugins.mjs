@@ -14,6 +14,8 @@ import pkg from '../package.json' with { type: 'json' }
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 /** The skill as the source folder holds it, copied into each plugin as it stands. */
 const SKILL_SOURCE = 'agent-plugin/skills/sruja'
+/** The files of the skill that ship. The launcher is written separately. */
+const SKILL_FILES = ['SKILL.md', 'templates/context.md']
 /** The root package's licence files, which the plugin's own code is under. */
 const ROOT_LICENCES = ['LICENSE-MIT', 'LICENSE-APACHE']
 /** The npm package the tool bundles, whose notice must travel with the copy. */
@@ -104,7 +106,9 @@ async function writePlugin(outDir, host, manifest, filesOfHost) {
   const manifestDir = host === 'claude' ? '.claude-plugin' : '.codex-plugin'
   await mkdir(join(plugin, manifestDir), { recursive: true })
   await writeFile(join(plugin, manifestDir, 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n')
-  await cp(join(ROOT, SKILL_SOURCE), join(plugin, 'skills/sruja'), { recursive: true })
+  // Named files only, so a stray note or .env in the source folder is never shipped.
+  for (const file of SKILL_FILES) await cp(join(ROOT, SKILL_SOURCE, file), join(plugin, 'skills/sruja', file))
+  await mkdir(join(plugin, 'skills/sruja/scripts'), { recursive: true })
   await writeFile(join(plugin, 'skills/sruja/scripts/sruja.mjs'), await launcherWithNodeRange(readEnginesNode(pkg)))
   await copyLicences(plugin, await bundleTool(join(plugin, 'cli')))
   for (const [name, contents] of Object.entries(filesOfHost)) await writeFile(join(plugin, name), JSON.stringify(contents, null, 2) + '\n')

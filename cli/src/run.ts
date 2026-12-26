@@ -49,8 +49,7 @@ Usage:
   sruja resources [--json] [--max-age-days N] <mapping> [<inventory> <diagram>]
                                     Check a resource mapping or compare a local inventory with a diagram
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
-  sruja mcp --project <dir> [--project <dir>...]
-                                     Serve the review of a project's architecture folder only;
+  sruja mcp --project <dir>          Serve the review of a project's architecture folder only;
                                      the folder may be made after the server starts
   sruja --help                      This text
 
@@ -220,20 +219,21 @@ async function library(args: readonly string[], io: Io): Promise<number> {
  */
 async function mcp(args: readonly string[], io: Io, today: () => string): Promise<number> {
   const allow: string[] = []
-  const projects: string[] = []
+  let project: string | undefined
   for (let at = 0; at < args.length; at++) {
     const arg = args[at]
     if (arg !== '--allow' && arg !== '--project') throw new InputError(`mcp: unknown option "${arg}"`)
     const directory = args[at + 1]
     if (directory === undefined) throw new InputError(`mcp: ${arg} needs a directory`)
     if (arg === '--allow') allow.push(directory)
-    else projects.push(directory)
+    else if (project === undefined && directory !== '') project = directory
+    else throw new InputError('mcp: --project names one project folder')
     at++
   }
-  if (allow.length + projects.length === 0) throw new InputError('mcp: grant at least one directory with --allow <dir>, or a project with --project <dir>')
+  if (project !== undefined && allow.length > 0) throw new InputError('mcp: use either --project or --allow, not both')
+  if (project === undefined && allow.length === 0) throw new InputError('mcp: grant at least one directory with --allow <dir>, or a project with --project <dir>')
 
-  // Each grant is held to its own rule: a project reaches only its architecture folder.
-  const roots = [...(await allowedRoots(allow)), ...(await Promise.all(projects.map(projectRoot)))]
+  const roots = project === undefined ? await allowedRoots(allow) : [await projectRoot(project)]
   const input = createInterface({ input: process.stdin })
   try {
     await serveMcp({ roots, registry: nodeRegistry(), today }, input, io.out)

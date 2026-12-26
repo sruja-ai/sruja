@@ -95,6 +95,13 @@ describe('the plugin build', () => {
     }
   })
 
+  it('ships only the named skill files, so a stray file in the source folder stays out', async () => {
+    for (const plugin of ['claude/sruja', 'codex/sruja']) {
+      const files = await readdir(join(built, plugin, 'skills'), { recursive: true, withFileTypes: true })
+      expect(files.filter((entry) => entry.isFile()).map((entry) => entry.name).toSorted()).toEqual(['SKILL.md', 'context.md', 'sruja.mjs'])
+    }
+  })
+
   it('bundles every npm package the tool needs, and only those, and keeps their licence notices', async () => {
     const packages = await bundledPackages()
     expect(packages.map((entry) => entry.name).sort()).toEqual(['ajv', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse', 'require-from-string'])

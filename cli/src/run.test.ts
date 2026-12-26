@@ -563,6 +563,12 @@ describe('sruja on the command line', () => {
     await rm(base, { recursive: true, force: true })
   })
 
+  it('takes one project, and not together with --allow, so a path always means the same file', async () => {
+    for (const args of [['--project', dir, '--allow', dir], ['--project', dir, '--project', dir], ['--project', '']]) {
+      expect(await runCli(['mcp', ...args], recorder().io), args.join(' ')).toBe(2)
+    }
+  })
+
   it('refuses an unknown option to mcp, and a --project or --allow without a directory', async () => {
     for (const args of [['mcp', '--nope', dir], ['mcp', '--project'], ['mcp', '--allow'], ['mcp', 'extra']]) {
       const { io, err } = recorder()

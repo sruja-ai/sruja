@@ -67,8 +67,8 @@ The rules are exact:
 - Only files inside `architecture` are reachable. The project's own files beside it, such as
   `package.json`, are refused whether a request names them relatively (`package.json`,
   `../package.json`) or by an absolute path. An absolute path outside the project is refused.
-- `--project` and `--allow` may be given together. Each is held to its own rule: `--allow` is
-  unchanged by `--project` and reaches what it always did.
+- `--project` takes one project and cannot be combined with `--allow`, so a path always means the
+  same file.
 
 The agent plugin for Claude Code starts the server with `--project` and the project Claude Code
 names. The plugin for Codex starts no server, because a Codex plugin is never told its project;
@@ -151,8 +151,8 @@ outside this server.
 ## Tests
 
 - `cli/src/mcp/paths.test.ts` - granted directories, traversal, links, missing files, and a project
-  grant: the folder missing then created, a link at start and swapped in later, the project's own
-  files refused, and `--allow` unchanged.
+  grant: the folder missing then created, a link at start and swapped in later, and the project's
+  own files refused.
 - `cli/src/run.test.ts` - `--project` end to end through the real stdio process.
 - `cli/src/mcp/server.test.ts` - the protocol, labelled output, revisions, stale refusals.
 - `cli/src/mcp/security.test.ts` - the boundary end to end: refused paths without a filesystem
