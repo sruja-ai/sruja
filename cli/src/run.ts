@@ -1,3 +1,5 @@
+import { changedPolicyIds } from '../../src/io/reviewCoverage.ts'
+import { policiesOf } from '../../src/model/appliedPolicies.ts'
 import { createInterface } from 'node:readline'
 import { freshnessOf, freshnessWords } from '../../src/io/freshness.ts'
 import { handoff } from './handoff.ts'
@@ -35,10 +37,12 @@ Usage:
   sruja project-check <root> <entry>  Validate linked project files under a local directory
   sruja check [--json] <file...>     Review files and exit 1 when an invariant is violated
   sruja questions [--json] <file...> Review files and always exit 0 when the review completed
-  sruja diff [--json] [--gate] <before> <after>  What changed between two versions of a drawing;
+  sruja diff [--json] [--gate] [--lock-policies] [--gate-retry-growth] <before> <after>  What changed between two versions of a drawing;
                                     --gate exits 1 when the change adds an invariant,
                                     or loses the retry count that proved one
-  sruja diff --base <ref> [--json] [--gate] [<old-path>] <file>  Compare a local Git revision with a working file
+                                    --lock-policies exits 1 for changed policy definitions
+                                    --gate-retry-growth exits 1 for increased or lost retry bounds
+  sruja diff --base <ref> [--json] [--gate] [--lock-policies] [--gate-retry-growth] [<old-path>] <file>  Compare a local Git revision with a working file
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
   sruja handoff [--json] <base> <task> <current>  Check proposal progress without applying it
@@ -144,6 +148,10 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   const at = options.indexOf('--base')
   const ref = at < 0 ? undefined : options.splice(at, 2)[1]
   if (at >= 0 && (!ref || ref.startsWith('-'))) throw new InputError('diff: --base needs a local Git revision')
+  const growth = options.indexOf('--gate-retry-growth')
+  if (growth >= 0) options.splice(growth, 1)
+  const lock = options.indexOf('--lock-policies')
+  if (lock >= 0) options.splice(lock, 1)
   const { json, gate, files } = parseArgs(options, 'diff', { gate: true })
   if (ref && files.length === 1) files.push(files[0]!)
   if (files.length !== 2) throw new InputError(ref ? 'diff: name a working file, optionally preceded by its old path' : 'diff: name exactly two diagram files, before and after')
@@ -153,6 +161,21 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   const oldReviews = await reviewsForDiff(before, registry)
   const after = await readSourceFile(afterPath)
   const newReviews = await reviewsForDiff(after, registry)
+  // Bundles are matched by diagram name, just as compareFiles matches them.
+  const single = oldReviews.length === 1 && newReviews.length === 1
+  const key = (name?: string) => single ? '' : name
+  const earlier = new Map(oldReviews.map(r => [key(r.name), r.model]))
+  const later = new Map(newReviews.map(r => [key(r.name), r.model]))
+  const changed = new Set<string>()
+  if (lock >= 0) {
+    for (const name of new Set([...earlier.keys(), ...later.keys()])) {
+      const a = earlier.get(name)
+      const b = later.get(name)
+      const ids = a && b ? changedPolicyIds(a, b) : policiesOf((a ?? b)!).map(p => p.id)
+      for (const id of ids) changed.add(id)
+    }
+  }
+  const lockedIds = [...changed].sort()
   const { addedInvariants: added, unverifiedInvariants: unverified, ...diff } = compareFiles(oldReviews, newReviews)
 
   if (json) {
@@ -162,6 +185,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
           before: { file: before.path, revision: before.revision, ...diffPackWarningsData(oldReviews) },
           after: { file: after.path, revision: after.revision, ...diffPackWarningsData(newReviews) },
           ...diff,
+          ...(lock >= 0 ? { changedPolicyIds: lockedIds } : {}),
           ...(gate ? { addedInvariants: added, unverifiedInvariants: unverified } : {}),
         },
         null,
@@ -171,7 +195,8 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   } else {
     io.out(`${before.path} → ${after.path}`)
     for (const line of [...diffPackWarningLines('before', oldReviews), ...diffPackWarningLines('after', newReviews)]) io.out(line)
-    if (diff.lines.length === 0) io.out('  nothing changed')
+    for (const id of lockedIds) io.out('  changed policy: ' + id)
+    if (!lockedIds.length && diff.lines.length === 0) io.out('  nothing changed')
     for (const line of diff.lines) io.out(`  ${line}`)
     if (gate) {
       if (added.length === 0) io.out('  no invariant was added')
@@ -179,6 +204,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
       for (const finding of unverified) io.out(`  unverified invariant: ${finding}`)
     }
   }
+  if (lockedIds.length || (growth >= 0 && diff.retryBounds.length)) return 1
   return gate && added.length + unverified.length > 0 ? 1 : 0
 }
 

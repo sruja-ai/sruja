@@ -1,5 +1,7 @@
+import { isPolicyPack } from '../model/appliedPolicies.ts'
+import { withdrawnFindings, withdrawalLine } from './reviewCoverage.ts'
 import { ownershipOf } from './reviewOwnership.ts'
-import { reviewDiff, endsMoved, sameValue } from './compare.ts'
+import { reviewDiff, endsMoved, sameValue } from './designDiff.ts'
 import type { DiagramChecked, EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { laterTargetOf, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
@@ -212,7 +214,7 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
   // no longer asked.
   const target = laterTargetOf(before, after)
   const identityOf = (finding: Finding, id: string | null): string =>
-    JSON.stringify([finding.packId, finding.ruleId, id, finding.severity, finding.kind, finding.propertyKey])
+    JSON.stringify([finding.packId, finding.ruleId, id, isPolicyPack({ id: finding.packId }) ? null : finding.severity, finding.kind, finding.propertyKey])
   const earlierKey = (finding: Finding) => identityOf(finding, target(finding))
   const laterKey = (finding: Finding) => identityOf(finding, finding.targetId)
   const beforeFindings = runRules(before, sides.before)
@@ -220,11 +222,12 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
   const had = new Set(beforeFindings.map(earlierKey))
   const has = new Set(afterFindings.map(laterKey))
   const gone = beforeFindings.filter((finding) => !has.has(earlierKey(finding)))
+  const withdrawn = withdrawnFindings(before, after, beforeFindings, afterFindings, sides.before)
   const isUnverified = lostRetryEvidenceTest(before, after, sides.after, afterFindings)
   // The words are still what a person reads, once per distinct sentence.
   const questions = {
     new: [...new Set(afterFindings.filter((finding) => !had.has(laterKey(finding))).map((finding) => finding.question))],
-    resolved: [...new Set(gone.filter((finding) => !isUnverified(finding)).map((finding) => finding.question))],
+    resolved: [...new Set(gone.filter((finding) => !isUnverified(finding) && !withdrawn.has(finding)).map((finding) => finding.question))],
     unverified: [...new Set(gone.filter(isUnverified).map((finding) => finding.question))],
   }
 
@@ -243,6 +246,7 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
     ...rules.on.map((rule) => `${rule} switched on`),
     ...rules.off.map((rule) => `${rule} switched off`),
     ...policyChanges(before, after),
+    ...[...withdrawn].filter(f => !isUnverified(f)).map(f => withdrawalLine(f, nameOf(after, f.targetId))),
   ]
 
   return { additions, removals, renames, connections, propertyEdits, ownership, questions, ruleChanges }

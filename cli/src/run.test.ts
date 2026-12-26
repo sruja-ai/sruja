@@ -576,4 +576,33 @@ describe('sruja on the command line', () => {
       expect(err.length, args.join(' ')).toBeGreaterThan(0)
     }
   })
+  it('locks applied policies independently of new violations and reports edited IDs', async () => {
+    const rule = { id: 'owner', appliesTo: ['database'], severity: 'warn', question: 'Who owns this?', why: 'Route incidents.', when: { prop: 'owner', isEmpty: true } }
+    const policy = { schemaVersion: 1, id: 'risk', name: 'Risk', version: '1', maintainer: 'Security', description: '', rules: [rule] }
+    const original = join(dir, 'locked.json')
+    const edit = join(dir, 'edit.json')
+    const fixed = join(dir, 'repaired-owner.json')
+    const removed = join(dir, 'advisory.json')
+    await writeFile(original, JSON.stringify({ ...ADVISORY, policies: [policy] }))
+    await writeFile(edit, JSON.stringify({ ...ADVISORY, policies: [{ ...policy, description: 'New guidance' }] }))
+    await writeFile(fixed, JSON.stringify({ ...ADVISORY, policies: [policy], nodes: ADVISORY.nodes.map(n => n.id === 'db' ? { ...n, props: { ...n.props, owner: 'Operations' } } : n) }))
+    for (const [a, b] of [[original, edit], [original, removed], [removed, original]] as const) {
+      const result = recorder()
+      expect(await runCli(['diff', '--lock-policies', '--json', a, b], result.io)).toBe(1)
+      expect(JSON.parse(result.out.join('')).changedPolicyIds).toEqual(['risk'])
+    }
+    const unlocked = recorder()
+    expect(await runCli(['diff', '--json', '--gate', original, removed], unlocked.io)).toBe(0)
+    const data = JSON.parse(unlocked.out.join(''))
+    expect(data).not.toHaveProperty('changedPolicyIds')
+    expect(data.settled).not.toContain(rule.question)
+    expect(data.lines.join(' ')).toContain('risk/owner')
+    const locked = recorder()
+    expect(await runCli(['diff', '--gate', '--lock-policies', original, removed], locked.io)).toBe(1)
+    expect(locked.out.join(' ')).toContain('changed policy: risk')
+    expect(await runCli(['diff', '--lock-policies', '--gate', original, fixed], recorder().io)).toBe(0)
+    expect(await runCli(['diff', '--lock-policies', '--gate', removed, join(dir, 'blocking.json')], recorder().io)).toBe(1)
+    expect(await runCli(['check', '--lock-policies', original], recorder().io)).toBe(2)
+    expect(await runCli(['diff', '--lock-policies', original], recorder().io)).toBe(2)
+  })
 })
