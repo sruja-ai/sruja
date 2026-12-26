@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { open, rename, rm, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { access, open, rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { parseDrawingValue } from '../../../src/io/parseDrawing.ts'
 import type { Registry } from '../../../src/packs/registry.ts'
@@ -42,6 +43,9 @@ export async function readLinkedFile(file: LinkedFile, roots: readonly GrantedRo
 export type SaveProblem = 'conflict' | 'moved' | 'gone' | 'tooLarge' | 'unreadable' | 'failed'
 export type SaveOutcome = { ok: true; revision: string } | { ok: false; problem: SaveProblem; reason: string }
 
+/** The code Node gives a filesystem error with, as `ENOENT`, or undefined for anything else. */
+const errCode = (error: unknown): unknown => (typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined)
+
 /**
  * Why the editor could not open the file as it is, or null when it would open, or when the file
  * is blank: a blank file is a new one, which the editor opens as an empty diagram. Throws
@@ -70,9 +74,10 @@ async function unreadableProblem(text: string, registry: Registry): Promise<stri
 /**
  * Saves the diagram file from the editor's request, which carries the revision it opened the file
  * with. Refused, with the file left as it is, when the file changed on disk since, is no longer
- * reachable where it was opened, or the text is not a diagram the reader opens. The new text is
- * written to a temporary file beside the original and renamed over it, so a crash leaves either
- * the old file or the whole new one, never half of either. The file's permissions are kept.
+ * reachable where it was opened, may not be written by this user, or the text is not a diagram the
+ * reader opens. The new text is written to a temporary file beside the original and renamed over
+ * it, so a crash leaves either the old file or the whole new one, never half of either. The file's
+ * permissions are kept.
  */
 export async function saveLinkedFile(file: LinkedFile, roots: readonly GrantedRoot[], body: { text: string; revision: string }, registry: Registry): Promise<SaveOutcome> {
   let real: string
@@ -90,6 +95,14 @@ export async function saveLinkedFile(file: LinkedFile, roots: readonly GrantedRo
   if (bytes.byteLength > MAX_FILE_BYTES) return { ok: false, problem: 'tooLarge', reason: `${file.name} would be ${bytes.byteLength} bytes, over the ${MAX_FILE_BYTES}-byte limit` }
   const unreadable = await unreadableProblem(body.text, registry)
   if (unreadable !== null) return { ok: false, problem: 'unreadable', reason: unreadable.slice(0, 200) }
+
+  // The rename that ends a save replaces the folder's entry and never asks whether the file itself could be written, so that is asked here, before anything is made beside the file.
+  try {
+    await access(real, constants.W_OK)
+  } catch (error) {
+    const vanished = errCode(error) === 'ENOENT'
+    return { ok: false, problem: vanished ? 'gone' : 'failed', reason: vanished ? `${file.name}: cannot be read` : `${file.name} is read-only for this user, so it was not saved over` }
+  }
 
   const temporary = join(dirname(real), `.${basename(real)}.${randomBytes(6).toString('hex')}.tmp`)
   let made = false
@@ -120,7 +133,7 @@ export async function saveLinkedFile(file: LinkedFile, roots: readonly GrantedRo
   } catch (error) {
     // Whatever failed after the temporary file was made, it goes: the original was never touched.
     if (made) await rm(temporary, { force: true })
-    const vanished = typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+    const vanished = errCode(error) === 'ENOENT'
     return { ok: false, problem: vanished ? 'gone' : 'failed', reason: error instanceof Error ? error.message : String(error) }
   }
   return { ok: true, revision: revisionOf(bytes) }

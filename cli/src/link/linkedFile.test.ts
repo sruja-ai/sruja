@@ -193,6 +193,28 @@ describe('the one file the link may read and save', () => {
     }
   })
 
+  // Root may write any file whatever its permissions say, so the refusal cannot be seen as root.
+  it.skipIf(process.getuid?.() === 0)('refuses to save over a file this user may not write, leaving the file and its folder as they were', async () => {
+    const { roots, linked } = await open()
+    const before = await readFile(join(project, FILE), 'utf8')
+    const { revision } = await readLinkedFile(linked, roots)
+    await chmod(join(project, FILE), 0o444)
+    try {
+      // The rename that ends a save replaces the folder's entry and never asks whether the file itself could be written, so it is asked here first.
+      const saved = await saveLinkedFile(linked, roots, { text: textOf({ ...DIAGRAM, version: 1 }), revision }, registry)
+
+      expect(saved).toMatchObject({ ok: false, problem: 'failed' })
+      expect((saved as { reason: string }).reason).toContain('read-only')
+      expect(await readFile(join(project, FILE), 'utf8')).toBe(before)
+      expect(await temporaryFiles()).toEqual([])
+      // Once the file may be written again, the same save goes through.
+      await chmod(join(project, FILE), 0o644)
+      expect(await saveLinkedFile(linked, roots, { text: before, revision }, registry)).toMatchObject({ ok: true })
+    } finally {
+      await chmod(join(project, FILE), 0o644)
+    }
+  })
+
   it('leaves the old file whole when the write fails, with no temporary file behind', async () => {
     const { rename } = await import('node:fs/promises')
     const { roots, linked } = await open()
