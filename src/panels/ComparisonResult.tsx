@@ -81,7 +81,13 @@ export function ComparisonResult({ mine, other, packs, otherName, withDrawing = 
   return (
     <div className="compare__result" ref={at}>
       {withDrawing && <DrawingDifferences mine={mine} other={other} packs={packs} otherPacks={otherPacks} otherName={otherName} onShow={onShow && (() => onShow(otherPacks))} />}
-      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty={said.unverified.length > 0 ? 'Nothing is settled.' : 'Nothing is settled: every question this design is asked, the other is asked too.'} />
+      {said.withdrawn && (
+        <>
+          <ComparisonGroup title="Hidden by review changes" questions={said.withdrawn} names={mine} empty="" />
+          <p className="compare__about">These questions still apply under the earlier settings. Check for removed policies, changed rules or dismissals.</p>
+        </>
+      )}
+      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty={said.unverified.length > 0 || said.withdrawn ? 'Nothing is settled.' : 'Nothing is settled: every question this design is asked, the other is asked too.'} />
       {said.unverified.length > 0 && (
         <ComparisonGroup title={`Unverified in ${otherName}: a retry count is not recorded`} questions={said.unverified} names={mine} empty="" />
       )}

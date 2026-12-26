@@ -1,6 +1,6 @@
 import { DEFAULT_MAX_AGE_DAYS } from '../../../src/io/resources/matchResources.ts'
 import { compareResourceFiles } from '../resources.ts'
-import { inputRepair, patchRepair, proposalRepair } from './repair.ts'
+import { inputRepair, operationRepair, patchRepair, propertyRepair, proposalRepair } from './repair.ts'
 import type { Repair } from './repair.ts'
 import { TRUST } from './contract.ts'
 import type { ErrorCode } from './contract.ts'
@@ -154,16 +154,15 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   let proposal: Record<string, unknown>
   try {
     if (isRecord(requested) && isPatch(requested)) {
-      const repair = patchRepair(requested)
+      const repair = patchRepair(requested, base.model, base.packs)
       if (repair) return refused(`proposal: ${repair.pointer} ${repair.hint}`, 'input_error', repair)
       proposal = applyPatch(base.model, requested)
     } else proposal = proposalOf(requested)
   } catch (error) {
     if (!(error instanceof InputError)) throw error
     if (error instanceof OperationError) {
-      const pointer = `/proposal/operations/${error.index}`
-      const hint = 'Check the id and properties against the base and earlier operations. New ids must be unique.'
-      return refused(`proposal: ${pointer} ${hint}`, 'input_error', { operationIndex: error.index, pointer, expectedType: 'object', hint })
+      const repair = operationRepair(error, isRecord(requested) ? requested : undefined)
+      return refused(`proposal: ${repair.pointer} ${repair.hint}`, 'input_error', repair)
     }
     return refused(error.message, 'input_error', proposalRepair)
   }
@@ -193,11 +192,21 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   const blockShapes = base.model.blockShapes && (marked.blockShapes === undefined || isRecord(marked.blockShapes))
     ? { ...base.model.blockShapes, ...marked.blockShapes }
     : marked.blockShapes
-  const preview = await reviewDiagram(
-    { ...marked, ...(blockShapes === undefined ? {} : { blockShapes }), packs: [...byId.values()], ...(blocks.size === 0 ? {} : { blocks: [...blocks.values()] }) },
-    context.registry,
-    file,
-  )
+  let preview: Review
+  try {
+    preview = await reviewDiagram(
+      { ...marked, ...(blockShapes === undefined ? {} : { blockShapes }), packs: [...byId.values()], ...(blocks.size === 0 ? {} : { blocks: [...blocks.values()] }) },
+      context.registry,
+      file,
+    )
+  } catch (error) {
+    if (error instanceof InputError && isRecord(requested) && isPatch(requested)) {
+      const repair = propertyRepair(requested, base.model, base.packs)
+      if (repair) return refused(`proposal: ${repair.pointer} ${repair.hint}`, 'input_error', repair)
+      return refused(error.message, 'input_error', proposalRepair)
+    }
+    throw error
+  }
 
   const records = policyRecordsData(preview, todayOf(context))
   return boundedText({

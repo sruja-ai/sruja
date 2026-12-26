@@ -123,7 +123,7 @@ describe('the contract a client discovers over MCP', () => {
       [{ ...update, changes: { [secret]: secret } }, '/changes', 'object'],
       [{ ...update, changes: { props: [] } }, '/changes/props', 'object'],
       [{ ...update, changes: { id: secret } }, '/changes', 'object'],
-      [{ ...update, id: secret, changes: {} }, '', 'object'],
+      [{ ...update, id: secret, changes: {} }, '/id', 'string'],
       [{ op: 'add', target: 'connection', value: { id: 'a', from: 'svc' } }, '/value/to', 'string'],
     ] as const) {
       const proposal = { patchVersion: 1, operations: [...patch.operations, operation] }
@@ -136,6 +136,99 @@ describe('the contract a client discovers over MCP', () => {
       expect(valid({ ...result.structuredContent, repair: { ...repair, hint: 'a'.repeat(201) } })).toBe(false)
     }
     expect((await callTool('review_open', { path }, context)).structuredContent.revision).toBe(baseRevision)
+  })
+
+  it('distinguishes missing block, missing connection, duplicate id, and missing property without echoing private ids or keys', async () => {
+    const valid = new Ajv2020().compile(TOOLS.find(tool => tool.name === 'review_preview')!.outputSchema)
+    const secretId = 'secret-id-xyz'
+    const secretKey = 'secret-prop-key'
+    const cases = [
+      {
+        operation: { op: 'update', target: 'block', id: secretId, changes: { name: 'Orders' } },
+        suffix: '/id',
+        expectedType: 'string',
+        hintPart: 'Block id not found',
+        leak: secretId,
+      },
+      {
+        operation: { op: 'update', target: 'connection', id: secretId, changes: { label: 'calls' } },
+        suffix: '/id',
+        expectedType: 'string',
+        hintPart: 'Connection id not found',
+        leak: secretId,
+      },
+      {
+        operation: { op: 'add', target: 'block', value: { id: 'svc', name: 'Dup', type: 'service' } },
+        suffix: '/value/id',
+        expectedType: 'string',
+        hintPart: 'Id already exists',
+        leak: '"svc"',
+      },
+      {
+        operation: { op: 'update', target: 'block', id: 'svc', removeProps: [secretKey] },
+        suffix: '/removeProps',
+        expectedType: 'array',
+        hintPart: 'Property is not set',
+        leak: secretKey,
+      },
+    ]
+    for (const item of cases) {
+      const proposal = { patchVersion: 1, operations: [...patch.operations, item.operation] }
+      const result = await callTool('review_preview', { path, baseRevision, proposal }, context)
+      expect(result.structuredContent).toMatchObject({
+        code: 'input_error',
+        repair: {
+          operationIndex: 1,
+          pointer: `/proposal/operations/1${item.suffix}`,
+          expectedType: item.expectedType,
+          hint: expect.stringContaining(item.hintPart),
+        },
+      })
+      expect(JSON.stringify(result)).not.toContain(item.leak)
+      expect(JSON.stringify(result)).not.toContain('allowed file')
+      expect(valid(result.structuredContent), JSON.stringify(valid.errors)).toBe(true)
+    }
+  })
+
+  it('attributes invalid property values with schema hints and operationIndex instead of allowed-file guidance', async () => {
+    const valid = new Ajv2020().compile(TOOLS.find(tool => tool.name === 'review_preview')!.outputSchema)
+    const secretVal = 'secret-value-x'
+    const cases = [
+      {
+        operation: { op: 'update', target: 'block', id: 'svc', changes: { props: { instances: secretVal } } },
+        pointer: '/proposal/operations/1/changes/props/instances',
+        expectedType: 'integer',
+        hintPart: 'integer >= 1',
+      },
+      {
+        operation: { op: 'add', target: 'block', value: { id: 'svc2', name: 'New', type: 'service', props: { stateless: secretVal } } },
+        pointer: '/proposal/operations/1/value/props/stateless',
+        expectedType: 'boolean',
+        hintPart: 'boolean',
+      },
+      {
+        operation: { op: 'add', target: 'connection', value: { id: 'e1', from: 'svc', to: 'svc', props: { retries: secretVal } } },
+        pointer: '/proposal/operations/1/value/props/retries',
+        expectedType: 'integer',
+        hintPart: 'integer',
+      },
+    ]
+    for (const item of cases) {
+      const proposal = { patchVersion: 1, operations: [...patch.operations, item.operation] }
+      const result = await callTool('review_preview', { path, baseRevision, proposal }, context)
+      expect(result.structuredContent).toMatchObject({
+        code: 'input_error',
+        repair: {
+          operationIndex: 1,
+          pointer: item.pointer,
+          expectedType: item.expectedType,
+          hint: expect.stringContaining(item.hintPart),
+        },
+      })
+      expect(JSON.stringify(result)).not.toContain(secretVal)
+      expect(JSON.stringify(result)).not.toContain('allowed file')
+      expect(valid(result.structuredContent), JSON.stringify(valid.errors)).toBe(true)
+    }
   })
 
   it('keeps legacy text errors while identifying stale revisions and size limits', async () => {

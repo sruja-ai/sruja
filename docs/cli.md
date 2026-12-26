@@ -66,7 +66,9 @@ recognized by the two blocks it joins. If parallel connections make it unclear w
 the question stays unverified until each of them records one. A deleted connection settles its questions.
 
 For tighter change control, use `sruja diff --gate --lock-policies --gate-retry-growth before.json after.json`.
-Each flag works independently. `--lock-policies` exits 1 if an applied policy was removed, added or edited, including changes that reuse a version. With `--json`, `changedPolicyIds` lists the affected IDs. Bundles match diagrams by name. `--gate-retry-growth` exits 1 if the worst-case call count behind an existing violation grows or becomes unknown. New violations are covered by `--gate`.
+Each flag works independently. `--lock-policies` exits 1 if an applied policy was removed, added or edited, including changes that reuse a version. With `--json`, `changedPolicyIds` lists the affected IDs. Bundles match diagrams by name. `--gate-retry-growth` exits 1 if the worst-case call count behind an existing violation grows or becomes unknown. Use `--gate-retry-growth` together with `--gate` to cover new violations from extra hops or parallel connections.
+
+A lost retry count can go undetected if the same change renames a bundled diagram or replaces the called block's ID. Keep identities stable when comparing retry settings. If an identity changes, review the old and new connections directly.
 
 Use `--gate` to fail on newly introduced invariants. It also exits 1 when the change loses the retry
 count behind an invariant the earlier drawing had. The text names each one as `unverified invariant`,
@@ -422,7 +424,7 @@ network requests. Its tools are:
 - `review_preview` — review an in-memory proposal against the file it would replace, with a
   checked `baseRevision`. A proposal is one diagram object, or a patch:
   `{ "patchVersion": 1, "operations": [...] }`, whose operations add, remove and update one block
-  or connection. A patch is applied to the file as opened, so what it does not name is kept, and it
+  or connection. Unsupported fields on the patch or its operations are rejected. A patch is applied to the file as opened, so what it does not name is kept, and it
   is taken whole or refused: an unknown `patchVersion`, an operation that names nothing or changes
   a field the entity does not have, or a result with a connection, parent or layer that goes
   nowhere, refuses all of it. `patchVersion` is the operation format's, and is not the file's
