@@ -329,6 +329,13 @@ async function leavingKeepsWork(browser, url, files) {
     await page.getByRole('button', { name: /^Sruja — Library/ }).click()
     await page.locator('.library__new').getByRole('button', { name: 'New', exact: true }).click()
     await opener.waitFor()
+    // newSystem gives the diagram and its system the same timestamp. Wait for the
+    // blank diagram's first autosave before comparing every byte across dismissal.
+    await page.waitForFunction(() => {
+      const { diagrams, open, systems } = JSON.parse(localStorage.getItem('sruja'))
+      const current = diagrams.find((diagram) => diagram.id === open)
+      return current.model.nodes.length === 0 && current.savedAt > Date.parse(systems[current.systemId].createdAt)
+    })
     const blocksOf = () =>
       page.evaluate(() => {
         const { diagrams, systems } = JSON.parse(localStorage.getItem('sruja'))
