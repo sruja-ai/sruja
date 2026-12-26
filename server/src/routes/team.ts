@@ -297,7 +297,7 @@ export async function putTeam(
 
   // Bounds what one account stores. First publishes at the same moment can end slightly over; the upload limit bounds that.
   if (personal && !existing) {
-    const live = (await env.RECORDS.listFor(who.uid)).filter((link) => link.expiresAt.getTime() > at)
+    const live = (await env.RECORDS.listFor(who.uid)).filter((link) => link.personalTeam && link.expiresAt.getTime() > at)
     if (live.length >= PERSONAL_LINK_LIMIT) return reply(409, allowed, { error: 'links-full' })
   }
 

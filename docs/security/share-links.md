@@ -104,8 +104,8 @@ key in the link. That is the mode: the person making it is told, in the Share sh
 - **Wrong domain.** 403 `team`. No token at all: 404 `none` on a bare GET (so the link does not say it is a team link)
   and a clear "Sign in to open this team link" when the app is already following one.
 - **Personal Google accounts** can make team links for named readers only, never for a Workspace or the directory.
-  The owner names up to 100 verified Google addresses, from any Workspace or none. One account can have 50 live
-  links; expired and stopped links do not count.
+  The owner names up to 100 verified Google addresses, from any Workspace or none. An account can make a
+  new personal link while it owns fewer than 50 live ones. Taking over a link or renewing one is never refused for this.
 - **What is kept.** Title, maker, domain, lifetime (30/90/365 days, default 90) and the diagram JSON. Each new version
   also keeps the address and the account id of the person who published it, so that they cannot review it under another
   address. No answer of the service gives an account id. No Google access token is stored. Drive's token client is a separate sign-in and stays in memory only.

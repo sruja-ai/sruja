@@ -514,7 +514,7 @@ describe('personal team links', () => {
 
   it('refuses a new link past the limit, still updates the ones there, and makes room when one stops', async () => {
     const { call } = await world()
-    const maker = { ...person('eve'), hd: undefined, personalGoogle: true }
+    // This account also owns the Workspace link the setup made. My links hides it, so it must not count.
     const at = (n: number) => `/s/personallink${String(n).padStart(4, '0')}`
     for (let n = 1; n <= PERSONAL_LINK_LIMIT; n++) expect((await call(maker, 'PUT', at(n), first)).status).toBe(201)
     expect(await call(maker, 'PUT', at(99), first)).toMatchObject({ status: 409, body: { error: 'links-full' } })

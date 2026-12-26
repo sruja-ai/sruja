@@ -91,7 +91,8 @@ Updates send `named`. The owner starts alone and can add verified Google address
 Workspace accounts. First access binds each address to its account. These links cannot be
 listed, opened to a Workspace, or moved by the Workspace recovery script.
 
-One personal account can have 50 live links. The next first publish returns 409 `links-full`; updates still work.
+A first publish from an account that owns 50 live personal links returns 409 `links-full`. Updates, renewals and
+ownership hand-overs are not limited.
 
 Do not roll back to v0.7.3 or older while personal links exist: from reading that code, it would let any personal account
 that has the link open it. Versions 0.8 to 0.11.1 refuse personal links. Version 0.12.0 and later support them.
