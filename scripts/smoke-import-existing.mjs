@@ -95,6 +95,9 @@ async function fromFirstScreen(browser, url, viewport, walk) {
   const { width, height, touch } = viewport
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: Boolean(touch) })
   page.setDefaultTimeout(10000)
+  // Playwright catches file pickers only while something listens. Without a listener that stays, it stops after one file
+  // and starts again for the next, and a press in between opens a picker nobody hears of.
+  page.on('filechooser', () => undefined)
   try {
     await page.goto(url)
     await page.getByRole('button', { name: 'Try a review', exact: true }).waitFor()
