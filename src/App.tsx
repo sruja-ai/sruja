@@ -22,7 +22,6 @@ const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then
 import { TidySheet } from './panels/TidySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
-import { ShareDialog } from './panels/ShareDialog.tsx'
 import { Library } from './panels/Library.tsx'
 import { DriveSaveDialog } from './panels/DriveSaveDialog.tsx'
 import { SearchDialog } from './panels/SearchDialog.tsx'
@@ -238,7 +237,6 @@ export function App() {
         {!presenting && <TidySheet />}
         {!presenting && <Library />}
         {/* Link settings can open over the Library from a link row. */}
-        {!presenting && <ShareDialog />}
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
         {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
