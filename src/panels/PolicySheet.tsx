@@ -7,6 +7,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useBundledPacks } from '../state/bundledPacks.ts'
 import { useUi } from '../state/ui.ts'
+import { AppliedControl } from './AppliedControl.tsx'
 import { AppliedPolicies } from './AppliedPolicies.tsx'
 import { ApplyPolicy } from './ApplyPolicy.tsx'
 import { Dialog } from './Dialog.tsx'
@@ -34,7 +35,7 @@ function PolicyForm() {
   const [importResults, setImportResults] = useState<ImportAttempt[]>([])
   const [address, setAddress] = useState('')
   const [fetching, setFetching] = useState(false)
-  const [editor, setEditor] = useState<{ source?: Policy }>()
+  const [editor, setEditor] = useState<{ source?: Policy; field?: string }>()
   const leave = useRef<(() => void) | null>(null)
   const [copy, setCopy] = useState('')
   const resultsId = useId()
@@ -89,14 +90,14 @@ function PolicyForm() {
   }
 
   /** Opens the editor. A read still pending could replace what is written in it, so it is stopped, and the list says so. */
-  const edit = (source?: Policy) => {
+  const edit = (source?: Policy, field?: string) => {
     const stopped = [...pendingReads.current].map(([controller, source]): ImportAttempt => {
       controller.abort()
       return { source, ok: false, said: `${source.replace(/^url:/, 'URL: ').replace(/^file:/, 'File: ')} was not imported, because the policy editor was opened. Import it again.` }
     })
     pendingReads.current.clear()
     if (stopped.length > 0) setImportResults((seen) => [...stopped, ...seen])
-    setEditor({ source })
+    setEditor({ source, field })
   }
 
   const close = () => useUi.getState().setChecking(false)
@@ -109,19 +110,20 @@ function PolicyForm() {
   const source = choices.find((entry) => keyOf(entry.group, entry.policy) === copy)?.policy
   const returnToList = (policy?: Policy) => {
     setEditor(undefined)
-    const controlId = policy ? `${resultsId}-${encodeURIComponent(JSON.stringify(policy.id))}` : editor?.source ? 'policy-copy' : 'policy-new'
+    const controlId = policy ? `${resultsId}-${encodeURIComponent(JSON.stringify(policy.id))}` : editor?.field ? 'change-control' : editor?.source ? 'policy-copy' : 'policy-new'
     setConfirmation({ controlId, fallbackId: controlId, message: policy ? 'Policy selected for this session.' : '' })
   }
   if (editor) return (
     <Dialog title="Check against a policy" onClose={() => leave.current ? leave.current() : close()} wide>
       <Suspense fallback={<p role="status">Opening editor…</p>}>
-        <PolicyEditor source={editor.source} leave={leave} close={close} back={returnToList} />
+        <PolicyEditor initialField={editor.field} source={editor.source} leave={leave} close={close} back={returnToList} />
       </Suspense>
     </Dialog>
   )
   return (
     <Dialog title="Check against a policy" onClose={close} wide>
       <div className="policy">
+        <AppliedControl edit={edit} bundled={bundled} />
         <p className="dialog__text">
           Policies use advisory design checks to offer advice about this drawing and do not block CI (only pack
           invariants do). Created or imported policies stay in this session until you add them to this diagram’s review

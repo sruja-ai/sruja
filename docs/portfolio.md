@@ -38,6 +38,14 @@ Expand **Policy deadlines** for the systems shown. Choose 7, 30 or 90 days ahead
 
 A control review is due on its recorded date. An exception still applies on its last day. Exceptions with the same check and date in one diagram share a row, with each affected target counted once. The owner is the control owner. Open the system and review the named check before renewing an exception. Reopened or unclear decisions appear under **Decision needs review**. Use **Control review date missing** to find unscheduled checks.
 
+### Review controls by owner
+
+In **Maintenance**, expand **Policy controls by owner**. Choose a control owner or **Unassigned**, then narrow the list to overdue reviews, missing review dates or missing evidence requests. These filters apply only to this list. It includes checks that raise no question and counts each check separately in each diagram. Overdue reviews come first, followed by checks without a review date.
+
+**Review control** opens the check applied to the diagram. Opening a policy deadline takes you to the same place. A Workspace visit opens a local copy of the scanned publication. Look at the owner, review date and evidence request. Where available, expand **Evidence and decisions** to see records for affected targets. A missing question alone does not establish compliance.
+
+To change the owner or date, select **Change a copy of this control**. The editor opens the whole policy at the check. For an update, keep the IDs, change the policy version and preview the result. **Use in this session** lets you inspect the proposed policy. Choose **Update this diagram** to apply it. Built-in policies receive a new ID when copied. Other diagrams and published versions do not change automatically. Scan again to check the rollout.
+
 ## Check published versions
 
 In **Workspace directory**, select **Include version approvals** and scan. This adds one request per link. The counts follow your filters. Expand a system to see the number of reviewers who approved or requested changes, and the last approved version if it was earlier.

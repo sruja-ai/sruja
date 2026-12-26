@@ -9,6 +9,8 @@ import { answer } from '../server/src/service.ts'
 import { shareRecords } from '../server/src/shareRecords.ts'
 import { aFakeDb } from '../server/test/shareDb.ts'
 
+import { checkControls, controlFixture } from './smoke-control-worklist.mjs'
+
 const id = 'abcdefghijklmnop'
 const emulator = process.env.FIRESTORE_EMULATOR_HOST
 let db
@@ -28,6 +30,7 @@ const service = {
 }
 async function publish(version, team = 'Commerce') {
   const diagram = {
+    policies: [controlFixture],
     version: 1, layout: {}, packs: [], dismissed: [], about: { owner: team },
     nodes: [{ id: 'tiny', name: 'Batch', type: 'service', props: { instances: 3, requestsPerSecond: 0.1 } },
       { id: 'a', name: 'Store', type: 'service', props: { instances: 2, requestsPerSecond: 160 } },
@@ -199,6 +202,7 @@ try {
   await manager.getByText(/2 awaiting access/).waitFor()
   await manager.close()
   await setAudience('workspace')
+  await checkControls(open)
   await review('qa', { action: 'approve', version: 1, linkMadeAt, reason: 'Private signoff' })
   await review('security', { action: 'approve', version: 1, linkMadeAt, reason: 'Private signoff' })
   await reviewer.evaluate(() => window.openLibrary())
