@@ -15,6 +15,8 @@ You need Node 26 or newer. You can run the editor in your browser without signin
 
 ## Where to start
 
+If you work with coding agents, see [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review.
+
 - Pick an open issue, say on it that you are working on it, and open a pull request against `main`. [How we work](CLAUDE.md#how-we-work) has the steps.
 - Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
 - Read [the code map](docs/development.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
