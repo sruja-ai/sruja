@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { afterAll, beforeAll, vi } from 'vitest'
 import { nodeRegistry } from '../packs.ts'
 import { projectRoot } from '../mcp/paths.ts'
+import type { Registry } from '../../../src/packs/registry.ts'
 import type { EditorFiles } from '../link/editorFiles.ts'
 import { linkedFileIn } from '../link/linkedFile.ts'
 import { createLinkSession } from '../link/session.ts'
@@ -73,7 +74,7 @@ export function linkTestBed() {
   /** The stray files a save could leave in the architecture folder: a temporary file starts with a dot. */
   const temporaryFiles = async () => (await readdir(join(project, 'architecture'))).filter((name) => name.startsWith('.'))
 
-  async function start(editor = editorOf({ 'index.html': PAGE, 'assets/app.js': 'console.log(1)' })): Promise<StartedLink> {
+  async function start(editor = editorOf({ 'index.html': PAGE, 'assets/app.js': 'console.log(1)' }), options: { registry?: Registry } = {}): Promise<StartedLink> {
     const roots = [await projectRoot(project)]
     const session = createLinkSession({ file: join(project, 'architecture', 'orders.json') })
     const onUnpaired = vi.fn()
@@ -82,7 +83,7 @@ export function linkTestBed() {
       file: await linkedFileIn(join(project, 'architecture', 'orders.json'), roots),
       roots,
       editor,
-      registry: nodeRegistry(),
+      registry: options.registry ?? nodeRegistry(),
       onUnpaired,
     })
     servers.push(server)

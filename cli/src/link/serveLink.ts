@@ -112,11 +112,23 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     onUnpaired()
   }
 
+  // Saves go one after the other: two sent at once with the same revision would each find the file unchanged, and the later write would quietly take the first's place.
+  let saving: Promise<unknown> = Promise.resolve()
+  const oneAtATime = <T>(save: () => Promise<T>): Promise<T> => {
+    const outcome = saving.then(save)
+    // Whatever came of one save, the next has its turn.
+    saving = outcome.then(
+      () => undefined,
+      () => undefined,
+    )
+    return outcome
+  }
+
   const save = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const body = await jsonObject(req)
     // The revision is the one the page opened the file with, so it has the shape of one before it is compared with the disk.
     if (typeof body.revision !== 'string' || !REVISION.test(body.revision) || typeof body.text !== 'string') throw new Refused(400, 'a save carries the revision it opened with and the file text')
-    const outcome = await saveLinkedFile(file, roots, { revision: body.revision, text: body.text }, registry)
+    const outcome = await oneAtATime(() => saveLinkedFile(file, roots, { revision: body.revision, text: body.text }, registry))
     if (outcome.ok) {
       toldUnpaired = false
       session.fileIs(outcome.revision)

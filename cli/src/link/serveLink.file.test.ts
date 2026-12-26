@@ -1,6 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { nodeRegistry } from '../packs.ts'
+import type { Registry } from '../../../src/packs/registry.ts'
 import { DIAGRAM, linkTestBed, textOf } from '../testing/serveLinkHarness.ts'
 import { MAX_LINK_BODY_BYTES } from './limits.ts'
 // The rename is the one step a stop can land in the middle of: a test holds it there on purpose.
@@ -55,6 +57,67 @@ describe('the one file over the local link', () => {
       expect((await api('/link/file', { method: 'PUT', secret, body })).status, JSON.stringify(body)).toBe(status)
     }
     expect(await readFile(join(bed.project(), 'architecture', 'orders.json'), 'utf8')).toBe(onDisk)
+    await writeFile(join(bed.project(), 'architecture', 'orders.json'), textOf(DIAGRAM))
+  })
+  it('takes two saves sent at once one after the other, so the second hears of the first and does not write over it', async () => {
+    const { rename } = await import('node:fs/promises')
+    const { rename: realRename } = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    const { api, pair } = await start()
+    const { secret } = await pair()
+    const opened = (await (await api('/link/file', { secret })).json()) as { revision: string }
+    const withBlock = (id: string) => textOf({ ...DIAGRAM, nodes: [...DIAGRAM.nodes, { id, type: 'cache', name: id, props: { instances: 1 } }] })
+
+    // Both carry the revision the file was opened with, so each on its own finds the file unchanged and writes over it.
+    // Every rename is held until both saves had their chance to reach it: taken one at a time, only the first ever does.
+    let release!: () => void
+    const held = new Promise<void>((done) => (release = done))
+    vi.mocked(rename).mockImplementation(async (...args: Parameters<typeof realRename>) => {
+      await held
+      return realRename(...args)
+    })
+    const saves = Promise.all(['one', 'two'].map((id) => api('/link/file', { method: 'PUT', secret, body: { revision: opened.revision, text: withBlock(id) } })))
+    for (let waited = 0; vi.mocked(rename).mock.calls.length < 2 && waited < 50; waited++) await new Promise((done) => setTimeout(done, 10))
+    const reachedTheRename = vi.mocked(rename).mock.calls.length
+    release()
+    const answered = await saves
+
+    expect(reachedTheRename).toBe(1)
+    expect(answered.map((save) => save.status)).toEqual([200, 409])
+    expect(((await answered[1]!.json()) as { error: string }).error).toBe('conflict')
+    // The file holds the first save whole, and no temporary file of the second is left.
+    expect(await readFile(join(bed.project(), 'architecture', 'orders.json'), 'utf8')).toBe(withBlock('one'))
+    expect(await temporaryFiles()).toEqual([])
+    vi.mocked(rename).mockImplementation(realRename)
+    await writeFile(join(bed.project(), 'architecture', 'orders.json'), textOf(DIAGRAM))
+  })
+  it('goes on to the next save when one fails on the way, so a failed save holds nothing up', async () => {
+    // Reading the saved text against the packs is the one step of a save that can throw rather than answer.
+    const packs = nodeRegistry()
+    let failing = true
+    const flaky: Registry = {
+      ...packs,
+      activeFor: (refs) => {
+        if (failing) {
+          failing = false
+          throw new Error('the packs could not be read')
+        }
+        return packs.activeFor(refs)
+      },
+    }
+    const { api, pair, session } = await start(undefined, { registry: flaky })
+    const { secret } = await pair()
+    const opened = (await (await api('/link/file', { secret })).json()) as { revision: string }
+    const next = textOf({ ...DIAGRAM, nodes: [...DIAGRAM.nodes, { id: 'cache', type: 'cache', name: 'Cache', props: { instances: 1 } }] })
+
+    const failed = await api('/link/file', { method: 'PUT', secret, body: { revision: opened.revision, text: next } })
+    expect(failed.status).toBe(500)
+    expect(session.fileRevision).toBe(opened.revision)
+    expect(await readFile(join(bed.project(), 'architecture', 'orders.json'), 'utf8')).toBe(textOf(DIAGRAM))
+
+    // The next save is served as if nothing had happened, with the revision the file still has.
+    const after = await api('/link/file', { method: 'PUT', secret, body: { revision: opened.revision, text: next } })
+    expect(after.status).toBe(200)
+    expect(await readFile(join(bed.project(), 'architecture', 'orders.json'), 'utf8')).toBe(next)
     await writeFile(join(bed.project(), 'architecture', 'orders.json'), textOf(DIAGRAM))
   })
   it('shares the open diagram and the waiting suggestion with the page', async () => {
