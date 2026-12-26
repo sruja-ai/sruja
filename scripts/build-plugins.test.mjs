@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -290,5 +290,67 @@ describe('the plugin build', () => {
     // The one refused pairing was told to the person running the command, once, on stderr.
     expect(stderr.match(/a code works once/g)).toHaveLength(1)
     expect(stderr).not.toContain(secret)
+  }, 60_000)
+
+  it.skipIf(process.platform === 'win32')('opens the browser through a page only this user may read, so the code is in no process argument, and the page goes once it paired', async () => {
+    const tool = join(elsewhere, 'codex-opener/sruja/cli/sruja.js')
+    const project = join(elsewhere, 'opened-project')
+    const diagram = JSON.stringify({ version: 1, nodes: [{ id: 'svc', type: 'service', name: 'Orders', props: { instances: 1 } }], edges: [] }, null, 2) + '\n'
+    await mkdir(join(project, 'architecture'), { recursive: true })
+    await writeFile(join(project, 'architecture', 'orders.json'), diagram)
+    await cp(join(built, 'codex/sruja'), join(elsewhere, 'codex-opener/sruja'), { recursive: true })
+    // The platform's opener, replaced by one that only records what it was given: the real one would open a browser on the machine that runs this.
+    const bin = await mkdtemp(join(tmpdir(), 'sruja-opener-'))
+    const recorded = join(bin, 'given.txt')
+    await writeFile(join(bin, process.platform === 'darwin' ? 'open' : 'xdg-open'), `#!/bin/sh\nprintf '%s\\n' "$1" > "${recorded}"\n`, { mode: 0o755 })
+
+    // The command names the file by the working directory, which on macOS is the folder's real name for itself.
+    const child = spawn(process.execPath, [tool, 'mcp', '--project', project, '--link', 'architecture/orders.json'], { cwd: project, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } })
+    const closed = new Promise((done) => child.once('close', done))
+    let stderr = ''
+    child.stderr.on('data', (chunk) => (stderr += chunk.toString()))
+    child.stdout.on('data', () => undefined)
+    const until = async (read) => {
+      for (let waited = 0; waited < 200; waited++) {
+        const found = await read()
+        if (found !== undefined) return found
+        await new Promise((done) => setTimeout(done, 50))
+      }
+      throw new Error(`the packed tool did not answer.\nstderr: ${stderr}`)
+    }
+    const gone = async (path) => {
+      for (let waited = 0; waited < 200; waited++) {
+        if (!(await stat(path).catch(() => null))) return true
+        await new Promise((done) => setTimeout(done, 50))
+      }
+      return false
+    }
+    try {
+      const fileUrl = await until(() => readFile(recorded, 'utf8').then((text) => text.trim().split('\n').at(-1), () => undefined))
+      // The opener was given a file and nothing else: no address, no port, no code.
+      expect(fileUrl).toMatch(/^file:\/\/.*\/open\.html$/)
+      const page = await readFile(fileURLToPath(fileUrl), 'utf8')
+      const address = page.match(/url=(http:\/\/127\.0\.0\.1:\d+\/#link=[A-Za-z0-9_-]+)/)?.[1]
+      const code = new URL(address).hash.slice('#link='.length)
+      expect(code).toMatch(/^[A-Za-z0-9_-]{32,}$/)
+      expect(fileUrl).not.toContain(code)
+      // Only this user may read the page, inside a folder only this user may enter.
+      expect(((await stat(fileURLToPath(fileUrl))).mode & 0o777).toString(8)).toBe('600')
+      expect(((await stat(join(fileURLToPath(fileUrl), '..'))).mode & 0o777).toString(8)).toBe('700')
+      // The printed address still carries the code, on stderr, as the person's way to open it by hand.
+      const printed = await until(() => stderr.match(/Sruja editor: (http:\/\/127\.0\.0\.1:\d+\/#link=[A-Za-z0-9_-]+)/)?.[1])
+      expect(printed).toBe(address)
+
+      // Once the page paired, the page that sent the browser there is gone, folder and all.
+      const paired = await fetch(`${new URL(address).origin}/link/pair`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })
+      expect(paired.status).toBe(200)
+      expect(await gone(fileURLToPath(fileUrl))).toBe(true)
+      expect(await gone(join(fileURLToPath(fileUrl), '..'))).toBe(true)
+      expect(stderr).toContain('It opens in the browser now.')
+    } finally {
+      child.stdin.end()
+      await closed
+      await rm(bin, { recursive: true, force: true })
+    }
   }, 60_000)
 })

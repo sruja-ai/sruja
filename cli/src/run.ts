@@ -1,6 +1,5 @@
 import { changedPolicyIds } from '../../src/io/reviewCoverage.ts'
 import { policiesOf } from '../../src/model/appliedPolicies.ts'
-import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { freshnessOf, freshnessWords } from '../../src/io/freshness.ts'
@@ -12,6 +11,7 @@ import { compareFiles } from './diffData.ts'
 import { allowedRoots, projectRoot } from './mcp/paths.ts'
 import type { GrantedRoot } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
+import { writeBrowserOpener } from './link/browserOpener.ts'
 import { packagedEditor } from './link/editorFiles.ts'
 import { linkedFileIn, whyNotOpenable } from './link/linkedFile.ts'
 import { serveLink } from './link/serveLink.ts'
@@ -257,19 +257,12 @@ const HOW_TO_GET_A_CODE = [
   'To open the editor again, stop this command and start it once more. It prints and opens a new address then.',
 ].join('\n')
 
-/** Opens the browser on this machine at `url`, without a shell. Nothing is said when none comes up: the address is printed either way. */
-function openBrowser(url: string): void {
-  const [command, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]]
-  const child = spawn(command, args, { stdio: 'ignore', detached: true })
-  child.on('error', () => undefined)
-  child.unref()
-}
-
 /**
  * Serves the editor of one diagram file on 127.0.0.1, linked to the server's tools. Exits 2,
  * before anything is served, when the file is not inside the grants, is not one the editor can
  * open (a blank file is a new one), or no editor is packaged beside the command. With `open`,
- * the browser is opened on the page with its one-time code.
+ * the browser is opened on the page with its one-time code, through a file only this user may
+ * read, so the code is in no process's arguments.
  */
 async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, open: boolean): Promise<{ server: LinkServer; session: LinkSession }> {
   // The path is the person's, read from where they run the command; the grants hold it as the agent's tools would.
@@ -280,8 +273,22 @@ async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, op
   const session = createLinkSession({ file: file.given })
   const server = await serveLink({ session, file, roots, editor, registry: nodeRegistry(), onUnpaired: () => io.err(HOW_TO_GET_A_CODE) })
   io.err(`Sruja editor: ${server.url}`)
-  io.err(open ? 'It opens in the browser now. The address works once, for 60 seconds.' : 'Open this address within 60 seconds. It works once.')
-  if (open) openBrowser(server.url)
+  if (!open) {
+    io.err('Open this address within 60 seconds. It works once.')
+    return { server, session }
+  }
+  // The browser is given the page, never the address: another account on this machine could read the address out of the opener's arguments.
+  const opener = await writeBrowserOpener(server.url, session.codeTimeLeft).catch(() => null)
+  if (opener === null) {
+    io.err('The browser could not be opened. Open this address within 60 seconds: it works once.')
+    return { server, session }
+  }
+  io.err('It opens in the browser now. The address works once, for 60 seconds.')
+  // The page goes once the code was used, and with the link however it ends; what is left goes when the command exits.
+  session.onPair(opener.remove)
+  session.onStop(opener.remove)
+  process.once('exit', opener.remove)
+  opener.launch()
   return { server, session }
 }
 
