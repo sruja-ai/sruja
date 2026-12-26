@@ -51,6 +51,16 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     if (result.error === 'review-exists') return reply(409, allowed, { error: 'review-exists' })
     return reply(400, allowed, result)
   }
+  if (!asked && 'reviews' in result && new URL(request.url).searchParams.get('view') === 'standing') {
+    const current = result.reviews.find(review => review.version === result.version)
+    const reviewers = current?.reviewers ?? []
+    return reply(200, allowed, {
+      linkMadeAt: result.linkMadeAt, version: result.version, outcome: current?.outcome ?? 'unrequested',
+      total: reviewers.length, approved: reviewers.filter(r => r.decision?.outcome === 'approve').length,
+      changes: reviewers.filter(r => r.decision?.outcome === 'changes').length,
+      lastApproved: result.approved?.version ?? null,
+    })
+  }
   return reply(asked?.action === 'request' ? 201 : 200, allowed, result)
 }
 

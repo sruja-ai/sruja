@@ -25,6 +25,17 @@ ORIGINS="${ALLOWED_ORIGINS:-https://sruja.ai,https://sruja-ai.github.io}"
 GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
 # One day of slack beyond the year the service already enforces, so the bucket and the service agree.
 LIFECYCLE_DAYS=366
+
+# Only enable these on a subsequent deployment after the prerequisites in server/README.md are met.
+REVIEW_WRITES="${REVIEW_WRITES:-false}"
+NOTICE_WRITES="${NOTICE_WRITES:-false}"
+DEPENDANTS="${DEPENDANTS:-false}"
+for feature in REVIEW_WRITES NOTICE_WRITES DEPENDANTS; do
+  case "${!feature}" in
+    true|false) ;;
+    *) echo "$feature must be true or false." >&2; exit 1 ;;
+  esac
+done
 SA="${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com"
 DEPLOYER="${DEPLOYER:-sruja-share-deployer}"
 DEPLOY_SA="${DEPLOYER}@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -263,7 +274,7 @@ gcloud run deploy "${SERVICE}" \
   --max-instances=5 \
   --memory=256Mi \
   --concurrency=80 \
-  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
+  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID};REVIEW_WRITES=${REVIEW_WRITES};NOTICE_WRITES=${NOTICE_WRITES};DEPENDANTS=${DEPENDANTS}" \
   --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
   --quiet || {
     echo "The first deploy can wait until the image is pushed by the GitHub workflow."

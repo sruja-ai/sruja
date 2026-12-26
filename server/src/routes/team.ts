@@ -214,6 +214,7 @@ export async function teamOpen(request: Request, env: Env, name: string, record:
   if (!seen) return reply(403, allowed, { error: 'restricted' })
   return reply(200, allowed, {
     diagram,
+    ...(new URL(request.url).searchParams.get('view') === 'portfolio' ? { linkMadeAt: access.record.createdAt.toISOString() } : {}),
     expiresAt: access.record.expiresAt.toISOString(),
     mode: 'team',
     title: access.record.title,
