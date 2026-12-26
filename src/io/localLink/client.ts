@@ -34,19 +34,16 @@ export class LinkRefused extends Error {
   }
 }
 
-const CODE = /^[A-Za-z0-9_-]{32,128}$/
+import { localLinkCodeIn } from './asked.ts'
+export { localLinkCodeIn }
+
 const SECRET = /^[A-Za-z0-9_-]{32,128}$/
 
-/** The one-time code the page's address carries after its `#`, as `link=<code>`, or null where it names none that is whole. */
-export function localLinkCodeIn(hash: string): string | null {
-  const code = new URLSearchParams(hash.replace(/^#/, '')).get('link')
-  return code !== null && CODE.test(code) ? code : null
-}
-
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>
+/** What the page asks the link with; the browser's fetch, unless a test hands in its own link. */
+export type LinkFetch = (url: string, init?: RequestInit) => Promise<Response>
 
 /** Asks the link for JSON, carrying the secret as a header. Anything but an answer is a refusal. */
-async function ask(secret: string | null, origin: string, fetch: Fetch, method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
+async function ask(secret: string | null, origin: string, fetch: LinkFetch, method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
   let response: Response
   try {
     response = await fetch(`${origin}${path}`, {
@@ -72,7 +69,7 @@ async function ask(secret: string | null, origin: string, fetch: Fetch, method: 
 }
 
 /** A client for a paired page: every ask carries the secret the code was exchanged for. */
-export function localLinkClient(secret: string, origin: string, fetch: Fetch = globalThis.fetch): LocalLinkClient {
+export function localLinkClient(secret: string, origin: string, fetch: LinkFetch = globalThis.fetch): LocalLinkClient {
   return {
     readFile: async () => (await ask(secret, origin, fetch, 'GET', '/link/file')) as unknown as LinkFile,
     saveFile: async (text, revision) => (await ask(secret, origin, fetch, 'PUT', '/link/file', { revision, text })) as { revision: string },
@@ -87,7 +84,7 @@ export function localLinkClient(secret: string, origin: string, fetch: Fetch = g
  * a reload, a history entry or a copied link carries nothing that works twice. Throws
  * LinkRefused when the link does not accept the code; the address is then left as it is.
  */
-export async function pairLocalLink(code: string | null, page: { origin: string; path: string; replaceState: (url: string) => void }, fetch: Fetch = globalThis.fetch): Promise<LocalLinkClient> {
+export async function pairLocalLink(code: string | null, page: { origin: string; path: string; replaceState: (url: string) => void }, fetch: LinkFetch = globalThis.fetch): Promise<LocalLinkClient> {
   const { secret } = (await ask(null, page.origin, fetch, 'POST', '/link/pair', { code })) as { secret: string }
   if (!SECRET.test(secret)) throw new LinkRefused(500, 'refused')
   // The path without its #: what is left is what the page is, and no history entry holds the code.

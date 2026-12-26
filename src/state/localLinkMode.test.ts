@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { StorageLike } from '../io/storage.ts'
+import { availableProviders, providerOf, useProviders } from '../io/files/providers.ts'
+import { useDiagrams, createDiagramsState, useDiagramStorage } from './diagrams.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { useUi } from './ui.ts'
+import { useUndoStorage } from './undoKeeper.ts'
+import { openLinkedFile } from './localLinkMode.ts'
+
+const ORIGIN = 'http://127.0.0.1:51731'
+const CODE = 'c'.repeat(43)
+const SECRET = 's'.repeat(43)
+const DIAGRAM = { version: 1, nodes: [{ id: 'svc', type: 'service', name: 'Orders', props: { instances: 1 } }], edges: [] }
+const textOf = (diagram: unknown) => `${JSON.stringify(diagram, null, 2)}\n`
+
+type Asked = { path: string; method: string; body: unknown }
+
+/** A link as the page sees it: it answers what it is told, and remembers what it was asked. */
+function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: number; file?: unknown } = {}) {
+  const asked: Asked[] = []
+  const fetch = vi.fn(async (url: string | URL, init: RequestInit = {}) => {
+    const path = new URL(url).pathname
+    const method = init.method ?? 'GET'
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
+    asked.push({ path, method, body })
+    const answer = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
+    if (path === '/link/pair') return options.paired === false ? answer(401, { error: 'unpaired' }) : answer(200, { secret: SECRET })
+    if (path === '/link/file') {
+      return method === 'PUT' ? answer(options.saveStatus ?? 200, options.saveStatus === 409 ? { error: 'conflict' } : { revision: 'sha256:new' }) : answer(200, { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: textOf(options.file ?? DIAGRAM) })
+    }
+    if (path === '/link/open') return answer(options.shareStatus ?? 200, { revision: 'sha256:open', suggestion: null })
+    return answer(404, { error: 'no such request' })
+  })
+  return { fetch, asked }
+}
+
+function page() {
+  const replaced: string[] = []
+  return { page: { origin: ORIGIN, path: '/', replaceState: (url: string) => replaced.push(url) }, replaced }
+}
+
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => void entries.set(key, value), removeItem: (key) => void entries.delete(key) }
+}
+
+const now = () => useDiagrams.getState()
+const toasts = () => useUi.getState().toasts
+
+describe('the editor on a page the local link served', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    useUi.getState().clearToasts()
+    useDiagram.setState(createInitialState(), true)
+    useDiagramStorage(fakeStorage())
+    useUndoStorage(fakeStorage())
+    useDiagrams.setState(createDiagramsState(), true)
+    useProviders([])
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    useProviders(null)
+  })
+
+  it('pairs, takes the code out of the address, opens the file the command named, and links it', async () => {
+    const { fetch, asked } = link()
+    const { page: at, replaced } = page()
+
+    expect(await openLinkedFile(CODE, at, fetch)).toBe(true)
+
+    expect(asked.map((one) => `${one.method} ${one.path}`)).toEqual(['POST /link/pair', 'GET /link/file'])
+    expect(replaced).toEqual(['/'])
+    expect(providerOf('link')).toBeDefined()
+    expect(availableProviders().some((one) => one.id === 'link')).toBe(false)
+    expect(now().file).toEqual({ provider: 'link', id: '/p/orders.json', name: 'orders.json', version: 'sha256:old' })
+    expect(useDiagram.getState().model.nodes.map((node) => node.name)).toEqual(['Orders'])
+  })
+
+  it('opens nothing and tells the person when the code does not work, asking once so the command hears of it', async () => {
+    const { fetch, asked } = link({ paired: false })
+    const { page: at, replaced } = page()
+
+    expect(await openLinkedFile(null, at, fetch)).toBe(false)
+
+    expect(asked).toEqual([{ path: '/link/pair', method: 'POST', body: { code: null } }])
+    expect(replaced).toEqual([])
+    expect(providerOf('link')).toBeUndefined()
+    expect(now().file).toBeNull()
+    expect(toasts().at(-1)).toMatchObject({ tone: 'error' })
+    expect(toasts().at(-1)?.message).toContain('code')
+    expect(toasts().at(-1)?.detail).toContain('command')
+  })
+
+  it('shares what is open after a quiet moment, carrying an edit before it is saved', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+
+    useUi.getState().select({ nodes: ['svc'] })
+    useDiagram.getState().updateBlock('svc', { name: 'Orders v2' })
+    useDiagram.getState().updateBlock('svc', { props: { instances: 2 } })
+    // Nothing goes out for every keystroke: one ask once the drawing is quiet.
+    expect(asked.filter((one) => one.path === '/link/open')).toEqual([])
+    await vi.advanceTimersByTimeAsync(500)
+
+    const shared = asked.filter((one) => one.path === '/link/open')
+    expect(shared).toHaveLength(1)
+    expect(shared[0]?.body).toMatchObject({ name: 'orders', diagram: { nodes: [{ id: 'svc', name: 'Orders v2' }] }, selection: { nodes: ['svc'], edges: [] } })
+  })
+
+  it('saves through the link with the revision it read the file with, and keeps the new one', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+
+    expect(await now().save()).toBe(true)
+
+    const saved = asked.find((one) => one.method === 'PUT' && one.path === '/link/file')
+    expect(saved?.body).toMatchObject({ revision: 'sha256:old' })
+    expect(JSON.parse((saved!.body as { text: string }).text)).toMatchObject({ nodes: [{ id: 'svc', name: 'Orders' }] })
+    expect(now().file?.version).toBe('sha256:new')
+    expect(toasts().at(-1)).toMatchObject({ tone: 'success', message: 'Saved to "orders.json" on this computer.' })
+  })
+
+  it('keeps the edit in the editor, with no way over the other version, when the file changed on disk', async () => {
+    const { fetch } = link({ saveStatus: 409 })
+    await openLinkedFile(CODE, page().page, fetch)
+    useDiagram.getState().updateBlock('svc', { name: 'Orders v2' })
+
+    expect(await now().save()).toBe(false)
+
+    const toast = toasts().at(-1)
+    expect(toast?.message).toBe('"orders.json" was changed on this computer after it was opened here.')
+    expect(toast?.detail).toContain('still in this editor')
+    expect(toast?.action).toBeUndefined()
+    expect(useDiagram.getState().model.nodes.map((node) => node.name)).toEqual(['Orders v2'])
+    expect(now().file).toMatchObject({ provider: 'link', version: 'sha256:old' })
+  })
+
+  it('stops sharing once the link is gone, without touching the drawing', async () => {
+    const { fetch, asked } = link({ shareStatus: 401 })
+    await openLinkedFile(CODE, page().page, fetch)
+    useDiagram.getState().updateBlock('svc', { name: 'First' })
+    await vi.advanceTimersByTimeAsync(500)
+    useDiagram.getState().updateBlock('svc', { name: 'Second' })
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(asked.filter((one) => one.path === '/link/open')).toHaveLength(1)
+    expect(useDiagram.getState().model.nodes.map((node) => node.name)).toEqual(['Second'])
+  })
+})
