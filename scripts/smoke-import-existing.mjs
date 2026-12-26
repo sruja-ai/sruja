@@ -138,7 +138,8 @@ async function withKeyboard(browser, url, files) {
     await dialog.waitFor()
     await sheetReady()
     // The focus lands on where the system will be kept, said before anything can be chosen.
-    assert.match(await focusedText(page), /^It opens beside this blank system/)
+    // It moves there just after the sheet is drawn, so it is waited for. Focus left anywhere else runs out of time.
+    await page.waitForFunction(() => document.activeElement?.textContent.startsWith('It opens beside this blank system'))
     // As in every sheet here, Tab reaches Close first, then the chosen tab, then the way to choose a file.
     await key('Tab')
     assert.equal(await focusedText(page), '', 'Tab from the first line did not reach Close')
