@@ -88,8 +88,10 @@ export async function loadEditorFiles(folder: string): Promise<EditorFiles> {
 
 /**
  * The policy every answer of the link carries. Scripts load only from the page's own files and
- * from inline blocks named by hash; styles may be inline, since the canvas sets them at run time;
- * nothing is framed, and the page is framed by nobody.
+ * from inline blocks named by hash, so text from a diagram cannot run as one; eval is allowed,
+ * because the editor compiles its schema validators at run time and would not start without it.
+ * Styles may be inline, since the canvas sets them at run time. Nothing is fetched from another
+ * address, nothing is framed, and the page is framed by nobody.
  */
 export function contentSecurityPolicy(html: string): string {
   const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
@@ -98,7 +100,7 @@ export function contentSecurityPolicy(html: string): string {
     .map(([, , body]) => hash(body ?? ''))
   return [
     "default-src 'self'",
-    `script-src 'self'${scripts.length > 0 ? ` ${scripts.join(' ')}` : ''}`,
+    `script-src 'self' 'unsafe-eval'${scripts.length > 0 ? ` ${scripts.join(' ')}` : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",

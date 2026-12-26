@@ -20,7 +20,7 @@ const textOf = (diagram: unknown) => `${JSON.stringify(diagram, null, 2)}\n`
 const editorOf = (files: Record<string, string>): EditorFiles => ({
   files: new Map(Object.entries(files).map(([path, text]) => [path, { bytes: Buffer.from(text), type: path.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8' }])),
   page: files['index.html']!,
-  policy: "default-src 'self'; script-src 'self' 'sha256-abc'; frame-ancestors 'none'",
+  policy: "default-src 'self'; script-src 'self' 'unsafe-eval' 'sha256-abc'; frame-ancestors 'none'",
 })
 
 /** One request sent raw, so the Host and Origin can be whatever a browser or another site would send. */
@@ -120,7 +120,7 @@ describe('the local link server', () => {
     for (const path of ['/', '/assets/app.js', '/nope']) {
       const answer = await api(path)
       expect(answer.headers.get('content-security-policy'), path).toContain("frame-ancestors 'none'")
-      expect(answer.headers.get('content-security-policy'), path).toContain("script-src 'self' 'sha256-abc'")
+      expect(answer.headers.get('content-security-policy'), path).toContain("script-src 'self' 'unsafe-eval' 'sha256-abc'")
       expect(answer.headers.get('x-content-type-options'), path).toBe('nosniff')
       expect(answer.headers.get('referrer-policy'), path).toBe('no-referrer')
       expect(answer.headers.get('cache-control'), path).toBe('no-store')

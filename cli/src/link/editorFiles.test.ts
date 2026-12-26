@@ -67,14 +67,15 @@ describe('the packaged editor files', () => {
   it('allows the inline script and style of the page by their hashes, and nothing else from outside', () => {
     const policy = contentSecurityPolicy(PAGE)
     const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
-    expect(policy).toContain(`script-src 'self' ${hash('window.addEventListener("error", function () {})')};`)
+    // The editor compiles its schema validators at run time, which needs eval; an inline script still needs its hash.
+    expect(policy).toContain(`script-src 'self' 'unsafe-eval' ${hash('window.addEventListener("error", function () {})')};`)
     expect(policy).toContain("style-src 'self' 'unsafe-inline'")
     expect(policy).not.toContain("script-src 'self' 'unsafe-inline'")
     for (const part of ["default-src 'self'", "connect-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'"]) {
       expect(policy).toContain(part)
     }
     // A page with no inline script asks for no hash.
-    expect(contentSecurityPolicy('<head><script src="./a.js"></script></head>')).toContain("script-src 'self';")
+    expect(contentSecurityPolicy('<head><script src="./a.js"></script></head>')).toContain("script-src 'self' 'unsafe-eval';")
   })
 
 })
