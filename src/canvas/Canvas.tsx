@@ -109,6 +109,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
 
   // Whether a word about the floored first fit still stands over the canvas, until it is used or put away.
   const [linkedPhone] = useState(() => !presenting && compactReviewWindow() && requestedDiagramOnArrival())
+  // The initial viewport is for measuring. Reveal the blocks after their first fit.
+  const [measuring, setMeasuring] = useState(() => !wasSaved && model.nodes.length > 0)
   const [fitAllShown, setFitAllShown] = useState(false)
 
   // A block chosen from search or "Appears in" waits until the diagram's blocks are drawn and
@@ -146,6 +148,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     // Measured a frame in, on the page as it settled, the way a block chosen from search is.
     const frame = requestAnimationFrame(() => {
       opening.current.fresh = false
+      setMeasuring(false)
       const zoom = fitZoomOfWhole(flow)
       if (zoom === null) return
       if (linkedPhone && zoom >= READABLE_FIT) fitViewNow(flow, firstFitOptions(false))
@@ -228,6 +231,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   return (
     <div
       ref={surface}
+      data-measuring={measuring && model.nodes.length > 0 || undefined}
       className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${viewOnly && !presenting ? ' canvas--viewing' : ''}${presenting ? ' canvas--presenting' : ''}`}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}

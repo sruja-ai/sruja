@@ -780,3 +780,9 @@
     top: var(--space-4);
   }
 }
+
+/* Allow layout measurement without flashing a full-size diagram before its first fit. */
+.canvas[data-measuring] .react-flow__viewport,
+.canvas[data-measuring] .react-flow__node {
+  visibility: hidden !important;
+}

@@ -63,7 +63,7 @@ function useWindowQuery(query: string): boolean {
   const [held, setHeld] = useState(() => holds(query))
 
   useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
     const asked = window.matchMedia(query)
     const onChange = () => setHeld(asked.matches)
     asked.addEventListener('change', onChange)
@@ -106,8 +106,12 @@ export function compactReviewWindow(): boolean {
   return phoneWindow() || holds(LANDSCAPE_REVIEW)
 }
 
+export function useLandscapeReview() {
+  return useWindowQuery(LANDSCAPE_REVIEW)
+}
+
 export function useCompactReviewWindow(): boolean {
   const phone = usePhoneWindow()
-  const landscape = useWindowQuery(LANDSCAPE_REVIEW)
+  const landscape = useLandscapeReview()
   return phone || landscape
 }

@@ -9,6 +9,7 @@ async function resumeIfLanded(page) {
   if ((await page.locator('.ovpage, .ovpage-loading').count()) > 0) {
     await page.getByRole('button', { name: /Resume diagram/ }).click()
     await page.locator('.ovpage').waitFor({ state: 'detached' })
+    await page.locator('#topbar-overview:focus').waitFor()
   }
   await page.locator('.react-flow__node').nth(6).waitFor()
 }
@@ -27,7 +28,7 @@ export async function checkEmptyCanvas(browser, url) {
       assert.equal(await page.locator('.canvas-empty').getByRole('button').count(), 4)
       assert.equal(await page.locator('.react-flow__controls').count(), 0)
       for (const name of ['Try a review', 'Describe your system', 'Add a block', 'Import existing system']) {
-        const visible = await button(name).evaluate(element => {
+        const visible = await page.locator('.canvas-empty').getByRole('button', { name, exact: true }).evaluate(element => {
           const box = element.getBoundingClientRect()
           return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
         })
@@ -36,10 +37,11 @@ export async function checkEmptyCanvas(browser, url) {
 
       if (width === 1440) {
         // The diagrams sidebar is docked here; the drawing's own review is asked for and put away again.
+        await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
+        await button('Review panel').press('Enter')
+        await page.locator('#inspector-panel').waitFor()
         await button('Review panel').click()
         await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
-        await page.getByRole('button', { name: 'Review panel' }).press('Enter')
-        await page.locator('#inspector-panel').waitFor()
       }
 
       const more = page.locator('.canvas-empty summary')
@@ -59,7 +61,7 @@ export async function checkEmptyCanvas(browser, url) {
           assert.equal(await viewing.count(), 1, 'Escape switched the phone to edit mode')
           await add.tap()
           await search.waitFor()
-          await page.touchscreen.tap(5, 75)
+          await page.touchscreen.tap(1, 1)
           await button('Add a block').waitFor()
           assert.equal(await viewing.count(), 1, 'outside tap switched the phone to edit mode')
         }
@@ -234,6 +236,7 @@ async function checkFirstExample(browser, url) {
         if ((await page.locator('.ovpage, .ovpage-loading').count()) > 0) {
           await page.getByRole('button', { name: /Resume diagram/ }).click()
           await page.locator('.ovpage').waitFor({ state: 'detached' })
+          await page.locator('#topbar-overview:focus').waitFor()
         }
         await page.locator('.react-flow__node').first().waitFor()
       }
@@ -277,7 +280,7 @@ async function checkFirstExample(browser, url) {
               const heights = (window.canvasHeights = [])
 
               const record = () => {
-                if (document.querySelector('.react-flow__node')) {
+                if ([...document.querySelectorAll('.react-flow__node')].some(node => getComputedStyle(node).visibility === 'visible')) {
                   const canvas = document.querySelector('.canvas')
                   if (heights.at(-1) !== canvas.clientHeight) heights.push(canvas.clientHeight)
                   const transform = document.querySelector('.react-flow__viewport').style.transform

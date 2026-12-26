@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { MouseEvent } from 'react'
+import { useLandscapeReview } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -26,6 +27,8 @@ function restoreFocus(back: Element | null): void {
  * away at any point. While a talk is on it is not on show, and it comes back as it was afterwards.
  */
 export function WalkthroughBar() {
+  const landscape = useLandscapeReview()
+  const hasDrawing = useDiagram(state => state.model.nodes.length > 0)
   const offered = useUi((state) => state.tips)
   const presenting = useUi((state) => state.presenting !== null)
   const at = useWalkthrough((state) => state.at)
@@ -40,7 +43,8 @@ export function WalkthroughBar() {
     backTo.current = null
   }
 
-  if (presenting || (at === null && !offered)) return null
+  // Keep the drawing usable on a short screen. An active walkthrough or an error stays visible.
+  if (presenting || (at === null && (!offered || (landscape && hasDrawing && !sampleRefused)))) return null
   return (
     // The canvas leaves Escape to what is focused inside (canvas/keyboard.ts).
     <section
