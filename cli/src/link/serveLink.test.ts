@@ -234,14 +234,33 @@ describe('the local link server', () => {
   it('refuses a body over the cap, and one that is not JSON', async () => {
     const { api, pair } = await start()
     const { secret } = await pair()
-    const huge = '"' + 'a'.repeat(MAX_LINK_BODY_BYTES + 1) + '"'
-    expect((await api('/link/open', { method: 'PUT', secret, body: huge })).status).toBe(413)
+    // The cap itself: a body of exactly its size is read and judged on what it holds, one byte more is refused as too large.
+    const exact = '"' + 'a'.repeat(MAX_LINK_BODY_BYTES - 2) + '"'
+    expect(Buffer.byteLength(exact)).toBe(MAX_LINK_BODY_BYTES)
+    expect((await api('/link/open', { method: 'PUT', secret, body: exact })).status).toBe(400)
+    expect((await api('/link/open', { method: 'PUT', secret, body: exact + ' ' })).status).toBe(413)
     expect((await api('/link/open', { method: 'PUT', secret, body: '{ nope' })).status).toBe(400)
     expect((await api('/link/open', { method: 'PUT', secret, body: [] })).status).toBe(400)
     // Nested deeper than the shape allows, under the byte cap.
     let nested: unknown = {}
     for (let at = 0; at < 70; at++) nested = { a: nested }
     expect((await api('/link/open', { method: 'PUT', secret, body: nested })).status).toBe(400)
+  })
+
+  it('saves a diagram file larger than one string may be, since the file is one string on the way in', async () => {
+    const { api, pair } = await start()
+    const { secret } = await pair()
+    const { revision } = (await (await api('/link/file', { secret })).json()) as { revision: string }
+    // Two long notes make a file well over the 100,000-character limit of one string, each within it.
+    const large = textOf({
+      ...DIAGRAM,
+      nodes: [...DIAGRAM.nodes.map((node) => ({ ...node, notes: 'n'.repeat(60_000) })), { id: 'db', type: 'database', name: 'DB', props: { replicas: 1, backups: true }, notes: 'd'.repeat(60_000) }],
+    })
+    expect(large.length).toBeGreaterThan(100_000)
+    const saved = await api('/link/file', { method: 'PUT', secret, body: { revision, text: large } })
+    expect(saved.status).toBe(200)
+    expect(await readFile(join(project, 'architecture', 'orders.json'), 'utf8')).toBe(large)
+    await writeFile(join(project, 'architecture', 'orders.json'), textOf(DIAGRAM))
   })
 
   it('answers the wrong method on a path with 405, and an unknown one with 404', async () => {

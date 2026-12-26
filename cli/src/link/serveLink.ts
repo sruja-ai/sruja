@@ -3,7 +3,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
 import { isRecord } from '../../../src/model/guards.ts'
 import type { Registry } from '../../../src/packs/registry.ts'
-import { shapeProblems } from '../limits.ts'
 import type { GrantedRoot } from '../mcp/paths.ts'
 import { InputError } from '../readInput.ts'
 import type { EditorFiles } from './editorFiles.ts'
@@ -76,7 +75,11 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
   })
 }
 
-/** The body as one JSON object within the shape limits, or a refusal. */
+/**
+ * The body as one JSON object, or a refusal. What it holds is checked by whoever knows what it
+ * should be: a save's text is one string as long as a file, so the reader judges it, while the
+ * shape limits of cli/src/limits.ts are applied by the session to what a page shares.
+ */
 async function jsonObject(req: IncomingMessage): Promise<Record<string, unknown>> {
   let parsed: unknown
   try {
@@ -85,7 +88,7 @@ async function jsonObject(req: IncomingMessage): Promise<Record<string, unknown>
     if (error instanceof Refused) throw error
     throw new Refused(400, 'the body is not JSON')
   }
-  if (!isRecord(parsed) || shapeProblems(parsed).length > 0) throw new Refused(400, 'the body is not one JSON object')
+  if (!isRecord(parsed)) throw new Refused(400, 'the body is not one JSON object')
   return parsed
 }
 

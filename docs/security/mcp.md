@@ -2,8 +2,10 @@
 
 `sruja mcp --allow <dir>` lets an agent read diagram files and ask the review questions about
 them, over stdio. `sruja mcp --project <dir>` does the same for one project, reaching only its
-`architecture` folder. This page says what it trusts, what it refuses, and what it cannot protect
-against. The tests it names are in `cli/src/mcp/`.
+`architecture` folder. With `--link <file>` the command also serves the editor on this machine
+for that one file; [the local link](#the-local-link---link) has its own section below, and without
+that option none of it exists. This page says what it trusts, what it refuses, and what it cannot
+protect against. The tests it names are in `cli/src/mcp/` and `cli/src/link/`.
 
 ## What the server is
 
@@ -11,7 +13,8 @@ It is a local process the operator starts, speaking newline-delimited JSON-RPC 2
 stdout. It reads local files without writing them. Drawing URLs are untrusted data and are never fetched.
 
 Its tools are `system_context`, `review_open`, `review_questions`, `review_diff`, `review_preview` and `resource_compare`.
-There is no apply operation, by design.
+There is no apply operation, by design. With the local link on, three tools are added, and the
+editor page the link serves may save the one file on the person's Save; see the link's section.
 
 ## Stage A: input limits
 
@@ -71,9 +74,10 @@ The rules are exact:
   same file.
 
 The agent plugin for Claude Code starts the server with `--project` and the project Claude Code
-names. The plugin for Codex starts no server, because a Codex plugin is never told its project;
-the agent there runs the bundled tool as a command instead, which grants nothing beyond the files
-it is asked to read.
+names, and no link. The plugin for Codex starts no server, because a Codex plugin is never told
+its project; the agent there runs the bundled tool as a command instead, which grants nothing
+beyond the files it is asked to read. Either way a person starts the link themselves with
+`--link`, which opens a browser on their machine.
 
 ## Stage C: what leaves the server
 
@@ -117,12 +121,88 @@ label says so on every answer that carries diagram text.
 A malformed request, or one for an unknown method, is answered by the protocol layer with a
 JSON-RPC `error` object instead: it names the caller's own method, never text from a file.
 
+## The local link: `--link`
+
+`sruja mcp --project <dir> --link <file>` serves the editor as well, on this machine only, so a
+person can draw while their agent reads the open diagram. The file must be inside the grants and
+is held to the same path checks as an agent's request, on every read and save: a link swapped in
+later, or a path that no longer comes to the file that was opened, is refused. Without `--link`
+nothing of this section exists: the server has its six tools, opens no port and prints nothing.
+
+- **Where it listens.** On `127.0.0.1` only, on a free port. It answers a request only when its
+  `Host` is exactly `127.0.0.1:<port>` and, when it sends an `Origin`, only when that is exactly
+  `http://127.0.0.1:<port>`. Another name for this machine, another port, the hosted site and a
+  site that rebinds its name to this address are all refused with 403. `https://sruja.ai` is never
+  an allowed origin: the editor page is served from the link's own address, so no browser prompt
+  for a local network is needed and nothing crosses between the sites.
+- **What it serves.** The standalone editor build (the same files the standalone archive holds,
+  with no share service and no Google Drive), read whole from a list made when the command was
+  packaged (`editor/files.json`). A request's path is looked up in that list and never reaches
+  the disk, so `..`, a decoded `%2e%2e` or any other spelling of another file is simply not found.
+  Every answer carries `Content-Security-Policy` (`default-src 'self'`; scripts only from the
+  page's own files, an inline script only by its hash, and eval, which the editor needs to compile
+  its schema validators; `connect-src 'self'`; `frame-ancestors 'none'`), `X-Content-Type-Options:
+  nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- **Pairing.** The command opens the browser at `http://127.0.0.1:<port>/#link=<code>`. The code is
+  random, works once and stands for 60 seconds. The page exchanges it for a random session secret,
+  takes the code out of its address with `history.replaceState`, keeps the secret in memory only,
+  and sends it in an `Authorization` header, never in a cookie, since cookies are shared between
+  local ports. Only the hash of the secret is kept by the command, and it is compared in constant
+  time. Neither the secret nor a code is printed or written anywhere but that one address. A
+  reload, a second tab or a browser that came up late has no code: the page asks once without one,
+  is refused, and says so; the command then prints, on stderr, that it must be started again for a
+  new address.
+- **What the page can ask with the secret.** To read the one file; to save it; to share what is
+  open (the diagram as it is on screen, its name and what is picked); to read the suggestion that
+  waits; and to stop the link. Nothing else answers.
+- **Saving.** Only the page saves, and only on the person's Save. The request carries the revision
+  the file was read with: if the file on disk has changed since, the save is refused with 409 and
+  both versions stay, the one on disk and the one in the editor. The text must be a diagram the
+  shared reader opens (the reader of the app and of the CLI), within the file cap. It is written to
+  a temporary file in the same folder, which is renamed over the original once it is whole, so a
+  crash leaves either the old file or the new one; the file's permissions are kept, and a failed
+  write leaves the old file untouched. No tool of the server writes anything, and the agent has
+  no way to make the page save.
+
+### What the agent reads and sends through the link
+
+With the link on, the server offers three tools beside its six. Each labels what it returns as
+untrusted diagram text, and none writes a file.
+
+- `open_diagram` returns the diagram the person has open as it is now, **with their unsaved
+  changes**, with its name, the current selection, a revision made from that content, the path of
+  the file and the revision of the file as the link last read or wrote it. Whatever the person has
+  drawn or typed is in it, and so is any text a diagram carries.
+- `suggest_change` holds **one** patch in the version 1 patch format of `review_preview`, with a
+  reason and a source (a file and an optional line), against the revision `open_diagram` returned.
+  The patch is checked to hold against the open diagram before it is held, with the same repair
+  hints as a preview. It is held as pending only: nothing is applied, nothing is written, and the
+  page only reads it. A suggestion made against an older revision is refused with `stale_revision`.
+  One waits at a time; one made against a diagram that is no longer open makes room for a new one,
+  and one still current does not.
+- `stop_link` ends the link now: the port closes, the page's secret stops working, and every
+  further call of these three tools is refused. The page can stop it the same way.
+
+The agent still cannot accept, dismiss, answer or approve anything. Those are the person's, on
+the page, and no tool reaches them.
+
+### Limits of the link
+
+One request body may be 10 MiB and 1 KiB (a save carries the file's text inside JSON, where a
+line break takes two characters), and what it holds meets the shape limits above. Sixteen
+connections are served at once; headers must arrive within 10 seconds and a whole request within
+30. One code per command, one pairing per code, one suggestion waiting.
+
 ## Who may accept a proposal
 
 No one, through this server. It has no apply operation and writes nothing: a proposal is only
 previewed against the approved file, with the revision checked and echoed. Whether to act on a
 preview is a decision of the person or the agent host that called the tool, outside this boundary.
 The server's part is to make the preview accurate and to leave the source bytes untouched.
+
+The local link does not change this. A suggestion it holds is a proposal waiting for the person,
+never a change: only the person's Save in the editor writes the file, and nothing the agent sends
+makes the page save, accept or discard.
 
 ## What it cannot protect against
 
@@ -140,6 +220,16 @@ The server's part is to make the preview accurate and to leave the source bytes 
 - A change to the file between the revision check and the preview. The preview only reads, so
   there is nothing to write with a stale value; a future apply operation must compare the
   revision again at write time.
+- With the link on: another program, or another person, running as the same user. They could read
+  the project's diagram file anyway, and a writer with that access could still swap a parent
+  folder between the link's last revision check and its rename. The link looks one more time
+  just before the rename, but it is not atomic.
+- What the editor keeps in the browser for the address `127.0.0.1:<port>`, as it does for any
+  site. Whatever else is later served from that same port, on the same machine, could read that
+  copy. The port is a free one each time the command starts. Save the file, which is in the
+  project, rather than relying on that copy, and use a browser profile you trust.
+- A person who saves without looking at what changed on disk. The link refuses the save and keeps
+  both versions; which one is right is theirs to decide.
 
 ## Running it safely
 
@@ -158,3 +248,17 @@ outside this server.
 - `cli/src/mcp/security.test.ts` - the boundary end to end: refused paths without a filesystem
   call, refused sizes, labelled refusals, no writes, no network, no apply tool, and the real
   stdio process serving all six tools.
+- `cli/src/link/session.test.ts` - the one-time code (used, expired, wrong), the secret compared
+  without leaking, two sessions kept apart, one pending suggestion, and a stop that ends
+  everything.
+- `cli/src/link/linkedFile.test.ts` - the one file: refused saves for a change on disk, for a
+  parent or a file swapped for a link, for a body that does not read, and a failed write that
+  leaves the old file whole.
+- `cli/src/link/serveLink.test.ts` - the port on 127.0.0.1: wrong Host and foreign Origin
+  refused, only listed files served with no way to walk out, the headers on every answer, pairing
+  once, oversized and malformed bodies, the connection cap, and a stop that closes it.
+- `cli/src/mcp/linkTools.test.ts` - the three tools offered only with the link on: labelled
+  output, a stale suggestion refused, a patch that does not hold refused with a repair, and
+  everything refused after a stop.
+- `scripts/build-plugins.test.mjs` - the packed command with `--link`: it prints the address on
+  stderr, serves the editor, pairs once and answers `open_diagram` over stdio.
