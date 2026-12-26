@@ -1,0 +1,153 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { isRecord } from '../../../src/model/guards.ts'
+import { MAX_STRING_CHARS, shapeProblems } from '../limits.ts'
+import { revisionOf } from '../readInput.ts'
+import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS, MAX_REASON_CHARS, MAX_SOURCE_FILE_CHARS } from './limits.ts'
+
+/*
+ * What one run of the link holds between its two sides: the editor page and the agent's tools.
+ * Nothing here touches a file or the network. The page pairs once with a code, and from then on
+ * proves itself with the secret that code was exchanged for; the agent's side reads what the page
+ * shared and leaves one suggestion for it. A stop empties all of it.
+ */
+
+/** What blocks the person has picked, by id. */
+export type Selection = { nodes: string[]; edges: string[] }
+
+/** The diagram the page has open, as it is on screen now, with the revision made from it. */
+export type OpenDiagram = { name: string; diagram: Record<string, unknown>; selection: Selection; revision: string }
+
+/** A change the agent asks the person to consider. It is held, never applied. */
+export type Suggestion = { baseRevision: string; patch: Record<string, unknown>; reason: string; source: { file: string; line?: number } }
+
+export type Pairing = { ok: true; secret: string } | { ok: false; reason: 'refused' | 'stopped' }
+export type Shared = { ok: true; revision: string } | { ok: false; reason: 'refused' | 'stopped' }
+export type Held = { ok: false; reason: 'refused' | 'stopped' | 'nothing-open' | 'stale' | 'waiting' } | { ok: true; held: Suggestion }
+
+const REVISION = /^sha256:[0-9a-f]{64}$/
+const digest = (text: string | Buffer) => createHash('sha256').update(text).digest()
+
+/** Whether two texts say the same thing, in the same time whatever their lengths. */
+function sameSecret(given: unknown, expected: Buffer): boolean {
+  if (typeof given !== 'string') return false
+  return timingSafeEqual(digest(given), expected)
+}
+
+const textOf = (value: unknown, limit: number): string | null => (typeof value === 'string' && value.trim() !== '' && value.length <= limit ? value : null)
+
+function selectionOf(value: unknown): Selection | null {
+  if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.edges)) return null
+  const { nodes, edges } = value
+  return nodes.every((id) => typeof id === 'string') && edges.every((id) => typeof id === 'string') ? { nodes: [...nodes], edges: [...edges] } : null
+}
+
+/** The open diagram the page shared, or null when it is not one. */
+function openDiagramOf(value: unknown): Omit<OpenDiagram, 'revision'> | null {
+  if (!isRecord(value) || shapeProblems(value).length > 0) return null
+  const name = textOf(value.name, MAX_STRING_CHARS)
+  const diagram = value.diagram
+  const selection = selectionOf(value.selection)
+  if (name === null || !isRecord(diagram) || !Array.isArray(diagram.nodes) || !Array.isArray(diagram.edges) || selection === null) return null
+  return { name, diagram, selection }
+}
+
+/** A whole suggestion, or null. What it would do to the diagram is checked by the tool that takes it, against the diagram's packs. */
+function suggestionOf(value: unknown): Suggestion | null {
+  if (!isRecord(value) || shapeProblems(value).length > 0) return null
+  const { baseRevision, patch, reason, source } = value
+  if (typeof baseRevision !== 'string' || !REVISION.test(baseRevision) || !isRecord(patch)) return null
+  const why = textOf(reason, MAX_REASON_CHARS)
+  if (why === null || !isRecord(source)) return null
+  const file = textOf(source.file, MAX_SOURCE_FILE_CHARS)
+  if (file === null) return null
+  const line = source.line
+  if (line !== undefined && (typeof line !== 'number' || !Number.isSafeInteger(line) || line < 1)) return null
+  return { baseRevision, patch, reason: why, source: { file, ...(line === undefined ? {} : { line }) } }
+}
+
+class Session {
+  readonly #code = randomBytes(24).toString('base64url')
+  readonly #codeHash = digest(this.#code)
+  // The secret itself is handed out once, at the pairing; from then on only its hash is kept.
+  readonly #secret = randomBytes(32).toString('base64url')
+  readonly #secretHash = digest(this.#secret)
+  readonly #bornAt: number
+  #now: () => number
+  #paired = false
+  #stopped = false
+  #opened: OpenDiagram | null = null
+  #waiting: Suggestion[] = []
+
+  constructor(now: () => number) {
+    this.#now = now
+    this.#bornAt = now()
+  }
+
+  /** The one-time code the page's address carries. */
+  get code(): string {
+    return this.#code
+  }
+
+  get stopped(): boolean {
+    return this.#stopped
+  }
+
+  get opened(): OpenDiagram | null {
+    return this.#opened
+  }
+
+  /** The suggestion waiting for the person, or null when none does. */
+  get suggestion(): Suggestion | null {
+    return this.#waiting[0] ?? null
+  }
+
+  pair(code: unknown): Pairing {
+    if (this.#stopped) return { ok: false, reason: 'stopped' }
+    // The same answer for a wrong code, a used one and an old one, so nothing can be told apart.
+    if (this.#paired || this.#now() - this.#bornAt > CODE_LIFETIME_MS || !sameSecret(code, this.#codeHash)) return { ok: false, reason: 'refused' }
+    this.#paired = true
+    return { ok: true, secret: this.#secret }
+  }
+
+  /** Whether a request carries this session's secret. Only its hash is kept after the pairing. */
+  authorize(secret: unknown): boolean {
+    return !this.#stopped && sameSecret(secret, this.#secretHash)
+  }
+
+  share(value: unknown): Shared {
+    if (this.#stopped) return { ok: false, reason: 'stopped' }
+    const open = openDiagramOf(value)
+    if (open === null) return { ok: false, reason: 'refused' }
+    // The name is part of what is open: renaming the diagram is an edit like any other.
+    this.#opened = { ...open, revision: revisionOf(new TextEncoder().encode(JSON.stringify([open.name, open.diagram]))) }
+    return { ok: true, revision: this.#opened.revision }
+  }
+
+  hold(value: unknown): Held {
+    if (this.#stopped) return { ok: false, reason: 'stopped' }
+    const suggestion = suggestionOf(value)
+    if (suggestion === null) return { ok: false, reason: 'refused' }
+    const opened = this.#opened
+    if (opened === null) return { ok: false, reason: 'nothing-open' }
+    if (suggestion.baseRevision !== opened.revision) return { ok: false, reason: 'stale' }
+    // A suggestion made against a diagram that is no longer open cannot be taken as it was, so it makes room; one still current waits for the person.
+    this.#waiting = this.#waiting.filter((waiting) => waiting.baseRevision === opened.revision)
+    if (this.#waiting.length >= MAX_PENDING_SUGGESTIONS) return { ok: false, reason: 'waiting' }
+    this.#waiting.push(suggestion)
+    return { ok: true, held: suggestion }
+  }
+
+  /** Ends the access now: nothing pairs or authorizes afterwards, and what was shared is let go. */
+  stop(): void {
+    this.#stopped = true
+    this.#opened = null
+    this.#waiting = []
+  }
+}
+
+/** A fresh session: a code nobody has seen, a secret nobody has, and nothing shared. `now` gives the clock, for tests. */
+export function createLinkSession({ now = Date.now }: { now?: () => number } = {}) {
+  return new Session(now)
+}
+
+export type LinkSession = ReturnType<typeof createLinkSession>
