@@ -33,13 +33,16 @@ export async function checkBlocksButton(browser, url) {
       // The overlay is dismissed from its own backdrop, and the focus goes back to the toggle that asked for it.
       await activate(page.getByRole('button', { name: 'Dismiss diagrams' }))
       await sidebar.waitFor({ state: 'detached' })
+      await page.waitForFunction(() => document.activeElement?.id === 'diagrams-toggle')
       assert.equal(await toggle.evaluate(el => el === document.activeElement), true, `${at}: dismissing the diagrams did not give the focus back to the toggle`)
       // Asked for by keys alone, it opens the same way, and Escape from it hands the focus back too.
       await toggle.focus()
       await page.keyboard.press('Enter')
+      await page.locator('#map-filter:focus').waitFor()
       await sidebar.waitFor()
       await page.keyboard.press('Escape')
       await sidebar.waitFor({ state: 'detached' })
+      await page.waitForFunction(() => document.activeElement?.id === 'diagrams-toggle')
       assert.equal(await toggle.evaluate(el => el === document.activeElement), true, `${at}: Escape did not give the focus back to the toggle`)
     } finally {
       await page.close()

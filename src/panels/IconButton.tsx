@@ -31,7 +31,7 @@ export function IconButton({
   hasPopup?: 'dialog' | 'menu' | 'listbox'
   /** Whether the thing it opens is currently showing. */
   expanded?: boolean
-  onClick: () => void
+  onClick: React.MouseEventHandler<HTMLButtonElement>
   children: ReactNode
 }) {
   const className = ['icon-button', pressed === true ? 'is-active' : ''].filter(Boolean).join(' ')

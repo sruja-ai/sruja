@@ -122,7 +122,11 @@ export function Toolbar() {
         {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for
             both beside the canvas it starts put away, and the questions are what the app is for. */}
         {!overviewOpen && (
-          <IconButton label="Review panel" pressed={panelOpen} onClick={() => useUi.getState().togglePanel()}>
+          <IconButton label="Review panel" pressed={panelOpen} onClick={event => {
+            const keyboard = !panelOpen && event.detail === 0
+            useUi.getState().togglePanel()
+            if (keyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>('.inspector [aria-selected="true"][role="tab"]')?.focus())
+          }}>
             {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
           </IconButton>
         )}

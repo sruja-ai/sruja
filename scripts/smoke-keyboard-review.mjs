@@ -38,6 +38,7 @@ export async function checkFieldActionFocus(browser, url) {
       if (viewport.width < 600) await button('Review panel').click()
       await page.locator('.react-flow__node').filter({ hasText: 'Orders DB' }).first().click()
       const properties = page.locator('#tab-properties')
+      if (viewport.width < 600) await page.locator('.lens-switch').getByText('About', { exact: true }).click()
       await properties.waitFor()
       await properties.click()
       assert.equal(await pressAfterTyping('Replicas', '3', 'Reset'), '1')
@@ -117,9 +118,11 @@ export async function checkKeyboardReview(browser, url) {
       if (width < 600) {
         // The overview is shown first on a phone (#932), and its page takes the focus; the drawing is one switch away.
         await page.locator('.ovpage').waitFor()
-        await page.getByRole('button', { name: /Resume diagram/ }).click()
+        await press('Escape')
         await page.locator('.ovpage').waitFor({ state: 'detached' })
-        await reach(button('See 9 questions'), 'See 9 questions', 0)
+        await page.locator('#topbar-overview:focus').waitFor()
+        await button('See 9 questions').waitFor()
+        await reach(button('Review panel'), 'Review panel', 1)
         await press('Enter')
         await page.locator('#tab-review:focus').waitFor()
         await reach(page.locator('.finding__main').first(), 'first question', 12)
@@ -133,8 +136,8 @@ export async function checkKeyboardReview(browser, url) {
       const after = order[order.indexOf(await question.getAttribute('data-question')) + 1]
       assert(after, 'no card stands after the question in the review')
       await press('Enter')
-      // From the card's button: the way into the why, Answer and Put aside, then the link. The two actions are stops now that they are on show at rest.
-      await reach(question.locator('.finding__open'), 'properties link', 4)
+      // From the card's button: the way into the why, Answer, Put aside and Copy context, then the link. The two actions are stops now that they are on show at rest.
+      await reach(question.locator('.finding__open'), 'properties link', 5)
       await press('Enter')
       const timeout = page.getByLabel('Timeout (ms)', { exact: true })
       await page.locator('[data-review-field] input:focus').waitFor()

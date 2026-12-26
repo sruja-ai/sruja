@@ -92,8 +92,8 @@ function draw() {
 function click(label: string) {
   const button = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { 'aria-label'?: string })['aria-label'] === label)
   if (!button) throw new Error(`Missing toolbar button "${label}"`)
-  const { onClick } = button[1] as { onClick: () => void }
-  onClick()
+  const { onClick } = button[1] as { onClick: (event: { detail: number }) => void }
+  onClick({ detail: 1 })
 }
 
 /** A button that is named in words on the page rather than by an aria-label, such as the overview's one. */

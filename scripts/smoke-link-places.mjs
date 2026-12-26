@@ -43,7 +43,7 @@ async function checkOutOfSight(browser, url, { kept, one, other, far, connection
   page.setDefaultTimeout(10000)
   try {
     await page.goto(url)
-    await page.locator('.react-flow__node').first().waitFor()
+    await resumeIfLanded(page)
     const places = page.getByRole('list', { name: `Also linked from for ${LABEL}` })
     const place = (name) => places.getByRole('button', { name, exact: true })
     const inSight = (ids) => page.waitForFunction((wanted) => {
@@ -74,13 +74,13 @@ async function checkOutOfSight(browser, url, { kept, one, other, far, connection
     if (!phone) {
       await escapeKeepsPlace('going to a block')
       await page.reload()
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await openProperties(page, phone, one.id)
       await act(page, phone, place(connection))
       await inSight([one.id, far.id])
       await escapeKeepsPlace('going to a connection')
       await page.reload()
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await openProperties(page, phone, one.id)
     }
     await act(page, phone, page.getByRole('button', { name: `Show all 3 on the diagram, for ${LABEL}` }))
@@ -159,7 +159,7 @@ async function checkScrollCueAndTooltips(browser, url, kept) {
   phonePage.setDefaultTimeout(10000)
   try {
     await phonePage.goto(url)
-    await phonePage.locator('.react-flow__node').first().waitFor()
+    await resumeIfLanded(phonePage)
     await openProperties(phonePage, true, wrappedBlock.id)
     const places = phonePage.getByRole('list', { name: `Also linked from for ${LABEL}` })
     await places.waitFor()
@@ -225,7 +225,7 @@ async function checkFlowLink(browser, url, { kept, one }) {
     page.setDefaultTimeout(10000)
     try {
       await page.goto(url)
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await openProperties(page, phone, one.id)
       await act(page, phone, page.getByRole('tab', { name: 'Flows' }))
       const [scenario] = (await keptOfOpen(page)).model.flows
@@ -256,7 +256,7 @@ async function checkFlowLink(browser, url, { kept, one }) {
         await page.waitForFunction((address) => document.activeElement?.dataset.link === address, ADDRESS)
         assert.equal(await page.getByRole('tab', { name: tab }).getAttribute('aria-selected'), 'true', `${at}: ${name} did not open in ${tab}`)
       }
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       // The panel stays open through a reload on a phone.
       const flowsTab = page.getByRole('tab', { name: 'Flows' })
       if (!(await flowsTab.isVisible())) await act(page, phone, page.getByRole('button', { name: /review panel/i }).first())

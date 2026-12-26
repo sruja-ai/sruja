@@ -982,7 +982,7 @@ mark.map-tree__hit {
     position: absolute;
     inset: 0 auto 0 0;
     max-width: calc(100% - var(--space-44));
-    z-index: var(--z-floating-panel);
+    z-index: var(--z-diagram-sidebar);
   }
 
   .diagram-sidebar[data-overlay="true"] .diagram-sidebar__grip {
@@ -993,7 +993,7 @@ mark.map-tree__hit {
     display: block;
     position: absolute;
     inset: 0 auto 0 100%;
-    width: 100vw;
+    width: calc(100vw - 100%);
     border: none;
     background: var(--ink-900);
     opacity: 0.16;
