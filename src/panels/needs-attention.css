@@ -57,6 +57,11 @@
   }
 }
 
+.attention__weekly-choice {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-12);
+}
+
 .attention__weekly {
   display: flex;
   align-items: center;
