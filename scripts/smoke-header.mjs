@@ -221,7 +221,7 @@ async function checkPhoneEditing(browser, url) {
           await page.getByRole('button', { name: /^Library/ }).tap()
           const library = page.getByRole('dialog', { name: 'Library' })
           await library.getByText('Only in this browser', { exact: true }).first().waitFor()
-          const [file] = await Promise.all([page.waitForEvent('download'), library.getByRole('button', { name: 'Download a backup' }).tap()])
+          const [file] = await Promise.all([page.waitForEvent('download'), library.getByRole('button', { name: 'Back up this diagram' }).tap()])
           const diagram = JSON.parse(await readFile(await file.path(), 'utf8'))
           assert.equal(diagram.nodes[0].type, 'service', at)
         }

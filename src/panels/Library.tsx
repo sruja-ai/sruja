@@ -286,7 +286,7 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
             useDiagrams.getState().saveAs()
             onDone()
           }}>
-            Download a backup
+            Back up this diagram
           </button>
           <p className="share__note">
             To remove a local copy, tap … beside its name and choose Delete.
