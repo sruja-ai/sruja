@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.15.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.14.0...sruja-v0.15.0) (2026-12-26)
+
+
+### Features
+
+* **agents:** add a Sruja plugin for Claude Code and Codex ([#943](https://github.com/sruja-ai/sruja/issues/943)) ([38a17a0](https://github.com/sruja-ai/sruja/commit/38a17a068e2a7b9727e9b84f127a771fade3f589))
+* **canvas:** simplify zoomed-out views and focus one block ([#955](https://github.com/sruja-ai/sruja/issues/955)) ([8edeabc](https://github.com/sruja-ai/sruja/commit/8edeabcfbb075a67aa8980776bf288c7d720271d))
+* **cli:** gate policy changes and retry growth in design reviews ([#945](https://github.com/sruja-ai/sruja/issues/945)) ([eaa64e2](https://github.com/sruja-ai/sruja/commit/eaa64e2221297d8a376f2fbac687ffb1d54f1dd8))
+* **cli:** link the MCP server to a locally served editor with --link ([#968](https://github.com/sruja-ai/sruja/issues/968)) ([e1cd9f0](https://github.com/sruja-ai/sruja/commit/e1cd9f0742f817ada26e6d8ad87e0a18d0a1e80d))
+* **server:** track discussion follow-ups and support 100 readers per link ([#944](https://github.com/sruja-ai/sruja/issues/944)) ([dae92ac](https://github.com/sruja-ai/sruja/commit/dae92ac5811e6326ebd31274db45036cb67192c9))
+* **share:** let any Google account make team links ([#965](https://github.com/sruja-ai/sruja/issues/965)) ([d0ed464](https://github.com/sruja-ai/sruja/commit/d0ed464cddf86ec553330cfdc0bc7982153b6384))
+* **workspace:** connect system maintenance, diagram review and capacity planning ([#946](https://github.com/sruja-ai/sruja/issues/946)) ([62f8ef2](https://github.com/sruja-ai/sruja/commit/62f8ef22cdeaa01b20f17d4c081fa72d79004853))
+
+
+### Bug Fixes
+
+* **header:** keep the open diagram's name readable inside a system ([#967](https://github.com/sruja-ai/sruja/issues/967)) ([c4ecb2b](https://github.com/sruja-ai/sruja/commit/c4ecb2b40ef44fda78e77e77d547e118cda69100))
+* **panels:** stop opening a panel from taking focus out of a field ([#957](https://github.com/sruja-ai/sruja/issues/957)) ([31878b9](https://github.com/sruja-ai/sruja/commit/31878b9728daef94fae8d438a8c7ceb12bdf893e))
+* **undo:** keep inner diagrams when the undone step did not add their block ([#951](https://github.com/sruja-ai/sruja/issues/951)) ([0353102](https://github.com/sruja-ai/sruja/commit/03531029ea6b1d58e053883f7981c35e791a4e05))
+* **undo:** replay redo in order and guard block removals ([#953](https://github.com/sruja-ai/sruja/issues/953)) ([7afa725](https://github.com/sruja-ai/sruja/commit/7afa7251b4b8ff416528ce035f54165996529b98))
+
 ## [0.14.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.13.0...sruja-v0.14.0) (2026-12-26)
 
 
