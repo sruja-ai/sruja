@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { loadSaved, saveSaved } from '../io/storage.ts'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadSaved, NOT_KEPT, saveSaved, TREE_NOT_KEPT } from '../io/storage.ts'
 import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 import type { Stop } from '../io/storage.ts'
 import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
@@ -7,7 +7,8 @@ import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.
 import { createInitialState, useDiagram } from './store.ts'
 import { forgetContentSeqs } from './editClock.ts'
 import { useUi } from './ui.ts'
-import { childOfBlock } from '../io/systems.ts'
+import { childOfBlock, treeProblems } from '../io/systems.ts'
+import { saveOpen } from './saving.ts'
 import { forgetSteps, pushStep, stepBack, stepBackAny, stepForward, stepForwardAny, structuralIsNewest } from './structural.ts'
 
 function fakeStorage(): StorageLike {
@@ -421,5 +422,181 @@ describe('undo after blocks were moved to a diagram of their own', () => {
     await stepBackAny()
 
     expect(savedNow().diagrams.some((diagram) => diagram.id === doomed)).toBe(true)
+  })
+})
+
+describe('redo order and block-removal guards (#952)', () => {
+  beforeEach(() => {
+    useUi.setState({ viewOnly: false, presenting: null, deleting: null, toasts: [] })
+  })
+
+  it('replays delete-with-diagram and a later edit in order across undo and redo', async () => {
+    const { top } = seedWorld()
+    useDiagram.getState().openReady(top.model)
+
+    await now().removeBlocksCascade(['api'], [])
+    const added = useDiagram.getState().addBlock('database', { x: 200, y: 0 })
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    // Undo the edit, then undo the cascading delete.
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === added)).toBe(false)
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'api')).toBe(true)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    // Redo once must replay the older step (the cascading delete), never the later edit alone.
+    await stepForwardAny()
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'api')).toBe(false)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    // Redo twice restores the edit on top of the deleted block.
+    await stepForwardAny()
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === added)).toBe(true)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'api')).toBe(false)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    // Undo once leaves both block and inner diagram deleted, cleanly savable.
+    await stepBackAny()
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'api')).toBe(false)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    // Undo again brings back both the block and its inner diagram.
+    await stepBackAny()
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'api')).toBe(true)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('replays adding a block before moving a system into it', async () => {
+    const top = stored('top', 'Payments overview', [], { systemId: 's1' })
+    const other = stored('other', 'Auth', [node('auth', 'service')], { systemId: 's2' })
+    saveSaved(
+      savedWith([top, other], {
+        systems: { s1: systemRecord('s1', 'Payments', 'top'), s2: systemRecord('s2', 'Auth', 'other') },
+        open: 'top',
+      }),
+      storage,
+    )
+    now().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }, { id: 'other', name: 'Auth', savedAt: 2 }] })
+    useDiagram.getState().openReady(top.model)
+
+    const blockId = useDiagram.getState().addBlock('service', { x: 100, y: 0 })
+    expect(await now().setChildBlock('other', 'top', blockId)).toBe(true)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    await stepBackAny()
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'other')?.parent).toBeNull()
+    expect(treeProblems(savedNow())).toEqual([])
+
+    await stepBackAny()
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === blockId)).toBe(false)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    // Redo once restores the block first; redo twice moves the system back inside it.
+    await stepForwardAny()
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === blockId)).toBe(true)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'other')?.parent).toBeNull()
+    expect(treeProblems(savedNow())).toEqual([])
+
+    await stepForwardAny()
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'other')?.parent).toEqual({ diagramId: 'top', blockId })
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('keeps compound undo steps in chronological order when a later edit was already undone', async () => {
+    const { top } = seedWorld()
+    useDiagram.getState().assume(top.model)
+    useDiagram.setState({ history: { past: [model([])], future: [] } })
+    const { noteContentChange } = await import('./editClock.ts')
+    // Pretend `api` was drawn at seq 1, then `db` was added at seq 2.
+    noteContentChange('top')
+    const added = useDiagram.getState().addBlock('database', { x: 240, y: 0 })
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+
+    await stepBackAny() // Undo `db`
+    await stepBackAny() // Compound undo of `api` + `child`
+    expect(useDiagram.getState().model.nodes).toEqual([])
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+
+    await stepForwardAny() // Redo compound (`api` + `child`) first
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'api')).toBe(true)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === added)).toBe(false)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    await stepForwardAny() // Redo `db` second
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === added)).toBe(true)
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('cannot redo a plain delete after undoing it and moving a diagram into the restored block', async () => {
+    const top = stored('top', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+    const other = stored('other', 'Auth', [node('auth', 'service')], { systemId: 's2' })
+    saveSaved(
+      savedWith([top, other], {
+        systems: { s1: systemRecord('s1', 'Payments', 'top'), s2: systemRecord('s2', 'Auth', 'other') },
+        open: 'top',
+      }),
+      storage,
+    )
+    now().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }, { id: 'other', name: 'Auth', savedAt: 2 }] })
+    useDiagram.getState().openReady(top.model)
+
+    useDiagram.getState().removeElements(['api'], [])
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'api')).toBe(true)
+
+    expect(await now().setChildBlock('other', 'top', 'api')).toBe(true)
+    await stepForwardAny()
+
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'api')).toBe(true)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'other')?.parent).toEqual({ diagramId: 'top', blockId: 'api' })
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('refuses moving a block with an inner diagram to a new diagram without creating it', async () => {
+    const { top } = seedWorld()
+    useDiagram.getState().openReady(model([...top.model.nodes, node('db', 'database')]))
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+    const beforeCount = savedNow().diagrams.length
+
+    await now().move(['api', 'db'], 'Moved')
+
+    expect(savedNow().diagrams).toHaveLength(beforeCount)
+    expect(useDiagram.getState().model.nodes.map((block) => block.id)).toEqual(['api', 'db'])
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+    expect(useUi.getState().toasts.some((toast) => toast.message.includes('has a diagram inside'))).toBe(true)
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('explains tree refusal and suggests Undo instead of blaming browser storage', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { top } = seedWorld()
+    useDiagram.getState().openReady(top.model)
+    // Simulate a broken state where the block is gone from live model while its inner diagram stays saved.
+    useDiagram.getState().assume(model([]))
+
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+
+    const messages = useUi.getState().toasts.map((toast) => toast.message)
+    expect(messages).toContain(TREE_NOT_KEPT)
+    expect(messages).not.toContain(NOT_KEPT)
+    expect(useUi.getState().toasts.find((toast) => toast.message === TREE_NOT_KEPT)?.detail).toContain('Undo')
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+    errorSpy.mockRestore()
   })
 })

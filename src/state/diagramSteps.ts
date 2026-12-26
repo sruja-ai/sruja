@@ -3,7 +3,7 @@ import { forgetFile } from '../io/files/links.ts'
 import { forgetShare } from '../io/shareRecords.ts'
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from '../io/storage.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
-import { childOfBlock, descendantIds, hangingWithBlocks, pathOf, stopsTo } from '../io/systems.ts'
+import { blocksWithInsides, childOfBlock, descendantIds, hangingWithBlocks, pathOf, stopsTo } from '../io/systems.ts'
 import { descendants } from '../model/groups.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { detailStart, extract } from '../model/detail.ts'
@@ -276,6 +276,21 @@ export function stepActions(
       const id = newDiagramId()
       const moved = extract(diagram.model, nodeIds, { id, name: wanted }, { id: from.id }, diagram.packs)
       if (!moved) return
+      // Refuse before changing the diagram if moving any block (including group contents or emptied groups) would orphan an inner diagram.
+      const staying = new Set(moved.parent.nodes.map((node) => node.id))
+      const removed = diagram.model.nodes.map((node) => node.id).filter((blockId) => !staying.has(blockId))
+      const withInside = blocksWithInsides(from.id, removed, read().diagrams)
+      if (withInside.length > 0) {
+        const first = diagram.model.nodes.find((node) => node.id === withInside[0])?.name ?? withInside[0]!
+        useUi.getState().toast('info', withInside.length === 1
+          ? `Cannot move to a new diagram because "${first}" has a diagram inside.`
+          : `Cannot move to a new diagram because ${withInside.length} blocks have diagrams inside.`, {
+          detail: withInside.length === 1
+            ? 'Move the inner diagram first, or leave that block out of the selection.'
+            : 'Move those inner diagrams first, or leave those blocks out of the selection.',
+        })
+        return
+      }
       // What is left behind is put on screen as one change to this diagram, so it can be taken back.
       await diagram.replace(moved.parent)
       const saved = settled()
