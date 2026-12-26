@@ -24,9 +24,9 @@ type Comparison = {
   gte?: number
   lt?: number
   lte?: number
-  /** Holds when the property is set: present, and neither null nor an empty text. */
+  /** Holds when the property is set: present, and neither null nor blank text. */
   isSet?: boolean
-  /** Holds when the property is an empty list or text, or is not there at all. */
+  /** Holds when the property is an empty list or blank text, or is not there at all. */
   isEmpty?: boolean
   /** Holds when the property is a list containing at least one of these. */
   includesAny?: readonly JsonValue[]
@@ -123,7 +123,7 @@ function equal(value: JsonValue | undefined, expected: JsonValue | undefined): b
 }
 
 function isSet(value: JsonValue | undefined): boolean {
-  return value !== undefined && value !== null && value !== ''
+  return value !== undefined && value !== null && (typeof value !== 'string' || value.trim() !== '')
 }
 
 function isEmpty(value: JsonValue | undefined): boolean {
