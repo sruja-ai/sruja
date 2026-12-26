@@ -183,7 +183,7 @@ it('selects the team URL, recovers from a clipboard refusal and resets the copie
 })
 
 it.each([
-  { name: 'current team link', mode: 'team', own: true, missing: 'Sign in with a Google Workspace account' },
+  { name: 'current team link', mode: 'team', own: true, missing: 'Sign in with Google to stop a team link' },
   { name: 'other team link', mode: 'team', own: false, missing: 'Sign in to stop this link' },
   { name: 'public link', mode: 'link', own: false, missing: 'Sign in to stop this link' },
 ] as const)('preserves the record through failures and removes it on retry for the $name', async ({ mode, own, missing }) => {
