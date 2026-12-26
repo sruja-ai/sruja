@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
+import { isNote } from '../model/notes.ts'
 import { spotOf } from '../model/playback.ts'
 import type { Travel } from '../model/playback.ts'
 import type { Model } from '../model/types.ts'
@@ -47,6 +48,8 @@ export function useDrawnDiagram() {
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
   const layerFocus = useUi((state) => state.layerFocus)
+  const tool = useUi((state) => state.tool)
+  const linkFrom = useUi((state) => state.linkFrom)
   const reviewSelection = useUi((state) => state.selected === state.reviewSelection ? state.reviewSelection : null)
   const projector = useUi((state) => state.theme === 'projector')
   const highContrast = useHighContrast()
@@ -63,7 +66,7 @@ export function useDrawnDiagram() {
   // Worked out again as the diagram is edited, so a mark goes once its difference does.
   const comparison = useMemo(() => (compared ? comparisonMarks({ model, packs }, compared.other) : null), [compared, model, packs])
   const reviewFocus = shown || stage || projector || highContrast ? null : reviewSelection
-  // Review uses the same dimming as layer and flow highlights. Playback takes precedence while a step is on show.
+  // Dimming precedence: presentation/recording playback > review jump > comparison > layer focus > single-block focus.
   const marks = useMemo(() => {
     if (reviewFocus) {
       const edge = model.edges.find((edge) => reviewFocus.edges.includes(edge.id))
@@ -78,18 +81,45 @@ export function useDrawnDiagram() {
     }
     // The outlines of a comparison are enough where dimming would cost contrast.
     if (comparison && layerFocus === null && !projector && !highContrast) return { nodes: comparison.dimmed.blocks, edges: comparison.dimmed.connections }
-    const inLayer = new Set(model.nodes.filter((node) => node.layer === layerFocus).map((node) => node.id))
-    const spot = stage ? spotOf(model, stage.frame) : undefined
-    return {
-      nodes: new Set(model.nodes.filter((node) => (layerFocus !== null && !inLayer.has(node.id)) || spot?.dimmedBlocks.has(node.id)).map((node) => node.id)),
-      edges: new Set(model.edges.filter((edge) => (layerFocus !== null && (!inLayer.has(edge.from) || !inLayer.has(edge.to))) || spot?.dimmedLinks.has(edge.id)).map((edge) => edge.id)),
-      lit: spot?.lit,
-      down: spot?.down,
-      travelling: spot?.travelling,
-      // Which step is on show, so a connection's motion is begun again each time the step changes.
-      playing: spot ? (stage?.frame.step?.id ?? null) : null,
+    if (layerFocus !== null || stage) {
+      const inLayer = new Set(model.nodes.filter((node) => node.layer === layerFocus).map((node) => node.id))
+      const spot = stage ? spotOf(model, stage.frame) : undefined
+      return {
+        nodes: new Set(model.nodes.filter((node) => (layerFocus !== null && !inLayer.has(node.id)) || spot?.dimmedBlocks.has(node.id)).map((node) => node.id)),
+        edges: new Set(model.edges.filter((edge) => (layerFocus !== null && (!inLayer.has(edge.from) || !inLayer.has(edge.to))) || spot?.dimmedLinks.has(edge.id)).map((edge) => edge.id)),
+        lit: spot?.lit,
+        down: spot?.down,
+        travelling: spot?.travelling,
+        // Which step is on show, so a connection's motion is begun again each time the step changes.
+        playing: spot ? (stage?.frame.step?.id ?? null) : null,
+      }
     }
-  }, [model, layerFocus, stage, reviewFocus, comparison, projector, highContrast])
+    // Single-block focus: highlight the selected block, its direct connections and the blocks they reach.
+    if (!shown && !reviewSelection && !comparison && tool !== 'connect' && linkFrom === null && pickedNodes.size === 1 && pickedEdges.size === 0) {
+      const [focusId] = pickedNodes
+      const target = focusId === undefined ? undefined : model.nodes.find((node) => node.id === focusId)
+      if (target && !isNote(target)) {
+        const touching = model.edges.filter((edge) => edge.from === target.id || edge.to === target.id)
+        // Regular groups contain children rather than edges; only focus a group that carries direct connections.
+        if (!isGroup(target) || touching.length > 0) {
+          const keptEdges = new Set(touching.map((edge) => edge.id))
+          const keptNodes = new Set([target.id, ...touching.flatMap((edge) => [edge.from, edge.to])])
+          const neighborNodes = new Set([...keptNodes].filter((id) => id !== target.id))
+          return {
+            nodes: new Set(model.nodes.filter((node) => !keptNodes.has(node.id)).map((node) => node.id)),
+            edges: new Set(model.edges.filter((edge) => !keptEdges.has(edge.id)).map((edge) => edge.id)),
+            neighborNodes,
+            neighborEdges: keptEdges,
+            blockFocused: true,
+          }
+        }
+      }
+    }
+    return {
+      nodes: NOTHING,
+      edges: NOTHING,
+    }
+  }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges])
   // What sits on top of something else is outlined, so it can be found and moved.
   const overlapping = useOverlappingIds()
   // While an audience is watching, no question is counted on a block or a connection: the counts are for the people
@@ -106,11 +136,11 @@ export function useDrawnDiagram() {
   // like the lines the badges stand on.
   const reaches = useMemo(() => badgeReachesOf(model, routes), [model, routes])
   const nodes = useMemo(
-    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
+    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, neighbor: marks.neighborNodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
     [model, pickedNodes, asked, marks, comparison, overlapping, packs, reaches],
   )
   const edges = useMemo(
-    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
+    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbor: marks.neighborEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),
     [model, pickedEdges, marks, comparison, routes, asked],
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
@@ -128,5 +158,5 @@ export function useDrawnDiagram() {
     [model, packs],
   )
 
-  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison }
+  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused: marks.blockFocused === true }
 }

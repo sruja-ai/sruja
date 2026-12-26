@@ -41,8 +41,9 @@ export function useHeightFollow<Element extends HTMLElement>(
     const box = element.current
     if (!box) return
     // While a name or a note is being written on the canvas, its words are not shown, so there is nothing to measure. Its
-    // height is left as it is until its words are back.
-    if (renaming) return
+    // height is left as it is until its words are back. Zoomed-out overview styling enlarges names for legibility without
+    // changing the stored block geometry.
+    if (renaming || box.closest('[data-zoom-detail="low"]')) return
     const height = heightOf(box.offsetHeight)
     const was = before.current
     before.current = { words, height }
