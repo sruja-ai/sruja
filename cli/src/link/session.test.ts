@@ -59,11 +59,14 @@ describe('the link session', () => {
     expect(other.code).not.toBe(one.code)
   })
 
-  it('never tells a caller its secret or code back through a refusal', () => {
+  it('never tells a caller its code back through a refusal, and has nothing of its own to log', () => {
     const session = createLinkSession({ file: FILE })
     const refused = session.pair('wrong')
     expect(JSON.stringify(refused)).not.toContain(session.code)
-    expect(JSON.stringify(session)).not.toContain(session.code)
+    // All it holds is private: a log line that prints the session shows nothing.
+    expect(JSON.stringify(session)).toBe('{}')
+    expect(Object.values(session)).toEqual([])
+    expect(Object.keys(session)).toEqual([])
   })
 
   it('holds what the page shares of the open diagram, with a revision made from it', () => {
@@ -82,6 +85,14 @@ describe('the link session', () => {
     const session = createLinkSession({ file: FILE })
     for (const bad of [null, 'text', {}, { diagram: null, name: 'x', selection: { nodes: [], edges: [] } }, opened('x'.repeat(100_001)), { ...opened(), selection: { nodes: 'svc', edges: [] } }]) {
       expect(session.share(bad), JSON.stringify(bad)?.slice(0, 40)).toEqual({ ok: false, reason: 'refused' })
+    }
+    expect(session.opened).toBeNull()
+  })
+
+  it('refuses a shared diagram whose blocks or connections are not objects', () => {
+    const session = createLinkSession({ file: FILE })
+    for (const diagram of [{ nodes: [null], edges: [] }, { nodes: [], edges: ['e'] }, { nodes: [{}], edges: [7] }, { nodes: [['svc']], edges: [] }]) {
+      expect(session.share({ name: 'orders', diagram, selection: { nodes: [], edges: [] } }), JSON.stringify(diagram)).toEqual({ ok: false, reason: 'refused' })
     }
     expect(session.opened).toBeNull()
   })

@@ -153,6 +153,35 @@ describe('the link tools of the MCP server', () => {
     }
   })
 
+  it('refuse a patch that carries more than a patch does, so no evidence or decision rides on a suggestion', async () => {
+    const context = await contextWith()
+    const link = context.link!
+    const revision = revisionOf(link, opened())
+    for (const extra of [{ policyRecords: [{ id: 'r1', kind: 'decision', decision: 'accepted' }] }, { evidence: { instances: { origin: 'human' } } }, { packs: [{ id: 'core' }] }]) {
+      const answer = await call('suggest_change', { ...ask(revision), patch: { ...PATCH, ...extra } }, context)
+      expect(answer.isError, Object.keys(extra)[0]).toBe(true)
+      expect(answer.structured.code).toBe('input_error')
+      expect(answer.structured.repair).toMatchObject({ pointer: '/patch' })
+      expect(link.suggestion).toBeNull()
+    }
+  })
+
+  it('refuse a change whose property value the diagram would not hold, pointing at the property', async () => {
+    const context = await contextWith()
+    const link = context.link!
+    const revision = revisionOf(link, opened())
+    const patch = { patchVersion: 1, operations: [{ op: 'update', target: 'block', id: 'svc', changes: { props: { instances: 'two' } } }] }
+    const answer = await call('suggest_change', { ...ask(revision), patch }, context)
+    expect(answer.isError).toBe(true)
+    expect(answer.structured.code).toBe('input_error')
+    expect(answer.structured.repair).toMatchObject({ operationIndex: 0, pointer: '/patch/operations/0/changes/props/instances', expectedType: 'integer' })
+    expect(link.suggestion).toBeNull()
+    // The same change with a value the block holds is held.
+    const held = await call('suggest_change', { ...ask(revision), patch: { ...patch, operations: [{ ...patch.operations[0], changes: { props: { instances: 3 } } }] } }, context)
+    expect(held.isError).toBe(false)
+    expect(link.suggestion?.patch).toMatchObject({ operations: [{ changes: { props: { instances: 3 } } }] })
+  })
+
   it('refuse a reason or source that is not whole', async () => {
     const context = await contextWith()
     const revision = revisionOf(context.link!, opened())

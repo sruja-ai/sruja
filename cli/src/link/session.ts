@@ -47,8 +47,14 @@ function openDiagramOf(value: unknown): Omit<OpenDiagram, 'revision'> | null {
   const name = textOf(value.name, MAX_STRING_CHARS)
   const diagram = value.diagram
   const selection = selectionOf(value.selection)
-  if (name === null || !isRecord(diagram) || !Array.isArray(diagram.nodes) || !Array.isArray(diagram.edges) || selection === null) return null
+  if (name === null || !isRecord(diagram) || selection === null || !blocksOf(diagram)) return null
   return { name, diagram, selection }
+}
+
+/** Whether the diagram's blocks and connections are each an object, which is the least a diagram is. */
+function blocksOf(diagram: Record<string, unknown>): boolean {
+  const { nodes, edges } = diagram
+  return Array.isArray(nodes) && Array.isArray(edges) && nodes.every(isRecord) && edges.every(isRecord)
 }
 
 /** A whole suggestion, or null. What it would do to the diagram is checked by the tool that takes it, against the diagram's packs. */
@@ -68,9 +74,8 @@ function suggestionOf(value: unknown): Suggestion | null {
 class Session {
   readonly #code = randomBytes(24).toString('base64url')
   readonly #codeHash = digest(this.#code)
-  // The secret itself is handed out once, at the pairing; from then on only its hash is kept.
-  readonly #secret = randomBytes(32).toString('base64url')
-  readonly #secretHash = digest(this.#secret)
+  // Made at the pairing and handed out there, once: only its hash is ever kept, so nothing can leak what is not held.
+  #secretHash: Buffer | null = null
   readonly #bornAt: number
   readonly #file: string
   #now: () => number
@@ -132,13 +137,15 @@ class Session {
     if (this.#stopped) return { ok: false, reason: 'stopped' }
     // The same answer for a wrong code, a used one and an old one, so nothing can be told apart.
     if (this.#paired || this.#now() - this.#bornAt > CODE_LIFETIME_MS || !sameSecret(code, this.#codeHash)) return { ok: false, reason: 'refused' }
+    const secret = randomBytes(32).toString('base64url')
+    this.#secretHash = digest(secret)
     this.#paired = true
-    return { ok: true, secret: this.#secret }
+    return { ok: true, secret }
   }
 
-  /** Whether a request carries this session's secret. Only its hash is kept after the pairing. */
+  /** Whether a request carries the session's secret, which only the pairing can have handed out. Before it, nothing does. */
   authorize(secret: unknown): boolean {
-    return !this.#stopped && sameSecret(secret, this.#secretHash)
+    return !this.#stopped && this.#secretHash !== null && sameSecret(secret, this.#secretHash)
   }
 
   share(value: unknown): Shared {

@@ -1,6 +1,7 @@
 import { isRecord } from '../../../src/model/guards.ts'
 import type { Model } from '../../../src/model/types.ts'
 import { packRefsOf } from '../../../src/packs/registry.ts'
+import { parseModel } from '../../../src/model/validate.ts'
 import type { Registry } from '../../../src/packs/registry.ts'
 import { MAX_REASON_CHARS, MAX_SOURCE_FILE_CHARS } from '../link/limits.ts'
 import type { LinkSession } from '../link/session.ts'
@@ -8,7 +9,7 @@ import { shapeProblems } from '../limits.ts'
 import { applyPatch, isPatch, OperationError } from '../proposal.ts'
 import { InputError } from '../readInput.ts'
 import { schema, toolOf, TRUST } from './contract.ts'
-import { operationRepair, patchRepair } from './repair.ts'
+import { operationRepair, patchRepair, propertyRepair } from './repair.ts'
 import type { Repair } from './repair.ts'
 import { boundedText, refused } from './tools.ts'
 import type { McpContext, ToolResult } from './tools.ts'
@@ -126,12 +127,20 @@ async function suggestChange(args: Record<string, unknown>, context: LinkContext
   // The patch is checked the way a preview checks it, against a copy in memory: a suggestion that does not hold is refused here, with a repair, rather than shown broken.
   const patch = args.patch
   if (!isRecord(patch) || !isPatch(patch)) return refused('"patch" must be a patch, with a patchVersion and operations', 'input_error', PATCH_REPAIR)
+  // A patch is two fields and nothing else: evidence, decisions and packs are never an agent's to carry in on a suggestion.
+  if (Object.keys(patch).some((key) => key !== 'patchVersion' && key !== 'operations')) {
+    return refused('patch: keep only patchVersion and operations on it', 'input_error', { pointer: '/patch', expectedType: 'object', hint: 'Keep only patchVersion and operations on the patch.' })
+  }
   const patchShape = shapeProblems(patch)
   if (patchShape.length > 0) return refused(patchShape.join('; '))
-  const repair = patchRepair(patch, opened.diagram as Model, await packsOf(opened.diagram, registry))
+  const packs = await packsOf(opened.diagram, registry)
+  const repair = patchRepair(patch, opened.diagram as Model, packs)
   if (repair) return refused(`patch: ${repair.pointer} ${repair.hint}`, 'input_error', underPatch(repair))
+  // The patch is checked the way a preview checks it, against a copy in memory: it must hold, and what it makes must be
+  // a diagram the packs parse. A suggestion that fails is refused here, with a repair, rather than shown broken.
+  let proposed: Model
   try {
-    applyPatch(opened.diagram as Model, patch)
+    proposed = applyPatch(opened.diagram as Model, patch)
   } catch (error) {
     if (error instanceof OperationError) {
       const fix = operationRepair(error, patch)
@@ -139,6 +148,13 @@ async function suggestChange(args: Record<string, unknown>, context: LinkContext
     }
     if (!(error instanceof InputError)) throw error
     return refused(error.message, 'input_error', PATCH_REPAIR)
+  }
+  const parsed = await parseModel(proposed, packs)
+  if (!parsed.ok) {
+    const fix = propertyRepair(patch, opened.diagram as Model, packs)
+    return fix
+      ? refused(`patch: ${fix.pointer} ${fix.hint}`, 'input_error', underPatch(fix))
+      : refused(`patch: the change does not hold as a diagram (${parsed.errors[0] ?? 'it cannot be read'})`, 'input_error', PATCH_REPAIR)
   }
 
   const held = link.hold({ baseRevision: args.baseRevision, patch, reason: args.reason as string, source: args.source })
