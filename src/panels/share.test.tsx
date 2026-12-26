@@ -1318,7 +1318,7 @@ describe('the channel flow', () => {
     said.length = 0
     firebaseAuthIs(asHooked({ idToken: async () => null }))
     await loadTeamHooks(TEAM_ID, hear)
-    expect(said).toEqual([{ list: [], adding: false, url: '', trouble: 'Sign in with a Google Workspace account to make a team link.' }])
+    expect(said).toEqual([{ list: [], adding: false, url: '', trouble: 'Sign in with Google to make a team link.' }])
   })
 
   it('keeps what was pasted where the add has no sign-in to stand on, and says so', async () => {
@@ -1328,7 +1328,7 @@ describe('the channel flow', () => {
 
     expect(last()?.adding).toBe(false)
     expect(last()?.url).toBe(FIELD_URL)
-    expect(last()?.trouble).toBe('Sign in with a Google Workspace account to make a team link.')
+    expect(last()?.trouble).toBe('Sign in with Google to make a team link.')
   })
 
   // The block comes up with the owner's link, wherever the link is restored or first made — before, and
