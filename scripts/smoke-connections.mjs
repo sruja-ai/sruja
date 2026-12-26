@@ -3,7 +3,8 @@ import { mapSaved, perfSaved } from './perf-seed.mjs'
 import { checkTouchConnect } from './smoke-touch-connect.mjs'
 
 export async function checkConnections(browser, url) {
-  for (const zoom of [0.5, 1, 1.5]) {
+  for (const zoom of [0.5, 0.65, 1, 1.5]) {
+    const lowZoom = zoom < 0.55
     const page = await browser.newPage({ viewport: { width: 1680, height: 950 }, reducedMotion: 'reduce' })
     page.setDefaultTimeout(3000)
     const saved = mapSaved()
@@ -13,6 +14,8 @@ export async function checkConnections(browser, url) {
     const model = perfSaved().diagrams[0].model
     parent.model = model
     model.nodes = model.nodes.slice(1, 5)
+    // At low zoom, give p2 an unconfirmed-evidence invariant so a blocker badge stays visible.
+    if (lowZoom) model.nodes[1] = { ...model.nodes[1], evidence: { timeoutMs: { origin: 'inferred', tool: 'outline import' } } }
     model.edges = [model.edges[1]]
     model.layout = {
       p1: { x: 40, y: 40, w: 210, h: 80 },
@@ -32,8 +35,15 @@ export async function checkConnections(browser, url) {
     await source.waitFor()
     const handle = source.locator('.block__connect')
     const badge = page.locator('.link__badge')
-    await badge.waitFor()
-    await page.waitForFunction(zoom => document.querySelector('.block__connect')?.getBoundingClientRect().width === 13 * zoom, zoom)
+    if (lowZoom) {
+      await badge.waitFor({ state: 'hidden' })
+    } else {
+      await badge.waitFor()
+    }
+    await page.waitForFunction(zoom => {
+      const rect = document.querySelector('.block__connect')?.getBoundingClientRect()
+      return rect !== undefined && Math.abs(rect.width - 13 * zoom) < 0.05
+    }, zoom)
 
     // Hover alone must expose the extra hit area, before the block is selected.
     await source.hover()
@@ -43,13 +53,22 @@ export async function checkConnections(browser, url) {
     await page.keyboard.press('Escape')
     await page.locator('.quick-add').waitFor({ state: 'hidden' })
 
-    // Select the line beside its badge, then open the badge independently.
-    const box = await badge.boundingBox()
-    const line = await page.locator('.link__hit').boundingBox()
-    await page.mouse.click(box.x - 8, line.y + line.height / 2)
-    await page.locator('.link__halo').waitFor({ state: 'attached' })
-    await badge.click()
-    await page.locator('.review__list').first().waitFor()
+    if (lowZoom) {
+      // Advisory link badge stays hidden at 50%; blocker badge stays visible and opens Review.
+      assert.equal(await badge.isVisible(), false)
+      const blocker = page.locator('.react-flow__node[data-id="p2"] .block__badge.is-blocking')
+      await blocker.waitFor({ state: 'visible' })
+      await blocker.click()
+      await page.locator('.review__list').first().waitFor()
+    } else {
+      // Select the line beside its badge, then open the badge independently.
+      const box = await badge.boundingBox()
+      const line = await page.locator('.link__hit').boundingBox()
+      await page.mouse.click(box.x - 8, line.y + line.height / 2)
+      await page.locator('.link__halo').waitFor({ state: 'attached' })
+      await badge.click()
+      await page.locator('.review__list').first().waitFor()
+    }
 
     await source.click()
     await page.locator('.react-flow__node.selected[data-id="p1"]').waitFor()

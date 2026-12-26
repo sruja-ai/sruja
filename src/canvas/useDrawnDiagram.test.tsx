@@ -37,11 +37,75 @@ function marks(drawing = diagram) {
   return dimmed
 }
 
-it('dims unrelated items after a Review block jump and restores them on a regular selection', () => {
+it('dims unrelated items after a Review block jump and focuses neighbours on a regular single-block selection', () => {
   useUi.getState().select({ nodes: ['api'] }, { keepTab: true, fromReview: true })
   expect(marks()).toEqual({ nodes: ['db', 'worker'], edges: ['api->db', 'worker->db'] })
   useUi.getState().select({ nodes: ['api'] })
+  expect(marks()).toEqual({ nodes: ['worker'], edges: ['worker->db'] })
+  useUi.getState().select({})
   expect(marks()).toEqual({ nodes: [], edges: [] })
+})
+
+it('highlights a single selected block, its connections and neighbours, and marks neighbours', () => {
+  useDiagram.setState({ model: diagram })
+  useUi.getState().select({ nodes: ['api'] })
+  let result: { dimmedNodes: string[]; dimmedEdges: string[]; neighbourNodes: string[]; neighbourEdges: string[]; blockFocused: boolean } | undefined
+  function Diagram() {
+    const { nodes, edges, blockFocused } = useDrawnDiagram()
+    result = {
+      dimmedNodes: nodes.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
+      dimmedEdges: edges.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
+      neighbourNodes: nodes.filter((item) => item.className?.split(' ').includes('is-focus-neighbour')).map((item) => item.id),
+      neighbourEdges: edges.filter((item) => item.className?.split(' ').includes('is-focus-neighbour')).map((item) => item.id),
+      blockFocused,
+    }
+    return null
+  }
+  renderToStaticMarkup(<Diagram />)
+  expect(result).toEqual({ dimmedNodes: ['worker'], dimmedEdges: ['worker->db'], neighbourNodes: ['db'], neighbourEdges: ['api->db'], blockFocused: true })
+
+  // Selecting several blocks clears single-block focus.
+  useUi.getState().select({ nodes: ['api', 'worker'] })
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+})
+
+it('disables single-block focus while connecting, presenting, recording, or selecting notes and unlinked groups', () => {
+  const withNoteAndGroup = {
+    ...diagram,
+    nodes: [
+      ...diagram.nodes,
+      { ...node('n1', 'note'), name: 'A note' },
+      { ...node('g1', 'group'), name: 'A group' },
+    ],
+  }
+  useUi.getState().select({ nodes: ['n1'] })
+  expect(marks(withNoteAndGroup)).toEqual({ nodes: [], edges: [] })
+
+  useUi.getState().select({ nodes: ['g1'] })
+  expect(marks(withNoteAndGroup)).toEqual({ nodes: [], edges: [] })
+
+  useUi.getState().select({ nodes: ['api'] })
+  useUi.setState({ tool: 'connect' })
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+
+  useUi.setState({ tool: 'select', linkFrom: 'api' })
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+
+  useUi.setState({ linkFrom: null, recording: true })
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+
+  useUi.setState({ recording: false, presenting: { flowId: 'flow', index: 0, away: null } })
+  expect(marks()).toEqual({ nodes: [], edges: [] })
+})
+
+it('lets layer focus and comparison win over single-block focus', () => {
+  useUi.getState().select({ nodes: ['api'] })
+  useUi.getState().setLayerFocus('background')
+  expect(marks()).toEqual({ nodes: ['api', 'db'], edges: ['api->db', 'worker->db'] })
+
+  useUi.getState().setLayerFocus(null)
+  useUi.getState().setComparisonShown(otherDesign)
+  expect(marks()).toEqual({ nodes: ['api'], edges: ['api->db'] })
 })
 
 it('keeps the Review connection and both endpoints at full strength until selection is cleared', () => {
