@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -75,6 +75,34 @@ describe('where a system brought in is kept', () => {
 })
 
 describe('a Sruja diagram file chosen in the sheet', () => {
+  it('previews known and missing evidence without opening or saving anything', async () => {
+    await blankVisit()
+    const before = useDiagrams.getState()
+    const draft = model([node('a', 'service', { owner: 'Shop' }), node('b', 'service'), node('c', 'database')], [
+      edge('a', 'b', { retries: 0, timeoutMs: 4000 }), edge('b', 'c'),
+    ])
+    const show = vi.fn<(lines: string[]) => void>()
+    await openDiagramFile(fileOf(JSON.stringify(draft)), show)
+    expect(show).toHaveBeenCalledOnce()
+    const preview = show.mock.calls[0]?.[0].join(' ')
+    expect(preview).toContain('Owner Shop')
+    expect(preview).toContain('Owner unknown')
+    expect(preview).toContain('Retries 0 · Timeout 4000 ms')
+    expect(preview).toContain('Retries unknown · Timeout unknown')
+    expect(useDiagrams.getState()).toBe(before)
+    expect(blocksOnScreen()).toEqual([])
+  })
+
+  it('explains how to correct write without guessing the intended interaction', async () => {
+    await blankVisit()
+    const draft = model([node('a', 'service'), node('b', 'database')], [edge('a', 'b', { interaction: 'write' })])
+    const show = vi.fn<(lines: string[]) => void>()
+    const result = await openDiagramFile(fileOf(JSON.stringify(draft)), show)
+    expect(show).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ opened: false, refusal: { detail: expect.stringContaining('Choose "writes" for a database write or "call" for a service request.') } })
+    expect(blocksOnScreen()).toEqual([])
+  })
+
   it('opens beside what is kept, the way the Library opens one, and says nothing over the page', async () => {
     await blankVisit()
     const blankId = useDiagrams.getState().id
