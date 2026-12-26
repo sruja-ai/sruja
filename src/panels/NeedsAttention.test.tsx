@@ -191,3 +191,12 @@ it('shows the weekly summary preference below the results list and its notes', (
   expect(empty).toContain('Nothing here needs attention with these filters.')
   expect(empty.indexOf('Show a weekly summary in this browser')).toBeGreaterThan(empty.indexOf('Nothing here needs attention with these filters.'))
 })
+
+it('explains a paused weekly summary without promising delivery when tab locks are unavailable', () => {
+  vi.stubGlobal('navigator', {})
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'sruja.weeklyAttention' ? '1234' : null })
+  const html = panel.draw()
+  expect(html).toContain('Weekly summaries are paused')
+  expect(html).not.toContain('after seven days')
+  expect(html).toContain('Uncheck to stop')
+})

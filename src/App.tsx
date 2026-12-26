@@ -26,6 +26,7 @@ import { ShareDialog } from './panels/ShareDialog.tsx'
 import { Library } from './panels/Library.tsx'
 import { DriveSaveDialog } from './panels/DriveSaveDialog.tsx'
 import { SearchDialog } from './panels/SearchDialog.tsx'
+import { BrowserReviewAsk } from './panels/BrowserReviewAsk.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { AppFoot } from './panels/AppFoot.tsx'
@@ -241,6 +242,7 @@ export function App() {
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
         {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
+        {!presenting && <BrowserReviewAsk />}
         {/* Last, so it is drawn over any open dialog and takes the focus from it. */}
         <StaleTabDialog />
         <Toasts />
