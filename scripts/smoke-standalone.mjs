@@ -7,8 +7,9 @@
  * Run `node scripts/package-standalone.mjs`, then `node scripts/smoke-standalone.mjs`. Set
  * `SMOKE_STANDALONE=<tarball>` to pick a bundle. Set `SMOKE_STANDALONE_UPGRADE=<newer tarball>`
  * alongside it to rehearse symlink upgrade, diagram/finding comparison, rollback to the original
- * archive, and restore from the untouched pre-upgrade backup (issue #874). Sibling
- * `SHA256SUMS.txt` files are verified when present.
+ * archive, and restore from the untouched pre-upgrade backup (issue #874). Upgrade mode requires
+ * a valid sibling `SHA256SUMS.txt` for both archives before launching the browser or extracting;
+ * single-archive mode checks one when present.
  */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -69,21 +70,22 @@ async function resolveTarball(value, label) {
   return named
 }
 
-/** Verifies the archive against a sibling SHA256SUMS.txt when present. */
-async function verifySiblingChecksum(tarball) {
+/** Verifies the archive against a sibling SHA256SUMS.txt; fails when missing if `required` is set. */
+async function verifySiblingChecksum(tarball, { required = false } = {}) {
   const digest = await sha256(tarball)
   const sumsPath = join(dirname(tarball), SUMS_NAME)
   try {
     await access(sumsPath)
   } catch {
+    if (required) throw new Error(`Missing required checksum manifest ${sumsPath} for ${basename(tarball)}`)
     return { checked: false, digest, sumsPath: null }
   }
   const target = basename(tarball)
-  const match = (await readFile(sumsPath, 'utf8')).split(/\r?\n/)
+  const matches = (await readFile(sumsPath, 'utf8')).split(/\r?\n/)
     .map((line) => line.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/i))
-    .find((parts) => parts && parts[2] === target)
-  assert(match, `${sumsPath} does not contain a checksum entry for ${target}`)
-  assert.equal(digest, match[1].toLowerCase(), `SHA-256 mismatch for ${target}: expected ${match[1]}, got ${digest}`)
+    .filter((parts) => parts && parts[2] === target)
+  assert.equal(matches.length, 1, `${sumsPath} must contain exactly one checksum entry for ${target} (found ${matches.length})`)
+  assert.equal(digest, matches[0][1].toLowerCase(), `SHA-256 mismatch for ${target}: expected ${matches[0][1]}, got ${digest}`)
   return { checked: true, digest, sumsPath }
 }
 
@@ -379,13 +381,14 @@ async function rehearseUpgradeAndRollback(browser, { oldTarball, newTarball, old
   } finally { await rm(hostRoot, { recursive: true, force: true }) }
 }
 
+const upgradeValue = process.env.SMOKE_STANDALONE_UPGRADE
 const oldTarball = await resolveTarball(process.env.SMOKE_STANDALONE, 'standalone')
-const oldCheck = await verifySiblingChecksum(oldTarball)
+const oldCheck = await verifySiblingChecksum(oldTarball, { required: Boolean(upgradeValue) })
+const newTarball = upgradeValue ? await resolveTarball(upgradeValue, 'upgrade standalone') : null
+const newCheck = newTarball ? await verifySiblingChecksum(newTarball, { required: true }) : null
 const browser = await chromium.launch()
 try {
-  if (process.env.SMOKE_STANDALONE_UPGRADE) {
-    const newTarball = await resolveTarball(process.env.SMOKE_STANDALONE_UPGRADE, 'upgrade standalone')
-    const newCheck = await verifySiblingChecksum(newTarball)
+  if (newTarball && newCheck) {
     await rehearseUpgradeAndRollback(browser, { oldTarball, newTarball, oldCheck, newCheck })
   } else {
     const unpacked = await mkdtemp(join(tmpdir(), 'smoke-standalone-'))

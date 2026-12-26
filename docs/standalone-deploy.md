@@ -202,8 +202,11 @@ node scripts/package-standalone.mjs
 node scripts/smoke-standalone.mjs
 ```
 
-It verifies a sibling `SHA256SUMS.txt` when present (and rejects a tampered or
-mismatched entry), creates a block, names it, reloads and finds the work back,
+It verifies a sibling `SHA256SUMS.txt` when present (requiring exactly one
+matching entry and rejecting a tampered or mismatched hash); in single-archive
+mode, a missing `SHA256SUMS.txt` is still allowed for compatibility and logged as
+`checksum not checked`. It creates a block, names it, reloads and finds the work
+back,
 follows the deep link the app offers, downloads the diagram file and opens it
 again into an empty diagram, opens an unknown path and lands back at the app,
 follows a share link and reads the refusal, fetches a policy address it types
@@ -220,13 +223,15 @@ SMOKE_STANDALONE_UPGRADE=/path/to/new/sruja-standalone-<new>.tar.gz \
 node scripts/smoke-standalone.mjs
 ```
 
-The rehearsal verifies both sibling checksums, unpacks both releases beside a
-`sruja` symlink, serves the symlink with `Cache-Control: no-store` and per-request
-path resolution, runs the full walk on the original release, switches the
-symlink to the upgrade and checks `/STANDALONE.md`, saved diagrams, storage keys
-and Review-tab findings, switches back to the original archive and asserts zero
-diagram or finding loss, restores the untouched pre-upgrade JSON backups in a
-fresh browser context, and runs the startup-failure check.
+The rehearsal requires a sibling `SHA256SUMS.txt` beside **both** archives,
+each with exactly one matching entry and a valid SHA-256 digest, before
+launching Chromium or extracting either archive. It unpacks both releases beside
+a `sruja` symlink, serves the symlink with `Cache-Control: no-store` and
+per-request path resolution, runs the full walk on the original release,
+switches the symlink to the upgrade and checks `/STANDALONE.md`, saved diagrams,
+storage keys and Review-tab findings, switches back to the original archive and
+asserts zero diagram or finding loss, restores the untouched pre-upgrade JSON
+backups in a fresh browser context, and runs the startup-failure check.
 
 ## Verified upgrade and rollback rehearsal (#874)
 
@@ -243,8 +248,9 @@ using two clean release tags built with `node scripts/package-standalone.mjs`:
 - **Manual:** check out each release tag in an isolated temporary worktree, run
   `node scripts/package-standalone.mjs`, confirm `shasum -a 256 -c SHA256SUMS.txt`,
   and invoke `scripts/smoke-standalone.mjs` with `SMOKE_STANDALONE` and
-  `SMOKE_STANDALONE_UPGRADE` (plus one negative run with a corrupted
-  `SHA256SUMS.txt` confirming non-zero exit before browser launch).
+  `SMOKE_STANDALONE_UPGRADE` (plus negative upgrade-mode checks for a missing
+  manifest on either side, wrong checksum on either side, missing entry, and
+  duplicate entry, and a legacy single-archive run with no `SHA256SUMS.txt`).
 - **Automated (`scripts/smoke-standalone.mjs`):** checksum check, unpack and
   `ln -sfn` install, baseline offline walk, symlink upgrade to `0.12.0`,
   diagram/finding comparison, symlink rollback to `0.11.1`, untouched backup
