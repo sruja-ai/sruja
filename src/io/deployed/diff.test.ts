@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { manifest as aws } from '../../packs/aws/manifest.ts'
 import { core } from '../../packs/core/manifest.ts'
+import { runRules } from '../../rules/engine.ts'
 import { model, node } from '../../testing/fixtures.ts'
 import { readCompose } from './compose.ts'
 import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity } from './diff.ts'
@@ -70,6 +71,21 @@ services:
     const diff = diffDeployed(current, deployed.model)
     const accepted = { addNodes: new Set(diff.addedNodes.map((block) => block.id)) }
     expect(applyDeployedChanges(current, diff, accepted, [core]).nodes.map((block) => block.props)).toEqual(expected)
+  })
+
+  it('stores only what the file gives, and records that the rest came from a file', () => {
+    const deployed = readCompose('services:\n  proxy:\n    image: nginx\n  db:\n    image: postgres:17\n')
+    if (!deployed.ok) throw new Error(deployed.error)
+    const current = model([])
+    const diff = diffDeployed(current, deployed.model)
+    const added = applyDeployedChanges(current, diff, { addNodes: new Set(diff.addedNodes.map((block) => block.id)) }, [core])
+    for (const { nodes } of [deployed.model, added]) {
+      expect(nodes.map(({ props, evidence }) => ({ props, evidence }))).toEqual(
+        nodes.map(() => ({ props: {}, evidence: { '': { origin: 'imported', tool: 'deployed file' } } })),
+      )
+    }
+    // An imported block is not a guess, so nothing waits for a confirmation that would block CI.
+    expect(runRules(added, [core]).filter(({ kind }) => kind === 'invariant')).toEqual([])
   })
 
   it('keeps current diagram untouched when nothing is accepted', () => {

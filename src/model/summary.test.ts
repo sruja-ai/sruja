@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { manifest as aws } from '../packs/aws/manifest.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { defaultProps } from './defaults.ts'
@@ -39,6 +40,22 @@ describe('blockSummary', () => {
     expect(blockSummary([core], 'database', props('database'))).toBe('1 replica · no backups')
     expect(blockSummary([core], 'database', props('database', { replicas: 2, backups: true }))).toBe('2 replicas · backups')
     expect(blockSummary([core], 'database', props('database', { replicas: 2, backups: true, stateful: false }))).toBe('2 replicas · backups · can be made again')
+  })
+
+  it.each(['outline import', 'mermaid import', 'deployed file'])('says what a block from an %s never gave is unknown', (tool) => {
+    const evidence = { '': { origin: 'imported', tool } } as const
+    const said = (type: string, stored = {}) => blockSummary([core], type, stored, evidence)
+    expect(said('database')).toBe('Replicas unknown · Backups unknown')
+    expect(said('database', { replicas: 1, backups: false })).toBe('1 replica · no backups')
+    expect(said('cache', { instances: 2 })).toBe('2 instances · TTL unknown')
+    expect(said('queue')).toBe('Consumers unknown · DLQ unknown')
+    expect(said('loadBalancer')).toBe('Instances unknown')
+    expect(said('fileStore')).toBe('Copies unknown')
+  })
+
+  it('keeps what a cloud product declares about itself', () => {
+    const evidence = { '': { origin: 'imported', tool: 'deployed file' } } as const
+    expect(blockSummary([core, aws], 's3', {}, evidence)).toBe('3 copies')
   })
 
   it('sums up a cache', () => {

@@ -1,4 +1,4 @@
-import { nextId, freshBlockProps, defaultConnectionProps, idPrefix } from '../../model/defaults.ts'
+import { nextId, defaultConnectionProps, idPrefix } from '../../model/defaults.ts'
 import { isGroup } from '../../model/groups.ts'
 import { isNote } from '../../model/notes.ts'
 import { isStandIn } from '../../model/standIn.ts'
@@ -282,11 +282,10 @@ export function applyDeployedChanges(
   for (const dep of diff.addedNodes) {
     if (!accepted.addNodes?.has(dep.id)) continue
     const id = nextId({ ...next, nodes: [...next.nodes, ...addedNodes] }, idPrefix(packs, dep.type))
-    const props = { ...freshBlockProps(packs, dep.type), ...dep.props }
-    const type = dep.type
+    const { type, props, evidence } = dep
     addPackForType(type)
-    addedNodes.push({ id, type, name: dep.name, props })
-    const size = sizeFor(dep.name, blockSummary(packs, type, props))
+    addedNodes.push({ id, type, name: dep.name, props, ...(evidence && { evidence }) })
+    const size = sizeFor(dep.name, blockSummary(packs, type, props, evidence))
     nextLayout[id] = { x: startX, y: cursorY, w: size.w, h: size.h }
     cursorY += size.h + 48
     depToNewId.set(dep.id, id)

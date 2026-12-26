@@ -1,4 +1,4 @@
-import { isFromOutline, isServiceSetting, serviceSettingStatus } from './serviceSettings.ts'
+import { isFromPartialSource, isServiceSetting, isUnknownSetting, settingStatus } from './serviceSettings.ts'
 import type { EvidenceRecord, JsonValue, Props } from './types.ts'
 import { defaultsOfNode, fieldsOfNode } from '../packs/properties.ts'
 import { lineage } from '../packs/resolve.ts'
@@ -14,16 +14,19 @@ export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 
-const summaries: Record<string, (props: Props) => string> = {
-  database: (props) =>
-    [plural(count(props.replicas), 'replica'), props.backups === true ? 'backups' : 'no backups', props.stateful === false ? 'can be made again' : null]
+/** Returns `text`, or `unknown` when the source of the block never gave the setting. */
+type Say = (key: string, text: string, unknown: string) => string
+
+const summaries: Record<string, (props: Props, say: Say) => string> = {
+  database: (props, say) =>
+    [say('replicas', plural(count(props.replicas), 'replica'), 'Replicas unknown'), say('backups', props.backups === true ? 'backups' : 'no backups', 'Backups unknown'), props.stateful === false ? 'can be made again' : null]
       .filter(Boolean)
       .join(' · '),
-  cache: (props) => `${plural(count(props.instances), 'instance')} · ${typeof props.ttlSeconds === 'number' ? `TTL ${props.ttlSeconds}s` : 'no TTL'}`,
-  queue: (props) => `${plural(count(props.consumers), 'consumer')} · ${props.deadLetter === true ? 'DLQ' : 'no DLQ'}`,
-  loadBalancer: (props) => plural(count(props.instances), 'instance'),
+  cache: (props, say) => `${say('instances', plural(count(props.instances), 'instance'), 'Instances unknown')} · ${say('ttlSeconds', typeof props.ttlSeconds === 'number' ? `TTL ${props.ttlSeconds}s` : 'no TTL', 'TTL unknown')}`,
+  queue: (props, say) => `${say('consumers', plural(count(props.consumers), 'consumer'), 'Consumers unknown')} · ${say('deadLetter', props.deadLetter === true ? 'DLQ' : 'no DLQ', 'DLQ unknown')}`,
+  loadBalancer: (props, say) => say('instances', plural(count(props.instances), 'instance'), 'Instances unknown'),
   externalSystem: (props) => (props.owned === true ? 'run by us' : 'run by others'),
-  fileStore: (props) => [count(props.copies) === 1 ? '1 copy' : `${count(props.copies)} copies`, props.rebuildable === true ? 'can be made again' : null].filter(Boolean).join(' · '),
+  fileStore: (props, say) => [say('copies', count(props.copies) === 1 ? '1 copy' : `${count(props.copies)} copies`, 'Copies unknown'), props.rebuildable === true ? 'can be made again' : null].filter(Boolean).join(' · '),
   job: (props) => [props.restartable === true ? 'can start again' : null, props.watched === true ? 'watched' : null].filter(Boolean).join(' · '),
 }
 
@@ -39,19 +42,20 @@ export function blockSummary(packs: readonly PackManifest[], type: string, props
   const own = chain.find((entry) => entry.summary !== undefined)?.summary
   if (own !== undefined) {
     const status = chain.some((entry) => entry.type === 'service')
-      ? (key: string) => isServiceSetting(packs, type, key) ? serviceSettingStatus(key, props[key], evidence) : 'set'
+      ? (key: string) => isServiceSetting(packs, type, key) ? settingStatus(key, props[key], evidence) : 'set'
       : undefined
     return fromTemplate(own, values, fieldsOfNode(packs, type), status)
   }
 
   const kind = chain.find((entry) => entry.type === 'service' || Object.hasOwn(summaries, entry.type))
   if (kind?.type === 'service') return serviceSummary(values, props, evidence)
-  return kind ? summaries[kind.type]!(values) : ''
+  const say: Say = (key, text, unknown) => (isUnknownSetting(packs, { type, props, evidence }, key) ? unknown : text)
+  return kind ? summaries[kind.type]!(values, say) : ''
 }
 
 function serviceSummary(values: Props, stored: Props, evidence: EvidenceRecord | undefined): string {
   const describe = (key: string, word: string, unknown: string) => {
-    const status = serviceSettingStatus(key, stored[key], evidence)
+    const status = settingStatus(key, stored[key], evidence)
     if (status === 'unknown') return unknown
     return status === 'set' ? word : `${word} (${status})`
   }
@@ -60,7 +64,7 @@ function serviceSummary(values: Props, stored: Props, evidence: EvidenceRecord |
     describe('instances', plural(count(values.instances), 'instance'), 'Instances unknown'),
     describe('stateless', values.stateless === false ? 'stateful' : 'stateless', 'Statefulness unknown'),
   ]
-  if (values.autoscaling === true || evidence?.autoscaling || (stored.autoscaling === false && isFromOutline(evidence))) {
+  if (values.autoscaling === true || evidence?.autoscaling || (stored.autoscaling === false && isFromPartialSource(evidence))) {
     parts.push(describe('autoscaling', values.autoscaling === true ? 'autoscaling on' : 'autoscaling off', 'Autoscaling unknown'))
   }
   return parts.join(' · ')
@@ -74,7 +78,7 @@ function fromTemplate(
   template: string,
   values: Props,
   fields: readonly PropField[],
-  statusOf?: (key: string) => ReturnType<typeof serviceSettingStatus>,
+  statusOf?: (key: string) => ReturnType<typeof settingStatus>,
 ): string {
   const parts = template.split(' · ').flatMap((part) => {
     let said = part

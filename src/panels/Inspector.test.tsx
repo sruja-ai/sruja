@@ -11,6 +11,7 @@ import { edge, model, node, savedWith, stored, systemRecord } from '../testing/f
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
 
+import type { Props } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { coreFindings } from '../testing/fixtures.ts'
@@ -757,5 +758,14 @@ describe('evidence in the inspector', () => {
 
     expect(said).toContain('Inferred')
     expect(said).toContain('aria-label="Confirm the block itself"')
+  })
+
+  it('offers to confirm a setting an imported file never gave, and says nothing of the kind once it is stored', () => {
+    const imported = (props: Props) => model([{ ...node('db1', 'database'), props, evidence: { '': { origin: 'imported', tool: 'deployed file' } } }])
+
+    const said = show(imported({ replicas: 1 }), { nodes: ['db1'], edges: [] })
+    expect(said).toContain('Unknown. The control shows the suggested default.')
+    expect(said).toContain('aria-label="Confirm Backups"')
+    expect(said).not.toContain('aria-label="Confirm Replicas"')
   })
 })

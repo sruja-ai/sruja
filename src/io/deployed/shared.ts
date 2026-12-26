@@ -1,9 +1,10 @@
-import { coreRef, defaultConnectionProps, freshBlockProps, idPrefix } from '../../model/defaults.ts'
+import { DEPLOYED_SOURCE } from '../../model/evidence.ts'
+import { coreRef, defaultConnectionProps, idPrefix } from '../../model/defaults.ts'
 import type { Interaction } from '../../model/connections.ts'
 import { withCall } from '../../model/connections.ts'
 import { sizeFor } from '../../model/blockText.ts'
 import { blockSummary } from '../../model/summary.ts'
-import type { Layout, Model, ModelEdge, ModelNode, PackRef, Props } from '../../model/types.ts'
+import type { EvidenceRecord, Layout, Model, ModelEdge, ModelNode, PackRef, Props } from '../../model/types.ts'
 import type { PackManifest } from '../../packs/types.ts'
 import { core } from '../../packs/core/manifest.ts'
 
@@ -106,10 +107,12 @@ export function buildDeployedModel(
   blocks.forEach((draft, index) => {
     const id = allocId(idPrefix(packs, draft.type))
     keyToId.set(draft.key, id)
-    const props = { ...freshBlockProps(packs, draft.type), ...(draft.props ?? {}) }
-    const node: ModelNode = { id, type: draft.type, name: draft.name, props }
+    // Only what the file says is stored. Anything else stays unknown rather than taking a default.
+    const props = draft.props ?? {}
+    const evidence: EvidenceRecord = { '': { origin: 'imported', tool: DEPLOYED_SOURCE } }
+    const node: ModelNode = { id, type: draft.type, name: draft.name, props, evidence }
     nodes.push(node)
-    const size = sizeFor(draft.name, blockSummary(packs, draft.type, props))
+    const size = sizeFor(draft.name, blockSummary(packs, draft.type, props, evidence))
     const col = index % cols
     const row = Math.floor(index / cols)
     layout[id] = { x: 40 + col * 260, y: 40 + row * 140, w: size.w, h: size.h }
