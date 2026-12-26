@@ -16,6 +16,8 @@ export type LocalLinkClient = {
   /** Saves the file as it was opened, by the revision it was read with. Refuses when it changed on disk since. */
   saveFile(text: string, revision: string): Promise<{ revision: string }>
   shareOpen(state: SharedOpen): Promise<{ revision: string }>
+  /** Takes back what was shared: the agent's side then has nothing open, until the page shares again. */
+  unshareOpen(): Promise<void>
   readOpen(): Promise<{ revision: string | null; suggestion: unknown }>
   /** Ends the link from the page: nothing can be read or saved afterwards. */
   stop(): Promise<void>
@@ -74,6 +76,7 @@ export function localLinkClient(secret: string, origin: string, fetch: LinkFetch
     readFile: async () => (await ask(secret, origin, fetch, 'GET', '/link/file')) as unknown as LinkFile,
     saveFile: async (text, revision) => (await ask(secret, origin, fetch, 'PUT', '/link/file', { revision, text })) as { revision: string },
     shareOpen: async (state) => ({ revision: String((await ask(secret, origin, fetch, 'PUT', '/link/open', state)).revision) }),
+    unshareOpen: async () => void (await ask(secret, origin, fetch, 'DELETE', '/link/open')),
     readOpen: async () => (await ask(secret, origin, fetch, 'GET', '/link/open')) as { revision: string | null; suggestion: unknown },
     stop: async () => void (await ask(secret, origin, fetch, 'POST', '/link/stop', {})),
   }

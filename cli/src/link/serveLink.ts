@@ -14,8 +14,8 @@ import type { LinkSession } from './session.ts'
 /*
  * The link's own small HTTP server. It listens on 127.0.0.1 only, answers only the exact address
  * it listens on (Host and Origin), serves the packaged editor from memory, and offers the page
- * four things behind the session secret: read the one file, save it, share what is open, and stop.
- * Nothing here is reached by an agent's tool: those go through the session directly.
+ * four things behind the session secret: read the one file, save it, share what is open or take
+ * that back, and stop. Nothing here is reached by an agent's tool: those go through the session directly.
  */
 
 export type LinkServer = {
@@ -172,6 +172,11 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
         const shared = session.share(await jsonObject(req))
         if (shared.ok) return json(res, 200, { revision: shared.revision })
         throw new Refused(400, shared.reason)
+      },
+      // The page has another diagram open, or the link refused what it tried to share: what it shared before is taken back, so the agent is not left with it as what is open now.
+      DELETE: async (_req, res) => {
+        session.unshare()
+        json(res, 200, { revision: null })
       },
     },
     '/link/stop': {

@@ -152,6 +152,47 @@ describe('the link session', () => {
     expect(heard).toEqual([1, 2])
   })
 
+  it('tells its listeners when a page paired, once, and not for a refused code', () => {
+    const session = createLinkSession({ file: FILE })
+    const heard: number[] = []
+    session.onPair(() => heard.push(1))
+    session.onPair(() => heard.push(2))
+    session.pair('wrong')
+    expect(heard).toEqual([])
+    session.pair(session.code)
+    expect(heard).toEqual([1, 2])
+    session.stop()
+    expect(heard).toEqual([1, 2])
+  })
+
+  it('says how much longer its code stands', () => {
+    let now = 10_000
+    const session = createLinkSession({ file: FILE, now: () => now })
+    expect(session.codeTimeLeft).toBe(CODE_LIFETIME_MS)
+    now += 15_000
+    expect(session.codeTimeLeft).toBe(CODE_LIFETIME_MS - 15_000)
+    now += CODE_LIFETIME_MS
+    expect(session.codeTimeLeft).toBe(0)
+  })
+
+  it('takes back what the page shared, and leaves a suggestion that waits for the person', () => {
+    const session = createLinkSession({ file: FILE })
+    const { revision } = session.share(opened()) as { revision: string }
+    expect(session.hold(suggestion(revision)).ok).toBe(true)
+
+    session.unshare()
+
+    expect(session.opened).toBeNull()
+    // Nothing is open to the agent, so nothing can be suggested against it; what waits is still the person's to see.
+    expect(session.hold(suggestion(revision))).toEqual({ ok: false, reason: 'nothing-open' })
+    expect(session.suggestion?.baseRevision).toBe(revision)
+    // Sharing again puts the diagram back as it is now.
+    expect(session.share(opened('orders v2'))).toEqual({ ok: true, revision: expect.stringMatching(/^sha256:/) })
+    session.stop()
+    session.unshare()
+    expect(session.opened).toBeNull()
+  })
+
   it('ends at once when stopped: nothing pairs, authorizes, shares or is read afterwards', () => {
     const session = createLinkSession({ file: FILE })
     const { secret } = session.pair(session.code) as { secret: string }

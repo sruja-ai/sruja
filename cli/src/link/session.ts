@@ -84,6 +84,7 @@ class Session {
   #stopped = false
   #opened: OpenDiagram | null = null
   #waiting: Suggestion[] = []
+  #onPair = new Set<() => void>()
   #onStop = new Set<() => void>()
 
   constructor(file: string, now: () => number) {
@@ -120,6 +121,16 @@ class Session {
     return this.#code
   }
 
+  /** How much longer the code stands, in milliseconds: nothing once it has expired. */
+  get codeTimeLeft(): number {
+    return Math.max(0, CODE_LIFETIME_MS - (this.#now() - this.#bornAt))
+  }
+
+  /** Hears, once, that a page paired with the code. A refused code is not heard. */
+  onPair(listener: () => void): void {
+    this.#onPair.add(listener)
+  }
+
   get stopped(): boolean {
     return this.#stopped
   }
@@ -140,6 +151,8 @@ class Session {
     const secret = randomBytes(32).toString('base64url')
     this.#secretHash = digest(secret)
     this.#paired = true
+    for (const listener of this.#onPair) listener()
+    this.#onPair.clear()
     return { ok: true, secret }
   }
 
@@ -155,6 +168,11 @@ class Session {
     // The name is part of what is open: renaming the diagram is an edit like any other.
     this.#opened = { ...open, revision: revisionOf(new TextEncoder().encode(JSON.stringify([open.name, open.diagram]))) }
     return { ok: true, revision: this.#opened.revision }
+  }
+
+  /** Takes back what the page shared, so nothing is open to the agent until the page shares again. A suggestion that waits is left for the person. */
+  unshare(): void {
+    if (!this.#stopped) this.#opened = null
   }
 
   hold(value: unknown): Held {

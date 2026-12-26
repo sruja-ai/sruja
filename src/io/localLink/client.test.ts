@@ -56,7 +56,7 @@ describe('the page side of the local link', () => {
   it('reads the file, saves it with the revision it opened with, shares what is open, and stops', async () => {
     const { fetch, asked } = link((path, init) => {
       if (path === '/link/file') return init.method === 'PUT' ? { status: 200, body: { revision: 'sha256:new' } } : { status: 200, body: { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: '{}' } }
-      if (path === '/link/open') return { status: 200, body: { revision: 'sha256:open', suggestion: null } }
+      if (path === '/link/open') return init.method === 'DELETE' ? { status: 200, body: { revision: null } } : { status: 200, body: { revision: 'sha256:open', suggestion: null } }
       if (path === '/link/stop') return { status: 200, body: { stopped: true } }
       return { status: 404, body: {} }
     })
@@ -70,6 +70,9 @@ describe('the page side of the local link', () => {
     expect(await client.shareOpen(shared)).toEqual({ revision: 'sha256:open' })
     expect(asked.at(-1)).toMatchObject({ path: '/link/open', method: 'PUT', body: shared })
     expect(await client.readOpen()).toEqual({ revision: 'sha256:open', suggestion: null })
+    // Taking back what was shared carries nothing of what is open now: not even its name.
+    await client.unshareOpen()
+    expect(asked.at(-1)).toEqual({ path: '/link/open', method: 'DELETE', headers: { authorization: `Bearer ${SECRET}` }, body: undefined })
     await client.stop()
     expect(asked.at(-1)).toMatchObject({ path: '/link/stop', method: 'POST' })
   })

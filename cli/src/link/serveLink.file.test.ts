@@ -131,6 +131,22 @@ describe('the one file over the local link', () => {
     expect((await api('/link/open', { method: 'PUT', secret, body: { name: 'orders' } })).status).toBe(400)
     expect((await api('/link/open', { method: 'PUT', secret, body: '{ "' + 'a'.repeat(200) })).status).toBe(400)
   })
+  it('takes back what is open when the paired page asks, so the agent\'s side is left with nothing of another diagram', async () => {
+    const { api, pair, session } = await start()
+    const { secret } = await pair()
+    const shared = await api('/link/open', { method: 'PUT', secret, body: { name: 'orders', diagram: DIAGRAM, selection: { nodes: ['svc'], edges: [] } } })
+    expect(shared.status).toBe(200)
+    expect(session.opened?.name).toBe('orders')
+
+    const takenBack = await api('/link/open', { method: 'DELETE', secret })
+    expect(takenBack.status).toBe(200)
+    expect(await takenBack.json()).toEqual({ revision: null })
+    expect(session.opened).toBeNull()
+    expect(await (await api('/link/open', { secret })).json()).toEqual({ revision: null, suggestion: null })
+
+    // Only the paired page can: without the secret, it is the ask of a page that came without a code.
+    expect((await api('/link/open', { method: 'DELETE', secret: null })).status).toBe(401)
+  })
   it('refuses a body over the cap, and one that is not JSON', async () => {
     const { api, pair } = await start()
     const { secret } = await pair()
