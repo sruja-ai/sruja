@@ -72,6 +72,9 @@ export function FindingCard({
   const packs = useDiagram((state) => state.packs)
   const label = blockingLabel(question)
   const quiet = quietAdvisory && question.kind !== 'invariant'
+  const impact = question.kind === 'invariant'
+    ? question.outcome === 'unverified' ? 'Needs confirmation · blocks checks' : 'Rule broken · blocks checks'
+    : quiet ? 'Suggestion' : 'Suggestion · does not block checks'
   // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
   const note = useDiagram((state) => state.model.dismissalNotes?.[questionKey(question)] ?? '')
   // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
@@ -159,8 +162,7 @@ export function FindingCard({
           </span>
           {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
-        {/* Whether it blocks a check and what kind it is (kept in full for screen readers and hover; quieted visually when no invariants exist). */}
-        <span className="finding__kind" title={quiet ? label : undefined}>{quiet ? <><span className="visually-hidden">Does not block CI · </span>advisory</> : label}</span>
+        <span className="finding__kind" title={label}>{impact}</span>
         <span className="finding__question">{question.question}</span>
         {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
         {several ? (
@@ -244,6 +246,7 @@ export function FindingCard({
       )}
       {whyOpen && (
         <div className="finding__details">
+          <span className="finding__kind-detail">{label}</span>
           <span className="finding__why">{question.why}</span>
           {inputs && inputs.length > 0 && <FindingInputsList entries={inputs} />}
           {question.suggestion && (

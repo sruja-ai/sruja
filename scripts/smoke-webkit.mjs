@@ -462,12 +462,12 @@ if (PERF) {
     assert((await outside(laptop)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(laptop))}`)
     console.log(`${LABEL}, 1440 by 900: the example is open with ${await laptop.locator('.react-flow__node').count()} blocks, and nothing stands outside the window.`)
     await laptop.close()
+    if (BROWSER === 'chromium' || BROWSER === 'webkit') await checkPolicyEditor(browser, url)
     if (BROWSER === 'chromium') {
       await checkConnections(browser, url)
       await checkOutline(browser, url)
       await checkPolicyRetry(browser, url)
       await checkPolicyDismiss(browser, url)
-      await checkPolicyEditor(browser, url)
       await checkPolicyRecords(browser, url)
       await checkPolicyRecordsUnavailable(browser, url)
       await checkPolicyRecordsStartup(browser, url)

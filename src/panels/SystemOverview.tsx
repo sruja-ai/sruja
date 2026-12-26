@@ -221,7 +221,9 @@ function OverviewHome({
           <div className="overview__context-heading">
             <h3 className="overview__subheading" id="overview-context-heading">
               System context
-              <span className="overview__context-from">{context.authored ? 'C4 · level 1, as drawn' : 'C4 · derived from the diagrams, no level 1 drawn'}</span>
+              <span className="overview__context-from" title={context.authored ? 'C4 · level 1, as drawn' : 'C4 · derived from the diagrams, no level 1 drawn'}>
+                {context.authored ? 'From the system context diagram' : 'Inferred from the other diagrams'}
+              </span>
             </h3>
             <button ref={toggle} type="button" className="overview__unfold" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
               {unfolded ? 'Back to summary' : 'Show every participant'}

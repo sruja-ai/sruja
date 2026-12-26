@@ -322,6 +322,8 @@ export async function checkBlockerJump(browser, url) {
       })
       assert(await blockerCard.evaluate((el) => el.classList.contains('is-marked')), `${run.label}: blocker card is not marked`)
       await blockerCard.locator('.finding__why').waitFor()
+      assert.equal(await blockerCard.locator('.finding__kind').innerText(), 'Rule broken · blocks checks')
+      assert.equal(await blockerCard.locator('.finding__kind-detail').innerText(), 'Blocks CI · invariant · violated')
       const propsButton = blockerCard.getByRole('button', { name: 'Open the properties of Orders → Payments', exact: true })
       await propsButton.waitFor()
 
@@ -337,11 +339,11 @@ export async function checkBlockerJump(browser, url) {
       await viewGroup.waitFor()
       assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true', `${run.label}: Design only view was not preserved on return`)
       const statusText = (await page.locator('#inspector-panel [role="status"]').first().innerText()).replace(/\s+/g, ' ').trim()
-      assert.match(statusText, /Nothing blocks CI/, `${run.label}: gate clear not announced: ${statusText}`)
+      assert.match(statusText, /No blockers in this diagram’s checks/, `${run.label}: gate clear not announced: ${statusText}`)
       assert.equal(await page.locator('.review__blocker-jump').count(), 0, `${run.label}: blocker button still present after fixing`)
       assert.equal(await cardOf(page, 'What happens to a message that keeps failing?', 'Jobs').count(), 1, `${run.label}: advisory queue card disappeared`)
       assert.match(statusText, /1 about running it, grouped below/, `${run.label}: high advisory deployment count missing`)
-      console.log(`Blocker jump (${run.label}): reached blocker, opened properties, fixed retries, returned to Design only view with Nothing blocks CI and advisories intact.`)
+      console.log(`Blocker jump (${run.label}): reached blocker, opened properties, fixed retries, returned to Design only view with No blockers in this diagram’s checks and advisories intact.`)
     } finally {
       await context.close()
     }

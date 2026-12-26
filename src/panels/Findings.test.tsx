@@ -334,7 +334,7 @@ describe('the review', () => {
 /*
  * Whether a question blocks a check (#449). A card showed a finding's severity and its question, never its kind or
  * outcome, so an invariant the CLI blocks on and an advisory it does not read alike but for the severity word. That word
- * cannot stand in for the kind: a high advisory does not block, and a warn invariant does. The CLI's own words for the
+ * cannot stand in for the kind: a high advisory does not block, and a warn invariant does. Plain words for the
  * kind and the outcome are said on the card at rest and in the name a screen reader gives its button.
  */
 describe('whether a question blocks a check', () => {
@@ -388,14 +388,14 @@ describe('whether a question blocks a check', () => {
 
   // The evidence on #197: `npm run cli -- check --json` exits 1 with `orders->payments` (warn · invariant · violated) in
   // `blocking`, and `orders->ledger` (info · advisory) out of it. Each card says the same, without "Why this question" opened.
-  it("says on each card of the fixture whether it blocks CI, in the CLI's words, at rest and in its accessible name", async () => {
+  it("says on each card of the fixture whether it blocks CI, in plain words, at rest and in its accessible name", async () => {
     await openMixedKinds()
 
     const html = renderToStaticMarkup(<Findings />)
 
     expect(cardNames(html)).toEqual([
-      callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated'),
-      callCardName('Info', 'Ledger', 'Does not block CI · advisory'),
+      callCardName('Consider', 'Payments', 'Rule broken · blocks checks'),
+      callCardName('Info', 'Ledger', 'Suggestion · does not block checks'),
     ])
     // At rest: the reason is still behind "Why this question".
     expect(html).not.toMatch(/class="finding__why"/)
@@ -410,7 +410,7 @@ describe('whether a question blocks a check', () => {
     const html = renderToStaticMarkup(<Findings />)
 
     expect(summaryOf(html)).toBe('1 question 1 info Show 1 CI blocker')
-    expect(cardNames(html)).toEqual([callCardName('Info', 'Ledger', 'Does not block CI · advisory')])
+    expect(cardNames(html)).toEqual([callCardName('Info', 'Ledger', 'Suggestion · does not block checks')])
     expect(words(html)).toContain('Show 1 put aside')
     expect(html).toMatch(/<button[^>]*class="review__count review__blocker-jump is-high"[^>]*aria-label="Show 1 CI blocker: Orders → Payments \(put aside\)\.[^"]*"[^>]*>Show 1 CI blocker<\/button>/)
 
@@ -418,7 +418,7 @@ describe('whether a question blocks a check', () => {
     const asked = runRules(useDiagram.getState().model, [core], { includeDismissed: true }).filter((finding) => findingKey(finding) === PAYMENTS_ASKED)
     expect(asked).toHaveLength(1)
     const card = renderToStaticMarkup(<FindingCard question={mergeFindings(asked)[0]!} about="Orders → Payments" putAside open onToggle={() => undefined} nameOf={(id) => id} leave={() => undefined} />)
-    expect(cardNames(card)).toEqual([callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated')])
+    expect(cardNames(card)).toEqual([callCardName('Consider', 'Payments', 'Rule broken · blocks checks')])
 
     // With the advisory put aside too, nothing is open and one still blocks: the header says so above the empty review.
     useDiagram.getState().setDismissed(['core-timeout-budget:orders->ledger'], true)
@@ -441,8 +441,8 @@ describe('whether a question blocks a check', () => {
     )
     const html = renderToStaticMarkup(<Findings />)
     expect(cardNames(html)).toEqual([
-      callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated'),
-      callCardName('Consider', 'Ledger', 'Blocks CI · invariant · violated'),
+      callCardName('Consider', 'Payments', 'Rule broken · blocks checks'),
+      callCardName('Consider', 'Ledger', 'Rule broken · blocks checks'),
     ])
     expect(summaryOf(html)).toBe('2 questions 2 consider Show 2 CI blockers')
     expect(html).toMatch(/aria-label="Show 2 CI blockers\. First: Orders → Payments\.[^"]*"/)
@@ -469,9 +469,9 @@ describe('whether a question blocks a check', () => {
 
     // The pack is named on each card, since more than one is registered.
     expect(cardNames(html)).toEqual([
-      'Consider alpha · One Does not block CI · advisory Why? Show it on the canvas.',
-      'Consider beta · One Blocks CI · invariant · violated Why? Show it on the canvas.',
-      'Consider gamma · One Blocks CI · invariant · unverified Why? Show it on the canvas.',
+      'Consider alpha · One Suggestion · does not block checks Why? Show it on the canvas.',
+      'Consider beta · One Rule broken · blocks checks Why? Show it on the canvas.',
+      'Consider gamma · One Needs confirmation · blocks checks Why? Show it on the canvas.',
     ])
     expect(summaryOf(html)).toBe('3 questions 3 consider Show 1 CI blocker 1 unverified · to confirm')
     // Red is kept for the rule proven broken.
@@ -510,14 +510,14 @@ describe('whether a question blocks a check', () => {
       // Removing the blocking target leaves the high advisory visible and announces that nothing blocks CI.
       await useDiagram.getState().open(model([node('alpha', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
       const after = renderToStaticMarkup(<Findings />)
-      expect(summaryOf(after)).toBe('1 question 1 high Nothing blocks CI')
+      expect(summaryOf(after)).toBe('1 question 1 high No blockers in this diagram’s checks')
       expect(words(after)).toContain('Loud question?')
     } finally {
       useUi.setState({ reviewView: 'full' })
     }
   })
 
-  it('shows Nothing blocks CI after returning from a cleared blocker when no other findings remain', async () => {
+  it('shows No blockers in this diagram’s checks after returning from a cleared blocker when no other findings remain', async () => {
     const gate: Rule = {
       id: 'gate',
       severity: 'warn',
@@ -546,7 +546,7 @@ describe('whether a question blocks a check', () => {
 
     try {
       const html = renderToStaticMarkup(<Findings />)
-      expect(summaryOf(html)).toBe('0 questions Nothing blocks CI')
+      expect(summaryOf(html)).toBe('0 questions No blockers in this diagram’s checks')
       expect(html).toContain('role="status" aria-live="polite"')
     } finally {
       useUi.setState({ reviewAccount: null })
@@ -574,8 +574,8 @@ describe('whether a question blocks a check', () => {
 
     const html = renderToStaticMarkup(<Findings />)
 
-    expect(cardNames(html)).toEqual(['High alpha · One Does not block CI · advisory Why? Show it on the canvas.'])
-    expect(summaryOf(html)).toBe('1 question 1 high Nothing blocks CI')
+    expect(cardNames(html)).toEqual(['High alpha · One Suggestion Why? Show it on the canvas.'])
+    expect(summaryOf(html)).toBe('1 question 1 high No blockers in this diagram’s checks')
   })
 })
 
