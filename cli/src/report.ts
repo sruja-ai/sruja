@@ -5,6 +5,7 @@ import { isPolicyPack } from '../../src/model/appliedPolicies.ts'
 import { controlFields } from '../../src/rules/policyControl.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
+import { packVersionMismatches } from './packs.ts'
 import { otherRecordLines, questionRecordLines } from './policyRecordLines.ts'
 import type { PolicyRecordsData } from './policyRecordsData.ts'
 import type { Review } from './review.ts'
@@ -36,11 +37,25 @@ function questionLines(review: Review, question: Question): string[] {
   return lines
 }
 
+/** One warning line for each pack that ran at another version than the diagram asks for. The requested version is the diagram's own text, so its control characters are escaped. */
+export function packWarningLines(review: Pick<Review, 'model' | 'packs'>): string[] {
+  return packVersionMismatches(review).map(({ id, requested, evaluated }) =>
+    `  warning: pack ${id}: requested ${requested === null ? 'version missing' : resourceLineText(requested)}, evaluated ${evaluated}`)
+}
+
+/** The pack warnings of one side of a diff, each naming the side and its diagram when it has a name. */
+export function diffPackWarningLines(side: 'before' | 'after', reviews: readonly Review[]): string[] {
+  return reviews.flatMap((review) => {
+    const label = review.name === undefined ? side : `${side} ${resourceLineText(JSON.stringify(review.name))}`
+    return packWarningLines(review).map((line) => `  ${label}: ${line.trimStart()}`)
+  })
+}
+
 /** A file's review as a person reads it: a heading, then each question. With `records`, also how the check of each policy question stands. */
 export function reviewText(review: Review, records?: PolicyRecordsData): string[] {
   const blocking = review.blocking.length
   const heading = `${review.file.path} · ${plural(review.questions.length, 'question', 'questions')}${blocking > 0 ? ` · ${plural(blocking, 'blocking finding', 'blocking findings')}` : ''}`
-  const lines = [heading]
+  const lines = [heading, ...packWarningLines(review)]
   if (review.questions.length === 0) lines.push('  nothing asked')
   for (const question of review.questions) lines.push(...questionLines(review, question), ...(records ? questionRecordLines(review.model, question, records) : []))
   // Said with every review, so a question that is not asked is never mistaken for one that was settled.
