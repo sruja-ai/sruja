@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { checkSwitcherDialogs } from './smoke-header-dialogs.mjs'
 
 const LONG_NAME = 'Regional appointment booking and reminders platform, all sites'
@@ -15,7 +16,7 @@ const readBar = (page) =>
       })
     const name = bar.querySelector('.topbar__diagram-name')
     const line = bar.querySelector('.topbar__line-row')
-    // A phone leaves the line out while the diagram is only looked at.
+    // A phone puts the cue inside the Library button while the diagram is only looked at.
     const free = line === null ? Infinity : bar.querySelector('.topbar__actions').getBoundingClientRect().left - line.getBoundingClientRect().right
     const full = free <= 24 && line.offsetWidth <= parseFloat(getComputedStyle(line).minWidth) + 1
     return { full, height: bar.offsetHeight, controls, name: name.textContent, cut: name.scrollWidth > name.clientWidth, switcher: bar.querySelector('.system-switcher__trigger') !== null }
@@ -188,6 +189,8 @@ async function checkPhoneEditing(browser, url) {
       page.setDefaultTimeout(10000)
       try {
         await page.goto(url + query)
+        const local = query === '' && (width === 320 || width === 390)
+        if (local) await checkStorageCue(page, at)
         if (query === '') {
           await page.getByRole('button', { name: 'Add a block', exact: true }).tap()
           await page.locator('#quick-add-search').fill('Service')
@@ -210,11 +213,29 @@ async function checkPhoneEditing(browser, url) {
         assert.match(bar.controls[0].name, /^Library/, `${at}: the bar does not start with the name of the diagram`)
         for (const name of ['Undo', 'Redo', 'Review panel', 'More']) assert(bar.controls.some((one) => one.name === name), `${at}: ${name} is missing`)
         assert.equal(await page.getByRole('button', { name: 'Open the diagram above' }).count(), query === '' ? 0 : 1, `${at}: the way up`)
+        if (local) {
+          await checkStorageCue(page, at)
+          await page.reload()
+          await page.locator('.react-flow__node').first().waitFor()
+          await checkStorageCue(page, at)
+          await page.getByRole('button', { name: /^Library/ }).tap()
+          const library = page.getByRole('dialog', { name: 'Library' })
+          await library.getByText('Only in this browser', { exact: true }).first().waitFor()
+          const [file] = await Promise.all([page.waitForEvent('download'), library.getByRole('button', { name: 'Back up this diagram' }).tap()])
+          const diagram = JSON.parse(await readFile(await file.path(), 'utf8'))
+          assert.equal(diagram.nodes[0].type, 'service', at)
+        }
       } finally {
         await context.close()
       }
     }
   }
+}
+
+async function checkStorageCue(page, at) {
+  const cue = page.locator('.topbar').getByText('Browser only', { exact: true })
+  await cue.waitFor()
+  assert(await cue.evaluate((element) => element.scrollWidth <= element.clientWidth), at + ': storage cue clipped')
 }
 
 async function checkTidyCancel(browser, url) {

@@ -1,3 +1,4 @@
+import { SUPPORTED_DIAGRAM_VERSION } from './diagramVersion.ts'
 import { RESOURCE_MATCH_LIMIT, RESOURCE_SCOPE_TEXT_LIMIT, RESOURCE_ID_LIMIT, RESOURCE_NAME_LIMIT, RESOURCE_OBSERVED_AT_LIMIT } from './resourceMatches.ts'
 import { RESPONSIBILITY_LIMIT, RESPONSIBILITY_TEXT_LIMIT } from './responsibilities.ts'
 import type { SchemaObject } from 'ajv/dist/2020.js'
@@ -34,7 +35,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
     additionalProperties: true,
     required: ['version', 'nodes', 'edges'],
     properties: {
-      version: { const: 1, description: 'The format version. Only 1 exists.' },
+      version: { const: SUPPORTED_DIAGRAM_VERSION, description: 'The format version. Only 1 exists.' },
       level: {
         type: 'string',
         description: `The level the diagram is drawn at, from C4: the system among the people and systems around it ("system-context"), the containers that make it up ("containers"), or the parts inside one container ("components"). Left out when it is none of them. Known levels: ${DIAGRAM_LEVELS.join(', ')}. One this version does not know is left out when the file is read, with a warning.`,

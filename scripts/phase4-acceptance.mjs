@@ -10,20 +10,21 @@
  *   SMOKE_BROWSER=webkit node scripts/phase4-acceptance.mjs
  *   node scripts/phase4-acceptance.mjs --shots            (also writes the screenshots)
  */
+import { build } from 'vite'
+import { encryptShare } from '../src/io/shareCrypto.ts'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, firefox, webkit } from 'playwright'
-import { phase4Saved, PAYMENTS_ID, ROOT_ID, API_ID, AUTH_ID, FRAUD_ID, LEDGER_ID, CHAT_ID, CHAT_ROOT_ID, API_BLOCK } from './phase4-seed.mjs'
+import { phase4Saved, PAYMENTS_ID, ROOT_ID, API_ID, AUTH_ID, FRAUD_ID, LEDGER_ID, CHAT_ID, CHAT_ROOT_ID, API_BLOCK, AUTH_BLOCK } from './phase4-seed.mjs'
 
 const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
 const SHOTS = process.argv.includes('--shots')
 const SHOT_DIR = resolve(fileURLToPath(new URL('../docs/superpowers/screenshots/phase4', import.meta.url)))
 const ENGINE = process.env.SMOKE_BROWSER ?? 'chromium'
-const skipped = []
 
 const TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -36,15 +37,16 @@ const TYPES = new Map([
   ['.woff2', 'font/woff2'],
 ])
 
-function serve() {
+function serve(root = DIST) {
   return new Promise((done) => {
     const server = createServer(async (request, response) => {
       try {
         const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
-        const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
-        if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+        const file = resolve(root, pathname === '/' ? 'index.html' : `.${pathname}`)
+        if (!file.startsWith(root)) return void response.writeHead(403).end()
+        const body = await readFile(file)
         response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
-        response.end(await import('node:fs/promises').then((fs) => fs.readFile(file)))
+        response.end(body)
       } catch {
         response.writeHead(404).end()
       }
@@ -126,6 +128,39 @@ async function jumpTo(page, name) {
 
 /** The marker on the block named, wherever it stands. */
 const markerOf = (page, blockName) => page.locator('.react-flow__node', { hasText: blockName }).first().locator('.opens-marker--corner')
+
+// Only this context needs a service-enabled build. Keep the ordinary dist untouched.
+async function checkSealedLink(browser, pageErrors) {
+  const outDir = await mkdtemp(join(tmpdir(), 'phase4-share-'))
+  const context = await browser.newContext()
+  try {
+    const service = 'https://share.invalid'
+    await build({
+      define: { 'import.meta.env.VITE_SHARE_SERVICE': JSON.stringify(service) },
+      build: { outDir },
+      logLevel: 'error',
+    })
+    const origin = await serve(outDir)
+    const id = 'abcdefghijklmnop'
+    const { diagrams } = phase4Saved()
+    const bundle = { version: 2, diagrams: diagrams.slice(0, 2).map(({ id, name, model }) => ({ id, name, model })) }
+    const sealed = await encryptShare(new TextEncoder().encode(JSON.stringify(bundle)))
+    const page = await context.newPage()
+    page.on('pageerror', (error) => pageErrors.push(String(error)))
+    await page.route(`${service}/s/${id}`, route => route.fulfill({
+      contentType: 'application/octet-stream',
+      headers: { 'Access-Control-Allow-Origin': origin },
+      body: Buffer.from(sealed.bytes),
+    }))
+    // Target the second diagram so simply opening the default one cannot pass.
+    await arrive(page, `${origin}/#s=${id}&k=${sealed.key}&d=${API_ID}&b=${AUTH_BLOCK}`)
+    await page.locator(`.react-flow__node.selected[data-id="${AUTH_BLOCK}"]`).waitFor({ timeout: 8000 })
+    assert.equal(new URL(page.url()).hash, '', 'the sealed link left the address')
+  } finally {
+    await context.close()
+    await rm(outDir, { recursive: true, force: true })
+  }
+}
 
 async function run() {
   const url = await serve()
@@ -568,9 +603,6 @@ async function run() {
 
     // ---------------------------------------------------------------- 12. a link into a fresh browser
     console.error('step 12.');
-    // The walk has no share service to stand behind a real link, so what is asserted here is the
-    // local half of the same road: an example link lands on its diagram and is taken out of the
-    // address, and a block target named beside it is honoured.
     {
       const fresh = await browser.newContext({ viewport: { width: 1440, height: 900 } })
       const freshPage = await fresh.newPage()
@@ -583,8 +615,8 @@ async function run() {
       assert.ok(!freshPage.url().includes('example='), 'the example left the address once opened')
       await freshPage.close()
       await fresh.close()
-      skipped.push('step 12 (sealed share link in a fresh context) — no share service in the walk; the import-and-land road is covered by unit tests and the example-link half here')
     }
+    await checkSealedLink(browser, pageErrors)
 
     // ---------------------------------------------------------------- 13. a keeper that refuses leaves everything as it was
     console.error('step 13.');
@@ -681,7 +713,6 @@ async function run() {
 
     assert.equal(pageErrors.length, 0, `no page errors: ${pageErrors.join(' | ')}`)
     console.log(`phase 4 acceptance, ${ENGINE}: every step stood.`)
-    if (skipped.length > 0) console.log(`skipped:\n  - ${skipped.join('\n  - ')}`)
   } finally {
     await browser.close()
     if (home) await rm(home, { recursive: true, force: true }).catch(() => {})

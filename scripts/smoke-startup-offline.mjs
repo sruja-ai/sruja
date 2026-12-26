@@ -98,7 +98,7 @@ export async function checkStartupOffline(browser, url) {
       page.setDefaultTimeout(10_000)
       const before = await beforeFault(page, url)
       let blocked = 0
-      const checkerFile = /\/assets\/schema-[^/]*\.js/
+      const checkerFile = /\/assets\/diagramReader-[^/]*\.js/
       await page.route(checkerFile, (route) => {
         blocked += 1
         return route.abort()

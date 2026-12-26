@@ -119,6 +119,19 @@ describe('the files the releases shipped', () => {
     // The first save is already stable, including the layout keys in block order.
     expect(bundleText(keptOf(reopened), reopened.systems)).toBe(saved)
   })
+
+  it('refuses a historical fixture bumped to an unsupported version with recovery guidance', async () => {
+    const originalText = textOf(releaseOf(STORE), STORE)
+    const bumpedText = JSON.stringify({ ...JSON.parse(originalText), version: 2 }, null, 2)
+
+    const refused = await importDiagram(bumpedText)
+    expect(refused.ok).toBe(false)
+    if (!refused.ok) {
+      expect(refused.errors[0]).toContain('unsupported diagram version 2 (supported: 1).')
+      expect(refused.errors[0]).toContain('Keep the original file unchanged.')
+      expect(refused.errors[0]).toContain('restore a backup saved in version 1')
+    }
+  })
 })
 
 describe('a field lost on the first read', () => {

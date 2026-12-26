@@ -1,12 +1,12 @@
-import { compareDesigns, diffDesigns, summarizeChanges } from '../../src/io/compare.ts'
-import { lostRetryEvidenceTest } from '../../src/io/lostRetryEvidence.ts'
+import { compareDesigns, reviewDiff, summarizeChanges } from '../../src/io/compare.ts'
+import { laterTargetOf, lostRetryEvidenceTest } from '../../src/io/lostRetryEvidence.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
 import { retryBoundChanges, retryBoundLine, type RetryBoundChange } from './retryBounds.ts'
 
 /** What changed between two reviews of a drawing: the lines a watcher reads, and the questions settled, unverified, added or kept, and the retry bounds that grew or are no longer known. */
 export function diffData(before: Review, after: Review): { lines: string[]; settled: string[]; unverified: string[]; added: string[]; kept: string[]; retryBounds: RetryBoundChange[] } {
-  const changes = diffDesigns(before.model, after.model)
+  const changes = reviewDiff(before.model, after.model)
   // The earlier drawing is "mine" here: what it asks and the later one does not is what the change settles.
   const questions = compareDesigns(before.model, after.model, before.packs, after.packs)
   const nameOf = (id: string) => after.model.nodes.find((node) => node.id === id)?.name ?? before.model.nodes.find((node) => node.id === id)?.name ?? id
@@ -27,7 +27,7 @@ export function diffData(before: Review, after: Review): { lines: string[]; sett
  * different findings the same. Its outcome is left out, so a change that only confirms a number is
  * not read as a new invariant: the invariant was already there, waiting to be proven.
  */
-const identityOf = (finding: Finding): string => JSON.stringify([finding.ruleId, finding.targetId, finding.propertyKey ?? null])
+const identityOf = (finding: Finding, target: string | null = finding.targetId): string => JSON.stringify([finding.ruleId, target, finding.propertyKey ?? null])
 
 /**
  * The same invariant as the gate names it, in the text of a diff and in `addedInvariants`: the rule, what
@@ -41,7 +41,11 @@ const saidInvariant = (finding: Finding): string =>
 function newInvariants(before: Review | undefined, after: Review): string[] {
   // The gate reads only what the change made worse: an invariant the later drawing has and the
   // earlier one did not. One that was already there, or one the change settles, does not fail it.
-  const had = new Set(before?.blocking.map(identityOf))
+  const had = new Set<string>()
+  if (before) {
+    const target = laterTargetOf(before.model, after.model)
+    for (const finding of before.blocking) had.add(identityOf(finding, target(finding)))
+  }
   return [...new Map(after.blocking.filter((finding) => !had.has(identityOf(finding))).map((finding) => [identityOf(finding), finding] as const)).values()].sort(
     (one, other) => saidInvariant(one).localeCompare(saidInvariant(other)),
   ).map(saidInvariant)

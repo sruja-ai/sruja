@@ -14,6 +14,7 @@ import { playableOf, present } from '../state/playback.ts'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
+import { useWhereItLives } from './whereItLives.ts'
 import { WhereItLivesLine } from './WhereItLivesLine.tsx'
 import { usePopover } from './popover.ts'
 import { useUnseenWatched } from './useUnseenWatched.ts'
@@ -134,7 +135,7 @@ export function Toolbar() {
       {phone && !overviewOpen && !viewOnly && (
         <div className="topbar__second">
           <Crumbs focusAfterRemoval={nameButton} />
-          <WhereItLivesLine />
+          <WhereItLivesLine compact />
           {steps}
         </div>
       )}
@@ -280,17 +281,31 @@ function Crumbs({ focusAfterRemoval }: { focusAfterRemoval: RefObject<HTMLButton
   )
 }
 
+/** In view mode there is no editing row. The Library button carries a short cue and the sheet gives the full status. */
+function PhoneStorage() {
+  const { said } = useWhereItLives()
+  return (
+    <span id="phone-storage" className="topbar__storage">
+      {said.compact ?? said.words}
+    </span>
+  )
+}
+
 /** The name of the open diagram (the Library button on phone, a quiet title on desktop where the brand button opens Library) and the line beside it. */
 function NameBlock({ nameButton, isPhone, news }: { nameButton: RefObject<HTMLButtonElement | null>; isPhone: boolean; news: LibraryNews }) {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
+  const viewOnly = useUi((state) => state.viewOnly)
 
   return (
     <div className="topbar__named">
       {isPhone ? (
-        <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, news)} onClick={() => useUi.getState().setLibrary(true)}>
+        <button type="button" ref={nameButton} className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, news)} aria-describedby={viewOnly ? 'phone-storage' : undefined} onClick={() => useUi.getState().setLibrary(true)}>
           <Logo />
-          <span className="topbar__diagram-name">{name}</span>
+          <span className="topbar__title">
+            <span className="topbar__diagram-name">{name}</span>
+            {viewOnly && <PhoneStorage />}
+          </span>
           {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
           {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
           {hasNews(news) && <span className="topbar__dot" aria-hidden="true" />}

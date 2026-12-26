@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -353,6 +353,20 @@ describe('sruja on the command line', () => {
       expect(await runCli(['check', join(dir, name)], io), name).toBe(2)
       expect(err.join('\n'), name).toContain(said)
     }
+  })
+
+  it('exits 2 for an unsupported diagram version with guidance and leaves the file bytes unchanged', async () => {
+    const path = join(dir, 'unsupported-version.json')
+    const raw = JSON.stringify({ ...ADVISORY, version: 2 }, null, 2) + '\n'
+    await writeFile(path, raw, 'utf8')
+    const { io, err } = recorder()
+    expect(await runCli(['check', path], io)).toBe(2)
+    const said = err.join('\n')
+    expect(said).toContain('unsupported diagram version 2 (supported: 1).')
+    expect(said).toContain('Keep the original file unchanged.')
+    expect(said).toContain('Upgrade Sruja')
+    expect(said).toContain('restore a backup saved in version 1')
+    expect(await readFile(path, 'utf8')).toBe(raw)
   })
 
   it('exits 2 for a usage error', async () => {

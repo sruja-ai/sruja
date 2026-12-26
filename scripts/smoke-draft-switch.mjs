@@ -290,7 +290,7 @@ async function savedWhileOpening(browser, url) {
     const held = Promise.withResolvers()
     const asked = Promise.withResolvers()
     // The saved diagrams are read before the file that checks them is fetched, so holding it keeps the page between the two reads.
-    await second.route('**/assets/schema-*.js', async (route) => {
+    await second.route('**/assets/diagramReader-*.js', async (route) => {
       asked.resolve()
       await held.promise
       await route.continue()

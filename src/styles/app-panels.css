@@ -591,6 +591,12 @@
   color: var(--ink-500);
 }
 
+@media (width < 600px), (pointer: coarse) {
+  .more__keys {
+    display: none;
+  }
+}
+
 /* The way back from a page of the sheet to its rows. */
 .more__back {
   display: inline-flex;
