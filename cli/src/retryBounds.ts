@@ -51,7 +51,7 @@ export function retryBoundChanges(before: Review, after: Review): RetryBoundChan
   const restored = restoredModel === after.model ? later : boundsByConnection(runRules(restoredModel, after.packs, { includeDismissed: true }))
 
   const pairs = matchConnections(before.model, after.model).map((match) => ({ earlier: match.earlier.map((edge) => edge.id), later: match.later.map((edge) => edge.id) }))
-  // A connection that kept its id and now joins other blocks is still the same invariant to the gate.
+  // Show the numeric change on a rewired connection even though the gate checks its new endpoints separately.
   const matched = new Set(pairs.flatMap((pair) => pair.later))
   for (const { id } of after.model.edges) if (!matched.has(id) && earlier.has(id)) pairs.push({ earlier: [id], later: [id] })
 

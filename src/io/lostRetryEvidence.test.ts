@@ -111,6 +111,14 @@ describe('a connection imported again under another id', () => {
   const unverified = { settled: [], unverified: [QUESTION], added: [] }
   const settled = { settled: [QUESTION], unverified: [], added: [] }
 
+  it('records the ID change without resolving and reopening the saved question', async () => {
+    const before = await checkout()
+    const after = withIds(before, { e2: 'new' })
+    expect(outcomeOf(before, after)).toEqual({ settled: [], unverified: [], added: [] })
+    expect(deltaSince(structuralSnapshot(before), after, [core]).connections).toEqual(['Orders → Payments: ID e2 → new'])
+    expect(outcomeOf(before, withIds(before, { e1: 'e2', e2: 'e1' }))).toEqual({ settled: [], unverified: [], added: [] })
+  })
+
   it.each([
     ['downstream', { e2: undefined }, { e2: 'new2' }],
     ['upstream', { e1: undefined }, { e1: 'new1' }],

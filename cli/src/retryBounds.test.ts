@@ -105,9 +105,27 @@ describe('retry amplification bounds in a diff', () => {
     expect(text).toContain('(rests on an unconfirmed value)')
   })
 
+  it('keeps an unchanged blocker through an ID-only import', async () => {
+    const renamed = withRetries(2, 2, (drawing) => { drawing.edges[1]!.id = 'new' })
+    const { code, json, text } = await diffOf(checkout, renamed)
+    expect(code).toBe(0)
+    expect(json).toMatchObject({ lines: ['Orders → Payments: ID e2 → new'], addedInvariants: [], retryBounds: [], settled: [], added: [] })
+    expect(text).toContain('Orders → Payments: ID e2 → new')
+    expect(text).not.toContain('new invariant:')
+    expect((await diffOf(withRetries(2, 0), renamed)).code).toBe(1)
+  })
+
+  it('does not guess which parallel connection was renamed', async () => {
+    const parallel = withRetries(2, 2, (drawing) => {
+      drawing.edges[1]!.id = 'new'
+      drawing.edges.push({ ...drawing.edges[1]!, id: 'other' })
+    })
+    expect((await diffOf(checkout, parallel)).json.addedInvariants).toContain('core-retry-amplification@new:violated')
+  })
+
   it('recognizes a connection that an import renumbered', async () => {
     const renumbered = withRetries(2, 3, (drawing) => { drawing.edges[1]!.id = 'new2' })
-    expect((await diffOf(withRetries(2, 2), renumbered)).json.retryBounds).toEqual([{ ...WORSE, connection: 'new2' }])
+    expect((await diffOf(checkout, renumbered)).json).toMatchObject({ addedInvariants: [], retryBounds: [{ ...WORSE, connection: 'new2' }] })
   })
 
   it('follows a connection that kept its id and moved to another block', async () => {
@@ -115,6 +133,7 @@ describe('retry amplification bounds in a diff', () => {
       drawing.nodes.push({ id: 's4', type: 'service', name: 'Refunds', props: { instances: 2 } })
       drawing.edges[1]!.to = 's4'
     })
+    expect((await diffOf(checkout, moved)).json.addedInvariants).toContain('core-retry-amplification@e2:violated')
     expect((await diffOf(withRetries(2, 2), moved)).json.retryBounds).toEqual([{ ...WORSE, path: ['Checkout', 'Orders', 'Refunds'] }])
   })
 

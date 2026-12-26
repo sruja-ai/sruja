@@ -1,7 +1,7 @@
 import type { Model, ModelEdge } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
-import type { Finding } from '../rules/types.ts'
+import { retryBound, type Finding } from '../rules/types.ts'
 
 /*
  * The rules read a missing retry count as 0, so a count that disappears from a file can end a question
@@ -20,7 +20,7 @@ type ConnectionMatch = { earlier: ModelEdge[]; later: ModelEdge[] }
  * Matches connections by id where they still join the same blocks. The rest, such as those an import
  * numbered afresh, are matched by the blocks they join, with parallel ones kept together in one match.
  */
-export function matchConnections(before: Model, after: Model): ConnectionMatch[] {
+export function matchConnections(before: Pick<Model, 'edges'>, after: Pick<Model, 'edges'>): ConnectionMatch[] {
   const matches: ConnectionMatch[] = []
   const earlierById = new Map(before.edges.map((edge) => [edge.id, edge]))
   const matchedIds = new Set<string>()
@@ -40,6 +40,16 @@ export function matchConnections(before: Model, after: Model): ConnectionMatch[]
   }
   for (const edge of before.edges) if (!matchedIds.has(edge.id)) matchBetween(edge).earlier.push(edge)
   return [...matches, ...byBlocks.values()].filter((match) => match.earlier.length > 0 && match.later.length > 0)
+}
+
+/** A retry finding survives an import only when the same directed connection is identifiable.
+ * A reused ID on another route must not hide a new blocker. Other rules keep their own ID semantics. */
+export function laterTargetOf(before: Model, after: Model): (finding: Finding) => string | null {
+  const ids = new Map<string, string>()
+  for (const { earlier, later } of matchConnections(before, after)) {
+    if (earlier.length === 1 && later.length === 1) ids.set(earlier[0]!.id, later[0]!.id)
+  }
+  return (finding) => finding[retryBound] === undefined ? finding.targetId : ids.get(finding.targetId) ?? null
 }
 
 /** Returns `after` with the lost retry counts of these matches put back, or `after` itself when none was lost. */

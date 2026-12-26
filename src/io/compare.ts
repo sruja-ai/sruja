@@ -4,7 +4,7 @@ import type { StoredDiagram } from './storage.ts'
 import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
-import { lostRetryEvidenceTest } from './lostRetryEvidence.ts'
+import { matchConnections, lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import { namesOfTargets } from './targetName.ts'
 import { isRecord } from '../model/guards.ts'
 import { linkedSystemEntries } from '../model/linkedSystems.ts'
@@ -121,6 +121,7 @@ export function sameValue(one: unknown, other: unknown): boolean {
 function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
   const keys = new Set([...Object.keys(before.props), ...Object.keys(after.props)])
   const changed = [...keys].filter((key) => !sameValue(before.props[key], after.props[key]))
+  if (before.id !== after.id) changed.unshift(`ID ${before.id} → ${after.id}`)
   if (before.label !== after.label) changed.push('label')
   return changed
 }
@@ -148,6 +149,23 @@ function sameComment(before: Comment, after: Comment): boolean {
 /** Whether a flow stands as it did, its id aside: its name, the steps it tells, and where it branches from. */
 function sameFlow(before: Flow, after: Flow): boolean {
   return before.name === after.name && JSON.stringify(before.steps) === JSON.stringify(after.steps) && (before.base ?? '') === (after.base ?? '') && (before.branchAfter ?? '') === (after.branchAfter ?? '')
+}
+
+/** Report a unique reimport as one structural change instead of claiming reachability was lost. */
+export function reviewDiff(before: Model, after: Model): DesignDiff {
+  const diff = diffDesigns(before, after)
+  if (!diff.connectionsAdded.length || !diff.connectionsRemoved.length) return diff
+  const oldIds = new Set<string>()
+  const newIds = new Set<string>()
+  for (const { earlier, later } of matchConnections({ edges: diff.connectionsRemoved }, { edges: diff.connectionsAdded })) {
+    if (earlier.length !== 1 || later.length !== 1) continue
+    oldIds.add(earlier[0]!.id)
+    newIds.add(later[0]!.id)
+    diff.connectionsChanged.push({ before: earlier[0]!, after: later[0]! })
+  }
+  diff.connectionsRemoved = diff.connectionsRemoved.filter(edge => !oldIds.has(edge.id))
+  diff.connectionsAdded = diff.connectionsAdded.filter(edge => !newIds.has(edge.id))
+  return diff
 }
 
 /** What changed between two versions of one drawing, matched by id. Pure, synchronous, and asked nothing about packs or questions. */
