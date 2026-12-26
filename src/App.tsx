@@ -231,12 +231,12 @@ export function App() {
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
-        {!presenting && <OnDemandSheets />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
         {!presenting && <TidySheet />}
         {!presenting && <Library />}
         {/* Link settings can open over the Library from a link row. */}
+        {!presenting && <OnDemandSheets />}
         {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
         {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
