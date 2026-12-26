@@ -29,7 +29,7 @@ describe('the sheet of what a link touches', () => {
   it('shows the linked places and their dependents under headings of their own', () => {
     const html = drawWith(model([orders, { ...payments, externalLinks }], [edge('orders', 'payments', { interaction: 'call', call: 'sync' })]))
     expect(html).toMatch(/Attached to \(1\).*Payments.*Depends on them directly \(1\).*Orders/s)
-    expect(html).toContain('leads to Payments')
+    expect(html).toMatch(/Payments<\/span><\/button>/)
     // One diagram needs no name beside every place.
     expect(html).not.toContain('impact__reach">in ')
   })

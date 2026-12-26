@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { GitBranch, Waypoints } from 'lucide-react'
 import { impactOf } from '../io/impact.ts'
+import { journeysUsing } from '../model/journeysUsing.ts'
 import { diagramsKeptWithLive, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -25,6 +26,7 @@ export function ImpactSheet() {
 
   if (asked === null || result === null) return null
   const name = model.nodes.find((node) => node.id === asked.blockId)?.name ?? asked.blockId
+  const journeys = journeysUsing(model, asked.blockId)
   const close = () => useUi.getState().setImpact(null)
   const paths = showingDependencies ? result.dependencies : result.dependents
   const end = showingDependencies ? 'dependency' : 'dependent'
@@ -34,8 +36,25 @@ export function ImpactSheet() {
   return (
     <Dialog title="Change impact" onClose={close} wide>
       <p className="impact__lead">
-        If <strong>{name}</strong> changes, what could feel it, and what it leans on. The paths say how a change could travel — they do not say one will.
+        What could be affected if <strong>{name}</strong> changes or stops working, and what it leans on. This is read from the diagram: it shows how trouble could travel, not that it will.
       </p>
+      {journeys.length > 0 && (
+        <section className="impact__group" aria-label="Journeys that use it">
+          <h3 className="impact__heading">Journeys that use it ({journeys.length})</h3>
+          <ul className="impact__paths">
+            {journeys.map((journey) => (
+              <li key={journey.flowId} className="impact__path">
+                <strong>{journey.name}</strong>
+                {journey.steps.map((step) => (
+                  <span key={step.number} className="impact__reach">
+                    Step {step.number}: {step.caption}
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="impact__toggle">
         <button type="button" className={showingDependencies ? 'button' : 'button is-active'} onClick={() => setShowingDependencies(false)}>
           <Waypoints size={14} aria-hidden="true" />
@@ -48,10 +67,10 @@ export function ImpactSheet() {
       </div>
       {paths.length === 0 && <p className="impact__empty">Nothing in this drawing {showingDependencies ? 'reaches what it leans on yet.' : 'depends on it yet.'}</p>}
       {direct.length > 0 && (
-        <PathGroup title={showingDependencies ? 'Reaches directly' : 'Depends on it directly'} paths={direct} end={end} onOpen={close} />
+        <PathGroup title={showingDependencies ? 'Reaches directly' : 'Depends on it directly'} paths={direct} target={name} end={end} onOpen={close} />
       )}
       {indirect.length > 0 && (
-        <PathGroup title={showingDependencies ? 'Reaches through other blocks' : 'Depends on it through other blocks'} paths={indirect} end={end} onOpen={close} />
+        <PathGroup title={showingDependencies ? 'Reaches through other blocks' : 'Depends on it through other blocks'} paths={indirect} target={name} end={end} onOpen={close} />
       )}
       <MissingDiagrams missing={result.missing} />
       {result.views.length > 0 && (

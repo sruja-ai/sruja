@@ -11,7 +11,7 @@ type RowPath = ImpactPath & { reaches?: string }
 /** What the block at each end of a connection does to the other: the one that depends, then the one it depends on. */
 const KIND_WORDS: Record<EdgeKind, { dependent: string; dependency: string }> = {
   sync: { dependent: 'waits for an answer from', dependency: 'answers' },
-  async: { dependent: 'asks without waiting', dependency: 'is asked, without waiting, by' },
+  async: { dependent: 'calls, without waiting,', dependency: 'is called, without waiting, by' },
   event: { dependent: 'sends messages to', dependency: 'gets messages from' },
   queued: { dependent: 'takes messages from', dependency: 'supplies messages to' },
   read: { dependent: 'reads from', dependency: 'is read by' },
@@ -21,16 +21,16 @@ const KIND_WORDS: Record<EdgeKind, { dependent: string; dependency: string }> = 
   uses: { dependent: 'uses', dependency: 'is used by' },
   implements: { dependent: 'implements', dependency: 'is implemented by' },
   depends: { dependent: 'depends on', dependency: 'is needed by' },
-  unclear: { dependent: 'is joined to, unnamed how', dependency: 'is joined to, unnamed how' },
+  unclear: { dependent: 'connects to', dependency: 'has a connection from' },
 }
 
 type PathEnd = 'dependent' | 'dependency'
 
 /**
- * A heading with the number of paths, and a row for each. `end` says what the paths start with, so that every step reads
- * the right way round. `onOpen` runs before a row opens its block, to close the sheet.
+ * A heading with the number of paths, and a row for each, as a sentence that ends on `target`, the block asked about, or on
+ * the block the path itself names. `end` says what the paths start with, so that every step reads the right way round. `onOpen` runs before a row opens its block, to close the sheet.
  */
-export function PathGroup({ title, paths, end = 'dependent', onOpen }: { title: string; paths: readonly RowPath[]; end?: PathEnd; onOpen: () => void }) {
+export function PathGroup({ title, paths, target = '', end = 'dependent', onOpen }: { title: string; paths: readonly RowPath[]; target?: string; end?: PathEnd; onOpen: () => void }) {
   return (
     <section className="impact__group">
       <h3 className="impact__heading">
@@ -38,16 +38,15 @@ export function PathGroup({ title, paths, end = 'dependent', onOpen }: { title: 
       </h3>
       <ul className="impact__paths">
         {paths.map((path) => (
-          <PathRow key={path.steps.map((step) => `${step.diagramId}:${step.blockId}`).join(' ')} path={path} end={end} onOpen={onOpen} />
+          <PathRow key={path.steps.map((step) => `${step.diagramId}:${step.blockId}`).join(' ')} path={path} target={path.reaches ?? target} end={end} onOpen={onOpen} />
         ))}
       </ul>
     </section>
   )
 }
 
-function PathRow({ path, end, onOpen }: { path: RowPath; end: PathEnd; onOpen: () => void }) {
+function PathRow({ path, target, end, onOpen }: { path: RowPath; target: string; end: PathEnd; onOpen: () => void }) {
   const [first] = path.steps
-  const last = path.steps.at(-1)
   const teams = useMemo(() => {
     const model = useDiagram.getState().model
     const openId = useDiagrams.getState().id
@@ -73,15 +72,14 @@ function PathRow({ path, end, onOpen }: { path: RowPath; end: PathEnd; onOpen: (
       >
         {path.steps.map((step, index) => (
           <span key={`${step.diagramId}:${step.blockId}:${index}`} className="impact__step">
-            {step.name}
-            {step.edgeKind !== undefined && <span className="impact__kind"> ({KIND_WORDS[step.edgeKind][end]})</span>}
-            {index < path.steps.length - 1 && <span className="impact__arrow"> → </span>}
+            {index > 0 && <span className="impact__kind">, which </span>}
+            {index === 0 && <>{step.name} </>}
+            <span className="impact__kind">{KIND_WORDS[step.edgeKind ?? 'unclear'][end]} </span>
+            {path.steps[index + 1]?.name ?? target}
           </span>
         ))}
       </button>
       {teams.length > 0 && <span className="impact__teams">could affect {teams.join(', ')}</span>}
-      {path.reaches !== undefined && <span className="impact__reach">leads to {path.reaches}</span>}
-      {path.reaches === undefined && last?.edgeKind !== undefined && <span className="impact__reach">last step {KIND_WORDS[last.edgeKind][end]} this one</span>}
     </li>
   )
 }

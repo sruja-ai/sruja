@@ -97,6 +97,20 @@ describe('the impact sheet (roadmap #170)', () => {
     expect(said).toContain('what it leans on')
   })
 
+  it('names the journeys the block takes part in, with what they say there', () => {
+    world()
+    const drawn = savedSystem().diagrams[0]!.model
+    const steps = [{ id: 's1', type: 'process' as const, caption: 'The order is kept.', nodes: ['db'] }]
+    useDiagram.setState({ model: { ...drawn, flows: [{ id: 'flow1', name: 'Someone orders', steps }] } })
+    useUi.setState({ impact: { diagramId: 'main', blockId: 'db' } })
+
+    const said = renderToStaticMarkup(<ImpactSheet />)
+
+    expect(said).toContain('Journeys that use it (1)')
+    expect(said).toContain('Someone orders')
+    expect(said).toContain('The order is kept.')
+  })
+
   it('says when nothing in the drawing depends on the block', () => {
     world()
     useUi.setState({ impact: { diagramId: 'main', blockId: 'audit' } })

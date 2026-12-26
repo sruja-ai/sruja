@@ -511,7 +511,7 @@ describe('inherited About values in the inspector', () => {
   })
 })
 
-// Show impact (roadmap #170): with a block selected, its impact is one press away.
+// What depends on a block (roadmap #170): with a block selected, its impact is one press away.
 describe('the way in to a block\u2019s impact', () => {
   beforeEach(() => {
     useDiagram.setState(createInitialState(), true)
@@ -522,13 +522,13 @@ describe('the way in to a block\u2019s impact', () => {
   it('is offered beside the selected block\u2019s properties, and asks about that block', () => {
     const said = renderToStaticMarkup(<Inspector />)
 
-    expect(said).toContain('Show impact')
+    expect(said).toContain('See what depends on this')
   })
 
   it('is not offered with nothing selected', () => {
     useUi.setState({ selected: { nodes: [], edges: [] } })
 
-    expect(renderToStaticMarkup(<Inspector />)).not.toContain('Show impact')
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('See what depends on this')
   })
 })
 
