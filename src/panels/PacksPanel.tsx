@@ -150,10 +150,10 @@ export function PacksPanel() {
         <h3 id={policiesHeadingId} className="packs__heading">Company policies</h3>
         <div className="packs__policy">
           <p className="share__note">
-            No code or pull request is needed. Create or import a policy for advisory design checks — they do not block CI (only pack invariants do). New or imported policies stay in this session until you add them to this diagram’s review to save them with the file.
+            No code or pull request is needed. These advisory design checks do not block CI. Policies stay in this session until you add them to this diagram’s review.
           </p>
           <p className="share__note">
-            Policy checks on the owner property read a block or connection’s owner property, separate from Owner in About (used by Production readiness).
+            Policies read the owner property on blocks or connections. Production readiness uses Owner in About.
           </p>
           <button
             type="button"
@@ -166,7 +166,7 @@ export function PacksPanel() {
       </section>
 
       <p className="share__note">
-        <span className="pack__legend">Core is always on.</span> Built-in packs are part of the build and are added by pull request; use Company policies above for team checks without code.
+        <span className="pack__legend">Core is always on.</span> Packs are part of the build and are added by pull request.
       </p>
     </section>
   )
