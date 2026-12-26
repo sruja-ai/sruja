@@ -20,7 +20,7 @@ type ConnectionMatch = { earlier: ModelEdge[]; later: ModelEdge[] }
  * Matches connections by id where they still join the same blocks. The rest, such as those an import
  * numbered afresh, are matched by the blocks they join, with parallel ones kept together in one match.
  */
-function matchConnections(before: Model, after: Model): ConnectionMatch[] {
+export function matchConnections(before: Model, after: Model): ConnectionMatch[] {
   const matches: ConnectionMatch[] = []
   const earlierById = new Map(before.edges.map((edge) => [edge.id, edge]))
   const matchedIds = new Set<string>()

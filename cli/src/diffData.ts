@@ -2,19 +2,22 @@ import { compareDesigns, diffDesigns, summarizeChanges } from '../../src/io/comp
 import { lostRetryEvidenceTest } from '../../src/io/lostRetryEvidence.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
+import { retryBoundChanges, retryBoundLine, type RetryBoundChange } from './retryBounds.ts'
 
-/** What changed between two reviews of a drawing: the lines a watcher reads, and the questions settled, unverified, added or kept. */
-export function diffData(before: Review, after: Review): { lines: string[]; settled: string[]; unverified: string[]; added: string[]; kept: string[] } {
+/** What changed between two reviews of a drawing: the lines a watcher reads, and the questions settled, unverified, added or kept, and the retry bounds that grew or are no longer known. */
+export function diffData(before: Review, after: Review): { lines: string[]; settled: string[]; unverified: string[]; added: string[]; kept: string[]; retryBounds: RetryBoundChange[] } {
   const changes = diffDesigns(before.model, after.model)
   // The earlier drawing is "mine" here: what it asks and the later one does not is what the change settles.
   const questions = compareDesigns(before.model, after.model, before.packs, after.packs)
   const nameOf = (id: string) => after.model.nodes.find((node) => node.id === id)?.name ?? before.model.nodes.find((node) => node.id === id)?.name ?? id
+  const retryBounds = retryBoundChanges(before, after)
   return {
-    lines: summarizeChanges(changes, questions, nameOf),
+    lines: [...summarizeChanges(changes, questions, nameOf), ...retryBounds.map(retryBoundLine)],
     settled: questions.settled.map((question) => question.question),
     unverified: questions.unverified.map((question) => question.question),
     added: questions.added.map((question) => question.question),
     kept: questions.kept.map((question) => question.question),
+    retryBounds,
   }
 }
 
@@ -59,8 +62,8 @@ export function compareFiles(oldReviews: Review[], newReviews: Review[]) {
 
   const before = new Map(oldReviews.map((review) => [review.name, review]))
   const after = new Map(newReviews.map((review) => [review.name, review]))
-  const result: ReturnType<typeof diffData> & { addedInvariants: string[]; unverifiedInvariants: string[] } = {
-    lines: [], settled: [], unverified: [], added: [], kept: [], addedInvariants: [], unverifiedInvariants: [],
+  const result: Omit<ReturnType<typeof diffData>, 'retryBounds'> & { retryBounds: (RetryBoundChange & { diagram?: string })[]; addedInvariants: string[]; unverifiedInvariants: string[] } = {
+    lines: [], settled: [], unverified: [], added: [], kept: [], retryBounds: [], addedInvariants: [], unverifiedInvariants: [],
   }
   for (const name of new Set([...before.keys(), ...after.keys()])) {
     const previous = before.get(name)
@@ -81,6 +84,7 @@ export function compareFiles(oldReviews: Review[], newReviews: Review[]) {
     for (const key of ['lines', 'settled', 'unverified', 'added', 'kept'] as const) {
       for (const line of changes[key]) result[key].push(qualify(line))
     }
+    result.retryBounds.push(...changes.retryBounds.map((change) => (name === undefined ? change : { diagram: name, ...change })))
   }
   return result
 }
