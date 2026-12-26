@@ -65,7 +65,6 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
         </span>
         <div className="form__heading">
           <span className="form__kind">{group && groupKind(node) !== 'generic' ? `${typeLabel(packs, node.type)} · ${GROUP_KIND_LABEL[groupKind(node)]}` : typeLabel(packs, node.type)}</span>
-          <span className="form__id">{node.id}</span>
         </div>
         <span className="form__lock">
           <IconButton
@@ -83,7 +82,6 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           <EvidenceLine entry={node.evidence.type} what="the block type" onConfirm={() => confirmEvidence(id, 'type')} />
         </div>
       )}
-      <Suspense fallback={null}><ChangeBlockType key={id} node={node} /></Suspense>
 
       {!entry && (
         <p className="form__notice is-warning" role="status">
@@ -105,17 +103,6 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       )}
 
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
-      {!group && node.type !== 'note' && (
-        <div className="field">
-          <label className="field__label" htmlFor="block-outline">Shape of this block</label>
-          <select id="block-outline" className="text-input" aria-describedby="block-outline-hint" value={node.outline ?? ''}
-            onChange={event => updateBlock(id, { outline: knownBlockShape(event.target.value) ? event.target.value : null })}>
-            <option value="">Default ({defaultShape})</option>
-            {BLOCK_SHAPES.map(shape => <option key={shape} value={shape}>{shape[0]!.toUpperCase() + shape.slice(1)}</option>)}
-          </select>
-          <span className="field__hint" id="block-outline-hint">Review questions still follow the block type.</span>
-        </div>
-      )}
       <OpenQuestions targetId={id} />
       {/* Change impact (roadmap #170): who depends on this block, and what it leans on, with the path behind each answer. */}
       <button type="button" className="button" onClick={() => useUi.getState().setImpact({ diagramId: openId, blockId: id })}>
@@ -128,6 +115,19 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
         placeholder="Decisions, owners, anything a reviewer should know."
         onChange={(notes) => updateBlock(id, { notes })}
       />
+
+      {!group && node.type !== 'note' && (
+        <div className="field">
+          <label className="field__label" htmlFor="block-outline">Shape of this block</label>
+          <select id="block-outline" className="text-input" aria-describedby="block-outline-hint" value={node.outline ?? ''}
+            onChange={event => updateBlock(id, { outline: knownBlockShape(event.target.value) ? event.target.value : null })}>
+            <option value="">Default ({defaultShape})</option>
+            {BLOCK_SHAPES.map(shape => <option key={shape} value={shape}>{shape[0]!.toUpperCase() + shape.slice(1)}</option>)}
+          </select>
+          <span className="field__hint" id="block-outline-hint">Review questions still follow the block type.</span>
+        </div>
+      )}
+      <Suspense fallback={null}><ChangeBlockType key={id} node={node} /></Suspense>
 
       {(layerList.length > 0 || node.layer !== undefined) && (
         <label className="field">
@@ -173,6 +173,11 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       <ExternalLinksSection target={{ kind: 'block', id }} />
 
       <CommentsSection target={id} about={id} />
+
+      <details key={id}>
+        <summary className="field__label">Block ID</summary>
+        <code className="form__block-id">{node.id}</code>
+      </details>
 
       <DeleteButton label={group ? 'Delete group' : 'Delete block'} onDelete={() => requestRemoval([id], [])} />
     </form>

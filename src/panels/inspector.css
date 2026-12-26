@@ -163,6 +163,11 @@
   color: var(--ink-900);
 }
 
+.form__block-id {
+  overflow-wrap: anywhere;
+  font-size: var(--text-s);
+}
+
 .form__id {
   font-size: var(--text-s);
   color: var(--ink-500);
