@@ -201,7 +201,8 @@ async function checkChosenPackKept(browser, url) {
   const both = { 'Untitled system': ['gcp-data-lake'], 'Orders on AWS': ['aws'] }
   try {
     await page.goto(url)
-    await page.getByRole('tab', { name: 'Properties' }).click()
+    await page.getByRole('button', { name: 'Review panel', exact: true }).click()
+    await page.getByRole('tab', { name: 'Diagram settings' }).click()
     const packs = page.getByRole('region', { name: 'Packs' })
     if (!(await packs.isVisible())) await page.locator('summary').filter({ hasText: 'Packs' }).click()
     await packs.getByRole('switch', { name: 'GCP data lake' }).click()

@@ -38,7 +38,6 @@ export async function checkFieldActionFocus(browser, url) {
       if (viewport.width < 600) await button('Review panel').click()
       await page.locator('.react-flow__node').filter({ hasText: 'Orders DB' }).first().click()
       const properties = page.locator('#tab-properties')
-      if (viewport.width < 600) await page.locator('.lens-switch').getByText('About', { exact: true }).click()
       await properties.waitFor()
       await properties.click()
       assert.equal(await pressAfterTyping('Replicas', '3', 'Reset'), '1')

@@ -164,11 +164,12 @@ export function App() {
   }, [ready, talkOfLink])
 
   // Leave starter actions unobstructed until a person explicitly asks for a panel.
-  const automaticPanel = useUi(state => !state.panelsChosen.panel)
   const blank = model.nodes.length === 0 && !model.challenge
   useEffect(() => {
-    if (ready && automaticPanel) useUi.setState({ panelOpen: !blank && !noRoom })
-  }, [automaticPanel, blank, noRoom, ready])
+    // Opening properties by touch clears the saved preference. Only a layout or content
+    // transition should apply the default again, or it closes the panel just opened.
+    if (ready && !useUi.getState().panelsChosen.panel) useUi.setState({ panelOpen: !blank && !noRoom })
+  }, [blank, noRoom, ready])
 
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)

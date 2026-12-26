@@ -221,7 +221,7 @@ async function checkLayerJump(browser, url) {
         await page.locator('html[data-theme="projector"]').waitFor()
         await page.keyboard.press('Escape')
       }
-      await page.getByRole('tab', { name: 'Properties', exact: true }).click()
+      await page.getByRole('tab', { name: 'Diagram settings', exact: true }).click()
       await page.getByRole('button', { name: 'Layers', exact: true }).click()
       await page.getByRole('button', { name: 'Add a layer', exact: true }).click()
       await page.getByRole('button', { name: 'Highlight this layer: everything else is dimmed' }).click()
