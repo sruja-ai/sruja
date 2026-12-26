@@ -108,8 +108,11 @@ function WeeklyChoice() {
       }} />
       Show a weekly summary in this browser
     </label>
-    <p className="attention__summary">See counts the next time you open the Library after seven days. Systems with team links are excluded. Uncheck to stop.</p>
-    {!locks && <p className="attention__summary">This browser cannot coordinate between tabs, so the weekly summary is skipped here.</p>}
+    <p className="attention__summary">
+      {locks
+        ? 'See counts the next time you open the Library after seven days. Systems with team links are excluded.'
+        : 'Weekly summaries are paused because this browser cannot coordinate between tabs.'} Uncheck to stop.
+    </p>
     {storageTrouble && <p role="alert">Could not save this preference. Check browser storage.</p>}
   </div>
 }
