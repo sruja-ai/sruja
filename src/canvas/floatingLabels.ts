@@ -1,3 +1,6 @@
+import { applyLowZoomLabels } from './zoomDetail.ts'
+export { applyLowZoomLabels }
+
 /*
  * Computes collision-free screen-space placements for floating block labels shown while zoomed
  * out: the focused block and its neighbours, plus any single block on hover or keyboard focus.
@@ -187,6 +190,18 @@ export function syncFloatingLabels(
   const obstacles: ScreenRect[] = []
   const targets: FloatingLabelTarget[] = []
 
+  // Keep floating block names clear of visible group titles (e.g. "Booking core" at 12%).
+  for (const titleEl of surface.querySelectorAll<HTMLElement>('.group:not([data-name-hidden="true"]) .group__title')) {
+    const rawRect = titleEl.getBoundingClientRect()
+    if (rawRect.width <= 0 || rawRect.height <= 0) continue
+    obstacles.push({
+      x: rawRect.left - surfaceRect.left,
+      y: rawRect.top - surfaceRect.top,
+      w: rawRect.width,
+      h: rawRect.height,
+    })
+  }
+
   for (const nodeEl of candidateNodes) {
     const block = nodeEl.querySelector<HTMLElement>(':scope > .block')
     if (!block) continue
@@ -232,4 +247,75 @@ export function syncFloatingLabels(
     fragment.appendChild(pill)
   }
   overlay.replaceChildren(fragment)
+}
+
+function blockIdFromTarget(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null
+  const node = target.closest<HTMLElement>('.react-flow__node[data-id]')
+  return node && node.querySelector(':scope > .block') ? node.getAttribute('data-id') : null
+}
+
+/**
+ * Attaches hover, keyboard focus, and label-repositioning logic to the canvas once low zoom has
+ * been entered. Kept in this lazy chunk so it adds nothing to the startup entry bundle.
+ */
+export function createLowZoomController(surface: HTMLElement, overlay: HTMLElement) {
+  let detail: 'full' | 'low' = 'full'
+  let bucket = -1
+  let hoveredId: string | null = null
+  let keyFocusId: string | null = null
+
+  const sync = () => syncFloatingLabels(surface, overlay, { detail, hoveredId, keyFocusId })
+
+  const onPointerOver = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return
+    const id = blockIdFromTarget(event.target)
+    if (id === hoveredId) return
+    hoveredId = id
+    sync()
+  }
+  const onPointerOut = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return
+    const next = blockIdFromTarget(event.relatedTarget)
+    if (next === hoveredId) return
+    hoveredId = next
+    sync()
+  }
+  const onFocusIn = (event: FocusEvent) => {
+    const id = blockIdFromTarget(event.target)
+    if (id === keyFocusId) return
+    keyFocusId = id
+    sync()
+  }
+  const onFocusOut = (event: FocusEvent) => {
+    const next = blockIdFromTarget(event.relatedTarget)
+    if (next === keyFocusId) return
+    keyFocusId = next
+    sync()
+  }
+
+  surface.addEventListener('pointerover', onPointerOver)
+  surface.addEventListener('pointerout', onPointerOut)
+  surface.addEventListener('focusin', onFocusIn)
+  surface.addEventListener('focusout', onFocusOut)
+
+  return {
+    update(nextDetail: 'full' | 'low', zoom: number, forceMeasure: boolean) {
+      detail = nextDetail
+      const nextBucket = Math.round(zoom * 50)
+      if (forceMeasure || (nextDetail === 'low' && nextBucket !== bucket)) {
+        bucket = nextBucket
+        applyLowZoomLabels(surface, nextDetail, zoom)
+      }
+      sync()
+    },
+    sync,
+    dispose() {
+      surface.removeEventListener('pointerover', onPointerOver)
+      surface.removeEventListener('pointerout', onPointerOut)
+      surface.removeEventListener('focusin', onFocusIn)
+      surface.removeEventListener('focusout', onFocusOut)
+      if (overlay.childElementCount > 0) overlay.replaceChildren()
+    },
+  }
 }

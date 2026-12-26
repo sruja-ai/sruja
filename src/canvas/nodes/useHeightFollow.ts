@@ -1,28 +1,17 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
-import { resizeBlock } from '../../model/ops.ts'
-import { storedOf } from '../../model/groups.ts'
 import { useDiagram } from '../../state/store.ts'
 
-// Batch height settlements triggered in the same render turn so opening or exiting low zoom on a
-// large diagram runs layout routing once instead of once per block.
+// Collect height settlements from the same turn so exiting low zoom updates the store once.
 const pendingHeights = new Map<string, number>()
 let flushQueued = false
 
 function flushPendingHeights(): void {
   flushQueued = false
   if (pendingHeights.size === 0) return
-  const entries = [...pendingHeights.entries()]
+  const heights = new Map(pendingHeights)
   pendingHeights.clear()
-  let next = useDiagram.getState().model
-  let changed = false
-  for (const [id, height] of entries) {
-    if (!next.nodes.some((node) => node.id === id)) continue
-    if (next.layout[id]?.h === height) continue
-    next = resizeBlock(next, id, { w: storedOf(next, id).w, h: height })
-    changed = true
-  }
-  if (changed) useDiagram.setState({ model: next })
+  useDiagram.getState().settleBlocks(heights)
 }
 
 function queueSettleBlock(id: string, height: number): void {
