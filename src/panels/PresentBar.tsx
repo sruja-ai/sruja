@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, RotateCcw, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
@@ -197,9 +197,9 @@ export function PresentBar() {
         <span className="present__count">
           {index >= count ? count : index + 1} / {count}
         </span>
-        <button type="button" className="button button--primary" disabled={ended} onClick={() => void stepPresentation('next')}>
-          Next
-          <ChevronRight size={16} aria-hidden="true" />
+        <button type="button" className="button button--primary" onClick={() => void (ended ? goToStep(0) : stepPresentation('next'))}>
+          {ended ? 'Start again' : 'Next'}
+          {ended ? <RotateCcw size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
         </button>
       </div>
     </section>

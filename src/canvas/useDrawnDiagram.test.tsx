@@ -143,3 +143,24 @@ it('shows no comparison to an audience or while a scenario is recorded', () => {
   expect(differenceClasses()).toEqual([])
   expect(marks()).toEqual({ nodes: [], edges: [] })
 })
+
+it('leaves the word unspecified off the lines while presenting, and keeps written labels', () => {
+  const unspecified = { interaction: 'unspecified' as const }
+  const drawing = {
+    ...model([node('api', 'service'), node('db', 'database'), node('mail', 'service')], [edge('api', 'db', unspecified), { ...edge('api', 'mail', unspecified), label: 'receipts' }]),
+    flows: [{ id: 'flow', name: 'Order', steps: [{ id: 'step', type: 'message' as const, caption: 'Save', edge: 'api->db' }] }],
+  }
+  const wordsDrawn = () => {
+    useDiagram.setState({ model: drawing })
+    let said: string[] = []
+    function Diagram() {
+      said = useDrawnDiagram().edges.flatMap((item) => item.data?.route?.label ? item.data.route.lines : [])
+      return null
+    }
+    renderToStaticMarkup(<Diagram />)
+    return said
+  }
+  expect(wordsDrawn()).toEqual(['unspecified', 'receipts'])
+  useUi.setState({ presenting: { flowId: 'flow', index: 0, away: null } })
+  expect(wordsDrawn()).toEqual(['receipts'])
+})

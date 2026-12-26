@@ -54,6 +54,14 @@ export function blockSummary(packs: readonly PackManifest[], type: string, props
   return kind ? summaries[kind.type]!(values, say) : ''
 }
 
+/** Returns the summary without the parts that say a setting is unknown, for an audience that cannot fill them in. */
+export function withoutUnknown(summary: string): string {
+  return summary
+    .split(' · ')
+    .filter((part) => !/\bunknown\b/i.test(part))
+    .join(' · ')
+}
+
 function serviceSummary(values: Props, stored: Props, evidence: EvidenceRecord | undefined): string {
   const describe = (key: string, word: string, unknown: string) => {
     const status = settingStatus(key, stored[key], evidence)
