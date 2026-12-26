@@ -760,7 +760,7 @@ if (PERF) {
     await mapped.locator('[role="tree"]').waitFor({ state: 'detached' })
     assert.equal(await toggle.getAttribute('aria-label'), 'Show diagrams', 'the bar does not offer the diagrams back')
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'the toggle does not say the panel is away')
-    assert.equal(await toggle.evaluate(el => el === document.activeElement), true, 'hiding the diagrams did not keep the focus on the toggle')
+    await mapped.locator('#diagrams-toggle:focus').waitFor()
     await toggle.click()
     await mapped.locator('[role="tree"]').waitFor()
     assert.deepStrictEqual(

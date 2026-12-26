@@ -69,7 +69,7 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
   // page was still loading; Escape stands for the switch back, as long as no sheet of its own is open to answer first.
   useEffect(() => {
     const isSheetOpen = () => document.querySelector('[role="dialog"], .popover') !== null
-    if (page.current && !page.current.contains(document.activeElement) && !isSheetOpen()) page.current.focus()
+    if (!document.activeElement?.closest('.diagram-sidebar') && page.current && !page.current.contains(document.activeElement) && !isSheetOpen()) page.current.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       if (isSheetOpen()) return
