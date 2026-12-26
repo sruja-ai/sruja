@@ -175,4 +175,167 @@ export async function checkKeyboardReview(browser, url) {
       await page.close()
     }
   }
+  await checkBlockerJump(browser, url)
+}
+
+/** Build a saved diagram with a high advisory, a consider advisory, and one lower-severity CI blocker. */
+function blockerJumpSaved(dismissed = []) {
+  const savedAt = 1_760_000_000_000
+  const kept = new Date(savedAt).toISOString()
+  const model = {
+    version: 1,
+    nodes: [
+      { id: 'gw', type: 'load-balancer', name: 'Gateway', props: {} },
+      { id: 'checkout', type: 'service', name: 'Checkout', props: { instances: 1 } },
+      { id: 'jobs', type: 'queue', name: 'Jobs', props: { consumers: 2 } },
+      { id: 'worker', type: 'service', name: 'Worker', props: { instances: 2, stateless: true, autoscaling: true } },
+      { id: 'orders', type: 'service', name: 'Orders', props: { instances: 2, stateless: true, autoscaling: true } },
+      { id: 'payments', type: 'service', name: 'Payments', props: { instances: 2, stateless: true, autoscaling: true } },
+    ],
+    edges: [
+      { id: 'e0', from: 'gw', to: 'checkout', props: { call: 'sync', timeoutMs: 20000 } },
+      { id: 'e1', from: 'checkout', to: 'jobs', props: { interaction: 'sends', timeoutMs: 500 } },
+      { id: 'e2', from: 'jobs', to: 'worker', props: { interaction: 'takes', timeoutMs: 500 } },
+      { id: 'e3', from: 'checkout', to: 'orders', props: { call: 'sync', retries: 2, timeoutMs: 4000, idempotent: true, circuitBreaker: true } },
+      { id: 'e4', from: 'orders', to: 'payments', props: { call: 'sync', retries: 2, timeoutMs: 1000, idempotent: true, circuitBreaker: true } },
+    ],
+    layout: {
+      gw: { x: 40, y: 100, w: 195, h: 78 },
+      checkout: { x: 300, y: 100, w: 195, h: 78 },
+      jobs: { x: 560, y: 240, w: 195, h: 78 },
+      worker: { x: 820, y: 240, w: 195, h: 78 },
+      orders: { x: 560, y: 60, w: 195, h: 78 },
+      payments: { x: 820, y: 60, w: 195, h: 78 },
+    },
+    dismissed,
+    packs: [{ id: 'core', version: '1.0.0' }],
+  }
+  return {
+    version: 3,
+    open: 'blocker-jump',
+    prefs: {},
+    diagrams: [{ id: 'blocker-jump', name: 'Checkout flow', model, viewport: { x: -10, y: -10, zoom: 1 }, savedAt, systemId: 'blocker-jump', parent: null }],
+    systems: { 'blocker-jump': { id: 'blocker-jump', name: 'Checkout flow', rootDiagramId: 'blocker-jump', createdAt: kept, updatedAt: kept } },
+    lastOpenedSystemId: 'blocker-jump',
+  }
+}
+
+/** Verify jumping from the CI blocker count by keyboard and touch, including when the blocker is put aside. */
+export async function checkBlockerJump(browser, url) {
+  const isFirefox = browser.browserType().name() === 'firefox'
+  const cases = [
+    { width: 1440, height: 900, touch: false, dismissed: [], label: 'desktop open blocker' },
+    { width: 1440, height: 900, touch: false, dismissed: ['core-retry-amplification:e4'], label: 'desktop put-aside blocker' },
+    { width: 375, height: 812, touch: true, dismissed: [], label: 'phone touch open blocker' },
+    { width: 375, height: 812, touch: true, dismissed: ['core-retry-amplification:e4'], label: 'phone touch put-aside blocker' },
+  ]
+  for (const run of cases) {
+    const context = await browser.newContext({
+      viewport: { width: run.width, height: run.height },
+      hasTouch: run.touch,
+      ...(run.touch && !isFirefox ? { isMobile: true } : {}),
+      reducedMotion: 'reduce',
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    await page.addInitScript(
+      ([saved]) => {
+        localStorage.setItem('sruja', saved)
+        localStorage.setItem('sruja:tips', 'put away')
+      },
+      [JSON.stringify(blockerJumpSaved(run.dismissed))],
+    )
+    const activate = async (locator) => {
+      if (run.touch) await locator.tap()
+      else {
+        await locator.focus()
+        assert.equal(await locator.evaluate((el) => el === document.activeElement), true, `${run.label}: control did not take focus`)
+        await page.keyboard.press('Enter')
+      }
+    }
+    try {
+      await page.goto(url)
+      if (run.touch) {
+        const panel = page.locator('#inspector-panel')
+        if (!(await panel.isVisible().catch(() => false))) {
+          await page.getByRole('button', { name: /Review/ }).first().tap()
+        }
+      }
+      const reviewTab = page.getByRole('tab', { name: /Review/ })
+      if ((await reviewTab.getAttribute('aria-selected')) !== 'true') await activate(reviewTab)
+
+      // Switch to Conceptual view (when open blocker is tested, confirm the high advisory is grouped separately
+      // and the blocker stays visible, then verify the chosen view survives fixing and returning).
+      const viewGroup = page.getByRole('radiogroup', { name: 'Review view' })
+      await viewGroup.waitFor()
+      const conceptualRadio = viewGroup.getByRole('radio', { name: 'Conceptual' })
+      await activate(conceptualRadio)
+      assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true', `${run.label}: Conceptual view not active`)
+
+      const blockerButton = page.locator('.review__blocker-jump')
+      await blockerButton.waitFor()
+      assert.equal((await blockerButton.innerText()).trim(), 'Show 1 CI blocker', `${run.label}: wrong button text`)
+      const ariaLabel = await blockerButton.getAttribute('aria-label')
+      assert.match(ariaLabel ?? '', /^Show 1 CI blocker: Orders → Payments/, `${run.label}: missing target in aria-label: ${ariaLabel}`)
+      if (run.dismissed.length > 0) {
+        assert.match(ariaLabel ?? '', /\(put aside\)/, `${run.label}: missing put-aside note in aria-label: ${ariaLabel}`)
+      }
+      assert.match(ariaLabel ?? '', /9 times\./, `${run.label}: missing reason in aria-label: ${ariaLabel}`)
+
+      // Ensure the button is visible, large enough, inside the viewport, and not obscured.
+      const metrics = await blockerButton.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        const panel = document.getElementById('inspector-panel')
+        return {
+          width: box.width,
+          height: box.height,
+          left: box.left,
+          right: box.right,
+          inWindow: box.left >= 0 && box.right <= window.innerWidth + 0.5 && box.top >= 0 && box.bottom <= window.innerHeight + 0.5,
+          reachable: hit !== null && (hit === el || el.contains(hit)),
+          overflow: panel ? Math.max(0, panel.scrollWidth - panel.clientWidth) : 0,
+        }
+      })
+      const minSize = run.touch ? 43.5 : 23.5
+      assert(metrics.height >= minSize && metrics.width >= minSize, `${run.label}: blocker button too small: ${metrics.width}x${metrics.height}`)
+      assert(metrics.inWindow && metrics.reachable, `${run.label}: blocker button not reachable: ${JSON.stringify(metrics)}`)
+      assert.equal(metrics.overflow, 0, `${run.label}: inspector panel overflows horizontally`)
+
+      await activate(blockerButton)
+      if (run.dismissed.length > 0) {
+        await page.getByRole('button', { name: 'Hide 1 put aside', exact: true }).waitFor()
+      }
+      const blockerCard = cardOf(page, 'What happens when retries stack on retries?', 'Orders → Payments')
+      await blockerCard.waitFor()
+      await page.waitForFunction(() => {
+        const active = document.activeElement
+        return active?.classList.contains('finding__main') && active.closest('.finding')?.textContent?.includes('What happens when retries stack on retries?')
+      })
+      assert(await blockerCard.evaluate((el) => el.classList.contains('is-marked')), `${run.label}: blocker card is not marked`)
+      await blockerCard.locator('.finding__why').waitFor()
+      const propsButton = blockerCard.getByRole('button', { name: 'Open the properties of Orders → Payments', exact: true })
+      await propsButton.waitFor()
+
+      // Follow route to Retries property, fix it, and return to the same review view.
+      await activate(propsButton)
+      const retries = page.getByRole('textbox', { name: 'Retries', exact: true })
+      await retries.waitFor()
+      await retries.fill('0')
+      await retries.press('Enter')
+      const backButton = page.locator('#inspector-panel .review-return').getByRole('button', { name: 'Back to review' })
+      await activate(backButton)
+
+      await viewGroup.waitFor()
+      assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true', `${run.label}: Conceptual view was not preserved on return`)
+      const statusText = (await page.locator('#inspector-panel [role="status"]').first().innerText()).replace(/\s+/g, ' ').trim()
+      assert.match(statusText, /Nothing blocks CI/, `${run.label}: gate clear not announced: ${statusText}`)
+      assert.equal(await page.locator('.review__blocker-jump').count(), 0, `${run.label}: blocker button still present after fixing`)
+      assert.equal(await cardOf(page, 'What happens to a message that keeps failing?', 'Jobs').count(), 1, `${run.label}: advisory queue card disappeared`)
+      assert.match(statusText, /1 deployment assumption grouped separately/, `${run.label}: high advisory deployment count missing`)
+      console.log(`Blocker jump (${run.label}): reached blocker, opened properties, fixed retries, returned to Conceptual view with Nothing blocks CI and advisories intact.`)
+    } finally {
+      await context.close()
+    }
+  }
 }

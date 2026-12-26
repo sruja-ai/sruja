@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useUi } from '../state/ui.ts'
-import { beginReturn, focusReview, openDiagramProperties, openFindingProperties, restoreReview } from './reviewFocus.ts'
+import { beginReturn, firstBlockerIn, firstReasonSentence, focusBlockerCard, focusReview, openDiagramProperties, openFindingProperties, restoreReview } from './reviewFocus.ts'
+import { presentationKey } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 
 /** A card in the open questions, as the review lands on one. */
 const openCard = (key: string) => ({ key, section: 'open' as const })
@@ -304,5 +306,67 @@ describe('opening the properties of the diagram for its packs', () => {
     frames.shift()!()
     expect(tab.focus).toHaveBeenCalledOnce()
     expect(panel.scrollTop).toBe(0)
+  })
+})
+
+describe('jumping to the first CI blocker', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const makeQuestion = (ruleId: string, targetId: string, over: Partial<Question> = {}): Question => ({
+    ruleId,
+    packId: 'core',
+    severity: 'warn',
+    question: `Question for ${ruleId}?`,
+    why: `Reason for ${ruleId}. More details.`,
+    ...over,
+    findings: [{ ruleId, packId: 'core', severity: over.severity ?? 'warn', question: `Question for ${ruleId}?`, why: `Reason for ${ruleId}. More details.`, targetId, ...(over.kind ? { kind: over.kind } : {}), ...(over.outcome ? { outcome: over.outcome } : {}) }],
+  })
+
+  it('picks the first violated invariant across open, answered, and put-aside sections', () => {
+    const highAdvisory = makeQuestion('high-adv', 'a', { severity: 'high', kind: 'advisory' })
+    const unverified = makeQuestion('unver', 'b', { kind: 'invariant', outcome: 'unverified' })
+    const asideBlocker = makeQuestion('gate-aside', 'c', { kind: 'invariant', outcome: 'violated' })
+    const openBlocker = makeQuestion('gate-open', 'd', { kind: 'invariant', outcome: 'violated' })
+
+    expect(firstBlockerIn({ open: [highAdvisory, unverified, openBlocker], answered: [], aside: [asideBlocker] }, new Set(), false)).toMatchObject({
+      key: presentationKey(openBlocker),
+      section: 'open',
+      inDeployment: false,
+    })
+    expect(firstBlockerIn({ open: [highAdvisory, unverified], answered: [], aside: [asideBlocker] }, new Set(), false)).toMatchObject({
+      key: presentationKey(asideBlocker),
+      section: 'aside',
+      inDeployment: false,
+    })
+    expect(firstBlockerIn({ open: [highAdvisory, unverified], answered: [], aside: [] }, new Set(), false)).toBeNull()
+  })
+
+  it('marks deployment blockers only in conceptual view', () => {
+    const depBlocker = makeQuestion('dep-gate', 'd', { kind: 'invariant', outcome: 'violated' })
+    const keys = new Set([presentationKey(depBlocker)])
+
+    expect(firstBlockerIn({ open: [depBlocker], answered: [], aside: [] }, keys, true)?.inDeployment).toBe(true)
+    expect(firstBlockerIn({ open: [depBlocker], answered: [], aside: [] }, keys, false)?.inDeployment).toBe(false)
+  })
+
+  it('extracts the first sentence of a reason', () => {
+    expect(firstReasonSentence('One call retries 9 times. That overwhelms the service.')).toBe('One call retries 9 times.')
+    expect(firstReasonSentence('Single sentence without period')).toBe('Single sentence without period')
+  })
+
+  it('scrolls and focuses the blocker card in the matching section', () => {
+    const focused: string[] = []
+    const scrolled: { section: string; options: unknown }[] = []
+    const card = (key: string, section: string) => ({
+      dataset: { question: key },
+      closest: () => ({ dataset: { section } }),
+      scrollIntoView: (options: unknown) => void scrolled.push({ section, options }),
+      querySelector: (sel: string) => (sel === '.finding__main' ? { focus: () => void focused.push(section) } : null),
+    })
+    vi.stubGlobal('document', { querySelectorAll: () => [card('shared', 'open'), card('shared', 'aside')] })
+
+    focusBlockerCard('shared', 'aside')
+    expect(scrolled).toEqual([{ section: 'aside', options: { block: 'start' } }])
+    expect(focused).toEqual(['aside'])
   })
 })

@@ -19,7 +19,7 @@ import type { ReviewSection } from '../state/uiReview.ts'
 import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
-import { useReviewReturn } from './reviewFocus.ts'
+import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
 import { ReviewLimits } from './ReviewLimits.tsx'
 import { landingOfReturn, returnWordOf } from './reviewReturn.ts'
 import { WholeSystem } from './WholeSystem.tsx'
@@ -115,7 +115,11 @@ export function Findings() {
   // they are read. What is said of it stands in the card the review lands on, in whatever section, and marks that card.
   const leaveFrom = (question: Question) => (finding: Finding) =>
     useUi.getState().setReviewReturn(returnWordOf(question, finding, nameOf, openCards.map(presentationKey)))
-  const { said, asideShown, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
+  const { said, asideShown, openAside, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
+  const { blockerAction, blockerJump, isBlockerMarked } = useBlockerJump({
+    broken, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
+  })
+  const showSummary = open.length > 0 || broken + toConfirm > 0 || (broken + toConfirm === 0 && said?.kind === 'cleared' && said.blocking === true)
   const wordsFor = (key: string, section: ReviewSection) => (said?.landed === key && said.section === section ? said : undefined)
   const focusInDeployment = focus !== null && focus.keys.some((key) => deploymentKeys.has(key))
   const returnInDeployment = useMemo(() => {
@@ -197,12 +201,13 @@ export function Findings() {
         )}
         {/* Said while there is anything to count. One that blocks is counted though it is put aside or answered: the check
             still blocks on it, which the list below no longer says. */}
-        {scope === 'diagram' && (open.length > 0 || broken + toConfirm > 0) && (
+        {scope === 'diagram' && showSummary && (
           <ReviewSummary
             findings={displayedOpen}
             deploymentCount={view === 'conceptual' ? deploymentOpen.length : 0}
             broken={broken}
             toConfirm={toConfirm}
+            blockerAction={blockerAction}
           />
         )}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
@@ -250,8 +255,9 @@ export function Findings() {
                   pack={severalPacks ? pack.name : undefined}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
-                  marked={focus?.keys.includes(key) === true || words !== undefined}
-                  markedRow={focus?.target}
+                  marked={focus?.keys.includes(key) === true || words !== undefined || isBlockerMarked(key, 'open')}
+                  markedRow={isBlockerMarked(key, 'open') ? blockerJump?.targetId : focus?.target}
+                  revealReason={isBlockerMarked(key, 'open') ? blockerJump?.token : undefined}
                   account={words}
                   leave={leaveFrom(question)}
                 />
@@ -277,6 +283,7 @@ export function Findings() {
           packOf={packOf}
           wordsFor={(key) => wordsFor(key, 'open')}
           leaveFrom={leaveFrom}
+          blockerMark={blockerJump?.section === 'open' ? blockerJump : undefined}
         />
       )}
 
@@ -323,7 +330,9 @@ export function Findings() {
                 nameOf={nameOf}
                 inputs={questionInputs(question, model, packs, nameOf)}
                 answer={answerOf(question)}
-                marked={wordsFor(presentationKey(question), 'answered') !== undefined}
+                marked={wordsFor(presentationKey(question), 'answered') !== undefined || isBlockerMarked(presentationKey(question), 'answered')}
+                markedRow={isBlockerMarked(presentationKey(question), 'answered') ? blockerJump?.targetId : undefined}
+                revealReason={isBlockerMarked(presentationKey(question), 'answered') ? blockerJump?.token : undefined}
                 account={wordsFor(presentationKey(question), 'answered')}
                 leave={leaveFrom(question)}
               />
@@ -350,7 +359,9 @@ export function Findings() {
                   putAside
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
-                  marked={wordsFor(presentationKey(question), 'aside') !== undefined}
+                  marked={wordsFor(presentationKey(question), 'aside') !== undefined || isBlockerMarked(presentationKey(question), 'aside')}
+                  markedRow={isBlockerMarked(presentationKey(question), 'aside') ? blockerJump?.targetId : undefined}
+                  revealReason={isBlockerMarked(presentationKey(question), 'aside') ? blockerJump?.token : undefined}
                   account={wordsFor(presentationKey(question), 'aside')}
                   leave={leaveFrom(question)}
                 />
