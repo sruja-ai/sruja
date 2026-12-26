@@ -34,13 +34,33 @@ export function isPatch(value: unknown): boolean {
   return isRecord(value) && 'patchVersion' in value
 }
 
-/** Preserve the location separately from the message, which can include user-supplied ids. */
+/** Structured category for an operation refusal, free of user-supplied ids, keys or values. */
+export type OperationErrorReason =
+  | 'missing_block'
+  | 'missing_connection'
+  | 'duplicate_id'
+  | 'missing_property'
+  | 'invalid_props'
+  | 'invalid_operation'
+
+class OperationCause extends InputError {
+  readonly reason: OperationErrorReason
+
+  constructor(reason: OperationErrorReason, message: string) {
+    super(`proposal: ${message}`)
+    this.reason = reason
+  }
+}
+
+/** Preserve the location and safe reason separately from the message, which can include user-supplied ids. */
 export class OperationError extends InputError {
   readonly index: number
+  readonly reason?: OperationErrorReason
 
-  constructor(index: number, cause: InputError) {
+  constructor(index: number, cause: InputError, reason?: OperationErrorReason) {
     super(cause.lines)
     this.index = index
+    this.reason = reason
   }
 }
 
@@ -48,11 +68,15 @@ function rejectPatch(reason: string): never {
   throw new InputError(`proposal: ${reason}`)
 }
 
+function rejectOperation(reason: OperationErrorReason, message: string): never {
+  throw new OperationCause(reason, message)
+}
+
 /** Properties a proposal sets: an object of JSON values, refused rather than trimmed when one is not. */
 function propsOf(value: unknown, where: string): Props {
-  if (!isRecord(value)) rejectPatch(`${where}: "props" must be an object`)
+  if (!isRecord(value)) rejectOperation('invalid_props', `${where}: "props" must be an object`)
   const props = asProps(value)
-  if (Object.keys(props).length !== Object.keys(value).length) rejectPatch(`${where}: every property must be a JSON value`)
+  if (Object.keys(props).length !== Object.keys(value).length) rejectOperation('invalid_props', `${where}: every property must be a JSON value`)
   return props
 }
 
@@ -71,7 +95,7 @@ export function applyPatch(base: Model, patch: unknown): Model {
     try {
       applyOperation(next, operation, at)
     } catch (error) {
-      if (error instanceof InputError) throw new OperationError(at, error)
+      if (error instanceof InputError) throw new OperationError(at, error, error instanceof OperationCause ? error.reason : undefined)
       throw error
     }
   })
@@ -113,17 +137,17 @@ function applyOperation(diagram: Model, operation: unknown, at: number): void {
 
 /** One element by id, refusing an id that names nothing. */
 function elementAt(diagram: Model, target: 'block' | 'connection', id: unknown, where: string): ModelNode | ModelEdge {
-  if (typeof id !== 'string' || id === '') rejectPatch(`${where}: "id" must be a non-empty string`)
+  if (typeof id !== 'string' || id === '') rejectOperation('invalid_operation', `${where}: "id" must be a non-empty string`)
   const found = target === 'block' ? diagram.nodes.find((node) => node.id === id) : diagram.edges.find((edge) => edge.id === id)
-  if (found === undefined) rejectPatch(`${where}: there is no ${target} "${id}"`)
+  if (found === undefined) rejectOperation(target === 'block' ? 'missing_block' : 'missing_connection', `${where}: there is no ${target} "${id}"`)
   return found
 }
 
 function addOperation(diagram: Model, target: 'block' | 'connection', value: unknown, where: string): void {
-  if (!isRecord(value)) rejectPatch(`${where}: "value" must be an object`)
+  if (!isRecord(value)) rejectOperation('invalid_operation', `${where}: "value" must be an object`)
   const id = value.id
-  if (typeof id !== 'string' || id === '') rejectPatch(`${where}: "value.id" must be a non-empty string`)
-  if (diagram.nodes.some((node) => node.id === id) || diagram.edges.some((edge) => edge.id === id)) rejectPatch(`${where}: the id "${id}" is already used`)
+  if (typeof id !== 'string' || id === '') rejectOperation('invalid_operation', `${where}: "value.id" must be a non-empty string`)
+  if (diagram.nodes.some((node) => node.id === id) || diagram.edges.some((edge) => edge.id === id)) rejectOperation('duplicate_id', `${where}: the id "${id}" is already used`)
   if (target === 'block') {
     if (typeof value.type !== 'string' || value.type === '') rejectPatch(`${where}: "value.type" must be a non-empty string`)
     if (typeof value.name !== 'string') rejectPatch(`${where}: "value.name" must be a string`)
@@ -171,7 +195,7 @@ function updateOperation(diagram: Model, target: 'block' | 'connection', operati
   if (removeProps !== undefined) {
     if (!Array.isArray(removeProps) || removeProps.some((key) => typeof key !== 'string')) rejectPatch(`${where}: "removeProps" must be a list of property names`)
     for (const key of removeProps) {
-      if (typeof key !== 'string' || !(key in element.props)) rejectPatch(`${where}: the ${target} has no property "${String(key)}"`)
+      if (typeof key !== 'string' || !(key in element.props)) rejectOperation('missing_property', `${where}: the ${target} has no property "${String(key)}"`)
       delete element.props[key]
     }
   }

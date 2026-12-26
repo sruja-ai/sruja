@@ -62,7 +62,7 @@ async function conditionalWrite<T>(db: Firestore, change: (tx: ShareTransaction)
       await batch.commit()
       return result
     } catch (error) {
-      // Never replay an ambiguous commit. A failed precondition means no writes landed.
+      // A retried batch may conflict with its own commit. The callback must recognize prior success.
       if (!isChangedSince(error)) throw error
       await new Promise(resolve => setTimeout(resolve, Math.random() * Math.min(100, 4 * 2 ** attempt)))
     }

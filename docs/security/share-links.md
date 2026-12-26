@@ -73,7 +73,9 @@ key in the link. That is the mode: the person making it is told, in the Share sh
   The owner can see who changed access and when for the last 150 changes.
 - **Team feedback.** Everyone who can read the link can see its threads, including earlier messages
   from people who have lost access. Those people lose their view at once. Writers need a verified
-  address. Readers see the address and time of each message. The person who started a thread,
+  address. Readers see the address and time of each message. They can also see up to 25 recent
+  task events per thread, including previous task text, owners, due dates and verification notes.
+  Editing or clearing a task does not erase its history. The person who started a thread,
   the owner or an accepted publisher can resolve or reopen it. When a link has 100 threads,
   the next one replaces the thread that has been resolved the longest. If all are open, none are removed.
 - **Where feedback goes.** The service stores threads apart from the diagram. They stay out of

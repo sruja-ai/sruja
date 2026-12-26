@@ -24,6 +24,18 @@ Set the following service environment variables to `true` only after the prerequ
 
 The optional portfolio scan pairs `GET /s/<name>?view=portfolio` with `GET /s/<name>/review?view=standing`. Both require link access. The client checks the creation timestamp and version before accepting the review. The second response includes only those two identifiers, the latest outcome, counts of reviewers, approvals and change requests, and the number of the last approved version or null. A review request with no decisions is waiting. A version without a request is unrequested.
 
+## Updating an existing service
+
+After maintainer approval, update only the intended switches on the existing image. For example,
+`gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --update-env-vars REVIEW_WRITES=true`
+preserves the other environment settings. Verify the prerequisites in the feature section first.
+The initial setup script deploys the latest tag and replaces the environment list. The deployment
+workflow uses commit tags, so rerunning setup can change the image and drop unrelated settings.
+
+Confirm all traffic reaches the new service before exceeding 20 readers or publishers on any link.
+Older builds can reject the larger access list and lock out even the owner. Once a link exceeds
+the old limit, fix forward with a compatible build.
+
 ## Hosted rollout status
 
 Checked 26 December 2026 against the [site build](../.github/workflows/ci.yml), repository variables
@@ -335,7 +347,7 @@ Both keep the threads that exist.
 
 The setup script enables TTL on `versions.expiresAt`, `watchers.expiresAt`, `hooks.expiresAt`,
 `threads.expiresAt`, `reviews.expiresAt` and `waiting.expiresAt`. The script also creates the index on `watchers.uid` used to list watched links and
-the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. Run `server/infra/setup.sh` again for an existing project.
+the one on `reviews.waitingFor` used to list what waits for a reviewer. Neither feedback nor reviews need a migration. For an existing project, verify the TTL policies and indexes separately.
 
 ### Notices of a discussion
 
