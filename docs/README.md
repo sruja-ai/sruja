@@ -10,6 +10,7 @@
 | [block-library.md](block-library.md) | Define a team's services and resources once and use them in every diagram |
 | [resource-inventory.md](resource-inventory.md) | Compare an exported company inventory with a diagram |
 | [company-extensions.md](company-extensions.md) | One worked example of custom blocks, a resource mapping and team policies used together |
+| [policies.md](policies.md) | Write design checks as JSON data, trace each check to its control owner, and keep evidence and decisions with the diagram |
 | [Retry walkthrough](retry-walkthrough.md) | Follow a checkout question from the editor to a failed CI check and verify the correction over MCP |
 | [cli.md](cli.md) | The headless review: `check`, `questions`, `diff` and the MCP server, their exit codes and what they may read |
 | [core-pack-questions.md](core-pack-questions.md) | Every question the core pack asks, how strongly, and when |
