@@ -32,6 +32,14 @@ Trends require an exact, unique system name and matching inventories of diagram 
 
 The text excludes names, links, search terms, messages and decision details. Dates and aggregate counts can still identify a small group. Check the selection and audience before sharing. Keep the JSON separately if you plan to compare again.
 
+### Track changes across review cycles
+
+Under **Compare earlier report**, select two to twelve earlier JSON reports in one file selection. Each file can be up to 5 MiB, with a combined limit of 20 MiB. Use reports from the same workspace or device. Sruja checks the source type but cannot verify the workspace identity. Scan times must be distinct and earlier than the current scan.
+
+**Review history** orders the scans by time, with the current selection last. Choose blockers, overdue controls, expired exceptions or overdue tasks. Each bar shows the number of affected systems out of the same group on every date. A system needs a unique matching name and the same inventory of diagrams and policy checks throughout. Empty systems and diagrams marked incomplete are excluded. If a task list was unavailable in March, that system is excluded from the overdue task history for every month. Its control deadlines can still count.
+
+**Compare current scan with** selects the earlier date for detailed changes. It defaults to the most recent earlier scan. This two-date comparison may include systems missing from other dates. The leadership brief includes both the selected comparison and the full history of aggregate counts. **Clear comparison** removes all loaded reports.
+
 ## Review policy deadlines
 
 Expand **Policy deadlines** for the systems shown. Choose 7, 30 or 90 days ahead. The list includes past deadlines, today and the last day of the selected window. Dates use the local calendar at scan time. Refresh after midnight.

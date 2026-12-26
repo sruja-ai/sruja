@@ -7,6 +7,7 @@ import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import { answer } from '../server/src/service.ts'
 import { shareRecords } from '../server/src/shareRecords.ts'
+import { checkPortfolioHistory } from './smoke-portfolio-history.mjs'
 import { aFakeDb } from '../server/test/shareDb.ts'
 
 const id = 'abcdefghijklmnop'
@@ -316,6 +317,7 @@ try {
   const brief = await downloading
   assert.equal(brief.suggestedFilename(), 'portfolio-brief.txt')
   assert.equal(await readFile(await brief.path(), 'utf8'), summary)
+  await checkPortfolioHistory(reviewer, report)
   for (const width of [1440, 320, 390]) {
     await reviewer.setViewportSize({ width, height: 844 })
     assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
