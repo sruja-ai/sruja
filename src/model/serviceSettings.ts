@@ -23,11 +23,13 @@ export function settingStatus(key: string, value: JsonValue | undefined, evidenc
 
 /**
  * Whether the default shown for a setting is only an assumption, because the source of the block never
- * gave it. A default that a cloud product declares for itself is a fact about the product, so it is not.
+ * gave it. A cloud product that changes a default of the core block it extends states a fact about the
+ * product, such as three copies in S3. A setting only the product has differs between deployments.
  */
 export function isUnknownSetting(packs: readonly PackManifest[], { type, props, evidence }: Pick<ModelNode, 'type' | 'props' | 'evidence'>, key: string): boolean {
   if (settingStatus(key, props[key], evidence) !== 'unknown' || defaultsOfNode(packs, type)[key] === undefined) return false
   if (isServiceSetting(packs, type, key)) return true
-  const declaring = lineage(packs, type).find((entry) => entry.defaults?.[key] !== undefined)
-  return packs.some((pack) => pack.id === 'core' && pack.palette?.some((entry) => entry.type === declaring?.type))
+  const isCore = (entryType: string) => packs.some((pack) => pack.id === 'core' && pack.palette?.some((entry) => entry.type === entryType))
+  const declaring = lineage(packs, type).filter((entry) => entry.defaults?.[key] !== undefined).map((entry) => isCore(entry.type))
+  return declaring[0] !== false || !declaring.includes(true)
 }

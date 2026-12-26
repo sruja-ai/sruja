@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { manifest as aws } from '../packs/aws/manifest.ts'
 import { core } from '../packs/core/manifest.ts'
+import { manifest as gcp } from '../packs/gcpDataLake/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { defaultProps } from './defaults.ts'
+import type { Props } from './types.ts'
 import { blockSummary } from './summary.ts'
 
 const props = (type: string, overrides = {}) => ({ ...defaultProps([core], type), ...overrides })
@@ -55,7 +57,22 @@ describe('blockSummary', () => {
 
   it('keeps what a cloud product declares about itself', () => {
     const evidence = { '': { origin: 'imported', tool: 'deployed file' } } as const
-    expect(blockSummary([core, aws], 's3', {}, evidence)).toBe('3 copies')
+    expect(blockSummary([core, aws], 's3', {}, evidence)).toContain('3 copies')
+  })
+
+  it('says a setting only a cloud product has is unknown, since it differs between deployments', () => {
+    const evidence = { '': { origin: 'imported', tool: 'deployed file' } } as const
+    const bigtable = (stored: Props, from?: typeof evidence) => blockSummary([core, gcp], 'bigtable', stored, from)
+    expect(bigtable({}, evidence)).toContain('clusters: unknown')
+    expect(bigtable({ replicas: 2 }, evidence)).toContain('clusters: 2')
+    expect(bigtable({})).toContain('clusters: 1')
+    expect(blockSummary([core, gcp], 'cloudStorage', {}, evidence)).toContain('versioning: unknown')
+  })
+
+  it('leaves out that an imported search index can be made again until someone says so', () => {
+    const evidence = { '': { origin: 'imported', tool: 'deployed file' } } as const
+    expect(blockSummary([core], 'searchIndex', {}, evidence)).toBe('Replicas unknown · Backups unknown')
+    expect(blockSummary([core], 'searchIndex', { stateful: false }, evidence)).toContain('can be made again')
   })
 
   it('sums up a cache', () => {

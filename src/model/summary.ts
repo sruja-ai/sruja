@@ -19,14 +19,14 @@ type Say = (key: string, text: string, unknown: string) => string
 
 const summaries: Record<string, (props: Props, say: Say) => string> = {
   database: (props, say) =>
-    [say('replicas', plural(count(props.replicas), 'replica'), 'Replicas unknown'), say('backups', props.backups === true ? 'backups' : 'no backups', 'Backups unknown'), props.stateful === false ? 'can be made again' : null]
+    [say('replicas', plural(count(props.replicas), 'replica'), 'Replicas unknown'), say('backups', props.backups === true ? 'backups' : 'no backups', 'Backups unknown'), props.stateful === false ? say('stateful', 'can be made again', '') : null]
       .filter(Boolean)
       .join(' · '),
   cache: (props, say) => `${say('instances', plural(count(props.instances), 'instance'), 'Instances unknown')} · ${say('ttlSeconds', typeof props.ttlSeconds === 'number' ? `TTL ${props.ttlSeconds}s` : 'no TTL', 'TTL unknown')}`,
   queue: (props, say) => `${say('consumers', plural(count(props.consumers), 'consumer'), 'Consumers unknown')} · ${say('deadLetter', props.deadLetter === true ? 'DLQ' : 'no DLQ', 'DLQ unknown')}`,
   loadBalancer: (props, say) => say('instances', plural(count(props.instances), 'instance'), 'Instances unknown'),
   externalSystem: (props) => (props.owned === true ? 'run by us' : 'run by others'),
-  fileStore: (props, say) => [say('copies', count(props.copies) === 1 ? '1 copy' : `${count(props.copies)} copies`, 'Copies unknown'), props.rebuildable === true ? 'can be made again' : null].filter(Boolean).join(' · '),
+  fileStore: (props, say) => [say('copies', count(props.copies) === 1 ? '1 copy' : `${count(props.copies)} copies`, 'Copies unknown'), props.rebuildable === true ? say('rebuildable', 'can be made again', '') : null].filter(Boolean).join(' · '),
   job: (props) => [props.restartable === true ? 'can start again' : null, props.watched === true ? 'watched' : null].filter(Boolean).join(' · '),
 }
 
@@ -41,9 +41,10 @@ export function blockSummary(packs: readonly PackManifest[], type: string, props
 
   const own = chain.find((entry) => entry.summary !== undefined)?.summary
   if (own !== undefined) {
-    const status = chain.some((entry) => entry.type === 'service')
-      ? (key: string) => isServiceSetting(packs, type, key) ? settingStatus(key, props[key], evidence) : 'set'
-      : undefined
+    const status = (key: string) => {
+      if (isServiceSetting(packs, type, key)) return settingStatus(key, props[key], evidence)
+      return isUnknownSetting(packs, { type, props, evidence }, key) ? 'unknown' : 'set'
+    }
     return fromTemplate(own, values, fieldsOfNode(packs, type), status)
   }
 
@@ -78,13 +79,13 @@ function fromTemplate(
   template: string,
   values: Props,
   fields: readonly PropField[],
-  statusOf?: (key: string) => ReturnType<typeof settingStatus>,
+  statusOf: (key: string) => ReturnType<typeof settingStatus>,
 ): string {
   const parts = template.split(' · ').flatMap((part) => {
     let said = part
     const placeholders = [...part.matchAll(/\{(\w+)\}/g)]
     for (const [placeholder, key = ''] of placeholders) {
-      const status = statusOf?.(key) ?? 'set'
+      const status = statusOf(key)
       const text = status === 'unknown' ? 'unknown' : textOf(values[key], fields.find((field) => field.key === key))
       if (text === '') return []
       const suffix = status === 'set' || status === 'unknown' ? '' : ` (${status})`
