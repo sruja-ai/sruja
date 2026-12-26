@@ -20,7 +20,11 @@ export function savedWidth() {
 export function closeDiagrams() {
   const ui = useUi.getState()
   if (ui.paletteOpen) ui.togglePalette()
-  requestAnimationFrame(() => document.getElementById('diagrams-toggle')?.focus())
+  requestAnimationFrame(() => {
+    const now = useUi.getState()
+    if (now.paletteOpen || now.searchOpen || document.activeElement?.closest('[role="dialog"]')) return
+    document.getElementById('diagrams-toggle')?.focus()
+  })
 }
 
 // Strip only a complete parent name followed by a separator. Keep stored names intact.
