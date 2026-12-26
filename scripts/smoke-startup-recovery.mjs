@@ -30,7 +30,7 @@ const cases = [
 ]
 
 const savedBytes = () => ['sruja', 'sruja:previous', 'sruja:unreadable'].map((key) => localStorage.getItem(key))
-const checker = '**/assets/schema-*.js'
+const checker = '**/assets/diagramReader-*.js'
 
 async function checkRecovery(browser, url, width, scenario) {
   const context = await browser.newContext({ viewport: { width, height: 680 }, hasTouch: width === 320 })
