@@ -5,7 +5,9 @@ import { stored, systemRecord, savedWith } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { requestRemoval } from './remove.ts'
+import { requestRemoval, requestRemoveBlockType, requestUngroup } from './remove.ts'
+import { loadSaved } from '../io/storage.ts'
+import { treeProblems } from '../io/systems.ts'
 import { stepBackAny } from '../state/structural.ts'
 
 /* A group with a database inside it, and a service outside. */
@@ -222,5 +224,72 @@ describe('the answer to the ask takes everything that was named', () => {
     expect(ids.includes(grpId)).toBe(false)
     expect(ids.includes('db1')).toBe(false)
     expect(ids.includes('svc1')).toBe(false)
+  })
+})
+
+describe('ungroup and custom block type removals with inner diagrams (#952)', () => {
+  let storage: StorageLike
+  const savedNow = () => loadSaved(storage).saved!
+
+  beforeEach(() => {
+    const entries = new Map<string, string>()
+    storage = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    useDiagramStorage(storage)
+    const custom = { type: 'custom-svc', label: 'Worker', category: 'Services', extends: 'service', colour: '#336699', icon: 'box', fields: [] }
+    const grp = { id: 'grp1', type: 'group', name: 'Platform', props: { kind: 'generic' } }
+    const svc = { id: 'svc1', type: 'custom-svc', name: 'Worker 1', props: {}, parent: 'grp1' }
+    const base = {
+      version: 1 as const,
+      nodes: [grp, svc],
+      edges: [],
+      layout: { grp1: { x: 0, y: 0, w: 300, h: 200 }, svc1: { x: 20, y: 40, w: 160, h: 60 } },
+      dismissed: [],
+      packs: [{ id: 'core' }],
+      blocks: [custom],
+    }
+    const r = { id: 'r', name: 'Overview', model: base, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: 's1', parent: null }
+    const cGrp = stored('c-grp', 'Platform inside', [node0()], { systemId: 's1', parent: { diagramId: 'r', blockId: 'grp1' } })
+    const cSvc = stored('c-svc', 'Worker inside', [node0()], { systemId: 's1', parent: { diagramId: 'r', blockId: 'svc1' } })
+    saveSaved(savedWith([r, cGrp, cSvc], { systems: { s1: systemRecord('s1', 'System', 'r') }, open: 'r' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.getState().openReady(base)
+    useDiagrams.getState().adopt({
+      id: 'r',
+      name: 'Overview',
+      viewport: null,
+      listing: [
+        { id: 'r', name: 'Overview', savedAt: 1 },
+        { id: 'c-grp', name: 'Platform inside', savedAt: 2 },
+        { id: 'c-svc', name: 'Worker inside', savedAt: 3 },
+      ],
+    })
+    useUi.setState({ viewOnly: false, presenting: null, deleting: null, toasts: [] })
+  })
+
+  it('refuses to ungroup a group that has its own inner diagram', () => {
+    requestUngroup(['grp1'])
+
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'grp1')).toBe(true)
+    expect(useUi.getState().toasts.some((toast) => toast.message.includes('cannot be ungrouped'))).toBe(true)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'c-grp')).toBe(true)
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('refuses deleting a custom block type with its blocks when one has an inner diagram, while keeping plain conversion allowed', () => {
+    const refusal = requestRemoveBlockType('custom-svc', 'blocks')
+
+    expect(refusal).toContain('has a diagram inside')
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'svc1')).toBe(true)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'c-svc')).toBe(true)
+    expect(treeProblems(savedNow())).toEqual([])
+
+    expect(requestRemoveBlockType('custom-svc', 'plain')).toBeNull()
+    expect(useDiagram.getState().model.nodes.find((block) => block.id === 'svc1')?.type).toBe('service')
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'c-svc')).toBe(true)
+    expect(treeProblems(savedNow())).toEqual([])
   })
 })
