@@ -8,7 +8,7 @@ type Controller = ReturnType<typeof import('./floatingLabels.ts').createLowZoomC
 /**
  * Tracks zoom on the canvas element via `--zoom` and `data-zoom-detail` (with hysteresis at
  * 55%/62%) without re-rendering nodes. Loads label fitting and floating labels lazily on first
- * entry to low zoom, retrying only on the next entry if a load fails.
+ * entry to low zoom, retrying only on the next entry if a load does not complete.
  */
 export function useZoomDetail(
   surface: RefObject<HTMLDivElement | null>,

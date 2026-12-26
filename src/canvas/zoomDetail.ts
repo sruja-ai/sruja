@@ -204,7 +204,7 @@ export function selectVisibleBlockNames(
 }
 
 /**
- * Updates low-zoom name visibility and sizing directly on the DOM inside `surface` in two passes
+ * Updates low-zoom name visibility and sizing directly on the DOM inside `surface` in two phases
  * (measure all rects first, then write all attributes/styles) so panning and zooming avoid layout
  * thrashing. Group titles and blocker badges are obstacles; block names that cannot appear
  * without overlap are hidden and fall back to their centred type icon.
@@ -233,7 +233,7 @@ export function applyLowZoomLabels(
 
   if (!Number.isFinite(zoom) || zoom <= 0) return
 
-  // Pass 1: Read geometry and measure all candidate text without mutating the DOM.
+  // Phase 1: Read geometry and measure all candidate text without mutating the DOM.
   const surfaceRect = surface.getBoundingClientRect()
   const fontFamily = getComputedStyle(surface).fontFamily || 'system-ui, sans-serif'
   const measure = textWidthMeasurer(fontFamily, '600')
@@ -337,7 +337,7 @@ export function applyLowZoomLabels(
 
   const shownBlocks = selectVisibleBlockNames(blockCandidates, obstacles, 4, allBlockBoxes)
 
-  // Pass 2: Write all DOM attributes and styles without further layout reads.
+  // Phase 2: Write all DOM attributes and styles without further layout reads.
   for (const { el, fit } of groupWrites) {
     if (!fit.shown) {
       el.setAttribute('data-name-hidden', 'true')

@@ -1168,7 +1168,7 @@ button.block__badge {
 }
 
 .canvas[data-zoom-detail='low'] .block[data-name-wrap='true']:not([data-name-hidden='true']) .block__name {
-  max-width: var(--low-zoom-wrap-w);
+  max-width: var(--low-zoom-wrap-w, none);
   white-space: normal;
   text-wrap: balance;
 }
