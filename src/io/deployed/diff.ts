@@ -4,9 +4,11 @@ import { isNote } from '../../model/notes.ts'
 import { isStandIn } from '../../model/standIn.ts'
 import { removeElements, updateBlock } from '../../model/ops.ts'
 import { sizeFor } from '../../model/blockText.ts'
+import { isUnknownSetting } from '../../model/serviceSettings.ts'
 import { blockSummary } from '../../model/summary.ts'
-import type { DeployedMemory, Model, ModelEdge, ModelNode } from '../../model/types.ts'
+import type { DeployedMemory, JsonValue, Model, ModelEdge, ModelNode } from '../../model/types.ts'
 import { core } from '../../packs/core/manifest.ts'
+import { defaultsOfNode, fieldsOfNode } from '../../packs/properties.ts'
 import { isKindOf } from '../../packs/resolve.ts'
 import type { PackManifest } from '../../packs/types.ts'
 import { normalizeResourceName } from './resourceName.ts'
@@ -19,6 +21,28 @@ export type DeployedEdgeDiff = {
   /** Matching node IDs in the diagram, when both endpoints are already matched or being added. */
   fromKey: string
   toKey: string
+}
+
+export type DeployedValueChange = {
+  current: ModelNode
+  key: string
+  label: string
+  /** What the diagram has, or its default. Undefined when it is unknown. */
+  from: JsonValue | undefined
+  to: JsonValue
+}
+
+/** Identifies one changed value among those of a comparison. */
+export const valueChangeId = ({ current, key }: DeployedValueChange): string => `${current.id}:${key}`
+
+function valueChangesOf(packs: readonly PackManifest[], current: ModelNode, deployed: ModelNode): DeployedValueChange[] {
+  const defaults = defaultsOfNode(packs, current.type)
+  return fieldsOfNode(packs, current.type).flatMap(({ key, label }) => {
+    const to = deployed.props[key]
+    if (to === undefined) return []
+    const from = isUnknownSetting(packs, current, key) ? undefined : (current.props[key] ?? defaults[key])
+    return JSON.stringify(from) === JSON.stringify(to) ? [] : [{ current, key, label, from, to }]
+  })
 }
 
 export type DeployedDiff = {
@@ -36,6 +60,8 @@ export type DeployedDiff = {
   renameOptions: { current: ModelNode; deployed: ModelNode }[]
   /** Deployed names that could be a rename of more than one block, so none is chosen for you. */
   ambiguous: { deployed: ModelNode; options: ModelNode[] }[]
+  /** Settings the file gives for a matched block that the diagram has otherwise. A setting the file leaves out is no difference. */
+  changedValues: DeployedValueChange[]
   /** Differences put aside on purpose, still here so they can be seen and brought back. */
   ignored: ModelNode[]
 }
@@ -158,7 +184,9 @@ export function diffDeployed(current: Model, deployed: Model, packs: readonly Pa
     }
   }
 
-  return { matched, addedNodes, missingNodes, addedEdges, missingEdges, renameOptions, ambiguous, ignored }
+  const changedValues = matched.flatMap((pair) => valueChangesOf(packs, pair.current, pair.deployed))
+
+  return { matched, addedNodes, missingNodes, addedEdges, missingEdges, renameOptions, ambiguous, changedValues, ignored }
 }
 
 /** Takes a claimed block off every list still offering it: the open candidates, and any ambiguous
@@ -220,6 +248,7 @@ export function deployedRecordOf(diff: DeployedDiff, accepted: AcceptedDeployed,
     diff.addedEdges.filter((item) => !accepted.addEdges?.has(item.edge.id)).length +
     diff.missingEdges.filter((item) => !accepted.removeEdges?.has(item.edge.id)).length +
     diff.renameOptions.filter((option) => !accepted.renames?.has(option.deployed.name)).length +
+    diff.changedValues.filter((change) => !accepted.values?.has(valueChangeId(change))).length +
     diff.ambiguous.length
   return {
     scope: at.scope,
@@ -235,6 +264,8 @@ export type AcceptedDeployed = {
   addEdges?: ReadonlySet<string>
   removeNodes?: ReadonlySet<string>
   removeEdges?: ReadonlySet<string>
+  /** Changed values to take from the file, by `valueChangeId`. */
+  values?: ReadonlySet<string>
   /** Renames confirmed: the deployed names, since a reader gives a snapshot new ids each time. */
   renames?: ReadonlySet<string>
 }
@@ -261,6 +292,10 @@ export function applyDeployedChanges(
       renamed.add(option.current.id)
       next = updateBlock(next, option.current.id, { name: option.deployed.name })
     }
+  }
+
+  for (const change of diff.changedValues) {
+    if (accepted.values?.has(valueChangeId(change))) next = updateBlock(next, change.current.id, { props: { [change.key]: change.to } })
   }
 
   const ensurePacks = [...current.packs]

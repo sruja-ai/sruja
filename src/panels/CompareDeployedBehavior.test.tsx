@@ -149,7 +149,7 @@ describe('comparing a deployed snapshot', () => {
     expect(panel.draw()).not.toContain('role="status"')
 
     await panel.selectFile('warn-compose.yml', 'services:\n  api:\n    depends_on: [missing]', 'is not listed under services.')
-    expect(panel.draw()).toContain('This diagram matches every block and connection in warn-compose.yml.')
+    expect(panel.draw()).toContain('This diagram matches everything warn-compose.yml says.')
     expect(panel.environment('old scope')).toContain('value="old scope"')
 
     await panel.selectFile('invalid-compose.yml', 'volumes: {}', 'section found in the docker-compose file.')
@@ -157,7 +157,7 @@ describe('comparing a deployed snapshot', () => {
     expect(invalid).toContain('role="status"')
     expect(invalid).not.toMatch(/is not listed under services|Settled by|Add all missing/)
 
-    await panel.selectFile('clean-compose.yml', apiOnly, 'This diagram matches every block and connection in clean-compose.yml.')
+    await panel.selectFile('clean-compose.yml', apiOnly, 'This diagram matches everything clean-compose.yml says.')
     const recovered = panel.draw()
     expect(recovered).toContain('Choose another file… (clean-compose.yml)')
     expect(recovered).toContain('Settled by clean-compose.yml')
@@ -196,7 +196,7 @@ describe('comparing a deployed snapshot', () => {
     const reconciled = await panel.afterEdit(5)
     expect(reconciled.nodes.map(({ name }) => name)).toEqual(['api', 'cache', 'db', 'worker'])
     expect(reconciled.edges).toEqual(withoutEdge.edges)
-    expect(panel.draw()).toContain('This diagram matches every block and connection in compose.yml.')
+    expect(panel.draw()).toContain('This diagram matches everything compose.yml says.')
   })
 
   it('adds everything missing in one undo step and leaves hand-drawn work and possible renames alone', async () => {
@@ -225,6 +225,37 @@ describe('comparing a deployed snapshot', () => {
     expect(useDiagram.getState().model).toEqual(mine)
   })
 
+  it('lists each value the file gives differently and takes only the one that is chosen', async () => {
+    const imported = { '': { origin: 'imported', tool: 'deployed file' } } as const
+    const mine = model([node('api', 'service', { instances: 3 }), { ...node('web', 'service'), props: {}, evidence: imported }, node('db', 'database', { replicas: 2 })])
+    const panel = openPanel(mine)
+    panel.draw()
+    const compose = 'services:\n  api:\n    scale: 1\n  web:\n    scale: 2\n  db:\n    image: postgres:17\n'
+    await panel.selectFile('compose.yml', compose, 'Different in compose.yml')
+    expect(panel.rowButtons('api · Instances: 3 → 1')).toHaveLength(1)
+    expect(panel.rowButtons('web · Instances: unknown → 2')).toHaveLength(1)
+    // The file does not say how many replicas the database has, so that is no difference.
+    expect(panel.draw()).not.toContain('Replicas:')
+    expect(panel.draw()).not.toContain('Add all missing')
+
+    panel.click('Use 1', 'api')
+    const changed = await panel.afterEdit(1)
+    expect(changed.nodes.map(({ props }) => props.instances)).toEqual([1, undefined, undefined])
+    expect(changed.nodes[2]).toEqual(mine.nodes[2])
+    expect(changed.deployed?.last).toMatchObject({ unresolved: 1 })
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model).toEqual(mine)
+  })
+
+  it('does not call a question settled because the file leaves out what it is about', async () => {
+    const panel = openPanel(model([node('api', 'service', { instances: 2 }), node('db', 'database')], [edge('api', 'db')]))
+    panel.draw()
+    await panel.selectFile('compose.yml', 'services:\n  api:\n    scale: 1\n    depends_on: [db]\n  db:\n    image: postgres:17\n', 'Settled by compose.yml')
+    expect(panel.draw()).toContain('Nothing is settled')
+    // Fewer instances is what the file does say, so the question it raises is shown.
+    expect(panel.draw()).toMatch(/Added by compose\.yml.*What happens when this instance dies\?/)
+  })
+
   it('offers no bulk action when the file only lacks what was drawn by hand', async () => {
     const panel = openPanel(model([node('api', 'service'), node('db', 'database')], [edge('api', 'db')]))
     panel.draw()
@@ -241,8 +272,8 @@ describe('comparing a deployed snapshot', () => {
       const before = beforeChanges()
       const panel = openPanel(model([...before.nodes, ...workers, { ...node('checkout', 'service'), name: 'Checkout API' }], before.edges))
       panel.draw()
-      await panel.selectFile('compose.yml', changedCompose + '  billing-batch: {}\n  checkout-api-v2: {}\n', 'This diagram is view-only.')
-      for (const row of ['worker (service)', 'api → cache', 'cache → db', 'legacy (database)', 'checkout-api-v2']) expect(panel.rowButtons(row)).toEqual([])
+      await panel.selectFile('compose.yml', changedCompose.replace('  api:\n', '  api:\n    scale: 4\n') + '  billing-batch: {}\n  checkout-api-v2: {}\n', 'This diagram is view-only.')
+      for (const row of ['api · Instances', 'worker (service)', 'api → cache', 'cache → db', 'legacy (database)', 'checkout-api-v2']) expect(panel.rowButtons(row)).toEqual([])
       expect(panel.draw()).not.toMatch(/Add all missing|This is Billing batch/)
     } finally {
       ui.viewOnly = false

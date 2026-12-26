@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity } from '../io/deployed/diff.ts'
+import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity, valueChangeId } from '../io/deployed/diff.ts'
 import type { AcceptedDeployed } from '../io/deployed/diff.ts'
 import { normalizeResourceName } from '../io/deployed/resourceName.ts'
 import type { DeployedSource } from '../io/deployed/shared.ts'
@@ -11,6 +11,7 @@ import { calendarToday } from '../model/today.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { DeployedValueChanges } from './DeployedValueChanges.tsx'
 import { ComparisonResult } from './ComparisonResult.tsx'
 
 /*
@@ -68,7 +69,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     const raw = diffDeployed(mine, deployed, applyPacks, memory, scope)
     return Object.entries(chosen).reduce((read, [deployedName, currentId]) => confirmAmbiguous(read, deployedName, currentId), raw)
   }, [mine, deployed, applyPacks, memory, scope, chosen])
-  const hasChanges = diff ? diff.addedNodes.length + diff.addedEdges.length + diff.missingNodes.length + diff.missingEdges.length + diff.renameOptions.length + diff.ambiguous.length > 0 : false
+  const hasChanges = diff ? diff.addedNodes.length + diff.addedEdges.length + diff.missingNodes.length + diff.missingEdges.length + diff.renameOptions.length + diff.ambiguous.length + diff.changedValues.length > 0 : false
 
   // One accepted batch is one change to the drawing and one record of what the import saw (roadmap #171).
   const applyAccepted = (accepted: AcceptedDeployed) => {
@@ -87,6 +88,10 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
   // Only adds. The file does not list every connection and a rename is a guess, so removals and renames
   // are accepted one at a time.
   const addAllMissing = () => applyAccepted({ addNodes: addableNodes, addEdges: addableEdges })
+
+  // The questions are compared with the diagram as it would be with everything the file gives. The file
+  // alone would seem to settle each question about something it leaves out.
+  const withFile = diff && applyDeployedChanges(mine, diff, { addNodes: addableNodes, addEdges: addableEdges, values: new Set(diff.changedValues.map(valueChangeId)) }, applyPacks)
 
   const putAside = (dep: ModelNode) => {
     if (!memory || memory.scope !== scope) {
@@ -153,7 +158,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
         <>
           {!canEdit && <p className="form__notice" role="status">This diagram is view-only. You can review the comparison here.</p>}
           {!hasChanges ? (
-            <p className="dialog__text">This diagram matches every block and connection in {filename}.</p>
+            <p className="dialog__text">This diagram matches everything {filename} says.</p>
           ) : (
             <div className="compare__diffs">
               {diff.renameOptions.length > 0 && (
@@ -227,6 +232,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                   </ul>
                 </section>
               )}
+              <DeployedValueChanges changes={diff.changedValues} filename={filename} onUse={canEdit ? (id) => applyAccepted({ values: new Set([id]) }) : undefined} />
               {(diff.addedNodes.length > 0 || diff.addedEdges.length > 0) && (
                 <section className="compare__group" aria-label="In deployed, missing from diagram">
                   <h3 className="compare__group-title">
@@ -319,7 +325,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
             </div>
           )}
 
-          {deployed && <ComparisonResult key={filename} mine={mine} other={deployed} packs={packs} otherName={filename} />}
+          {withFile && <ComparisonResult key={filename} mine={mine} other={withFile} packs={applyPacks} otherName={filename} />}
         </>
       )}
     </div>
