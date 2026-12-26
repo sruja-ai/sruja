@@ -3,11 +3,29 @@ import { defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
 import { TEST_RUNNER_EXCLUDES } from './scripts/testRunnerExcludes.ts'
 
+// Only modules reachable by static imports from an entry belong in startup JS.
+// Two lazy sheets sharing a helper should not pull it into the first load.
+const startup = new Set<string>()
+const startupModules: Plugin = {
+  name: 'startup-modules',
+  apply: 'build',
+  buildEnd() {
+    startup.clear()
+    for (const id of this.getModuleIds()) {
+      if (this.getModuleInfo(id)?.isEntry) startup.add(id)
+    }
+    // Set iteration visits newly added dependencies once, even across cycles.
+    for (const id of startup) {
+      for (const dependency of this.getModuleInfo(id)?.importedIds ?? []) startup.add(dependency)
+    }
+  },
+}
+
 export default defineConfig({
   // The page finds its files by a path relative to itself, so one build is served from sruja.ai, from the
   // repository's own address, and from any folder it is put in.
   base: './',
-  plugins: [react(), reloadWhenStateChanges()],
+  plugins: [startupModules, react(), reloadWhenStateChanges()],
   build: {
     rolldownOptions: {
       output: {
@@ -22,10 +40,8 @@ export default defineConfig({
             { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },
             // What the first load shares with the parts fetched later. It loads at startup too, so it has a budget of its own
             // in scripts/bundle-budget.json, under a name that stays the same.
-            // Keep resource readers, policy and team tools, and the shared import preview
-            // in their on-demand bundles. The editor does not need them at startup.
-            // Keep the canvas glyphs in the icons bundle when the project viewer uses them too.
-            { name: 'shared', test: /src[\\/](?!canvas[\\/]icon|io[\\/](?:deployed[\\/]yaml|resources[\\/]resourceFile|dossier|drawingLimits)\.ts|model[\\/]policyRecords\.ts|rules[\\/]policyRecord\w+\.ts|panels[\\/](?:PolicyEditorField\.tsx|SheetTabs\.tsx|DescribePreview\.tsx|describeKinds\.ts|[Dd]iscussion|versionReview|followForAccount|useFollowing|useLinkReview|useDraftSend)|io[\\/]team(?:Review|Feedback)\.ts)/, minShareCount: 2, priority: -1 },
+            // Keep canvas glyphs with the icon library when a lazy viewer uses them too.
+            { name: 'shared', test: (id) => startup.has(id) && id.includes('/src/') && !id.includes('/canvas/icon'), minShareCount: 2, priority: -1 },
           ],
         },
       },

@@ -16,6 +16,16 @@ export type OnDemandSheet = {
 
 export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'Custom blocks', load: () => import('./CustomBlocksSheet.tsx').then((part) => part.CustomBlocksSheet), isOpen: (ui) => ui.customBlocks, close: (ui) => ui.setCustomBlocks(false) },
+  {
+    name: 'Share',
+    load: () => import('./ShareDialog.tsx').then((part) => part.ShareDialog),
+    isOpen: (ui) => ui.sharing || ui.publishing || ui.linkSettings !== null,
+    close: (ui) => {
+      if (ui.linkSettings !== null) ui.setLinkSettings(null)
+      else if (ui.publishing) ui.setPublishing(false)
+      else ui.setSharing(false)
+    },
+  },
   { name: 'Check against a policy', load: () => import('./PolicySheet.tsx').then((part) => part.PolicySheet), isOpen: (ui) => ui.checking, close: (ui) => ui.setChecking(false) },
   { name: 'Describe your system', load: () => import('./DescribeSheet.tsx').then((part) => part.DescribeSheet), isOpen: (ui) => ui.describing, close: (ui) => ui.setDescribing(false) },
   { name: 'Import existing system', load: () => import('./ImportSheet.tsx').then((part) => part.ImportSheet), isOpen: (ui) => ui.importing, close: (ui) => ui.setImporting(false) },

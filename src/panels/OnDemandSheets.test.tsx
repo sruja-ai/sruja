@@ -70,7 +70,7 @@ describe('a sheet that is not in the first load', () => {
 
 it('closes the sheet it opens, for every sheet', async () => {
   const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
-  useUi.setState({ customBlocks: true, checking: true, describing: true, importing: true, backstage: true, dossier: true, needsAttention: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, linkingSystem: 'b', timeline: true, comparing: true, sequencing: true })
+  useUi.setState({ customBlocks: true, sharing: true, checking: true, describing: true, importing: true, backstage: true, dossier: true, needsAttention: true, impact: { diagramId: 'd', blockId: 'b' }, linkImpact: { url: 'https://tracker.example.com/1', name: 'PAY-1' }, linkingSystem: 'b', timeline: true, comparing: true, sequencing: true })
   for (const sheet of ALL) {
     expect(sheet.isOpen(useUi.getState()), sheet.name).toBe(true)
     sheet.close(useUi.getState())
@@ -88,4 +88,16 @@ it('registers Needs attention as a sheet that can be opened and dismissed', asyn
   expect(await sheet?.load()).toBeTypeOf('function')
   sheet?.close(useUi.getState())
   expect(sheet?.isOpen(useUi.getState())).toBe(false)
+})
+
+it('dismisses only the active Share dialog while its code loads', async () => {
+  const { ALL } = (await import('./onDemandSheets.ts')) as unknown as { ALL: typeof ON_DEMAND_SHEETS }
+  const share = ALL.find(({ name }) => name === 'Share')!
+  useUi.setState({ sharing: false, publishing: true, linkSettings: { id: 'x', mode: 'team', title: 'Orders', expiresAt: '' } })
+  expect(share.isOpen(useUi.getState())).toBe(true)
+  share.close(useUi.getState())
+  expect(useUi.getState().linkSettings).toBeNull()
+  expect(share.isOpen(useUi.getState())).toBe(true)
+  share.close(useUi.getState())
+  expect(share.isOpen(useUi.getState())).toBe(false)
 })
