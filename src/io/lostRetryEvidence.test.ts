@@ -104,3 +104,57 @@ describe('a retry count that is no longer recorded', () => {
     }
   })
 })
+
+describe('a connection imported again under another id', () => {
+  /** Gives connections new ids, as an import that numbers them afresh does. */
+  const withIds = (drawing: Model, ids: Record<string, string>): Model => ({ ...drawing, edges: drawing.edges.map((edge) => ({ ...edge, id: ids[edge.id] ?? edge.id })) })
+  const unverified = { settled: [], unverified: [QUESTION], added: [] }
+  const settled = { settled: [QUESTION], unverified: [], added: [] }
+
+  it.each([
+    ['downstream', { e2: undefined }, { e2: 'new2' }],
+    ['upstream', { e1: undefined }, { e1: 'new1' }],
+    ['downstream, with the count lost upstream', { e1: undefined }, { e2: 'new2' }],
+    ['both', { e1: undefined, e2: undefined }, { e1: 'new1', e2: 'new2' }],
+    ['the two ids swapped', { e2: undefined }, { e1: 'e2', e2: 'e1' }],
+  ])('leaves the question unverified when a count is lost: %s', async (_case, counts, ids) => {
+    expect(outcomeOf(await checkout(), withIds(await checkout(counts), ids))).toEqual(unverified)
+  })
+
+  it.each([
+    ['downstream', { e2: 0 }, { e2: 'new2' }],
+    ['upstream', { e1: 0 }, { e1: 'new1' }],
+  ])('settles the question when the new connection says 0: %s', async (_case, counts, ids) => {
+    expect(outcomeOf(await checkout(), withIds(await checkout(counts), ids))).toEqual(settled)
+  })
+
+  /** The example with these connections from Orders to Payments in place of e2. */
+  const withInner = async (counts: Record<string, number | undefined>): Promise<Model> => {
+    const drawing = await checkout()
+    const [outer, inner] = drawing.edges as [Model['edges'][number], Model['edges'][number]]
+    const { retries: _retries, ...props } = inner.props
+    return { ...drawing, edges: [outer, ...Object.entries(counts).map(([id, retries]) => ({ ...inner, id, props: retries === undefined ? props : { ...props, retries } }))] }
+  }
+
+  it('settles the question when the connection is deleted and a parallel one keeps its id', async () => {
+    for (const other of [0, undefined]) {
+      expect(outcomeOf(await withInner({ e2: 2, e3: other }), await withInner({ e3: other }))).toEqual(settled)
+    }
+  })
+
+  it('settles nothing while parallel connections leave open which of them had the count', async () => {
+    expect(outcomeOf(await withInner({ e2: 2, e3: 0 }), await withInner({ a: 0, b: undefined }))).toEqual(unverified)
+    expect(outcomeOf(await withInner({ e2: 2, e3: 0 }), await withInner({ a: undefined }))).toEqual(unverified)
+    expect(outcomeOf(await withInner({ e2: 2 }), await withInner({ a: undefined, b: 0 }))).toEqual(unverified)
+    // No reading of these brings the question back: every new connection says 0, or none of the old ones retried.
+    expect(outcomeOf(await withInner({ e2: 2, e3: 0 }), await withInner({ a: 0, b: 0 }))).toEqual(settled)
+    expect(outcomeOf(await withInner({ e2: 0, e3: 0 }), await withInner({ a: undefined, b: undefined }))).toEqual({ settled: [], unverified: [], added: [] })
+  })
+
+  it('does not match connections between other blocks', async () => {
+    const before = await checkout()
+    const after = await checkout({ e2: undefined })
+    const moved = { ...after, edges: after.edges.map((edge) => (edge.id === 'e2' ? { ...edge, id: 'new2', from: 's1' } : edge)) }
+    expect(outcomeOf(before, moved)).toEqual(settled)
+  })
+})

@@ -350,12 +350,18 @@ it('calls a lost checkout retry count unverified in the CLI gate and MCP, and se
       await writeFile(path, JSON.stringify(diagram))
       return path
     }
+    const imported = join(dir, 'imported.json')
+    const renumbered = structuredClone(recorded)
+    renumbered.edges[1].id = 'new2'
+    delete renumbered.edges[1].props.retries
+    await writeFile(imported, JSON.stringify(renumbered))
     const [two, zero, omitted] = [await withInner('two', 2), await withInner('zero', 0), await withInner('omitted', undefined)]
     const question = ['What happens when retries stack on retries?']
     const named = 'core-retry-amplification@e2'
     const nothing = { settled: [], unverified: [], added: [] }
     const cases = [
       { files: [two, omitted], code: 1, said: { ...nothing, unverified: question }, gate: { addedInvariants: [], unverifiedInvariants: [`${named}:unverified`] } },
+      { files: [two, imported], code: 1, said: { ...nothing, unverified: question }, gate: { addedInvariants: [], unverifiedInvariants: [`${named}:unverified`] } },
       { files: [two, zero], code: 0, said: { ...nothing, settled: question }, gate: { addedInvariants: [], unverifiedInvariants: [] } },
       { files: [two, two], code: 0, said: { ...nothing, kept: question }, gate: { addedInvariants: [], unverifiedInvariants: [] } },
       { files: [omitted, omitted], code: 0, said: nothing, gate: { addedInvariants: [], unverifiedInvariants: [] } },

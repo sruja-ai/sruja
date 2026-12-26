@@ -48,7 +48,9 @@ the current file on disk, including unstaged edits. It lists changed blocks and 
 For a single drawing, the JSON fields `added` and `settled` list new and resolved questions.
 The `unverified` field lists questions that ended only because a connection's `retries` count is
 no longer recorded. Nothing shows that they were answered, so they are not in `settled`. Set the
-count explicitly, including `0`, to settle them.
+count explicitly, including `0`, to settle them. A connection that an import gave a new ID is still
+recognized by the two blocks it joins. If parallel connections make it unclear which one had the count,
+the question stays unverified until each of them records one. A deleted connection settles its questions.
 
 Use `--gate` to fail on newly introduced invariants. It also exits 1 when the change loses the retry
 count behind an invariant the earlier drawing had. The text names each one as `unverified invariant`,
