@@ -3,6 +3,7 @@ import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS } from './limits.ts'
 import { createLinkSession } from './session.ts'
 
 const DIAGRAM = { version: 1, nodes: [{ id: 'svc', type: 'service', name: 'Orders', props: { instances: 1 } }], edges: [] }
+const FILE = '/work/project/architecture/orders.json'
 const OLDER = `sha256:${'0'.repeat(64)}`
 const opened = (name = 'orders') => ({ name, diagram: DIAGRAM, selection: { nodes: ['svc'], edges: [] } })
 const patch = { patchVersion: 1, operations: [{ op: 'update', target: 'block', id: 'svc', changes: { props: { instances: 2 } } }] }
@@ -11,7 +12,7 @@ const suggestion = (baseRevision: string) => ({ baseRevision, patch, reason: 'Tw
 describe('the link session', () => {
   it('hands out a code with the session, and exchanges it once for the secret', () => {
     let now = 1_000
-    const session = createLinkSession({ now: () => now })
+    const session = createLinkSession({ file: FILE, now: () => now })
     expect(session.stopped).toBe(false)
     expect(session.code).toMatch(/^[A-Za-z0-9_-]{32,}$/)
 
@@ -24,7 +25,7 @@ describe('the link session', () => {
 
   it('refuses a code after sixty seconds, a wrong code, and a missing one', () => {
     let now = 5_000
-    const session = createLinkSession({ now: () => now })
+    const session = createLinkSession({ file: FILE, now: () => now })
     expect(session.pair('not-the-code')).toEqual({ ok: false, reason: 'refused' })
     expect(session.pair(undefined)).toEqual({ ok: false, reason: 'refused' })
     now += CODE_LIFETIME_MS + 1
@@ -34,13 +35,13 @@ describe('the link session', () => {
 
   it('accepts the code at the last moment before it expires', () => {
     let now = 0
-    const session = createLinkSession({ now: () => now })
+    const session = createLinkSession({ file: FILE, now: () => now })
     now = CODE_LIFETIME_MS
     expect(session.pair(session.code).ok).toBe(true)
   })
 
   it('refuses every secret but the one it gave out, without failing on length', () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     const { secret } = session.pair(session.code) as { secret: string }
     expect(secret).toMatch(/^[A-Za-z0-9_-]{43,}$/)
     for (const wrong of [secret.slice(1), `${secret}x`, secret.toUpperCase(), '', undefined, 42, null]) {
@@ -50,8 +51,8 @@ describe('the link session', () => {
   })
 
   it('makes a new secret and code for every session, so two sessions cannot read each other', () => {
-    const one = createLinkSession()
-    const other = createLinkSession()
+    const one = createLinkSession({ file: FILE })
+    const other = createLinkSession({ file: FILE })
     const mine = one.pair(one.code) as { secret: string }
     expect(other.pair(one.code)).toEqual({ ok: false, reason: 'refused' })
     expect(other.authorize(mine.secret)).toBe(false)
@@ -59,14 +60,14 @@ describe('the link session', () => {
   })
 
   it('never tells a caller its secret or code back through a refusal', () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     const refused = session.pair('wrong')
     expect(JSON.stringify(refused)).not.toContain(session.code)
     expect(JSON.stringify(session)).not.toContain(session.code)
   })
 
   it('holds what the page shares of the open diagram, with a revision made from it', () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     expect(session.opened).toBeNull()
     const shared = session.share(opened())
     expect(shared.ok).toBe(true)
@@ -78,7 +79,7 @@ describe('the link session', () => {
   })
 
   it('refuses to share what is not an open diagram, or is past the shape limits', () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     for (const bad of [null, 'text', {}, { diagram: null, name: 'x', selection: { nodes: [], edges: [] } }, opened('x'.repeat(100_001)), { ...opened(), selection: { nodes: 'svc', edges: [] } }]) {
       expect(session.share(bad), JSON.stringify(bad)?.slice(0, 40)).toEqual({ ok: false, reason: 'refused' })
     }
@@ -86,7 +87,7 @@ describe('the link session', () => {
   })
 
   it('holds one suggestion against the open revision, and refuses one made against an older diagram', () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     const { revision } = session.share(opened()) as { revision: string }
     expect(session.hold(suggestion(OLDER))).toEqual({ ok: false, reason: 'stale' })
     expect(session.suggestion).toBeNull()
@@ -95,7 +96,7 @@ describe('the link session', () => {
   })
 
   it(`holds at most ${MAX_PENDING_SUGGESTIONS} suggestion, and lets only a stale one be replaced`, () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     const first = (session.share(opened()) as { revision: string }).revision
     expect(session.hold(suggestion(first)).ok).toBe(true)
     expect(session.hold(suggestion(first))).toEqual({ ok: false, reason: 'waiting' })
@@ -105,7 +106,7 @@ describe('the link session', () => {
   })
 
   it('refuses a suggestion when nothing is open, and one that is not whole', () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     expect(session.hold(suggestion(OLDER))).toEqual({ ok: false, reason: 'nothing-open' })
     session.share(opened())
     for (const bad of [null, {}, { ...suggestion(OLDER), reason: '' }, { ...suggestion(OLDER), source: { file: '' } }, { ...suggestion(OLDER), source: { file: 'a.ts', line: 0 } }, { ...suggestion(OLDER), patch: null }]) {
@@ -115,8 +116,8 @@ describe('the link session', () => {
   })
 
   it('names the file it serves, and the revision the link last read or wrote it with', () => {
-    const session = createLinkSession({ file: '/work/project/architecture/orders.json' })
-    expect(session.file).toBe('/work/project/architecture/orders.json')
+    const session = createLinkSession({ file: FILE })
+    expect(session.file).toBe(FILE)
     expect(session.fileRevision).toBeNull()
     session.fileIs('sha256:abc')
     expect(session.fileRevision).toBe('sha256:abc')
@@ -125,7 +126,7 @@ describe('the link session', () => {
   })
 
   it('tells its listeners when it is stopped, once, and not before', () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     const heard: number[] = []
     const off = session.onStop(() => heard.push(1))
     session.onStop(() => heard.push(2))
@@ -141,7 +142,7 @@ describe('the link session', () => {
   })
 
   it('ends at once when stopped: nothing pairs, authorizes, shares or is read afterwards', () => {
-    const session = createLinkSession()
+    const session = createLinkSession({ file: FILE })
     const { secret } = session.pair(session.code) as { secret: string }
     const { revision } = session.share(opened()) as { revision: string }
     session.hold(suggestion(revision))

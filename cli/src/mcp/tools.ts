@@ -24,9 +24,10 @@ import { calendarToday } from '../today.ts'
 import { applyPatch, changedBetween, isPatch, OperationError, PATCH_VERSION } from '../proposal.ts'
 import { resolveAllowedFile } from './paths.ts'
 import type { GrantedRoot } from './paths.ts'
+import type { LinkSession } from '../link/session.ts'
 
-/** Everything a tool of this server may read: the granted directories, the packs on this machine, and the calendar date, which is asked for with each call. */
-export type McpContext = { roots: readonly GrantedRoot[]; registry: Registry; today?: () => string }
+/** Everything a tool of this server may read: the granted directories, the packs on this machine, the calendar date, which is asked for with each call, and the local link, when one is on. */
+export type McpContext = { roots: readonly GrantedRoot[]; registry: Registry; today?: () => string; link?: LinkSession }
 
 const todayOf = ({ today = calendarToday }: McpContext): string => today()
 
@@ -71,7 +72,8 @@ function boundedResult(result: ToolResult, limit: number): ToolResult {
   return refusalPayload(`the review is ${size} bytes, over the ${limit}-byte response limit. Narrow the drawing, or ask for less at once.`, 'response_too_large')
 }
 
-function refused(error: string, code: ErrorCode = 'input_error', repair?: Repair): ToolResult {
+/** A refusal in the shape of an answer: `{ trust, error }`, with a code and, for an input fault, a repair hint. */
+export function refused(error: string, code: ErrorCode = 'input_error', repair?: Repair): ToolResult {
   return boundedResult(refusalPayload(error, code, repair), MAX_RESPONSE_BYTES)
 }
 

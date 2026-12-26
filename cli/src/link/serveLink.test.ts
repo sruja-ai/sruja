@@ -57,7 +57,7 @@ describe('the local link server', () => {
 
   async function start(editor = editorOf({ 'index.html': PAGE, 'assets/app.js': 'console.log(1)' })) {
     const roots = [await projectRoot(project)]
-    const session = createLinkSession()
+    const session = createLinkSession({ file: join(project, 'architecture', 'orders.json') })
     const onUnpaired = vi.fn()
     const server = await serveLink({
       session,
@@ -176,13 +176,15 @@ describe('the local link server', () => {
   })
 
   it('reads the one file, saves it only with the revision it was opened with, and never over a change on disk', async () => {
-    const { api, pair } = await start()
+    const { api, pair, session } = await start()
     const { secret } = await pair()
+    expect(session.fileRevision).toBeNull()
     const opened = (await (await api('/link/file', { secret })).json()) as { name: string; path: string; revision: string; text: string }
     expect(opened.name).toBe('orders.json')
     expect(opened.path).toBe(join(project, 'architecture', 'orders.json'))
     expect(opened.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(opened.text).toBe(textOf(DIAGRAM))
+    expect(session.fileRevision).toBe(opened.revision)
 
     const next = textOf({ ...DIAGRAM, nodes: [...DIAGRAM.nodes, { id: 'db', type: 'database', name: 'DB', props: { replicas: 1, backups: true } }] })
     const saved = await api('/link/file', { method: 'PUT', secret, body: { revision: opened.revision, text: next } })
@@ -190,6 +192,7 @@ describe('the local link server', () => {
     const { revision } = (await saved.json()) as { revision: string }
     expect(revision).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(await readFile(join(project, 'architecture', 'orders.json'), 'utf8')).toBe(next)
+    expect(session.fileRevision).toBe(revision)
 
     // The file changed on disk meanwhile: the save with the old revision is refused, and both stay as they are.
     const onDisk = textOf({ ...DIAGRAM, nodes: [{ ...DIAGRAM.nodes[0], name: 'Changed elsewhere' }] })

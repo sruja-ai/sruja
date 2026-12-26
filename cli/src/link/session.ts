@@ -72,16 +72,34 @@ class Session {
   readonly #secret = randomBytes(32).toString('base64url')
   readonly #secretHash = digest(this.#secret)
   readonly #bornAt: number
+  readonly #file: string
   #now: () => number
+  #fileRevision: string | null = null
   #paired = false
   #stopped = false
   #opened: OpenDiagram | null = null
   #waiting: Suggestion[] = []
   #onStop = new Set<() => void>()
 
-  constructor(now: () => number) {
+  constructor(file: string, now: () => number) {
+    this.#file = file
     this.#now = now
     this.#bornAt = now()
+  }
+
+  /** The path of the one diagram file the link serves, as the command was given it. */
+  get file(): string {
+    return this.#file
+  }
+
+  /** The revision of that file as the link last read or wrote it, or null before either. */
+  get fileRevision(): string | null {
+    return this.#fileRevision
+  }
+
+  /** Notes the revision of the file as the link last read or wrote it. */
+  fileIs(revision: string): void {
+    if (!this.#stopped) this.#fileRevision = revision
   }
 
   /** Hears, once, that the session was stopped. Returns what stops it hearing that. */
@@ -152,14 +170,15 @@ class Session {
     this.#stopped = true
     this.#opened = null
     this.#waiting = []
+    this.#fileRevision = null
     for (const listener of this.#onStop) listener()
     this.#onStop.clear()
   }
 }
 
-/** A fresh session: a code nobody has seen, a secret nobody has, and nothing shared. `now` gives the clock, for tests. */
-export function createLinkSession({ now = Date.now }: { now?: () => number } = {}) {
-  return new Session(now)
+/** A fresh session for one diagram file: a code nobody has seen, a secret nobody has, and nothing shared. `now` gives the clock, for tests. */
+export function createLinkSession({ file, now = Date.now }: { file: string; now?: () => number }) {
+  return new Session(file, now)
 }
 
 export type LinkSession = ReturnType<typeof createLinkSession>

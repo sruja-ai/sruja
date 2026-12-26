@@ -3,6 +3,7 @@
 import pkg from '../../../package.json' with { type: 'json' }
 import { isRecord } from '../../../src/model/guards.ts'
 import { TOOLS } from './contract.ts'
+import { LINK_TOOLS, callLinkTool } from './linkTools.ts'
 import { callTool } from './tools.ts'
 import type { McpContext } from './tools.ts'
 
@@ -37,13 +38,15 @@ async function dispatch(method: string, params: unknown, context: McpContext): P
     case 'ping':
       return {}
     case 'tools/list':
-      return { tools: TOOLS }
+      return { tools: context.link === undefined ? TOOLS : [...TOOLS, ...LINK_TOOLS] }
     case 'tools/call': {
       const name = isRecord(params) && typeof params.name === 'string' ? params.name : ''
       if (name === '') throw new RpcError(-32602, 'Invalid params: a tool call needs a name')
-      if (!TOOLS.some((tool) => tool.name === name)) throw new RpcError(-32602, `Invalid params: there is no tool named "${name}"`)
+      // The link's tools exist only while the link is on; without it, their names are unknown, as they always were.
+      const linked = context.link !== undefined && LINK_TOOLS.some((tool) => tool.name === name)
+      if (!linked && !TOOLS.some((tool) => tool.name === name)) throw new RpcError(-32602, `Invalid params: there is no tool named "${name}"`)
       const args = isRecord(params) && isRecord(params.arguments) ? params.arguments : {}
-      return await callTool(name, args, context)
+      return linked ? await callLinkTool(name, args, context) : await callTool(name, args, context)
     }
     default:
       throw new RpcError(-32601, `Method not found: ${method}`)

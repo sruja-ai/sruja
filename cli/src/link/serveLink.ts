@@ -116,6 +116,7 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     const outcome = await saveLinkedFile(file, roots, { revision: body.revision, text: body.text }, registry)
     if (outcome.ok) {
       toldUnpaired = false
+      session.fileIs(outcome.revision)
       return json(res, 200, { revision: outcome.revision })
     }
     const status = { conflict: 409, moved: 410, gone: 410, tooLarge: 413, unreadable: 400, failed: 500 }[outcome.problem]
@@ -139,6 +140,7 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
         try {
           const read = await readLinkedFile(file, roots)
           toldUnpaired = false
+          session.fileIs(read.revision)
           json(res, 200, { name: file.name, path: file.given, revision: read.revision, text: read.text })
         } catch (error) {
           if (!(error instanceof InputError)) throw error
