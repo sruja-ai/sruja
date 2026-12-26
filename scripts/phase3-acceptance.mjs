@@ -126,10 +126,7 @@ const rowOf = (page, name) =>
 
 /** The Map with its rows on the page: the tab taken, and the rail opened when the panel is folded to it. */
 async function openMap(page) {
-  const mapTab = page.locator('#palette-tab-map')
-  if ((await mapTab.count()) > 0) await mapTab.click()
-  const expand = page.getByRole('button', { name: 'Show the map' })
-  if ((await expand.count()) > 0) await expand.click()
+  if ((await page.locator('.diagram-sidebar').count()) === 0) await page.locator('#diagrams-toggle').click()
   await page.waitForSelector('[role="tree"]', { timeout: 5000 })
 }
 
@@ -153,7 +150,7 @@ async function run() {
     /* ---- 1. A fresh browser: a system is made, and its overview opens. ---- */
     await arrive(page, url)
     // The tips and the welcome example of the first visit stand; a second system arrives with them.
-    await page.click('#palette-tab-map')
+    await openMap(page)
     await page.waitForSelector('.system-switcher__trigger')
 
     await page.click('.system-switcher__trigger')
@@ -219,8 +216,8 @@ async function run() {
     assert.ok(kept4.diagrams.some((diagram) => diagram.name === 'Payment API, inside'), 'the child was renamed with its block')
     await openMap(page)
     await rowOf(page, 'Payment API, inside').waitFor()
-    const from = await rowOf(page, 'Payment API, inside').locator('.map-tree__from').innerText()
-    assert.ok(from.includes('Payment API v2'), `the map's from label still says the old name: ${from}`)
+    const from = await rowOf(page, 'Payment API, inside').locator('.map-tree__preview').textContent()
+    assert.ok(from?.includes('from Payment API v2'), `the map's from label still says the old name: ${from}`)
     await shot(page, '04-map-after-rename')
     console.log('4. the rename kept the child, and the map says the new name at once')
 
@@ -436,7 +433,7 @@ async function run() {
     const bigPage = await big.newPage()
     await bigPage.addInitScript((text) => localStorage.setItem('sruja', text), JSON.stringify(mapSaved()))
     await arrive(bigPage, url)
-    await bigPage.click('#palette-tab-map')
+    await openMap(bigPage)
     await bigPage.waitForSelector('[role="tree"]')
     const bigBefore = await saved(bigPage)
     assert.ok(bigBefore.systems[MAP_SYSTEM_ID], 'the seeded payments system is not there')
