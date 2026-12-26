@@ -61,7 +61,7 @@ export async function checkEmptyCanvas(browser, url) {
           assert.equal(await viewing.count(), 1, 'Escape switched the phone to edit mode')
           await add.tap()
           await search.waitFor()
-          await page.touchscreen.tap(1, 1)
+          await page.touchscreen.tap(2, height - 2)
           await button('Add a block').waitFor()
           assert.equal(await viewing.count(), 1, 'outside tap switched the phone to edit mode')
         }
