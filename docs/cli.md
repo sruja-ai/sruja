@@ -25,6 +25,19 @@ connection, with the questions the change settles and the ones it adds. It uses 
 the change adds an invariant the earlier drawing did not have, which is what a pull request
 check wants: an invariant that was already there, or one the change settles, does not fail it.
 
+`check`, `questions` and `diff` warn when a rule pack ran at another version than the diagram asks
+for, or when the diagram lists a pack without a version. The review still runs with the installed
+pack, and the warning changes neither the exit code nor the file:
+
+```text
+  warning: pack core: requested 999.0.0, evaluated 1.0.0
+```
+
+With `--json`, each such pack is in `packWarnings` as `id`, `requested` and `evaluated`. `requested` is
+`null` when no version is listed. `diff` puts `packWarnings` inside `before` and `after`, with the
+`diagram` name when it has one. The field is left out when every version matches. A diagram that does
+not list a pack gets no warning about it.
+
 When either file holds several diagrams, `diff` matches diagrams by exact name regardless of order.
 Each diagram in a multi-diagram file needs a unique, nonblank name. A rename appears as a removal
 and an addition. An unnamed standalone drawing is separate from every named diagram. The summary

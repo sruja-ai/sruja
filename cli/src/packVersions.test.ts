@@ -67,6 +67,38 @@ describe('requested and evaluated pack versions', () => {
     }
   })
 
+  it('diff warns about each side in text and JSON and keeps the gate exit codes', async () => {
+    const matching = await save('matching.json', [{ id: 'core', version: '1.0.0' }])
+    const newer = await save('newer.json', [{ id: 'core', version: '999.0.0' }])
+    const missing = await save('missing.json', [{ id: 'core' }])
+
+    const text = await run('diff', '--gate', newer, missing)
+    expect(text.code).toBe(0)
+    expect(text.out.split('\n').slice(1, 3)).toEqual([
+      '  before: warning: pack core: requested 999.0.0, evaluated 1.0.0',
+      '  after: warning: pack core: requested version missing, evaluated 1.0.0',
+    ])
+    const data = JSON.parse((await run('diff', '--json', matching, newer)).out) as Record<'before' | 'after', { packWarnings?: PackWarning[] }>
+    expect(data.before).not.toHaveProperty('packWarnings')
+    expect(data.after.packWarnings).toEqual([{ id: 'core', requested: '999.0.0', evaluated: '1.0.0' }])
+    expect((await run('diff', matching, matching)).out).not.toContain('warning:')
+
+    // The example has a blocking finding, so a drawing without it makes the gate fail with or without a mismatch.
+    const empty = join(dir, 'empty.json')
+    await writeFile(empty, JSON.stringify({ version: 1, nodes: [], edges: [] }))
+    expect((await run('diff', '--gate', empty, matching)).code).toBe(1)
+    expect((await run('diff', '--gate', empty, newer)).code).toBe(1)
+  })
+
+  it('diff names the diagram of a warning when a file holds several', async () => {
+    const path = join(dir, 'several.json')
+    const entry = (name: string, version: string) => ({ id: name, name, model: { ...example, packs: [{ id: 'core', version }] } })
+    await writeFile(path, JSON.stringify({ diagrams: [entry('Orders', '1.0.0'), entry('Billing', '2.0.0')] }))
+    expect((await run('diff', path, path)).out).toContain('  after "Billing": warning: pack core: requested 2.0.0, evaluated 1.0.0')
+    const data = JSON.parse((await run('diff', '--json', path, path)).out) as { after: unknown }
+    expect(data.after).toMatchObject({ packWarnings: [{ diagram: 'Billing', id: 'core', requested: '2.0.0', evaluated: '1.0.0' }] })
+  })
+
   it('escapes control characters in a requested version', async () => {
     const path = await save('hostile.json', [{ id: 'core', version: '2\n  no invariant was added\u001b[31m' }])
     const lines = (await run('check', path)).out.split('\n')

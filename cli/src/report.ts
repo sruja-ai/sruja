@@ -43,6 +43,14 @@ export function packWarningLines(review: Pick<Review, 'model' | 'packs'>): strin
     `  warning: pack ${id}: requested ${requested === null ? 'version missing' : resourceLineText(requested)}, evaluated ${evaluated}`)
 }
 
+/** The pack warnings of one side of a diff, each naming the side and its diagram when it has a name. */
+export function diffPackWarningLines(side: 'before' | 'after', reviews: readonly Review[]): string[] {
+  return reviews.flatMap((review) => {
+    const label = review.name === undefined ? side : `${side} ${resourceLineText(JSON.stringify(review.name))}`
+    return packWarningLines(review).map((line) => `  ${label}: ${line.trimStart()}`)
+  })
+}
+
 /** A file's review as a person reads it: a heading, then each question. With `records`, also how the check of each policy question stands. */
 export function reviewText(review: Review, records?: PolicyRecordsData): string[] {
   const blocking = review.blocking.length

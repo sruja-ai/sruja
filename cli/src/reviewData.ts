@@ -18,6 +18,13 @@ export function packWarningsData(review: Pick<Review, 'model' | 'packs'>): { pac
   return packWarnings.length === 0 ? {} : { packWarnings }
 }
 
+/** The pack version mismatches of one side of a diff, each with the name of its diagram when it has one. No field when every version matches. */
+export function diffPackWarningsData(reviews: readonly Review[]): { packWarnings?: (PackVersionMismatch & { diagram?: string })[] } {
+  const packWarnings = reviews.flatMap((review) =>
+    packVersionMismatches(review).map((mismatch) => ({ ...(review.name === undefined ? {} : { diagram: review.name }), ...mismatch })))
+  return packWarnings.length === 0 ? {} : { packWarnings }
+}
+
 /** A review as data: the file and its revision, the packs that ran, any pack version mismatches, and the questions with their classification. With `records`, also how its policy checks stand. */
 export function reviewData(review: Review, records?: PolicyRecordsData): Record<string, unknown> {
   return {

@@ -13,8 +13,8 @@ import { gitDrawing } from './gitDrawing.ts'
 import { projectCheck } from './projectCheck.ts'
 import { policyRecordsData } from './policyRecordsData.ts'
 import { InputError, readSourceFile } from './readInput.ts'
-import { blockingText, reviewText } from './report.ts'
-import { reviewData } from './reviewData.ts'
+import { blockingText, diffPackWarningLines, reviewText } from './report.ts'
+import { diffPackWarningsData, reviewData } from './reviewData.ts'
 import { resourcesCommand } from './resources.ts'
 import { reviewsForDiff, reviewSource } from './review.ts'
 import type { Review } from './review.ts'
@@ -150,14 +150,15 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   const before = ref ? gitDrawing(ref, beforePath) : await readSourceFile(beforePath)
   const oldReviews = await reviewsForDiff(before, registry)
   const after = await readSourceFile(afterPath)
-  const { addedInvariants: added, unverifiedInvariants: unverified, ...diff } = compareFiles(oldReviews, await reviewsForDiff(after, registry))
+  const newReviews = await reviewsForDiff(after, registry)
+  const { addedInvariants: added, unverifiedInvariants: unverified, ...diff } = compareFiles(oldReviews, newReviews)
 
   if (json) {
     io.out(
       JSON.stringify(
         {
-          before: { file: before.path, revision: before.revision },
-          after: { file: after.path, revision: after.revision },
+          before: { file: before.path, revision: before.revision, ...diffPackWarningsData(oldReviews) },
+          after: { file: after.path, revision: after.revision, ...diffPackWarningsData(newReviews) },
           ...diff,
           ...(gate ? { addedInvariants: added, unverifiedInvariants: unverified } : {}),
         },
@@ -167,6 +168,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
     )
   } else {
     io.out(`${before.path} → ${after.path}`)
+    for (const line of [...diffPackWarningLines('before', oldReviews), ...diffPackWarningLines('after', newReviews)]) io.out(line)
     if (diff.lines.length === 0) io.out('  nothing changed')
     for (const line of diff.lines) io.out(`  ${line}`)
     if (gate) {
