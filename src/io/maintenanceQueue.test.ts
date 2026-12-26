@@ -24,7 +24,7 @@ const row = (id: string, over: { owner?: string; version?: number; publishedAt?:
   },
   plans: [],
   flags: {
-    'Version review not requested': false, 'Version review pending': false, 'Version review requested changes': false,
+    'Version review not requested': false, 'Version review pending': false, 'Reviewer access missing': false, 'Version review requested changes': false,
     'Version review unavailable': false, 'Version newer than approval': false, 'Open follow-ups': false,
     'Overdue follow-ups': false, 'Follow-ups unavailable': false, 'Blocking findings': false,
     'Policy definition conflict': false, 'Multiple policy versions': false, 'Active policy exception': false,

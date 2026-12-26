@@ -36,7 +36,7 @@ async function publish(version, team = 'Commerce') {
   }
   const result = await answer(new Request('https://share.example/s/' + id, {
     method: 'PUT', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json', ...(version && { 'If-Match': String(version) }) },
-    body: JSON.stringify({ diagram, days: 30, title: 'Checkout' }),
+    body: JSON.stringify({ diagram, days: 30, title: 'Checkout', audience: 'workspace' }),
   }), service)
   assert.ok(result.ok, String(result.status))
 }
@@ -162,6 +162,27 @@ try {
   assert.equal(viewer.reviews[0].canDecide, false)
   assert.equal(viewer.reviews[0].mine, null)
   assert.deepEqual(viewer.reviews[0].reviewers.map(person => person.by).sort(), ['qa@example.org', 'security@example.org'])
+  // A restriction can leave the assigned reviewers outside a full reader list.
+  async function setAudience(audience) {
+    const response = await answer(new Request('https://share.example/s/' + id + '/access', {
+      method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'set-audience', audience }),
+    }), service)
+    assert.equal(response.status, 200)
+  }
+  await setAudience('named')
+  const manager = await open('owner')
+  await manager.evaluate(() => window.openLibrary())
+  await manager.getByRole('button', { name: 'System portfolio' }).click()
+  await manager.getByRole('button', { name: 'Workspace directory' }).click()
+  await manager.getByLabel(/Include version approvals/).check()
+  await manager.getByText('Scan listed systems').click()
+  await manager.getByText(/Reviewer access missing on 1 link/).waitFor()
+  await manager.getByLabel('Follow-up').selectOption({ label: 'Reviewer access missing' })
+  await manager.locator('summary').filter({ hasText: 'Checkout' }).click()
+  await manager.getByText(/2 awaiting access/).waitFor()
+  await manager.close()
+  await setAudience('workspace')
   await review('qa', { action: 'approve', version: 1, linkMadeAt, reason: 'Private signoff' })
   await review('security', { action: 'approve', version: 1, linkMadeAt, reason: 'Private signoff' })
   await reviewer.evaluate(() => window.openLibrary())

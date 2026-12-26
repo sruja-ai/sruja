@@ -190,6 +190,26 @@ describe('team link review', () => {
     expect((await review()).reviewers).toHaveLength(2)
   })
 
+  it('shows only managers how many outstanding decisions need access restored', async () => {
+    const { call, ask, change, access, db } = await world('workspace')
+    await ask()
+    const scan = async (who: Who) => (await call(who, 'GET', REVIEW + '?view=standing')).body
+    expect((await scan(owner)).missingAccess).toBe(0)
+    await change(approve(1), reader)
+    await access('add-reader', colleague.email)
+    expect((await call(owner, 'POST', LINK + '/access', { action: 'set-audience', audience: 'named' })).status).toBe(200)
+    const standing = { linkMadeAt: MADE, version: 1, outcome: 'waiting', total: 2, approved: 1, changes: 0, lastApproved: null }
+    expect(await scan(owner)).toEqual({ ...standing, missingAccess: 1 })
+    expect(await scan(colleague)).toEqual(standing)
+    expect((await waiting(peer, db)).body.waiting).toEqual([])
+    expect(await change(approve(1), peer)).toEqual(denied)
+    await access('add-reader', peer.email)
+    expect((await scan(owner)).missingAccess).toBe(0)
+    expect((await waiting(peer, db)).body.waiting).toHaveLength(1)
+    expect((await change(approve(1), peer)).body.outcome).toBe('approved')
+    expect(await scan(owner)).not.toHaveProperty('missingAccess')
+  })
+
   it('lets only a named reviewer decide, never the person who asked or the publisher of the version', async () => {
     const { change, db, ask, state, publish, access, review, readers } = await world('named')
     await readers(reader, colleague, publisher)

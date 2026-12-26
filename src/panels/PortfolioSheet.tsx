@@ -230,6 +230,9 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
         {hasReviews && <div>
           <strong>Published version approvals</strong>
           <p className="share__note" role="status">{shown.filter(row => row.system.standing?.outcome === 'approved').length} approved · {count('Version review pending')} pending · {count('Version review requested changes')} with changes requested · {count('Version review not requested')} not requested · {count('Version review unavailable')} unavailable</p>
+          {count('Reviewer access missing') > 0 && <p className="share__note is-warning">
+            Reviewer access missing on {count('Reviewer access missing')} {count('Reviewer access missing') === 1 ? 'link' : 'links'}. Restore access or replace the reviewer in Version review.
+          </p>}
           <p className="share__note">Approval applies only to the version shown. Diagram check dates and policy findings are tracked separately.</p>
         </div>}
         {shown.some(row => row.system.drawings.some(d => d.controls.length)) && <PolicyDeadlines rows={shown} at={portfolio.at} opening={opening} open={open} />}

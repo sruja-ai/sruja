@@ -42,6 +42,8 @@ A control review is due on its recorded date. An exception still applies on its 
 
 In **Workspace directory**, select **Include version approvals** and scan. This adds one request per link. The counts follow your filters. Expand a system to see the number of reviewers who approved or requested changes, and the last approved version if it was earlier.
 
+Owners and publishers can filter by **Reviewer access missing** to find links where an assigned reviewer still owes a decision and cannot open the link. Restore the person's access or replace them in **Version review**, then scan again. Earlier votes still count. The report includes the number awaiting access when the service provides it. Regular readers and older services omit that count, so an absent warning alone cannot confirm access.
+
 Use **Version newer than approval** to find publications that followed an approved version. For example, if v1 was approved and v2 has no review request, v2 appears as **No review requested**. A diagram’s check date and passing policy checks cannot approve a published version. With [Version review](team-links.md#version-review) enabled, choose **Review published v…** to open a local copy of the scanned version and see the review sheet. Check the version number before deciding, especially if someone has since published an update.
 
 If a link changed during the scan, was recreated, or the service cannot supply matching review data, its approval may be unavailable. Rescan before relying on the counts. Reports include totals, outcome and the last approved version. Reviewer names, comments and decision text stay out of the report. Compare two reports to see approval changes over time.

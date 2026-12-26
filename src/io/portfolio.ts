@@ -141,6 +141,7 @@ export function portfolioFacts(portfolio: Portfolio, factor: number, limit: numb
     const conflict = drawings.some(d => d.policies.some(p => conflicts.has(JSON.stringify([p.id, p.version]))))
     const flags = {
       'Version review not requested': system.standing?.outcome === 'unrequested',
+      'Reviewer access missing': Boolean(system.standing?.missingAccess),
       'Version review pending': system.standing?.outcome === 'waiting',
       'Version review requested changes': system.standing?.outcome === 'changes',
       'Version review unavailable': system.standing === null,

@@ -8,6 +8,8 @@ export type VersionStanding = {
   approved: number
   changes: number
   lastApproved: number | null
+  /** Outstanding reviewers who cannot open the link. Omitted when access is private or unchecked. */
+  missingAccess?: number
 }
 
 const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
@@ -20,14 +22,17 @@ export function readStanding(value: unknown, version: unknown): VersionStanding 
   if (lastApproved !== null && (!count(lastApproved) || !lastApproved || lastApproved > version)) return null
   const outcome = !total ? 'unrequested' : changes ? 'changes' : approved === total ? 'approved' : 'waiting'
   if (outcome !== value.outcome || (lastApproved === version) !== (outcome === 'approved')) return null
-  return { outcome, total, approved, changes, lastApproved }
+  const { missingAccess } = value
+  if (missingAccess !== undefined && (!count(missingAccess) || missingAccess > total - approved - changes)) return null
+  return { outcome, total, approved, changes, lastApproved, ...(missingAccess !== undefined && { missingAccess }) }
 }
 
 export function standingText(state: VersionStanding, version: number) {
   const label = { approved: 'Approved', changes: 'Changes requested', waiting: 'Waiting for decisions', unrequested: 'No review requested' }[state.outcome]
   const votes = state.total ? ` · ${state.approved}/${state.total} approved · ${state.changes} requested changes` : ''
   const prior = state.lastApproved && state.lastApproved < version ? ` · Last approved v${state.lastApproved}` : ''
-  return `v${version} · ${label}${votes}${prior}`
+  const access = state.missingAccess ? ` · ${state.missingAccess} awaiting access` : ''
+  return `v${version} · ${label}${votes}${access}${prior}`
 }
 
 /** Check the creation time as well as the version because a stopped link can be recreated under the same id. */

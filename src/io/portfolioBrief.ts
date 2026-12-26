@@ -72,6 +72,7 @@ export function portfolioBrief(report: Report, earlier: PortfolioSnapshot | null
     affected('No applied policy', 'Control owner missing', 'Control review date missing', 'Evidence request missing') && 'Confirm policy coverage and assign missing control details.',
     affected('Blocking findings', 'Deployment differences') && 'Review blockers and deployment differences with engineering.',
     affected('Control review overdue', 'Expired policy exception', 'Policy definition conflict', 'Decision needs review') && 'Ask policy owners to review overdue checks, exceptions and decisions.',
+    affected('Reviewer access missing') && 'Restore access or replace reviewers on ' + counted(affected('Reviewer access missing'), 'link') + '.',
     affected('Overdue follow-ups', 'Version review requested changes') && 'Confirm outstanding fixes and verification dates.',
     affected('More instances needed', 'Unknown service load') && 'Validate service targets and missing load estimates with SRE.',
   ].filter(Boolean)

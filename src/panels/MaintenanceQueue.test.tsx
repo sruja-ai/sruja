@@ -44,7 +44,7 @@ const text = (one: Shown): string => (Array.isArray(one.children) ? one.children
 
 const NO_COUNTS = { questions: 0, places: 0, proven: 0, unverified: 0 }
 const FLAGS = {
-  'Version review not requested': false, 'Version review pending': false, 'Version review requested changes': false,
+  'Version review not requested': false, 'Version review pending': false, 'Reviewer access missing': false, 'Version review requested changes': false,
   'Version review unavailable': false, 'Version newer than approval': false, 'Open follow-ups': false,
   'Overdue follow-ups': false, 'Follow-ups unavailable': false, 'Blocking findings': false,
   'Policy definition conflict': false, 'Multiple policy versions': false, 'Active policy exception': false,

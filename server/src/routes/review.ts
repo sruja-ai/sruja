@@ -58,6 +58,10 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
       linkMadeAt: result.linkMadeAt, version: result.version, outcome: current?.outcome ?? 'unrequested',
       total: reviewers.length, approved: reviewers.filter(r => r.decision?.outcome === 'approve').length,
       changes: reviewers.filter(r => r.decision?.outcome === 'changes').length,
+      // Match the full review's visibility. A recorded vote survives later access changes.
+      ...(result.canRequest && reviewers.some(r => !r.decision) ? {
+        missingAccess: reviewers.filter(r => !r.decision && r.canOpen === false).length,
+      } : {}),
       lastApproved: result.approved?.version ?? null,
     })
   }
