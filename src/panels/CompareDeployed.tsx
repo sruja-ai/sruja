@@ -10,6 +10,7 @@ import type { Model, ModelNode } from '../model/types.ts'
 import { calendarToday } from '../model/today.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 import { ComparisonResult } from './ComparisonResult.tsx'
 
 /*
@@ -20,6 +21,7 @@ import { ComparisonResult } from './ComparisonResult.tsx'
  */
 
 export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackManifest[] }) {
+  const canEdit = useUi((state) => !state.viewOnly)
   const fileInput = useRef<HTMLInputElement>(null)
   const [filename, setFilename] = useState('')
   const [deployed, setDeployed] = useState<Model | null>(null)
@@ -76,16 +78,15 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     void useDiagram.getState().replace({ ...next, deployed: recorded })
   }
 
-  const acceptAll = () => {
-    if (!diff) return
-    applyAccepted({
-      addNodes: new Set(diff.addedNodes.map((n) => n.id)),
-      addEdges: new Set(diff.addedEdges.map((e) => e.edge.id)),
-      removeNodes: new Set(diff.missingNodes.map((n) => n.id)),
-      removeEdges: new Set(diff.missingEdges.map((e) => e.edge.id)),
-      renames: new Set(diff.renameOptions.map((option) => option.deployed.name)),
-    })
-  }
+  // A connection can be added once both of its ends are in the diagram or are added with it. One that
+  // waits on an unconfirmed rename cannot.
+  const addableNodes = new Set(diff?.addedNodes.map((n) => n.id))
+  const canPlace = (key: string) => key.startsWith('cur:') || addableNodes.has(key.slice('dep:'.length))
+  const addableEdges = new Set(diff?.addedEdges.filter((e) => canPlace(e.fromKey) && canPlace(e.toKey)).map((e) => e.edge.id))
+
+  // Only adds. The file does not list every connection and a rename is a guess, so removals and renames
+  // are accepted one at a time.
+  const addAllMissing = () => applyAccepted({ addNodes: addableNodes, addEdges: addableEdges })
 
   const putAside = (dep: ModelNode) => {
     if (!memory || memory.scope !== scope) {
@@ -116,9 +117,9 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
         <button type="button" className="button" onClick={() => fileInput.current?.click()}>
           {filename ? `Choose another file… (${filename})` : 'Choose a file…'}
         </button>
-        {diff && hasChanges && (
-          <button type="button" className="button button--primary" onClick={acceptAll}>
-            Accept all differences
+        {canEdit && addableNodes.size + addableEdges.size > 0 && (
+          <button type="button" className="button button--primary" onClick={addAllMissing}>
+            Add all missing
           </button>
         )}
       </div>
@@ -150,6 +151,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
 
       {diff && (
         <>
+          {!canEdit && <p className="form__notice" role="status">This diagram is view-only. You can review the comparison here.</p>}
           {!hasChanges ? (
             <p className="dialog__text">This diagram matches every block and connection in {filename}.</p>
           ) : (
@@ -165,9 +167,11 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                         <span>
                           <strong>{option.deployed.name}</strong> might be a rename of {option.current.name}
                         </span>
-                        <button type="button" className="button" onClick={() => applyAccepted({ renames: new Set([option.deployed.name]) })}>
-                          Rename {option.current.name}
-                        </button>
+                        {canEdit && (
+                          <button type="button" className="button" onClick={() => applyAccepted({ renames: new Set([option.deployed.name]) })}>
+                            Rename {option.current.name}
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -185,7 +189,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                           <strong>{one.deployed.name}</strong> could be any of these; nothing is chosen for you:
                         </span>
                         <span className="compare__options">
-                          {one.options.map((option) => (
+                          {canEdit && one.options.map((option) => (
                             <button key={option.id} type="button" className="button" onClick={() => setChosen({ ...chosen, [one.deployed.name]: option.id })}>
                               This is {option.name}
                             </button>
@@ -207,15 +211,17 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                         <span>
                           <strong>{dep.name}</strong> ({dep.type}) — put aside on purpose
                         </span>
-                        <button
-                          type="button"
-                          className="button"
-                          onClick={() => {
-                            if (memory && memory.scope === scope) void useDiagram.getState().replace({ ...mine, deployed: toggleIgnoredIdentity(memory, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) })
-                          }}
-                        >
-                          Bring back
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="button"
+                            onClick={() => {
+                              if (memory && memory.scope === scope) void useDiagram.getState().replace({ ...mine, deployed: toggleIgnoredIdentity(memory, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) })
+                            }}
+                          >
+                            Bring back
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -232,16 +238,20 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                         <span>
                           <strong>{n.name}</strong> ({n.type})
                         </span>
-                        <button
-                          type="button"
-                          className="button"
-                          onClick={() => applyAccepted({ addNodes: new Set([n.id]) })}
-                        >
-                          Add
-                        </button>
-                        <button type="button" className="button" onClick={() => putAside(n)}>
-                          Put aside
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="button"
+                            onClick={() => applyAccepted({ addNodes: new Set([n.id]) })}
+                          >
+                            Add
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button type="button" className="button" onClick={() => putAside(n)}>
+                            Put aside
+                          </button>
+                        )}
                       </li>
                     ))}
                     {diff.addedEdges.map((item) => (
@@ -249,7 +259,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                         <span>
                           {item.fromName} → {item.toName}
                         </span>
-                        {item.fromKey.startsWith('cur:') && item.toKey.startsWith('cur:') && (
+                        {canEdit && item.fromKey.startsWith('cur:') && item.toKey.startsWith('cur:') && (
                           <button
                             type="button"
                             className="button"
@@ -269,19 +279,22 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                   <h3 className="compare__group-title">
                     In diagram, absent from this input <span className="compare__group-count">{diff.missingNodes.length + diff.missingEdges.length}</span>
                   </h3>
+                  <p className="compare__empty">These files often leave things out. Remove something only if you know it is gone.</p>
                   <ul className="compare__diff-list">
                     {diff.missingNodes.map((n) => (
                       <li key={n.id} className="compare__diff-row">
                         <span>
                           <strong>{n.name}</strong> ({n.type})
                         </span>
-                        <button
-                          type="button"
-                          className="button"
-                          onClick={() => applyAccepted({ removeNodes: new Set([n.id]) })}
-                        >
-                          Remove
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="button"
+                            onClick={() => applyAccepted({ removeNodes: new Set([n.id]) })}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </li>
                     ))}
                     {diff.missingEdges.map((item) => (
@@ -289,13 +302,15 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                         <span>
                           {item.fromName} → {item.toName}
                         </span>
-                        <button
-                          type="button"
-                          className="button"
-                          onClick={() => applyAccepted({ removeEdges: new Set([item.edge.id]) })}
-                        >
-                          Remove
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="button"
+                            onClick={() => applyAccepted({ removeEdges: new Set([item.edge.id]) })}
+                          >
+                            Remove
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
