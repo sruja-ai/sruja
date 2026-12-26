@@ -105,7 +105,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       {/* Change impact (roadmap #170): who depends on this block, and what it leans on, with the path behind each answer. */}
       <button type="button" className="button" onClick={() => useUi.getState().setImpact({ diagramId: openId, blockId: id })}>
         <Waypoints size={14} aria-hidden="true" />
-        Show impact
+        See what depends on this
       </button>
       <TextAreaField
         label="Notes"
