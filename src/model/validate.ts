@@ -45,6 +45,8 @@ export type ParseOptions = ReadFlowsOptions & {
   keepExtraBlockTypes?: boolean
 }
 
+const SUPPORTED_DIAGRAM_VERSION = 1
+
 /**
  * Checks that something is a well-formed diagram, then completes it. On success the result is a
  * model with nothing missing. When it is not, it lists the problems in plain words and the
@@ -62,7 +64,14 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
   // An "if" error only says that a "then" branch did not hold; the error inside that branch is already listed.
   if (!validate(input)) {
     const problems = (validate.errors ?? []).filter((error) => error.keyword !== 'if')
-    return { ok: false, errors: problems.map((error) => describeSchemaError(error, 'the diagram')) }
+    // Show recovery guidance first even if a newer format has many other differences.
+    const errors: string[] = []
+    for (const error of problems) {
+      if (error.instancePath === '/version' && error.keyword === 'const') {
+        errors.unshift(unsupportedVersionError((input as { version: unknown }).version))
+      } else errors.push(describeSchemaError(error, 'the diagram'))
+    }
+    return { ok: false, errors }
   }
 
   // The schema has checked every shape by now; these types describe what it guaranteed.
@@ -86,6 +95,41 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[],
     ...(unreadResponsibilities.length > 0 && { responsibilityWarnings: unreadResponsibilities }),
     ...(recordWarnings.length > 0 && { policyRecordWarnings: recordWarnings }),
   }
+}
+
+function stripControlChars(text: string): string {
+  let out = ''
+  for (const ch of text) {
+    const code = ch.charCodeAt(0)
+    out += code < 0x20 || (code >= 0x7f && code <= 0x9f) ? ' ' : ch
+  }
+  return out
+}
+
+function describeDetectedVersion(value: unknown): string {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'not a finite number'
+  if (typeof value === 'string') {
+    const clean = stripControlChars(value.slice(0, 41))
+    return JSON.stringify(clean.length > 40 ? `${clean.slice(0, 40)}…` : clean)
+  }
+  if (typeof value === 'boolean' || value === null) return JSON.stringify(value)
+  if (Array.isArray(value)) return 'an array'
+  if (typeof value === 'object') return 'an object'
+  return String(value)
+}
+
+function unsupportedVersionError(version: unknown): string {
+  const detected = describeDetectedVersion(version)
+  const recovery =
+    typeof version === 'number' && Number.isInteger(version) && version > SUPPORTED_DIAGRAM_VERSION
+      ? `Upgrade Sruja to a release that supports version ${detected}, or restore a backup saved in version ${SUPPORTED_DIAGRAM_VERSION}.`
+      : typeof version === 'number' && Number.isInteger(version) && version < SUPPORTED_DIAGRAM_VERSION
+        ? `Open it in a release that supports version ${detected} to upgrade a copy, or restore a backup saved in version ${SUPPORTED_DIAGRAM_VERSION}.`
+        : `Check that it is a diagram file, upgrade Sruja if it came from a newer release, or restore a backup saved in version ${SUPPORTED_DIAGRAM_VERSION}.`
+  return [
+    `version: unsupported diagram version ${detected} (supported: ${SUPPORTED_DIAGRAM_VERSION}).`,
+    `Keep the original file unchanged. ${recovery}`,
+  ].join('\n')
 }
 
 /**

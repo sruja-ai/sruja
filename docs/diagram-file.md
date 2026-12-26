@@ -25,6 +25,14 @@ again unchanged. This is its shape, key by key.
 }
 ```
 
+- `version` is the diagram format version. Only `1` is supported (multi-diagram bundles wrap
+  `version: 1` diagram models in a `version: 2` bundle envelope). There is no automatic version
+  migration. When a file carries any other `version`, it is refused before anything changes: the
+  error reports the detected version and supported version (`1`), advises keeping the original file
+  unchanged, and gives safe upgrade or backup recovery guidance (upgrade Sruja for a newer integer
+  version, open an older integer version in a supporting release to upgrade a copy, or restore a
+  version `1` backup). Input bytes and the diagram open in the browser are left untouched, and the
+  CLI exits with code `2`.
 - `nodes` and `edges` say what the system is. `layout` says where each block sits, so a reload puts
   everything back where it was.
 - `dismissed` lists the review questions the user put aside, each written "ruleId:targetId".

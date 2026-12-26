@@ -442,8 +442,57 @@ describe('parseModel', () => {
     expect(await parseModel(twice, [core])).toEqual({ ok: false, errors: ['two elements share the id "svc1"'] })
   })
 
-  it('refuses a diagram saved by another version of the format', async () => {
-    expect(await parseModel({ ...diagram(), version: 2 }, [core])).toEqual({ ok: false, errors: ['version: must be 1'] })
+  it('refuses a diagram saved by another version of the format with detected, supported, and recovery guidance', async () => {
+    const newer = Object.freeze({ ...diagram(), version: 2 })
+    const newerBefore = JSON.stringify(newer)
+    expect(await parseModel(newer, [core])).toEqual({
+      ok: false,
+      errors: [
+        'version: unsupported diagram version 2 (supported: 1).\nKeep the original file unchanged. Upgrade Sruja to a release that supports version 2, or restore a backup saved in version 1.',
+      ],
+    })
+    expect(JSON.stringify(newer)).toBe(newerBefore)
+
+    expect(await parseModel({ ...diagram(), version: 0 }, [core])).toEqual({
+      ok: false,
+      errors: [
+        'version: unsupported diagram version 0 (supported: 1).\nKeep the original file unchanged. Open it in a release that supports version 0 to upgrade a copy, or restore a backup saved in version 1.',
+      ],
+    })
+
+    for (const [value, shown] of [
+      ['1', '"1"'],
+      ['2', '"2"'],
+      [1.5, '1.5'],
+      [null, 'null'],
+      [true, 'true'],
+      [[], 'an array'],
+      [{}, 'an object'],
+    ] as const) {
+      const result = await parseModel({ ...diagram(), version: value }, [core])
+      expect(result).toEqual({
+        ok: false,
+        errors: [
+          `version: unsupported diagram version ${shown} (supported: 1).\nKeep the original file unchanged. Check that it is a diagram file, upgrade Sruja if it came from a newer release, or restore a backup saved in version 1.`,
+        ],
+      })
+    }
+  })
+
+  it('sanitizes long or control-character version values and puts the version error first', async () => {
+    const noisy = await parseModel({ ...diagram(), version: `2\n${'x'.repeat(60)}` }, [core])
+    expect(noisy.ok).toBe(false)
+    if (!noisy.ok) {
+      expect(noisy.errors[0]).toContain(`unsupported diagram version "2 ${'x'.repeat(38)}…" (supported: 1).`)
+      expect(noisy.errors[0]).toContain('Keep the original file unchanged.')
+    }
+
+    const withOtherErrors = await parseModel({ version: 2, nodes: [{ id: 'a' }] }, [core])
+    expect(withOtherErrors.ok).toBe(false)
+    if (!withOtherErrors.ok) {
+      expect(withOtherErrors.errors.length).toBeGreaterThan(1)
+      expect(withOtherErrors.errors[0]).toContain('unsupported diagram version 2 (supported: 1).')
+    }
   })
 
   it('refuses something that is not a diagram at all', async () => {
