@@ -1,6 +1,7 @@
 import type { Props } from '../../model/types.ts'
 import { buildDeployedModel, typeFromImage } from './shared.ts'
 import type { DeployedReadResult, DraftBlock, DraftLink } from './shared.ts'
+import { servicesAddressedIn } from './serviceAddresses.ts'
 import { parseYamlDocuments } from './yaml.ts'
 
 type K8sObject = {
@@ -16,6 +17,7 @@ type K8sObject = {
  * - Deployments and StatefulSets become services or stores (classified from container images), with `spec.replicas` mapped to instances/replicas.
  * - CronJobs and Jobs become jobs.
  * - Ingresses and Services become doors (`apiGateway` / `loadBalancer`) linked to matching workloads via label selectors.
+ * - The address of a Service in a container's `env` becomes a connection to what that Service leads to.
  */
 export function readKubernetes(text: string): DeployedReadResult {
   const docs = parseInput(text)
@@ -32,7 +34,8 @@ export function readKubernetes(text: string): DeployedReadResult {
     labels: Record<string, string>
   }
   const workloads: Workload[] = []
-  const workloadNames = new Set<string>()
+  const environments: { key: string; environment: Record<string, string> }[] = []
+  const namespaceByService = new Map<string, string | undefined>()
   const services: { key: string; name: string; serviceName: string; selector: Record<string, string>; svcType: string }[] = []
   const ingresses: { key: string; name: string; backends: string[] }[] = []
 
@@ -65,14 +68,15 @@ export function readKubernetes(text: string): DeployedReadResult {
         ...stringMap(tplMeta.labels),
       }
       workloads.push({ key, name, labels })
-      workloadNames.add(name)
+      environments.push({ key, environment: containerEnvironment(tplSpec) })
       continue
     }
 
     if (kind === 'CronJob' || kind === 'Job') {
       const key = `workload:${kind}:${name}`
       blocks.push({ key, name, type: 'job' })
-      workloadNames.add(name)
+      const jobSpec = kind === 'CronJob' ? childOf(childOf(spec, 'jobTemplate'), 'spec') : spec
+      environments.push({ key, environment: containerEnvironment(childOf(childOf(jobSpec, 'template'), 'spec')) })
       continue
     }
 
@@ -81,6 +85,7 @@ export function readKubernetes(text: string): DeployedReadResult {
       const selector = stringMap(spec.selector)
       const key = `service:${name}`
       services.push({ key, name, serviceName: name, selector, svcType })
+      namespaceByService.set(name, res.metadata?.namespace)
       continue
     }
 
@@ -127,6 +132,14 @@ export function readKubernetes(text: string): DeployedReadResult {
     }
   }
 
+  for (const { key, environment } of environments) {
+    for (const serviceName of servicesAddressedIn(environment, namespaceByService)) {
+      const service = serviceByName.get(serviceName)!
+      const targets = service.isDoor ? [service] : matchSelector(workloads, service.selector)
+      for (const target of targets) links.push({ from: key, to: target.key, interaction: 'unspecified' })
+    }
+  }
+
   if (blocks.length === 0) {
     return { ok: false, error: 'No Kubernetes Deployments, StatefulSets, Jobs, Services or Ingresses found.' }
   }
@@ -164,6 +177,25 @@ function flattenItems(docs: readonly unknown[]): K8sObject[] {
   }
   for (const doc of docs) visit(doc)
   return out
+}
+
+function childOf(parent: Record<string, unknown>, field: string): Record<string, unknown> {
+  const child = parent[field]
+  return child && typeof child === 'object' && !Array.isArray(child) ? (child as Record<string, unknown>) : {}
+}
+
+/** Returns the settings the containers of a pod are given as plain values. One read from a Secret or a ConfigMap is left out. */
+function containerEnvironment(podSpec: Record<string, unknown>): Record<string, string> {
+  const environment: Record<string, string> = {}
+  for (const container of Array.isArray(podSpec.containers) ? podSpec.containers : []) {
+    const settings: unknown = container && typeof container === 'object' ? (container as Record<string, unknown>).env : undefined
+    for (const setting of Array.isArray(settings) ? settings : []) {
+      const { name, value } = (setting ?? {}) as Record<string, unknown>
+      // Kept apart by position: two containers may give one name different values.
+      if (typeof name === 'string' && typeof value === 'string') environment[`${Object.keys(environment).length}_${name}`] = value
+    }
+  }
+  return environment
 }
 
 function firstContainerImage(podSpec: Record<string, unknown>): string | undefined {

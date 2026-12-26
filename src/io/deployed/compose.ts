@@ -1,12 +1,14 @@
 import type { Props } from '../../model/types.ts'
 import { buildDeployedModel, typeFromImage } from './shared.ts'
 import type { DeployedReadResult, DraftBlock, DraftLink } from './shared.ts'
+import { servicesAddressedIn } from './serviceAddresses.ts'
 import { parseYaml } from './yaml.ts'
 
 /**
  * Reads a `docker-compose.yml` file in the browser (spec 19, N.6):
  * services become blocks (recognising common stores, caches, queues and proxies by image),
- * `deploy.replicas` / `scale` sets instance or replica counts, and `depends_on` becomes connections.
+ * `deploy.replicas` / `scale` sets instance or replica counts, and `depends_on` becomes connections,
+ * as does the address of another service in `environment`.
  */
 export function readCompose(text: string): DeployedReadResult {
   let parsed: unknown
@@ -29,7 +31,7 @@ export function readCompose(text: string): DeployedReadResult {
   const blocks: DraftBlock[] = []
   const links: DraftLink[] = []
   const entries = Object.entries(rawServices as Record<string, unknown>)
-  const knownServices = new Set(entries.map(([name]) => name))
+  const knownServices = new Map(entries.map(([name]) => [name, undefined]))
 
   for (const [name, raw] of entries) {
     const svc = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
@@ -52,6 +54,9 @@ export function readCompose(text: string): DeployedReadResult {
         warnings.push(`${name}: depends_on "${dep}" is not listed under services.`)
       }
     }
+    for (const addressed of servicesAddressedIn(readEnvironment(svc.environment), knownServices)) {
+      links.push({ from: name, to: addressed, interaction: 'unspecified' })
+    }
   }
 
   if (blocks.length === 0) {
@@ -69,6 +74,15 @@ function readReplicas(svc: Record<string, unknown>): number | undefined {
     if (typeof replicas === 'number' && replicas >= 1) return Math.floor(replicas)
   }
   return undefined
+}
+
+/** Reads `environment` in both its forms: a map, and a list of `NAME=value`. */
+function readEnvironment(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object') return {}
+  const pairs = Array.isArray(raw)
+    ? raw.filter((item): item is string => typeof item === 'string' && item.includes('=')).map((item) => [item.slice(0, item.indexOf('=')), item.slice(item.indexOf('=') + 1)])
+    : Object.entries(raw)
+  return Object.fromEntries(pairs.filter((pair): pair is [string, string] => typeof pair[1] === 'string'))
 }
 
 function readDependsOn(raw: unknown): string[] {
