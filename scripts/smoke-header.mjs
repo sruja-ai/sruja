@@ -24,7 +24,7 @@ const readBar = (page) =>
       .map((box) => box.left)
     const free = line === null || neighbours.length === 0 ? Infinity : Math.min(...neighbours) - line.getBoundingClientRect().right
     const full = free <= 24 && line.offsetWidth <= parseFloat(getComputedStyle(line).minWidth) + 1
-    return { full, height: bar.offsetHeight, controls, name: name.textContent, cut: name.scrollWidth > name.clientWidth, switcher: bar.querySelector('.system-switcher__trigger') !== null }
+    return { full, height: bar.offsetHeight, controls, name: name.textContent, nameWidth: name.clientWidth, cut: name.scrollWidth > name.clientWidth, switcher: bar.querySelector('.system-switcher__trigger') !== null }
   })
 
 const checkFits = ({ controls }, width, at) => {
@@ -79,7 +79,7 @@ async function checkOneLibraryOpener(browser, url, query, at) {
 /** The bar on a desktop is one row that names a system once and its diagram whole, and the Tidy dialog can be left by a button. */
 export async function checkHeader(browser, url) {
   let saved = ''
-  for (const width of [1440, 1280, 1180, 980]) {
+  for (const width of [1440, 1366, 1280, 1180, 980]) {
     for (const [what, query] of [['a root', '?example=orders'], ['a root with a long name', ''], ['an inner diagram', '?example=payments-platform&d=pay-components']]) {
       const at = `${width}px, ${what}`
       const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
@@ -94,11 +94,12 @@ export async function checkHeader(browser, url) {
         checkFits(bar, width, at)
         assert.equal(bar.height, 56, `${at}: the bar is ${bar.height}px tall`)
         assert.equal(bar.switcher, what === 'an inner diagram', `${at}: the switcher in front of the name`)
+        assert(!bar.cut || bar.nameWidth >= 70, `${at}: only ${bar.nameWidth}px of “${bar.name}” shows`)
         if (width >= 1180) {
           const middles = new Set(bar.controls.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
           assert.equal(middles.size, 1, `${at}: the controls stand on ${middles.size} lines`)
-          // Fonts differ in width between systems, so at 1180 the long name may be cut, but only once the row has nothing left to give.
-          const mayBeCut = what === 'an inner diagram' || (what === 'a root with a long name' && width === 1180 && bar.full)
+          // Fonts differ in width between systems, so below 1440 the long name may be cut, but only once the row has nothing left to give.
+          const mayBeCut = what === 'an inner diagram' || (what === 'a root with a long name' && width < 1440 && bar.full)
           assert(!bar.cut || mayBeCut, `${at}: “${bar.name}” is cut`)
         }
 
