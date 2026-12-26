@@ -114,10 +114,7 @@ async function theWay(page) {
 const rowOf = (page, name) => page.locator('[role="treeitem"]', { hasText: name }).first()
 
 async function openMap(page) {
-  const mapTab = page.locator('#palette-tab-map')
-  if ((await mapTab.count()) > 0) await mapTab.click()
-  const expand = page.getByRole('button', { name: 'Show the map' })
-  if ((await expand.count()) > 0) await expand.click()
+  if ((await page.locator('.diagram-sidebar').count()) === 0) await page.locator('#diagrams-toggle').click()
   await page.waitForSelector('[role="tree"]', { timeout: 5000 })
 }
 
@@ -456,7 +453,7 @@ async function run() {
     }
 
     // The switcher opens from the bar itself, with the Map folded away.
-    await page.getByRole('button', { name: 'Show only icons' }).click()
+    await page.locator('#diagrams-toggle').click()
     await page.waitForTimeout(200)
     await page.locator('.topbar__trail .system-switcher__trigger').click()
     await page.waitForSelector('[role="menuitemradio"]', { timeout: 3000 })
@@ -704,7 +701,7 @@ async function run() {
       }
       await page.setViewportSize({ width: 1440, height: 900 })
       await page.waitForTimeout(300)
-      await page.getByRole('button', { name: 'Show only icons' }).click()
+      await page.locator('#diagrams-toggle').click()
       await page.waitForTimeout(250)
       await shot(page, 'surface-collapsed-rail')
 

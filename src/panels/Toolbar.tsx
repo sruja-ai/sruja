@@ -1,4 +1,5 @@
 import { closeDiagrams } from './diagramSidebarState.ts'
+import { focusNextFrame } from './focusNextFrame.ts'
 import { ArrowLeft, ArrowUp, ChevronDown, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
@@ -66,7 +67,7 @@ export function Toolbar() {
             if (diagramsOpen) closeDiagrams()
             else {
               if (!ui.paletteOpen) ui.togglePalette()
-              requestAnimationFrame(() => document.getElementById('map-filter')?.focus())
+              focusNextFrame(() => document.getElementById('map-filter'))
             }
           }}>
           {diagramsOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
@@ -126,7 +127,7 @@ export function Toolbar() {
           <IconButton label="Review panel" pressed={panelOpen} onClick={event => {
             const keyboard = !panelOpen && event.detail === 0
             useUi.getState().togglePanel()
-            if (keyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>('.inspector [aria-selected="true"][role="tab"]')?.focus())
+            if (keyboard) focusNextFrame(() => document.querySelector<HTMLElement>('.inspector [aria-selected="true"][role="tab"]'))
           }}>
             {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
           </IconButton>
