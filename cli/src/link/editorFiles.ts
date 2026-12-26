@@ -95,7 +95,9 @@ export async function loadEditorFiles(folder: string): Promise<EditorFiles> {
  */
 export function contentSecurityPolicy(html: string): string {
   const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
-  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+  // An end tag is `</script` followed by whitespace, a slash or `>`, as the HTML tokenizer reads it: whitespace and even attributes may come before the `>`,
+  // while `</scripting>` is text inside the script and does not end it.
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script(?:[\s/][^>]*>|>)/gi)]
     .filter(([attrs]) => !/\bsrc\s*=/i.test(attrs ?? ''))
     .map(([, , body]) => hash(body ?? ''))
   return [

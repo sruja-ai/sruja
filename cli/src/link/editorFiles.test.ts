@@ -51,7 +51,20 @@ describe('the packaged editor files', () => {
     }
     await expect(loadEditorFiles(await packaged({ 'index.html': PAGE }, ['index.html', 'missing.js']))).rejects.toThrow('missing.js')
     await expect(loadEditorFiles(await packaged({ '404.html': PAGE }))).rejects.toThrow('index.html')
-    await expect(loadEditorFiles(await packaged({ 'other.html': PAGE.replace('lang="en"', 'lang="en"') }))).rejects.toThrow('index.html')
+    await expect(loadEditorFiles(await packaged({ 'other.html': PAGE }))).rejects.toThrow('index.html')
+  })
+
+  it('hashes each inline script whole, however its end tag is spelled, and does not stop at text that only looks like one', () => {
+    const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
+    // An end tag may carry whitespace and even attributes before its >, while `</scripting>` is text inside the script, not an end tag.
+    const page = [
+      '<!doctype html><html lang="en"><head>',
+      '<script>var first = "</scripting>";</script\t\n bar>',
+      '<script>var second = 1;</script >',
+      '</head><body></body></html>',
+    ].join('\n')
+
+    expect(contentSecurityPolicy(page)).toContain(`script-src 'self' 'unsafe-eval' ${hash('var first = "</scripting>";')} ${hash('var second = 1;')};`)
   })
 
   it('refuses a page without a head to put its mark in', async () => {
