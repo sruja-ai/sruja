@@ -1,14 +1,18 @@
 import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { requestRemoval } from '../canvas/remove.ts'
 import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity, valueChangeId } from '../io/deployed/diff.ts'
 import type { AcceptedDeployed } from '../io/deployed/diff.ts'
 import { normalizeResourceName } from '../io/deployed/resourceName.ts'
 import type { DeployedSource } from '../io/deployed/shared.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
+import { childrenOfBlock } from '../io/systems.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import { calendarToday } from '../model/today.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { DeployedValueChanges } from './DeployedValueChanges.tsx'
@@ -77,6 +81,17 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     const next = applyDeployedChanges(mine, diff, accepted, applyPacks)
     const recorded = deployedRecordOf(diff, accepted, memory, { scope, at: calendarToday() })
     void useDiagram.getState().replace({ ...next, deployed: recorded })
+  }
+
+  // A block with diagrams inside goes through the canvas delete, which asks first and takes them in the same step.
+  // This dialog closes for it, since the question would open underneath.
+  const removeMissingBlock = (blockId: string) => {
+    if (childrenOfBlock(useDiagrams.getState().id, blockId, diagramsKept()).length === 0) {
+      applyAccepted({ removeNodes: new Set([blockId]) })
+      return
+    }
+    flushSync(() => useUi.getState().setComparing(false))
+    requestRemoval([blockId], [])
   }
 
   // A connection can be added once both of its ends are in the diagram or are added with it. One that
@@ -296,7 +311,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                           <button
                             type="button"
                             className="button"
-                            onClick={() => applyAccepted({ removeNodes: new Set([n.id]) })}
+                            onClick={() => removeMissingBlock(n.id)}
                           >
                             Remove
                           </button>
