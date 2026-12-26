@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkStartHere } from './smoke-start-here.mjs'
 import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** Reset and Clear go away once pressed: the field they acted on takes the focus, with its new value, on a connection and on a block. */
@@ -185,6 +186,7 @@ export async function checkKeyboardReview(browser, url) {
   }
   await checkBlockerJump(browser, url)
   await checkConfirmationJump(browser, url)
+  await checkStartHere(browser, url)
 }
 
 /** Build a saved diagram with a high advisory, a consider advisory, and one lower-severity CI blocker. */
