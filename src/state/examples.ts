@@ -64,13 +64,13 @@ export const BUNDLED_SAMPLES: readonly { packId: string; id: string; name: strin
     packId: 'aws',
     id: 'aws-orders',
     name: 'Orders on AWS',
-    description: 'A load balancer in front of the compute, the database behind it, a cache beside it, and a queue to one side.',
+    description: 'Elastic Load Balancing in front of Fargate, DynamoDB behind it, ElastiCache beside it, and an SQS queue to one side.',
   },
   {
     packId: 'azure',
     id: 'azure-orders',
     name: 'Orders on Azure',
-    description: 'A load balancer in front of the compute, the database behind it, a cache beside it, and a queue to one side.',
+    description: 'Azure Load Balancer in front of Container Apps, Cosmos DB behind it, Azure Cache for Redis beside it, and a Service Bus queue to one side.',
   },
   {
     packId: 'component-design',

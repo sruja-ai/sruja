@@ -66,7 +66,7 @@ const flows: Model['flows'] = [
 export const awsExample: Example = {
   id: 'aws-orders',
   name: 'Orders on AWS',
-  description: 'A load balancer in front of the compute, the database behind it, a cache beside it, and a queue to one side.',
+  description: 'Elastic Load Balancing in front of Fargate, DynamoDB behind it, ElastiCache beside it, and an SQS queue to one side.',
   // The example is a file like any other: it lists the packs it was drawn with, core first.
   model: {
     version: 1,
