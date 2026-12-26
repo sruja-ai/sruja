@@ -18,6 +18,10 @@
   width: 100%;
 }
 
+.portfolio select:is([name="portfolio-headroom"], [name="portfolio-unavailable"]) {
+  min-height: var(--space-44);
+}
+
 .portfolio__actions {
   display: flex;
   flex-wrap: wrap;

@@ -8,6 +8,7 @@ import { createServer } from 'vite'
 import { answer } from '../server/src/service.ts'
 import { shareRecords } from '../server/src/shareRecords.ts'
 import { aFakeDb } from '../server/test/shareDb.ts'
+import { checkReserve } from './smoke-capacity-reserve.mjs'
 
 const id = 'abcdefghijklmnop'
 const emulator = process.env.FIRESTORE_EMULATOR_HOST
@@ -248,6 +249,8 @@ try {
   await reviewer.getByRole('button', { name: 'Apply target' }).click()
   await reviewer.getByText(/Store · 480 req.*0 more at target · Target 240/).waitFor()
   assert.deepEqual(await triple.locator('td').allTextContents(), ['0 of 2', '1', '0'])
+  await checkReserve(reviewer, triple)
+  await reviewer.getByText('Individual service targets (1)').click()
   await reviewer.getByRole('button', { name: /Remove target for .*Store/ }).click()
   await reviewer.getByText('Individual service targets (0)').click()
   await reviewer.getByLabel('Peak multiplier').selectOption('3')

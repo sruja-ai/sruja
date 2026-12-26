@@ -1,3 +1,4 @@
+import type { CapacityReserve } from './capacityReserve.ts'
 import { sizingPlan } from './serviceSizing.ts'
 import type { PortfolioSystem } from './portfolio.ts'
 
@@ -11,7 +12,7 @@ export type TrafficScenario = { factor: number; known: number; unknown: number; 
  * wanted in all or null when nothing is known or the total outgrows a safe integer. Every service
  * occurrence in every drawing counts once, and no identity leaves with the counts.
  */
-export function trafficScenarios(systems: readonly PortfolioSystem[], limit: number, factors: readonly number[] = [1, 2, 3, 5, 10]): TrafficScenario[] {
+export function trafficScenarios(systems: readonly PortfolioSystem[], limit: number, factors: readonly number[] = [1, 2, 3, 5, 10], reserve?: CapacityReserve): TrafficScenario[] {
   return factors.map(factor => {
     let known = 0
     let unknown = 0
@@ -20,7 +21,7 @@ export function trafficScenarios(systems: readonly PortfolioSystem[], limit: num
     let overflow = false
     for (const system of systems) {
       for (const drawing of system.drawings) {
-        for (const plan of sizingPlan(drawing, factor, limit)) {
+        for (const plan of sizingPlan(drawing, factor, limit, reserve)) {
           if (plan.extra === undefined) { unknown++; continue }
           known++
           if (plan.extra > 0) aboveTarget++
