@@ -5,9 +5,11 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Model } from '../model/types.ts'
+import { saveSaved } from '../io/storage.ts'
+import { useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { CompareDeployed } from './CompareDeployed.tsx'
 
 // Capture controls as in mapInteractions.test.tsx. Carry the panel's state between server
@@ -22,6 +24,8 @@ vi.mock('react', async (original) => {
 afterEach(() => {
   vi.clearAllMocks()
   useDiagram.setState(useDiagram.getInitialState(), true)
+  useDiagrams.setState(useDiagrams.getInitialState(), true)
+  useUi.setState({ deleting: null })
 })
 
 type Control = {
@@ -197,6 +201,27 @@ describe('comparing a deployed snapshot', () => {
     expect(reconciled.nodes.map(({ name }) => name)).toEqual(['api', 'cache', 'db', 'worker'])
     expect(reconciled.edges).toEqual(withoutEdge.edges)
     expect(panel.draw()).toContain('This diagram matches everything compose.yml says.')
+  })
+
+  it('asks before removing a block that has a diagram inside', async () => {
+    const entries = new Map<string, string>()
+    const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+    const mine = model([node('api', 'service'), node('legacy', 'database')])
+    saveSaved(savedWith([
+      stored('top', 'Shop', mine.nodes, { systemId: 's1' }),
+      stored('inside', 'Legacy, inside', [node('table', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'legacy' } }),
+    ], { systems: { s1: systemRecord('s1', 'Shop', 'top') }, open: 'top' }), storage)
+    useDiagramStorage(storage)
+    useDiagrams.getState().adopt({ id: 'top', name: 'Shop', viewport: null, listing: [] })
+    const panel = openPanel(mine)
+    panel.draw()
+    await panel.selectFile('compose.yml', apiOnly, 'Remove something only if you know it is gone.')
+
+    useUi.getState().setComparing(true, 'deployed')
+    panel.click('Remove', 'legacy (database)')
+    expect(useUi.getState().comparing).toBe(false)
+    expect(useUi.getState().deleting).toMatchObject({ kind: 'blocks', blocks: [{ id: 'legacy' }], diagrams: 1 })
+    expect(useDiagram.getState().model.nodes).toHaveLength(2)
   })
 
   it('adds everything missing in one undo step and leaves hand-drawn work and possible renames alone', async () => {
