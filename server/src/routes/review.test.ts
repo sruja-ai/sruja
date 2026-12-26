@@ -641,3 +641,23 @@ describe('team link review', () => {
     expect(await response.json()).toEqual({ error: 'unknown' })
   })
 })
+
+it('lists only the current review counts for an authorized portfolio scan and keeps prior approvals separate', async () => {
+  const { call, change, readers, ask, publish, access } = await world('named')
+  await readers(reader, peer)
+  const scan = (who: Who = reader) => call(who, 'GET', REVIEW + '?view=standing')
+  const empty = { linkMadeAt: MADE, version: 1, outcome: 'unrequested', total: 0, approved: 0, changes: 0, lastApproved: null }
+  expect(await scan()).toEqual({ status: 200, body: empty })
+  expect(await scan(colleague)).toEqual(denied)
+  await ask()
+  await change(approve(1), reader)
+  expect((await scan()).body).toEqual({ ...empty, outcome: 'waiting', total: 2, approved: 1 })
+  await change(changes(1, 'Private reason'), peer)
+  expect((await scan()).body).toEqual({ ...empty, outcome: 'changes', total: 2, approved: 1, changes: 1 })
+  await change(approve(1), peer)
+  expect((await scan()).body).toEqual({ ...empty, outcome: 'approved', total: 2, approved: 2, lastApproved: 1 })
+  await publish(1, next)
+  expect((await scan()).body).toEqual({ ...empty, version: 2, lastApproved: 1 })
+  await access('remove-reader', reader.email)
+  expect(await scan()).toEqual(denied)
+})

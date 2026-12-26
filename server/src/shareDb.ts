@@ -48,9 +48,9 @@ export type ShareDb = {
    * Every read and write in `fn` lands together or not at all, and what `fn` says comes back. Only a read taken
    * through `tx.get` or `tx.getAll` joins the transaction — a plain `get()` beside it is not checked against what else wrote
    * while `fn` ran, so two callers could both find the check true and both write. The ops take the same doc objects
-   * `collection().doc()` returns.
+   * `collection().doc()` returns. The optional hint permits a conditional batch if the only read is the document updated.
    */
-  runTransaction<T>(fn: (tx: ShareTransaction) => Promise<T>): Promise<T>
+  runTransaction<T>(fn: (tx: ShareTransaction) => Promise<T>, hint?: 'single-read'): Promise<T>
 }
 
 export type ShareTransaction = {

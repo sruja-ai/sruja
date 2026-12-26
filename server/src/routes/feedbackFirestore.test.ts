@@ -55,12 +55,17 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('renews 100 full threads without p
     const actor = { uid: 'author', by: 'author@example.org', at: createdAt.toISOString() }
     // Control characters expand in JSON. Rewriting all 100 bodies would exceed 10 MiB.
     const messages = Array.from({ length: 21 }, () => ({ ...actor, text: '\u0001'.repeat(1000) }))
-    const thread = JSON.stringify({ anchor: { kind: 'link' }, words: 'Whole link', resolved: false, version: 20, messages })
+    const openTask = { version: 20, owner: 'QA', due: '2027-02-28' }
+    const followUp = { ...actor, revision: 1, task: { owner: openTask.owner, due: openTask.due, text: 'Private check' } }
+    const thread = JSON.stringify({ followUp, anchor: { kind: 'link' }, words: 'Whole link', resolved: false, version: 20, messages })
     expect(Buffer.byteLength(thread) * 100).toBeGreaterThan(10 * 1024 * 1024)
     for (let i = 0; i < threadIds.length; i += 10) {
       const batch = db.batch()
       for (const key of threadIds.slice(i, i + 10)) {
-        batch.set(threads.doc(key), { linkMadeAt: createdAt, expiresAt: initial.expiresAt, resolvedAt: null, thread })
+        batch.set(threads.doc(key), { linkMadeAt: createdAt, expiresAt: initial.expiresAt, resolvedAt: null, thread,
+          // Keep the first batch in the older format to exercise both reads in one transaction.
+          ...(i === 0 ? {} : { openTask }),
+        })
       }
       await batch.commit()
     }
@@ -68,6 +73,8 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('renews 100 full threads without p
     await root.collection('versions').doc('1').set({ ...initial, n: 1 })
     const expiresAt = new Date(Date.now() + 2 * DAY)
     expect(await records.publishVersion(id, { ...initial, version: 21, expiresAt }, 20, 20)).toBe('ok')
+    const tasks = await records.feedback(link, { uid: 'owner', email: initial.publishedBy }, 'tasks')
+    expect(tasks).toEqual({ tasks: threadIds.map(thread => ({ thread, ...openTask })) })
     const rows = await threads.select('expiresAt').get()
     expect(rows.size).toBe(100)
     expect(rows.docs.every((row) => row.get('expiresAt').isEqual(Timestamp.fromDate(expiresAt)))).toBe(true)

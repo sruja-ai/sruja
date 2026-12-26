@@ -63,17 +63,19 @@ key in the link. That is the mode: the person making it is told, in the Share sh
 - **Named readers.** The owner can restrict a link from its first publish or later. Only the owner,
   publishers who accepted and named readers in that Workspace can read it or its history. An invitation
   or ownership offer alone gives no access. The service refuses a link if it cannot read its audience.
-- **Verified addresses.** The owner names up to 20 Workspace addresses. The first account to read with
+- **Verified addresses.** The owner names up to 100 Workspace addresses. The first account to read with
   a matching verified address keeps that place, even if its address changes. Seeing the link in the
   directory or a watch list also counts. A later holder of the address gets no rights from that grant.
   When the owner hands the link over, their account stays on the reader list.
 - **Removing access.** Watching and listing give no rights. The service checks current access for each
   request, including directory counts, team names, page results and watch summaries. Remove both reader
   and publisher rights if someone has both. Earlier downloads, copies and messages cannot be recalled.
-  The owner can see who changed access and when for the last 50 changes.
+  The owner can see who changed access and when for the last 150 changes.
 - **Team feedback.** Everyone who can read the link can see its threads, including earlier messages
   from people who have lost access. Those people lose their view at once. Writers need a verified
-  address. Readers see the address and time of each message. The person who started a thread,
+  address. Readers see the address and time of each message. They can also see up to 25 recent
+  task events per thread, including previous task text, owners, due dates and verification notes.
+  Editing or clearing a task does not erase its history. The person who started a thread,
   the owner or an accepted publisher can resolve or reopen it. When a link has 100 threads,
   the next one replaces the thread that has been resolved the longest. If all are open, none are removed.
 - **Where feedback goes.** The service stores threads apart from the diagram. They stay out of

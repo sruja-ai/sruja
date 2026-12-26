@@ -1,3 +1,4 @@
+import { PUBLISHER_LIMIT } from '../io/shareProtocol.ts'
 import type { LinkAccess, LinkAccessChange } from '../io/linkAccess.ts'
 import { shareRefusalReason } from '../io/shareRequest.ts'
 import type { Reply } from '../io/shareRequest.ts'
@@ -36,13 +37,14 @@ function accessTrouble({ reason, status }: Refused, asked?: LinkAccessChange): P
   if (reason === 'readers-full') return { trouble: shareRefusalReason(reason, 'open'), retryable: false }
   if (status === 409 && asked?.action === 'remove-reader') return { trouble: 'That reader is no longer on the list.', retryable: true }
   if (status === 400 && asked?.action === 'add-reader') return { trouble: 'Use a teammate’s verified Google email, different from your own.', retryable: false }
+  if (status === 400 && asked?.action === 'add-readers') return { trouble: 'No readers were added. Check each teammate’s Google email and exclude your own.', retryable: false }
   if (status === 404 && !asked) return { trouble: null, retryable: false }
   if (status === 404) return { trouble: 'This link has stopped working.', retryable: true }
   if (status === 409) return { trouble: 'That invitation or offer is no longer open.', retryable: true }
   if (status === 401) return { trouble: 'Sign in again to check access.', retryable: true }
   if (status === 403) return { trouble: 'You can’t make that change to this link.', retryable: true }
   if (reason === 'often') return { trouble: 'Too many changes just now. Wait a moment and try again.', retryable: true }
-  if (reason === 'full') return { trouble: 'A team link can have up to 20 publishers and invitations in all.', retryable: false }
+  if (reason === 'full') return { trouble: `A team link can have up to ${PUBLISHER_LIMIT} publishers and invitations in all.`, retryable: false }
   if (status === 400) {
     const hasAddress = asked && 'email' in asked
     return {
@@ -81,6 +83,7 @@ function isAsAsked(asked: LinkAccessChange, { part, owned, invitedBy, offeredBy 
   if (!owned) return false
   switch (asked.action) {
     case 'set-audience': return owned.audience === asked.audience
+    case 'add-readers': return asked.emails.every(email => owned.readers.some(reader => reader.email === emailOf(email)))
     case 'add-reader': return owned.readers.some((one) => one.email === emailOf(asked.email))
     case 'remove-reader': return !owned.readers.some((one) => one.email === emailOf(asked.email))
     case 'invite': return owned.publishers.some((one) => one.email === emailOf(asked.email))

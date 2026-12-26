@@ -62,12 +62,12 @@ const env: Omit<Env, 'clientAddress'> = {
   // Do not roll back past the revision that added feedback: an earlier one drops `threadIds`. See the README.
   FEEDBACK_WRITES: true,
   // Turn on only once no revision from before reviews can run, and the TTL and the index on reviews are active. See the README.
-  REVIEW_WRITES: false,
+  REVIEW_WRITES: process.env.REVIEW_WRITES === 'true',
   // Turn on only once the TTL on `waiting.expiresAt` is active. See the README.
-  NOTICE_WRITES: false,
+  NOTICE_WRITES: process.env.NOTICE_WRITES === 'true',
   // Turn on only once no revision from before this one takes publishes, or their systems go unrecorded. See the README.
   PERSONAL_TEAMS: process.env.PERSONAL_TEAMS === 'true',
-  DEPENDANTS: false,
+  DEPENDANTS: process.env.DEPENDANTS === 'true',
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }
 

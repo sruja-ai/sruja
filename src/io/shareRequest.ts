@@ -1,4 +1,4 @@
-import { onThisMachine } from './shareProtocol.ts'
+import { onThisMachine, READER_LIMIT } from './shareProtocol.ts'
 
 /*
  * One request to the share service: its address, the time to wait, and the reasons it gives for a refusal. What is asked
@@ -51,7 +51,7 @@ export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal; st
 export function shareRefusalReason(reason: Refusal, about: 'link' | 'open' | 'stop' | 'publish'): string {
   if (reason === 'restricted') return 'Ask the owner to add you as a reader of this team link.'
   if (reason === 'private-channel') return 'Chat channels are paused while this link is for named readers.'
-  if (reason === 'readers-full') return 'This link already has 20 named readers. Remove one to make room.'
+  if (reason === 'readers-full') return `This link can have up to ${READER_LIMIT} named readers. Remove readers or add fewer addresses.`
   if (reason === 'threads-full') return 'This link has 100 open threads. Resolve one to start another.'
   if (reason === 'replies-full') return 'This thread has 20 replies. Start a new thread.'
   if (reason === 'feedback-message') return 'Write a message of 1 to 1,000 characters.'

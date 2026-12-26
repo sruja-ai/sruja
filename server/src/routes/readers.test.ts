@@ -1,3 +1,5 @@
+import { Firestore } from '@google-cloud/firestore'
+import { firestoreShareDb } from '../firestoreShareDb.ts'
 import { describe, expect, it, vi } from 'vitest'
 import type { AccessRequest } from '../../../src/io/linkAccess.ts'
 import { VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
@@ -21,10 +23,10 @@ const diagram = { overview: { purpose: 'Takes payments' }, about: { owner: 'Paym
 const content = { diagram, title: 'Checkout', note: 'Secret note', summary: 'Secret summary', days: 30 }
 const hook = { url: 'https://hooks.slack.com/services/a/bcde' }
 
-async function world(audience?: string) {
+async function world(audience?: string, store?: ReturnType<typeof firestoreShareDb>) {
   let now = NOW
   const db = aFakeDb()
-  const records = shareRecords(db, () => new Date(now))
+  const records = shareRecords(store ?? db, () => new Date(now))
   const post = vi.fn(async () => true)
   const env: Env = {
     RECORDS: records, NOTIFY: { post }, clientAddress: () => '192.0.2.1',
@@ -161,7 +163,7 @@ describe('reader rights and ownership', () => {
       { ...by, kind: 'opened' }, { ...by, kind: 'removed-reader', who: reader.email },
       { ...by, kind: 'restricted' }, { ...by, kind: 'named-reader', who: reader.email },
     ])
-    for (let n = 0; n < 20; n++) expect((await add(person('r' + n).email)).status).toBe(200)
+    for (let n = 0; n < 100; n++) expect((await add(person('r' + n).email)).status).toBe(200)
     expect(await add()).toEqual({ status: 400, body: { error: 'readers-full' } })
     const limit = vi.fn(async () => ({ success: false }))
     env.UPLOADS = { limit }
@@ -209,13 +211,13 @@ describe('reader rights and ownership', () => {
   it('still knows after many changes that a link was opened to the Workspace', async () => {
     const { change, add, remove, publish } = await world('named')
     await change({ action: 'set-audience', audience: 'workspace' })
-    for (let n = 0; n < 30; n += 1) {
+    for (let n = 0; n < 80; n += 1) {
       await add()
       await remove()
     }
     expect(await publish(owner, 1)).toMatchObject({ status: 409, body: { error: 'audience' } })
     const { owned } = (await change({ action: 'add-reader', email: reader.email })).body
-    expect(owned.changes).toHaveLength(50)
+    expect(owned.changes).toHaveLength(150)
     expect(owned.changes.at(-1).kind).toBe('opened')
     expect((await publish(owner, 1, 'workspace')).status).toBe(200)
   })
@@ -405,6 +407,17 @@ describe('changes in flight', () => {
     expect(await call(reader)).toEqual(restricted)
   })
 
+  it('delivers separate answers for competing claims in one transaction', async () => {
+    const { records, add, call } = await world('named')
+    await add()
+    await add(colleague.email)
+    const binding = vi.spyOn(records, 'changeAccess')
+    const answers = await Promise.all([call(reader), call({ ...reader, uid: 'new-account' }), call(colleague)])
+    expect(answers.map(answer => answer.status)).toEqual([200, 403, 200])
+    expect(binding).toHaveBeenCalledOnce()
+    expect(await call({ ...reader, uid: 'new-account' })).toEqual(restricted)
+  })
+
   it('cannot bind a reader who was removed during the GET', async () => {
     const { records, add, remove, call } = await world('named')
     await add()
@@ -529,4 +542,68 @@ it('excludes personal and domainless links from Workspace operator recovery', ()
   expect(move({ teamDomain: owner.hd }).ok).toBe(true)
   expect(move({}).ok).toBe(false)
   expect(move({ personalTeam: true, teamDomain: owner.hd }).ok).toBe(false)
+})
+
+describe('bulk Workspace access', () => {
+  const emails = Array.from({ length: 100 }, (_, i) => person('member' + i).email)
+
+  it('adds 100 named readers at once and binds only their own verified accounts', () => checkRoster())
+
+  it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('binds 100 simultaneous first opens in Firestore', async () => {
+    const db = new Firestore({ projectId: 'demo-readers-' + Date.now() })
+    try {
+      await checkRoster(firestoreShareDb(db))
+    } finally {
+      await db.terminate()
+    }
+  }, 60_000)
+
+  async function checkRoster(store?: ReturnType<typeof firestoreShareDb>) {
+    const { call, add } = await world('named', store)
+    const access = LINK + '/access'
+    const original = (await call(owner, 'GET', access)).body.revision
+    const change = { action: 'add-readers', emails }
+    const result = await call(owner, 'POST', access, { revision: original, change })
+    expect(result.status).toBe(200)
+    expect(result.body.owned.readers).toHaveLength(100)
+    expect(result.body.owned.changes).toHaveLength(101)
+    expect(result.body.owned.changes.at(-1).kind).toBe('restricted')
+    expect(result.body.owned.changes.slice(0, 100).map((event: { who: string }) => event.who)).toEqual([...emails].reverse())
+    expect(result.body.revision).not.toBe(original)
+    expect(await add()).toMatchObject({ status: 400, body: { error: 'readers-full' } })
+    const members = emails.map((_, i) => person('member' + i))
+    const opened = await Promise.allSettled(members.map(member => call(member)))
+    expect(opened.filter(reply => reply.status === 'fulfilled' && reply.value.status === 200)).toHaveLength(100)
+    for (const member of members) {
+      const reply = await call(member, 'GET', access)
+      expect(reply.status).toBe(200)
+      expect(reply.body.owned).toBeUndefined()
+    }
+    expect((await call(owner, 'GET', access)).body.owned.readers.every((r: { bound: boolean }) => r.bound)).toBe(true)
+    expect(await call({ ...person('member0'), uid: 'reassigned' })).toEqual(restricted)
+    expect(await call(colleague)).toEqual(restricted)
+  }
+
+  it('rejects stale, unverified, unauthorized, invalid and oversized batches without partial grants', async () => {
+    const { call, add } = await world()
+    const access = LINK + '/access'
+    const read = async () => (await call(owner, 'GET', access)).body
+    const initial = await read()
+    const change = { action: 'add-readers', emails: [reader.email, colleague.email] }
+    expect((await call(owner, 'POST', access, change)).status).toBe(400)
+    expect((await call(reader, 'POST', access, { change, revision: initial.revision })).status).toBe(403)
+    expect((await call({ ...owner, emailVerified: false }, 'POST', access, { change, revision: initial.revision })).status).toBe(400)
+    for (const invalid of [[], [reader.email, 'bad'], [reader.email, owner.email], [reader.email, 'x@other.example'], [reader.email, 2], [...emails, 'extra@acme.example']]) {
+      expect((await call(owner, 'POST', access, { change: { ...change, emails: invalid }, revision: initial.revision })).status).toBe(400)
+    }
+    expect(await read()).toEqual(initial)
+    await add()
+    const revision = (await read()).revision
+    expect((await call(owner, 'POST', access, { change, revision: initial.revision })).status).toBe(409)
+    expect((await call(owner, 'POST', access, { revision, change: { ...change, emails } })).body.error).toBe('readers-full')
+    expect((await read()).owned.readers).toHaveLength(1)
+    const result = await call(owner, 'POST', access, { revision, change: { ...change, emails: [...change.emails, colleague.email.toUpperCase()] } })
+    expect(result.body.owned.readers).toHaveLength(2)
+    expect(result.body.owned.changes).toHaveLength(2)
+  })
 })

@@ -1,3 +1,4 @@
+import { READER_LIMIT } from '../../../src/io/shareProtocol.ts'
 import type { AccessRequest, AccessRequestOn } from '../../../src/io/linkAccess.ts'
 import { readToLimit, reply, type Allowed } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
@@ -21,12 +22,22 @@ function readChange(value: unknown): AccessRequest | null {
 
 /** Reads a change, or one on the access the person was shown. A page from before revisions sends the change alone. */
 async function readRequest(request: Request): Promise<AccessRequest | AccessRequestOn | null> {
-  const body = await readToLimit(request, 1024)
+  const body = await readToLimit(request, 1024 + READER_LIMIT * 1024)
   if (!body.ok) return null
   try {
     const asked = JSON.parse(new TextDecoder().decode(body.bytes)) as { change?: unknown; revision?: unknown }
-    if (asked.change === undefined) return readChange(asked)
     const { revision } = asked
+    // Bulk grants require the exact revision reviewed by the owner. Legacy single
+    // requests keep their original size limit and cannot ask for batch changes.
+    const batch = asked.change as { action?: unknown; emails?: unknown } | undefined
+    if (batch?.action === 'add-readers') {
+      const emails = batch.emails
+      if (typeof revision !== 'string' || !Array.isArray(emails) || !emails.length || emails.length > READER_LIMIT ||
+        !emails.every(email => typeof email === 'string' && email.length <= 255)) return null
+      return { change: { action: 'add-readers', emails }, revision }
+    }
+    if (body.bytes.length > 1024) return null
+    if (asked.change === undefined) return readChange(asked)
     if ((asked.change as { action?: unknown }).action === 'settle') return { change: { action: 'settle' } }
     const change = readChange(asked.change)
     return change !== null && typeof revision === 'string' ? { change, revision } : null

@@ -40,6 +40,7 @@ export type LinkAccess = {
  */
 export type AccessRequest =
   | { action: 'set-audience'; audience: Audience }
+  | { action: 'add-readers'; emails: string[] }
   | { action: 'add-reader'; email: string }
   | { action: 'remove-reader'; email: string }
   | { action: 'invite'; email: string }

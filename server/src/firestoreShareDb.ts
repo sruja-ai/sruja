@@ -1,5 +1,5 @@
-import { FieldValue, type Firestore } from '@google-cloud/firestore'
-import type { ShareDb } from './shareDb.ts'
+import { FieldValue, type DocumentReference, type Firestore, type Timestamp } from '@google-cloud/firestore'
+import { isChangedSince, type ShareDb, type ShareDoc, type ShareProjection, type ShareTransaction } from './shareDb.ts'
 
 /** Returns `db` as the part of Firestore `shareRecords` uses. Firestore's own overloads do not match it by type, and `shareRecords.ts` must not import them. */
 export function firestoreShareDb(db: Firestore): ShareDb {
@@ -9,6 +9,63 @@ export function firestoreShareDb(db: Firestore): ShareDb {
     collection: (name) => client.collection(name),
     collectionGroup: (name) => client.collectionGroup(name),
     getAll: (...args) => client.getAll(...args),
-    runTransaction: (change) => client.runTransaction(change),
+    runTransaction: (change, hint) => hint === 'single-read'
+      ? conditionalWrite(db, change, () => client.runTransaction(change))
+      : client.runTransaction(change),
   }
+}
+
+// A group opening the same link across instances can deadlock on read locks while
+// upgrading them to writes. Read without a lock and guard the entire batch with
+// the document's update time. Any additional reads require a normal transaction.
+async function conditionalWrite<T>(db: Firestore, change: (tx: ShareTransaction) => Promise<T>, fallback: () => Promise<T>): Promise<T> {
+  const unsupported = Symbol()
+  const retryNormally = (): never => { throw unsupported }
+  const reference = (doc: ShareDoc) => doc as unknown as DocumentReference
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const batch = db.batch()
+    let root: DocumentReference | undefined
+    let stamp: Timestamp | undefined
+    let guarded = false
+    function get(doc: ShareDoc): ReturnType<ShareDoc['get']>
+    function get(query: ShareProjection): Promise<never>
+    async function get(doc: ShareDoc | ShareProjection) {
+      if (root || !('set' in doc)) return retryNormally()
+      root = reference(doc)
+      const snapshot = await root.get()
+      stamp = snapshot.updateTime
+      return snapshot
+    }
+    const tx: ShareTransaction = {
+      get,
+      getAll: retryNormally,
+      delete: retryNormally,
+      update(doc, data) {
+        if (!root || !stamp || guarded || !root.isEqual(reference(doc))) return retryNormally()
+        batch.update(root, data, { lastUpdateTime: stamp })
+        guarded = true
+      },
+      async set(doc, data) {
+        if (!guarded || root?.isEqual(reference(doc))) return retryNormally()
+        batch.set(reference(doc), data)
+      },
+    }
+    let result: T
+    try {
+      result = await change(tx)
+    } catch (error) {
+      if (error === unsupported) return fallback()
+      throw error
+    }
+    if (!guarded) return result
+    try {
+      await batch.commit()
+      return result
+    } catch (error) {
+      // A retried batch may conflict with its own commit. The callback must recognize prior success.
+      if (!isChangedSince(error)) throw error
+      await new Promise(resolve => setTimeout(resolve, Math.random() * Math.min(100, 4 * 2 ** attempt)))
+    }
+  }
+  return fallback()
 }

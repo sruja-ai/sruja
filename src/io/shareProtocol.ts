@@ -2,6 +2,10 @@
  * What the app and the share service agree on. Both read this file, so neither can drift from the other unnoticed.
  */
 
+/** Per-link limits shared by the access editor and service. */
+export const READER_LIMIT = 100
+export const PUBLISHER_LIMIT = 100
+
 /** Where one share is kept, under the share service's own address. */
 export const sharePath = (id: string): string => `/s/${id}`
 
