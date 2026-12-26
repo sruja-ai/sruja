@@ -105,9 +105,20 @@
   min-width: 0;
 }
 
+/* Keep the scenario title clear of its actions, even in a narrow inspector. */
+.flows__editor > .flows__line {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.flows__editor > .flows__line > .flows__tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 /* A long name is cut short with an ellipsis while it is not being written. */
 .flows__name {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   height: var(--control-m);
   font-weight: var(--weight-semibold);
