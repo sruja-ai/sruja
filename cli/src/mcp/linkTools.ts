@@ -48,7 +48,7 @@ const outputs = {
 export const LINK_TOOLS = [
   toolOf(
     'open_diagram',
-    'Read the diagram the person has open in the local editor as it is now, with their unsaved changes, its selection and its revision, and the suggestion waiting for them. Read-only.',
+    'Read the diagram the person has open in the local editor as it is now, with their unsaved changes, its selection and its revision, and the suggestion waiting for them. Read-only. While the person has another diagram open, the diagram, its name, the selection and the revision are left out.',
     inputs.open_diagram, outputs.open_diagram,
   ),
   toolOf(
@@ -112,7 +112,7 @@ async function suggestChange(args: Record<string, unknown>, context: LinkContext
   const shape = shapeProblems(args)
   if (shape.length > 0) return refused(shape.join('; '))
   const opened = link.opened
-  if (opened === null) return refused('nothing is open in the editor yet: the page has shared no diagram. Ask the person to open it first.')
+  if (opened === null) return refused('nothing is open in the editor for the agent: the person has another diagram open, or the page has shared none. Ask the person to open the linked diagram first.')
   if (typeof args.baseRevision !== 'string' || !REVISION.test(args.baseRevision)) {
     return refused('"baseRevision" must be the revision open_diagram returned for the open diagram', 'input_error', {
       pointer: '/baseRevision', expectedType: 'string', hint: 'Read the open diagram with open_diagram and use its revision.',
