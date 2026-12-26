@@ -62,9 +62,11 @@ function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<File
     }
     const target = ref ? `"${ref.name}"` : 'That file'
     if (problem === 'conflict' && ref) {
+      // A place that never writes over another version, as the local link does not, has no "Save over it" to offer.
+      const overwrite = provider.forceAllowed !== false
       useUi.getState().toast('error', `"${ref.name}" was changed on ${label} after it was opened here.`, {
-        detail: 'Choose "Save to…" to keep both.',
-        action: { label: 'Save over it', run: () => void ctx.current().save(true) },
+        detail: overwrite ? 'Choose "Save to…" to keep both.' : 'Nothing was written over it. Your changes are still in this editor; choose "Save to…" to keep a copy.',
+        ...(overwrite ? { action: { label: 'Save over it', run: () => void ctx.current().save(true) } } : {}),
       })
       return
     }

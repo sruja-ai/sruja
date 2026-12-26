@@ -3,7 +3,7 @@
  * back to a file already chosen, or save as a new one.
  */
 
-export type ProviderId = 'local' | 'drive'
+export type ProviderId = 'local' | 'drive' | 'link'
 
 /** Where a diagram's file is. `version` is what the provider last said about it: a lastModified time, or Drive's `version`. */
 export type FileRef = { provider: ProviderId; id: string; name: string; version: string | null }
@@ -29,6 +29,10 @@ export type FileProvider = {
   available: () => boolean
   /** Whether this provider still holds the in-memory handle needed to write `ref` back. Omitted when refs survive a reload. */
   holds?: (ref: FileRef) => boolean
+  /** Whether the Library offers this place to open from and save to. Omitted: it does. A file the page was started with (the local link) is not chosen there. */
+  inLibrary?: boolean
+  /** Whether "Save over it" may write over a file changed elsewhere. Omitted: it may. The local link never does: both versions are kept. */
+  forceAllowed?: boolean
   open: () => Promise<Opened>
   save: (ref: FileRef, text: string, force?: boolean) => Promise<Written>
   saveAs: (suggested: string, text: string, options?: SaveAsOptions) => Promise<Written>
