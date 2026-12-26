@@ -1153,6 +1153,20 @@ button.block__badge {
   white-space: nowrap;
 }
 
+.canvas[data-zoom-detail='low'] .block:not([data-name-hidden='true']) .block__text {
+  flex: none;
+}
+
+.canvas[data-zoom-detail='low'] .block:not([data-name-hidden='true']) .block__name {
+  padding: 1px 4px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--canvas) 90%, transparent);
+}
+
+.canvas[data-zoom-detail='low'] .block:not([data-name-hidden='true']) .block__line {
+  white-space: nowrap;
+}
+
 .canvas[data-zoom-detail='low'] .block[data-name-wrap='true'] .block__name {
   white-space: normal;
 }

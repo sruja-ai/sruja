@@ -121,14 +121,79 @@ function textWidthMeasurer(fontFamily: string, fontWeight: string): TextMeasure 
   }
 }
 
+/** Screen or canvas rectangle used for low-zoom overlap checks. */
+export type LabelBox = { x: number; y: number; w: number; h: number }
+
+export type BlockNameCandidate = {
+  id: string
+  /** Number of connections touching this block; higher wins when two names compete. */
+  connections: number
+  /** The block's own box. A name may extend past it, but must not cover another block. */
+  box: LabelBox
+  /** The rendered name bounds at or above `MIN_SCREEN_NAME_PX` on screen. */
+  label: LabelBox
+}
+
+export function boxesOverlap(a: LabelBox, b: LabelBox, pad = 0): boolean {
+  return !(
+    a.x + a.w + pad <= b.x ||
+    b.x + b.w + pad <= a.x ||
+    a.y + a.h + pad <= b.y ||
+    b.y + b.h + pad <= a.y
+  )
+}
+
 /**
- * Updates low-zoom name visibility and sizing directly on the DOM inside `surface`, avoiding
- * React re-renders for every node while panning or zooming.
+ * Picks which block names stay visible at low zoom without overlapping another shown name, a group
+ * title, a blocker badge, or a different block's box. When names compete, the block with more
+ * connections wins; ties break by id so the result is stable.
  */
-export function applyLowZoomLabels(surface: HTMLElement, detail: ZoomDetail, zoom: number): void {
-  const blocksAndGroups = surface.querySelectorAll<HTMLElement>('.react-flow__node[data-id] > :is(.block, .group)')
+export function selectVisibleBlockNames(
+  candidates: readonly BlockNameCandidate[],
+  obstacles: readonly LabelBox[],
+  pad = 0,
+  allBlockBoxes: readonly { id: string; box: LabelBox }[] = candidates,
+): Set<string> {
+  const shown = new Set<string>()
+  const placedNames: LabelBox[] = []
+  const sorted = [...candidates].sort((a, b) => {
+    if (b.connections !== a.connections) return b.connections - a.connections
+    return a.id.localeCompare(b.id)
+  })
+
+  for (const candidate of sorted) {
+    const { id, label } = candidate
+    if (obstacles.some((obs) => boxesOverlap(label, obs, pad))) continue
+    if (allBlockBoxes.some((other) => other.id !== id && boxesOverlap(label, other.box, pad))) continue
+    if (placedNames.some((placed) => boxesOverlap(label, placed, pad))) continue
+    shown.add(id)
+    placedNames.push(label)
+  }
+
+  return shown
+}
+
+/**
+ * Updates low-zoom name visibility and sizing directly on the DOM inside `surface` in two passes
+ * (measure all rects first, then write all attributes/styles) so panning and zooming avoid layout
+ * thrashing. Group titles and blocker badges are obstacles; block names that cannot appear
+ * without overlap are hidden and fall back to their centred type icon.
+ */
+export function applyLowZoomLabels(
+  surface: HTMLElement,
+  detail: ZoomDetail,
+  zoom: number,
+  connections: ReadonlyMap<string, number> = new Map(),
+): void {
+  const groups = surface.querySelectorAll<HTMLElement>('.react-flow__node[data-id] > .group')
+  const blocks = surface.querySelectorAll<HTMLElement>('.react-flow__node[data-id] > .block')
   if (detail === 'full') {
-    for (const el of blocksAndGroups) {
+    for (const el of groups) {
+      el.removeAttribute('data-name-hidden')
+      el.removeAttribute('data-name-wrap')
+      el.style.removeProperty('--low-zoom-font')
+    }
+    for (const el of blocks) {
       el.removeAttribute('data-name-hidden')
       el.removeAttribute('data-name-wrap')
       el.style.removeProperty('--low-zoom-font')
@@ -136,23 +201,98 @@ export function applyLowZoomLabels(surface: HTMLElement, detail: ZoomDetail, zoo
     return
   }
 
+  if (!Number.isFinite(zoom) || zoom <= 0) return
+
+  // Pass 1: Read geometry and measure all candidate text without mutating the DOM.
+  const surfaceRect = surface.getBoundingClientRect()
   const fontFamily = getComputedStyle(surface).fontFamily || 'system-ui, sans-serif'
   const measure = textWidthMeasurer(fontFamily, '600')
+  const toScreen = (rect: DOMRect): LabelBox => ({
+    x: rect.left - surfaceRect.left,
+    y: rect.top - surfaceRect.top,
+    w: rect.width,
+    h: rect.height,
+  })
 
-  for (const el of blocksAndGroups) {
+  const groupWrites: Array<{ el: HTMLElement; fit: LowZoomFit }> = []
+  const obstacles: LabelBox[] = []
+  const screenNamePx = LOW_ZOOM_BLOCK_PX
+  const canvasFontPx = Math.max(13, screenNamePx / zoom)
+  const labelScreenH = Math.ceil(canvasFontPx * zoom * 1.05) + 2
+
+  for (const el of groups) {
     const wrapper = el.parentElement
     if (!wrapper) continue
-    const width = Number.parseFloat(wrapper.style.width) || el.offsetWidth
-    const height = Number.parseFloat(wrapper.style.height) || el.offsetHeight
-    const kind = el.classList.contains('group') ? 'group' : 'block'
-    const nameEl = el.querySelector<HTMLElement>(kind === 'group' ? '.group__name' : '.block__name')
+    const boxRect = wrapper.getBoundingClientRect()
+    const width = Number.parseFloat(wrapper.style.width) || boxRect.width / zoom
+    const height = Number.parseFloat(wrapper.style.height) || boxRect.height / zoom
+    const nameEl = el.querySelector<HTMLElement>('.group__name')
     if (!nameEl) continue
-
     const parts = nameEl.querySelectorAll<HTMLElement>('.block__line')
     const rawName = parts.length > 0
       ? [...parts].map((part) => part.textContent ?? '').join(' ')
       : (nameEl.textContent ?? '')
-    const fit = fitNameAtZoom(rawName, width, height, zoom, kind, measure)
+    const fit = fitNameAtZoom(rawName, width, height, zoom, 'group', measure)
+    groupWrites.push({ el, fit })
+    if (fit.shown) {
+      const textW = Math.min(width, fit.wrap ? width - GROUP_PAD_X : measure(rawName.trim(), fit.fontSizePx))
+      const titleH = (fit.wrap ? 2 : 1) * fit.fontSizePx * LINE_HEIGHT_RATIO * zoom + 4
+      const titleW = textW * zoom + 8
+      obstacles.push({
+        x: boxRect.left - surfaceRect.left,
+        y: boxRect.top - surfaceRect.top - (4 * zoom) - titleH,
+        w: titleW,
+        h: titleH,
+      })
+    }
+  }
+
+  // Blocker badges stay visible at low zoom and must never be covered by a block name.
+  for (const badge of surface.querySelectorAll<HTMLElement | SVGGElement>('.block__badge.is-blocking, .link__badge.is-blocking')) {
+    const r = badge.getBoundingClientRect()
+    if (r.width > 0 && r.height > 0) obstacles.push(toScreen(r))
+  }
+
+  const blockCandidates: BlockNameCandidate[] = []
+  const allBlockBoxes: Array<{ id: string; box: LabelBox }> = []
+  const blockEls = new Map<string, HTMLElement>()
+  for (const el of blocks) {
+    const wrapper = el.parentElement
+    const id = wrapper?.getAttribute('data-id')
+    if (!wrapper || !id) continue
+    const box = toScreen(wrapper.getBoundingClientRect())
+    allBlockBoxes.push({ id, box })
+    const nameEl = el.querySelector<HTMLElement>('.block__name')
+    if (!nameEl) continue
+    const parts = nameEl.querySelectorAll<HTMLElement>('.block__line')
+    const rawName = (parts.length > 0
+      ? [...parts].map((part) => part.textContent ?? '').join(' ')
+      : (nameEl.textContent ?? '')).trim()
+    if (!rawName) continue
+    const labelW = Math.ceil(measure(rawName, canvasFontPx) * zoom) + 12
+    const label: LabelBox = {
+      x: box.x + (box.w - labelW) / 2,
+      y: box.y + (box.h - labelScreenH) / 2,
+      w: labelW,
+      h: labelScreenH,
+    }
+    blockEls.set(id, el)
+    // Keep names fully inside the canvas frame; the block's box still guards neighbours.
+    if (label.x < 4 || label.x + label.w > surfaceRect.width - 4 || label.y < 4 || label.y + label.h > surfaceRect.height - 4) {
+      continue
+    }
+    blockCandidates.push({
+      id,
+      connections: connections.get(id) ?? 0,
+      box,
+      label,
+    })
+  }
+
+  const shownBlockIds = selectVisibleBlockNames(blockCandidates, obstacles, 4, allBlockBoxes)
+
+  // Pass 2: Write all DOM attributes and styles without further layout reads.
+  for (const { el, fit } of groupWrites) {
     if (!fit.shown) {
       el.setAttribute('data-name-hidden', 'true')
       el.removeAttribute('data-name-wrap')
@@ -161,8 +301,14 @@ export function applyLowZoomLabels(surface: HTMLElement, detail: ZoomDetail, zoo
       el.removeAttribute('data-name-hidden')
       if (fit.wrap) el.setAttribute('data-name-wrap', 'true')
       else el.removeAttribute('data-name-wrap')
-      if (kind === 'group') el.style.setProperty('--low-zoom-font', `${fit.fontSizePx.toFixed(1)}px`)
-      else el.style.removeProperty('--low-zoom-font')
+      el.style.setProperty('--low-zoom-font', `${fit.fontSizePx.toFixed(1)}px`)
     }
+  }
+
+  for (const [id, el] of blockEls) {
+    el.removeAttribute('data-name-wrap')
+    el.style.removeProperty('--low-zoom-font')
+    if (shownBlockIds.has(id)) el.removeAttribute('data-name-hidden')
+    else el.setAttribute('data-name-hidden', 'true')
   }
 }

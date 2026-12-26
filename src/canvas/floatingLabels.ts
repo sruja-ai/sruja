@@ -259,11 +259,24 @@ function blockIdFromTarget(target: EventTarget | null): string | null {
  * Attaches hover, keyboard focus, and label-repositioning logic to the canvas once low zoom has
  * been entered. Kept in this lazy chunk so it adds nothing to the startup entry bundle.
  */
-export function createLowZoomController(surface: HTMLElement, overlay: HTMLElement) {
+export function createLowZoomController(
+  surface: HTMLElement,
+  overlay: HTMLElement,
+  getEdges: () => readonly { source: string; target: string }[],
+) {
   let detail: 'full' | 'low' = 'full'
   let bucket = -1
   let hoveredId: string | null = null
   let keyFocusId: string | null = null
+
+  const connectionCounts = () => {
+    const counts = new Map<string, number>()
+    for (const edge of getEdges()) {
+      counts.set(edge.source, (counts.get(edge.source) ?? 0) + 1)
+      counts.set(edge.target, (counts.get(edge.target) ?? 0) + 1)
+    }
+    return counts
+  }
 
   const sync = () => syncFloatingLabels(surface, overlay, { detail, hoveredId, keyFocusId })
 
@@ -305,7 +318,7 @@ export function createLowZoomController(surface: HTMLElement, overlay: HTMLEleme
       const nextBucket = Math.round(zoom * 50)
       if (forceMeasure || (nextDetail === 'low' && nextBucket !== bucket)) {
         bucket = nextBucket
-        applyLowZoomLabels(surface, nextDetail, zoom)
+        applyLowZoomLabels(surface, nextDetail, zoom, nextDetail === 'low' ? connectionCounts() : undefined)
       }
       sync()
     },

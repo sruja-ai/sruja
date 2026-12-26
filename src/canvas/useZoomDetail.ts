@@ -8,7 +8,7 @@ type Controller = ReturnType<typeof import('./floatingLabels.ts').createLowZoomC
 /**
  * Tracks zoom on the canvas element via `--zoom` and `data-zoom-detail` (with hysteresis at
  * 55%/62%) without re-rendering nodes. Loads label fitting and floating labels lazily on first
- * entry to low zoom so the startup bundle stays small.
+ * entry to low zoom, retrying only on the next entry if a load fails.
  */
 export function useZoomDetail(
   surface: RefObject<HTMLDivElement | null>,
@@ -20,18 +20,27 @@ export function useZoomDetail(
   const detail = useRef<ZoomDetail>('full')
   const controller = useRef<Controller | null>(null)
   const loading = useRef(false)
+  const loadFailed = useRef(false)
+  const alive = useRef(true)
   const frame = useRef<number | null>(null)
 
   const ensureController = useCallback(() => {
-    if (controller.current || loading.current) return controller.current
+    if (controller.current || loading.current || loadFailed.current) return controller.current
     loading.current = true
-    void import('./floatingLabels.ts').then((mod) => {
-      const el = surface.current
-      const layer = overlay.current
-      if (!el || !layer) return
-      controller.current = mod.createLowZoomController(el, layer)
-      controller.current.update(detail.current, flow.getZoom(), true)
-    })
+    void import('./floatingLabels.ts')
+      .then((mod) => {
+        loading.current = false
+        if (!alive.current || controller.current) return
+        const el = surface.current
+        const layer = overlay.current
+        if (!el || !layer) return
+        controller.current = mod.createLowZoomController(el, layer, () => flow.getEdges())
+        controller.current.update(detail.current, flow.getZoom(), true)
+      })
+      .catch(() => {
+        loading.current = false
+        loadFailed.current = true
+      })
     return null
   }, [surface, overlay, flow])
 
@@ -43,8 +52,12 @@ export function useZoomDetail(
       const next: ZoomDetail = detail.current === 'full' ? (zoom < 0.55 ? 'low' : 'full') : (zoom >= 0.62 ? 'full' : 'low')
       const changed = next !== detail.current
       detail.current = next
-      if (next === 'low') el.setAttribute('data-zoom-detail', 'low')
-      else el.removeAttribute('data-zoom-detail')
+      if (next === 'low') {
+        if (changed) loadFailed.current = false
+        el.setAttribute('data-zoom-detail', 'low')
+      } else {
+        el.removeAttribute('data-zoom-detail')
+      }
       const ctrl = next === 'low' ? ensureController() : controller.current
       if (!ctrl) return
       if (changed || forceMeasure) {
@@ -62,8 +75,10 @@ export function useZoomDetail(
   )
 
   useEffect(() => {
+    alive.current = true
     applyZoom(flow.getZoom(), true)
     return () => {
+      alive.current = false
       if (frame.current !== null) cancelAnimationFrame(frame.current)
       controller.current?.dispose()
       controller.current = null
