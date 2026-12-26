@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.14.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.13.0...sruja-v0.14.0) (2026-12-26)
+
+
+### Features
+
+* **brand:** add product-in-action social preview card ([#921](https://github.com/sruja-ai/sruja/issues/921)) ([1933ba3](https://github.com/sruja-ai/sruja/commit/1933ba34391d7010bd41d41d5e6fe9f8da23426c))
+* **canvas:** offer Describe your system on the first screen ([#912](https://github.com/sruja-ai/sruja/issues/912)) ([f02af39](https://github.com/sruja-ai/sruja/commit/f02af3916c77866432daf2ab084377fc6d018231))
+* **cli:** package the optional review skill and verify its installed probe ([#832](https://github.com/sruja-ai/sruja/issues/832)) ([6f16535](https://github.com/sruja-ai/sruja/commit/6f16535137c24ec5e1a72ca109dc3639d184c0a8))
+* **compare:** list values a deployed file gives differently and take them one at a time ([#905](https://github.com/sruja-ai/sruja/issues/905)) ([51e4cc1](https://github.com/sruja-ai/sruja/commit/51e4cc1525b6de0362d1ec847b2d9346b6146259))
+* **flows:** show an audience only what a story needs, and end it clearly ([#924](https://github.com/sruja-ai/sruja/issues/924)) ([41543db](https://github.com/sruja-ai/sruja/commit/41543dbe7c817001da3da0865d45c2f65376736a))
+* **impact:** answer what depends on a block in plain sentences ([#923](https://github.com/sruja-ai/sruja/issues/923)) ([788c8e9](https://github.com/sruja-ai/sruja/commit/788c8e9b750f88fa8c0f5446e64615929af09d8f))
+* **import:** draw connections from service addresses in environment settings ([#918](https://github.com/sruja-ai/sruja/issues/918)) ([93c4ad0](https://github.com/sruja-ai/sruja/commit/93c4ad027236abee4715b2f6bceae5317f41c3ab))
+* **review:** name the two review views in plain words ([#913](https://github.com/sruja-ai/sruja/issues/913)) ([447e13f](https://github.com/sruja-ai/sruja/commit/447e13f8a1a5d6758925998d649013be91e71898))
+
+
+### Bug Fixes
+
+* **compare:** only add blocks and connections in bulk when comparing with deployed files ([#897](https://github.com/sruja-ai/sruja/issues/897)) ([b1b28c1](https://github.com/sruja-ai/sruja/commit/b1b28c1d89689fe04043528306be7ef24b6ef767))
+* **compare:** report a question newly raised about another block ([#908](https://github.com/sruja-ai/sruja/issues/908)) ([627ac41](https://github.com/sruja-ai/sruja/commit/627ac413983f16fa12d0be110dbf79f5a6c9b723)), closes [#906](https://github.com/sruja-ai/sruja/issues/906)
+* **editor:** make important controls easier to reach on desktop and phones ([#894](https://github.com/sruja-ai/sruja/issues/894)) ([af5c954](https://github.com/sruja-ai/sruja/commit/af5c954dc7f00ff432f70bea40b138fcc34cba6d))
+* **examples:** distinguish AWS and Azure order diagrams ([#848](https://github.com/sruja-ai/sruja/issues/848)) ([#907](https://github.com/sruja-ai/sruja/issues/907)) ([565cfa6](https://github.com/sruja-ai/sruja/commit/565cfa646a8375ac4d7c20fe7e6f85c2e1f0ee5e))
+* **flows:** keep the caller when a recorded scenario visits several services ([#919](https://github.com/sruja-ai/sruja/issues/919)) ([89bfb1d](https://github.com/sruja-ai/sruja/commit/89bfb1d8cbb9db619b424f0c9a97f71af98bac43))
+* **impact:** end a linked connection's sentence on the block at its far side ([#925](https://github.com/sruja-ai/sruja/issues/925)) ([175f5ba](https://github.com/sruja-ai/sruja/commit/175f5ba29de7bd92836c9552f0fcb4a5199003ed))
+* **import:** leave the meaning of an imported dependency unspecified ([#903](https://github.com/sruja-ai/sruja/issues/903)) ([ce56b29](https://github.com/sruja-ai/sruja/commit/ce56b29f3e0c0955ee2daefce06233440a22bb0b))
+* **import:** show settings a file or outline never gave as unknown ([#899](https://github.com/sruja-ai/sruja/issues/899)) ([dbb8791](https://github.com/sruja-ai/sruja/commit/dbb87912482478eccc189cd3645c8665dced1a72))
+* **properties:** keep fields still while pressing their labels ([#846](https://github.com/sruja-ai/sruja/issues/846)) ([#896](https://github.com/sruja-ai/sruja/issues/896)) ([9c2ba36](https://github.com/sruja-ai/sruja/commit/9c2ba36662ea9fe851c9371e1fde6af3a67eda39))
+* **review:** simplify empty diagrams and advisory-only reviews ([#895](https://github.com/sruja-ai/sruja/issues/895)) ([2e33e21](https://github.com/sruja-ai/sruja/commit/2e33e21387293347616c26c88dfe2fcee6528c11))
+* **share:** show link settings above the Library ([#915](https://github.com/sruja-ai/sruja/issues/915)) ([05ff95d](https://github.com/sruja-ai/sruja/commit/05ff95dd9f0a7288a2249829a35a348a731f0b1b))
+* stabilize diagram reimports, phone backups and editor navigation ([#893](https://github.com/sruja-ai/sruja/issues/893)) ([064715e](https://github.com/sruja-ai/sruja/commit/064715e29d46738c95a72bbbded392d902bc8379))
+* **ui:** scope browser review consent and keep diagram context current ([#900](https://github.com/sruja-ai/sruja/issues/900)) ([2916b58](https://github.com/sruja-ai/sruja/commit/2916b5857988e29b93e822ec7303fd1442ec59cc))
+
+
+### Performance Improvements
+
+* **build:** keep lazy helpers and sharing out of startup ([#909](https://github.com/sruja-ai/sruja/issues/909)) ([022665f](https://github.com/sruja-ai/sruja/commit/022665f044decd7329a4a033c4bd3411935ddfa2))
+
 ## [0.13.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.12.0...sruja-v0.13.0) (2026-12-26)
 
 
