@@ -75,7 +75,7 @@ function sharedRefusalWords(reason: Refusal): string | null {
 export function requestRefusalWords(reason: Refusal, status?: number): string {
   const shared = sharedRefusalWords(reason)
   if (shared !== null) return shared
-  if (reason === 'reviewers') return 'Nobody was asked. Everyone you name must be able to open this link, and the person who published this version cannot review it. Check the addresses.'
+  if (reason === 'reviewers') return 'Nobody was asked. Everyone you name must be able to open this link, and the person who published this version cannot review it. Check the addresses. For a restricted link, ask the owner to add missing readers.'
   if (reason === 'review-exists') return 'Someone has already asked for a review of this version. Choose Check again to see it.'
   if (reason === 'none' && status === 409) return 'This version can no longer be reviewed. It is not kept any more, or the link was made again. Nobody was asked.'
   if (reason === 'word' && status === 403) return 'Only the owner and the publishers of this link can ask for a review. Nobody was asked.'

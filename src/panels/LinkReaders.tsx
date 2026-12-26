@@ -59,8 +59,9 @@ export function LinkReaders({ owned, busy, change }: {
         </div>
       )}
       <h4 className="link-access__heading">Named readers</h4>
-      <p className="share__note">Adding readers gives them access. Only people you name in a version review need to approve it.</p>
-      {!named && <p className="share__note">This list limits access only when you choose named people.</p>}
+      <p className="share__note">Only people you name in a version review need to approve it.</p>
+      {!named && <p className="share__note">This list limits access only when you choose named people. Add pending reviewers before restricting access so they can still decide.</p>}
+      {named && readers.length > 0 && <p className="share__note">Removing a reader keeps any review assignment. If they lose access, replace them in Version review.</p>}
       <p className="share__note">{readers.length} of {READER_LIMIT} readers</p>
       <ReaderBatch personal={owned.personalTeam} readers={readers} busy={busy} change={change} />
       {(readers.length > 8 || search) && (

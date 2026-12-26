@@ -174,6 +174,22 @@ describe('team link review', () => {
     expect(await change(approve(2), colleague)).toEqual({ status: 200, body: { version: 2, outcome: 'approved' } })
   })
 
+  it('requires only the two assigned decisions on a restricted link with 100 readers', async () => {
+    const { call, ask, change, db, review } = await world('named')
+    const viewers = Array.from({ length: 98 }, (_, i) => person('viewer' + i))
+    const path = LINK + '/access'
+    const { revision } = (await call(owner, 'GET', path)).body
+    const emails = [reader, peer, ...viewers].map(who => who.email)
+    expect((await call(owner, 'POST', path, { revision, change: { action: 'add-readers', emails } })).status).toBe(200)
+    await ask(1, [reader.email, peer.email])
+    for (const viewer of viewers) expect((await waiting(viewer, db)).body.waiting).toEqual([])
+    expect(await review(1, viewers[0])).toMatchObject({ canDecide: false, mine: null })
+    expect(await change(approve(1), viewers[0])).toEqual(notYours)
+    expect((await change(approve(1), reader)).body.outcome).toBe('waiting')
+    expect((await change(approve(1), peer)).body.outcome).toBe('approved')
+    expect((await review()).reviewers).toHaveLength(2)
+  })
+
   it('lets only a named reviewer decide, never the person who asked or the publisher of the version', async () => {
     const { change, db, ask, state, publish, access, review, readers } = await world('named')
     await readers(reader, colleague, publisher)
