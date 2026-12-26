@@ -42,10 +42,10 @@ export type LowZoomFit =
   | { shown: false }
   | { shown: true; fontSizePx: number; wrap: boolean }
 
-/** True if `name` fits within `maxWidth` on at most two word-wrapped lines using `measure`. */
-function fitsTwoLines(name: string, fontSizePx: number, maxWidth: number, measure: TextMeasure): boolean {
+/** Returns the narrowest two-line word break for `name` using `measure`, or null for single words. */
+function bestTwoLineWidth(name: string, fontSizePx: number, measure: TextMeasure): number | null {
   const words = name.trim().split(/\s+/).filter(Boolean)
-  if (words.length < 2) return false
+  if (words.length < 2) return null
   let best = Infinity
   for (let split = 1; split < words.length; split++) {
     const first = words.slice(0, split).join(' ')
@@ -53,7 +53,13 @@ function fitsTwoLines(name: string, fontSizePx: number, maxWidth: number, measur
     const widest = Math.max(measure(first, fontSizePx), measure(second, fontSizePx))
     if (widest < best) best = widest
   }
-  return best <= maxWidth
+  return best
+}
+
+/** True if `name` fits within `maxWidth` on at most two word-wrapped lines using `measure`. */
+function fitsTwoLines(name: string, fontSizePx: number, maxWidth: number, measure: TextMeasure): boolean {
+  const widest = bestTwoLineWidth(name, fontSizePx, measure)
+  return widest !== null && widest <= maxWidth
 }
 
 /**
@@ -130,8 +136,16 @@ export type BlockNameCandidate = {
   connections: number
   /** The block's own box. A name may extend past it, but must not cover another block. */
   box: LabelBox
-  /** The rendered name bounds at or above `MIN_SCREEN_NAME_PX` on screen. */
-  label: LabelBox
+  /** True when the single-line name fits inside the block's own box. Placed first without extra gap. */
+  fitsInBox?: boolean
+  /** Single-line rendered name bounds at or above `MIN_SCREEN_NAME_PX` on screen, or null if clipped. */
+  label: LabelBox | null
+  /** Optional balanced two-line fallback bounds when one line does not fit. */
+  wrappedLabel?: LabelBox | null
+}
+
+export type BlockNameChoice = {
+  wrap: boolean
 }
 
 export function boxesOverlap(a: LabelBox, b: LabelBox, pad = 0): boolean {
@@ -145,29 +159,45 @@ export function boxesOverlap(a: LabelBox, b: LabelBox, pad = 0): boolean {
 
 /**
  * Picks which block names stay visible at low zoom without overlapping another shown name, a group
- * title, a blocker badge, or a different block's box. When names compete, the block with more
- * connections wins; ties break by id so the result is stable.
+ * title, a blocker badge, or a different block's box. Names that fit inside their own box are
+ * placed first using real overlap only (`pad = 0`). Otherwise higher connection count wins and
+ * ties break by id. If a single line does not fit, an optional two-line fallback is tried.
  */
 export function selectVisibleBlockNames(
   candidates: readonly BlockNameCandidate[],
   obstacles: readonly LabelBox[],
   pad = 0,
   allBlockBoxes: readonly { id: string; box: LabelBox }[] = candidates,
-): Set<string> {
-  const shown = new Set<string>()
+): Map<string, BlockNameChoice> {
+  const shown = new Map<string, BlockNameChoice>()
   const placedNames: LabelBox[] = []
   const sorted = [...candidates].sort((a, b) => {
+    const aFits = a.fitsInBox === true
+    const bFits = b.fitsInBox === true
+    if (aFits !== bFits) return aFits ? -1 : 1
     if (b.connections !== a.connections) return b.connections - a.connections
     return a.id.localeCompare(b.id)
   })
 
+  const isClear = (id: string, rect: LabelBox, gap: number): boolean => {
+    if (obstacles.some((obs) => boxesOverlap(rect, obs, gap))) return false
+    if (allBlockBoxes.some((other) => other.id !== id && boxesOverlap(rect, other.box, gap))) return false
+    if (placedNames.some((placed) => boxesOverlap(rect, placed, gap))) return false
+    return true
+  }
+
   for (const candidate of sorted) {
-    const { id, label } = candidate
-    if (obstacles.some((obs) => boxesOverlap(label, obs, pad))) continue
-    if (allBlockBoxes.some((other) => other.id !== id && boxesOverlap(label, other.box, pad))) continue
-    if (placedNames.some((placed) => boxesOverlap(label, placed, pad))) continue
-    shown.add(id)
-    placedNames.push(label)
+    const { id, label, wrappedLabel, fitsInBox } = candidate
+    const oneLineGap = fitsInBox ? 0 : pad
+    if (label && isClear(id, label, oneLineGap)) {
+      shown.set(id, { wrap: false })
+      placedNames.push(label)
+      continue
+    }
+    if (wrappedLabel && isClear(id, wrappedLabel, pad)) {
+      shown.set(id, { wrap: true })
+      placedNames.push(wrappedLabel)
+    }
   }
 
   return shown
@@ -255,7 +285,10 @@ export function applyLowZoomLabels(
 
   const blockCandidates: BlockNameCandidate[] = []
   const allBlockBoxes: Array<{ id: string; box: LabelBox }> = []
-  const blockEls = new Map<string, HTMLElement>()
+  const blockEls = new Map<string, { el: HTMLElement; wrapWidthPx: number | null }>()
+  const inFrame = (r: LabelBox) =>
+    r.x >= 4 && r.x + r.w <= surfaceRect.width - 4 && r.y >= 4 && r.y + r.h <= surfaceRect.height - 4
+
   for (const el of blocks) {
     const wrapper = el.parentElement
     const id = wrapper?.getAttribute('data-id')
@@ -269,27 +302,40 @@ export function applyLowZoomLabels(
       ? [...parts].map((part) => part.textContent ?? '').join(' ')
       : (nameEl.textContent ?? '')).trim()
     if (!rawName) continue
+    const width = Number.parseFloat(wrapper.style.width) || box.w / zoom
+    const height = Number.parseFloat(wrapper.style.height) || box.h / zoom
+    const fitsInBox = fitNameAtZoom(rawName, width, height, zoom, 'block', measure).shown
     const labelW = Math.ceil(measure(rawName, canvasFontPx) * zoom) + 12
-    const label: LabelBox = {
+    const oneLine: LabelBox = {
       x: box.x + (box.w - labelW) / 2,
       y: box.y + (box.h - labelScreenH) / 2,
       w: labelW,
       h: labelScreenH,
     }
-    blockEls.set(id, el)
-    // Keep names fully inside the canvas frame; the block's box still guards neighbours.
-    if (label.x < 4 || label.x + label.w > surfaceRect.width - 4 || label.y < 4 || label.y + label.h > surfaceRect.height - 4) {
-      continue
-    }
+    const twoLineCanvasW = bestTwoLineWidth(rawName, canvasFontPx, measure)
+    const twoLineH = Math.ceil(2 * canvasFontPx * zoom * 1.05) + 2
+    const wrapped: LabelBox | null = twoLineCanvasW !== null
+      ? (() => {
+          const w = Math.ceil(twoLineCanvasW * zoom) + 12
+          const rect: LabelBox = { x: box.x + (box.w - w) / 2, y: box.y + (box.h - twoLineH) / 2, w, h: twoLineH }
+          return inFrame(rect) ? rect : null
+        })()
+      : null
+    const wrapWidthPx = twoLineCanvasW !== null ? Math.ceil(twoLineCanvasW) + 16 : null
+    blockEls.set(id, { el, wrapWidthPx })
+    const label = inFrame(oneLine) ? oneLine : null
+    if (!label && !wrapped) continue
     blockCandidates.push({
       id,
       connections: connections.get(id) ?? 0,
       box,
+      fitsInBox: fitsInBox && label !== null,
       label,
+      wrappedLabel: wrapped,
     })
   }
 
-  const shownBlockIds = selectVisibleBlockNames(blockCandidates, obstacles, 4, allBlockBoxes)
+  const shownBlocks = selectVisibleBlockNames(blockCandidates, obstacles, 4, allBlockBoxes)
 
   // Pass 2: Write all DOM attributes and styles without further layout reads.
   for (const { el, fit } of groupWrites) {
@@ -305,10 +351,21 @@ export function applyLowZoomLabels(
     }
   }
 
-  for (const [id, el] of blockEls) {
-    el.removeAttribute('data-name-wrap')
+  for (const [id, { el, wrapWidthPx }] of blockEls) {
+    const choice = shownBlocks.get(id)
     el.style.removeProperty('--low-zoom-font')
-    if (shownBlockIds.has(id)) el.removeAttribute('data-name-hidden')
-    else el.setAttribute('data-name-hidden', 'true')
+    if (!choice) {
+      el.setAttribute('data-name-hidden', 'true')
+      el.removeAttribute('data-name-wrap')
+      el.style.removeProperty('--low-zoom-wrap-w')
+    } else if (choice.wrap && wrapWidthPx !== null) {
+      el.removeAttribute('data-name-hidden')
+      el.setAttribute('data-name-wrap', 'true')
+      el.style.setProperty('--low-zoom-wrap-w', `${wrapWidthPx}px`)
+    } else {
+      el.removeAttribute('data-name-hidden')
+      el.removeAttribute('data-name-wrap')
+      el.style.removeProperty('--low-zoom-wrap-w')
+    }
   }
 }

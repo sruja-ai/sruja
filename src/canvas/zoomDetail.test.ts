@@ -95,7 +95,7 @@ describe('overlap-based low-zoom block name selection', () => {
       candidate('a', 1, { x: 20, y: 20, w: 48, h: 16 }, { x: 4, y: 22, w: 80, h: 12 }),
       candidate('b', 1, { x: 160, y: 20, w: 48, h: 16 }, { x: 144, y: 22, w: 80, h: 12 }),
     ]
-    expect([...selectVisibleBlockNames(candidates, [])].sort()).toEqual(['a', 'b'])
+    expect([...selectVisibleBlockNames(candidates, []).keys()].sort()).toEqual(['a', 'b'])
   })
 
   it('keeps the block with more connections when two names compete', () => {
@@ -103,14 +103,14 @@ describe('overlap-based low-zoom block name selection', () => {
       candidate('alpha', 2, { x: 20, y: 20, w: 48, h: 16 }, { x: 10, y: 22, w: 72, h: 12 }),
       candidate('hub', 6, { x: 100, y: 20, w: 48, h: 16 }, { x: 76, y: 22, w: 96, h: 12 }),
     ]
-    expect([...selectVisibleBlockNames(candidates, [])]).toEqual(['hub'])
+    expect([...selectVisibleBlockNames(candidates, []).keys()]).toEqual(['hub'])
   })
 
   it('breaks ties by id so selection is deterministic regardless of input order', () => {
     const first = candidate('svcA', 3, { x: 20, y: 20, w: 48, h: 16 }, { x: 10, y: 22, w: 72, h: 12 })
     const second = candidate('svcB', 3, { x: 100, y: 20, w: 48, h: 16 }, { x: 76, y: 22, w: 96, h: 12 })
-    expect([...selectVisibleBlockNames([first, second], [])]).toEqual(['svcA'])
-    expect([...selectVisibleBlockNames([second, first], [])]).toEqual(['svcA'])
+    expect([...selectVisibleBlockNames([first, second], []).keys()]).toEqual(['svcA'])
+    expect([...selectVisibleBlockNames([second, first], []).keys()]).toEqual(['svcA'])
   })
 
   it('hides a name that would overlap a group title', () => {
@@ -119,7 +119,7 @@ describe('overlap-based low-zoom block name selection', () => {
       candidate('near', 4, { x: 20, y: 24, w: 48, h: 16 }, { x: 12, y: 18, w: 68, h: 12 }),
       candidate('far', 1, { x: 200, y: 80, w: 48, h: 16 }, { x: 192, y: 82, w: 64, h: 12 }),
     ]
-    expect([...selectVisibleBlockNames(candidates, [groupTitle])]).toEqual(['far'])
+    expect([...selectVisibleBlockNames(candidates, [groupTitle]).keys()]).toEqual(['far'])
   })
 
   it('hides a name that would overlap a blocker badge', () => {
@@ -128,6 +128,40 @@ describe('overlap-based low-zoom block name selection', () => {
       candidate('blocked', 5, { x: 20, y: 20, w: 48, h: 16 }, { x: 8, y: 22, w: 72, h: 12 }),
       candidate('clear', 1, { x: 160, y: 80, w: 48, h: 16 }, { x: 148, y: 82, w: 72, h: 12 }),
     ]
-    expect([...selectVisibleBlockNames(candidates, [badge])]).toEqual(['clear'])
+    expect([...selectVisibleBlockNames(candidates, [badge]).keys()]).toEqual(['clear'])
+  })
+
+  it('always places a name that fits inside its own box first without extra gap around adjacent badges', () => {
+    const badgeBelow: LabelBox = { x: 40, y: 36, w: 10, h: 10 }
+    const inBox: BlockNameCandidate = {
+      id: 'apiGateway',
+      connections: 1,
+      fitsInBox: true,
+      box: { x: 10, y: 17, w: 66, h: 19 },
+      label: { x: 12, y: 20, w: 62, h: 14 },
+    }
+    const wider: BlockNameCandidate = {
+      id: 'neighbour',
+      connections: 8,
+      box: { x: 90, y: 17, w: 48, h: 19 },
+      label: { x: 50, y: 20, w: 120, h: 14 },
+    }
+    expect([...selectVisibleBlockNames([wider, inBox], [badgeBelow], 4).keys()]).toEqual(['apiGateway'])
+  })
+
+  it('falls back to two lines when a single line overlaps another box or obstacle', () => {
+    const adjacent: LabelBox = { x: 100, y: 18, w: 48, h: 16 }
+    const wrapping: BlockNameCandidate = {
+      id: 'notifySvc',
+      connections: 2,
+      box: { x: 20, y: 18, w: 66, h: 16 },
+      label: { x: 2, y: 20, w: 106, h: 13 },
+      wrappedLabel: { x: 24, y: 12, w: 58, h: 28 },
+    }
+    const placed = selectVisibleBlockNames([wrapping], [], 4, [
+      { id: 'notifySvc', box: wrapping.box },
+      { id: 'smsGateway', box: adjacent },
+    ])
+    expect(placed.get('notifySvc')).toEqual({ wrap: true })
   })
 })
