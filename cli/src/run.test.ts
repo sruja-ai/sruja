@@ -493,6 +493,32 @@ describe('sruja on the command line', () => {
     expect(err.join('\n')).toContain('unknown option "--gate"')
   })
 
+  it('goes on when the host closed the command\'s stderr, instead of ending on the next word said there', async () => {
+    // The real streams of a real process: its stderr pipe is closed under it, as a host can close the command's.
+    const script = [
+      `const { consoleIo } = await import(${JSON.stringify(new URL('./run.ts', import.meta.url).href)})`,
+      `process.stdout.write('ready\\n')`,
+      `process.stdin.once('data', () => {`,
+      `  consoleIo.err('said to a closed pipe')`,
+      `  consoleIo.err('and again')`,
+      `  setTimeout(() => { process.stdout.write('alive\\n'); process.exit(0) }, 300)`,
+      `})`,
+    ].join('\n')
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = ''
+    child.stdout!.on('data', (chunk: Buffer) => (stdout += chunk.toString()))
+    child.stderr!.on('error', () => undefined)
+    const exited = new Promise<number | null>((done) => child.once('close', done))
+    await new Promise<void>((done) => child.stdout!.once('data', () => done()))
+
+    child.stderr!.destroy()
+    child.stdin!.write('go\n')
+
+    // The word on the closed pipe fails to go out, and the command is still there a moment later.
+    expect(await exited).toBe(0)
+    expect(stdout).toContain('alive')
+  })
+
   it('names --project in the usage text, and refuses an mcp run that grants nothing', async () => {
     const { io, out } = recorder()
     expect(await runCli(['--help'], io)).toBe(0)

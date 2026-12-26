@@ -38,6 +38,8 @@ export const consoleIo: Io = {
   out: (line) => process.stdout.write(`${line}\n`),
   err: (line) => process.stderr.write(`${line}\n`),
 }
+// A host that closed the command's stderr pipe must not end the command on the next word said there: the error of the write is let go.
+process.stderr.on('error', () => undefined)
 
 const HELP = `sruja · a headless review of a diagram
 
