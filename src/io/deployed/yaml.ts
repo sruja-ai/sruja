@@ -114,7 +114,8 @@ function parseSequence(lines: readonly Line[], start: number, indent: number, an
     }
 
     // Inline mapping item inside a sequence (`- name: api`).
-    const kv = splitKeyVal(after)
+    // One in braces (`- { name: api }`) is read whole, below.
+    const kv = /^[{[]/.test(after) ? null : splitKeyVal(after)
     if (kv !== null) {
       const itemIndent = indent + 2
       const synthetic: Line[] = [{ indent: itemIndent, text: after }]
