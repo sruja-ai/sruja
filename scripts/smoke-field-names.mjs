@@ -50,6 +50,13 @@ export async function checkFieldNames(browser, url) {
     page.setDefaultTimeout(8000)
     const press = (control) => (phone ? control.tap() : control.click())
     try {
+      // Hold any separately loaded type picker until the pointer is down. Its arrival
+      // used to move the property labels between pointer-down and pointer-up.
+      const picker = Promise.withResolvers()
+      if (!phone) await page.route('**/ChangeBlockType-*.js', async route => {
+        await picker.promise
+        await route.continue()
+      })
       await page.goto(url)
       await press(page.locator('.react-flow__node[data-id="books"]'))
       const properties = page.getByRole('tab', { name: 'Properties', exact: true })
@@ -58,7 +65,16 @@ export async function checkFieldNames(browser, url) {
       for (const { key, label } of PROPS) {
         const field = page.getByRole(ROLES[key], { name: label, exact: true })
         await field.waitFor()
-        await press(page.locator('.field__heading .field__label', { hasText: label }))
+        const name = page.locator('.field__heading .field__label', { hasText: label })
+        if (key === 'region' && !phone) {
+          await name.scrollIntoViewIfNeeded()
+          const box = await name.boundingBox()
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+          await page.mouse.down()
+          picker.resolve()
+          await page.getByRole('button', { name: 'Change type', exact: true }).waitFor()
+          await page.mouse.up()
+        } else await press(name)
         assert(await field.evaluate((one) => one.contains(document.activeElement)), `${at}: a press on "${label}" did not give its field the focus`)
         assert.equal(await page.getByRole('button', { name: `Reset ${label}`, exact: true }).count(), 1, `${at}: a press on "${label}" reset it`)
       }
