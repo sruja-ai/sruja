@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -54,6 +54,11 @@ describe('the local link server', () => {
     for (const server of servers) await server.close()
     await rm(base, { recursive: true, force: true })
   })
+
+  /** The stray files a save could leave in the architecture folder: a temporary file starts with a dot. */
+  async function temporaryFiles() {
+    return (await readdir(join(project, 'architecture'))).filter((name) => name.startsWith('.'))
+  }
 
   async function start(editor = editorOf({ 'index.html': PAGE, 'assets/app.js': 'console.log(1)' })) {
     const roots = [await projectRoot(project)]
@@ -300,6 +305,36 @@ describe('the local link server', () => {
     const { secret } = await one.pair()
     expect((await other.api('/link/file', { secret })).status).toBe(401)
     expect((await other.api('/link/file', { headers: { authorization: `Bearer ${secret}` } })).status).toBe(401)
+  })
+
+  it('survives clients that hang up in the middle of a request on routes that never read their body', async () => {
+    // A crash in the command is an uncaught exception here, which fails this file.
+    const { port, api } = await start()
+    const hungUp = Array.from({ length: 6 }, (_, at) => new Promise<void>((done) => {
+      // Headers with a body promised, then gone before the body: refused before anything is read (wrong Host, or no secret).
+      const socket = connect(port, '127.0.0.1', () => {
+        socket.write(at % 2 === 0 ? 'POST /link/file HTTP/1.1\r\nHost: evil.example\r\nContent-Length: 100\r\n\r\n' : 'PUT /link/file HTTP/1.1\r\nContent-Length: 100\r\n\r\n{')
+        setTimeout(() => socket.destroy(), 5)
+      })
+      socket.on('error', () => undefined)
+      socket.once('close', () => done())
+    }))
+    await Promise.all(hungUp)
+    expect((await api('/')).status).toBe(200)
+  })
+
+  it('survives a stop that lands while a save is in flight, and leaves the file whole', async () => {
+    const { api, pair, session, server } = await start()
+    const { secret } = await pair()
+    const opened = (await (await api('/link/file', { secret })).json()) as { revision: string }
+    const saving = api('/link/file', { method: 'PUT', secret, body: { revision: opened.revision, text: textOf({ ...DIAGRAM, nodes: [{ ...DIAGRAM.nodes[0], notes: 'n'.repeat(4_000_000) }] }) } }).catch(() => 'gone')
+    session.stop()
+    await server.closed
+    expect(await saving).toBeDefined()
+    // Either as it was or as the save would have it, never half of either.
+    const onDisk = JSON.parse(await readFile(join(project, 'architecture', 'orders.json'), 'utf8')) as { nodes: { notes?: string }[] }
+    expect(onDisk.nodes[0]?.notes === undefined || onDisk.nodes[0]?.notes.length === 4_000_000).toBe(true)
+    expect(await temporaryFiles()).toEqual([])
   })
 
   it('listens on 127.0.0.1 only, and serves no more connections than the cap', async () => {
