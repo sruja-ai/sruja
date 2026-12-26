@@ -5,7 +5,7 @@ import { systemContext } from './context.ts'
 import { parseContextCommand } from './contextArgs.ts'
 import { architectureCheck } from './architectureCheck.ts'
 import { compareFiles } from './diffData.ts'
-import { allowedRoots } from './mcp/paths.ts'
+import { allowedRoots, projectRoot } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
 import { libraryReport } from './library.ts'
 import { nodeRegistry } from './packs.ts'
@@ -49,6 +49,9 @@ Usage:
   sruja resources [--json] [--max-age-days N] <mapping> [<inventory> <diagram>]
                                     Check a resource mapping or compare a local inventory with a diagram
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
+  sruja mcp --project <dir> [--project <dir>...]
+                                     Serve the review of a project's architecture folder only;
+                                     the folder may be made after the server starts
   sruja --help                      This text
 
 Exit codes for check: 0 no blocking finding, 1 an invariant is violated, 2 the check could not run.
@@ -211,21 +214,26 @@ async function library(args: readonly string[], io: Io): Promise<number> {
 
 /**
  * Serves the review over stdio until the input ends. Every directory must be granted with
- * `--allow`; the server reaches nothing else, and never writes.
+ * `--allow`, or named as a project with `--project`, which reaches only its `architecture` folder;
+ * the server reaches nothing else, and never writes. Exits 2, before serving, when a granted
+ * directory is missing or a project's `architecture` folder is a link.
  */
 async function mcp(args: readonly string[], io: Io, today: () => string): Promise<number> {
   const allow: string[] = []
+  const projects: string[] = []
   for (let at = 0; at < args.length; at++) {
     const arg = args[at]
-    if (arg !== '--allow') throw new InputError(`mcp: unknown option "${arg}"`)
+    if (arg !== '--allow' && arg !== '--project') throw new InputError(`mcp: unknown option "${arg}"`)
     const directory = args[at + 1]
-    if (directory === undefined) throw new InputError('mcp: --allow needs a directory')
-    allow.push(directory)
+    if (directory === undefined) throw new InputError(`mcp: ${arg} needs a directory`)
+    if (arg === '--allow') allow.push(directory)
+    else projects.push(directory)
     at++
   }
-  if (allow.length === 0) throw new InputError('mcp: grant at least one directory with --allow <dir>')
+  if (allow.length + projects.length === 0) throw new InputError('mcp: grant at least one directory with --allow <dir>, or a project with --project <dir>')
 
-  const roots = await allowedRoots(allow)
+  // Each grant is held to its own rule: a project reaches only its architecture folder.
+  const roots = [...(await allowedRoots(allow)), ...(await Promise.all(projects.map(projectRoot)))]
   const input = createInterface({ input: process.stdin })
   try {
     await serveMcp({ roots, registry: nodeRegistry(), today }, input, io.out)

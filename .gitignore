@@ -2,6 +2,8 @@
 node_modules
 dist
 dist-cli
+# The agent plugins for Claude Code and Codex (npm run build:plugins).
+dist-plugins
 # What a coverage run writes: the root scope and the share service's own (npm run coverage, coverage:server).
 coverage
 # The development build the perf smoke runs against (npm run smoke:perf).
