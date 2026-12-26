@@ -14,6 +14,12 @@ import type { ReturnAccount } from '../state/uiReview.ts'
 import { FindingCard } from './FindingCard.tsx'
 import { toggled } from './reviewWords.ts'
 
+type JumpAction = { label: string; ariaLabel: string; onJump: () => void }
+
+function Jump({ action, kind }: { action: JumpAction; kind: string }) {
+  return <button type="button" className={'review__count ' + kind} aria-label={action.ariaLabel} onClick={action.onJump}>{action.label}</button>
+}
+
 /** Announced review counts: open questions by severity, an action to jump to the first CI blocker, and unconfirmed values. */
 export function ReviewSummary({
   summary,
@@ -22,13 +28,15 @@ export function ReviewSummary({
   broken,
   toConfirm,
   blockerAction,
+  confirmationAction,
 }: {
   summary: string
   findings: readonly Finding[]
   deploymentCount: number
   broken: number
   toConfirm: number
-  blockerAction?: { label: string; ariaLabel: string; onJump: () => void }
+  blockerAction?: JumpAction
+  confirmationAction?: JumpAction
 }) {
   const counts = countBySeverity(findings)
   return (
@@ -43,21 +51,8 @@ export function ReviewSummary({
             {deploymentCount} about running it, grouped below
           </span>
         )}
-        {broken > 0 && blockerAction ? (
-          <button
-            type="button"
-            className="review__count review__blocker-jump is-high"
-            aria-label={blockerAction.ariaLabel}
-            onClick={blockerAction.onJump}
-          >
-            {blockerAction.label}
-          </button>
-        ) : broken > 0 ? (
-          <span className="review__count is-high">
-            {broken} {broken === 1 ? 'blocks' : 'block'} CI
-          </span>
-        ) : null}
-        {toConfirm > 0 && <span className="review__count">{toConfirm} unverified · to confirm</span>}
+        {blockerAction && <Jump action={blockerAction} kind="review__blocker-jump is-high" />}
+        {confirmationAction && <Jump action={confirmationAction} kind="review__confirm-jump" />}
         {/* An unconfirmed value blocks the CLI check too, so this is said only when there is neither. */}
         {broken + toConfirm === 0 && <span className="review__count">Nothing blocks CI</span>}
       </p>

@@ -328,6 +328,11 @@ describe('jumping to the first CI blocker', () => {
     const asideBlocker = makeQuestion('gate-aside', 'c', { kind: 'invariant', outcome: 'violated' })
     const openBlocker = makeQuestion('gate-open', 'd', { kind: 'invariant', outcome: 'violated' })
 
+    const where = { open: [openBlocker, highAdvisory, unverified], answered: [], aside: [asideBlocker] }
+    const first = firstBlockerIn(where, new Set(), false)!
+    const second = firstBlockerIn(where, new Set(), false, first)!
+    expect(second.question).toBe(asideBlocker)
+    expect(firstBlockerIn(where, new Set(), false, second)).toEqual(first)
     expect(firstBlockerIn({ open: [highAdvisory, unverified, openBlocker], answered: [], aside: [asideBlocker] }, new Set(), false)).toMatchObject({
       key: presentationKey(openBlocker),
       section: 'open',
@@ -347,6 +352,32 @@ describe('jumping to the first CI blocker', () => {
 
     expect(firstBlockerIn({ open: [depBlocker], answered: [], aside: [] }, keys, true)?.inDeployment).toBe(true)
     expect(firstBlockerIn({ open: [depBlocker], answered: [], aside: [] }, keys, false)?.inDeployment).toBe(false)
+  })
+
+  it('cycles only unverified invariant cards across open, answered, and put-aside sections, skipping advisories and violated', () => {
+    const advisory = makeQuestion('adv', 'a', { kind: 'advisory' })
+    const violated = makeQuestion('viol', 'b', { kind: 'invariant', outcome: 'violated' })
+    const openUnverified = makeQuestion('unv-open', 'c', { kind: 'invariant', outcome: 'unverified' })
+    const answeredUnverified = makeQuestion('unv-answered', 'd', { kind: 'invariant', outcome: 'unverified' })
+    const asideUnverified = makeQuestion('unv-aside', 'e', { kind: 'invariant', outcome: 'unverified' })
+    const where = { open: [advisory, violated, openUnverified], answered: [answeredUnverified], aside: [asideUnverified] }
+
+    const first = firstBlockerIn(where, new Set(), false, undefined, 'unverified')!
+    expect(first.question).toBe(openUnverified)
+    const second = firstBlockerIn(where, new Set(), false, first, 'unverified')!
+    expect(second.question).toBe(answeredUnverified)
+    const third = firstBlockerIn(where, new Set(), false, second, 'unverified')!
+    expect(third.question).toBe(asideUnverified)
+    expect(firstBlockerIn(where, new Set(), false, third, 'unverified')).toEqual(first)
+    expect(firstBlockerIn({ open: [], answered: [], aside: [] }, new Set(), false, undefined, 'unverified')).toBeNull()
+  })
+
+  it('marks unverified deployment blockers only in conceptual view', () => {
+    const depUnverified = makeQuestion('dep-unv', 'a', { kind: 'invariant', outcome: 'unverified' })
+    const keys = new Set([presentationKey(depUnverified)])
+
+    expect(firstBlockerIn({ open: [depUnverified], answered: [], aside: [] }, keys, true, undefined, 'unverified')?.inDeployment).toBe(true)
+    expect(firstBlockerIn({ open: [depUnverified], answered: [], aside: [] }, keys, false, undefined, 'unverified')?.inDeployment).toBe(false)
   })
 
   it('extracts the first sentence of a reason', () => {

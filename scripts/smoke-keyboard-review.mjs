@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkStartHere } from './smoke-start-here.mjs'
 import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** Reset and Clear go away once pressed: the field they acted on takes the focus, with its new value, on a connection and on a block. */
@@ -184,6 +185,8 @@ export async function checkKeyboardReview(browser, url) {
     }
   }
   await checkBlockerJump(browser, url)
+  await checkConfirmationJump(browser, url)
+  await checkStartHere(browser, url)
 }
 
 /** Build a saved diagram with a high advisory, a consider advisory, and one lower-severity CI blocker. */
@@ -344,6 +347,46 @@ export async function checkBlockerJump(browser, url) {
       console.log(`Blocker jump (${run.label}): reached blocker, opened properties, fixed retries, returned to Design only view with Nothing blocks CI and advisories intact.`)
     } finally {
       await context.close()
+    }
+  }
+}
+
+/** One proven retry violation and a timeout inferred from a source. Both need attention. */
+export async function checkConfirmationJump(browser, url) {
+  for (const width of [1440, 390]) {
+    const phone = width === 390
+    const page = await browser.newPage({ viewport: { width, height: phone ? 844 : 900 }, hasTouch: phone, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(10000)
+    try {
+      const saved = blockerJumpSaved()
+      const call = saved.diagrams[0].model.edges.find(edge => edge.id === 'e4')
+      call.props.timeoutMs = 6000
+      call.evidence = { timeoutMs: { origin: 'inferred' } }
+      await page.addInitScript(data => {
+        localStorage.setItem('sruja', data)
+        localStorage.setItem('sruja:tips', 'put away')
+      }, JSON.stringify(saved))
+      await page.goto(url)
+      const activate = button => phone ? button.tap() : button.press('Enter')
+      await activate(page.locator('.lens-switch').getByRole('button', { name: 'Questions', exact: true }))
+      const confirm = page.locator('.review__confirm-jump')
+      const proven = page.locator('.review__blocker-jump')
+      await confirm.waitFor()
+      assert.match(await confirm.getAttribute('aria-label'), /^Show 2 unverified checks\. First: Orders → Payments/)
+      assert.notEqual(await confirm.evaluate(el => getComputedStyle(el).color), await proven.evaluate(el => getComputedStyle(el).color))
+      if (phone) assert((await confirm.boundingBox()).height >= 44)
+      const visited = []
+      for (const outcome of ['unverified', 'violated', 'unverified', 'unverified']) {
+        await activate(outcome === 'violated' ? proven : confirm)
+        const card = page.locator('[data-question*=":invariant:' + outcome + ':"]:has(.finding__main:focus)')
+        await card.waitFor()
+        if (outcome === 'unverified') visited.push(await card.getAttribute('data-question'))
+      }
+      assert.notEqual(visited[0], visited[1])
+      assert.equal(visited[0], visited[2])
+      console.log(width, 'Reached the unverified and proven checks independently')
+    } finally {
+      await page.close()
     }
   }
 }

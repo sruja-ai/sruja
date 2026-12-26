@@ -1,3 +1,4 @@
+import { reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
 import { reviewCounts, questionWords } from '../io/reviewCounts.ts'
 import { Info } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
@@ -17,7 +18,7 @@ import { Segmented } from './fields.tsx'
 import { useSystemReview } from '../state/systemReview.ts'
 import type { ReviewScope, ReviewView } from '../state/ui.ts'
 import type { ReviewSection } from '../state/uiReview.ts'
-import { countOf, emptyReview, severalOf, toggled } from './reviewWords.ts'
+import { emptyReview, severalOf, toggled } from './reviewWords.ts'
 import { FindingCard, AccountStatus } from './FindingCard.tsx'
 import { DeploymentAssumptions, OverlapNote, ReviewSummary } from './ReviewSections.tsx'
 import { useBlockerJump, useReviewReturn } from './reviewFocus.ts'
@@ -92,11 +93,13 @@ export function Findings() {
   const deploymentOpen = useMemo(() => open.filter(isDeploymentFinding), [open])
   const conceptualOpen = useMemo(() => open.filter((finding) => !isDeploymentFinding(finding)), [open])
   const displayedOpen = view === 'conceptual' ? conceptualOpen : open
-  const groups = useMemo(() => groupFindings(displayedOpen, packs), [displayedOpen, packs])
+  const groups = useMemo(() => reviewSections(groupFindings(displayedOpen, packs)), [displayedOpen, packs])
+  const rememberFocus = useCardFocus(groups)
+  const reasonFor = useCardReasons(useDiagrams(state => state.id))
   const deploymentCards = useMemo(() => mergeFindings(deploymentOpen), [deploymentOpen])
   const deploymentKeys = useMemo(() => new Set(deploymentCards.map(presentationKey)), [deploymentCards])
   const openCards = useMemo(
-    () => (view === 'conceptual' ? [...groups.flatMap(([, own]) => own), ...deploymentCards] : groups.flatMap(([, own]) => own)),
+    () => (view === 'conceptual' ? [...groups.flatMap(group => group.cards), ...deploymentCards] : groups.flatMap(group => group.cards)),
     [view, groups, deploymentCards],
   )
   const where = useMemo(() => ({ open: openCards, aside: asideCards, answered: answeredCards }), [openCards, asideCards, answeredCards])
@@ -123,8 +126,8 @@ export function Findings() {
   const leaveFrom = (question: Question) => (finding: Finding) =>
     useUi.getState().setReviewReturn(returnWordOf(question, finding, nameOf, openCards.map(presentationKey)))
   const { said, asideShown, openAside, toggleAside } = useReviewReturn(reviewReturn, scope === 'system', where)
-  const { blockerAction, blockerJump, isBlockerMarked } = useBlockerJump({
-    broken, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
+  const { blockerAction, confirmationAction, blockerJump, isBlockerMarked } = useBlockerJump({
+    broken, toConfirm, where, deploymentKeys, scope, view, deploymentShown, asideShown, openAside, nameOf,
   })
   const quietAdvisory = broken + toConfirm === 0
   const showSummary = open.length > 0 || !quietAdvisory || (quietAdvisory && said?.kind === 'cleared' && said.blocking === true)
@@ -182,7 +185,7 @@ export function Findings() {
   }, [liveKeys])
 
   return (
-    <div className="review">
+    <div className="review" onClickCapture={rememberFocus}>
       <header className="review__header">
         <h2 className="panel-title">Questions to consider</h2>
         {/* The review looks at the diagram on screen, or at every diagram of the system it belongs to. The choice
@@ -219,6 +222,7 @@ export function Findings() {
             broken={broken}
             toConfirm={toConfirm}
             blockerAction={blockerAction}
+            confirmationAction={confirmationAction}
           />
         )}
         {scope === 'diagram' && <ResponsibleNames responsibilities={model.responsibilities} />}
@@ -237,19 +241,19 @@ export function Findings() {
 
       {scope === 'system' && <WholeSystem system={system} focus={focus} />}
 
-      {scope === 'diagram' && groups.map(([pack, own]) => (
-        <section key={pack.id} className="review__group" aria-label={pack.name}>
+      {scope === 'diagram' && groups.map(({ cards: own, key: groupKey, name, notice }) => (
+        <section key={groupKey} className="review__group" aria-label={name}>
           <div className="review__pack">
-            <h3 className="review__pack-name">{pack.name}</h3>
+            <h3 className="review__pack-name">{name}</h3>
             {/* Counted as the tab and the line above count: one for each block or connection asked about. */}
             <span className="review__pack-count">
-              {countOf(own)} {countOf(own) === 1 ? 'question' : 'questions'}
+              {questionWords(reviewCounts(own))}
             </span>
           </div>
-          {pack.notice && (
+          {notice && (
             <p className="review__notice">
               <Info size={14} aria-hidden="true" />
-              <span>{pack.notice}</span>
+              <span>{notice}</span>
             </p>
           )}
           <ul className="review__list">
@@ -259,11 +263,12 @@ export function Findings() {
               return (
                 <FindingCard
                   key={key}
+                  reason={reasonFor(key)}
                   open={reviewOpen.includes(key)}
                   onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, key))}
                   question={question}
                   about={aboutOf(question)}
-                  pack={severalPacks ? pack.name : undefined}
+                  pack={severalPacks ? packOf(question.findings[0]!) : undefined}
                   quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
