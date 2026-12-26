@@ -15,6 +15,8 @@ The first time someone uses their verified address to read the link, access stay
 
 Open **Library → My links → Review teammate access** with a Workspace account. Enter the exact email and choose **Check access**. Each scan reads the live team links you own, including unlisted ones. It excludes links other people own and anyone-with-the-link shares. Matching ignores case and surrounding spaces. The search runs in this browser.
 
+Select **Include pending version reviews** to check outstanding decisions on retained versions, even if the teammate has already lost access. This adds one request per team link you can manage. The browser keeps matching version numbers and discards the addresses returned by the service. A pending decision gives no access by itself. Use **Version review** to replace the reviewer before removing access. If assignments are unavailable, recheck them separately before signing off.
+
 Check named readers, accepted publishers, pending invitations and ownership offers separately. A reader linked to an account may still refer to an earlier holder of a reused address. A Workspace-wide link can remain readable even after an individual role is removed. An unavailable link needs another check.
 
 Choose **Review** beside a system to open its link settings. Change access there, then scan again to confirm. Closing the review, switching accounts or editing the address clears results. Cancelling stops new reads and ignores late responses.

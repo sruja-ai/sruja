@@ -190,6 +190,22 @@ describe('team link review', () => {
     expect((await review()).reviewers).toHaveLength(2)
   })
 
+  it('lists only outstanding assignments across retained versions for a manager', async () => {
+    const { call, change, publish, ask, readers, access } = await world('named')
+    await readers(reader, peer)
+    await ask()
+    await change(approve(1), reader)
+    await publish(1, next)
+    await ask(2, [peer.email])
+    await access('remove-reader', peer.email)
+    const list = (who: Who) => call(who, 'GET', REVIEW + '?view=assignments')
+    expect(await list(owner)).toEqual({ status: 200, body: { assignments: [
+      { version: 2, email: peer.email }, { version: 1, email: peer.email },
+    ] } })
+    expect((await list(reader)).status).toBe(403)
+    expect(await list(peer)).toEqual(denied)
+  })
+
   it('shows only managers how many outstanding decisions need access restored', async () => {
     const { call, ask, change, access, db } = await world('workspace')
     await ask()

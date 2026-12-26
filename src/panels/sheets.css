@@ -484,7 +484,7 @@
   overflow-wrap: anywhere;
 }
 
-.access-review input {
+.access-review input[type="email"] {
   width: 100%;
   min-width: 0;
   min-height: var(--control-m);

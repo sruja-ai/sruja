@@ -66,3 +66,40 @@ it('distinguishes a failed inventory from no owned team links', async () => {
   shareFetchIs(async () => Response.json({ shares: [] }))
   expect(await scanAccess('qa@example.org', 'token', () => true, vi.fn())).toEqual([])
 })
+
+it('matches outstanding reviewer assignments locally without keeping other addresses or partial answers', async () => {
+  shareServiceIs('https://share.example')
+  const calls: string[] = []
+  shareFetchIs(async (url, init) => {
+    const path = new URL(String(url))
+    calls.push(String(url))
+    expect(init?.body).toBeUndefined()
+    if (path.pathname === '/me/shares') return Response.json({ shares: links.slice(0, 5) })
+    if (path.pathname.endsWith('/access')) return Response.json(roster)
+    expect(path.search).toBe('?view=assignments')
+    const index = Number(path.pathname.split('/')[2])
+    if (index === 1) return Response.json({ reviews: [] })
+    if (index === 2) return Response.json({ assignments: [] })
+    if (index === 3) return Response.json({ error: 'word' }, { status: 403 })
+    return Response.json({ assignments: [
+      { version: 1, email: 'handover@example.org' }, { version: 3, email: 'other@example.org' },
+      { version: 2, email: 'HANDOVER@example.org' }, { version: index === 4 ? 0 : 1, email: 'handover@example.org' },
+    ] })
+  })
+  const results = await scanAccess(' Handover@example.org ', 'token', () => true, vi.fn(), true)
+  expect(results?.map(row => row.versions)).toEqual([[2, 1], null, [], null, null])
+  expect(results?.every(row => row.roles?.reader === null)).toBe(true)
+  expect(JSON.stringify({ results, calls })).not.toMatch(/handover|@|%40|private-revision/i)
+})
+
+it('discards assignment responses after a change of account', async () => {
+  shareServiceIs('https://share.example')
+  let current = true
+  shareFetchIs(async url => {
+    if (String(url).endsWith('/me/shares')) return Response.json({ shares: links.slice(0, 1) })
+    if (String(url).endsWith('/access')) return Response.json(roster)
+    current = false
+    return Response.json({ assignments: [{ version: 1, email: 'qa@example.org' }] })
+  })
+  expect(await scanAccess('qa@example.org', 'token', () => current, vi.fn(), true)).toBeNull()
+})
