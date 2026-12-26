@@ -5,6 +5,7 @@
 | [spec/](spec/README.md) | Product specification: overview, canvas UX, flows, rule packs, palettes, animation, linked diagrams, evaluation |
 | [guide.md](guide.md) | Every task in the app with its steps and keys, how share links work, and Google Drive setup |
 | [concepts.md](concepts.md) | The words the app, the CLI and these docs use, one line each |
+| [Review an AI draft](ai-import.md) | Generate a diagram from sanitized service facts and check the evidence locally before import |
 | [diagram-file.md](diagram-file.md) | The shape of a diagram file, key by key |
 | [block-library.md](block-library.md) | Define a team's services and resources once and use them in every diagram |
 | [resource-inventory.md](resource-inventory.md) | Compare an exported company inventory with a diagram |
