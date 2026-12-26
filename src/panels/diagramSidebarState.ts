@@ -1,5 +1,6 @@
 import { pageStorage } from '../io/storage.ts'
 import { useUi } from '../state/ui.ts'
+import { focusNextFrame } from './focusNextFrame.ts'
 
 export const key = 'sruja:diagram-width'
 export const min = 240
@@ -20,7 +21,7 @@ export function savedWidth() {
 export function closeDiagrams() {
   const ui = useUi.getState()
   if (ui.paletteOpen) ui.togglePalette()
-  requestAnimationFrame(() => document.getElementById('diagrams-toggle')?.focus())
+  focusNextFrame(() => document.getElementById('diagrams-toggle'))
 }
 
 // Strip only a complete parent name followed by a separator. Keep stored names intact.
