@@ -9,9 +9,9 @@ import { useUi } from './ui.ts'
 /*
  * The editor on a page the local link served (cli/src/link). This module is loaded only on such
  * a page, from App's startup: it exchanges the one-time code for the session secret, opens the
- * one file the command was started with, and from then on shares what is open as the person
- * draws. Nothing here changes a drawing, and nothing is written to the file by a save that did
- * not come from the person.
+ * one file the command was started with, and from then on shares the diagram that file opened
+ * as, while it is the one on screen. Nothing here changes a drawing, and nothing is written to
+ * the file by a save that did not come from the person.
  */
 
 /** How long the drawing must be quiet before what is open is shared, so a drag is not a request a frame. */
@@ -36,9 +36,10 @@ export async function openLinkedFile(code: string | null, page: LinkPage = linkP
   try {
     client = await pairLocalLink(code, page, fetch)
   } catch {
-    // A reload, a second tab, or a browser that came up after the code's minute: only the command can give a new code.
+    // A reload, a second tab, or a browser that came up after the code's minute: only the command can give a new code, and its next run serves a new address.
     useUi.getState().toast('error', 'This page has no working code for the editor link.', {
-      detail: 'Stop the command that served this page and start it again: it opens the editor with a new code.',
+      detail: 'Unsaved work is only on this page. Download a copy first, then stop the command that served this page and start it again: it opens the editor with a new code.',
+      action: { label: 'Download a copy', run: () => useDiagrams.getState().saveAs() },
       stays: true,
     })
     return false
@@ -46,30 +47,49 @@ export async function openLinkedFile(code: string | null, page: LinkPage = linkP
   registerProvider(linkFileProvider(client))
   // A blank file opens as a new diagram linked to it; one the editor cannot read opens nothing and says so.
   const opened = await useDiagrams.getState().openRemote('link')
-  if (opened) shareWhileOpen(client)
+  if (opened) shareWhileOpen(client, useDiagrams.getState().id)
   return opened
 }
 
-/** Shares the open diagram, its name and its selection once the drawing has been quiet, until the link is gone. */
-function shareWhileOpen(client: LocalLinkClient): void {
+/**
+ * Shares the diagram the linked file opened as, with its name and its selection, once the
+ * drawing has been quiet, until the link is gone. While another diagram is on screen the agent's
+ * side is told nothing is open: no other diagram reaches the agent.
+ */
+function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
   let timer: ReturnType<typeof setTimeout> | undefined
-  let last = ''
+  // What the link was last told, as text. It stands as sent only once the request went out, so a text that was refused is sent again.
+  let sent = ''
   const stops: (() => void)[] = []
   const stop = (): void => {
     for (const off of stops) off()
     clearTimeout(timer)
   }
-  const share = async (): Promise<void> => {
-    const state = { name: useDiagrams.getState().name, diagram: useDiagram.getState().model, selection: useUi.getState().selected }
-    const text = JSON.stringify(state)
-    if (text === last) return
-    last = text
+  // A secret that no longer works, or a stopped link: nothing can be shared or taken back after either.
+  const gone = (error: unknown): boolean => error instanceof LinkRefused && (error.status === 401 || error.status === 410)
+  const takeBack = async (): Promise<void> => {
     try {
-      await client.shareOpen(state)
+      await client.unshareOpen()
     } catch (error) {
-      // The link refused the page or is gone: there is nothing to share to any more. The drawing is untouched.
-      if (error instanceof LinkRefused && (error.status === 401 || error.status === 410)) stop()
+      if (gone(error)) stop()
     }
+  }
+  const share = async (): Promise<void> => {
+    const diagrams = useDiagrams.getState()
+    const state = diagrams.id === linkedId ? { name: diagrams.name, diagram: useDiagram.getState().model, selection: useUi.getState().selected } : null
+    const text = JSON.stringify(state)
+    if (text === sent) return
+    try {
+      if (state === null) await client.unshareOpen()
+      else await client.shareOpen(state)
+    } catch (error) {
+      // What the link holds is not what is open now, so it is taken back rather than left as current, unless nothing answers or the link is gone.
+      sent = ''
+      if (gone(error)) return stop()
+      if (state !== null && error instanceof LinkRefused && error.status !== 0) await takeBack()
+      return
+    }
+    sent = text
   }
   const schedule = (): void => {
     clearTimeout(timer)

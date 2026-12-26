@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { model, node } from '../testing/fixtures.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { availableProviders, providerOf, useProviders } from '../io/files/providers.ts'
 import { useDiagrams, createDiagramsState, useDiagramStorage } from './diagrams.ts'
@@ -6,6 +7,16 @@ import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
 import { openLinkedFile } from './localLinkMode.ts'
+
+const downloadDiagramsSpy = vi.fn()
+
+vi.mock('../io/importExport.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../io/importExport.ts')>()
+  return {
+    ...original,
+    downloadDiagrams: (...args: Parameters<typeof original.downloadDiagrams>) => downloadDiagramsSpy(...args),
+  }
+})
 
 const ORIGIN = 'http://127.0.0.1:51731'
 const CODE = 'c'.repeat(43)
@@ -15,9 +26,10 @@ const textOf = (diagram: unknown) => `${JSON.stringify(diagram, null, 2)}\n`
 
 type Asked = { path: string; method: string; body: unknown }
 
-/** A link as the page sees it: it answers what it is told, and remembers what it was asked. */
-function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: number; file?: unknown; text?: string } = {}) {
+/** A link as the page sees it: it answers what it is told, and remembers what it was asked. `shareStatus` is the status of each share in turn, the last one standing for the rest. */
+function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: number | number[]; file?: unknown; text?: string } = {}) {
   const asked: Asked[] = []
+  let shares = 0
   const fetch = vi.fn(async (url: string | URL, init: RequestInit = {}) => {
     const path = new URL(url).pathname
     const method = init.method ?? 'GET'
@@ -28,7 +40,13 @@ function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: nu
     if (path === '/link/file') {
       return method === 'PUT' ? answer(options.saveStatus ?? 200, options.saveStatus === 409 ? { error: 'conflict' } : { revision: 'sha256:new' }) : answer(200, { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: options.text ?? textOf(options.file ?? DIAGRAM) })
     }
-    if (path === '/link/open') return answer(options.shareStatus ?? 200, { revision: 'sha256:open', suggestion: null })
+    if (path === '/link/open') {
+      if (method === 'DELETE') return answer(200, { revision: null })
+      const statuses = options.shareStatus ?? 200
+      const status = typeof statuses === 'number' ? statuses : (statuses[shares] ?? 200)
+      shares++
+      return answer(status, status === 200 ? { revision: 'sha256:open', suggestion: null } : { error: 'refused', reason: 'the body is past the shape limits' })
+    }
     return answer(404, { error: 'no such request' })
   })
   return { fetch, asked }
@@ -50,6 +68,7 @@ const toasts = () => useUi.getState().toasts
 describe('the editor on a page the local link served', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    downloadDiagramsSpy.mockReset()
     useUi.getState().clearToasts()
     useDiagram.setState(createInitialState(), true)
     useDiagramStorage(fakeStorage())
@@ -111,6 +130,73 @@ describe('the editor on a page the local link served', () => {
     expect(toasts().at(-1)).toMatchObject({ tone: 'error' })
     expect(toasts().at(-1)?.message).toContain('code')
     expect(toasts().at(-1)?.detail).toContain('command')
+  })
+
+  it('tells the person to download a copy first, since the browser does not keep it for the next run, and offers the download', async () => {
+    // As after a reload: the diagram came back from the browser's own keeping, and the page has no working code.
+    await now().importModel(model([node('svc', 'service', { instances: 1 })]), 'Orders')
+    const { fetch } = link({ paired: false })
+
+    expect(await openLinkedFile(CODE, page().page, fetch)).toBe(false)
+
+    const toast = toasts().at(-1)
+    // A new run of the command serves a new address, and what the browser kept under the old one cannot be opened from there.
+    expect(toast?.detail).not.toMatch(/kept in this browser/i)
+    expect(toast?.detail).toMatch(/Download a copy first/)
+    expect(toast?.detail).toMatch(/stop the command.*start it again/)
+    expect(toast?.action?.label).toBe('Download a copy')
+    toast?.action?.run()
+    expect(downloadDiagramsSpy.mock.calls.at(-1)?.[1]).toBe('Orders')
+  })
+
+  it('shares only while the diagram opened from the linked file is the one on screen, and takes it back while another is', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+    const linkedId = now().id
+    await vi.advanceTimersByTimeAsync(500)
+    const shares = () => asked.filter((one) => one.path === '/link/open')
+    expect(shares().map((one) => one.method)).toEqual(['PUT'])
+
+    // Another diagram goes on screen: nothing of it reaches the agent, and what was shared before is taken back.
+    await now().create()
+    expect(now().id).not.toBe(linkedId)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(shares().slice(1)).toEqual([{ path: '/link/open', method: 'DELETE', body: undefined }])
+
+    // Back on the linked diagram: it is shared again, as it is now.
+    await now().open(linkedId)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(shares().at(-1)).toMatchObject({ method: 'PUT', body: { name: 'orders', diagram: { nodes: [{ id: 'svc', name: 'Orders' }] } } })
+    expect(shares()).toHaveLength(3)
+  })
+
+  it('takes back what the link held when a share is refused, so the agent is not left with an older diagram as current', async () => {
+    const { fetch, asked } = link({ shareStatus: [200, 400] })
+    await openLinkedFile(CODE, page().page, fetch)
+    await vi.advanceTimersByTimeAsync(500)
+
+    useDiagram.getState().updateBlock('svc', { name: 'Orders v2' })
+    await vi.advanceTimersByTimeAsync(500)
+
+    const shares = asked.filter((one) => one.path === '/link/open')
+    expect(shares.map((one) => one.method)).toEqual(['PUT', 'PUT', 'DELETE'])
+    // The refusal did not end the link: a change still goes out.
+    useDiagram.getState().updateBlock('svc', { name: 'Orders v3' })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(asked.filter((one) => one.path === '/link/open').at(-1)).toMatchObject({ method: 'PUT', body: { diagram: { nodes: [{ name: 'Orders v3' }] } } })
+  })
+
+  it('sends again a text the link refused, instead of remembering it as sent', async () => {
+    const { fetch, asked } = link({ shareStatus: [400] })
+    await openLinkedFile(CODE, page().page, fetch)
+    await vi.advanceTimersByTimeAsync(500)
+
+    // What is open comes back to the refused text before the quiet moment ends.
+    useDiagram.getState().updateBlock('svc', { name: 'Orders v2' })
+    useDiagram.getState().updateBlock('svc', { name: 'Orders' })
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(asked.filter((one) => one.path === '/link/open').map((one) => one.method)).toEqual(['PUT', 'DELETE', 'PUT'])
   })
 
   it('shares what is open after a quiet moment, carrying an edit before it is saved', async () => {
