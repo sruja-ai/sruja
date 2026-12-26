@@ -76,7 +76,6 @@ export async function checkDescribeSentence(browser, url) {
     const at = `${way} at ${width}×${height}`
     try {
       await page.goto(url)
-      await act(page.locator('.canvas-empty summary'))
       await act(page.getByRole('button', { name: 'Describe your system', exact: true }))
       await box.waitFor()
       assert.equal(await said(), '', `${at}: the sheet says something before a word is typed`)
@@ -187,13 +186,10 @@ async function checkPressInsideThePause(browser, url) {
     page.on('pageerror', (error) => wrong.push(error.message))
     const open = async () => {
       await page.goto(url)
-      const more = page.locator('.canvas-empty summary')
       const describe = page.getByRole('button', { name: 'Describe your system', exact: true })
       if (touch) {
-        await more.tap()
         await describe.tap()
       } else {
-        await more.click()
         await describe.click()
       }
       const dialog = page.getByRole('dialog', { name: 'Describe your system' })

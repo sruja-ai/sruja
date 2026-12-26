@@ -54,14 +54,15 @@ describe('the empty canvas', () => {
     keepSystem()
   })
 
-  it('offers three first actions and keeps the rest behind a closed disclosure', () => {
+  it('offers four first actions and keeps the rest behind a closed disclosure', () => {
     const [start, more] = draw().split('<details class="canvas-empty__more">')
-    expect(start?.match(/<button /g)).toHaveLength(3)
+    expect(start?.match(/<button /g)).toHaveLength(4)
     expect(start).toContain('Try a review')
+    expect(start).toContain('Describe your system')
     expect(start).toContain('Add a block')
     expect(start).toContain('Import existing system')
     expect(more).toContain('<summary>More ways to start</summary>')
-    expect(more).toContain('Describe your system')
+    expect(more).not.toContain('Describe your system')
     expect(more).not.toContain('Show the blocks panel')
   })
 
