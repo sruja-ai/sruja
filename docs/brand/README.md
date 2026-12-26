@@ -45,6 +45,13 @@ The wordmark is Space Grotesk Bold, turned into outlines, so no font is loaded a
 same everywhere. Space Grotesk is by Florian Karsten and is under the
 [SIL Open Font License 1.1](https://openfontlicense.org/), which allows this.
 
+## Social preview
+
+`public/og-image.png` is rendered by `renderOgImage()` in `scripts/icons.ts` and rewritten by
+`npm run icons`. It combines `sruja-logo-dark.svg`, `og-canvas.png` (cropped from
+`docs/images/review-tab.png`), and the tagline set in `fonts/SpaceGrotesk-Bold-subset.ttf`, a
+subset of Space Grotesk Bold under the SIL OFL 1.1 (`fonts/OFL-SpaceGrotesk.txt`).
+
 ## Not decided here
 
 - Whether the mark resembles an existing trademark is for the owner to say.

@@ -61,12 +61,20 @@ describe('the icons a browser and a phone ask for', () => {
     expect(render('favicon.svg', 32).pixels.subarray(0, 4)).toEqual(Buffer.from([0, 0, 0, 0]))
   })
 
-  it('keep public/og-image.png matched to the brand logo at 1200x630', () => {
+  it('keep public/og-image.png matched to the generated social card at 1200x630', () => {
     const og = renderOgImage()
     expect(og.name).toBe('og-image.png')
     expect(og.images[0]?.width).toBe(1200)
     expect(og.images[0]?.height).toBe(630)
     const file = kept(og.name)
     expect(furthestApart(pixelsOf(file), og.images[0]!.pixels), og.name).toBeLessThanOrEqual(2)
+  })
+
+  it('describe the canvas and review question in the social image alt text', () => {
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    const alt = 'Sruja social preview: draw your system, spot the risks and review changes together, beside a system diagram and review questions.'
+    for (const attribute of ['property="og:image:alt"', 'name="twitter:image:alt"']) {
+      expect(new RegExp(`<meta\\s+${attribute}\\s+content="([^"]+)"`).exec(html)?.[1]).toBe(alt)
+    }
   })
 })
