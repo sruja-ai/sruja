@@ -53,4 +53,4 @@ If you have a prior export, run `node cli/src/main.ts diff --gate previous.json 
 
 ## Keep a copy
 
-Choose **Import existing system → Sruja file**. Close the sheet before choosing a valid file to cancel. Selecting a valid file opens a separate diagram immediately. Check the connections in **Review**, then use **More → Download** to keep an export. Confirm the saved file opens again before sharing it.
+Choose **Import existing system → Sruja file**. Select **Preview a draft…** and choose the JSON file. Review IDs, owners, retries and timeouts locally. Close the sheet to discard the preview or choose **Open this draft** to keep a separate diagram. Without the preview option, a valid file opens immediately. Check the connections in **Review**, then use **More → Download** to keep an export. Confirm the saved file opens again before sharing it.

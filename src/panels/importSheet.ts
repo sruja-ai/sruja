@@ -60,7 +60,7 @@ export type FileOpened = { opened: true } | { opened: false; refusal: { message:
  * to be said in the sheet: a message put on show would stand behind the sheet, which stays open to let another
  * file be chosen. Nothing kept changes when a file is refused.
  */
-export async function openDiagramFile(file: File): Promise<FileOpened> {
+export async function openDiagramFile(file: File, preview?: (lines: string[]) => void): Promise<FileOpened> {
   let text: string
   try {
     text = await file.text()
@@ -69,7 +69,26 @@ export async function openDiagramFile(file: File): Promise<FileOpened> {
   }
   const read = await importDiagram(text)
   if (!read.ok) {
-    return { opened: false, refusal: { message: `"${file.name}" is not a Sruja diagram. Nothing was changed.`, detail: read.errors.slice(0, 4).join('\n') } }
+    const reasons = read.errors.slice(0, 4).map((reason) =>
+      reason.includes('.props.interaction:') ? reason + ' Choose "writes" for a database write or "call" for a service request.' : reason,
+    )
+    return { opened: false, refusal: { message: `"${file.name}" is not a Sruja diagram. Nothing was changed.`, detail: reasons.join('\n') } }
+  }
+  if (preview) {
+    const lines = [file.name, ...read.warnings]
+    for (const { model, name } of [read, ...read.others]) {
+      const names = new Map(model.nodes.map((node) => [node.id, node.name]))
+      if (name) lines.push(name)
+      for (const node of model.nodes) {
+        lines.push(`${node.name} (${node.id}) · Owner ${String(node.props.owner ?? '').trim() || 'unknown'}`)
+      }
+      for (const { id, from, to, props } of model.edges) {
+        const timeout = props.timeoutMs == null ? 'unknown' : `${props.timeoutMs} ms`
+        lines.push(`${names.get(from)} → ${names.get(to)} (${id}) · Retries ${props.retries ?? 'unknown'} · Timeout ${timeout}`)
+      }
+    }
+    preview(lines)
+    return { opened: false, refusal: null }
   }
   // The store reads the file again and opens it. Where it does not, it has said why over the page, which the sheet
   // closes to show.

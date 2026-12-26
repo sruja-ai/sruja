@@ -48,6 +48,8 @@ function ImportForm() {
   const [checking, setChecking] = useState(false)
   const [working, setWorking] = useState(false)
   const [trouble, setTrouble] = useState<Trouble | null>(null)
+  const [previewFirst, setPreviewFirst] = useState(false)
+  const [draft, setDraft] = useState<{ file: File; lines: string[] } | null>(null)
   const diagramInput = useRef<HTMLInputElement>(null)
   const deployedInput = useRef<HTMLInputElement>(null)
 
@@ -62,6 +64,7 @@ function ImportForm() {
   }
 
   const take = (next: ImportSource) => {
+    setDraft(null)
     setSource(next)
     forget()
   }
@@ -70,17 +73,22 @@ function ImportForm() {
 
   // While something is being opened or drawn, its button keeps the focus and ignores a press: a disabled one would hand the
   // focus to the sheet itself, and a keyboard would have to find its way back to the very button that says how to try again.
-  const chooseDiagram = async (file: File) => {
+  const chooseDiagram = async (file: File, preview = false) => {
     if (working) return
     setWorking(true)
     setTrouble(null)
-    const opened = await openDiagramFile(file)
+    setDraft(null)
+    const opened = await openDiagramFile(file, preview ? (lines) => setDraft({ file, lines }) : undefined)
+    if (preview && !opened.opened && !opened.refusal) {
+      setWorking(false)
+      return
+    }
     setWorking(false)
     // Not opened with nothing to say here: the store has said why over the page, which the sheet closes to show.
     if (opened.opened || opened.refusal === null) close()
     else {
       setTrouble(opened.refusal)
-      setDiagramRefused(true)
+      setDiagramRefused(!preview)
     }
   }
 
@@ -186,15 +194,31 @@ function ImportForm() {
                 onChange={(event) => {
                   const file = event.target.files?.[0]
                   event.target.value = ''
-                  if (file) void chooseDiagram(file)
+                  if (file) void chooseDiagram(file, previewFirst)
                 }}
               />
-              <button type="button" className="button" onClick={() => diagramInput.current?.click()}>
-                {working ? 'Opening…' : diagramRefused ? 'Choose another file…' : 'Choose a file…'}
+              <button type="button" className="button" onClick={() => {
+                setPreviewFirst(false)
+                diagramInput.current?.click()
+              }}>
+                {working && !previewFirst ? 'Opening…' : diagramRefused ? 'Choose another file…' : 'Choose a file…'}
+              </button>
+              <button type="button" className="button" onClick={() => {
+                setPreviewFirst(true)
+                diagramInput.current?.click()
+              }}>
+                {working && previewFirst ? 'Reading…' : 'Preview a draft…'}
               </button>
             </>
           )}
         </div>
+        {draft && source === 'file' && (
+          <div className="form__notice import__trouble">
+            <p role="status">Local preview. Check the draft against your source. Unknown retries do not mean zero.</p>
+            <ul>{draft.lines.map((line, index) => <li key={index}>{line}</li>)}</ul>
+            <button type="button" className="button" onClick={() => void chooseDiagram(draft.file)}>Open this draft</button>
+          </div>
+        )}
         {checking && source === 'mermaid' && (
           <DescribePreview lines={lines} overrides={overrides} outline={false} onKind={(at, kind) => setOverrides(withKindAt(overrides, at, kind))} />
         )}
