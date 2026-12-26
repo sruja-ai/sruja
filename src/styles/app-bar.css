@@ -629,12 +629,13 @@
     flex-shrink: 0;
   }
 
+  /* These two limits shorten the names above, so the open diagram keeps room for its own. */
   .topbar .topbar__stop:has(> .topbar__crumb) {
-    max-width: clamp(54px, 18vw - 126px, 186px);
+    max-width: clamp(54px, 18vw - 150px, 186px);
   }
 
   .topbar .topbar__trail .system-switcher {
-    max-width: clamp(80px, 100vw - 1080px, 180px);
+    max-width: clamp(80px, 60vw - 650px, 180px);
   }
 
   .topbar {
@@ -685,6 +686,13 @@
 
   .topbar .topbar__diagram {
     padding-inline: var(--space-4);
+  }
+}
+
+/* Inside a diagram the names above take the room the level had. The Diagrams list and the overview show the level. */
+@media not (width < 980px) {
+  .topbar .topbar__trail:has(.system-switcher) ~ .topbar__named .topbar__level {
+    display: none;
   }
 }
 
