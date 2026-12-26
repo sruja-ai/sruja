@@ -160,7 +160,8 @@ nothing of this section exists: the server has its six tools, opens no port and 
   page that sends the browser on to the address into a temporary file only this user can read
   (mode `0600`, inside a new folder only this user can enter), and gives the platform's opener
   that file's address. The page and its folder are removed once the page has paired, when the code
-  expires, when the link is stopped, and when the command exits. No process argument holds the
+  expires, when the link is stopped, and when the command exits on its own.
+  If a signal ends the command before a page pairs, the file stays, but its code opens nothing. No process argument holds the
   code. With `--no-open` no page is written and nothing is opened.
 - **What the page can ask with the secret.** To read the one file; to save it; to share what is
   open (the diagram as it is on screen, its name and what is picked) or to take that back; to read
