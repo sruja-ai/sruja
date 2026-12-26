@@ -108,6 +108,11 @@ export function changeSummaryOf(before: BaselineModel, after: Model, packs: read
     for (const question of delta.questions.new) lines.push(`- ${escapeMarkdownWords(question)}`)
   }
 
+  if (delta.questions.unverified.length > 0) {
+    lines.push('', '### Unverified questions', '', 'A retry count is no longer recorded. Record it, including 0, to settle these.')
+    for (const question of delta.questions.unverified) lines.push(`- ${escapeMarkdownWords(question)}`)
+  }
+
   // Decisions kept beside the changed blocks, when they are asked for. The ADR behind a link stays authoritative.
   if (options.includeDecisions && (after.decisions ?? []).length > 0) {
     const changedIds = new Set([...diffIdsOf(before, after)])

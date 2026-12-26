@@ -956,7 +956,7 @@ describe('the head of the review', () => {
 
     ;(notes[1] as Control).onClick()
 
-    expect(downloadDesignNotes).toHaveBeenCalled()
+    await vi.waitFor(() => expect(downloadDesignNotes).toHaveBeenCalledWith(useDiagram.getState().model, useDiagram.getState().packs, expect.any(String)))
     await vi.waitFor(() => expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone, message }))
   })
 

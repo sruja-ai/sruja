@@ -1,9 +1,10 @@
 import { compareDesigns, diffDesigns, summarizeChanges } from '../../src/io/compare.ts'
+import { lostRetryEvidenceTest } from '../../src/io/lostRetryEvidence.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
 
-/** What changed between two reviews of a drawing: the lines a watcher reads, and the questions settled, added or kept. */
-export function diffData(before: Review, after: Review): { lines: string[]; settled: string[]; added: string[]; kept: string[] } {
+/** What changed between two reviews of a drawing: the lines a watcher reads, and the questions settled, unverified, added or kept. */
+export function diffData(before: Review, after: Review): { lines: string[]; settled: string[]; unverified: string[]; added: string[]; kept: string[] } {
   const changes = diffDesigns(before.model, after.model)
   // The earlier drawing is "mine" here: what it asks and the later one does not is what the change settles.
   const questions = compareDesigns(before.model, after.model, before.packs, after.packs)
@@ -11,6 +12,7 @@ export function diffData(before: Review, after: Review): { lines: string[]; sett
   return {
     lines: summarizeChanges(changes, questions, nameOf),
     settled: questions.settled.map((question) => question.question),
+    unverified: questions.unverified.map((question) => question.question),
     added: questions.added.map((question) => question.question),
     kept: questions.kept.map((question) => question.question),
   }
@@ -42,17 +44,23 @@ function newInvariants(before: Review | undefined, after: Review): string[] {
   ).map(saidInvariant)
 }
 
+/** The invariants the earlier drawing had that ended only because a retry count is no longer recorded, named as `saidInvariant` names an unverified one. */
+function unverifiedInvariants(before: Review, after: Review): string[] {
+  const isUnverified = lostRetryEvidenceTest(before.model, after.model, after.packs, after.blocking, { includeDismissed: true })
+  return before.blocking.filter(isUnverified).map((finding) => saidInvariant({ ...finding, outcome: 'unverified' })).sort((one, other) => one.localeCompare(other))
+}
+
 export function compareFiles(oldReviews: Review[], newReviews: Review[]) {
   const [first] = oldReviews
   const [last] = newReviews
   if (first && last && oldReviews.length === 1 && newReviews.length === 1) {
-    return { ...diffData(first, last), addedInvariants: newInvariants(first, last) }
+    return { ...diffData(first, last), addedInvariants: newInvariants(first, last), unverifiedInvariants: unverifiedInvariants(first, last) }
   }
 
   const before = new Map(oldReviews.map((review) => [review.name, review]))
   const after = new Map(newReviews.map((review) => [review.name, review]))
-  const result: ReturnType<typeof diffData> & { addedInvariants: string[] } = {
-    lines: [], settled: [], added: [], kept: [], addedInvariants: [],
+  const result: ReturnType<typeof diffData> & { addedInvariants: string[]; unverifiedInvariants: string[] } = {
+    lines: [], settled: [], unverified: [], added: [], kept: [], addedInvariants: [], unverifiedInvariants: [],
   }
   for (const name of new Set([...before.keys(), ...after.keys()])) {
     const previous = before.get(name)
@@ -68,8 +76,9 @@ export function compareFiles(oldReviews: Review[], newReviews: Review[]) {
       result.lines.push(`added diagram ${label}`)
       continue
     }
+    result.unverifiedInvariants.push(...unverifiedInvariants(previous, current).map(qualify))
     const changes = diffData(previous, current)
-    for (const key of ['lines', 'settled', 'added', 'kept'] as const) {
+    for (const key of ['lines', 'settled', 'unverified', 'added', 'kept'] as const) {
       for (const line of changes[key]) result[key].push(qualify(line))
     }
   }

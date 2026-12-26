@@ -52,6 +52,26 @@ The gate checks for newly introduced violations. A clean gate can coexist with o
 issues. Use `node cli/src/main.ts check "$work/single.json"` for the whole drawing.
 Exit **2** means the comparison could not run. Check the paths and JSON before retrying.
 
+## See what happens when the count is lost
+
+A partial import can drop the retry count instead of setting it to 0. Remove it and compare again.
+
+```sh
+node --input-type=module - "$work" <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs'
+const dir = process.argv[2]
+const drawing = JSON.parse(readFileSync(dir + '/stacked.json', 'utf8'))
+delete drawing.edges.find(edge => edge.id === 'e2').props.retries
+writeFileSync(dir + '/lost.json', JSON.stringify(drawing, null, 2))
+JS
+node cli/src/main.ts diff --gate "$work/stacked.json" "$work/lost.json"
+```
+
+Expect exit **1**, the question listed as unverified and
+`unverified invariant: core-retry-amplification@e2:unverified`. Nothing shows that Orders stopped
+retrying. Record the real count, including **0**, to settle it. In the editor, **Retries** is empty
+on that connection until you enter a number.
+
 ## Check the same evidence with an agent
 
 Start the [MCP server](cli.md#mcp-server) with `node cli/src/main.ts mcp --allow "$work"`.

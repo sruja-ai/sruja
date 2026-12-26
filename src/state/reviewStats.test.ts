@@ -192,6 +192,41 @@ describe('a question settled by a change', () => {
   })
 })
 
+describe('a question that ends because a retry count is no longer recorded', () => {
+  const calls = (outer: number, inner: number | undefined, id = 'inner') =>
+    model(
+      [node('a', 'service', { instances: 2 }), node('b', 'service', { instances: 2 }), node('c', 'service', { instances: 2 })],
+      [
+        edge('a', 'b', { idempotent: true, circuitBreaker: true, timeoutMs: 9000, retries: outer }, 'outer'),
+        edge('b', 'c', { idempotent: true, circuitBreaker: true, timeoutMs: 1000, ...(inner === undefined ? {} : { retries: inner }) }, id),
+      ],
+    )
+  const settledAfter = (...drawings: ReturnType<typeof model>[]) => {
+    resetResolved()
+    for (const drawing of drawings) observeModel('d1', drawing, [core])
+    return resolvedOf('d1')
+  }
+
+  it('is not counted until the count is recorded as an answer', () => {
+    expect(settledAfter(calls(2, 2), calls(2, undefined))).toBe(0)
+    expect(settledAfter(calls(2, 2), calls(2, undefined, 'imported'))).toBe(0)
+    expect(settledAfter(calls(2, 2), calls(2, 0))).toBe(1)
+    // The count can be cleared first and entered as 0 later, with other changes between.
+    expect(settledAfter(calls(2, 2), calls(2, undefined), calls(2, undefined), calls(2, 0))).toBe(1)
+    expect(settledAfter(calls(2, 2), calls(2, undefined), calls(2, 2))).toBe(0)
+    expect(settledAfter(calls(2, 2), calls(2, undefined), { ...calls(2, undefined), edges: calls(2, undefined).edges.slice(0, 1) })).toBe(1)
+  })
+
+  it('stays counted when an answer of 0 is cleared later', () => {
+    expect(settledAfter(calls(2, 2), calls(2, 0), calls(2, undefined))).toBe(1)
+  })
+
+  it('counts no question that was never asked', () => {
+    // With the outer count raised, the lost inner count would raise the question, but the diagram never did.
+    expect(settledAfter(calls(0, 2), calls(0, undefined), calls(2, undefined), calls(2, 0))).toBe(0)
+  })
+})
+
 describe('a question settled as the app is used', () => {
   let stop: () => void = () => undefined
   beforeEach(() => {

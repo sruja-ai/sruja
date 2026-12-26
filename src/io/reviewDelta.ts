@@ -2,6 +2,7 @@ import { ownershipOf } from './reviewOwnership.ts'
 import { diffDesigns, endsMoved, sameValue } from './compare.ts'
 import type { DiagramChecked, EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { lostRetryEvidenceTest } from './lostRetryEvidence.ts'
 import { runRules } from '../rules/engine.ts'
 import { keepPolicies, packsOfEachSide, policyChanges, readKeptPolicies } from './policyBaseline.ts'
 import type { BaselineModel, KeptPolicies } from './policyBaseline.ts'
@@ -148,7 +149,8 @@ export type ReviewDelta = {
   connections: string[]
   propertyEdits: string[]
   ownership: string[]
-  questions: { new: string[]; resolved: string[] }
+  /** `unverified` holds the questions that are gone only because a retry count is no longer recorded. */
+  questions: { new: string[]; resolved: string[]; unverified: string[] }
   ruleChanges: string[]
 }
 
@@ -213,10 +215,13 @@ export function deltaBetween(before: BaselineModel, after: Model, packs: readonl
   const afterFindings = runRules(after, sides.after)
   const had = new Set(beforeFindings.map(identityOf))
   const has = new Set(afterFindings.map(identityOf))
+  const gone = beforeFindings.filter((finding) => !has.has(identityOf(finding)))
+  const isUnverified = lostRetryEvidenceTest(before, after, sides.after, afterFindings)
   // The words are still what a person reads, once per distinct sentence.
   const questions = {
     new: [...new Set(afterFindings.filter((finding) => !had.has(identityOf(finding))).map((finding) => finding.question))],
-    resolved: [...new Set(beforeFindings.filter((finding) => !has.has(identityOf(finding))).map((finding) => finding.question))],
+    resolved: [...new Set(gone.filter((finding) => !isUnverified(finding)).map((finding) => finding.question))],
+    unverified: [...new Set(gone.filter(isUnverified).map((finding) => finding.question))],
   }
 
   const diagramDefaultsChanged = (Object.keys(before.about ?? {}) as (keyof NonNullable<Model['about']>)[])
@@ -305,7 +310,7 @@ function sameOwnerStory(one: ModelNode, other: ModelNode): boolean {
 }
 
 function emptyDelta(): ReviewDelta {
-  return { additions: [], removals: [], renames: [], connections: [], propertyEdits: [], ownership: [], questions: { new: [], resolved: [] }, ruleChanges: [] }
+  return { additions: [], removals: [], renames: [], connections: [], propertyEdits: [], ownership: [], questions: { new: [], resolved: [], unverified: [] }, ruleChanges: [] }
 }
 
 /** The one count of a delta, for every reader that says "N changes since the review" (roadmap #173,
@@ -320,6 +325,7 @@ export function deltaCountOf(delta: ReviewDelta): number {
     delta.ownership.length +
     delta.questions.new.length +
     delta.questions.resolved.length +
+    delta.questions.unverified.length +
     delta.ruleChanges.length
   )
 }

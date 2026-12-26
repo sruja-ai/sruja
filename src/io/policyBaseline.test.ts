@@ -27,25 +27,25 @@ const long = (length: number) => 'x'.repeat(length)
 
 describe('the policies of a review baseline', () => {
   it('compares the questions of a policy that was applied, removed or edited', () => {
-    expect(since(drawing, using(policy())).questions).toEqual({ new: [owner], resolved: [] })
-    expect(since(using(policy()), drawing).questions).toEqual({ new: [], resolved: [owner] })
+    expect(since(drawing, using(policy())).questions).toEqual({ new: [owner], resolved: [], unverified: [] })
+    expect(since(using(policy()), drawing).questions).toEqual({ new: [], resolved: [owner], unverified: [] })
     expect(deltaCountOf(since(using(policy()), using(policy())))).toBe(0)
 
     const second = { ...policy().rules[0]!, id: 'region', question: 'Which region holds this store?' }
     const edited = since(using(policy()), using(policy({ rules: [...policy().rules, second] })))
-    expect(edited.questions).toEqual({ new: [second.question], resolved: [] })
+    expect(edited.questions).toEqual({ new: [second.question], resolved: [], unverified: [] })
     expect(edited.ruleChanges).toEqual(['policy Acme rules 1.0.0 changed under the same version'])
   })
 
   it('notices an edit to words the baseline does not keep', () => {
     const delta = since(using(policy()), using(policy({ description: 'Other words.' })))
-    expect(delta).toMatchObject({ questions: { new: [], resolved: [] }, ruleChanges: ['policy Acme rules 1.0.0 changed under the same version'] })
+    expect(delta).toMatchObject({ questions: { new: [], resolved: [], unverified: [] }, ruleChanges: ['policy Acme rules 1.0.0 changed under the same version'] })
   })
 
   it('does not call a question answered that was never asked', () => {
     const asked = policy().rules[0]!
     const never = using(policy({ rules: [{ ...asked, defaultOff: true }, { ...asked, id: 'inside', inside: true, appliesTo: ['edge'] }] }))
-    expect(since(never, drawing).questions).toEqual({ new: [], resolved: [] })
+    expect(since(never, drawing).questions).toEqual({ new: [], resolved: [], unverified: [] })
   })
 
   it('stays small however long the policies are, and still tells whether they changed', () => {
@@ -58,7 +58,7 @@ describe('the policies of a review baseline', () => {
     expect(deltaCountOf(since(huge, huge))).toBe(0)
     // Its earlier questions are not known, so none is called new or answered.
     const delta = since(huge, using(policy({ version: '2.0.0' })))
-    expect(delta.questions).toEqual({ new: [], resolved: [] })
+    expect(delta.questions).toEqual({ new: [], resolved: [], unverified: [] })
     expect(delta.ruleChanges).toEqual(['policy Acme rules 2.0.0 applied in place of version 1.0.0, and its earlier questions were too long to keep'])
   })
 
