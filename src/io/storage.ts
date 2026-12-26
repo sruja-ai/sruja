@@ -395,6 +395,11 @@ function keeperOf(browser: StorageLike): StorageLike {
  */
 export const NOT_KEPT = 'This browser could not save the diagram. It may be full, or in a private mode that keeps nothing.'
 
+/**
+ * What is said when saving is refused because the change would disconnect an inner diagram (not a full or private browser).
+ */
+export const TREE_NOT_KEPT = 'The latest change could not be saved because it would leave an inner diagram without its block.'
+
 
 function asStored(value: unknown): StoredDiagram[] {
   // An entry needs an id of its own, or it could never be opened, renamed or removed by.

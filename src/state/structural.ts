@@ -3,14 +3,14 @@ import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { storedDiagram } from '../io/diagrams.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
 import { upsertDiagram as upsert, removeDiagram as without } from '../io/diagrams.ts'
-import { descendantIds } from '../io/systems.ts'
-import { undo } from './history.ts'
+import { blocksWithInsides, descendantIds } from '../io/systems.ts'
+import { redo, undo } from './history.ts'
 import { diagramsWithLive, keptSave, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { changedElsewhereSince, withGrownHeights } from './staleTab.ts'
 import type { StructuralStep } from './structuralStep.ts'
 import { useUi } from './ui.ts'
-import { lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, holdContentSeq, releaseContentSeq, takeBackRedoSeq } from './editClock.ts'
+import { forgetRedoSeqs, lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, holdContentSeq, releaseContentSeq, takeBackRedoSeq } from './editClock.ts'
 
 /*
  * The changes that hold more than one diagram — a child made for a block, a subtree taken away, a
@@ -41,14 +41,18 @@ onContentChange(() => {
 export function pushStep(step: Omit<StructuralStep, 'seq'>): void {
   past = [...past, { ...step, seq: nextSeq() }]
   future = []
+  forgetRedoSeqs()
+  const { history } = useDiagram.getState()
+  if (history.future.length > 0) useDiagram.setState({ history: { ...history, future: [] } })
 }
 
 /**
  * A step that stands for a taking-back: it joins the pile of things that can be done again, since
- * what it stands for has just been done.
+ * what it stands for has just been done. Keeps the undone change's original number when known so
+ * Redo replays mixed steps in chronological order.
  */
-export function pushUndoingStep(step: Omit<StructuralStep, 'seq'>): void {
-  future = [...future, { ...step, seq: nextSeq() }]
+export function pushUndoingStep(step: Omit<StructuralStep, 'seq'>, seq = nextSeq()): void {
+  future = [...future, { ...step, seq }]
 }
 
 /** The page is fresh: nothing is held. What is kept stands. */
@@ -64,10 +68,12 @@ export function structuralIsNewest(): boolean {
   return top !== undefined && top.seq > lastContentSeq(useDiagrams.getState().id)
 }
 
-/** Whether one is the newest thing still redoable. */
+/** Whether a structural step is the oldest undone change and should be redone before the open diagram's own history. */
 function structuralFutureIsNewest(): boolean {
   const top = future.at(-1)
-  return top !== undefined && top.seq > nextRedoSeq(useDiagrams.getState().id)
+  if (top === undefined) return false
+  const contentSeq = nextRedoSeq(useDiagrams.getState().id)
+  return contentSeq === 0 || top.seq < contentSeq
 }
 
 /** Which side of a step a direction of travel reads: a reversed step reads them the other way round. */
@@ -189,14 +195,15 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
   }
 
   // The content entry a compound step held: back onto the diagram's history, or off it again.
+  // Preserve `history.future` so other undone content changes remain redoable in order.
   if (step.content !== undefined) {
     const { diagramId, entry, seq } = step.content
     const history = useDiagram.getState().history
     if (side === 'before') {
-      useDiagram.setState({ history: { past: [...history.past, entry], future: [] } })
+      useDiagram.setState({ history: { past: [...history.past, entry], future: history.future } })
       if (seq !== undefined) holdContentSeq(diagramId, seq)
     } else {
-      useDiagram.setState({ history: { past: history.past.slice(0, -1), future: [] } })
+      useDiagram.setState({ history: { past: history.past.slice(0, -1), future: history.future } })
       releaseContentSeq(diagramId)
     }
   }
@@ -324,13 +331,14 @@ async function stepBackAnyNow(): Promise<void> {
   const saved = keptSave()
   if (stoppedByNewerWork(lastContentSeq(id), orphans, saved, 'back', 'drawing')) return
   const stored = saved.diagrams.find((diagram) => diagram.id === id)
-  const before =
-    stored ??
-    storedDiagram(state.model, useDiagrams.getState().viewport ?? DEFAULT_VIEWPORT, {
-      id,
-      name: useDiagrams.getState().name,
-      systemId: orphans[0]?.systemId ?? '',
-    })
+  // Always capture the live model on screen for `before`: a recent content undo may not have flushed to storage yet.
+  const before: StoredDiagram = stored
+    ? { ...stored, model: state.model }
+    : storedDiagram(state.model, useDiagrams.getState().viewport ?? DEFAULT_VIEWPORT, {
+        id,
+        name: useDiagrams.getState().name,
+        systemId: orphans[0]?.systemId ?? '',
+      })
   const after: StoredDiagram = { ...before, model: result.model }
   // What is kept will say what the taking-back leaves: the block gone from the parent, the children gone.
   let synced = saved
@@ -339,16 +347,21 @@ async function stepBackAnyNow(): Promise<void> {
   if (!useDiagrams.getState().applySaved(synced)) return
   useDiagram.getState().undo()
   const seq = takeBackRedoSeq(id)
-  pushUndoingStep({
-    label: 'the block and its inside step back together',
-    diagrams: [{ id, before, after }, ...orphans.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null }))],
-    systemsBefore: saved.systems,
-    systemsAfter: saved.systems,
-    openBefore: null,
-    openAfter: null,
-    reversed: true,
-    content: { diagramId: id, entry: state.history.past.at(-1)!, seq },
-  })
+  // The model `undo()` just pushed onto `history.future` belongs to this compound step, not to the plain redo stack.
+  useDiagram.setState({ history: { ...useDiagram.getState().history, future: state.history.future } })
+  pushUndoingStep(
+    {
+      label: 'the block and its inside step back together',
+      diagrams: [{ id, before, after }, ...orphans.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null }))],
+      systemsBefore: saved.systems,
+      systemsAfter: saved.systems,
+      openBefore: null,
+      openAfter: null,
+      reversed: true,
+      content: { diagramId: id, entry: state.history.past.at(-1)!, seq },
+    },
+    seq,
+  )
 }
 
 /** The one key forward: the newer history answers — whole dispatch inside the queue, as back is. */
@@ -363,6 +376,19 @@ async function stepForwardAnyNow(): Promise<void> {
   if (ui.viewOnly || ui.presenting !== null) return
   if (structuralFutureIsNewest()) {
     await stepForwardNow()
+    return
+  }
+  const { id } = useDiagrams.getState()
+  const state = useDiagram.getState()
+  const result = redo(state.history, state.model)
+  if (result === undefined) return
+  const staying = new Set(result.model.nodes.map((node) => node.id))
+  const removed = state.model.nodes.map((node) => node.id).filter((blockId) => !staying.has(blockId))
+  const withInside = blocksWithInsides(id, removed, diagramsWithLive(id, state.model, keptSave().diagrams))
+  if (withInside.length > 0) {
+    ui.toast('info', 'This step cannot be done again because a block it removes now has a diagram inside.', {
+      detail: 'Nothing was changed. Delete the block if you want the diagram inside it to go too.',
+    })
     return
   }
   useDiagram.getState().redo()
