@@ -34,7 +34,6 @@ import {
   Puzzle,
   Radio,
   Rows3,
-  Search,
   Server,
   Shapes,
   SquareStack,
@@ -53,7 +52,6 @@ import type { LucideIcon } from 'lucide-react'
 export const icons: Record<string, LucideIcon> = {
   service: Box,
   database: Database,
-  searchIndex: Search,
   cache: Zap,
   queue: Rows3,
   // A load balancer spreads what arrives over several copies of a service: one way in, and a node for each.

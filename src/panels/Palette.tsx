@@ -341,7 +341,7 @@ function PaletteItem({ entry, model, onAdd, detail, tip, aria }: { entry: Palett
       <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={aria ?? `Add ${entry.label}`}>
         <span className="palette__icon" style={{ '--block': entry.colour } as CSSProperties}>
           {shape !== 'card' && <ShapeGlyph shape={shape} />}
-          <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
+          {entry.type === 'searchIndex' ? <Search size={16} aria-hidden="true" /> : <BlockIcon icon={iconOf(packs, entry.type)} size={16} />}
         </span>
         <span className="palette__text">
           <span className="palette__label">{entry.label}</span>
