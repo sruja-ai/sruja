@@ -98,7 +98,8 @@ async function fromFirstScreen(browser, url, viewport, walk) {
   try {
     await page.goto(url)
     await page.getByRole('button', { name: 'Try a review', exact: true }).waitFor()
-    await page.waitForFunction(() => localStorage.getItem('sruja') !== null)
+    // The preferences are written after the first save. Waiting for them keeps that write out of what a walk compares.
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').prefs?.theme !== undefined)
     await walk(page, firstScreen(page))
   } finally {
     await page.close()
