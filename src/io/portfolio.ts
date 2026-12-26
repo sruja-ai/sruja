@@ -174,26 +174,30 @@ export function portfolioFacts(portfolio: Portfolio, factor: number, limit: numb
       'No recorded services': !services.length,
       'Unknown service load': services.some(s => s.extra === undefined),
     }
-    return { system, plans, flags, blockers, counts: sumReviewCounts(drawings.map(d => d.counts)) }
+    return { system, plans, flags, blockers, ...(reserve !== noReserve && { reserve: { ...reserve } }), counts: sumReviewCounts(drawings.map(d => d.counts)) }
   }).sort((a, b) => b.blockers - a.blockers || a.system.name.localeCompare(b.system.name))
 }
 
 export type PortfolioRow = ReturnType<typeof portfolioFacts>[number]
 
 /** Allowlist the export. No diagram bodies, comments, decision text, account tokens or team link ids. */
-export function portfolioReport(portfolio: Portfolio, shown: PortfolioRow[], factor: number, limit: number, reserve: CapacityReserve = noReserve) {
+export function portfolioReport(portfolio: Portfolio, shown: PortfolioRow[], factor: number, limit: number, reserve: CapacityReserve = shown[0]?.reserve ?? noReserve) {
+  // Keep the filtered selection and per-service overrides. Recalculate flags and plans together
+  // so a different export multiplier, target or reserve cannot contradict the traffic totals.
+  const systems = shown.map(row => row.system)
+  const rows = portfolioFacts({ ...portfolio, systems }, factor, limit, reserve)
   return {
     blockerUnit: 'card',
     scannedAt: new Date(portfolio.at).toISOString(), scope: portfolio.workspace ? 'Listed Workspace links' : 'On this device',
     complete: portfolio.complete, unavailable: portfolio.unavailable, total: portfolio.systems.length,
-    trafficScenarios: trafficScenarios(shown.map(row => row.system), limit, undefined, reserve),
+    trafficScenarios: trafficScenarios(systems, limit, undefined, reserve),
     scenario: {
       peakMultiplier: factor, assumedRequestsPerSecondPerInstance: limit,
       ...(reserve.headroomPercent || reserve.unavailablePerService ? {
         reserve: { headroomPercent: reserve.headroomPercent, unavailablePerService: reserve.unavailablePerService },
       } : {}),
     },
-    systems: shown.map(({ system, flags, plans }) => ({
+    systems: rows.map(({ system, flags, plans }) => ({
       standing: system.standing === undefined ? undefined : readStanding(system.standing, system.version),
       openFollowUps: system.tasks === null ? null : system.tasks?.length,
       overdueFollowUps: system.tasks === null ? null : system.tasks?.filter(t => t.due < followUpDay(new Date(portfolio.at))).length,

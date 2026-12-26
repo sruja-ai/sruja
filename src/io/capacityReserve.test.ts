@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { packsOfModel } from '../packs/appRegistry.ts'
 import { model, node } from '../testing/fixtures.ts'
 import type { Model } from '../model/types.ts'
-import { portfolioScan, withServiceTargets, type CapacityService } from './portfolio.ts'
+import { portfolioFacts, portfolioReport, portfolioScan, withServiceTargets, type CapacityService } from './portfolio.ts'
 import { sizingPlan } from './serviceSizing.ts'
 import { trafficScenarios } from './trafficScenarios.ts'
 
@@ -221,4 +221,21 @@ describe('capacity reserve', () => {
       expect(serialized).not.toContain(secret)
     }
   })
+})
+
+it('keeps the exported assumptions, attention flags and traffic totals aligned with each plan', () => {
+  const portfolio = scanOf([model([serves('api', 100, 1)])])
+  const reserve = { headroomPercent: 20, unavailablePerService: 0 }
+  const rows = portfolioFacts(portfolio, 1, 100, reserve)
+  const report = portfolioReport(portfolio, rows, 1, 100)
+  expect(report.scenario.reserve).toEqual(reserve)
+  expect(report.systems[0]?.diagrams[0]?.plan?.[0]?.extra).toBe(1)
+  expect(report.trafficScenarios[0]?.extra).toBe(1)
+  expect(report.systems[0]?.attention).toContain('More instances needed')
+
+  const reset = portfolioReport(portfolio, rows, 1, 100, { headroomPercent: 0, unavailablePerService: 0 })
+  expect(reset.scenario).not.toHaveProperty('reserve')
+  expect(reset.systems[0]?.diagrams[0]?.plan?.[0]?.extra).toBe(0)
+  expect(reset.trafficScenarios[0]?.extra).toBe(0)
+  expect(reset.systems[0]?.attention).not.toContain('More instances needed')
 })
