@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
 import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
 import { spotOf } from '../model/playback.ts'
+import type { Travel } from '../model/playback.ts'
+import type { Model } from '../model/types.ts'
 import { paletteEntry } from '../packs/resolve.ts'
 import type { Finding } from '../rules/types.ts'
 import { useHighContrast } from '../state/layout.ts'
@@ -10,11 +12,26 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
+import type { Route } from './routing.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 
 const NOTHING: ReadonlySet<string> = new Set()
 /** The questions on show while an audience is watching: none. */
 const NO_QUESTIONS: readonly Finding[] = []
+
+/**
+ * Returns the routes with no words on a connection that only says it is unspecified: its dotted line says so already, and an
+ * audience can do nothing about it. One a step times out or tries again on keeps them, since those marks hang on the words.
+ */
+function withoutUnspecifiedWords(routes: ReadonlyMap<string, Route>, model: Model, travelling: ReadonlyMap<string, Travel> | undefined): ReadonlyMap<string, Route> {
+  const quiet = new Map(routes)
+  for (const edge of model.edges) {
+    const route = routes.get(edge.id)
+    const kind = travelling?.get(edge.id)?.kind ?? 'call'
+    if (route && edge.props.interaction === 'unspecified' && !edge.label?.trim() && kind === 'call') quiet.set(edge.id, { ...route, label: null, lines: [] })
+  }
+  return quiet
+}
 
 /**
  * The diagram as the canvas draws it: its blocks and connections with what is picked out on them, dimmed and lit as the
@@ -82,7 +99,8 @@ export function useDrawnDiagram() {
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
   // Every connection's line is worked out from where the blocks sit: once for each change to the
   // diagram, and not again when only the selection changes.
-  const routes = useMemo(() => routesOf(model, askedLinks, packs), [model, askedLinks, packs])
+  const drawnRoutes = useMemo(() => routesOf(model, askedLinks, packs), [model, askedLinks, packs])
+  const routes = useMemo(() => (presenting ? withoutUnspecifiedWords(drawnRoutes, model, marks.travelling) : drawnRoutes), [presenting, drawnRoutes, model, marks.travelling])
   // The question badges that stand where a block's bottom-edge mark hangs, so the mark steps
   // aside for them: once for each change to the diagram or the questions on the connections,
   // like the lines the badges stand on.

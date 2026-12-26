@@ -5,7 +5,7 @@ import { manifest as gcp } from '../packs/gcpDataLake/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { defaultProps } from './defaults.ts'
 import type { Props } from './types.ts'
-import { blockSummary } from './summary.ts'
+import { blockSummary, withoutUnknown } from './summary.ts'
 
 const props = (type: string, overrides = {}) => ({ ...defaultProps([core], type), ...overrides })
 
@@ -110,4 +110,10 @@ describe('blockSummary', () => {
   it('fills in what a block does not store', () => {
     expect(blockSummary([core], 'database', {})).toBe('1 replica · no backups')
   })
+})
+
+it('leaves out only the parts that are unknown', () => {
+  expect(withoutUnknown('2 instances · Statefulness unknown')).toBe('2 instances')
+  expect(withoutUnknown('Instances unknown · TTL unknown')).toBe('')
+  expect(withoutUnknown('3 replicas · backups')).toBe('3 replicas · backups')
 })

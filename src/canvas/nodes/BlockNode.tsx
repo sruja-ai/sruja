@@ -10,7 +10,7 @@ import { blockHeight, blockLines, wordsHeight } from '../../model/blockText.ts'
 import type { BlockLines } from '../../model/blockText.ts'
 import { DEFAULT_SIZE } from '../../model/defaults.ts'
 import { linkedSystemOf } from '../../model/linkedSystems.ts'
-import { blockSummary } from '../../model/summary.ts'
+import { blockSummary, withoutUnknown } from '../../model/summary.ts'
 import { iconOf, isKindOf, paletteEntry } from '../../packs/resolve.ts'
 import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
@@ -59,8 +59,11 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
 
   // The words are broken into lines here, so that the block can be made tall enough for all of them.
   const shape = data.shape ?? 'card'
+  const presenting = useUi((state) => state.presenting !== null)
   const summary = useMemo(() => (node ? blockSummary(packs, node.type, node.props, node.evidence) : ''), [packs, node])
   const lines = useMemo(() => (node ? blockLines(node.name, summary, width, shape) : NO_LINES), [node, summary, width, shape])
+  // An audience is not shown what is still unknown. The block keeps the height of all its words, so a talk never resizes it.
+  const shownSummary = useMemo(() => (presenting && node ? blockLines(node.name, withoutUnknown(summary), width, shape).summary : lines.summary), [presenting, node, summary, width, shape, lines])
   const words = useMemo(
     // The font may be wider than the estimate. Whatever the browser wrapped onto a line of its own is given room too.
     () => (measured: number) => blockHeight(lines, shape, node?.locked) + Math.max(0, measured - wordsHeight(lines)),
@@ -138,9 +141,9 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
             ))}
           </span>
         )}
-        {lines.summary.length > 0 && (
+        {shownSummary.length > 0 && (
           <span className="block__summary">
-            {lines.summary.map((line, at) => (
+            {shownSummary.map((line, at) => (
               <span key={at} className="block__line">
                 {line}
               </span>

@@ -399,8 +399,9 @@ async function checkLandscape(browser, url) {
       await page.keyboard.press('ArrowLeft')
       await check(3)
       await button('The end').tap()
-      assert(await button('Next').isDisabled())
-      await button('Step 1').tap()
+      assert.equal(await button('Next').count(), 0)
+      await button('Start again').tap()
+      await check(1)
     }
     await button('Stop presenting').tap()
     await page.locator('.app__canvas:focus').waitFor()
