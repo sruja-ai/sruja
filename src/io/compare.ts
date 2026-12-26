@@ -15,10 +15,12 @@ import { linkedSystemEntries } from '../model/linkedSystems.ts'
  * side by side.
  *
  * Questions are matched by their key — the rule that asks, how seriously, and in what words — so a
- * question that reads the same in both designs counts as asked by both, whatever its target. The
- * two drawings need not share how their blocks were numbered: each question is named from the
- * design the review asked it of, so an id that both drawings gave to different blocks is no
- * confusion.
+ * question that reads the same in two separate designs counts as asked by both, whatever its target.
+ * They need not share how their blocks were numbered: each question is named from the design the
+ * review asked it of, so an id that both drawings gave to different blocks is no confusion.
+ *
+ * Two versions of one design do share their ids, so there each block and connection counts on its own:
+ * a question that was asked about one block and is now asked about another too is added for that other.
  */
 
 /** What a question is about, in the names of the drawing: one name, or several, or the two ends of a connection. */
@@ -47,16 +49,46 @@ export function compareDesigns(mine: Model, other: Model, minePacks: readonly Pa
   const otherKeys = keysOf(otherAsked)
   const mineKeys = keysOf(mineAsked)
   const isUnverified = lostRetryEvidenceTest(mine, other, otherPacks, otherFindings)
-  const gone = mineAsked.filter((question) => !otherKeys.has(questionKey(question)))
-  // One question can be about several connections, of which only some lost their count.
-  const aboutThose = (keep: (finding: Finding) => boolean) =>
-    gone.map((question) => ({ ...question, findings: question.findings.filter(keep) })).filter((question) => question.findings.length > 0)
+  // Of each question, only the findings to keep. A question left with none is dropped.
+  const aboutThose = (asked: readonly Question[], keep: (finding: Finding, question: Question) => boolean) =>
+    asked.map((question) => ({ ...question, findings: question.findings.filter((finding) => keep(finding, question)) })).filter((question) => question.findings.length > 0)
+  const isSameDesign = areVersionsOfOneDesign(mine, other)
+  const mineSubjects = subjectsByQuestion(mine, mineAsked)
+  const otherSubjects = subjectsByQuestion(other, otherAsked)
+  const isInOther = (finding: Finding, question: Question) =>
+    isSameDesign ? otherSubjects.get(questionKey(question))?.has(subjectOf(mine, finding)) === true : otherKeys.has(questionKey(question))
+  const isInMine = (finding: Finding, question: Question) =>
+    isSameDesign ? mineSubjects.get(questionKey(question))?.has(subjectOf(other, finding)) === true : mineKeys.has(questionKey(question))
   return {
-    settled: aboutThose((finding) => !isUnverified(finding)),
-    unverified: aboutThose(isUnverified),
-    kept: mineAsked.filter((question) => otherKeys.has(questionKey(question))),
-    added: otherAsked.filter((question) => !mineKeys.has(questionKey(question))),
+    settled: aboutThose(mineAsked, (finding, question) => !isInOther(finding, question) && !isUnverified(finding)),
+    unverified: aboutThose(mineAsked, (finding, question) => !isInOther(finding, question) && isUnverified(finding)),
+    kept: aboutThose(mineAsked, isInOther),
+    added: aboutThose(otherAsked, (finding, question) => !isInMine(finding, question)),
   }
+}
+
+/** Whether most blocks of the smaller drawing stand in the other under the same id and name. Ids alone do not tell: every drawing numbers its first service `svc1`. */
+function areVersionsOfOneDesign(mine: Model, other: Model): boolean {
+  const names = new Map(mine.nodes.map((node) => [node.id, node.name]))
+  const shared = other.nodes.filter((node) => names.get(node.id) === node.name).length
+  return shared * 2 > Math.min(mine.nodes.length, other.nodes.length)
+}
+
+/** What a finding is about, the same in every version of a design: the id of a block, or the ends of a connection, since an import numbers connections afresh. */
+function subjectOf(model: Model, { targetId }: Finding): string {
+  const edge = model.edges.find((one) => one.id === targetId)
+  return edge ? JSON.stringify([edge.from, edge.to]) : targetId
+}
+
+function subjectsByQuestion(model: Model, asked: readonly Question[]): Map<string, Set<string>> {
+  const subjects = new Map<string, Set<string>>()
+  for (const question of asked) {
+    const key = questionKey(question)
+    const known = subjects.get(key) ?? new Set<string>()
+    for (const finding of question.findings) known.add(subjectOf(model, finding))
+    subjects.set(key, known)
+  }
+  return subjects
 }
 
 /**
