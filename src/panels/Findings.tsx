@@ -184,7 +184,7 @@ export function Findings() {
   }, [liveKeys])
 
   return (
-    <div className="review" onFocusCapture={rememberFocus}>
+    <div className="review" onClickCapture={rememberFocus}>
       <header className="review__header">
         <h2 className="panel-title">Questions to consider</h2>
         {/* The review looks at the diagram on screen, or at every diagram of the system it belongs to. The choice

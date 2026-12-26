@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, type FocusEvent } from 'react'
-import { groupFindings } from '../rules/engine.ts'
+import { useLayoutEffect, useRef, type MouseEvent } from 'react'
+import type { groupFindings } from '../rules/engine.ts'
 import { startHere } from '../rules/startHere.ts'
 
 export function reviewSections(groups: ReturnType<typeof groupFindings>) {
@@ -21,15 +21,23 @@ export function useCardFocus(sections: ReturnType<typeof reviewSections>) {
   const selector = '.review__group .finding__main'
   useLayoutEffect(() => {
     const saved = previous.current
-    if (!saved || saved.control.isConnected) return
     previous.current = null
-    if (document.activeElement !== document.body) return
+    if (!saved || saved.control.isConnected || document.activeElement !== document.body) return
     const cards = saved.root.querySelectorAll<HTMLElement>(selector)
     cards[Math.min(saved.index, cards.length - 1)]?.focus()
   }, [sections])
-  return ({ currentTarget: root, target: control }: FocusEvent<HTMLDivElement>) => {
+  // Remember only a focused button being activated, never a position from an earlier visit.
+  return ({ currentTarget: root, target }: MouseEvent<HTMLDivElement>) => {
+    previous.current = null
+    const control = target instanceof Element ? target.closest('button') : null
+    if (!control || control !== document.activeElement) return
     const main = control.closest('.finding')?.querySelector<HTMLElement>('.finding__main')
     const index = main ? Array.from(root.querySelectorAll<HTMLElement>(selector)).indexOf(main) : -1
-    previous.current = index < 0 ? null : { root, control, index }
+    if (index < 0) return
+    const saved = { root, control, index }
+    previous.current = saved
+    requestAnimationFrame(() => {
+      if (previous.current === saved) previous.current = null
+    })
   }
 }

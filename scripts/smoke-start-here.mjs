@@ -41,12 +41,18 @@ try {
         await page.waitForFunction(n => document.querySelectorAll('.review__group .finding').length === n, keys.length - 1)
         const focused = () => cards.first().locator('.finding__main').evaluate(el => el === document.activeElement)
         assert(await focused())
+        assert.match(await jump.getAttribute('aria-label'), /First:/)
         await first.locator('.finding__action--answer').first().click()
         await first.locator('textarea').fill('Checked this with the team')
         await first.getByRole('button', { name: 'Save answer' }).press('Enter')
         await page.waitForFunction(n => document.querySelectorAll('.review__group .finding').length === n, keys.length - 2)
         assert(await focused())
         assert.equal(await first.locator('.finding').count(), 3)
+        // A separate edit after leaving the list must not return focus to a card.
+        await cards.first().locator('.finding__main').evaluate(el => el.blur())
+        await first.getByRole('button', { name: /^Put this question aside/ }).first().evaluate(el => el.click())
+        await page.waitForFunction(n => document.querySelectorAll('.review__group .finding').length === n, keys.length - 3)
+        assert(await page.evaluate(() => document.activeElement === document.body))
       }
       await page.close()
     }

@@ -99,7 +99,8 @@ export function useBlockerJump({
   const activeJump = broken === 0 ? null : blockerJump
   const [lastJump, setLastJump] = useState<{ key: string; section: ReviewSection; diagram: string }>()
   const diagram = useDiagrams(state => state.id)
-  const after = lastJump?.diagram === diagram ? lastJump : undefined
+  const after = lastJump?.diagram === diagram && where[lastJump.section].some(card => presentationKey(card) === lastJump.key)
+    ? lastJump : undefined
   const firstBlocker = useMemo(
     () => (broken > 0 ? firstBlockerIn(where, deploymentKeys, view === 'conceptual', after) : null),
     [broken, where, deploymentKeys, view, after],
