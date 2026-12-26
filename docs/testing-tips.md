@@ -2,6 +2,18 @@
 
 Problems already met while testing Sruja. Read the part you need.
 
+## Repeated Check runs on a pull request
+
+A push to a PR branch normally triggers one Check run through `synchronize`. The separate `push` trigger
+only watches `main`. Opening, reopening or editing a PR also starts Check. An edit can change the title
+checked by `conventional-title` or the base used to decide which files changed. Even a description edit
+can start a run with the same commit. GitHub cancels superseded runs for the same PR.
+
+To avoid extra runs, prepare the title and description before opening the PR and combine later edits.
+For repeated runs, compare the event, head SHA and creation time in Actions. On #845, three
+`pull_request` runs started for `d968d877` in 26 seconds. The run records alone do not identify
+which edits occurred.
+
 ## Browser checks
 
 - Start from empty storage and serve a fresh build on its own port, so the test cannot touch your own diagrams.
