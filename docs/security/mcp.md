@@ -142,7 +142,9 @@ nothing of this section exists: the server has its six tools, opens no port and 
   Every answer carries `Content-Security-Policy` (`default-src 'self'`; scripts only from the
   page's own files, an inline script only by its hash, and eval, which the editor needs to compile
   its schema validators; `connect-src 'self'`; `frame-ancestors 'none'`), `X-Content-Type-Options:
-  nosniff`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+  nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and
+  `Cross-Origin-Resource-Policy: same-origin`. The answer the server writes itself for a request
+  it cannot parse carries them too.
 - **Pairing.** The command opens the browser at `http://127.0.0.1:<port>/#link=<code>`. The code is
   random, works once and stands for 60 seconds. The page exchanges it for a random session secret,
   takes the code out of its address with `history.replaceState`, keeps the secret in memory only,
@@ -163,6 +165,9 @@ nothing of this section exists: the server has its six tools, opens no port and 
   crash leaves either the old file or the new one; the file's permissions are kept, and a failed
   write leaves the old file untouched. No tool of the server writes anything, and the agent has
   no way to make the page save.
+- **Before anything starts.** The file must be one the editor can open, or the command exits with
+  the reason. An empty file is the one exception: it is a new file, which the editor opens as an
+  empty diagram linked to it, and the first Save writes.
 
 ### What the agent reads and sends through the link
 
@@ -175,9 +180,11 @@ untrusted diagram text, and none writes a file.
   drawn or typed is in it, and so is any text a diagram carries.
 - `suggest_change` holds **one** patch in the version 1 patch format of `review_preview`, with a
   reason and a source (a file and an optional line), against the revision `open_diagram` returned.
-  The patch is checked to hold against the open diagram before it is held, with the same repair
-  hints as a preview. It is held as pending only: nothing is applied, nothing is written, and the
-  page only reads it. A suggestion made against an older revision is refused with `stale_revision`.
+  The patch may hold nothing but `patchVersion` and `operations`: evidence, decisions and packs
+  never ride on it. It is checked to hold against the open diagram, and what it makes to be a
+  diagram the packs parse, before it is held, with the same repair hints as a preview. It is held
+  as pending only: nothing is applied, nothing is written, and the page only reads it. A
+  suggestion made against an older revision is refused with `stale_revision`.
   One waits at a time; one made against a diagram that is no longer open makes room for a new one,
   and one still current does not.
 - `stop_link` ends the link now: the port closes, the page's secret stops working, and every
@@ -254,9 +261,11 @@ outside this server.
 - `cli/src/link/linkedFile.test.ts` - the one file: refused saves for a change on disk, for a
   parent or a file swapped for a link, for a body that does not read, and a failed write that
   leaves the old file whole.
-- `cli/src/link/serveLink.test.ts` - the port on 127.0.0.1: wrong Host and foreign Origin
-  refused, only listed files served with no way to walk out, the headers on every answer, pairing
-  once, oversized and malformed bodies, the connection cap, and a stop that closes it.
+- `cli/src/link/serveLink.test.ts` and `serveLink.file.test.ts` - the port on 127.0.0.1: wrong
+  Host and foreign Origin refused, only listed files served with no way to walk out, the headers
+  on every answer, pairing once, a save only with the revision it opened with and never over a
+  change on disk, oversized and malformed bodies, the connection cap, a stop that closes it, and
+  a hung-up client or a stop mid-save that leaves the file whole.
 - `cli/src/mcp/linkTools.test.ts` - the three tools offered only with the link on: labelled
   output, a stale suggestion refused, a patch that does not hold refused with a repair, and
   everything refused after a stop.

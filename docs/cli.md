@@ -458,8 +458,10 @@ sruja mcp --project <dir> --link <file>
 This is the command of [issue #941](https://github.com/sruja-ai/sruja/issues/941): the server as
 above, and the editor served on `127.0.0.1` with that one diagram file open in it. Run it from
 the project folder and name the file as you would on the command line, for example
-`--link architecture/orders.json`. The file must be inside the grants; `--link` can also go with
-`--allow`. Only the packed command serves the editor (`npm run build:cli`, or the agent plugin):
+`--link architecture/orders.json`. The file must be inside the grants and must exist; `--link`
+can also go with `--allow`. An empty file opens as a new diagram, so the command can start one:
+the first Save writes it. A file the editor cannot open is refused before anything starts, with
+the reason. Only the packed command serves the editor (`npm run build:cli`, or the agent plugin):
 from a checkout the option is refused, since nothing is packaged beside the source.
 
 What happens:
