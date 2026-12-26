@@ -1,0 +1,90 @@
+import { describe, expect, it, vi } from 'vitest'
+import { LinkRefused, localLinkClient, localLinkCodeIn, pairLocalLink } from './client.ts'
+
+const ORIGIN = 'http://127.0.0.1:51731'
+const CODE = 'k'.repeat(43)
+const SECRET = 's'.repeat(43)
+
+/** A link that answers what it is told to, and remembers what it was asked. */
+function link(answer: (path: string, init: RequestInit) => { status: number; body: unknown } = () => ({ status: 404, body: { error: 'no such request' } })) {
+  const asked: { path: string; method: string; headers: Record<string, string>; body: unknown }[] = []
+  const fetch = vi.fn(async (url: string | URL, init: RequestInit = {}) => {
+    const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([name, value]) => [name.toLowerCase(), String(value)]))
+    asked.push({ path: new URL(url).pathname, method: init.method ?? 'GET', headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined })
+    const { status, body } = answer(new URL(url).pathname, init)
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  })
+  return { fetch, asked }
+}
+
+describe('the page side of the local link', () => {
+  it('finds the code only where the link put it: after the #, under its own name', () => {
+    expect(localLinkCodeIn('#link=' + CODE)).toBe(CODE)
+    expect(localLinkCodeIn('#s=abc&link=' + CODE)).toBe(CODE)
+    expect(localLinkCodeIn('#link=')).toBeNull()
+    expect(localLinkCodeIn('#link=too-short')).toBeNull()
+    expect(localLinkCodeIn('#link=has%20spaces-has-spaces-has-spaces-has-spaces')).toBeNull()
+    expect(localLinkCodeIn('#s=share&k=key')).toBeNull()
+    expect(localLinkCodeIn('')).toBeNull()
+  })
+
+  it('exchanges the code once for the secret, and takes the code out of the address at once', async () => {
+    const { fetch, asked } = link((path) => (path === '/link/pair' ? { status: 200, body: { secret: SECRET } } : { status: 404, body: {} }))
+    const replaced: string[] = []
+    const client = await pairLocalLink(CODE, {
+      origin: ORIGIN,
+      path: '/?d=orders',
+      replaceState: (url) => replaced.push(url),
+    }, fetch)
+
+    expect(asked).toEqual([{ path: '/link/pair', method: 'POST', headers: { 'content-type': 'application/json' }, body: { code: CODE } }])
+    expect(replaced).toEqual(['/?d=orders'])
+    // The secret is sent as a header on every later ask, and in nothing else.
+    await client.readFile().catch(() => undefined)
+    expect(asked.at(-1)).toEqual({ path: '/link/file', method: 'GET', headers: { authorization: `Bearer ${SECRET}` }, body: undefined })
+    expect(JSON.stringify(asked.slice(1))).not.toContain(CODE)
+  })
+
+  it('says the code did not work, without a secret, when the link refuses the exchange', async () => {
+    const { fetch } = link(() => ({ status: 401, body: { error: 'unpaired' } }))
+    const replaced: string[] = []
+    await expect(pairLocalLink(CODE, { origin: ORIGIN, path: '/', replaceState: (url) => replaced.push(url) }, fetch)).rejects.toMatchObject({ status: 401 })
+    // Nothing was exchanged, so the address is left as it is: the code is still the page's to see.
+    expect(replaced).toEqual([])
+  })
+
+  it('reads the file, saves it with the revision it opened with, shares what is open, and stops', async () => {
+    const { fetch, asked } = link((path, init) => {
+      if (path === '/link/file') return init.method === 'PUT' ? { status: 200, body: { revision: 'sha256:new' } } : { status: 200, body: { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: '{}' } }
+      if (path === '/link/open') return init.method === 'DELETE' ? { status: 200, body: { revision: null } } : { status: 200, body: { revision: 'sha256:open', suggestion: null } }
+      if (path === '/link/stop') return { status: 200, body: { stopped: true } }
+      return { status: 404, body: {} }
+    })
+    const client = localLinkClient(SECRET, ORIGIN, fetch)
+
+    expect(await client.readFile()).toEqual({ name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: '{}' })
+    expect(await client.saveFile('{"a":1}', 'sha256:old')).toEqual({ revision: 'sha256:new' })
+    expect(asked.at(-1)).toMatchObject({ path: '/link/file', method: 'PUT', body: { revision: 'sha256:old', text: '{"a":1}' }, headers: { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' } })
+
+    const shared = { name: 'orders', diagram: { version: 1, nodes: [], edges: [] }, selection: { nodes: ['a'], edges: [] } }
+    expect(await client.shareOpen(shared)).toEqual({ revision: 'sha256:open' })
+    expect(asked.at(-1)).toMatchObject({ path: '/link/open', method: 'PUT', body: shared })
+    expect(await client.readOpen()).toEqual({ revision: 'sha256:open', suggestion: null })
+    // Taking back what was shared carries nothing of what is open now: not even its name.
+    await client.unshareOpen()
+    expect(asked.at(-1)).toEqual({ path: '/link/open', method: 'DELETE', headers: { authorization: `Bearer ${SECRET}` }, body: undefined })
+    await client.stop()
+    expect(asked.at(-1)).toMatchObject({ path: '/link/stop', method: 'POST' })
+  })
+
+  it('refuses with the status and the reason the link gives, and never reads a body that is not JSON', async () => {
+    const { fetch } = link((path, init) => (path === '/link/file' && init.method === 'PUT' ? { status: 409, body: { error: 'conflict', reason: 'orders.json changed on disk after it was opened' } } : { status: 410, body: { error: 'gone' } }))
+    const client = localLinkClient(SECRET, ORIGIN, fetch)
+    await expect(client.saveFile('{}', 'sha256:old')).rejects.toMatchObject({ status: 409, error: 'conflict', reason: 'orders.json changed on disk after it was opened' })
+    await expect(client.readFile()).rejects.toMatchObject({ status: 410, error: 'gone' })
+
+    const plain = vi.fn(async () => new Response('<html>nope</html>', { status: 500 }))
+    await expect(localLinkClient(SECRET, ORIGIN, plain).readFile()).rejects.toBeInstanceOf(LinkRefused)
+    await expect(localLinkClient(SECRET, ORIGIN, plain).readFile()).rejects.toMatchObject({ status: 500 })
+  })
+})

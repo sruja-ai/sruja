@@ -449,6 +449,59 @@ in `proposedEvidence.records` as a finished record. The server adds the revision
 check and target in that file, not in the change proposed beside it. A person can add the record to `policyRecords`. An entry with
 any other field is refused, so an agent cannot write a decision or name a person as its author.
 
+### Open the editor beside the agent: `--link`
+
+```sh
+sruja mcp --project <dir> --link <file>
+```
+
+This is the command of [issue #941](https://github.com/sruja-ai/sruja/issues/941): the server as
+above, and the editor served on `127.0.0.1` with that one diagram file open in it. Run it from
+the project folder and name the file as you would on the command line, for example
+`--link architecture/orders.json`. The file must be inside the grants and must exist; `--link`
+can also go with `--allow`. An empty file opens as a new diagram, so the command can start one:
+the first Save writes it. A file the editor cannot open is refused before anything starts, with
+the reason. Only the packed command serves the editor (`npm run build:cli`, or the agent plugin):
+from a checkout the option is refused, since nothing is packaged beside the source.
+
+What happens:
+
+1. The command opens your browser at `http://127.0.0.1:<port>/#link=<code>` and prints the same
+   address on stderr. The code works once and stands for 60 seconds. The browser is not given
+   the address itself, since another account on this machine could read it out of a process's
+   arguments: it is given a temporary page, readable by you alone, that sends it on to the
+   address. That page is removed once the editor has paired, and in any case within the minute.
+   `--no-open` prints the address without opening a browser.
+2. The page exchanges the code for a session secret, drops the code from its address, and keeps
+   the secret in memory only. It opens the file and links the diagram to it: Ctrl/Cmd+S saves back
+   to that file. While you have another diagram open in this editor, the agent sees no diagram;
+   it sees the linked one again when you return to it.
+3. A save is refused, and both versions kept, when the file changed on disk since it was opened.
+   Choose "Save to…" to keep a copy. Only your Save writes the file; the agent has no tool that does.
+4. A reload or a second tab has no code. The page says so, and tells you to download a copy first:
+   the next run of the command serves a new address, and what this browser kept under the old one
+   cannot be opened from there. The command prints that it must be started again for a new address.
+
+With the link on the server offers three more tools. Each labels what it returns as untrusted
+diagram text, and none writes a file.
+
+- `open_diagram` takes no arguments. It returns the diagram you have open **as it is now, with
+  unsaved changes**, as `diagram`, with `name`, `selection` (the block and connection ids picked),
+  `revision` (made from that content), the file's `path` and `fileRevision` (the revision of the
+  file as the link last read or wrote it), and `suggestion` when one is waiting. While you have
+  another diagram open in the editor, `diagram`, `name`, `selection` and `revision` are left out:
+  nothing of another diagram is sent.
+- `suggest_change` takes `baseRevision` (the `revision` of `open_diagram`), `patch` (a version 1
+  patch as `review_preview` takes), `reason` and `source` (`file`, and `line` when there is one).
+  The patch must hold against the open diagram, or it is refused with a repair. A suggestion made
+  against an older revision is refused with `stale_revision`: read the diagram again. It is held
+  as pending only; nothing is applied. One waits at a time.
+- `stop_link` takes no arguments and ends the link now.
+
+What the agent reads and sends through the link, and what it still cannot do, is set out in
+[security/mcp.md](security/mcp.md#the-local-link---link). The screens that show a suggestion and
+let a person accept or discard it are not built yet.
+
 Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
 what it cannot protect against.

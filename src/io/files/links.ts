@@ -56,7 +56,7 @@ function write(storage: StorageLike, book: Book): boolean {
 }
 
 function isProviderId(value: unknown): value is ProviderId {
-  return value === 'local' || value === 'drive'
+  return value === 'local' || value === 'drive' || value === 'link'
 }
 
 function asRef(value: unknown): FileRef | null {

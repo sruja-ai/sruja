@@ -5,6 +5,7 @@ import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
+import { localLinkIn } from './io/localLink/asked.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { SaveChangedError } from './io/startupStorage.ts'
 import { requireStartupStyles } from './io/startupStyles.ts'
@@ -72,6 +73,8 @@ const requestedExample = exampleLinkIn(window.location.search)
 // The address the page arrived at, read once: the landing that follows writes the address of where
 // it actually stood, and the local route in the address has to be read before that can happen.
 const incomingSearch = window.location.search
+// Whether the local link's command served this page, and the one-time code its address carries. Null on every other page.
+const localLink = localLinkIn({ hash: window.location.hash }, document)
 
 export function App() {
   const [ready, setReady] = useState(false)
@@ -135,7 +138,10 @@ export function App() {
       // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
       const followed = await followPageLinks({ hash: window.location.hash, search: incomingSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')), unavailableDiagramIds)
-      useUi.getState().setTips(await welcome(first, followed.opened))
+      // A page the local link served opens the one file its command was started with, before anything is shown. The code
+      // that pairs and saves loads only there, so the hosted site carries none of it.
+      const openedLinked = localLink === null ? false : await (await import('./state/localLinkMode.ts')).openLinkedFile(localLink.code)
+      useUi.getState().setTips(await welcome(first, followed.opened || openedLinked))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
       offerRefusedVersion()
@@ -183,7 +189,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="app app--loading">
-        <div className="app__loading">{following ? 'Opening the shared diagram…' : requestedExample ? 'Opening the example…' : 'Restoring your diagram…'}</div>
+        <div className="app__loading">{following ? 'Opening the shared diagram…' : requestedExample ? 'Opening the example…' : localLink ? 'Opening the diagram file…' : 'Restoring your diagram…'}</div>
         <Toasts />
       </div>
     )

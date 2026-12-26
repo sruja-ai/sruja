@@ -5,10 +5,12 @@
  *
  * Run `npm run build:plugins` from the repository root. The output lands in `dist-plugins/`.
  */
-import { chmod, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'vite'
+import { buildEditorInto } from './package-standalone.mjs'
 import pkg from '../package.json' with { type: 'json' }
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -106,8 +108,11 @@ export async function launcherWithNodeRange(range) {
   return source.replace(marker, JSON.stringify(range))
 }
 
-/** Writes one plugin: its manifest, the skill, the tool, the licences and any host-specific files. */
-async function writePlugin(outDir, host, manifest, filesOfHost) {
+/**
+ * Writes one plugin: its manifest, the skill, the tool with the editor beside it, the licences and
+ * any host-specific files. `editor` is the built editor to copy, which the local link serves.
+ */
+async function writePlugin(outDir, host, manifest, filesOfHost, editor) {
   const plugin = join(outDir, host, 'sruja')
   const manifestDir = host === 'claude' ? '.claude-plugin' : '.codex-plugin'
   await mkdir(join(plugin, manifestDir), { recursive: true })
@@ -117,6 +122,8 @@ async function writePlugin(outDir, host, manifest, filesOfHost) {
   await mkdir(join(plugin, 'skills/sruja/scripts'), { recursive: true })
   await writeFile(join(plugin, 'skills/sruja/scripts/sruja.mjs'), await launcherWithNodeRange(readEnginesNode(pkg)))
   await copyLicences(plugin, await bundleTool(join(plugin, 'cli')))
+  // The tool finds the editor beside itself (cli/src/link/editorFiles.ts), so it sits next to cli/sruja.js.
+  await cp(editor, join(plugin, 'cli/editor'), { recursive: true })
   for (const [name, contents] of Object.entries(filesOfHost)) await writeFile(join(plugin, name), JSON.stringify(contents, null, 2) + '\n')
   return plugin
 }
@@ -146,13 +153,20 @@ export async function buildPlugins({ outDir = join(ROOT, 'dist-plugins') } = {})
   await readFile(join(ROOT, SKILL_SOURCE, 'SKILL.md'), 'utf8')
   await rm(outDir, { recursive: true, force: true })
   const made = manifests(pkg.version)
-  await mkdir(join(outDir, '.claude-plugin'), { recursive: true })
-  await mkdir(join(outDir, '.agents/plugins'), { recursive: true })
-  await writeFile(join(outDir, '.claude-plugin/marketplace.json'), JSON.stringify(made.claudeMarketplace, null, 2) + '\n')
-  await writeFile(join(outDir, '.agents/plugins/marketplace.json'), JSON.stringify(made.codexMarketplace, null, 2) + '\n')
-  const claude = await writePlugin(outDir, 'claude', made.claudePlugin, { '.mcp.json': made.claudeMcp })
-  const codex = await writePlugin(outDir, 'codex', made.codexPlugin, {})
-  return { outDir, claude, codex }
+  // Built once, as the standalone bundle is, and copied into each plugin.
+  const editor = await mkdtemp(join(tmpdir(), 'sruja-plugin-editor-'))
+  try {
+    await buildEditorInto(ROOT, editor)
+    await mkdir(join(outDir, '.claude-plugin'), { recursive: true })
+    await mkdir(join(outDir, '.agents/plugins'), { recursive: true })
+    await writeFile(join(outDir, '.claude-plugin/marketplace.json'), JSON.stringify(made.claudeMarketplace, null, 2) + '\n')
+    await writeFile(join(outDir, '.agents/plugins/marketplace.json'), JSON.stringify(made.codexMarketplace, null, 2) + '\n')
+    const claude = await writePlugin(outDir, 'claude', made.claudePlugin, { '.mcp.json': made.claudeMcp }, editor)
+    const codex = await writePlugin(outDir, 'codex', made.codexPlugin, {}, editor)
+    return { outDir, claude, codex }
+  } finally {
+    await rm(editor, { recursive: true, force: true })
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
