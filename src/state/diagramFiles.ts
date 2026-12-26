@@ -29,7 +29,7 @@ function keptLinks(diagrams: readonly { model: Model }[]): string | undefined {
   return teams ? 'This file keeps the links from blocks to other teams’ systems, without their names.' : undefined
 }
 
-function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {
+function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label' | 'forceAllowed'>, doing: 'open' | 'save', ref?: FileRef): void {
     const { id, label } = provider
     if (problem === 'cancelled') return
     if (doing === 'open') {
