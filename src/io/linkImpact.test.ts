@@ -41,7 +41,7 @@ describe('what a link touches', () => {
   it('follows a linked connection from the block that calls, and leaves the other callers out', () => {
     expect(said([diagram('main', nodes([]), edges(['Orders-Payments']))])).toEqual({
       linked: ['Orders → Payments in main diagram'],
-      dependents: ['Orders → Orders → Payments', 'Storefront → Orders → Orders → Payments'],
+      dependents: ['Orders → Payments', 'Storefront → Orders → Payments'],
     })
   })
 
@@ -55,7 +55,7 @@ describe('what a link touches', () => {
     const drawn = (linked: string[], connection: object) => [diagram('main', nodes(linked), [{ ...edge('Orders', 'Reports', { interaction: 'takes' }), id: 'takes', ...connection }])]
     expect(said(drawn(['Orders'], {})).dependents).toEqual(['Reports → Orders'])
     expect(said(drawn(['Reports'], {})).dependents).toEqual([])
-    expect(said(drawn([], { externalLinks })).dependents).toEqual(['Reports → Orders → Reports'])
+    expect(said(drawn([], { externalLinks })).dependents).toEqual(['Reports → Orders'])
   })
 
   it('tells linked blocks of one name apart, the way the places are listed', () => {

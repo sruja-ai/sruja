@@ -1,3 +1,4 @@
+import { dependentEndOf } from '../model/connections.ts'
 import { placesOfLink } from '../model/externalLinks.ts'
 import type { ExternalLinkPlace } from '../model/externalLinks.ts'
 import { dependentsOf } from './impact.ts'
@@ -31,13 +32,18 @@ export function linkImpactOf(diagrams: readonly StoredDiagram[], openId: string,
   })
   const placeNames = linked.map((place) => place.name)
   const labelOf = ({ name, diagramName }: LinkedPlace) => (isRepeated(placeNames, name) ? `${name} in ${diagramName}` : name)
-  const edges = new Map(system.map((diagram) => [diagram.id, new Map(diagram.model.edges.map((edge) => [edge.id, edge]))]))
+  const models = new Map(system.map((diagram) => [diagram.id, diagram.model]))
 
   const blocks = linked.flatMap((place) => (place.target.kind === 'block' ? [{ diagramId: place.diagramId, blockId: place.target.id, name: labelOf(place) }] : []))
   const connections = linked.flatMap((place) => {
     const { diagramId, target } = place
-    const edge = target.kind === 'connection' ? edges.get(diagramId)?.get(target.id) : undefined
-    return edge === undefined ? [] : [{ diagramId, edge, name: labelOf(place) }]
+    const model = models.get(diagramId)
+    const edge = target.kind === 'connection' ? model?.edges.find((own) => own.id === target.id) : undefined
+    if (!model || edge === undefined) return []
+    // A path along the connection ends on the block at its far side: "Orders reads from Stock", not "from Orders → Stock".
+    const farSide = edge[dependentEndOf(edge) === 'from' ? 'to' : 'from']
+    const name = model.nodes.find((node) => node.id === farSide)?.name ?? place.name
+    return [{ diagramId, edge, name: isRepeated(placeNames, place.name) ? `${name} in ${place.diagramName}` : name }]
   })
   return { linked, ...dependentsOf(system, blocks, connections) }
 }
