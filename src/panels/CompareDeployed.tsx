@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity, valueChangeId } from '../io/deployed/diff.ts'
+import { useRef, useState } from 'react'
+import { applyDeployedChanges, deployedRecordOf, toggleIgnoredIdentity, valueChangeId } from '../io/deployed/diff.ts'
 import type { AcceptedDeployed } from '../io/deployed/diff.ts'
 import { normalizeResourceName } from '../io/deployed/resourceName.ts'
 import type { DeployedSource } from '../io/deployed/shared.ts'
@@ -14,7 +14,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { DeployedValueChanges } from './DeployedValueChanges.tsx'
-import { deployedProposal } from '../io/deployed/proposal.ts'
+import { useDeploymentPlan } from './useDeploymentPlan.ts'
 import { ProposalReview } from './ProposedChange.tsx'
 import { ComparisonResult } from './ComparisonResult.tsx'
 
@@ -73,26 +73,13 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     setScopeName('')
   }
 
-  const applyPacks = useMemo(
-    () => [...packs, ...deployedPacks.filter((pack) => !packs.some((own) => own.id === pack.id))],
-    [packs, deployedPacks],
-  )
-  const scope = scopeName.trim() === '' ? (source ?? 'deployed') : `${source ?? 'deployed'}:${scopeName.trim()}`
+  const { diff, plan, scope, applyPacks } = useDeploymentPlan(reviewBase, deployed, packs, deployedPacks, source, scopeName, chosen, filename)
   const stale = reviewBase !== mine
   const memory = reviewBase.deployed
   const savedMappings = memory ? Object.keys(memory.mappings).length : 0
   const savedIgnored = memory ? memory.ignored.length : 0
   const replacesOtherScope = Boolean(memory && memory.scope !== scope && (savedMappings > 0 || savedIgnored > 0))
   const scopeBlocked = replacesOtherScope && !replaceScopeConfirmed
-  const diff = useMemo(() => {
-    if (!deployed) return null
-    const raw = diffDeployed(reviewBase, deployed, applyPacks, reviewBase.deployed, scope)
-    return Object.entries(chosen).reduce((read, [deployedName, currentId]) => confirmAmbiguous(read, deployedName, currentId), raw)
-  }, [reviewBase, deployed, applyPacks, scope, chosen])
-  const plan = useMemo(() => {
-    if (!diff) return null
-    return deployedProposal(reviewBase, diff, applyPacks, scope, filename)
-  }, [reviewBase, diff, applyPacks, scope, filename])
   const hasChanges = diff ? diff.addedNodes.length + diff.addedEdges.length + diff.missingNodes.length + diff.missingEdges.length + diff.renameOptions.length + diff.ambiguous.length + diff.changedValues.length > 0 : false
 
   const recheck = () => {

@@ -1,6 +1,5 @@
 [
   "src/canvas/keyboard.ts",
-  "src/canvas/routing.ts",
   "src/io/exports.ts",
   "src/io/storage.ts",
   "src/model/flows.ts",

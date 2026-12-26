@@ -19,7 +19,7 @@ import { OverviewEditor } from './OverviewEditor.tsx'
 import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
 import { OverviewConcerns } from './OverviewConcerns.tsx'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
-import { backToDiagram, revealSelectedTab } from './overviewTabs.ts'
+import { backToDiagram, revealSelectedTab, TABS, type TabId, walkTabs } from './overviewTabs.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
 import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
@@ -35,17 +35,6 @@ const DependantSystems = import.meta.env.VITE_DEPENDANTS === '1' ? lazyPart(() =
  * plus the edits on screen, and it writes nothing: switching back leaves the drawing, the unsaved
  * edits, the selection and the view exactly as they were.
  */
-
-const TABS = [
-  { id: 'home', label: 'Overview' },
-  { id: 'journeys', label: 'Journeys' },
-  { id: 'diagrams', label: 'Diagrams' },
-  { id: 'ownership', label: 'Ownership' },
-  { id: 'review', label: 'Review' },
-  { id: 'changes', label: 'Changes' },
-] as const
-
-type TabId = (typeof TABS)[number]['id']
 
 /** The one reading of the system the overview shows, shared by every part of it. */
 export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
@@ -188,16 +177,6 @@ export function SystemOverview({ tour }: { tour?: ReactNode } = {}) {
       {writing && <OverviewEditor words={words} all={recordedJourneysOf(members)} onClose={() => setWriting(false)} />}
     </main>
   )
-}
-
-/** Left and right walk the tabs, the way a row of tabs is walked. */
-function walkTabs(event: React.KeyboardEvent, at: TabId, go: (tab: TabId) => void): void {
-  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-  const at_ = TABS.findIndex((one) => one.id === at)
-  const next = event.key === 'ArrowRight' ? (at_ + 1) % TABS.length : (at_ + TABS.length - 1) % TABS.length
-  go(TABS[next]!.id)
-  document.getElementById(`overview-tab-${TABS[next]!.id}`)?.focus()
-  event.preventDefault()
 }
 
 /** Lands the reader on a diagram, or on a block inside one, and puts the page away. The opening is
