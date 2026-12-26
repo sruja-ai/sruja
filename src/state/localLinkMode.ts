@@ -28,7 +28,7 @@ export function linkPage(): LinkPage {
 /**
  * Starts the editor's side of the link on a page the link served: exchanges the code (or asks
  * without one, so the command hears that the page came with none), opens the one file the
- * command was started with, and shares what is open from then on. Returns whether the file
+ * command was started with, and shares what is open from then on. Returns whether a diagram
  * opened. The drawing is never changed by anything but the person.
  */
 export async function openLinkedFile(code: string | null, page: LinkPage = linkPage(), fetch?: LinkFetch): Promise<boolean> {
@@ -44,6 +44,7 @@ export async function openLinkedFile(code: string | null, page: LinkPage = linkP
     return false
   }
   registerProvider(linkFileProvider(client))
+  // A blank file opens as a new diagram linked to it; one the editor cannot read opens nothing and says so.
   const opened = await useDiagrams.getState().openRemote('link')
   if (opened) shareWhileOpen(client)
   return opened

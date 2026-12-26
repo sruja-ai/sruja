@@ -16,7 +16,7 @@ const textOf = (diagram: unknown) => `${JSON.stringify(diagram, null, 2)}\n`
 type Asked = { path: string; method: string; body: unknown }
 
 /** A link as the page sees it: it answers what it is told, and remembers what it was asked. */
-function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: number; file?: unknown } = {}) {
+function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: number; file?: unknown; text?: string } = {}) {
   const asked: Asked[] = []
   const fetch = vi.fn(async (url: string | URL, init: RequestInit = {}) => {
     const path = new URL(url).pathname
@@ -26,7 +26,7 @@ function link(options: { paired?: boolean; saveStatus?: number; shareStatus?: nu
     const answer = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
     if (path === '/link/pair') return options.paired === false ? answer(401, { error: 'unpaired' }) : answer(200, { secret: SECRET })
     if (path === '/link/file') {
-      return method === 'PUT' ? answer(options.saveStatus ?? 200, options.saveStatus === 409 ? { error: 'conflict' } : { revision: 'sha256:new' }) : answer(200, { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: textOf(options.file ?? DIAGRAM) })
+      return method === 'PUT' ? answer(options.saveStatus ?? 200, options.saveStatus === 409 ? { error: 'conflict' } : { revision: 'sha256:new' }) : answer(200, { name: 'orders.json', path: '/p/orders.json', revision: 'sha256:old', text: options.text ?? textOf(options.file ?? DIAGRAM) })
     }
     if (path === '/link/open') return answer(options.shareStatus ?? 200, { revision: 'sha256:open', suggestion: null })
     return answer(404, { error: 'no such request' })
@@ -75,6 +75,27 @@ describe('the editor on a page the local link served', () => {
     expect(availableProviders().some((one) => one.id === 'link')).toBe(false)
     expect(now().file).toEqual({ provider: 'link', id: '/p/orders.json', name: 'orders.json', version: 'sha256:old' })
     expect(useDiagram.getState().model.nodes.map((node) => node.name)).toEqual(['Orders'])
+  })
+
+  it('opens an empty linked file as a new diagram linked to it, so the first save writes the file', async () => {
+    const { fetch, asked } = link({ text: '  \n' })
+    expect(await openLinkedFile(CODE, page().page, fetch)).toBe(true)
+
+    expect(now().file).toMatchObject({ provider: 'link', id: '/p/orders.json', version: 'sha256:old' })
+    expect(useDiagram.getState().model.nodes).toEqual([])
+    expect(toasts().some((toast) => toast.tone === 'success' && toast.message.startsWith('Opened "orders.json"'))).toBe(true)
+
+    expect(await now().save()).toBe(true)
+    const saved = asked.find((one) => one.method === 'PUT' && one.path === '/link/file')!
+    expect(saved.body).toMatchObject({ revision: 'sha256:old' })
+    expect(JSON.parse((saved.body as { text: string }).text)).toMatchObject({ nodes: [] })
+  })
+
+  it('opens nothing and links nothing when the linked file is not a diagram, and says so', async () => {
+    const { fetch } = link({ text: '{ not a diagram' })
+    expect(await openLinkedFile(CODE, page().page, fetch)).toBe(false)
+    expect(now().file).toBeNull()
+    expect(toasts().at(-1)?.message).toContain('is not a diagram this app can open')
   })
 
   it('opens nothing and tells the person when the code does not work, asking once so the command hears of it', async () => {

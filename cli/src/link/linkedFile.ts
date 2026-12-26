@@ -42,6 +42,17 @@ export async function readLinkedFile(file: LinkedFile, roots: readonly GrantedRo
 export type SaveProblem = 'conflict' | 'moved' | 'gone' | 'tooLarge' | 'unreadable' | 'failed'
 export type SaveOutcome = { ok: true; revision: string } | { ok: false; problem: SaveProblem; reason: string }
 
+/**
+ * Why the editor could not open the file as it is, or null when it would open, or when the file
+ * is blank: a blank file is a new one, which the editor opens as an empty diagram. Throws
+ * InputError when the file cannot be read under the grants. The command asks this before it
+ * serves anything, so nobody is left with an editor that cannot show its own file.
+ */
+export async function whyNotOpenable(file: LinkedFile, roots: readonly GrantedRoot[], registry: Registry): Promise<string | null> {
+  const { text } = await readLinkedFile(file, roots)
+  return text.trim() === '' ? null : unreadableProblem(text, registry)
+}
+
 /** Why the text is not a diagram the editor could open again, or null when it is one. */
 async function unreadableProblem(text: string, registry: Registry): Promise<string | null> {
   let parsed: unknown
@@ -80,10 +91,14 @@ export async function saveLinkedFile(file: LinkedFile, roots: readonly GrantedRo
   const unreadable = await unreadableProblem(body.text, registry)
   if (unreadable !== null) return { ok: false, problem: 'unreadable', reason: unreadable.slice(0, 200) }
 
-  const mode = (await stat(real)).mode & 0o777
   const temporary = join(dirname(real), `.${basename(real)}.${randomBytes(6).toString('hex')}.tmp`)
+  let made = false
   try {
+    // The permissions are read here, as late as can be: a file that vanished meanwhile is gone, not failed.
+    const mode = (await stat(real)).mode & 0o777
     const handle = await open(temporary, 'wx', 0o600)
+    // From here the temporary file is this save's to remove; before, nothing of ours stands there.
+    made = true
     try {
       await handle.writeFile(bytes)
       await handle.sync()
@@ -103,9 +118,10 @@ export async function saveLinkedFile(file: LinkedFile, roots: readonly GrantedRo
     }
     await rename(temporary, real)
   } catch (error) {
-    // Whatever failed, the temporary file goes: the original was never touched.
-    await rm(temporary, { force: true })
-    return { ok: false, problem: 'failed', reason: error instanceof Error ? error.message : String(error) }
+    // Whatever failed after the temporary file was made, it goes: the original was never touched.
+    if (made) await rm(temporary, { force: true })
+    const vanished = typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+    return { ok: false, problem: vanished ? 'gone' : 'failed', reason: error instanceof Error ? error.message : String(error) }
   }
   return { ok: true, revision: revisionOf(bytes) }
 }

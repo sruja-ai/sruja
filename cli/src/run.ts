@@ -13,7 +13,7 @@ import { allowedRoots, projectRoot } from './mcp/paths.ts'
 import type { GrantedRoot } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
 import { packagedEditor } from './link/editorFiles.ts'
-import { linkedFileIn } from './link/linkedFile.ts'
+import { linkedFileIn, whyNotOpenable } from './link/linkedFile.ts'
 import { serveLink } from './link/serveLink.ts'
 import type { LinkServer } from './link/serveLink.ts'
 import { createLinkSession } from './link/session.ts'
@@ -265,12 +265,15 @@ function openBrowser(url: string): void {
 
 /**
  * Serves the editor of one diagram file on 127.0.0.1, linked to the server's tools. Exits 2,
- * before anything is served, when the file is not inside the grants or no editor is packaged
- * beside the command. With `open`, the browser is opened on the page with its one-time code.
+ * before anything is served, when the file is not inside the grants, is not one the editor can
+ * open (a blank file is a new one), or no editor is packaged beside the command. With `open`,
+ * the browser is opened on the page with its one-time code.
  */
 async function startLink(path: string, roots: readonly GrantedRoot[], io: Io, open: boolean): Promise<{ server: LinkServer; session: LinkSession }> {
   // The path is the person's, read from where they run the command; the grants hold it as the agent's tools would.
   const file = await linkedFileIn(path, roots)
+  const problem = await whyNotOpenable(file, roots, nodeRegistry())
+  if (problem !== null) throw new InputError(`${file.name}: cannot be opened by the editor (${problem}). Nothing was started.`)
   const editor = await packagedEditor()
   const session = createLinkSession({ file: file.given })
   const server = await serveLink({ session, file, roots, editor, registry: nodeRegistry(), onUnpaired: () => io.err(HOW_TO_GET_A_CODE) })

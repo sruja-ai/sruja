@@ -604,8 +604,10 @@ describe('sruja on the command line', () => {
         expect(await runCli(args, io), args.join(' ')).toBe(2)
         expect(err.length, args.join(' ')).toBeGreaterThan(0)
       }
-      // A file under a plain --allow grant is accepted the same way.
-      expect((await runCli(['mcp', '--allow', dir, '--link', join(dir, 'advisory.json')], recorder().io))).toBe(2)
+      // A file under a plain --allow grant passes the file checks the same way, and fails later on the missing editor.
+      const allowed = recorder()
+      expect(await runCli(['mcp', '--allow', dir, '--link', join(dir, 'advisory.json')], allowed.io)).toBe(2)
+      expect(allowed.err.join('\n')).toContain('packed command')
     } finally {
       await rm(project, { recursive: true, force: true })
     }
@@ -621,6 +623,32 @@ describe('sruja on the command line', () => {
       expect(await runCli(['mcp', '--project', project, '--link', file], io)).toBe(2)
       expect(err.join('\n')).toContain('packed command')
       expect(out).toEqual([])
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses --link before serving for a file the editor could not open, and takes a blank one as a new file', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-link-unreadable-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const broken = join(project, 'architecture', 'broken.json')
+      await writeFile(broken, '{ "version": 1, "nodes": [{"id": "a"}] }')
+      const refused = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', broken], refused.io)).toBe(2)
+      expect(refused.err.join('\n')).toContain('broken.json')
+      expect(refused.err.join('\n')).toContain('cannot be opened by the editor')
+      expect(refused.err.join('\n')).not.toContain('packed command')
+
+      // A file that is not UTF-8 is refused the same way, before anything is served.
+      await writeFile(broken, Buffer.from([0xff, 0xfe, 0xfd]))
+      expect(await runCli(['mcp', '--project', project, '--link', broken], recorder().io)).toBe(2)
+
+      // An empty file is a new one: it passes this check, and fails later only on the missing editor.
+      await writeFile(broken, '')
+      const blank = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', broken], blank.io)).toBe(2)
+      expect(blank.err.join('\n')).toContain('packed command')
     } finally {
       await rm(project, { recursive: true, force: true })
     }
