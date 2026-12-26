@@ -364,7 +364,7 @@ describe('whether a question blocks a check', () => {
     const pack: PackManifest = { id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [rule] }
     useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(pack) }])), true)
     await useDiagram.getState().open(drawing)
-    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
   }
 
   /** What the header counts, in the order it says it. */
@@ -382,7 +382,7 @@ describe('whether a question blocks a check', () => {
   const openMixedKinds = async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(mixedKinds())
-    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
   }
 
   // The evidence on #197: `npm run cli -- check --json` exits 1 with `orders->payments` (warn · invariant · violated) in
@@ -408,9 +408,10 @@ describe('whether a question blocks a check', () => {
 
     const html = renderToStaticMarkup(<Findings />)
 
-    expect(summaryOf(html)).toBe('1 info 1 blocks CI')
+    expect(summaryOf(html)).toBe('1 info Show 1 CI blocker')
     expect(cardNames(html)).toEqual([callCardName('Info', 'Ledger', 'Does not block CI · advisory')])
     expect(words(html)).toContain('Show 1 put aside')
+    expect(html).toMatch(/<button[^>]*class="review__count review__blocker-jump is-high"[^>]*aria-label="Show 1 CI blocker: Orders → Payments \(put aside\)\.[^"]*"[^>]*>Show 1 CI blocker<\/button>/)
 
     // The card as the put-aside list draws it.
     const asked = runRules(useDiagram.getState().model, [core], { includeDismissed: true }).filter((finding) => findingKey(finding) === PAYMENTS_ASKED)
@@ -421,13 +422,13 @@ describe('whether a question blocks a check', () => {
     // With the advisory put aside too, nothing is open and one still blocks: the header says so above the empty review.
     useDiagram.getState().setDismissed(['core-timeout-budget:orders->ledger'], true)
     const none = renderToStaticMarkup(<Findings />)
-    expect(summaryOf(none)).toBe('1 blocks CI')
+    expect(summaryOf(none)).toBe('Show 1 CI blocker')
     expect(words(none)).toContain('Every question about this diagram has been put aside.')
   })
 
   it('counts how many findings block beside the severity counts, as the CLI counts them', async () => {
     await openMixedKinds()
-    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 consider 1 info 1 blocks CI')
+    expect(summaryOf(renderToStaticMarkup(<Findings />))).toBe('1 consider 1 info Show 1 CI blocker')
 
     // With only the hasty caller, both calls outlast every caller: two proven overruns, both blocking.
     useDiagram.setState(createInitialState(), true)
@@ -442,7 +443,8 @@ describe('whether a question blocks a check', () => {
       callCardName('Consider', 'Payments', 'Blocks CI · invariant · violated'),
       callCardName('Consider', 'Ledger', 'Blocks CI · invariant · violated'),
     ])
-    expect(summaryOf(html)).toBe('2 consider 2 block CI')
+    expect(summaryOf(html)).toBe('2 consider Show 2 CI blockers')
+    expect(html).toMatch(/aria-label="Show 2 CI blockers\. First: Orders → Payments\.[^"]*"/)
   })
 
   // The strict pair: one rule at one severity, an invariant that is proven and one that is unverified, beside an advisory.
@@ -470,10 +472,84 @@ describe('whether a question blocks a check', () => {
       'Consider beta · One Blocks CI · invariant · violated Why? Show it on the canvas.',
       'Consider gamma · One Blocks CI · invariant · unverified Why? Show it on the canvas.',
     ])
-    expect(summaryOf(html)).toBe('3 consider 1 blocks CI 1 to confirm')
+    expect(summaryOf(html)).toBe('3 consider Show 1 CI blocker 1 to confirm')
     // Red is kept for the rule proven broken.
-    expect(html).toContain('<span class="review__count is-high">1 blocks CI</span>')
+    expect(html).toContain('class="review__count review__blocker-jump is-high"')
+    expect(html).toContain('>Show 1 CI blocker</button>')
     expect(html).toContain('<span class="review__count">1 to confirm</span>')
+  })
+
+  it('names the lower-severity blocking invariant when a high-severity advisory stands above it, and announces gate clear after resolution', async () => {
+    const highAdvisory: Rule = {
+      id: 'loud',
+      severity: 'high',
+      kind: 'advisory',
+      question: 'Loud question?',
+      why: 'Just advisory.',
+      evaluate: ({ raise, nodes }) => raise([nodes[0]!]),
+    }
+    const lowBlocker: Rule = {
+      id: 'gate',
+      severity: 'warn',
+      kind: 'invariant',
+      question: 'Stacked retries?',
+      why: 'Retries multiply across calls. Fix one layer.',
+      evaluate: ({ raise, nodes }) => (nodes.length > 1 ? raise([nodes[1]!]) : []),
+    }
+    const pack: PackManifest = { id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [highAdvisory, lowBlocker] }
+    useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(pack) }])), true)
+    await useDiagram.getState().open(model([node('alpha', 'service'), node('beta', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'conceptual' })
+
+    try {
+      const html = renderToStaticMarkup(<Findings />)
+      expect(summaryOf(html)).toBe('1 high 1 consider Show 1 CI blocker')
+      expect(html).toContain('aria-label="Show 1 CI blocker: beta. Retries multiply across calls."')
+
+      // Removing the blocking target leaves the high advisory visible and announces that nothing blocks CI.
+      await useDiagram.getState().open(model([node('alpha', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+      const after = renderToStaticMarkup(<Findings />)
+      expect(summaryOf(after)).toBe('1 high Nothing blocks CI')
+      expect(words(after)).toContain('Loud question?')
+    } finally {
+      useUi.setState({ reviewView: 'full' })
+    }
+  })
+
+  it('shows Nothing blocks CI after returning from a cleared blocker when no other findings remain', async () => {
+    const gate: Rule = {
+      id: 'gate',
+      severity: 'warn',
+      kind: 'invariant',
+      question: 'Stacked retries?',
+      why: 'Retries multiply across calls.',
+      evaluate: ({ raise, nodes }) => (nodes.length > 1 ? raise([nodes[1]!]) : []),
+    }
+    const pack: PackManifest = { id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [gate] }
+    useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(pack) }])), true)
+    await useDiagram.getState().open(model([node('alpha', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+    useUi.setState({
+      reviewScope: 'diagram',
+      reviewView: 'full',
+      reviewAccount: {
+        kind: 'cleared',
+        followed: 'gate:beta',
+        landed: null,
+        section: null,
+        stood: 'none',
+        question: 'Stacked retries?',
+        about: 'beta',
+        blocking: true,
+      },
+    })
+
+    try {
+      const html = renderToStaticMarkup(<Findings />)
+      expect(summaryOf(html)).toBe('Nothing blocks CI')
+      expect(html).toContain('role="status" aria-live="polite"')
+    } finally {
+      useUi.setState({ reviewAccount: null })
+    }
   })
 
   // A value that nobody has checked still blocks the command line's check, so the header must not say that nothing blocks.
@@ -818,7 +894,7 @@ describe('the review of the whole system', () => {
     const listing = summariesOf(saved)
     useDiagrams.setState({ listing, id: onScreen, name: diagrams.find((diagram) => diagram.id === onScreen)?.name ?? '' })
     await useDiagram.getState().open(diagrams.find((diagram) => diagram.id === onScreen)!.model)
-    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram', reviewView: 'full' })
   }
 
   beforeEach(async () => {

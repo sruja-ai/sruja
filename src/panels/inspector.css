@@ -708,6 +708,7 @@ select.text-input {
 .review__summary {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-4) var(--space-12);
   margin: 0;
   font-size: var(--text-m);
@@ -716,6 +717,31 @@ select.text-input {
 
 .review__count.is-high {
   color: var(--high);
+}
+
+.review__blocker-jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-s);
+  padding: 0 var(--space-8);
+  border: 1px solid color-mix(in srgb, var(--high) 35%, transparent);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--high) 8%, transparent);
+  font: inherit;
+  color: var(--high);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.review__blocker-jump:hover {
+  border-color: var(--high);
+  background: color-mix(in srgb, var(--high) 14%, transparent);
+}
+
+.review__blocker-jump:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .review__count.is-warn {

@@ -1,9 +1,142 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { propertyAskedAbout } from '../packs/core/deployment.ts'
+import { presentationKey } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
 import type { ReviewCards, ReviewReturn, ReviewSection } from '../state/uiReview.ts'
 import { useUi } from '../state/ui.ts'
 import { accountStands, landingOfReturn } from './reviewReturn.ts'
+
+/** How long a blocker jump keeps its card highlighted. */
+const BLOCKER_MARK_HOLDS = 5000
+
+/** The first violated invariant card in rendered review order, with its section and target finding. */
+export type BlockerTarget = {
+  question: Question
+  finding: Finding
+  key: string
+  section: ReviewSection
+  inDeployment: boolean
+}
+
+/** Active blocker jump mark carried by the target card while its highlight lasts. */
+export type BlockerJumpMark = { key: string; section: ReviewSection; targetId: string; token: number }
+
+const BLOCKER_SECTIONS: readonly ReviewSection[] = ['open', 'answered', 'aside']
+
+/** Returns the first violated invariant in rendered review order (`open`, `answered`, `aside`), or null when none block. */
+export function firstBlockerIn(
+  where: ReviewCards,
+  deploymentKeys: ReadonlySet<string>,
+  conceptual: boolean,
+): BlockerTarget | null {
+  for (const section of BLOCKER_SECTIONS) {
+    for (const question of where[section]) {
+      if (question.kind !== 'invariant' || question.outcome === 'unverified') continue
+      const finding = question.findings[0]
+      if (!finding) continue
+      const key = presentationKey(question)
+      return {
+        question,
+        finding,
+        key,
+        section,
+        inDeployment: conceptual && section === 'open' && deploymentKeys.has(key),
+      }
+    }
+  }
+  return null
+}
+
+/** Returns the first sentence of a finding reason for use in a compact accessible label. */
+export function firstReasonSentence(why: string): string {
+  const trimmed = why.trim()
+  const match = trimmed.match(/^(.+?[.!?])(?:\s|$)/)
+  return match?.[1] ?? trimmed
+}
+
+/** Scrolls the blocker card to the top of the panel and moves focus to its main button. */
+export function focusBlockerCard(key: string, section: ReviewSection): void {
+  const card = cardIn(key, section)
+  if (!card) return
+  card.scrollIntoView({ block: 'start' })
+  card.querySelector<HTMLElement>('.finding__target-row.is-marked')?.scrollIntoView({ block: 'nearest' })
+  card.querySelector<HTMLElement>('.finding__main')?.focus({ preventScroll: true })
+}
+
+/** Manages jumping from the CI blocker summary count to the first blocking card, expanding its container once. */
+export function useBlockerJump({
+  broken,
+  where,
+  deploymentKeys,
+  scope,
+  view,
+  deploymentShown,
+  asideShown,
+  openAside,
+  nameOf,
+}: {
+  broken: number
+  where: ReviewCards
+  deploymentKeys: ReadonlySet<string>
+  scope: 'diagram' | 'system'
+  view: 'full' | 'conceptual'
+  deploymentShown: boolean
+  asideShown: boolean
+  openAside: () => void
+  nameOf: (id: string) => string
+}) {
+  const [blockerJump, setBlockerJump] = useState<BlockerJumpMark | null>(null)
+  const blockerSeq = useRef(0)
+  const lastFocusedToken = useRef<number | null>(null)
+  const activeJump = broken === 0 ? null : blockerJump
+  const firstBlocker = useMemo(
+    () => (broken > 0 ? firstBlockerIn(where, deploymentKeys, view === 'conceptual') : null),
+    [broken, where, deploymentKeys, view],
+  )
+
+  useEffect(() => {
+    if (!activeJump) return
+    if (activeJump.section === 'aside' && !asideShown) return
+    if (scope === 'diagram' && view === 'conceptual' && deploymentKeys.has(activeJump.key) && !deploymentShown) return
+    if (lastFocusedToken.current !== activeJump.token) {
+      lastFocusedToken.current = activeJump.token
+      focusBlockerCard(activeJump.key, activeJump.section)
+    }
+    const timer = setTimeout(() => setBlockerJump((current) => (current?.token === activeJump.token ? null : current)), BLOCKER_MARK_HOLDS)
+    return () => clearTimeout(timer)
+  }, [activeJump, asideShown, scope, view, deploymentKeys, deploymentShown])
+
+  const blockerAction = (() => {
+    if (broken === 0 || !firstBlocker) return undefined
+    const label = `Show ${broken} CI ${broken === 1 ? 'blocker' : 'blockers'}`
+    const target = nameOf(firstBlocker.finding.targetId)
+    const sectionNote = firstBlocker.section === 'aside' ? ' (put aside)' : firstBlocker.section === 'answered' ? ' (answered)' : ''
+    const reason = firstReasonSentence(firstBlocker.question.why)
+    const ariaLabel = broken === 1
+      ? `${label}: ${target}${sectionNote}. ${reason}`
+      : `${label}. First: ${target}${sectionNote}. ${reason}`
+    return {
+      label,
+      ariaLabel,
+      onJump: () => {
+        if (firstBlocker.inDeployment && !useUi.getState().reviewDeploymentOpen) useUi.getState().setReviewDeploymentOpen(true)
+        if (firstBlocker.section === 'aside') openAside()
+        if (firstBlocker.question.findings.length > 1 && !useUi.getState().reviewOpen.includes(firstBlocker.key)) {
+          useUi.getState().setReviewOpen([...useUi.getState().reviewOpen, firstBlocker.key])
+        }
+        blockerSeq.current += 1
+        setBlockerJump({ key: firstBlocker.key, section: firstBlocker.section, targetId: firstBlocker.finding.targetId, token: blockerSeq.current })
+      },
+    }
+  })()
+
+  return {
+    blockerAction,
+    blockerJump: activeJump,
+    isBlockerMarked: (key: string, section: ReviewSection) => activeJump?.key === key && activeJump.section === section,
+  }
+}
 
 /** Where the review lands: a card, in the section it stands in, or nothing at all. A card is known by its key, which a card of the same words in another section shares: the section tells them apart. */
 export type Landed = { key: string; section: ReviewSection } | null
@@ -136,6 +269,7 @@ export function useReviewReturn(reviewReturn: ReviewReturn | null, wholeSystem: 
     said,
     // A put-aside card is landed on in its section, which stands open for it from the first draw.
     asideShown: showAside || inAside,
+    openAside: () => setShowAside(true),
     toggleAside: () => setShowAside((shown) => !shown),
   }
 }

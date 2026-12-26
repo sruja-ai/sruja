@@ -13,17 +13,19 @@ import type { ReturnAccount } from '../state/uiReview.ts'
 import { FindingCard } from './FindingCard.tsx'
 import { toggled } from './reviewWords.ts'
 
-/** Announced review counts: open questions by severity, rules proven broken, and unconfirmed values. */
+/** Announced review counts: open questions by severity, an action to jump to the first CI blocker, and unconfirmed values. */
 export function ReviewSummary({
   findings,
   deploymentCount,
   broken,
   toConfirm,
+  blockerAction,
 }: {
   findings: readonly Finding[]
   deploymentCount: number
   broken: number
   toConfirm: number
+  blockerAction?: { label: string; ariaLabel: string; onJump: () => void }
 }) {
   const counts = countBySeverity(findings)
   return (
@@ -37,11 +39,20 @@ export function ReviewSummary({
             {deploymentCount} deployment {deploymentCount === 1 ? 'assumption' : 'assumptions'} grouped separately
           </span>
         )}
-        {broken > 0 && (
+        {broken > 0 && blockerAction ? (
+          <button
+            type="button"
+            className="review__count review__blocker-jump is-high"
+            aria-label={blockerAction.ariaLabel}
+            onClick={blockerAction.onJump}
+          >
+            {blockerAction.label}
+          </button>
+        ) : broken > 0 ? (
           <span className="review__count is-high">
             {broken} {broken === 1 ? 'blocks' : 'block'} CI
           </span>
-        )}
+        ) : null}
         {toConfirm > 0 && <span className="review__count">{toConfirm} to confirm</span>}
         {/* An unconfirmed value blocks the CLI check too, so this is said only when there is neither. */}
         {broken + toConfirm === 0 && <span className="review__count">Nothing blocks CI</span>}
@@ -65,6 +76,7 @@ export function DeploymentAssumptions({
   packOf,
   wordsFor,
   leaveFrom,
+  blockerMark,
 }: {
   count: number
   expanded: boolean
@@ -79,6 +91,7 @@ export function DeploymentAssumptions({
   packOf: (finding: Finding) => string
   wordsFor: (key: string) => ReturnAccount | undefined
   leaveFrom: (question: Question) => (finding: Finding) => void
+  blockerMark?: { key: string; targetId: string; token: number }
 }) {
   return (
     <section className="review__aside review__deployment" aria-label="Deployment assumptions">
@@ -99,6 +112,7 @@ export function DeploymentAssumptions({
             {cards.map((question) => {
               const key = presentationKey(question)
               const words = wordsFor(key)
+              const jumped = blockerMark?.key === key
               return (
                 <FindingCard
                   key={key}
@@ -109,8 +123,9 @@ export function DeploymentAssumptions({
                   pack={severalPacks ? packOf(question.findings[0]!) : undefined}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}
-                  marked={focus?.keys.includes(key) === true || words !== undefined}
-                  markedRow={focus?.target}
+                  marked={focus?.keys.includes(key) === true || words !== undefined || jumped}
+                  markedRow={jumped ? blockerMark.targetId : focus?.target}
+                  revealReason={jumped ? blockerMark.token : undefined}
                   account={words}
                   leave={leaveFrom(question)}
                 />
