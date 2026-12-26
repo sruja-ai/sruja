@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Model } from '../model/types.ts'
 import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { CompareDeployed } from './CompareDeployed.tsx'
 
@@ -154,13 +155,13 @@ describe('comparing a deployed snapshot', () => {
     await panel.selectFile('invalid-compose.yml', 'volumes: {}', 'section found in the docker-compose file.')
     const invalid = panel.draw()
     expect(invalid).toContain('role="status"')
-    expect(invalid).not.toMatch(/is not listed under services|Settled by|Accept all differences/)
+    expect(invalid).not.toMatch(/is not listed under services|Settled by|Add all missing/)
 
     await panel.selectFile('clean-compose.yml', apiOnly, 'This diagram matches every block and connection in clean-compose.yml.')
     const recovered = panel.draw()
     expect(recovered).toContain('Choose another file… (clean-compose.yml)')
     expect(recovered).toContain('Settled by clean-compose.yml')
-    expect(recovered).not.toMatch(/role="status"|old scope|Accept all differences/)
+    expect(recovered).not.toMatch(/role="status"|old scope|Add all missing/)
     expect(useDiagram.getState().model).toBe(mine)
     expect(useDiagram.getState().history.past).toEqual([])
   })
@@ -169,7 +170,7 @@ describe('comparing a deployed snapshot', () => {
     const mine = beforeChanges()
     const panel = openPanel(mine)
     panel.draw()
-    await panel.selectFile('compose.yml', changedCompose, 'Accept all differences')
+    await panel.selectFile('compose.yml', changedCompose, 'Add all missing')
     expect(useDiagram.getState().model).toBe(mine)
     expect(panel.rowButtons('api → worker')).toEqual([])
 
@@ -198,28 +199,54 @@ describe('comparing a deployed snapshot', () => {
     expect(panel.draw()).toContain('This diagram matches every block and connection in compose.yml.')
   })
 
-  it('applies a batch with dependent additions, removals and a rename in one undo step', async () => {
+  it('adds everything missing in one undo step and leaves hand-drawn work and possible renames alone', async () => {
     const checkout = { ...node('checkout', 'service'), name: 'Checkout API' }
     const before = beforeChanges()
     const mine = model([...before.nodes, checkout], before.edges)
     const panel = openPanel(mine)
     panel.draw()
-    await panel.selectFile('compose.yml', changedCompose + '  checkout-api-v2: {}\n', 'Rename Checkout API')
-    panel.click('Accept all differences')
-    const reconciled = await panel.afterEdit(1)
-    expect(reconciled.nodes.map(({ name }) => name)).toEqual(['api', 'cache', 'db', 'checkout-api-v2', 'worker'])
-    const names = new Map(reconciled.nodes.map(({ id, name }) => [id, name]))
-    expect(reconciled.edges.map(({ from, to }) => [names.get(from), names.get(to)])).toEqual([
-      ['api', 'cache'], ['api', 'worker'],
+    const compose = changedCompose + '  checkout-api-v2:\n    depends_on: [db]\n'
+    await panel.selectFile('compose.yml', compose, 'Rename Checkout API')
+    panel.click('Add all missing')
+    const added = await panel.afterEdit(1)
+    expect(added.nodes.map(({ name }) => name)).toEqual(['api', 'cache', 'db', 'legacy', 'Checkout API', 'worker'])
+    const names = new Map(added.nodes.map(({ id, name }) => [id, name]))
+    expect(added.edges.map(({ from, to }) => [names.get(from), names.get(to)])).toEqual([
+      ['cache', 'db'], ['api', 'cache'], ['api', 'worker'],
     ])
-    expect(reconciled.deployed).toMatchObject({
-      scope: 'compose',
-      mappings: { 'compose:service:checkoutapiv2': 'checkout' },
-      last: { unresolved: 0, partial: true },
-    })
+    expect(added.deployed).toMatchObject({ mappings: {}, last: { unresolved: 4, partial: true } })
+
+    // What is left needs a decision for each row, so there is nothing to add in bulk.
+    expect(panel.draw()).not.toContain('Add all missing')
+    expect(panel.draw()).toContain('Rename Checkout API')
+
     expect(useDiagram.getState().history.past).toEqual([mine])
     useDiagram.getState().undo()
     expect(useDiagram.getState().model).toEqual(mine)
+  })
+
+  it('offers no bulk action when the file only lacks what was drawn by hand', async () => {
+    const panel = openPanel(model([node('api', 'service'), node('db', 'database')], [edge('api', 'db')]))
+    panel.draw()
+    await panel.selectFile('compose.yml', 'services:\n  api: {}\n  db:\n    image: postgres:17', 'Remove something only if you know it is gone.')
+    expect(panel.draw()).not.toContain('Add all missing')
+  })
+
+  it('shows the differences of a view-only diagram without any way to change it', async () => {
+    // Server rendering reads a store's initial state.
+    const ui = useUi.getInitialState()
+    ui.viewOnly = true
+    try {
+      const workers = [{ ...node('east', 'service'), name: 'Billing batch east' }, { ...node('west', 'service'), name: 'Billing batch west' }]
+      const before = beforeChanges()
+      const panel = openPanel(model([...before.nodes, ...workers, { ...node('checkout', 'service'), name: 'Checkout API' }], before.edges))
+      panel.draw()
+      await panel.selectFile('compose.yml', changedCompose + '  billing-batch: {}\n  checkout-api-v2: {}\n', 'This diagram is view-only.')
+      for (const row of ['worker (service)', 'api → cache', 'cache → db', 'legacy (database)', 'checkout-api-v2']) expect(panel.rowButtons(row)).toEqual([])
+      expect(panel.draw()).not.toMatch(/Add all missing|This is Billing batch/)
+    } finally {
+      ui.viewOnly = false
+    }
   })
 
   it('turns an explicit ambiguity choice into a rename for the selected block and environment', async () => {
