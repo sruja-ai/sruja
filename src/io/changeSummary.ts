@@ -1,5 +1,5 @@
 import { aboutValueOf, resolveAbout, safeHref } from '../model/about.ts'
-import { diffDesigns } from './compare.ts'
+import { diffDesigns } from './designDiff.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { packsOfEachSide } from './policyBaseline.ts'

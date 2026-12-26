@@ -10,6 +10,13 @@ export async function checkPolicyRetry(browser, url) {
       const button = (name) => page.getByRole('button', { name })
       await page.goto(url)
       await button('Try a review').click()
+      // The example opens as the system overview on a phone-sized screen (#932); the walk resumes the drawing from there.
+      await page.locator('.ovpage, .ovpage-loading, .react-flow__node').first().waitFor()
+      await page.waitForTimeout(500)
+      if ((await page.locator('.ovpage, .ovpage-loading').count()) > 0) {
+        await page.getByRole('button', { name: /Resume diagram/ }).click()
+        await page.locator('.ovpage').waitFor({ state: 'detached' })
+      }
       await page.locator('.react-flow__node').first().waitFor()
       await button(/^More/).first().press('Enter')
       await page.getByRole('button', { name: 'Advanced tools' }).press('Enter')

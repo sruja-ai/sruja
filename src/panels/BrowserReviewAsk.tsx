@@ -1,5 +1,5 @@
 import { Suspense, useSyncExternalStore } from 'react'
-import { browserReviewAsked, subscribeBrowserReview, withdrawBrowserReviewAsk } from './browserReview.ts'
+import { browserReviewActive, stopBrowserReview, browserReviewAsked, subscribeBrowserReview, withdrawBrowserReviewAsk } from './browserReview.ts'
 import { Dialog } from './Dialog.tsx'
 import { lazyPart } from './lazyPart.ts'
 
@@ -13,5 +13,15 @@ export function BrowserReviewAsk() {
     <Suspense fallback={null}>
       <AskSheet renderUnavailable={(notice) => <Dialog title="Allow browser agent review?" onClose={withdrawBrowserReviewAsk}>{notice}</Dialog>} />
     </Suspense>
+  )
+}
+
+export function BrowserReviewStatus() {
+  const active = useSyncExternalStore(subscribeBrowserReview, browserReviewActive, () => false)
+  if (!active) return null
+  return (
+    <button type="button" className="button agent-access" onClick={stopBrowserReview}>
+      Agent can read this · Stop
+    </button>
   )
 }

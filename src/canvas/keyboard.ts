@@ -59,7 +59,7 @@ function commitHeldWay(): void {
   const { way } = heldWay
   heldWay = null
   if (way === 'up') void useDiagrams.getState().up()
-  else useUi.getState().setPaletteTab(useUi.getState().paletteTab === 'map' ? 'blocks' : 'map')
+  else useUi.getState().togglePalette()
 }
 
 /** Commits whichever key is held, a tool key or a way key. At most one is: each hold commits the one before it. */
@@ -477,7 +477,7 @@ function isTyping(target: EventTarget | null): boolean {
 
 /** Whether the key or the paste landed on a surface that manages its own keys — the map's tree, a menu, the map's rail. The canvas reads nothing there. */
 function inManagedSurface(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[role="tree"], [role="menu"], .map-rail') !== null
+  return target instanceof Element && target.closest('[role="tree"], [role="menu"], .diagram-sidebar') !== null
 }
 
 /** Whether the key was pressed on a button-like control, which handles Enter and Space itself. */

@@ -84,13 +84,13 @@ describe('where it lives', () => {
       told({ file: { name: 'orders.json', label: 'this computer', written: true }, origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 4 }, changes: 3 }),
     )
 
-    expect(behind.words).toBe('Saved to "orders.json" on this computer · Team link · version 4 · 3 changes not published')
+    expect(behind.words).toBe('Saved to "orders.json" on this computer · Local draft · 3 changes from Team v4')
   })
 
   it('says a team link with its version, and the changes not yet published', () => {
     const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 2 }))
 
-    expect(said.words).toBe('Team link · version 4 · 2 changes not published')
+    expect(said.words).toBe('Local draft · 2 changes from Team v4')
     expect(said.act).toBe('share')
   })
 
@@ -117,13 +117,24 @@ describe('where it lives', () => {
   it('still counts the publisher’s own changes where they stand, whatever the service says', () => {
     const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: null, changes: 2 }))
 
-    expect(said.words).toBe('Team link · version 4 · 2 changes not published')
+    expect(said.words).toBe('Local draft · 2 changes from Team v4')
+  })
+
+  it('names both the draft baseline and the newer publication', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 6 }, changes: 2 }))
+    expect(said.words).toBe('Local draft · 2 changes from Team v4 · v6 is newer')
+    expect(said.act).toBe('latest')
+  })
+
+  it('does not infer unpublished edits from a missing baseline', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 4 } }))
+    expect(said.words).toBe('Team link · version 4 · comparison unavailable')
   })
 
   it('says unpublished changes without a count where the comparison cannot make one', () => {
-    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true } }))
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 'changed' }))
 
-    expect(said.words).toBe('Team link · version 4 · unpublished changes')
+    expect(said.words).toBe('Local draft · Unpublished changes from Team v4')
   })
 
   it('never counts changes from a save that did not go out', () => {

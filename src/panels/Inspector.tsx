@@ -1,3 +1,6 @@
+import { Suspense } from 'react'
+import { lazyPart } from './lazyPart.ts'
+import { useDiagramCounts } from '../state/systemReview.ts'
 import { isNote } from '../model/notes.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -11,14 +14,18 @@ import { NoteForm } from './NoteForm.tsx'
 import { SharedForm } from './SharedForm.tsx'
 import { useChallengeProgress } from './challengeProgress.ts'
 
+const ChangesPanel = lazyPart(() => import('./ChangesPanel.tsx').then(part => ({ default: part.ChangesPanel })))
+
 /** The right-hand panel: the properties of what is selected, the challenge, the review questions, the layers and the scenarios. */
 export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boolean } = {}) {
+  const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0)
   const open = useUi((state) => state.panelOpen)
   const tab = useUi((state) => state.tab)
-  const openQuestions = useDiagram((state) => state.findings.length)
+  const openQuestions = useDiagramCounts().questions
   const progress = useChallengeProgress()
 
   if (!open) return null
+  if (tab === 'changes') return <aside className="inspector" aria-label="Details"><div className="inspector__body quiet-scroll"><Suspense fallback="Opening changes…"><ChangesPanel /></Suspense></div></aside>
 
   // A Challenge tab that is not drawn cannot be the one the panel is labelled by or shows as open: the review stands in for it.
   const shown = tab === 'challenge' && !progress ? 'review' : tab
@@ -27,7 +34,7 @@ export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boole
   // page, with nothing selected, where they belong to the drawing rather than to a thing on it.
   const rest: { id: 'challenge' | 'properties' | 'review' | 'flows'; label: string; badge?: number }[] = [
     { id: 'review', label: 'Review', badge: openQuestions },
-    { id: 'properties', label: 'Properties' },
+    { id: 'properties', label: picked ? 'Properties' : 'Diagram settings' },
     { id: 'flows', label: 'Flows' },
   ]
   const tabs = progress ? [{ id: 'challenge' as const, label: 'Challenge', badge: progress.states.filter((state) => !state.met).length }, ...rest] : rest

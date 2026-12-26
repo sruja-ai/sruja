@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 /**
  * The key to the diagram, as the issue asks for it: at the width of a laptop it opens above the Legend button at the
@@ -77,7 +78,7 @@ export async function checkLegend(browser, url) {
 
     // A talk takes the keys, and the key stands through it. It is begun with the keys, and left by its own
     // control: a press outside the key while a talk is on is the talk's, and puts no key away.
-    await desktop.getByRole('button', { name: 'Present a scenario', exact: true }).focus()
+    await desktop.locator('.canvas-play').focus()
     await desktop.keyboard.press('Enter')
     await desktop.locator('.present').waitFor()
     assert.notEqual(await desktop.evaluate(() => document.activeElement?.id ?? ''), 'legend', 'the talk pulled the focus into the key')
@@ -118,7 +119,7 @@ export async function checkLegend(browser, url) {
     // button under the canvas is not where the focus goes, for the talk holds the keys.
     await desktop.locator('#legend-trigger').click()
     await desktop.locator('.legend').waitFor()
-    await desktop.getByRole('button', { name: 'Present a scenario', exact: true }).focus()
+    await desktop.locator('.canvas-play').focus()
     await desktop.keyboard.press('Enter')
     await desktop.locator('.present').waitFor()
     await desktop.locator('.legend__header .icon-button').click()
@@ -141,6 +142,7 @@ export async function checkLegend(browser, url) {
       const wrong = []
       phone.on('pageerror', (error) => wrong.push(error.message))
       await phone.goto(`${url}?example=orders`, { waitUntil: 'load' })
+      await resumeIfLanded(phone)
       await phone.locator('.react-flow__node').nth(6).waitFor()
       await phone.locator('#legend-trigger').click()
       await phone.locator('.legend').waitFor()

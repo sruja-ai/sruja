@@ -5,6 +5,7 @@
 /** Per-link limits shared by the access editor and service. */
 export const READER_LIMIT = 100
 export const PUBLISHER_LIMIT = 100
+export const REVIEWER_LIMIT = 10
 
 /** Where one share is kept, under the share service's own address. */
 export const sharePath = (id: string): string => `/s/${id}`

@@ -152,6 +152,7 @@
    * does, counts from 0 inside it.
    */
   --z-floating-panel: 10;
+  --z-diagram-sidebar: 11;
   --z-present: 20;
   --z-tooltip: 30;
   --z-popover: 40;

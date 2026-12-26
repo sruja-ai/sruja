@@ -42,8 +42,9 @@ export async function checkConcerns(browser, url) {
     const act = control => width === 390 ? control.tap() : control.click()
     try {
       await page.goto(url)
-      await act(button('Add a block'))
-      await page.getByRole('textbox', { name: 'Search for a block to add' }).fill('Service')
+      // The empty canvas's own way to add a block: the canvas holds another control of the same name beside it now.
+      await act(page.locator('#empty-add-block'))
+      await page.getByRole('combobox', { name: 'Search for a block to add' }).fill('Service')
       await page.keyboard.press('Enter')
       await page.locator('.react-flow__node').first().click()
       await act(page.getByRole('tab', { name: 'Properties' }))
@@ -66,7 +67,7 @@ export async function checkConcerns(browser, url) {
         await act(button('Keep concern'))
       }
       await page.reload()
-      await act(button(width === 390 ? 'System overview' : 'Overview'))
+      await act(page.locator('#topbar-overview'))
       const panel = page.getByRole('region', { name: 'Team concerns' })
       await panel.waitFor()
       assert.equal(await panel.locator('details').count(), 3)
@@ -90,7 +91,7 @@ export async function checkConcerns(browser, url) {
       await act(page.locator(width === 390 ? 'button.topbar__diagram' : '.topbar__home').first())
       await page.locator('#diagram-file').setInputFiles(fileURLToPath(new URL('../docs/examples/checkout-concerns.json', import.meta.url)))
       await page.locator('.react-flow__node').nth(2).waitFor()
-      await act(button(width === 390 ? 'System overview' : 'Overview'))
+      await act(page.locator('#topbar-overview'))
       const observed = panel.locator('details').filter({ hasText: 'load test' }).first()
       await act(observed.locator('summary').first())
       await act(observed.getByText(/Decision · Measure duplicate/))

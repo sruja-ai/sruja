@@ -1,0 +1,221 @@
+import { needsConfirmation } from '../model/evidence.ts'
+import { isRecord } from '../model/guards.ts'
+import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
+import { parseModel } from '../model/validate.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { runRules } from '../rules/engine.ts'
+import { retryBound, type Finding } from '../rules/types.ts'
+import { compareDesigns } from './compare.ts'
+import { shapeProblems } from './drawingLimits.ts'
+import { laterTargetOf } from './lostRetryEvidence.ts'
+import { applyPatch, BLOCK_FIELDS, changedBetween, CONNECTION_FIELDS } from './proposal.ts'
+import { markProposalEvidence } from './proposalEvidence.ts'
+
+export type ProposalItem = {
+  label: string
+  detail: string
+  unverified: boolean
+  manual?: boolean
+  optional?: boolean
+}
+
+export type ProposedChange = {
+  base: Model
+  source: string
+  items: ProposalItem[]
+  build: (selected: ReadonlySet<number>) => Model
+}
+
+export const allItems = (plan: ProposedChange) => new Set(plan.items.map((_, index) => index))
+
+/** Same bytes as the standalone file download. The CLI hashes the file including its final newline. */
+export async function draftRevision(base: Model) {
+  const bytes = new TextEncoder().encode(JSON.stringify(base, null, 2) + '\n')
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return 'sha256:' + [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+function checkKeys(input: Record<string, unknown>, allowed: readonly string[]) {
+  if (Object.keys(input).some(key => !allowed.includes(key))) throw new Error('Unsupported edit. Only block and connection fields can change.')
+}
+
+const unknown = (value: unknown): boolean => value == null ||
+  (typeof value === 'string' && /^(?:unknown|\?|tbd|unspecified)?$/i.test(value.trim())) ||
+  (Array.isArray(value) && value.some(unknown)) || (isRecord(value) && Object.values(value).some(unknown))
+
+const labelOf = (value: unknown) => value === undefined ? 'missing' : JSON.stringify(value)
+type Entity = ModelNode | ModelEdge
+type Target = 'block' | 'connection'
+const list = (m: Model, target: Target): Entity[] => target === 'block' ? m.nodes : m.edges
+const title = (item: Entity) => 'name' in item ? item.name : item.label || item.from + ' → ' + item.to
+const fieldsOf = (target: Target) => target === 'block' ? BLOCK_FIELDS : CONNECTION_FIELDS
+
+/** Project only editable entities, keeping the current diagram's policies, decisions and review records. */
+export function diagramProposal(base: Model, other: Model, source: string, agent = false): ProposedChange {
+  const items: ProposalItem[] = []
+  const operations: Record<string, unknown>[] = []
+  const changes = changedBetween(base, other)
+  const byId = new Map<string, Entity>([...other.nodes, ...other.edges].map(entity => [entity.id, entity]))
+  function imported(id: string, key: string) {
+    const evidence = byId.get(id)?.evidence
+    const entry = evidence?.[key] ?? evidence?.['']
+    return { origin: entry && needsConfirmation(entry) ? 'inferred' as const : 'imported' as const, tool: 'compared diagram' }
+  }
+  function add(operation: Record<string, unknown>, item: ProposalItem) {
+    operations.push(operation)
+    items.push(item)
+  }
+  function collect(target: Target, added: string[], removed: string[], changed: { id: string; fields: string[] }[]) {
+    const was = new Map(list(base, target).map(item => [item.id, item]))
+    const now = new Map(list(other, target).map(item => [item.id, item]))
+    for (const id of added) {
+      const after = now.get(id)!
+      const value = Object.fromEntries(Object.entries(after).filter(([key]) => ['id', 'props', ...fieldsOf(target)].includes(key)))
+      add({ target, op: 'add', value }, {
+        label: 'Add ' + title(after), detail: JSON.stringify(value),
+        unverified: agent || unknown(value) || Object.values(after.evidence ?? {}).some(needsConfirmation),
+        manual: true,
+      })
+    }
+    for (const { id, fields } of changed) {
+      const before = was.get(id)!
+      const after = now.get(id)!
+      for (const field of fields) {
+        const prop = field.startsWith('props.')
+        const key = prop ? field.slice(6) : field
+        const get = (entity: Entity) => prop ? entity.props[key] : (entity as Record<string, unknown>)[key]
+        const value = get(after)
+        const evidence = after.evidence?.[prop ? key : ''] ?? after.evidence?.['']
+        const edit = prop && value === undefined ? { removeProps: [key] } :
+          { changes: prop ? { props: { [key]: value } } : { [key]: value } }
+        add({ target, op: 'update', id, ...edit }, {
+          label: title(before) + ' · ' + key,
+          detail: labelOf(get(before)) + ' → ' + labelOf(value),
+          unverified: agent || unknown(value) || !!(evidence && needsConfirmation(evidence)),
+          manual: !prop && field !== 'name' && field !== 'label',
+        })
+      }
+    }
+    for (const id of removed) {
+      add({ target, op: 'remove', id }, { label: 'Remove ' + title(was.get(id)!), detail: target + ' · ' + id, manual: true, unverified: agent })
+    }
+  }
+  collect('block', changes.blocksAdded, changes.blocksRemoved, changes.blocksChanged)
+  collect('connection', changes.connectionsAdded, changes.connectionsRemoved, changes.connectionsChanged)
+  return {
+    base, source, items,
+    build(selected) {
+      const chosen = operations.filter((_, index) => selected.has(index))
+      const next = applyPatch(base, { patchVersion: 1, operations: chosen })
+      const marked = markProposalEvidence(base, next, agent ? undefined : imported) as Model
+      // Keep uncertainty on individual added properties without trusting claims of confirmation.
+      if (!agent) {
+        const original = new Set([...base.nodes, ...base.edges].map(entity => entity.id))
+        for (const entity of [...marked.nodes, ...marked.edges]) {
+          if (original.has(entity.id)) continue
+          for (const [key, entry] of Object.entries(byId.get(entity.id)?.evidence ?? {})) {
+            if (key && Object.hasOwn(entity.props, key) && needsConfirmation(entry)) {
+              entity.evidence = { ...entity.evidence, [key]: imported(entity.id, key) }
+            }
+          }
+        }
+      }
+      return marked
+    },
+  }
+}
+
+/** A task can propose facts, never its own confirmation, a policy change or a decision. */
+export async function handoffProposal(base: Model, input: unknown, browserRevision?: { model: Model; value: string }): Promise<ProposedChange> {
+  if (!isRecord(input) || typeof input.baseRevision !== 'string' || !isRecord(input.proposal)) {
+    throw new Error('Supply baseRevision and a version 1 proposal patch.')
+  }
+  if ((browserRevision?.model !== base || input.baseRevision !== browserRevision.value) && input.baseRevision !== await draftRevision(base)) {
+    throw new Error('Stale base revision. Export this draft and ask for a fresh proposal, then re-check.')
+  }
+  if (input.version !== undefined && input.version !== 1) throw new Error('Use a version 1 handoff.')
+  const patch = input.proposal
+  checkKeys(patch, ['patchVersion', 'operations'])
+  if (patch.patchVersion !== 1 || !Array.isArray(patch.operations) || !patch.operations.length || patch.operations.length > 100 ||
+      shapeProblems(patch).length || JSON.stringify(patch).length > 100_000) throw new Error('Use a version 1 patch with 1–100 operations and at most 100,000 characters.')
+  const touched = new Set<string>()
+  for (const [index, op] of patch.operations.entries()) {
+    if (!isRecord(op) || (op.target !== 'block' && op.target !== 'connection')) throw new Error('Invalid target at operation ' + (index + 1))
+    checkKeys(op, op.op === 'add' ? ['op', 'target', 'value'] : op.op === 'remove' ? ['op', 'target', 'id'] : ['op', 'target', 'id', 'changes', 'removeProps'])
+    const add = op.op === 'add'
+    const data = add ? op.value : op.changes
+    if (isRecord(data)) checkKeys(data, [...(add ? ['id'] : []), 'props', ...fieldsOf(op.target)])
+    const id = add && isRecord(data) ? data.id : op.id
+    if (typeof id !== 'string' || touched.has(id)) throw new Error('Use one operation per block or connection id.')
+    touched.add(id)
+  }
+  const next = applyPatch(base, patch)
+  return diagramProposal(base, next, 'Agent proposal', true)
+}
+
+export async function checkedDraft(plan: ProposedChange, selected: ReadonlySet<number>, packs: readonly PackManifest[]) {
+  const next = plan.build(selected)
+  const problems = shapeProblems(next)
+  if (problems.length) throw new Error(problems[0])
+  const read = await parseModel(next, packs)
+  if (!read.ok) throw new Error(read.errors.join(' · '))
+  if (read.warnings.length) throw new Error(read.warnings.join(' · '))
+  // Validation supplies missing positions for additions. Preserve unrelated records byte for byte.
+  return { ...next, nodes: read.model.nodes, edges: read.model.edges, layout: read.model.layout }
+}
+
+function worse(before: Finding, after: Finding) {
+  const rank = { info: 0, warn: 1, high: 2 }
+  return rank[after.severity] > rank[before.severity] ||
+    (after.outcome !== before.outcome) ||
+    (after[retryBound]?.calls ?? 0) > (before[retryBound]?.calls ?? 0) ||
+    (after[retryBound]?.unconfirmed === true && before[retryBound]?.unconfirmed !== true)
+}
+
+export function consequences(base: Model, next: Model, packs: readonly PackManifest[]) {
+  const match = laterTargetOf(base, next)
+  const key = (f: Finding, target: string | null) => JSON.stringify([f.packId, f.ruleId, target, f.propertyKey])
+  const blockers = (m: Model) => runRules(m, packs, { includeDismissed: true }).filter(f => f.kind === 'invariant')
+  const previous = new Map<string, Finding[]>()
+  for (const f of blockers(base)) {
+    const id = key(f, match(f))
+    const bucket = previous.get(id) ?? []
+    bucket.push(f)
+    previous.set(id, bucket)
+  }
+  let added = 0
+  let worsened = 0
+  for (const f of blockers(next)) {
+    const old = previous.get(key(f, f.targetId))
+    if (!old?.length) added++
+    else {
+      // Each previous finding can account for only one current finding.
+      const same = old.findIndex(before => !worse(before, f) && !worse(f, before))
+      const at = same >= 0 ? same : old.findIndex(before => !worse(before, f))
+      if (at < 0) worsened++
+      old.splice(Math.max(0, at), 1)
+    }
+  }
+  const review = compareDesigns(base, next, packs, packs)
+  return { settled: review.settled.length, added, worsened, unverified: review.unverified.length + (review.withdrawn?.length ?? 0) }
+}
+
+/** Check the cumulative selection. Two individually harmless edits may interact. */
+export async function acceptRest(plan: ProposedChange, accepted: ReadonlySet<number>, rejected: ReadonlySet<number>, packs: readonly PackManifest[]) {
+  const selected = new Set(accepted)
+  let current = await checkedDraft(plan, selected, packs)
+  for (const [index, item] of plan.items.entries()) {
+    if (item.unverified || item.manual || selected.has(index) || rejected.has(index)) continue
+    const attempt = new Set([...selected, index])
+    try {
+      const next = await checkedDraft(plan, attempt, packs)
+      const risk = consequences(current, next, packs)
+      if (risk.added || risk.worsened || risk.unverified) continue
+      current = next
+      selected.add(index)
+    } catch {
+      // A dependent change waits for an explicit choice of its prerequisites.
+    }
+  }
+  return selected
+}

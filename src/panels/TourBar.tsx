@@ -10,7 +10,8 @@ import { useUi } from '../state/ui.ts'
  */
 export function TourBar() {
   const tour = useUi((state) => state.tour)
-  if (!tour) return null
+  const overview = useUi(state => state.overview)
+  if (!tour || (tour.scenario && !overview) || (!tour.scenario && overview)) return null
   if (tour.scenario) {
     return (
       <aside className="tour-bar" aria-label="Tour of this system">

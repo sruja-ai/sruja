@@ -22,7 +22,7 @@ function previewFixture(viewport, tall) {
 export async function checkPreview(browser, url) {
   // Lower right, upper right with a touch handle, then a scrollable phone menu.
   for (const [width, height, zoom, x, y] of [
-    [1440, 900, 1, 900, 680],
+    [1440, 900, 1, 810, 615],
     [1440, 900, 0.6, 1006, 60],
     [375, 600, 1.5, -40, 30],
   ]) {

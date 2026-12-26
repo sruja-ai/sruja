@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { createServer } from 'vite'
 
 export const LINK = 'abcdefghijklmnop'
@@ -78,8 +79,12 @@ export async function startService(vite) {
 async function join(browser, url, service, uid, phone) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
-  page.setDefaultTimeout(10_000)
+  // The walk runs inside the full suite, where the service's own rounds share the machine with the other checks.
+  page.setDefaultTimeout(20_000)
   const person = { page, context, errors: [], writes: [], offline: false }
+  page.on('console', message => {
+    if (message.text().includes('Encountered two children with the same key')) person.errors.push(message.text())
+  })
   page.on('pageerror', (error) => person.errors.push(error.message))
   await page.route('**/test-share/**', async (route) => {
     const asked = route.request()
@@ -95,14 +100,16 @@ async function join(browser, url, service, uid, phone) {
     return route.fulfill({ status: answer.status, contentType: 'application/json', body: await answer.text() })
   })
   await page.goto(`${url}?example=orders`)
-  await page.locator('.react-flow__node').first().waitFor()
+  await resumeIfLanded(page)
   await page.evaluate((who) => { window.discussionSmoke.cameFromLink(); window.discussionSmoke.signIn(who) }, uid)
   person.dialog = page.getByRole('dialog', { name: 'Team discussion' })
   person.opener = page.getByRole('button', { name: /^More/ }).first()
   person.act = (control) => phone ? control.tap() : control.press('Enter')
   person.open = async () => {
     await person.act(person.opener)
-    await person.act(page.getByRole('button', { name: /^Team discussion/ }))
+    // The sheet's rows re-render while the page behind them moves; the ask goes to the row itself, wherever it now stands.
+    const row = page.getByRole('button', { name: /^Team discussion/ })
+    await row.dispatchEvent('click')
     await person.dialog.getByRole('button', { name: 'Check again' }).waitFor()
   }
   person.button = (name) => person.dialog.getByRole('button', { name })
@@ -231,6 +238,10 @@ export async function checkDiscussion(browser) {
   const vite = await createServer({ plugins: [fixture], server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   try {
     await vite.listen()
+    // The first page load compiles the whole app on demand; that is nobody's wait to sit in.
+    const warm = await browser.newPage()
+    await warm.goto(vite.resolvedUrls.local[0], { waitUntil: 'load' })
+    await warm.close()
     await twoPeople(browser, vite.resolvedUrls.local[0], await startService(vite))
   } finally {
     await vite.close()

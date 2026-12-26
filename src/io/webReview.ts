@@ -50,8 +50,7 @@ function publicChanges(base: Model, next: Model) {
 }
 
 /** A consent grant is for one immutable editor snapshot. Never look up a different model from a callback. */
-export function webReview(base: Model, current: () => boolean) {
-  const revision = crypto.randomUUID()
+export function webReview(base: Model, current: () => boolean, revision: string = crypto.randomUUID()) {
   const tool = (name: string, description: string, properties: object, run: (input: Record<string, unknown>) => Promise<object>) => ({
     name, description,
     inputSchema: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },

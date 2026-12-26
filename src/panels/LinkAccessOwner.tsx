@@ -1,3 +1,4 @@
+import { PUBLISHER_LIMIT } from '../io/shareProtocol.ts'
 import { useCallback, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AccessChangeKind, LinkAccessChange, LinkAccess } from '../io/linkAccess.ts'
@@ -29,6 +30,8 @@ export function LinkAccessOwner({ owned, busy, change }: {
   const offerId = useId()
   const invite = useRef<HTMLInputElement>(null)
   const offer = useRef<HTMLInputElement>(null)
+  const [search, setSearch] = useState('')
+  const publishers = owned.publishers.filter(person => person.email.includes(search.trim().toLowerCase()))
   const [address, setAddress] = useState('')
   const [recipient, setRecipient] = useState('')
   const [confirm, setConfirm] = useState(false)
@@ -49,11 +52,16 @@ export function LinkAccessOwner({ owned, busy, change }: {
     <>
       <LinkReaders owned={owned} busy={busy} change={change} />
       <h4 className="link-access__heading link-access__divider">Publishers</h4>
-      <p className="share__note">Publishers can only publish updates. Only you can change the directory listing, channels, lifetime and access, or stop the link.</p>
+      <p className="share__note">{owned.publishers.length} of {PUBLISHER_LIMIT} publisher slots used, including invitations. Accepted publishers can publish updates and request reviews. Only you can change the directory listing, channels, lifetime and access, or stop the link.</p>
       {owned.audience === 'named' && <p className="share__note">Accepted publishers can open the link. Remove both rights to stop someone who is also a reader.</p>}
+      {(owned.publishers.length > 8 || search) && (
+        <input name="find-publisher" type="search" aria-label="Find a publisher" placeholder="Find a publisher" className="text-input"
+          value={search} onChange={event => setSearch(event.target.value)} />
+      )}
+      {owned.publishers.length > 0 && !publishers.length && <p className="share__note" role="status">No matching publishers.</p>}
       {owned.publishers.length === 0 ? <p className="share__note">You’re the only person who can publish.</p> : (
         <ul className="link-access__list">
-          {owned.publishers.map(({ email, accepted }) => (
+          {publishers.map(({ email, accepted }) => (
             <li key={email} className="link-access__row">
               <span className="link-access__person">{email} <span className="share__note">· {accepted ? 'Accepted' : 'Invited'}</span></span>
               <button type="button" className="button" aria-label={`Remove ${email}`} aria-disabled={busy} onClick={(event) => {

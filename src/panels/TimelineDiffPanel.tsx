@@ -1,3 +1,4 @@
+import { DecisionChanges } from './DecisionChanges.tsx'
 import { ExternalLink } from 'lucide-react'
 import { formatTimelineDate, parseTimelineDate, sourceLabelOf } from '../io/timeline.ts'
 import type { TimelineChangeKind, TimelineDiffResult, TimelineRevision } from '../io/timeline.ts'
@@ -82,6 +83,21 @@ export function TimelineDiffPanel({
                 </li>
               ))}
             </ul>
+          )}
+
+          {comparison.policyChanges.length > 0 && (
+            <section aria-label="Policy changes">
+              <h4 className="timeline__heading">Policy changes</h4>
+              <ul className="timeline__decisions">
+                {comparison.policyChanges.map((line, i) => <li className="timeline__decision" key={i}>{line}</li>)}
+              </ul>
+            </section>
+          )}
+          {comparison.decisionChanges === null && (
+            <p className="timeline__note">Review baselines omit decision history. Compare full versions to see when decisions changed.</p>
+          )}
+          {comparison.decisionChanges && comparison.decisionChanges.length > 0 && (
+            <DecisionChanges changes={comparison.decisionChanges} />
           )}
 
           <div>

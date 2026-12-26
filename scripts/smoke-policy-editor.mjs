@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { readFile } from 'node:fs/promises'
 
 export async function checkPolicyEditor(browser, url) {
@@ -56,7 +57,7 @@ export async function checkPolicyEditor(browser, url) {
     }
     try {
       await page.goto(`${url}?example=orders`)
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       const open = async control => phone ? control.tap() : control.press('Enter')
       await open(page.getByRole('button', { name: /^More/ }).first())
       const row = page.getByRole('button', { name: 'Check against a policy' })
@@ -172,7 +173,7 @@ async function checkPolicyDiscoveryFromPacks(browser, url) {
     }
     try {
       await page.goto(`${url}?example=orders`)
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       const trigger = await openPacks()
       if (phone) {
         const box = await trigger.boundingBox()

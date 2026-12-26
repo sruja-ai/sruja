@@ -52,3 +52,17 @@ describe('what is drawn differently', () => {
     expect(result(false)).not.toContain('What is drawn differently')
   })
 })
+
+it('compares peak load per instance without treating missing traffic as zero', () => {
+  const current = mine()
+  current.nodes[0]!.props = { requestsPerSecond: 1200 }
+  const other = proposal()
+  other.nodes[0]!.props = { requestsPerSecond: 1800, instances: 3 }
+  const html = renderToStaticMarkup(<DrawingDifferences mine={current} other={other} packs={[core]} otherPacks={[core]} otherName="Growth plan" />)
+  expect(html).toContain('1,200 req/s per instance')
+  expect(html).toContain('1 instance (default)')
+  expect(html).toContain('600 req/s per instance')
+  expect(said(other)).toContain('Unknown req/s per instance')
+  other.nodes[0]!.props.requestsPerSecond = 0
+  expect(said(other)).toContain('0 req/s per instance')
+})

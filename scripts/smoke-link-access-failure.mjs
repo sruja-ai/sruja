@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -93,13 +94,25 @@ async function checkDialog(browser, url, mode, width, dismissals = ['Escape', 'C
       await route.abort('failed')
     })
     await page.goto(`${url}?example=orders`)
+    await resumeIfLanded(page)
     const nodes = page.locator('.react-flow__node')
-    await nodes.first().waitFor()
     await page.evaluate((name) => window.seedLinkAccessSmoke(name), mode)
     const count = await nodes.count()
-    const add = page.locator('.palette__button[aria-label="Add Database"]').first()
+    const add = page.locator('#canvas-add-button')
     const addBlock = async (wanted) => {
+      // A phone looks at the drawing until it is asked to draw, and the diagrams sidebar may still stand over it: both
+      // are put right before the block is added through the canvas's own way.
+      if ((await add.count()) === 0) {
+        await page.getByRole('button', { name: 'More', exact: true }).click()
+        await page.getByRole('button', { name: 'Edit diagram', exact: true }).click()
+      }
+      const dismiss = page.getByRole('button', { name: 'Dismiss diagrams' })
+      if ((await dismiss.count()) > 0 && (await page.locator('.diagram-sidebar').isVisible())) await dismiss.click()
       await add.click()
+      const search = page.locator('#quick-add-search')
+      await search.waitFor()
+      await search.fill('Database')
+      await page.locator('#quick-add-list [role="option"]').first().click()
       await page.waitForFunction((n) => document.querySelectorAll('.react-flow__node').length === n, wanted)
     }
     await addBlock(count + 1)

@@ -150,7 +150,8 @@ async function walk(browser, url, { width, height }) {
   page.on('pageerror', (error) => wrong.push(error.message))
   try {
     await page.goto(url)
-    await page.getByRole('button', { name: 'Add a block', exact: true }).waitFor()
+    // The empty canvas's own way to add a block: the canvas holds another control of the same name beside it now.
+    await page.locator('#empty-add-block').waitFor()
     // A phone starts by only looking at the drawing. Drawing needs its edit mode, which Undo on the bar says is on.
     if (phone && (await page.getByRole('button', { name: 'Undo', exact: true }).count()) === 0) {
       await page.getByRole('button', { name: 'More', exact: true }).tap()
@@ -204,8 +205,8 @@ async function walk(browser, url, { width, height }) {
     await putAway(page, phone, sheet)
 
     // Draw a block of the type and give it a value for each property.
-    await act(phone, page.getByRole('button', { name: 'Add a block', exact: true }))
-    const search = page.getByRole('textbox', { name: 'Search for a block to add' })
+    await act(phone, page.locator('#empty-add-block'))
+    const search = page.getByRole('combobox', { name: 'Search for a block to add' })
     await search.fill(TYPE)
     if (phone) await page.getByRole('option').first().tap()
     else await search.press('Enter')

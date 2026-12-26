@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import { core } from '../packs/core/manifest.ts'
+import { node, model, edge } from '../testing/fixtures.ts'
+import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal } from './proposedChange.ts'
+import { deployedProposal } from './deployed/proposal.ts'
+import { diffDeployed } from './deployed/diff.ts'
+
+const packs = [core]
+const base = model([node('api', 'service', { instances: 2 }), node('db', 'database')])
+const rename = { target: 'block', op: 'update', id: 'api', changes: { name: 'Orders' } }
+const replicas = { target: 'block', op: 'update', id: 'db', changes: { props: { replicas: 2 } } }
+const task = (operations: unknown[], baseRevision = 'snapshot') => ({ baseRevision, proposal: { patchVersion: 1, operations } })
+const retries = (a: number, b: number) => model(['a', 'b', 'c'].map(id => node(id, 'service', { instances: 2 })), [
+  edge('a', 'b', { call: 'sync', retries: a }, 'e1'), edge('b', 'c', { call: 'sync', retries: b }, 'e2'),
+])
+
+describe('proposals against a frozen local draft', () => {
+  it('binds a browser grant to the actual model', async () => {
+    await expect(handoffProposal({ ...base }, task([rename]), { model: base, value: 'snapshot' })).rejects.toThrow('Stale')
+  })
+
+  it('retains inferred facts on added blocks and actually removes discarded fields', () => {
+    const old = model([{ ...node('api', 'service'), notes: 'Old note' }])
+    const other = model([node('api', 'service'), {
+      ...node('db', 'database', { replicas: 3 }), evidence: { replicas: { origin: 'inferred', tool: 'private source' } },
+    }])
+    const plan = diagramProposal(old, other, 'Next')
+    const next = plan.build(allItems(plan))
+    expect(Object.hasOwn(next.nodes[0]!, 'notes')).toBe(false)
+    expect(next.nodes[1]?.evidence?.replicas).toEqual({ origin: 'inferred', tool: 'compared diagram' })
+  })
+
+  it('checks the exported bytes and rejects a stale task before applying anything', async () => {
+    const revision = await draftRevision(base)
+    expect(revision).toMatch(/^sha256:[a-f0-9]{64}$/)
+    const valid = await handoffProposal(base, task([rename, replicas], revision))
+    await expect(handoffProposal({ ...base, dismissed: ['changed'] }, task([rename], revision))).rejects.toThrow('Stale')
+    expect(valid.items).toHaveLength(2)
+    const partial = await checkedDraft(valid, new Set([0]), packs)
+    expect(partial.nodes[0]).toMatchObject({ name: 'Orders', evidence: { '': { origin: 'generated' } } })
+    expect(partial.nodes[1]).toEqual(base.nodes[1])
+    expect(base.nodes[0]!.name).toBe('api')
+    expect(await acceptRest(valid, new Set(), new Set(), packs)).toEqual(new Set())
+  })
+
+  it.each([
+    { ...replicas, changes: { policyRecords: [] } },
+    { ...replicas, changes: { evidence: { '': { confirmed: true } } } },
+    { ...replicas, id: 'api' },
+    { ...replicas, changes: { id: 'new' } },
+    { ...replicas, ignored: true },
+    { op: 'add', target: 'block', value: { id: 'tmp', type: 'service', name: 'Tmp', evidence: {} } },
+    { op: 'add', target: 'connection', value: { id: 'new', from: 'api', to: 'missing' } },
+  ])('rejects the entire task for a bad second operation %o', async bad => {
+    await expect(handoffProposal(base, task([rename, bad]), { model: base, value: 'snapshot' })).rejects.toThrow()
+    expect(base.nodes[0]!.name).toBe('api')
+  })
+
+  it('validates the selected subset again when a required block was rejected', async () => {
+    const plan = await handoffProposal(base, task([
+      { target: 'block', op: 'add', value: node('new', 'service') },
+      { target: 'connection', op: 'add', value: edge('new', 'db') },
+    ]), { model: base, value: 'snapshot' })
+    expect((await checkedDraft(plan, allItems(plan), packs)).layout.new).toBeDefined()
+    await expect(checkedDraft(plan, new Set([1]), packs)).rejects.toThrow('not a block')
+  })
+
+  it('skips removed properties, uncertain values, rejected items and structural changes', async () => {
+    const other = model([{ ...node('api', 'service'), name: 'Orders' },
+      { ...node('db', 'database', { replicas: 3 }), evidence: { replicas: { origin: 'inferred' } } },
+      node('store', 'database')])
+    const plan = diagramProposal(base, other, 'Next')
+    const names = plan.items.map(item => item.label)
+    const index = names.indexOf('api · name')
+    expect(index).toBeGreaterThan(-1)
+    expect(await acceptRest(plan, new Set(), new Set(), packs)).toEqual(new Set([index]))
+    expect(await acceptRest(plan, new Set(), new Set([index]), packs)).toEqual(new Set())
+  })
+
+  it('measures worse retry amplification and new invariants even when dismissed', async () => {
+    const original = { ...retries(2, 2), dismissed: ['core-retry-amplification:e2'] }
+    const next = retries(3, 2)
+    expect(consequences(original, next, packs).worsened).toBeGreaterThan(0)
+    expect(consequences(retries(0, 2), next, packs).added).toBeGreaterThan(0)
+    expect(await acceptRest(diagramProposal(original, next, 'Copy'), new Set(), new Set(), packs)).toEqual(new Set())
+  })
+
+  it('detects the blocker produced by two changes together', async () => {
+    const before = retries(0, 0)
+    const plan = diagramProposal(before, retries(2, 2), 'Copy')
+    const selected = await acceptRest(plan, new Set(), new Set(), packs)
+    expect(selected.size).toBe(1)
+    const draft = await checkedDraft(plan, selected, packs)
+    expect(consequences(before, draft, packs).added).toBe(0)
+  })
+
+  it('uses the deployment matcher and preserves the environment when accepting one value', async () => {
+    const file = model([node('api', 'service', { instances: 5 })])
+    const plan = deployedProposal(base, diffDeployed(base, file, packs), packs, 'compose:prod', 'compose.yml')
+    const chosen = await acceptRest(plan, new Set(), new Set(), packs)
+    const draft = await checkedDraft(plan, chosen, packs)
+    expect(draft.nodes[0]!.props.instances).toBe(5)
+    expect(draft.nodes[1]).toEqual(base.nodes[1])
+    expect(draft.deployed?.scope).toBe('compose:prod')
+  })
+})

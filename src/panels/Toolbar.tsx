@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowUp, ChevronDown, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
+import { closeDiagrams } from './diagramSidebarState.ts'
+import { ArrowLeft, ArrowUp, ChevronDown, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useDiagram } from '../state/store.ts'
@@ -10,7 +11,7 @@ import { wayTo } from '../io/systems.ts'
 import { sharingOn } from '../io/share.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
 import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
-import { playableOf, present } from '../state/playback.ts'
+import { LensSwitch } from './LensSwitch.tsx'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
@@ -30,9 +31,9 @@ import { brandButtonLabel, hasNews, nameButtonLabel, type LibraryNews } from './
  * itself. In view-friendly mode (default under 600px) editing buttons step aside behind one switch.
  */
 export function Toolbar() {
-  const playable = useDiagram((state) => playableOf(state.model).length)
   const panelOpen = useUi((state) => state.panelOpen)
   const viewOnly = useUi((state) => state.viewOnly)
+  const diagramsOpen = useUi(state => state.paletteOpen)
   const overviewOpen = useUi((state) => state.overview)
   const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
@@ -59,6 +60,17 @@ export function Toolbar() {
   return (
     <header className="topbar">
       <div className="topbar__brand">
+        <button id="diagrams-toggle" className="icon-button" data-tip={diagramsOpen ? 'Hide diagrams' : 'Show diagrams'} type="button" aria-label={diagramsOpen ? 'Hide diagrams' : 'Show diagrams'}
+          aria-expanded={diagramsOpen} onClick={() => {
+            const ui = useUi.getState()
+            if (diagramsOpen) closeDiagrams()
+            else {
+              if (!ui.paletteOpen) ui.togglePalette()
+              requestAnimationFrame(() => document.getElementById('map-filter')?.focus())
+            }
+          }}>
+          {diagramsOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+        </button>
         {!phone && <BrandButton buttonRef={homeButton} news={news} />}
         {overviewOpen ? (
           <>
@@ -73,6 +85,7 @@ export function Toolbar() {
         )}
       </div>
 
+      <LensSwitch />
       <div className="topbar__actions">
         {!overviewOpen && !viewOnly && !phone && (
           <>
@@ -86,13 +99,6 @@ export function Toolbar() {
         {!overviewOpen && sharingOn() && !phone && (
           <IconButton label={publishOffer ? 'Publish' : 'Share'} onClick={() => (publishOffer ? useUi.getState().setPublishing(true) : useUi.getState().setSharing(true))}>
             {publishOffer ? <Upload size={16} /> : <Share2 size={16} />}
-          </IconButton>
-        )}
-        {/* With no scenario recorded there is nothing to play. The Flows tab is where one is recorded. On a phone the
-            canvas keeps the way into a talk, so the bar need not. */}
-        {!overviewOpen && playable > 0 && !phone && (
-          <IconButton label="Present a scenario" shortcut="Ctrl/Cmd+Enter" onClick={() => present()}>
-            <Play size={16} />
           </IconButton>
         )}
         {/* The switch between the drawing and the overview, named on both sides where there is room
@@ -117,7 +123,11 @@ export function Toolbar() {
         {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for
             both beside the canvas it starts put away, and the questions are what the app is for. */}
         {!overviewOpen && (
-          <IconButton label="Review panel" pressed={panelOpen} onClick={() => useUi.getState().togglePanel()}>
+          <IconButton label="Review panel" pressed={panelOpen} onClick={event => {
+            const keyboard = !panelOpen && event.detail === 0
+            useUi.getState().togglePanel()
+            if (keyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>('.inspector [aria-selected="true"][role="tab"]')?.focus())
+          }}>
             {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
           </IconButton>
         )}

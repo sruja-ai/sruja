@@ -1,13 +1,15 @@
 import { BaseEdge, useViewportStore } from '@xyflow/react'
 import type { EdgeProps } from '@xyflow/react'
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
 import type { FocusEvent, PointerEvent } from 'react'
 import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
+import { NO_FACT, edgeFactState } from '../factState.ts'
 import { pressBadge } from '../focus.ts'
 import { WORDS } from '../routing.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 import { LinkWords } from './linkWords.ts'
+import '../fact-states.css'
 
 /**
  * A connection between two blocks. A synchronous call is a solid line; an asynchronous call is a
@@ -37,10 +39,18 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   // Whether the questions of the badge are listed beside it just now.
   const listed = useUi((state) => state.questionTip?.target === id)
   // How many comments were left beside this connection, for the mark beside its words.
-  // How many comments were left beside this connection, for the mark beside its words.
   const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
+  const edge = useDiagram((state) => state.model.edges.find((candidate) => candidate.id === id))
+  const presenting = useUi((state) => state.presenting !== null)
+  const fact = useMemo(() => (edge ? edgeFactState(edge) : NO_FACT), [edge])
   // A connection whose block is missing, or has not been given a size yet, has no line to draw.
   if (!data?.route) return null
+  const openEvidence = () => {
+    const ui = useUi.getState()
+    ui.select({ nodes: [], edges: [id] })
+    ui.setTab('properties')
+    if (!ui.panelOpen) ui.togglePanel()
+  }
   const { d, label, lines, whole, badge } = data.route
   const questions = data.questions
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
@@ -85,7 +95,11 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       </g>
       {/* The words are drawn outside the cut, in the same layer as their line, so a selected line cannot cover them. */}
       {label && (
-        <g className={['link__label', selected ? 'is-selected' : null, data.derived ? 'is-derived' : null].filter(Boolean).join(' ')} transform={`translate(${label.x + label.w / 2} ${label.y + label.h / 2})`}>
+        <g
+          className={['link__label', selected ? 'is-selected' : null, data.derived ? 'is-derived' : null, !presenting && fact.assumed ? 'is-assumed' : null].filter(Boolean).join(' ')}
+          data-fact-state={presenting || fact.state === 'none' ? undefined : fact.state}
+          transform={`translate(${label.x + label.w / 2} ${label.y + label.h / 2})`}
+        >
           {/* Where the lines do not say all of it, the whole of it is said while the words are hovered. It is the group's, since the box below is what takes the pointer. */}
           {!whole && <title>{data.label}</title>}
           {/* The box the words take up takes a click for them, and hands it on to the connection. */}
@@ -100,6 +114,45 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
                   </tspan>
                 ))}
           </text>
+          {!presenting && fact.assumed && (
+            <>
+              <line
+                className="link__fact-underline"
+                x1={-label.w / 2 + 4}
+                x2={label.w / 2 - 4}
+                y1={(lines.length * WORDS.height) / 2 - 1}
+                y2={(lines.length * WORDS.height) / 2 - 1}
+                aria-hidden="true"
+              />
+              <text className="link__fact-assumed" x={0} y={data.label ? (lines.length * WORDS.height) / 2 + 12 : 4} textAnchor="middle">
+                assumed
+              </text>
+            </>
+          )}
+          {!presenting && fact.unknown && (
+            <g
+              className="link__fact-unknown"
+              role="button"
+              tabIndex={0}
+              aria-label="Unknown evidence. Open properties to add or confirm evidence."
+              transform={`translate(${label.w / 2 + 11} 0)`}
+              onClick={(event) => {
+                event.stopPropagation()
+                openEvidence()
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                event.stopPropagation()
+                openEvidence()
+              }}
+            >
+              <title>Unknown — add or confirm evidence in Properties</title>
+              <circle className="link__fact-unknown-ring" r="10" />
+              <circle className="link__fact-unknown-disc" r="8" />
+              <text>?</text>
+            </g>
+          )}
           {/* A step that times out hangs its filling clock above the words; one that turns back at a breaker hangs the break there;
               one that tries again says so under them. They sit where the words are, which is the middle of the line. */}
           {data.going === 'timeout' && (
@@ -116,7 +169,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
             </g>
           )}
           {data.going === 'retry' && (
-            <g className="link__again" transform="translate(0 24)" aria-hidden="true">
+            <g className="link__again" transform={fact.assumed && !presenting ? 'translate(0 42)' : 'translate(0 24)'} aria-hidden="true">
               <text textAnchor="middle">again</text>
             </g>
           )}
@@ -132,7 +185,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       {/* The count of open questions is a button, as a block's is: a press takes it to the review, and its questions are listed beside it while the pointer rests on it or the keys hold it (QuestionTip.tsx). */}
       {questions && badge && (
         <g
-          className={`link__badge is-${questions.severity}`}
+          className={`link__badge is-${questions.severity}${questions.blocking ? ' is-blocking' : ''}`}
           role="button"
           tabIndex={0}
           aria-label={`${questions.count} open ${questions.count === 1 ? 'question' : 'questions'}. Show ${questions.count === 1 ? 'it' : 'them'} in the review.`}

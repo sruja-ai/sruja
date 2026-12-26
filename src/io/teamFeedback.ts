@@ -26,10 +26,39 @@ function isAnchor(value: unknown): value is FeedbackAnchor {
 }
 
 function isThread(value: unknown): value is FeedbackThread {
-  return isRecord(value) && isText(value.id) && isNumber(value.version) && isAnchor(value.anchor) && isText(value.words) &&
-    Array.isArray(value.messages) && value.messages.length > 0 && value.messages.every(isMessage) &&
-    (value.changed === undefined || isActor(value.changed)) &&
-    [value.resolved, value.canResolve, value.current, value.inHistory].every((flag) => typeof flag === 'boolean')
+  if (!isRecord(value) || !isText(value.id) || !isNumber(value.version) || !Number.isInteger(value.version) || value.version < 1 || !isAnchor(value.anchor) || !isText(value.words) ||
+      (value.latestVersion !== undefined && (!isNumber(value.latestVersion) || !Number.isSafeInteger(value.latestVersion) || value.latestVersion < value.version)) ||
+      !Array.isArray(value.messages) || value.messages.length === 0 || !value.messages.every(isMessage) ||
+      (value.changed !== undefined && !isActor(value.changed)) || (value.followUp !== undefined && !isFollowUp(value.followUp)) ||
+      (value.events !== undefined && (!Array.isArray(value.events) || value.events.length > 25 || !value.events.every(isEvent))) ||
+      (value.omittedEvents !== undefined && (!isNumber(value.omittedEvents) || !Number.isInteger(value.omittedEvents) || value.omittedEvents < 0)) ||
+      ![value.resolved, value.canResolve, value.current, value.inHistory].every((flag) => typeof flag === 'boolean')) return false
+  return true
+}
+
+function isTask(value: unknown): boolean {
+  if (!isRecord(value) || !isText(value.owner) || !value.owner.trim() || value.owner !== value.owner.trim() || value.owner.length > 100 ||
+      !isText(value.text) || !value.text.trim() || value.text !== value.text.trim() || value.text.length > 500 || !isText(value.due) || !/^\d{4}-\d{2}-\d{2}$/.test(value.due)) return false
+  const date = new Date(`${value.due}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value.due
+}
+
+function isFollowUp(value: unknown): boolean {
+  if (!isActor(value) || !isRecord(value)) return false
+  const followUp = value as Record<string, unknown>
+  return isNumber(followUp.revision) && Number.isInteger(followUp.revision) && followUp.revision >= 1 &&
+    (followUp.task === null || isTask(followUp.task))
+}
+
+function isEvent(value: unknown): boolean {
+  if (!isActor(value) || !('action' in value)) return false
+  if ('verification' in value) {
+    const v = value.verification
+    return value.action === 'resolve' && isRecord(v) && isNumber(v.version) && Number.isSafeInteger(v.version) && v.version > 0 &&
+      isText(v.note) && !!v.note.trim() && v.note.length <= 500
+  }
+  if (value.action === 'resolve' || value.action === 'reopen') return true
+  return value.action === 'follow-up' && isFollowUp(value)
 }
 
 /** Reads every thread of a team link, oldest first. An answer with a thread that cannot be read is refused whole, so none goes missing unsaid. */

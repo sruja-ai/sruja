@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { ownerOf, useDirectorySearch } from '../state/directorySearch.ts'
+import { useDirectorySearch } from '../state/directorySearch.ts'
 
 /** The account whose Workspace directory can be searched, or why there is none. `clearing` lasts until the last account's search is gone. */
 export type WorkspaceAccount = { state: 'signed-out' } | { state: 'clearing' } | { state: 'no-workspace'; note: string } | { state: 'ready'; owner: string }

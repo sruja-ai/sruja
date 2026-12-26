@@ -1,3 +1,4 @@
+import { visitLens } from '../state/lensNavigation.ts'
 import { plural } from '../model/summary.ts'
 import { CheckerUnavailableError, parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
@@ -13,7 +14,7 @@ import { noteLoaded } from '../state/staleTab.ts'
 import { useUi } from '../state/ui.ts'
 import { treeProblems, wayTo } from './systems.ts'
 import { remember, screenOf } from '../state/navHistory.ts'
-import { landingFor, localRouteIn, overviewTabOf, searchFor } from './navLink.ts'
+import { landingFor, lensOf, localRouteIn, overviewTabOf, overviewForLens, searchFor } from './navLink.ts'
 import { newSystem, openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { tellLeftOut, tellOverBlockLimit } from './importExport.ts'
@@ -74,7 +75,10 @@ export async function followPageLinks(address: { hash: string; search: string },
     const opened = useDiagrams.getState().id !== before
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
     const here = linkTargetIn(address.hash)
-    if (opened && here) await landAt(here)
+    if (opened && here) {
+      await landAt(here)
+      if (here.lens) visitLens(here.lens, true)
+    }
     return { talk: talk && opened, opened }
   }
   // The address's own way here: the system and diagram it names, when it does. What it names is
@@ -93,10 +97,14 @@ export async function followPageLinks(address: { hash: string; search: string },
       if (!landed) return { talk: false, opened: false }
       if (landing.stale) useUi.getState().toast('info', "That diagram isn't in this browser.")
       const tab = overviewTabOf(new URLSearchParams(address.search).get('overview')) ?? (route.diagramId === null ? 'home' : undefined)
-      const shown = tab && !landing.stale ? tab : undefined
+      const lens = landing.stale ? undefined : lensOf(new URLSearchParams(address.search).get('lens'))
+      const shown = tab && !landing.stale ? overviewForLens(tab, lens) : undefined
       // The address names the tab as well, so the one replace below strips only what is not kept.
-      takeOutOfAddress(searchFor(address.search, landing.systemId, landing.diagramId, shown), true)
-      if (shown) {
+      takeOutOfAddress(searchFor(address.search, landing.systemId, landing.diagramId, shown, lens), true)
+      if (lens) {
+        useUi.getState().setOverview(Boolean(shown), shown)
+        visitLens(lens, true)
+      } else if (shown) {
         useUi.getState().setOverview(true, shown)
         remember({ id: landing.diagramId, systemId: landing.systemId, trail: useDiagrams.getState().trail, overview: shown, ...screenOf(useUi.getState()) }, true)
       }

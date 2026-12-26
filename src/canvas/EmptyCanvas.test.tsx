@@ -63,7 +63,7 @@ describe('the empty canvas', () => {
     expect(start).toContain('Import existing system')
     expect(more).toContain('<summary>More ways to start</summary>')
     expect(more).not.toContain('Describe your system')
-    expect(more).not.toContain('Show the blocks panel')
+    expect(more).not.toContain('Show diagrams')
   })
 
   // A developer with a system of their own should not have to know that a file opens from the Library, or a flowchart
@@ -84,7 +84,7 @@ describe('the empty canvas', () => {
     useUi.setState({ paletteOpen: false, viewOnly: true })
     const html = draw()
     expect(html).not.toContain('Type anywhere')
-    expect(html).toContain('Show the blocks panel')
+    expect(html).toContain('Show diagrams')
   })
 
   // The row of samples is there from the first paint, waiting for the packs: if it arrived only when

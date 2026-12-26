@@ -104,7 +104,7 @@ export async function checkKeyboardReview(browser, url) {
       await press(tab)
       await reach(button('Describe your system'), 'Describe your system', 0)
       await press(tab)
-      await reach(button('Add a block'), 'Add a block', 0)
+      await reach(page.locator('#empty-add-block'), 'Add a block', 0)
       await press('Enter')
       await page.locator('#quick-add-search:focus').waitFor()
       await press('Escape')
@@ -115,9 +115,13 @@ export async function checkKeyboardReview(browser, url) {
       await reach(button('Try a review'), 'Try a review', 0)
       await press('Enter')
       if (width < 600) {
-        // The diagram is shown first on a phone, with the focus on the way to its questions.
-        await page.locator('#review-trigger:focus').waitFor()
-        await reach(button('See 9 questions'), 'See 9 questions', 0)
+        // The overview is shown first on a phone (#932), and its page takes the focus; the drawing is one switch away.
+        await page.locator('.ovpage').waitFor()
+        await press('Escape')
+        await page.locator('.ovpage').waitFor({ state: 'detached' })
+        await page.locator('#topbar-overview:focus').waitFor()
+        await button('See 9 questions').waitFor()
+        await reach(button('Review panel'), 'Review panel', 1)
         await press('Enter')
         await page.locator('#tab-review:focus').waitFor()
         await reach(page.locator('.finding__main').first(), 'first question', 12)
@@ -131,8 +135,8 @@ export async function checkKeyboardReview(browser, url) {
       const after = order[order.indexOf(await question.getAttribute('data-question')) + 1]
       assert(after, 'no card stands after the question in the review')
       await press('Enter')
-      // From the card's button: the way into the why, Answer and Put aside, then the link. The two actions are stops now that they are on show at rest.
-      await reach(question.locator('.finding__open'), 'properties link', 4)
+      // From the card's button: the way into the why, Answer, Put aside and Copy context, then the link. The two actions are stops now that they are on show at rest.
+      await reach(question.locator('.finding__open'), 'properties link', 5)
       await press('Enter')
       const timeout = page.getByLabel('Timeout (ms)', { exact: true })
       await page.locator('[data-review-field] input:focus').waitFor()

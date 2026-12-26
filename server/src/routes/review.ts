@@ -51,6 +51,14 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     if (result.error === 'review-exists') return reply(409, allowed, { error: 'review-exists' })
     return reply(400, allowed, result)
   }
+  if (!asked && 'reviews' in result && new URL(request.url).searchParams.get('view') === 'assignments') {
+    if (!result.canRequest) return reply(403, allowed, { error: 'word' })
+    // The address being checked stays in the browser. Only an undecided, retained version needs a handover.
+    const assignments = result.reviews.flatMap(review => review.inHistory
+      ? review.reviewers.filter(r => !r.decision).map(r => ({ version: review.version, email: r.by }))
+      : [])
+    return reply(200, allowed, { assignments })
+  }
   if (!asked && 'reviews' in result && new URL(request.url).searchParams.get('view') === 'standing') {
     const current = result.reviews.find(review => review.version === result.version)
     const reviewers = current?.reviewers ?? []
@@ -58,6 +66,10 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
       linkMadeAt: result.linkMadeAt, version: result.version, outcome: current?.outcome ?? 'unrequested',
       total: reviewers.length, approved: reviewers.filter(r => r.decision?.outcome === 'approve').length,
       changes: reviewers.filter(r => r.decision?.outcome === 'changes').length,
+      // Match the full review's visibility. A recorded vote survives later access changes.
+      ...(result.canRequest && reviewers.some(r => !r.decision) ? {
+        missingAccess: reviewers.filter(r => !r.decision && r.canOpen === false).length,
+      } : {}),
       lastApproved: result.approved?.version ?? null,
     })
   }

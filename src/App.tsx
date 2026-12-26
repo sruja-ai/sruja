@@ -20,13 +20,12 @@ import { DetailDialog } from './panels/DetailDialog.tsx'
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
 const SystemOverview = lazyPart(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { TidySheet } from './panels/TidySheet.tsx'
-import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
 import { Library } from './panels/Library.tsx'
 import { DriveSaveDialog } from './panels/DriveSaveDialog.tsx'
 import { SearchDialog } from './panels/SearchDialog.tsx'
 import { BrowserReviewAsk } from './panels/BrowserReviewAsk.tsx'
-import { Palette } from './panels/Palette.tsx'
+import { DiagramNavigation } from './panels/DiagramSidebar.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { AppFoot } from './panels/AppFoot.tsx'
 import { WalkthroughBar } from './panels/WalkthroughBar.tsx'
@@ -164,6 +163,14 @@ export function App() {
     if (ready && talkOfLink) presentFromLink()
   }, [ready, talkOfLink])
 
+  // Leave starter actions unobstructed until a person explicitly asks for a panel.
+  const blank = model.nodes.length === 0 && !model.challenge
+  useEffect(() => {
+    // Opening properties by touch clears the saved preference. Only a layout or content
+    // transition should apply the default again, or it closes the panel just opened.
+    if (ready && !useUi.getState().panelsChosen.panel) useUi.setState({ panelOpen: !blank && !noRoom })
+  }, [blank, noRoom, ready])
+
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)
   useDocumentTitle(ready, overview && !presenting)
@@ -196,6 +203,8 @@ export function App() {
           // talk is on, the page is put away instead (the bar above goes with it); the overview
           // state itself stands, but the page component remounts when the talk ends, so anything
           // held only in its local state — a draft being typed there, say — is lost across a talk.
+          <div className="app__body app__body--overview">
+          <DiagramNavigation />
           <Suspense
             fallback={
               <div className="ovpage-loading">
@@ -205,18 +214,16 @@ export function App() {
               </div>
             }
           >
-            <SystemOverview />
+            <SystemOverview tour={<TourBar />} />
           </Suspense>
+          </div>
         ) : (
           <>
         <div className="app__body">
           {/* The walkthrough of a first review says itself when it is on show: offered on a first visit, running when chosen, and never in a talk. */}
           <WalkthroughBar />
         {!presenting && <TourBar />}
-          {/* The palette holds its place across diagram opens now (the systems change): the map's scroll and its tree stand
-              as they were. The fresh start lives where it still applies, the blocks list below: its search is emptied with
-              each diagram, so a search begun in one diagram does not carry into the next. */}
-          {!presenting && <Palette />}
+          {!presenting && <DiagramNavigation />}
           <main className="app__canvas" tabIndex={-1} aria-label="The drawing">
             {/* Started afresh for each diagram, so each one gets its own saved view, or a fit when it has none. */}
             <Canvas key={openId} viewport={viewport} onViewportChange={(next) => useDiagrams.getState().setViewport(next)} />
@@ -230,7 +237,6 @@ export function App() {
         {presenting && <PresentBar />}
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
-        {!presenting && <ExportDialog />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
         {!presenting && <TidySheet />}

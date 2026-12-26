@@ -1,8 +1,9 @@
+import { sumReviewCounts, type ReviewCounts } from './reviewCounts.ts'
 import { presentationKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { packsOfModel } from '../packs/appRegistry.ts'
-import { askedQuestions, topOf } from './systemMap.ts'
-import { childrenOf } from './systems.ts'
+import { reviewOf, topOf } from './systemMap.ts'
+import { childrenOf, hangOfBlock } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'
 
 /*
@@ -22,7 +23,7 @@ export type DiagramReview = {
   path: string[]
   /** What this diagram asks that is neither put aside nor answered, as the engine orders it. */
   questions: Question[]
-  /** The way the review tab counts: one for each block or connection asked about. */
+  /** The way the review tab counts: one per grouped card. */
   count: number
   /** What a block or connection of this diagram is called, the way a card here says it. */
   nameOf: (targetId: string) => string
@@ -35,6 +36,7 @@ export type SystemReview = {
   /** One group per diagram with questions, in tree order. Diagrams asking nothing are left out. */
   diagrams: DiagramReview[]
   /** What the review counts across the whole system. */
+  counts: ReviewCounts
   total: number
   /** What one diagram asks, on its own. */
   own: ReadonlyMap<string, number>
@@ -51,13 +53,13 @@ export type SystemReview = {
 export function systemReviewOf(diagrams: readonly StoredDiagram[], focusId: string | null, liveId?: string): SystemReview {
   const own = new Map<string, number>()
   const subtree = new Map<string, number>()
-  const empty: SystemReview = { children: [], diagrams: [], total: 0, own, subtree }
+  const empty: SystemReview = { children: [], diagrams: [], total: 0, counts: sumReviewCounts([]), own, subtree }
   if (focusId === null || !diagrams.some((diagram) => diagram.id === focusId)) return empty
   const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
   const top = topOf(diagrams, focusId)
   const groups: DiagramReview[] = []
   const pathNames: string[] = []
-  let total = 0
+  const parts: ReviewCounts[] = []
   // A circle that cannot happen in a kept tree is cut where it stands, so the walk never runs around.
   const seen = new Set<string>()
   const walk = (id: string): number => {
@@ -65,8 +67,8 @@ export function systemReviewOf(diagrams: readonly StoredDiagram[], focusId: stri
     seen.add(id)
     const diagram = byId.get(id)
     if (!diagram) return 0
-    const questions = askedOf(diagram, id === liveId)
-    const count = questions.reduce((sum, question) => sum + question.findings.length, 0)
+    const { open: questions, counts } = askedOf(diagram, id === liveId)
+    const count = counts.questions
     own.set(id, count)
     // A question of several things names each one: the block, or the connection by its two ends.
     const nameOf = (targetId: string): string => {
@@ -78,22 +80,27 @@ export function systemReviewOf(diagrams: readonly StoredDiagram[], focusId: stri
       return diagram.model.nodes.find((one) => one.id === targetId)?.name ?? targetId
     }
     if (count > 0) groups.push({ diagramId: id, name: diagram.name, path: [...pathNames], questions, count, nameOf })
-    total += count
+    parts.push(counts)
     pathNames.push(diagram.name)
     let below = 0
-    for (const child of childrenOf(id, diagrams)) below += walk(child.id)
+    for (const child of childrenOf(id, diagrams)) {
+      const childCount = walk(child.id)
+      // Named views are system members but do not describe containment.
+      if (typeof hangOfBlock(id, child.parent!.blockId, child.id, diagrams) !== 'object') below += childCount
+    }
     pathNames.pop()
     const whole = count + below
     subtree.set(id, whole)
     return whole
   }
   walk(top)
-  return { children: childQuestionLinks(diagrams, focusId, liveId), diagrams: groups, total, own, subtree }
+  const counts = sumReviewCounts(parts)
+  return { children: childQuestionLinks(diagrams, focusId, liveId), diagrams: groups, counts, total: counts.questions, own, subtree }
 }
 
 /** What one diagram asks: what the rules raise with the put-aside and the answered left out, the way the review counts them. */
-function askedOf(diagram: StoredDiagram, live: boolean): Question[] {
-  return askedQuestions(diagram.model, packsOfModel(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`)
+function askedOf(diagram: StoredDiagram, live: boolean) {
+  return reviewOf(diagram.model, packsOfModel(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`)
 }
 
 /** A child of the diagram on show that has questions of its own: what the local review's link to it says. */
@@ -119,7 +126,7 @@ export function childQuestionLinks(diagrams: readonly StoredDiagram[], focusId: 
       diagramId: child.id,
       blockId: child.parent!.blockId,
       name: child.name,
-      count: askedOf(child, child.id === liveId).reduce((sum, question) => sum + question.findings.length, 0),
+      count: askedOf(child, child.id === liveId).counts.questions,
     }))
     .filter((link) => link.count > 0)
 }

@@ -76,17 +76,17 @@ describe('the comparison of two designs', () => {
   // read from the source, as the review's cards are. The sheet itself is the one that scrolls, so the picker that a
   // long list fills is held to a height of its own in the style sheet.
   it('brings the result into view when a design is picked, and keeps the picker to a height of its own', () => {
-    const [result] = Object.values(import.meta.glob<string>('./ComparisonResult.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [result] = Object.values(import.meta.glob<string>('./ProposedChange.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [dialog] = Object.values(import.meta.glob<string>('./CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [sheet] = Object.values(import.meta.glob<string>('./sheets.css', { eager: true, query: '?raw', import: 'default' }))
 
     // The result is drawn below the list, out of view once the list fills the sheet: a pick brings it into view...
-    expect(result).toMatch(/scrollIntoView\(\{ block: 'nearest' \}\)/)
+    expect(result).toMatch(/scrollIntoView\(\{ block: 'start' \}\)/)
     // ...and the focus stays where it was, in the list: whoever picked with the keys keeps their place in it.
     expect(result).not.toMatch(/querySelector<HTMLElement>\('\.compare__group-title'\)\?\.focus\(\)/)
     expect(result).not.toContain('tabIndex={-1}')
     // Each pick of its own is brought into view, not only the first.
-    expect(dialog).toMatch(/key=\{picked\.id\}/)
+    expect(dialog).toContain('<DiagramProposal key={`proposal-${picked.id}`}')
     // The list of diagrams scrolls on its own, so a long one does not push the result out of the sheet.
     expect(sheet).toMatch(/\.compare__picker\s*\{[^}]*?max-height:[^}]*?overflow-y:\s*auto/s)
   })

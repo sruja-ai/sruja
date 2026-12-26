@@ -8,9 +8,9 @@ export function toggled(keys: readonly string[], key: string): string[] {
   return keys.includes(key) ? keys.filter((one) => one !== key) : [...keys, key]
 }
 
-/** How many questions a pack asks: one for each block or connection they are about, as the tab's count has it. */
+/** How many questions a pack asks: one for each card, as the tab's count has it. */
 export function countOf(questions: readonly Question[]): number {
-  return questions.reduce((count, question) => count + question.findings.length, 0)
+  return questions.length
 }
 
 /** What a question is about when it is several things: "4 blocks", "2 connections", or both. */

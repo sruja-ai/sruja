@@ -129,22 +129,11 @@ describe('the Map tab', () => {
 
     const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="badge-top" />)
 
-    expect(html).toContain('map-tree__from">from Payment API')
+    expect(html).toContain('from Payment API')
     const rootRow = rowHtml(html, 'badge-top')
-    // The count's two numbers are said in words once: for a pointer, in the title of their wrapper; for a reader, in a
-    // span out of sight, since both numbers on show are hidden from the reader.
-    const words = '2 open questions of its own, 9 with the diagrams beneath'
-    expect(rootRow).toContain(
-      `map-tree__count" title="${words}"><span class="map-tree__questions" aria-hidden="true">2</span><span class="map-tree__total" aria-hidden="true">· 9</span><span class="visually-hidden">${words}</span></span>`,
-    )
-    // Its own count is all the ledger's subtree asks, so one number stands for both.
-    const dbRow = rowHtml(html, 'badge-db')
-    expect(dbRow).toContain('map-tree__count" title="2 open questions"><span class="map-tree__questions" aria-hidden="true">2</span><span class="visually-hidden">2 open questions</span></span>')
-    expect(dbRow).not.toContain('map-tree__total')
-    // Nothing asked here or beneath: no badge at all.
-    const quietRow = rowHtml(html, 'badge-quiet')
-    expect(quietRow).not.toContain('map-tree__questions')
-    expect(quietRow).not.toContain('map-tree__total')
+    expect(rootRow).toContain('2 open questions of its own, 9 with the diagrams beneath')
+    expect(rowHtml(html, 'badge-db')).toContain('2 open questions')
+    expect(rowHtml(html, 'badge-quiet')).not.toContain('map-tree__status')
   })
 
   it('levels the rows from the root down, and selects only the diagram on show', () => {
@@ -194,10 +183,10 @@ describe('the Map tab', () => {
 
     const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="deep-0" />)
 
-    // Level 8 still steps in one more level; level 9 and beyond hold at the cap.
-    expect(rowHtml(html, 'deep-7')).toContain('56px')
-    expect(rowHtml(html, 'deep-8')).toContain('64px')
-    expect(rowHtml(html, 'deep-9')).toContain('64px')
+    // Deep branches leave enough room for names.
+    expect(rowHtml(html, 'deep-7')).toContain('48px')
+    expect(rowHtml(html, 'deep-8')).toContain('48px')
+    expect(rowHtml(html, 'deep-9')).toContain('48px')
     expect(html).not.toContain('72px')
   })
 

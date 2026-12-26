@@ -14,6 +14,7 @@
  * `SMOKE_BROWSER` names another (`npx playwright install chromium`).
  */
 import assert from 'node:assert/strict'
+import { openDiagrams } from './smoke-landing.mjs'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -144,7 +145,13 @@ const seedOnce = ([key, tipsKey, saved]) => {
 }
 
 /** Adds one block of the named kind, by a click in the blocks panel — an edit the 400 ms save is to carry. */
-const addBlock = (page, label) => page.locator(`.palette__button[aria-label="Add ${label}"]`).first().click()
+const addBlock = async (page, label) => {
+  await page.locator('#canvas-add-button').click()
+  const search = page.locator('#quick-add-search')
+  await search.waitFor()
+  await search.fill(label)
+  await page.locator('#quick-add-list [role="option"]').filter({ hasText: label }).first().click()
+}
 
 // The engine the run speaks, and the name of it that every line of the summary says.
 const ENGINES = { chromium, firefox, webkit }
@@ -181,7 +188,8 @@ async function cardOverLibrary(browser, url, { size, press }) {
   /** Leaves this tab on the card, with its own name for "Orders" and the other tab's block in what is kept. */
   const fallBehind = async (name, blocks) => {
     await page.locator('button.topbar__diagram, .topbar__home').locator('visible=true').first().click()
-    await page.getByRole('button', { name: 'Actions for Orders', exact: true }).click()
+    // The diagrams sidebar holds a row of the same name; the ask goes to the Library's own.
+    await library.getByRole('button', { name: 'Actions for Orders', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Rename' }).click()
     await page.locator('#library-rename-d1').fill(name)
     await addBlock(other, 'Database')
@@ -274,7 +282,7 @@ try {
    */
   // Prepare the rename first so only its confirmation races the queued autosave.
   await a.locator('.topbar__home').click()
-  await a.getByRole('button', { name: 'Actions for Orders' }).click()
+  await a.getByRole('dialog', { name: 'Library' }).getByRole('button', { name: 'Actions for Orders' }).click()
   await a.getByRole('menuitem', { name: 'Rename' }).dispatchEvent('click')
   await a.locator('#library-rename-d1').fill('Orders from A')
   await addBlock(b, 'Database')
@@ -338,8 +346,8 @@ try {
   await restart(a, url, 'the first tab')
   await restart(b, url, 'the second tab')
   // Leave only the final confirmation pending before queuing the edit in B.
-  await a.locator('[aria-label="Map"]').click()
-  await a.locator('.map-rail .system-switcher__trigger').click()
+  await openDiagrams(a)
+  await a.locator('.palette .system-switcher__trigger').click()
   await a.getByRole('menuitem', { name: 'Delete system' }).click()
   await a.locator('#delete-system-name').fill('Orders')
   await addBlock(b, 'Database')

@@ -1,8 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { MapFilter } from './MapFilter.tsx'
+import { currentMapVisit, rememberMapVisit } from '../state/navHistory.ts'
+import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
+import { noRoomForPanels } from '../state/layout.ts'
+import { closeDiagrams } from './diagramSidebarState.ts'
+import { questionWords, blockerWords, sumReviewCounts, type ReviewCounts } from '../io/reviewCounts.ts'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { factsOf } from '../io/systemMap.ts'
 import { filterMatches, systemTreeOf, treeKey, typeahead, visibleRows } from '../io/mapTree.ts'
-import type { VisibleRow } from '../io/mapTree.ts'
+import type { DiagramFacet, VisibleRow } from '../io/mapTree.ts'
 import { descendantIds, pathOf } from '../io/systems.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { packsOf } from '../state/peek.ts'
@@ -26,9 +32,9 @@ const TYPEAHEAD_MS = 500
  * filter box narrows the tree by text.
  */
 export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilter }: { diagrams?: readonly StoredDiagram[]; focus?: string | null; filter?: string } = {}) {
+  const overview = useUi(state => state.overview)
   const openIdFromStore = useDiagrams((state) => state.id)
   const open = useDiagram((state) => state.model)
-  const seen = useUi((state) => state.seenDiagrams)
   const mapFolded = useUi((state) => state.mapFolded)
   // What the map treats as the diagram on show: the store's own, or the one the caller named (a
   // drawn-once page reads the store as it was made, so the caller's word is what there is).
@@ -49,18 +55,32 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     const record = keptSystems[systemId]
     if (record === undefined) return null
     const own = diagrams.filter((diagram) => diagram.systemId === systemId)
-    const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf, diagram.id === openId)
-    return { id: systemId, name: record.name, root: systemTreeOf(own, record.rootDiagramId, facts) }
+    const facets = { blocked: 0, changed: 0 }
+    const names = new Map(own.map(d => [d.id, d.name]))
+    const parts = new Map<string, ReviewCounts>()
+    const facts = (diagram: StoredDiagram) => {
+      const row = factsOf(diagram, packsOf, diagram.id === openId)
+      if (row.facets?.blocked === true) facets.blocked++
+      if (row.facets?.changed === true) facets.changed++
+      if (row.counts) parts.set(diagram.id, row.counts)
+      return row
+    }
+    const root = systemTreeOf(own, record.rootDiagramId, facts)
+    return { id: systemId, name: record.name, root, names, facets, counts: sumReviewCounts([...parts.values()]) }
   }, [keptSystems, diagrams, openId, packsReady])
 
   // The words in the filter box are the system's they were typed for: a turn to another system
   // empties them, and a diagram opened within the same one leaves them as they are. The `filter`
   // prop is only where the words start, for the drawn-once pages and the tests.
+  const [facet, setFacet] = useState<DiagramFacet | null>(null)
+  const available = system && system.names.size >= 8 ? system.facets : null
+  const active = facet && available?.[facet] ? facet : null
   const [filterText, setFilterText] = useState(givenFilter ?? '')
   const [filterSystem, setFilterSystem] = useState(system?.id ?? null)
   if ((system?.id ?? null) !== filterSystem) {
     setFilterSystem(system?.id ?? null)
     setFilterText('')
+    setFacet(null)
   }
 
   // What this system holds folded away, with the way to the diagram on show opened over it: its
@@ -75,7 +95,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // The rows on show: with words in the box, only the picked rows, the one on show and the way up
   // to them; without, the whole tree.
   const needle = filterText.trim()
-  const matches = useMemo(() => (tree === null || needle === '' ? null : filterMatches(tree, needle)), [tree, needle])
+  const matches = useMemo(() => (tree === null || (!active && needle === '') ? null : filterMatches(tree, needle, { facet: active })), [tree, needle, active])
   const rows = useMemo(() => (tree === null ? [] : visibleRows(tree, held, { matches, current: openId })), [tree, held, matches, openId])
   // The folds the rows stand by as shown: the held ones, except a row the filter holds open by
   // keeping one of its children on the page. The chevrons and the keys read these, so a row whose
@@ -92,7 +112,14 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   const foldLocked = (one: VisibleRow): boolean =>
     one.row.children.length > 0 && (ancestors.has(one.row.id) || (keptOut.includes(one.row.id) && !one.folded))
 
-  const [cursor, setCursor] = useState<string | null>(null)
+  const systemId = system?.id ?? ''
+  const visit = useMemo(() => currentMapVisit(systemId, openId), [systemId, openId])
+  const [cursor, setCursor] = useState<string | null>(visit?.cursor ?? null)
+  const [cursorFor, setCursorFor] = useState(openId)
+  if (cursorFor !== openId) {
+    setCursorFor(openId)
+    setCursor(visit?.cursor ?? null)
+  }
   const [menuRow, setMenuRow] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   // The row the keys and the focus work on. A cursor left on a row that is no longer showing (one
@@ -107,6 +134,11 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
 
   const openRow = (id: string) => {
     setCursor(id)
+    if (noRoomForPanels()) closeDiagrams()
+    if (overview) {
+      useUi.getState().setPaletteTab('map')
+      if (id === openId) resumeDiagram()
+    }
     if (id !== openId) void useDiagrams.getState().open(id)
   }
 
@@ -208,12 +240,31 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     line?.focus()
   }, [at])
 
-  // A diagram newly on show comes into view with the least movement; nothing else scrolls here.
-  useEffect(() => {
+  // Restore the sidebar independently of the canvas viewport. Ignore positions from another system.
+  useLayoutEffect(() => {
     const list = listRef.current
-    if (list === null || openId === '') return
-    list.querySelector(`li[data-id="${CSS.escape(openId)}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [openId])
+    const panel = list?.closest('.palette')
+    if (!list || !panel || !openId) return
+    if (visit) panel.scrollTop = visit.scroll
+    else list.querySelector(`li[data-id="${CSS.escape(openId)}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [openId, visit])
+
+  const revision = diagrams.find(d => d.id === openId)?.savedAt
+  useEffect(() => {
+    const panel = listRef.current?.closest('.palette')
+    if (!panel || !at || revision === undefined || !systemId) return
+    const update = () => rememberMapVisit(systemId, openId, { cursor: at, scroll: Math.max(0, panel.scrollTop), revision })
+    update()
+    let frame = 0
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; update() })
+    }
+    panel.addEventListener('scroll', schedule)
+    return () => {
+      panel.removeEventListener('scroll', schedule)
+      cancelAnimationFrame(frame)
+    }
+  }, [at, openId, systemId, revision, foundNone])
 
   // The line of the row whose menu is open, so its own press and the press that opened it count as
   // inside: the trigger stands on the same line, and a second press there is still the toggle.
@@ -252,11 +303,29 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   return (
     <div className="map-panel">
       <SystemSwitcher />
+      <p className="map-panel__hint">
+        {questionWords(system.counts)} in system
+        {system.counts.proven + system.counts.unverified > 0 && <><br />CI blockers · {blockerWords(system.counts)}</>}
+      </p>
       <MapFilter text={filterText} onText={setFilterText} />
+      {available && (available.blocked + available.changed > 0) && (
+        <div className="map-facets" role="group" aria-label="Filter by review status">
+          {(['blocked', 'changed'] as const).map(key => available[key] > 0 && (
+            <button key={key} type="button" aria-pressed={active === key} onClick={() => setFacet(active === key ? null : key)}>
+              {key === 'blocked' ? 'Blocked' : 'Changed'} {available[key]}
+            </button>
+          ))}
+        </div>
+      )}
+      <button className="map-panel__overview" type="button" aria-current={overview ? 'page' : undefined}
+        onClick={() => {
+          if (noRoomForPanels()) closeDiagrams()
+          visitOverview()
+        }}>Overview</button>
       {foundNone ? (
         <p className="map-panel__hint" role="status">
           {`No diagrams match ${needle}`}
-          <button type="button" className="text-button map-filter__clear" onClick={() => setFilterText('')}>
+          <button type="button" className="text-button map-filter__clear" onClick={() => { setFilterText(''); setFacet(null) }}>
             Clear
           </button>
         </p>
@@ -281,9 +350,9 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
                 matched={matched}
                 needle={needle}
                 folded={folded}
-                current={row.id === openId}
+                current={!overview && row.id === openId}
                 focused={row.id === at}
-                unseen={!seen.includes(row.id) && row.id !== openId}
+                parentName={one.parent ? system.names.get(one.parent) : undefined}
                 renaming={renamingId === row.id}
                 menuOpen={menuRow === row.id}
                 chevronLocked={chevronLocked}
@@ -304,32 +373,6 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
         </p>
       )}
     </div>
-  )
-}
-
-
-/**
- * The box that narrows the tree to the rows that say its words: a diagram's name, the block it
- * expands, or a block drawn inside it. Esc empties the box, and a second Esc, on a box already
- * empty, hands the focus back.
- */
-function MapFilter({ text, onText }: { text: string; onText: (text: string) => void }) {
-  return (
-    <input
-      id="map-filter"
-      type="search"
-      className="map-filter text-input"
-      placeholder="Filter diagrams"
-      aria-label="Filter diagrams"
-      value={text}
-      onChange={(event) => onText(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        // The words go first; only a box already empty gives the key up.
-        if (text.trim() !== '') onText('')
-        else event.currentTarget.blur()
-      }}
-    />
   )
 }
 

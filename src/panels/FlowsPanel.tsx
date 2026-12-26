@@ -9,6 +9,7 @@ import { visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
 import { IconButton } from './IconButton.tsx'
+import { CopyAgentContext } from './CopyAgentContext.tsx'
 import { useDraft } from './useDraft.ts'
 import { StepRow } from './StepRow.tsx'
 import { Otherwise } from './Otherwise.tsx'
@@ -224,6 +225,13 @@ function FlowEditor({ flowId, away }: { flowId: string; away: boolean }) {
               <IconButton label="Show as a sequence" disabled={steps.length === 0} onClick={() => useUi.getState().setSequencing(true)}>
                 <Rows3 size={16} />
               </IconButton>
+              <CopyAgentContext
+                gather={async () => {
+                  const { flowAgentContext } = await import('../io/agentContext.ts')
+                  if (useDiagram.getState().model !== model) return null
+                  return flowAgentContext(model, useDiagram.getState().packs, flow.id)
+                }}
+              />
               <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
                 <GitBranch size={16} />
               </IconButton>

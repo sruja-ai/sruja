@@ -96,6 +96,22 @@ describe('toFlowNodes', () => {
     expect(toFlowNodes(diagram, new Set(), findings).map((n) => n.ariaLabel)).toEqual(['svc, Service, block, not selected', 'db, Database, block, 3 open questions, not selected'])
   })
 
+  it('marks questions as blocking only when an invariant finding is present, preserving severity', () => {
+    const findings: Finding[] = [
+      { ...question('svc', 'high'), kind: 'advisory' },
+      { ...question('db', 'high'), kind: 'advisory' },
+      { ...question('db', 'warn'), kind: 'invariant' },
+      { ...question('svc->db', 'high'), kind: 'advisory' },
+    ]
+    const nodes = toFlowNodes(diagram, new Set(), findings)
+    expect(nodes[0]?.data.questions).toEqual({ count: 1, severity: 'high' })
+    expect(nodes[1]?.data.questions).toEqual({ count: 2, severity: 'high', blocking: true })
+    expect(toFlowEdges(diagram, new Set(), {}, undefined, findings)[0]?.data?.questions).toEqual({ count: 1, severity: 'high' })
+
+    const blockingEdges = toFlowEdges(diagram, new Set(), {}, undefined, [{ ...question('svc->db', 'high'), kind: 'invariant' }])
+    expect(blockingEdges[0]?.data?.questions).toEqual({ count: 1, severity: 'high', blocking: true })
+  })
+
   it('gives a block with no saved position the default size at the origin', () => {
     const unsaved = model([node('new', 'service')])
     delete unsaved.layout.new

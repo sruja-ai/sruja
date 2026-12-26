@@ -1,7 +1,15 @@
-import { Search } from 'lucide-react'
+import { LayoutGrid, Search } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent } from 'react'
+import type { CSSProperties, DragEvent, KeyboardEvent } from 'react'
+import { Palette } from '../panels/Palette.tsx'
+import { CANVAS_ADD_BUTTON_ID, canvasAddRequests } from './CanvasAdd.tsx'
+
+function closeRequest(request: QuickAdd): void {
+  if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
+  canvasAddRequests.delete(request)
+  useUi.getState().setQuickAdd(null)
+}
 import { BlockIcon } from './icons.tsx'
 import { startSizeOf } from '../model/blockText.ts'
 import { besideBlock, clearAt } from '../model/overlaps.ts'
@@ -14,6 +22,7 @@ import type { QuickAdd } from '../state/ui.ts'
 
 /** How wide the box is. Its height depends on the list, so that is measured. */
 const BOX_WIDTH = 268
+const BROWSE_WIDTH = 320
 
 /**
  * A search box on the canvas for adding a block. It opens where the pointer is when a letter or a
@@ -30,14 +39,19 @@ export function QuickAdd() {
 function QuickAddBox({ request }: { request: QuickAdd }) {
   const packs = useDiagram((state) => state.packs)
   const model = useDiagram((state) => state.model)
+  const viewOnly = useUi((state) => state.viewOnly)
   // The block the new one is joined to, when there is one.
   const joinsId = request.connectFrom
   const joins = useDiagram((state) => (joinsId ? (state.model.nodes.find((node) => node.id === joinsId)?.name ?? null) : null))
   const root = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const dragFrame = useRef<number | null>(null)
   const flow = useReactFlow()
   const [query, setQuery] = useState(request.query)
   const [active, setActive] = useState(0)
   const [height, setHeight] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   // With nothing typed and a block to join to, what usually comes after that block comes first.
   const matches = useMemo(() => {
     const entries = searchPalette(packs, query)
@@ -46,27 +60,47 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     const rank = new Map(suggestionsFor(packs, node.type).map((suggestion, index) => [suggestion.type, index]))
     return entries.toSorted((a, b) => (rank.get(a.type) ?? entries.length) - (rank.get(b.type) ?? entries.length))
   }, [packs, query, joinsId, model])
+  const safeActive = matches.length === 0 ? 0 : Math.min(active, matches.length - 1)
+  const activeOptionId = matches.length > 0 ? `quick-add-option-${safeActive}` : undefined
 
-  // The box is as tall as its list, so it is measured again whenever the list or the note changes,
+  // The box is as tall as its list, so it is measured again whenever the list, mode, or note changes,
   // before anything is painted.
-  useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, joins])
+  useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, joins, browsing])
+
+  useEffect(() => {
+    if (!activeOptionId) return
+    listRef.current?.querySelector<HTMLElement>(`#${activeOptionId}`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeOptionId, matches.length])
+
+  useEffect(() => {
+    return () => {
+      if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current)
+    }
+  }, [])
 
   const close = () => {
     // The keyboard goes back to the drawing: the box is opened by a key, its input is unmounted
     // here, and left alone the focus falls to the body with nothing saying where the next key
     // went. The canvas surface takes it, the way beginning a new system gives it the keys.
     if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
+    canvasAddRequests.delete(request)
     useUi.getState().setQuickAdd(null)
   }
 
   // A click anywhere else puts the box away.
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) close()
+      if (!(event.target instanceof Node) || root.current?.contains(event.target)) return
+      if (canvasAddRequests.has(request) && event.target instanceof Element && event.target.closest(`#${CANVAS_ADD_BUTTON_ID}`)) return
+      closeRequest(request)
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [])
+  }, [request])
+
+  useEffect(() => {
+    if (viewOnly && canvasAddRequests.has(request)) closeRequest(request)
+  }, [viewOnly, request])
 
   const choose = (entry: PaletteEntry) => {
     const diagram = useDiagram.getState()
@@ -91,38 +125,133 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     close()
   }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'ArrowDown') {
+  const onDragStart = (event: DragEvent<HTMLLIElement>, entry: PaletteEntry) => {
+    if (request.connectFrom) {
       event.preventDefault()
-      setActive((index) => Math.min(index + 1, matches.length - 1))
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      setActive((index) => Math.max(index - 1, 0))
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      const entry = matches[active]
-      if (entry) choose(entry)
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
+      return
+    }
+    event.dataTransfer.setData('application/reactflow', entry.type)
+    event.dataTransfer.effectAllowed = 'move'
+    useUi.getState().setDragging(entry.type)
+    if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current)
+    dragFrame.current = requestAnimationFrame(() => {
+      dragFrame.current = null
+      setDragging(true)
+    })
+  }
+
+  const onDragEnd = (event: DragEvent<HTMLLIElement>, entry: PaletteEntry) => {
+    if (dragFrame.current !== null) {
+      cancelAnimationFrame(dragFrame.current)
+      dragFrame.current = null
+    }
+    setDragging(false)
+    useUi.getState().setDragging(null)
+    if (event.dataTransfer?.dropEffect && event.dataTransfer.dropEffect !== 'none') {
+      useUi.getState().noteUsed(entry.type)
       close()
-      // The empty canvas remounts once the picker closes.
-      if (request.fromEmptyCanvas) requestAnimationFrame(() => document.getElementById('empty-add-block')?.focus())
     }
   }
 
-  const x = request.fromEmptyCanvas ? request.x - BOX_WIDTH / 2 : request.x
+  const onPaletteDragState = (activeDrag: boolean) => {
+    if (dragFrame.current !== null) {
+      cancelAnimationFrame(dragFrame.current)
+      dragFrame.current = null
+    }
+    if (activeDrag) {
+      dragFrame.current = requestAnimationFrame(() => {
+        dragFrame.current = null
+        setDragging(true)
+      })
+    } else {
+      setDragging(false)
+    }
+  }
+
+  const dismiss = () => {
+    const fromCanvasAdd = canvasAddRequests.has(request)
+    close()
+    if (fromCanvasAdd) document.getElementById(CANVAS_ADD_BUTTON_ID)?.focus()
+    // The empty canvas remounts once the picker closes.
+    else if (request.fromEmptyCanvas) requestAnimationFrame(() => document.getElementById('empty-add-block')?.focus())
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActive((index) => Math.min(Math.min(index, Math.max(matches.length - 1, 0)) + 1, Math.max(matches.length - 1, 0)))
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActive((index) => Math.max(Math.min(index, Math.max(matches.length - 1, 0)) - 1, 0))
+    } else if (event.key === 'Home' && query === '' && matches.length > 0) {
+      event.preventDefault()
+      setActive(0)
+    } else if (event.key === 'End' && query === '' && matches.length > 0) {
+      event.preventDefault()
+      setActive(matches.length - 1)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      const entry = matches[safeActive]
+      if (entry) choose(entry)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      dismiss()
+    }
+  }
+
+  const maxW = typeof window === 'undefined' ? 1024 : window.innerWidth
+  const maxH = typeof window === 'undefined' ? 768 : window.innerHeight
+  const boxWidth = browsing ? Math.min(BROWSE_WIDTH, Math.max(200, maxW - 16)) : BOX_WIDTH
+  const x = request.fromEmptyCanvas ? request.x - boxWidth / 2 : request.x
   const y = request.fromEmptyCanvas ? request.y - height / 2 : request.y
-  const left = Math.max(8, Math.min(x, window.innerWidth - BOX_WIDTH - 8))
-  const top = Math.max(8, Math.min(y, window.innerHeight - height - 8))
+  const left = Math.max(8, Math.min(x, maxW - boxWidth - 8))
+  const top = Math.max(8, Math.min(y, maxH - height - 8))
+
+  if (browsing) {
+    return (
+      <div
+        id="quick-add-dialog"
+        className={dragging ? 'quick-add quick-add--browse is-dragging' : 'quick-add quick-add--browse'}
+        style={{ left, top, width: boxWidth }}
+        ref={root}
+        role="dialog"
+        aria-label="Browse block categories"
+      >
+        <Palette
+          initialQuery={query}
+          placeAt={request.placeAt}
+          connectFrom={request.connectFrom}
+          onDragStateChange={onPaletteDragState}
+          onBeforeAdd={() => {
+            const ui = useUi.getState()
+            if (request.fromEmptyCanvas && ui.viewOnly) ui.toggleViewOnly()
+          }}
+          onBack={() => {
+            setBrowsing(false)
+            if (typeof requestAnimationFrame === 'function') {
+              requestAnimationFrame(() => document.getElementById('quick-add-search')?.focus())
+            }
+          }}
+          onClose={close}
+          onDismiss={dismiss}
+        />
+      </div>
+    )
+  }
 
   return (
-    <div className="quick-add" style={{ left, top }} ref={root} role="dialog" aria-label="Add a block">
+    <div id="quick-add-dialog" className={dragging ? 'quick-add is-dragging' : 'quick-add'} style={{ left, top }} ref={root} role="dialog" aria-label="Add a block">
       <label className="quick-add__field">
         <Search size={16} aria-hidden="true" />
         <input
           id="quick-add-search"
           autoFocus
           type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={matches.length > 0}
+          aria-controls="quick-add-list"
+          aria-activedescendant={activeOptionId}
           value={query}
           placeholder="Add a block"
           aria-label="Search for a block to add"
@@ -145,10 +274,19 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
           No block matches "{query.trim()}".
         </p>
       ) : (
-        <ul className="quick-add__list" role="listbox" aria-label="Blocks">
+        <ul id="quick-add-list" ref={listRef} className="quick-add__list" role="listbox" aria-label="Blocks">
           {matches.map((entry, index) => (
-            <li key={entry.type} role="option" aria-selected={index === active} onPointerEnter={() => setActive(index)}>
-              <button type="button" className={index === active ? 'quick-add__option is-active' : 'quick-add__option'} onClick={() => choose(entry)} title={entry.description}>
+            <li
+              key={entry.type}
+              id={`quick-add-option-${index}`}
+              role="option"
+              aria-selected={index === safeActive}
+              draggable={!request.connectFrom}
+              onPointerEnter={() => setActive(index)}
+              onDragStart={(event) => onDragStart(event, entry)}
+              onDragEnd={(event) => onDragEnd(event, entry)}
+            >
+              <button type="button" className={index === safeActive ? 'quick-add__option is-active' : 'quick-add__option'} onClick={() => choose(entry)} title={entry.description}>
                 <span className="quick-add__icon" style={{ '--block': entry.colour } as CSSProperties}>
                   <BlockIcon icon={iconOf(packs, entry.type)} size={16} />
                 </span>
@@ -162,9 +300,16 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
         </ul>
       )}
 
+      <div className="quick-add__actions">
+        <button type="button" id="quick-add-browse" className="quick-add__browse" onClick={() => setBrowsing(true)}>
+          <LayoutGrid size={14} aria-hidden="true" />
+          <span>Browse categories</span>
+        </button>
+      </div>
+
       <p className="quick-add__foot">
         <kbd>↑</kbd>
-        <kbd>↓</kbd> choose · <kbd>Enter</kbd> add · <kbd>Esc</kbd> close
+        <kbd>↓</kbd> choose · <kbd>Enter</kbd> add{request.connectFrom ? '' : ' · drag to place'} · <kbd>Esc</kbd> close
       </p>
     </div>
   )

@@ -1,3 +1,4 @@
+import { draftStructureProblem } from './draftStructure.ts'
 import { planBlockTypeChange } from '../model/changeBlockType.ts'
 import { create } from 'zustand'
 import type { JsonValue, Model, Props } from '../model/types.ts'
@@ -119,6 +120,8 @@ export type DiagramState = BlocksSlice &
     setPackActive: (id: string, on: boolean) => Promise<PackChange>
     /** Swaps in another diagram, for example one that was uploaded. The old one stays undoable. */
     replace: (model: Model) => Promise<void>
+    /** Only the snapshot reviewed can be changed, even if the diagram changed during validation. */
+    commitDraft: (base: Model, next: Model) => boolean
     /** Ensures packs listed by `model` are loaded before replacing the open diagram. */
     prepare: (model: Model) => Promise<void>
     /** Replaces the open diagram synchronously once its packs are ready. */
@@ -321,6 +324,16 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
 
       commit(next)
       return { ok: true }
+    },
+    commitDraft: (base, next) => {
+      if (useDiagram.getState().model !== base || useUi.getState().viewOnly || useUi.getState().staleTab) return false
+      const issue = draftStructureProblem(base, next)
+      if (issue) {
+        useUi.getState().toast('error', issue)
+        return false
+      }
+      commit(next)
+      return true
     },
     replace: async (model) => {
       await listed(model)

@@ -22,7 +22,9 @@ Set the following service environment variables to `true` only after the prerequ
 | `NOTICE_WRITES` | `VITE_DISCUSSION_NOTICES` and `VITE_TEAM_DISCUSSION` | [Notice expiry](#turning-notices-on) |
 | `DEPENDANTS` | `VITE_DEPENDANTS` | [Compatible publishers](#turning-dependants-on) |
 
-The optional portfolio scan pairs `GET /s/<name>?view=portfolio` with `GET /s/<name>/review?view=standing`. Both require link access. The client checks the creation timestamp and version before accepting the review. The second response includes only those two identifiers, the latest outcome, counts of reviewers, approvals and change requests, and the number of the last approved version or null. A review request with no decisions is waiting. A version without a request is unrequested.
+The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
+
+The optional portfolio scan pairs `GET /s/<name>?view=portfolio` with `GET /s/<name>/review?view=standing`. Both require link access. The client checks the creation timestamp and version before accepting the review. The second response includes only those two identifiers, the latest outcome, counts of reviewers, approvals and change requests, and the number of the last approved version or null. For owners and publishers with outstanding decisions it also includes `missingAccess`, the number of undecided reviewers unable to open the link. Other readers do not receive that field. A review request with no decisions is waiting. A version without a request is unrequested.
 
 ## Updating an existing service
 
@@ -46,8 +48,8 @@ for sruja.ai. A self-hosted build can use different settings.
 | --- | --- | --- | --- |
 | Team discussion | `VITE_TEAM_DISCUSSION=1` | `FEEDBACK_WRITES=true` | Keep available. Verify the standalone build before retiring the switches. |
 | Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
-| Version reviews | `VITE_VERSION_REVIEW` absent from CI | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
-| Dependants | `VITE_DEPENDANTS` absent from CI | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
+| Version reviews | `VITE_VERSION_REVIEW` set by repository variable | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
+| Dependants | `VITE_DEPENDANTS` set by repository variable | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
 | Personal accounts for teams | Service policy | `PERSONAL_TEAMS` unset, defaults to false | Decide hosted access separately. Keep the Workspace-only option for self-hosting. |
 
 [Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,

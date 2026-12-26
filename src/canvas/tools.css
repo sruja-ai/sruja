@@ -443,6 +443,76 @@
   pointer-events: none;
 }
 
+/* ---------- A word where a first fit stopped at the readable floor, offering the whole drawing ---------- */
+
+.canvas-fitall {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-20);
+  translate: -50% 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  max-width: calc(100% - 4 * var(--space-24));
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-10);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  box-shadow: var(--shadow-m);
+}
+
+.canvas-fitall__words {
+  overflow-wrap: anywhere;
+}
+
+.canvas-fitall__fit {
+  padding: var(--space-4) var(--space-10);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.canvas-fitall__fit:hover {
+  background: var(--accent);
+  color: var(--on-high);
+}
+
+.canvas-fitall__away {
+  width: var(--space-24);
+  height: var(--space-24);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink-700);
+  cursor: pointer;
+}
+
+.canvas-fitall__away:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+@media (pointer: coarse) {
+  .canvas-fitall__fit, .canvas-fitall__away {
+    min-height: var(--space-44);
+    min-width: var(--space-44);
+  }
+  .canvas-fitall {
+    width: max-content;
+    bottom: calc(var(--space-32) * 2);
+  }
+}
+
 /* ---------- The way to the blocks panel, where the window has no room to start with it ---------- */
 
 .canvas-blocks {
@@ -651,11 +721,23 @@
 }
 
 .link__badge-disc {
-  fill: var(--high);
+  fill: var(--warn-soft);
+  stroke: var(--warn);
+  stroke-width: 1;
 }
 
 .link__badge text {
-  fill: var(--on-high);
+  fill: var(--warn);
+}
+
+.link__badge.is-high .link__badge-disc {
+  fill: var(--warn-soft);
+  stroke: var(--warn);
+  stroke-width: 1.5;
+}
+
+.link__badge.is-high text {
+  fill: var(--warn);
 }
 
 .link__badge.is-warn .link__badge-disc {
@@ -678,6 +760,16 @@
   fill: var(--info);
 }
 
+/* Red is reserved for actual invariant blockers, regardless of severity label. */
+.link__badge.is-blocking .link__badge-disc {
+  fill: var(--high);
+  stroke: none;
+}
+
+.link__badge.is-blocking text {
+  fill: var(--on-high);
+}
+
 
 @container (height < 300px) {
   .canvas:has(> .canvas-blocks) .react-flow__controls {
@@ -687,4 +779,10 @@
   .canvas .canvas-blocks {
     top: var(--space-4);
   }
+}
+
+/* Allow layout measurement without flashing a full-size diagram before its first fit. */
+.canvas[data-measuring] .react-flow__viewport,
+.canvas[data-measuring] .react-flow__node {
+  visibility: hidden !important;
 }

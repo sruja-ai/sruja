@@ -4,6 +4,7 @@
  * scripts/smoke-webkit.mjs runs in the engine `SMOKE_BROWSER` names.
  */
 import assert from 'node:assert/strict'
+import { openDiagrams, resumeIfLanded } from './smoke-landing.mjs'
 
 /** The keys the app keeps under: the diagrams (STORAGE_KEY, src/io/storage.ts) and the steps back of the tab (UNDO_KEY, src/state/undoKeeper.ts). */
 export const KEPT = 'sruja'
@@ -35,7 +36,8 @@ export async function settled(s, page) {
   if (await page.locator('.ovpage').isVisible()) await s.activate(page.getByRole('button', { name: /Resume diagram/ }))
   await page.locator('.react-flow__node, .canvas-empty').first().waitFor()
   if ((await page.locator('.react-flow__node').count()) === 0) await s.activate(page.getByRole('button', { name: 'Try a review' }))
-  await page.locator(BLOCK).waitFor()
+  if (s.phone) await resumeIfLanded(page, BLOCK)
+  else await page.locator(BLOCK).waitFor()
   // A phone only looks at the diagram until someone asks to draw in it.
   if (s.phone && (await page.getByRole('button', { name: 'Undo', exact: true }).count()) === 0) {
     await s.activate(page.getByRole('button', { name: 'More', exact: true }))
@@ -109,7 +111,7 @@ export async function layerName(s) {
 
 /** The system's purpose, in the sheet the overview opens for it. */
 export async function purpose(s) {
-  await s.activate(s.page.getByRole('button', { name: s.phone ? 'System overview' : 'Overview', exact: true }))
+  await s.activate(s.page.locator('#topbar-overview'))
   await s.activate(s.page.getByRole('button', { name: /^(Write what it is for|Improve this)$/ }))
   return s.page.locator('[role="dialog"]').getByLabel("The system's purpose, in a sentence")
 }
@@ -117,16 +119,16 @@ export async function purpose(s) {
 /** The box the open diagram is renamed in from the Library. */
 export async function libraryName(s) {
   await s.activate(s.page.locator(s.phone ? 'button.topbar__diagram' : '.topbar__home'))
-  await s.activate(s.page.getByRole('button', { name: /^Actions for / }).first())
+  await s.activate(s.page.locator('.library__row').getByRole('button', { name: /^Actions for / }).first())
   await s.activate(s.page.getByRole('menuitem', { name: 'Rename' }))
   return s.page.locator('input[id^="library-rename-"]').first()
 }
 
 /** The box the diagram at the top of the map is renamed in from its row. */
 export async function mapName(s) {
-  // The map folds to a rail while the review is on show at this width, and a rail holds no rows.
+  // The review covers the drawing at this width, and the diagrams sidebar stands hidden until it is asked for.
   if (await panel(s).isVisible()) await s.activate(s.page.getByRole('button', { name: 'Review panel', exact: true }))
-  await s.activate(s.page.locator('#palette-tab-map'))
+  await openDiagrams(s.page)
   const row = s.page.getByRole('treeitem').first()
   await row.hover()
   await s.activate(row.locator('.map-tree__more'))
@@ -149,7 +151,11 @@ export const noteBox = () => {
   let note = null
   return async (s) => {
     if (note === null) {
-      await s.activate(s.page.locator('.palette__button[aria-label="Add Note"]').first())
+      await s.activate(s.page.locator('#canvas-add-button'))
+      const search = s.page.locator('#quick-add-search')
+      await search.waitFor()
+      await search.fill('Note')
+      await s.activate(s.page.locator('#quick-add-list [role="option"]').first())
       const box = s.page.locator('.note__editor')
       await box.waitFor()
       note = (await box.getAttribute('id')).slice('note-'.length)
