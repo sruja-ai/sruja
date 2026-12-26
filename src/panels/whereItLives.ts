@@ -46,7 +46,7 @@ export type WhereItLivesTold = {
   /** How far the link has come, where it has been asked. Null where it is not known. */
   head: { version: number } | null
   /** How many changes are not published, where the comparison can say so. */
-  changes?: number
+  changes?: number | 'changed'
 }
 
 /** The click each action stands for. */
@@ -113,8 +113,9 @@ function teamOf(told: WhereItLivesTold): WhereItLives {
   // The publisher asks its own link's head as a copy does, and the answer outranks everything the
   // local comparison found: a newer version on the service is the first fact under the name, for
   // the next publish would be beaten by it and "the latest" would be a lie.
-  if (told.head !== null && told.head.version > version) {
-    return { words: `Team link · version ${version} · version ${told.head.version} is newer`, title: TITLES.latest, act: 'latest' }
+  const newer = told.head !== null && told.head.version > version ? told.head.version : null
+  if (newer !== null && (told.changes === 0 || told.changes === undefined)) {
+    return { words: `Team link · version ${version} · version ${newer} is newer`, title: TITLES.latest, act: 'latest' }
   }
 
   // The count is said only where the comparison made one, and what it found is what is said: nothing
@@ -123,19 +124,18 @@ function teamOf(told: WhereItLivesTold): WhereItLives {
   // unpublished changes standing under the name, and a head that said nothing — however few changes
   // stand — is never dressed up as fresh. Where no comparison can be made, the line promises neither way.
   const behind = told.head !== null && told.head.version < version ? ` · the service says version ${told.head.version}` : ''
-  const unpublished =
-    told.changes === undefined
-      ? `unpublished changes${behind}`
-      : told.changes === 0
-        ? told.head === null
-          ? 'no unpublished changes · could not check for a newer version'
-          : told.head.version < version
-            ? `no unpublished changes${behind}`
-            : 'the latest'
-        : told.changes === 1
-          ? `1 change not published${behind}`
-          : `${told.changes} changes not published${behind}`
-  return { words: `Team link · version ${version} · ${unpublished}`, title: TITLES.share, act: 'share' }
+  if (told.changes === undefined) {
+    return { words: `Team link · version ${version} · comparison unavailable${behind}`, title: TITLES.share, act: 'share' }
+  }
+  if (told.changes !== 0) {
+    const count = told.changes === 'changed' ? 'Unpublished changes' : told.changes === 1 ? '1 change' : `${told.changes} changes`
+    if (newer !== null) return { words: `Local draft · ${count} from Team v${version} · v${newer} is newer`, title: TITLES.latest, act: 'latest' }
+    return { words: `Local draft · ${count} from Team v${version}${behind}`, title: TITLES.share, act: 'share' }
+  }
+  const published = told.head === null
+    ? 'no unpublished changes · could not check for a newer version'
+    : told.head.version < version ? `no unpublished changes${behind}` : 'the latest'
+  return { words: `Team link · version ${version} · ${published}`, title: TITLES.share, act: 'share' }
 }
 
 /**

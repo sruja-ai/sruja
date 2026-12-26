@@ -104,3 +104,47 @@ describe('the mark of comments on a connection', () => {
     expect(said).toContain('1 comment. Open its properties to read them.')
   })
 })
+
+describe('fact states on a connection (#938)', () => {
+  it('shows no mark for confirmed or plain connections, marks assumed and unknown, and hides marks while presenting', async () => {
+    useUi.setState({ presenting: null })
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(
+      model(
+        [node('a', 'service'), node('b', 'database')],
+        [{ ...edge('a', 'b', { timeoutMs: 2000 }, 'ab'), evidence: { timeoutMs: { origin: 'inferred', confirmedBy: 'Ada' } } }],
+      ),
+    )
+    const confirmed = drawn(['sends'], true)
+    expect(confirmed).not.toContain('link__fact-assumed')
+    expect(confirmed).not.toContain('link__fact-unknown')
+    expect(confirmed).toContain('data-fact-state="confirmed"')
+
+    await useDiagram.getState().open(
+      model(
+        [node('a', 'service'), node('b', 'database')],
+        [{ ...edge('a', 'b', { timeoutMs: 2000 }, 'ab'), evidence: { timeoutMs: { origin: 'generated', confidence: 0.4 } } }],
+      ),
+    )
+    const assumed = drawn(['sends'], true)
+    expect(assumed).toContain('is-assumed')
+    expect(assumed).toContain('link__fact-underline')
+    expect(assumed).toContain('>assumed</text>')
+    expect(assumed).not.toContain('confidence 0.4')
+
+    useUi.setState({ presenting: { flowId: 'f1', index: 0, away: null } })
+    expect(drawn(['sends'], true)).not.toContain('link__fact-assumed')
+
+    useUi.setState({ presenting: null })
+    await useDiagram.getState().open(
+      model(
+        [node('a', 'service'), node('b', 'database')],
+        [{ ...edge('a', 'b', {}, 'ab'), evidence: { '': { origin: 'imported', tool: 'deployed file' } } }],
+      ),
+    )
+    const unknown = drawn(['sends'], true)
+    expect(unknown).toContain('link__fact-unknown')
+    expect(unknown).toContain('>?</text>')
+    expect(unknown).toContain('Unknown evidence. Open properties to add or confirm evidence.')
+  })
+})

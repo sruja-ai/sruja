@@ -1,3 +1,4 @@
+import { mergeFindings } from '../rules/engine.ts'
 import { TriangleAlert } from 'lucide-react'
 import { questionInputs } from '../packs/core/deployment.ts'
 import type { Model } from '../model/types.ts'
@@ -15,12 +16,14 @@ import { toggled } from './reviewWords.ts'
 
 /** Announced review counts: open questions by severity, an action to jump to the first CI blocker, and unconfirmed values. */
 export function ReviewSummary({
+  summary,
   findings,
   deploymentCount,
   broken,
   toConfirm,
   blockerAction,
 }: {
+  summary: string
   findings: readonly Finding[]
   deploymentCount: number
   broken: number
@@ -31,6 +34,7 @@ export function ReviewSummary({
   return (
     <div role="status" aria-live="polite">
       <p className="review__summary">
+        <span>{summary}</span>
         <SeverityCount severity="high" count={counts.high} />
         <SeverityCount severity="warn" count={counts.warn} />
         <SeverityCount severity="info" count={counts.info} />
@@ -53,7 +57,7 @@ export function ReviewSummary({
             {broken} {broken === 1 ? 'blocks' : 'block'} CI
           </span>
         ) : null}
-        {toConfirm > 0 && <span className="review__count">{toConfirm} to confirm</span>}
+        {toConfirm > 0 && <span className="review__count">{toConfirm} unverified · to confirm</span>}
         {/* An unconfirmed value blocks the CLI check too, so this is said only when there is neither. */}
         {broken + toConfirm === 0 && <span className="review__count">Nothing blocks CI</span>}
       </p>
@@ -172,7 +176,7 @@ export function OverlapNote({ count, ids, fixable }: { count: number; ids: reado
 function SeverityCount({ severity, count }: { severity: Severity; count: number }) {
   if (count === 0) return null
   return (
-    <span className={`review__count is-${severity}`}>
+    <span className={`review__count is-${severity === 'high' ? 'advisory' : severity}`}>
       {count} {severityLabel(severity).toLowerCase()}
     </span>
   )
@@ -180,7 +184,7 @@ function SeverityCount({ severity, count }: { severity: Severity; count: number 
 
 function countBySeverity(findings: readonly Finding[]) {
   const counts = { high: 0, warn: 0, info: 0 }
-  for (const finding of findings) {
+  for (const finding of mergeFindings(findings)) {
     if (finding.severity === 'high') counts.high += 1
     else if (finding.severity === 'warn') counts.warn += 1
     else counts.info += 1

@@ -69,6 +69,7 @@ function fakePage() {
       state.failWaiters.push({ predicate, resolve })
     }),
     keyboard: { press: async (key) => { if (key === 'Escape') dismiss(); if (key === 'Enter') startFetch() } },
+    waitForTimeout: async () => {},
     getByRole: byRole,
     getByText: (text) => ({
       first: () => ({ click: async () => { if (text === 'Check against a policy') state.open = true } }),
@@ -76,7 +77,8 @@ function fakePage() {
     }),
     locator: (selector) => ({
       first: () => ({ waitFor: async () => { if (!state.ready) throw new Error('no example is on the canvas') } }),
-      count: async () => state.results.length,
+      // The landing asks whether the overview stands: this page came up on the drawing, so it never does.
+      count: async () => (selector.includes('.ovpage') ? 0 : state.results.length),
       nth: (index) => ({ innerText: async () => state.results[index].text }),
       fill: async (value) => { state.address = value },
       inputValue: async () => state.address,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 /** The first row's menu overlaps other open buttons. Real clicks must stay on that row. */
 export async function checkLibraryActions(browser, url) {
@@ -134,7 +135,7 @@ async function checkMakingOnPhone(browser, url) {
   }
   try {
     await page.goto(url + '?example=orders')
-    await page.locator('.react-flow__node').first().waitFor()
+    await resumeIfLanded(page)
     await offers('Edit diagram')
 
     await openLibrary()

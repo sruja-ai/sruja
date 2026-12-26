@@ -97,6 +97,10 @@ export async function checkFit(browser, url) {
     page.setDefaultTimeout(4000)
     try {
       await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
+      // The example opens as the system overview on a phone (#932); its drawing is asked for, and fitted whole, from there.
+      await page.locator('.ovpage').waitFor()
+      await page.getByRole('button', { name: /Resume diagram/ }).click()
+      await page.locator('.ovpage').waitFor({ state: 'detached' })
       await page.locator('.react-flow__node').nth(6).waitFor()
       await page.evaluate(() => document.fonts.ready)
       await settled(page)
@@ -190,7 +194,7 @@ export async function checkFit(browser, url) {
       // is the editing page again, where the key stands raised above the map and the map is drawn, and no
       // block of the diagram stands under the key. At 540 the key is at the foot of the canvas, for the
       // budget holds no room above the map there, and the hold is the same.
-      await page.getByRole('button', { name: 'Present a scenario', exact: true }).focus()
+      await page.locator('.canvas-play').focus()
       await page.keyboard.press('Enter')
       await page.locator('.present').waitFor()
       assert.equal(await page.locator('.legend:not([hidden])').count(), 1, 'the talk put the key away')

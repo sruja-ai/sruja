@@ -19,6 +19,7 @@ import { originOf } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { loadTeamVersionList, loadTeamVersionSnapshots, openTeamRevision, returnFromTimeline, selectTimelineEndpoint } from './timelineActions.ts'
+import { DiagramProposal } from './ProposedChange.tsx'
 import { TimelineDiffPanel } from './TimelineDiffPanel.tsx'
 import './timeline.css'
 
@@ -37,6 +38,8 @@ function TimelineContent() {
   const openId = useDiagrams((state) => state.id)
   const kept = useDiagramsKept()
   const model = useDiagram((state) => state.model)
+  const packs = useDiagram(state => state.packs)
+  const [reviewId, setReviewId] = useState<string | null>(null)
   const origin = originOf(openId)
   // Set while the open diagram is an older revision opened from here.
   const awayFromPresent = useUi((state) => state.timelineVisits[openId] !== undefined)
@@ -133,9 +136,13 @@ function TimelineContent() {
   const comparison = useMemo(() => {
     // Never diff against a team bundle's fallback root diagram when this diagram's ID is absent.
     if (!fromModel || !toModel || effectiveFromId === effectiveToId || scopeMismatch) return null
-    return diffTimelineRevisions(fromModel, toModel, model, collectTimelineDecisions(fromModel, toModel, model))
+    const baseline = effectiveFromId === 'review-baseline' ? 'before' : effectiveToId === 'review-baseline' ? 'after' : null
+    return diffTimelineRevisions(fromModel, toModel, model, collectTimelineDecisions(fromModel, toModel, model), baseline)
   }, [fromModel, toModel, effectiveFromId, effectiveToId, scopeMismatch, model])
 
+  // Only a full, exact-id published diagram can be used as the other side of a local edit.
+  const candidate = effectiveFromId === 'current' ? toRevision : effectiveToId === 'current' ? fromRevision : null
+  const snapshot = candidate?.teamVersion && comparison && !awayFromPresent ? modelOf(candidate) : null
   const close = () => useUi.getState().setTimeline(false)
   const chooseFrom = (id: string) => {
     const next = selectTimelineEndpoint(id, effectiveFromId, loadError)
@@ -297,6 +304,12 @@ function TimelineContent() {
             </ol>
           </section>
 
+          <div>
+          {candidate && snapshot && (
+            reviewId === candidate.id
+              ? <DiagramProposal key={candidate.id} mine={model} other={snapshot} name={candidate.label} packs={packs} />
+              : <button type="button" className="button" onClick={() => setReviewId(candidate.id)}>Review changes from {candidate.label} for this draft</button>
+          )}
           <TimelineDiffPanel
             hasHistory={hasHistory}
             confirmedEmpty={confirmedEmpty}
@@ -308,6 +321,7 @@ function TimelineContent() {
             comparison={comparison}
             onSelectTarget={showTargetOnCanvas}
           />
+          </div>
         </div>
       </div>
     </Dialog>

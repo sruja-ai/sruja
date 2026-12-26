@@ -123,6 +123,9 @@ jobs:
           VITE_TEAM_DISCUSSION: ${{ vars.VITE_TEAM_DISCUSSION }}
           # Shows the discussions that wait for a person where it is 1. It needs the switch above, and notices on in the share service.
           VITE_DISCUSSION_NOTICES: ${{ vars.VITE_DISCUSSION_NOTICES }}
+          # Opt in only after the matching share service features are ready.
+          VITE_VERSION_REVIEW: ${{ vars.VITE_VERSION_REVIEW }}
+          VITE_DEPENDANTS: ${{ vars.VITE_DEPENDANTS }}
       - if: env.DOCS_ONLY != 'true'
         name: Verify the MCP client against source and a clean CLI install
         run: |
@@ -154,6 +157,16 @@ jobs:
           echo "BUDGET_BASELINE=$base/dist" >> "$GITHUB_ENV"
       - if: env.DOCS_ONLY != 'true'
         run: npm run budget
+      - if: env.DOCS_ONLY != 'true' && github.event_name == 'pull_request'
+        name: Check startup size with team features enabled
+        env: *site-build
+        run: |
+          export VITE_TEAM_DISCUSSION=1 VITE_DISCUSSION_NOTICES=1 VITE_VERSION_REVIEW=1 VITE_DEPENDANTS=1
+          base=$(dirname "$BUDGET_BASELINE")
+          out=$(mktemp -d)
+          (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
+          node_modules/.bin/vite build --logLevel error --outDir "$out"
+          BUDGET_BASELINE="$base/dist-team" node scripts/bundle-budget.mjs "$out"
       # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
       # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
       # here because this job runs no emulator, so those branches count as untouched.
@@ -288,6 +301,13 @@ jobs:
       # The check job already verifies TypeScript. Build here with smoke defaults.
       - run: npx vite build
       - run: npm run smoke:chromium
+      - run: node scripts/smoke-diagrams.mjs
+      - run: node scripts/smoke-lenses.mjs
+      - run: node scripts/smoke-proposals.mjs
+      - run: node scripts/smoke-all-systems.mjs
+      - run: node scripts/smoke-review-counts.mjs
+      - run: node scripts/smoke-overview-landing.mjs
+      - run: VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs
       # The race of two tabs on one diagram (the change, cross-tab): the tab that fell behind keeps
       # its version, is refused, and writes nothing on the way out.
       - run: npm run smoke:crosstab

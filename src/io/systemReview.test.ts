@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { coreFindings, node, openedTrap, stored } from '../testing/fixtures.ts'
 import { findingKey } from '../rules/types.ts'
-import { questionKey } from '../rules/engine.ts'
+import { questionKey, mergeFindings } from '../rules/engine.ts'
 import type { Comment, Model } from '../model/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import { childQuestionLinks, reviewQuestionKey, systemReviewOf } from './systemReview.ts'
@@ -18,9 +18,9 @@ import { childQuestionLinks, reviewQuestionKey, systemReviewOf } from './systemR
 async function diagramAsking(id: string, name: string, open: number, over: Partial<StoredDiagram> = {}, blocks: string[] = []): Promise<StoredDiagram> {
   const kept = await openedTrap()
   const drawn: Model = { ...kept, nodes: [...kept.nodes, ...blocks.map((id) => node(id, 'service'))] }
-  const all = coreFindings(drawn)
+  const all = mergeFindings(coreFindings(drawn))
   if (all.length < open) throw new Error(`the trap drawing asks only ${all.length}; ${open} were asked for`)
-  const aside = all.slice(open).map((finding) => findingKey(finding))
+  const aside = all.slice(open).flatMap(card => card.findings).map((finding) => findingKey(finding))
   const model: Model = { ...drawn, dismissed: aside }
   return stored(id, name, [], { ...over, model })
 }
@@ -101,7 +101,7 @@ it('leaves an answered question out of the counts, as the review tab does', asyn
   const comment: Comment = { id: 'c1', target: questionKey(answered), author: 'Ada', at: '2026-12-16T00:00:00Z', text: 'Kept as it is.' }
   const root = diagrams[0]!
   const withAnswer = diagrams.map((diagram) => (diagram.id === 'root' ? { ...root, model: { ...root.model, comments: [comment] } } : diagram))
-  const after = systemReviewOf(withAnswer, 'root')
+  const after = systemReviewOf(withAnswer, 'root', 'root')
   expect(after.own.get('root')).toBe(1)
   expect(after.total).toBe(8)
   expect(after.diagrams[0]!.questions.some((question) => questionKey(question) === questionKey(answered))).toBe(false)

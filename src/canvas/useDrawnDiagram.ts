@@ -99,7 +99,7 @@ export function useDrawnDiagram() {
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
   // Every connection's line is worked out from where the blocks sit: once for each change to the
   // diagram, and not again when only the selection changes.
-  const drawnRoutes = useMemo(() => routesOf(model, askedLinks, packs), [model, askedLinks, packs])
+  const drawnRoutes = useMemo(() => routesOf(model, askedLinks, packs, !presenting), [model, askedLinks, packs, presenting])
   const routes = useMemo(() => (presenting ? withoutUnspecifiedWords(drawnRoutes, model, marks.travelling) : drawnRoutes), [presenting, drawnRoutes, model, marks.travelling])
   // The question badges that stand where a block's bottom-edge mark hangs, so the mark steps
   // aside for them: once for each change to the diagram or the questions on the connections,

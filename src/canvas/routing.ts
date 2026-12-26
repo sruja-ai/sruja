@@ -9,6 +9,7 @@ import type { Point } from '../model/ops.ts'
 import { textWidth, wrapWholeWords } from '../model/text.ts'
 import type { LineStyle, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { edgeFactState } from './factState.ts'
 import { routeAround } from './routeAround.ts'
 import { clamp, opposite, pieces, thin } from './routeGeometry.ts'
 import type { Anchor, Box, Shape } from './routeGeometry.ts'
@@ -26,7 +27,7 @@ export { WORDS, BADGE, spreadOut } from './routeHelpers.ts'
  */
 
 /** A connection as it is drawn. It carries a badge when there are open questions about it. */
-export type Link = { id: string; from: string; to: string; line: LineStyle; label: string; badge?: boolean }
+export type Link = { id: string; from: string; to: string; line: LineStyle; label: string; badge?: boolean; assumed?: boolean; unknown?: boolean }
 
 /** A connection's line, ready to draw: its path, the points it runs through, the box its words take up, the lines they are set on and whether those say all of them, and the box of its badge. */
 export type Route = { d: string; points: Point[]; label: Rect | null; lines: string[]; whole: boolean; badge: Rect | null }
@@ -86,9 +87,13 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
   const allPlaced: Rect[] = []
   for (const { link, from, to } of live) {
     const route = routes.get(link.id)!
-    const words = link.label === '' ? 0 : textWidth(link.label, WORDS.size) + WORDS.padding
+    // The evidence prompt and the question badge each need their own hit area.
+    const promptWidth = link.unknown ? 24 : 0
+    const assumptionWidth = link.assumed ? textWidth('assumed', WORDS.size) + WORDS.padding : 0
+    const extraHeight = link.assumed && link.label ? WORDS.height : 0
+    const words = Math.max(assumptionWidth, link.label === '' ? 0 : textWidth(link.label, WORDS.size) + WORDS.padding)
     // The badge keeps a little from the words; with none, it is the whole box.
-    const withBadge = link.badge ? BADGE.size + (words > 0 ? BADGE.gap : 0) : 0
+    const withBadge = promptWidth + (link.badge ? BADGE.size + (words > 0 || promptWidth ? BADGE.gap : 0) : 0)
     if (words + withBadge === 0) continue
     // Only what is within the words' own width of the line, to its left or right, can be in their way, wherever they are put.
     const across = route.points.map((point) => point.x)
@@ -106,17 +111,17 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     // The words that do not fit the longest stretch are folded onto lines no wider than it (below);
     // only where they already fit can their box step over a block it would stand on, since folding
     // keeps the words on their line where the room is tight.
-    let at = placeBox({ w: words + withBadge, h: WORDS.height }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding))
+    let at = placeBox({ w: words + withBadge, h: WORDS.height + extraHeight }, route, blocks, placed, others, !(stretch > 0 && words + withBadge > stretch + WORDS.padding))
     let set: string[] = [link.label]
     let whole = true
-    if (stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
+    if (link.label && stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
       const fold = (room: number) => wrapWholeWords(link.label, WORDS.size, room, WORDS.mostLines)
       // As wide as leaves them as far from the blocks as words are kept where there is the room; and, where a word is then
       // too wide for its line, as near as the blocks themselves.
       const far = fold(stretch - 2 * (WORDS.fromBlock + WORDS.padding / 2) - withBadge)
       const near = far.whole ? far : fold(stretch - withBadge)
       // The box that lines take up with the badge after them.
-      const sized = (lines: readonly string[]): Size => ({ w: Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding + withBadge, h: lines.length * WORDS.height })
+      const sized = (lines: readonly string[]): Size => ({ w: Math.max(assumptionWidth, Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding) + withBadge, h: lines.length * WORDS.height + extraHeight })
       if (near.whole) {
         at = placeBox(sized(near.lines), route, blocks, placed, others, false)
         set = near.lines
@@ -139,7 +144,7 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
         }
       }
     }
-    route.label = words === 0 ? null : { ...at.box, w: at.box.w - withBadge }
+    route.label = words + promptWidth === 0 ? null : { ...at.box, w: at.box.w - withBadge, h: at.box.h - extraHeight }
     route.lines = set
     route.whole = whole
     // The badge stands level with the middle of the words, be they on one line or more.
@@ -153,10 +158,14 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
  * Every connection's line in a diagram, with its blocks and groups as the connections see them.
  * The connections in `asked` carry the badge of their open questions.
  */
-export function routesOf(model: Model, asked: ReadonlySet<string> = new Set(), packs?: readonly PackManifest[]): Map<string, Route> {
+export function routesOf(model: Model, asked: ReadonlySet<string> = new Set(), packs?: readonly PackManifest[], showEvidence = false): Map<string, Route> {
   return routeLinks(
     model.nodes.map((node) => ({ id: node.id, ...shapeBoxOf(model, node, packs), group: isGroup(node), note: isNote(node) })),
-    model.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, line: lineOf(edge), label: wordsOf(edge), badge: asked.has(edge.id) })),
+    model.edges.map((edge) => {
+      const fact = showEvidence ? edgeFactState(edge) : undefined
+      return { id: edge.id, from: edge.from, to: edge.to, line: lineOf(edge), label: wordsOf(edge), badge: asked.has(edge.id),
+        assumed: fact?.assumed, unknown: fact?.unknown }
+    }),
   )
 }
 

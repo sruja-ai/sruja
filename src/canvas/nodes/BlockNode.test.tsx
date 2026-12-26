@@ -146,3 +146,83 @@ describe('the words beside a presented step (whole-PR review)', () => {
     expect(source).toMatch(/import '\.\/present\.css'/)
   })
 })
+
+describe('fact states on a block (#938)', () => {
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ questionTip: null, presenting: null })
+  })
+
+  it('shows no mark for confirmed facts or plain values without evidence', async () => {
+    await useDiagram.getState().open(
+      model([
+        {
+          ...node('confirmedSvc', 'service', { instances: 2, stateless: true }),
+          evidence: {
+            instances: { origin: 'inferred', confirmedBy: 'Ada' },
+            stateless: { origin: 'human', confirmed: true },
+          },
+        },
+        node('plainSvc', 'service', { instances: 2 }),
+      ]),
+    )
+    const confirmed = drawn(null, 'confirmedSvc')
+    expect(confirmed).not.toContain('block__fact-assumed')
+    expect(confirmed).not.toContain('block__fact-unknown')
+    expect(confirmed).not.toContain('block--assumed')
+    expect(confirmed).toContain('data-fact-state="confirmed"')
+
+    const plain = drawn(null, 'plainSvc')
+    expect(plain).not.toContain('block__fact-assumed')
+    expect(plain).not.toContain('block__fact-unknown')
+    expect(plain).not.toContain('data-fact-state="confirmed"')
+  })
+
+  it('shows dotted underline plus assumed word for unconfirmed inferred or generated evidence', async () => {
+    await useDiagram.getState().open(
+      model([
+        {
+          ...node('svc', 'service', { instances: 2 }),
+          evidence: { instances: { origin: 'inferred', tool: 'outline import', confidence: 0.6 } },
+        },
+      ]),
+    )
+    const html = drawn(null, 'svc')
+    expect(html).toContain('block--assumed')
+    expect(html).toContain('block__fact-assumed')
+    expect(html).toContain('>assumed<')
+    // Details stay tucked in the inspector, not on the canvas.
+    expect(html).not.toContain('confidence 0.6')
+  })
+
+  it('shows a question mark prompt button for unknown evidence from partial sources', async () => {
+    await useDiagram.getState().open(
+      model([
+        {
+          ...node('svc', 'service', {}),
+          evidence: { '': { origin: 'human', tool: 'outline import' } },
+        },
+      ]),
+    )
+    const html = drawn(null, 'svc')
+    expect(html).toContain('block__fact-unknown')
+    expect(html).toContain('>?<')
+    expect(html).toContain('Unknown evidence. Open properties to add or confirm evidence.')
+  })
+
+  it('hides fact-state marks while presenting', async () => {
+    await useDiagram.getState().open(
+      model([
+        {
+          ...node('svc', 'service', {}),
+          evidence: { '': { origin: 'inferred', tool: 'outline import' } },
+        },
+      ]),
+    )
+    useUi.setState({ presenting: { flowId: 'f1', index: 0, away: null } })
+    const html = drawn(null, 'svc')
+    expect(html).not.toContain('block--assumed')
+    expect(html).not.toContain('block__fact-assumed')
+    expect(html).not.toContain('block__fact-unknown')
+  })
+})

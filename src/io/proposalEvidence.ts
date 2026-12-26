@@ -8,6 +8,7 @@ import type { Evidence, Model, ModelEdge, ModelNode } from '../model/types.ts'
  * has it keeps the file's own evidence.
  */
 
+type Marker = (id: string, key: string) => Evidence
 const GENERATED: Evidence = { origin: 'generated', tool: 'agent proposal' }
 
 /** The fields of a block that are not its properties: a change to one is a change to the block itself. */
@@ -35,11 +36,12 @@ function same(a: unknown, b: unknown): boolean {
  * as a whole; one that stands in the file keeps the file's evidence for what did not change, and
  * gets a generated mark for each property that did.
  */
-function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record<string, unknown>, level: readonly string[]): Record<string, unknown> {
+function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record<string, unknown>, level: readonly string[], marker: Marker): Record<string, unknown> {
   const next = { ...proposed }
   // Whatever evidence the proposal carries is the agent's own word about itself, and is not kept.
   delete next.evidence
-  if (base === undefined) return { ...next, evidence: { '': GENERATED } }
+  const id = String(proposed.id)
+  if (base === undefined) return { ...next, evidence: { '': marker(id, '') } }
 
   const props = isRecord(proposed.props) ? proposed.props : {}
   const evidence: Record<string, Evidence> = {}
@@ -54,9 +56,9 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
   for (const key of new Set([...Object.keys(base.props), ...Object.keys(props)])) {
     // A property taken away is not a guess to confirm: it is gone.
     if (props[key] === undefined) continue
-    if (!same(base.props[key], props[key])) evidence[key] = GENERATED
+    if (!same(base.props[key], props[key])) evidence[key] = marker(id, key)
   }
-  if (level.some((field) => !same(base[field as keyof typeof base], proposed[field]))) evidence[''] = GENERATED
+  if (level.some((field) => !same(base[field as keyof typeof base], proposed[field]))) evidence[''] = marker(id, '')
   if (Object.keys(evidence).length > 0) next.evidence = evidence
   return next
 }
@@ -65,7 +67,7 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
  * A proposal as the review should read it: the agent's changes marked as generated, and the file's
  * evidence kept for everything the agent left alone.
  */
-export function markProposalEvidence(base: Model, proposal: Record<string, unknown>): Record<string, unknown> {
+export function markProposalEvidence(base: Model, proposal: Record<string, unknown>, marker: Marker = () => GENERATED): Record<string, unknown> {
   const baseNodes = new Map(base.nodes.map((node) => [node.id, node]))
   const baseEdges = new Map(base.edges.map((edge) => [edge.id, edge]))
   // A malformed list is left as it is, for the schema to refuse in its own words, rather than
@@ -75,7 +77,7 @@ export function markProposalEvidence(base: Model, proposal: Record<string, unkno
       ? list.map((one) => {
           if (!isRecord(one)) return one
           const id = typeof one.id === 'string' ? one.id : undefined
-          return markedElement(id === undefined ? undefined : baseById.get(id), one, level)
+          return markedElement(id === undefined ? undefined : baseById.get(id), one, level, marker)
         })
       : list
   const out = { ...proposal }

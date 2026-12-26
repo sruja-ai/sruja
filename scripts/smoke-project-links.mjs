@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -89,8 +90,9 @@ export async function checkProjectLinks(browser, url) {
         return staticFile && new URL(request.url()).origin === new URL(url).origin ? route.continue() : route.abort()
       })
       await reader.locator('#diagram-file').setInputFiles({ name: 'copy.json', mimeType: 'application/json', buffer })
+      // The imported drawing opens as the system overview on a phone (#932); the reader resumes it from there.
+      await resumeIfLanded(reader, '.react-flow__node[data-id="payments"]')
       const node = name => reader.locator('.react-flow__node').filter({ hasText: name }).first()
-      await reader.locator('.react-flow__node[data-id="payments"]').waitFor()
       for (const service of ['Orders', 'Payments']) {
         for (const name of [service, 'Ledger']) {
           const marker = node(name).locator('.opens-marker')

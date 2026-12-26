@@ -119,6 +119,8 @@ export type DiagramState = BlocksSlice &
     setPackActive: (id: string, on: boolean) => Promise<PackChange>
     /** Swaps in another diagram, for example one that was uploaded. The old one stays undoable. */
     replace: (model: Model) => Promise<void>
+    /** Only the snapshot reviewed can be changed, even if the diagram changed during validation. */
+    commitDraft: (base: Model, next: Model) => boolean
     /** Ensures packs listed by `model` are loaded before replacing the open diagram. */
     prepare: (model: Model) => Promise<void>
     /** Replaces the open diagram synchronously once its packs are ready. */
@@ -321,6 +323,11 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
 
       commit(next)
       return { ok: true }
+    },
+    commitDraft: (base, next) => {
+      if (useDiagram.getState().model !== base || useUi.getState().viewOnly) return false
+      commit(next)
+      return true
     },
     replace: async (model) => {
       await listed(model)

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 /**
  * Waits for the talk to move to another step, so the camera's move is known to have been asked for before the
@@ -103,6 +104,7 @@ export async function checkPresent(browser, url) {
       const wrong = []
       page.on('pageerror', (error) => wrong.push(error.message))
       await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
+      await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
 
       // On a phone the review covers the canvas, and the way into the talk with it.
@@ -110,7 +112,7 @@ export async function checkPresent(browser, url) {
       if ((await review.isVisible().catch(() => false)) && (await review.getAttribute('aria-pressed')) === 'true') await review.click()
       const play = page.locator('.canvas-play')
       if (await play.isVisible().catch(() => false)) await play.click()
-      else await page.getByRole('button', { name: 'Present a scenario' }).click()
+      else await page.locator('.canvas-play').click()
       await page.locator('.present').waitFor()
       await page.waitForFunction(() => document.activeElement?.matches('.present')).catch(() => {
         throw new Error(`On a ${label}, starting a talk did not move the focus to its bar.`)
@@ -279,8 +281,7 @@ export async function checkPresentClear(browser, url) {
     await page.goto(url, { waitUntil: 'load' })
     await page.locator('.react-flow__node[data-id="db"]').waitFor()
     const play = page.locator('.canvas-play')
-    if (await play.isVisible().catch(() => false)) await play.click()
-    else await page.getByRole('button', { name: 'Present a scenario' }).click()
+    await play.click()
     await page.locator('.present').waitFor()
 
     const clear = (at) => checkLitBlocks(page, at)
@@ -352,6 +353,7 @@ async function checkLandscape(browser, url) {
     // Chromium cannot resize a fullscreen window to simulate rotation.
     await page.addInitScript(() => { Element.prototype.requestFullscreen = undefined })
     await page.goto(`${url}?example=orders`)
+    await resumeIfLanded(page)
     await page.locator('.react-flow__node').nth(6).waitFor()
     const review = button('Review panel')
     if (await review.isVisible() && await review.getAttribute('aria-pressed') === 'true') await review.tap()

@@ -1,4 +1,6 @@
-import { ChevronDown, ChevronRight, Map as MapIcon, MoreHorizontal } from 'lucide-react'
+import { diagramLabel } from './diagramSidebarState.ts'
+import { blockerWords } from '../io/reviewCounts.ts'
+import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { focusStays, selectOnOpen } from '../canvas/focusedItem.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
@@ -10,8 +12,8 @@ import { MENU_ARROWS, movedIndex } from './movedIndex.ts'
 import { cancelRenameDraft, commitRenameDraft, createRenameDraft } from './renameDraft.ts'
 
 /** What a row's count says: its own open questions, and those with the diagrams beneath it where there are any. */
-function countWordsOf(own: number, total: number): string {
-  const ownWords = `${own} open question${own === 1 ? '' : 's'}`
+function countWordsOf(own: number, total: number, places: string): string {
+  const ownWords = `${own} open question${own === 1 ? '' : 's'}${places}`
   return own === total ? ownWords : `${ownWords} of its own, ${total} with the diagrams beneath`
 }
 
@@ -94,11 +96,12 @@ function MapTreeRename({ row, onRename, onRenameDone }: { row: TreeRow; onRename
 }
 
 /** The row's menu of actions, opened by its trigger: Escape puts it away, a choice runs its own course. */
-function MapTreeMenu({ row, onMenu }: { row: TreeRow; onMenu: (command: MenuCommand) => void }) {
+function MapTreeMenu({ row, details, onMenu }: { row: TreeRow; details: string; onMenu: (command: MenuCommand) => void }) {
   return (
     <div
       className="map-tree__menu"
       role="menu"
+      onClick={(event) => event.stopPropagation()}
       aria-label={`Actions for ${row.name}`}
       onKeyDown={(event) => {
         // The keys are for the menu alone, so the tree does not read them as its own: Enter
@@ -113,6 +116,7 @@ function MapTreeMenu({ row, onMenu }: { row: TreeRow; onMenu: (command: MenuComm
         items[next]?.focus()
       }}
     >
+      <div className="map-tree__metadata" role="presentation">{details}</div>
       <button type="button" role="menuitem" className="map-tree__menu-item" onClick={() => onMenu('open')}>
         Open
       </button>
@@ -141,7 +145,7 @@ export function MapTreeRow({
   folded,
   current,
   focused,
-  unseen = false,
+  parentName,
   renaming = false,
   menuOpen = false,
   chevronLocked = undefined,
@@ -161,8 +165,7 @@ export function MapTreeRow({
   folded: boolean
   current: boolean
   focused: boolean
-  /** Not opened in this browser yet: shown in lighter type until it is (spec 19, N.2b). */
-  unseen?: boolean
+  parentName?: string
   /** The row's name is being typed anew: the name gives way to a box. */
   renaming?: boolean
   menuOpen?: boolean
@@ -179,13 +182,18 @@ export function MapTreeRow({
 }) {
   const hasChildren = row.children.length > 0
   const checkedTitle = row.checked ? `${formatChecked(row.checked)}${row.stale ? ' (over 90 days ago)' : ''}` : undefined
-  // The count's two numbers in words: its own open questions, and those with the diagrams beneath it. A pointer reads them
-  // as the title of their wrapper; a reader, from a span out of sight, since both numbers on show are hidden from the reader.
-  const countWords = row.total > 0 ? countWordsOf(row.own, row.total) : undefined
-  // The filter's words in the row's own words: the name says them first, then the block it expands,
-  // and a row picked by a block drawn inside it says them nowhere on show.
-  const nameAt = matched && needle !== '' ? saidAt(row.name, needle) : -1
-  const fromAt = nameAt === -1 && matched && row.from !== null ? saidAt(row.from, needle) : -1
+  const blockers = row.counts && row.counts.proven + row.counts.unverified > 0 ? blockerWords(row.counts) : ''
+  const places = row.counts && row.counts.places > row.own ? ' in ' + row.counts.places + ' places' : ''
+  const countWords = countWordsOf(row.own, row.total, places) + (blockers ? ' · CI blockers · ' + blockers : '')
+  const status = row.counts?.proven ? '!' : row.counts?.unverified ? '?' :
+    row.facets?.changed === true || row.facets?.drift === true ? '~' : ''
+  const details = [
+    row.name, row.from && 'from ' + row.from, row.view && 'view · ' + row.view,
+    row.level && LEVEL_LABEL[row.level], row.owner ? 'Owner · ' + row.owner : 'No owner recorded',
+    checkedTitle, countWords, ...(row.freshness ?? []),
+  ].filter(Boolean).join(' · ')
+  const display = needle ? row.name : diagramLabel(row.name, parentName)
+  const nameAt = matched && needle !== '' ? saidAt(display, needle) : -1
   return (
     <li
       role="treeitem"
@@ -199,7 +207,7 @@ export function MapTreeRow({
         className={focused ? 'map-tree__line is-focused' : 'map-tree__line'}
         style={{ paddingInlineStart: `calc(var(--space-8) + ${indentOf(depth)}px)` }}
         tabIndex={focused ? 0 : -1}
-        title={row.name}
+        aria-label={details}
         onFocus={onFocusRow}
         onClick={onOpen}
         onContextMenu={(event) => {
@@ -230,50 +238,18 @@ export function MapTreeRow({
             {folded ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
           </button>
         ) : (
-          <MapIcon size={14} aria-hidden="true" className="map-tree__icon" />
+          <span aria-hidden="true" className="map-tree__icon" />
         )}
         {renaming ? (
           <MapTreeRename row={row} onRename={onRename} onRenameDone={onRenameDone} />
         ) : (
-          <span className={unseen ? 'map-tree__name map-tree__name--unseen' : 'map-tree__name'}>
-            <Marked text={row.name} at={nameAt} needle={needle} />
+          <span className="map-tree__name">
+            <Marked text={display} at={nameAt} needle={needle} />
           </span>
         )}
-        <span className="map-tree__details">
-          {row.from !== null && (
-            <span className="map-tree__from">
-              from <Marked text={row.from} at={fromAt} needle={needle} />
-            </span>
-          )}
-          {row.view !== undefined && (
-            <span className="map-tree__view" title={`Named view: ${row.view}`}>
-              view · {row.view}
-            </span>
-          )}
-          {row.from === null && row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
-          {row.stale && (
-            <span className="map-tree__stale" title={checkedTitle}>
-              90d+
-            </span>
-          )}
-          {/* The count's two numbers stand in one wrapper, so one title covers both for a pointer and the tooltip does not
-              start over between them. The numbers on show are hidden from the reader, who hears the words once, from a span
-              out of sight: a name put on a span with no role is prohibited (ARIA 1.2), and readers vary in what they make of it. */}
-          {row.total > 0 && (
-            <span className="map-tree__count" title={countWords}>
-              <span className="map-tree__questions" aria-hidden="true">{row.own}</span>
-              {row.total !== row.own && <span className="map-tree__total" aria-hidden="true">· {row.total}</span>}
-              <span className="visually-hidden">{countWords}</span>
-            </span>
-          )}
-          {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
-            // The mark is never a press target: a press on a row is the row's own, and the freshness
-            // words travel with the row's overflow menu, where touch can reach them (PR review).
-            <span className="map-tree__freshness" title={row.freshness.join(' · ')} aria-label={row.freshness.join(', ')}>
-              {freshnessMarkOf(row.freshness)}
-            </span>
-          )}
-        </span>
+        {!renaming && status && <span className="map-tree__status" data-status={status} aria-hidden="true">{status}</span>}
+        <span className="visually-hidden">{details}</span>
+        {!menuOpen && !renaming && <span aria-hidden="true" className="map-tree__preview">{details}</span>}
         <button
           type="button"
           className={menuOpen ? 'map-tree__more is-open' : 'map-tree__more'}
@@ -290,18 +266,8 @@ export function MapTreeRow({
         >
           <MoreHorizontal size={14} aria-hidden="true" />
         </button>
-        {menuOpen && <MapTreeMenu row={row} onMenu={onMenu} />}
+        {menuOpen && <MapTreeMenu row={row} details={details} onMenu={onMenu} />}
       </div>
     </li>
   )
-}
-
-/** The one mark a row shows for its freshness (roadmap #174); the words behind it are in the title. A review that stands and matches says nothing. */
-function freshnessMarkOf(freshness: readonly string[]): string | undefined {
-  if (freshness.some((word) => word.startsWith('Never reviewed'))) return 'not reviewed'
-  if (freshness.some((word) => word === 'Comparison unavailable')) return 'no comparison'
-  const changed = freshness.find((word) => /^\d+ changes? since review$/.test(word))
-  if (changed !== undefined) return `+${changed.match(/\d+/)?.[0] ?? ''}`
-  if (freshness.some((word) => word.includes('partial'))) return 'partial'
-  return undefined
 }

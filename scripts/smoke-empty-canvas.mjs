@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict'
 import { checkImportExistingSystem } from './smoke-import-existing.mjs'
 
+/** The example opens as the system overview on a phone-sized screen (#932); the walk resumes the drawing from there. */
+async function resumeIfLanded(page) {
+  await page.locator('.ovpage, .ovpage-loading, .react-flow__node').first().waitFor()
+  // The landing says itself a frame after the blocks are measured: let it settle before asking what is on show.
+  await page.waitForTimeout(500)
+  if ((await page.locator('.ovpage, .ovpage-loading').count()) > 0) {
+    await page.getByRole('button', { name: /Resume diagram/ }).click()
+    await page.locator('.ovpage').waitFor({ state: 'detached' })
+  }
+  await page.locator('.react-flow__node').nth(6).waitFor()
+}
+
 /** Start with fresh storage so an example link cannot bypass the empty canvas. */
 export async function checkEmptyCanvas(browser, url) {
   for (const [width, height, review] of [[320, 480], [375, 812], [667, 320], [844, 390, true], [667, 320, true], [568, 320, true], [600, 320, true], [640, 360, true], [667, 375, true], [768, 1024], [1440, 900]]) {
@@ -23,14 +35,11 @@ export async function checkEmptyCanvas(browser, url) {
       }
 
       if (width === 1440) {
-        const footer = page.locator('.palette--compact .palette__packs')
-        const packs = footer.getByRole('button')
-        await packs.scrollIntoViewIfNeeded()
-        assert(await footer.evaluate(el => el.scrollWidth <= el.clientWidth), 'pack control overflows the rail')
+        // The diagrams sidebar is docked here; the drawing's own review is asked for and put away again.
         await button('Review panel').click()
         await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
-        await page.locator('.palette__packs button').press('Enter')
-        await page.locator('#inspector-panel').getByText('Packs', { exact: true }).first().waitFor()
+        await page.getByRole('button', { name: 'Review panel' }).press('Enter')
+        await page.locator('#inspector-panel').waitFor()
       }
 
       const more = page.locator('.canvas-empty summary')
@@ -41,13 +50,14 @@ export async function checkEmptyCanvas(browser, url) {
       const search = page.getByRole('textbox', { name: 'Search for a block to add' })
       if (width === 320 || !touch) {
         const viewing = page.locator('.canvas--viewing')
-        await button('Add a block').press('Enter')
+        const add = page.locator('#empty-add-block')
+        await add.press('Enter')
         await search.press('Escape')
         await page.locator('.canvas-empty button:focus').waitFor()
-        assert(await button('Add a block').evaluate(el => el === document.activeElement))
+        assert(await add.evaluate(el => el === document.activeElement))
         if (touch) {
           assert.equal(await viewing.count(), 1, 'Escape switched the phone to edit mode')
-          await button('Add a block').tap()
+          await add.tap()
           await search.waitFor()
           await page.touchscreen.tap(5, 75)
           await button('Add a block').waitFor()
@@ -57,7 +67,7 @@ export async function checkEmptyCanvas(browser, url) {
 
       if (review) {
         await button('Try a review').tap()
-        await page.locator('.react-flow__node').nth(6).waitFor()
+        await resumeIfLanded(page)
         assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'landscape review covers the example')
         await page.waitForFunction(() => {
           const canvas = document.querySelector('.canvas').getBoundingClientRect()
@@ -77,7 +87,7 @@ export async function checkEmptyCanvas(browser, url) {
 
       if (width === 375) {
         await button('Try a review').tap()
-        await page.locator('.react-flow__node').nth(6).waitFor()
+        await resumeIfLanded(page)
         // The diagram is shown first, with its marks, and one labelled press leads to the questions they count.
         assert.equal(await page.locator('#inspector-panel').isVisible(), false, 'the review covers the diagram it is about')
         const see = button('See 9 questions')
@@ -128,8 +138,9 @@ export async function checkEmptyCanvas(browser, url) {
         continue
       }
 
-      if (touch) await button('Add a block').tap()
-      else await button('Add a block').press('Enter')
+      const add = page.locator('#empty-add-block')
+      if (touch) await add.tap()
+      else await add.press('Enter')
       await search.fill('Service')
       if (touch) await page.getByRole('option').first().tap()
       else await search.press('Enter')
@@ -214,7 +225,17 @@ async function checkFirstExample(browser, url) {
       const context = await browser.newContext({ viewport, hasTouch: viewport.width < 900, reducedMotion: 'reduce' })
       const page = await context.newPage()
       page.setDefaultTimeout(10000)
-      const drawn = () => page.locator('.react-flow__node').first().waitFor()
+      // The example opens as the system overview on a phone-sized screen (#932), and again after a reload that kept no
+      // view of its own; the walk resumes the drawing from there, at whichever step it is asked for.
+      const drawn = async () => {
+        await page.locator('.ovpage, .ovpage-loading, .react-flow__node').first().waitFor()
+        await page.waitForTimeout(500)
+        if ((await page.locator('.ovpage, .ovpage-loading').count()) > 0) {
+          await page.getByRole('button', { name: /Resume diagram/ }).click()
+          await page.locator('.ovpage').waitFor({ state: 'detached' })
+        }
+        await page.locator('.react-flow__node').first().waitFor()
+      }
       const systems = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sruja')).systems).map(system => system.name))
       const at = `${way} at ${viewport.width}×${viewport.height}`
       try {
@@ -224,24 +245,49 @@ async function checkFirstExample(browser, url) {
           if (way !== 'Try a review') await page.locator('.canvas-empty summary').click()
           // The view is settled as soon as the example is drawn: a tap that comes at once must not find it still sliding there.
           await page.locator('.react-flow__viewport').waitFor({ state: 'attached' })
-          await page.evaluate(() => {
-            const view = document.querySelector('.react-flow__viewport')
-            const initial = view.style.transform
-            const fits = (window.exampleFits = [])
-            const heights = (window.canvasHeights = [])
+          // On a phone the example opens as the system overview first (#932), so the drawing's own first fit is the one
+          // that follows the switch back: the recorder goes in while the page stands, before the drawing is asked for.
+          if (viewport.width === 390) {
+            await button.click()
+            await page.locator('.ovpage').waitFor()
+          } else {
+            await page.evaluate(() => {
+              const view = document.querySelector('.react-flow__viewport')
+              const initial = view.style.transform
+              const fits = (window.exampleFits = [])
+              const heights = (window.canvasHeights = [])
 
-            const record = () => {
-              if (document.querySelector('.react-flow__node')) {
-                const canvas = document.querySelector('.canvas')
-                if (heights.at(-1) !== canvas.clientHeight) heights.push(canvas.clientHeight)
-                const transform = document.querySelector('.react-flow__viewport').style.transform
-                if ((fits.length || transform !== initial) && fits.at(-1) !== transform) fits.push(transform)
+              const record = () => {
+                if (document.querySelector('.react-flow__node')) {
+                  const canvas = document.querySelector('.canvas')
+                  if (heights.at(-1) !== canvas.clientHeight) heights.push(canvas.clientHeight)
+                  const transform = document.querySelector('.react-flow__viewport').style.transform
+                  if ((fits.length || transform !== initial) && fits.at(-1) !== transform) fits.push(transform)
+                }
+                requestAnimationFrame(record)
               }
-              requestAnimationFrame(record)
-            }
-            record()
-          })
-          await button.click()
+              record()
+            })
+            await button.click()
+          }
+          if (viewport.width === 390) {
+            await page.evaluate(() => {
+              const fits = (window.exampleFits = [])
+              const heights = (window.canvasHeights = [])
+
+              const record = () => {
+                if (document.querySelector('.react-flow__node')) {
+                  const canvas = document.querySelector('.canvas')
+                  if (heights.at(-1) !== canvas.clientHeight) heights.push(canvas.clientHeight)
+                  const transform = document.querySelector('.react-flow__viewport').style.transform
+                  if (fits.at(-1) !== transform) fits.push(transform)
+                }
+                requestAnimationFrame(record)
+              }
+              record()
+            })
+            await page.getByRole('button', { name: /Resume diagram/ }).tap()
+          }
           await drawn()
           await page.waitForFunction(() => window.exampleFits.length > 0)
           await page.waitForTimeout(600)

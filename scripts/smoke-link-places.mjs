@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { checkLinkImpact } from './smoke-link-impact.mjs'
 
 const ADDRESS = 'https://tracker.example.com/item/42'
@@ -299,7 +300,8 @@ export async function checkLinkPlaces(browser, url) {
     page.setDefaultTimeout(10000)
     try {
       await page.goto(url)
-      await page.locator('.react-flow__node').first().waitFor()
+      // The seeded save may hold no view of its own, so a phone opens the overview first (#932); the walk resumes the drawing.
+      await resumeIfLanded(page)
       const drawing = async () => (await keptOfOpen(page)).model
       const before = await drawing()
       const node = (id) => page.locator(`.react-flow__node[data-id="${id}"]`)

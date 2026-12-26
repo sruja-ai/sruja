@@ -34,6 +34,7 @@ import { LinkedSystemSection } from './LinkedSystemSection.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import { IconButton } from './IconButton.tsx'
 import { DeleteButton } from './DeleteButton.tsx'
+import { CopyAgentContext } from './CopyAgentContext.tsx'
 
 export function BlockForm({ id, insideMenuShown = false }: { id: string; insideMenuShown?: boolean }) {
   const reviewField = useUi(state => state.reviewField)
@@ -65,6 +66,14 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           <span className="form__kind">{group && groupKind(node) !== 'generic' ? `${typeLabel(packs, node.type)} · ${GROUP_KIND_LABEL[groupKind(node)]}` : typeLabel(packs, node.type)}</span>
         </div>
         <span className="form__lock">
+          <CopyAgentContext
+            gather={async () => {
+              const state = useDiagram.getState()
+              const { blockAgentContext } = await import('../io/agentContext.ts')
+              if (state.model !== useDiagram.getState().model) return null
+              return blockAgentContext(state.model, state.packs, id)
+            }}
+          />
           <IconButton
             label={node.locked ? `Unlock this ${group ? 'group' : 'block'}` : `Lock this ${group ? 'group' : 'block'} in place`}
             pressed={node.locked === true}
@@ -91,17 +100,27 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       {/* The block's own origin, under '' : what was guessed about the block itself, such as its kind from an outline. */}
       {node.evidence?.[''] && <EvidenceLine entry={node.evidence['']} what="the block itself" onConfirm={() => confirmEvidence(id, '')} />}
 
-      {/* The page of the provider's own documentation that names this service, for a check of what the block says (spec 13). */}
-      {entry?.docs !== undefined && !group && (
-        <a className="form__docs" href={entry.docs} target="_blank" rel="noopener noreferrer">
-          On the provider’s documentation
-          <ExternalLink size={12} aria-hidden="true" />
-          <span className="visually-hidden">(opens in a new tab)</span>
-        </a>
-      )}
-
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
       <OpenQuestions targetId={id} />
+      <BlockProperties key={`properties:${node.type}`} node={node} packs={packs} reviewField={reviewField} />
+
+      {group && (
+        <FormSection title="Group">
+          <PropertyField field={KIND_FIELD} value={groupKind(node)} onChange={(value: JsonValue) => updateBlock(id, { props: { kind: String(value) } })} />
+          <p className="form__notice">
+            {inside === 0 ? 'Nothing sits inside yet.' : inside === 1 ? 'One block sits inside.' : `${inside} blocks sit inside.`} Drag blocks onto the group to add them, or off it
+            to take them out.
+          </p>
+          {inside > 0 && (
+            <button type="button" className="button" onClick={() => ungroup([id])}>
+              <Ungroup size={14} aria-hidden="true" />
+              Take the group away, keep the blocks
+            </button>
+          )}
+        </FormSection>
+      )}
+
+      <AboutSection id={id} about={node.about} reviewField={reviewField} />
       {/* Change impact (roadmap #170): who depends on this block, and what it leans on, with the path behind each answer. */}
       <button type="button" className="button" onClick={() => useUi.getState().setImpact({ diagramId: openId, blockId: id })}>
         <Waypoints size={14} aria-hidden="true" />
@@ -125,7 +144,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           <span className="field__hint" id="block-outline-hint">Review questions still follow the block type.</span>
         </div>
       )}
-      <ChangeBlockType key={id} node={node} />
+      <ChangeBlockType key={`change-type:${id}`} node={node} />
 
       {(layerList.length > 0 || node.layer !== undefined) && (
         <label className="field">
@@ -144,35 +163,25 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
         </label>
       )}
 
-      <BlockProperties key={node.type} node={node} packs={packs} reviewField={reviewField} />
-
-      {group && (
-        <FormSection title="Group">
-          <PropertyField field={KIND_FIELD} value={groupKind(node)} onChange={(value: JsonValue) => updateBlock(id, { props: { kind: String(value) } })} />
-          <p className="form__notice">
-            {inside === 0 ? 'Nothing sits inside yet.' : inside === 1 ? 'One block sits inside.' : `${inside} blocks sit inside.`} Drag blocks onto the group to add them, or off it
-            to take them out.
-          </p>
-          {inside > 0 && (
-            <button type="button" className="button" onClick={() => ungroup([id])}>
-              <Ungroup size={14} aria-hidden="true" />
-              Take the group away, keep the blocks
-            </button>
-          )}
-        </FormSection>
-      )}
-
       <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <LinkedSystemSection node={node} />
       <AppearsIn blockId={id} diagramId={openId} />
-      <AboutSection id={id} about={node.about} reviewField={reviewField} />
       <ConcernsSection key={JSON.stringify([openId, id])} block={id} />
       <DecisionsSection target={id} />
+      {/* The page of the provider's own documentation that names this service, for a check of what the block says (spec 13). */}
+      {entry?.docs !== undefined && !group && (
+        <a className="form__docs" href={entry.docs} target="_blank" rel="noopener noreferrer">
+          On the provider’s documentation
+          <ExternalLink size={12} aria-hidden="true" />
+          <span className="visually-hidden">(opens in a new tab)</span>
+        </a>
+      )}
+
       <ExternalLinksSection target={{ kind: 'block', id }} />
 
       <CommentsSection target={id} about={id} />
 
-      <details key={id}>
+      <details key={`block-id:${id}`}>
         <summary className="field__label">Block ID</summary>
         <code className="form__block-id">{node.id}</code>
       </details>

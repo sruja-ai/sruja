@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
 /** Navigate the restored Orders example using only keys, including nested review badges. */
@@ -37,8 +38,12 @@ export async function checkCanvasFocus(browser, url) {
     try {
       await page.goto(url)
       await page.getByRole('button', { name: 'Try a review', exact: true }).click()
+      // The example opens as the system overview on a phone-sized screen (#932), as it does again after a reload
+      // that kept no view of its own; the walk resumes the drawing from there.
+      await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
       await page.reload()
+      await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
       await press(tab)
       if (width === 375) {

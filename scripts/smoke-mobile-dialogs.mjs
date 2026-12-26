@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { checkMoreScroll } from './smoke-more-scroll.mjs'
 
 /** Check the hit target before tapping. Playwright would otherwise scroll a hidden Close into view. */
@@ -40,12 +41,13 @@ export async function checkMobileDialogs(browser, url) {
 
     try {
       await page.goto(url + '?example=orders')
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       const library = button(/Library/)
       assert.equal(await library.count(), 1)
       const target = await library.boundingBox()
       assert(target.width >= 44 && target.height >= 44, JSON.stringify({ width, target }))
-      await page.locator('.topbar__logo').tap()
+      // The bar's own name opens the Library (its mark sits inside it on a phone, where no separate logo stands).
+      await library.tap()
       await dismiss('Library', '.dialog__body')
       await button('More').tap()
       await dismiss('More', '.popover__body')

@@ -104,7 +104,7 @@ export async function checkKeyboardReview(browser, url) {
       await press(tab)
       await reach(button('Describe your system'), 'Describe your system', 0)
       await press(tab)
-      await reach(button('Add a block'), 'Add a block', 0)
+      await reach(page.locator('#empty-add-block'), 'Add a block', 0)
       await press('Enter')
       await page.locator('#quick-add-search:focus').waitFor()
       await press('Escape')
@@ -115,8 +115,10 @@ export async function checkKeyboardReview(browser, url) {
       await reach(button('Try a review'), 'Try a review', 0)
       await press('Enter')
       if (width < 600) {
-        // The diagram is shown first on a phone, with the focus on the way to its questions.
-        await page.locator('#review-trigger:focus').waitFor()
+        // The overview is shown first on a phone (#932), and its page takes the focus; the drawing is one switch away.
+        await page.locator('.ovpage').waitFor()
+        await page.getByRole('button', { name: /Resume diagram/ }).click()
+        await page.locator('.ovpage').waitFor({ state: 'detached' })
         await reach(button('See 9 questions'), 'See 9 questions', 0)
         await press('Enter')
         await page.locator('#tab-review:focus').waitFor()

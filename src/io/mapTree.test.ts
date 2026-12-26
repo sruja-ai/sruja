@@ -97,6 +97,123 @@ describe('the tree of one system', () => {
     expect(tree.total).toBe(0)
   })
 
+  it('forwards review counts when facts provide them and omits them otherwise', () => {
+    const counts = { questions: 3, places: 5, proven: 1, unverified: 0 }
+    const facets = { blocked: true as const, changed: false as const, missingOwner: false as const, stale: 'unknown' as const, drift: 'unknown' as const }
+    const tree = systemTreeOf(family(), 'top', (diagram) => ({
+      name: diagram.name,
+      level: diagram.model.level,
+      questions: diagram.id === 'top' ? 3 : 0,
+      ...(diagram.id === 'top' ? { counts, facets } : {}),
+    }))
+
+    expect(tree?.counts).toEqual(counts)
+    expect(tree?.facets).toEqual(facets)
+    expect('counts' in (tree?.children[0] ?? {})).toBe(false)
+    expect('facets' in (tree?.children[0] ?? {})).toBe(false)
+  })
+
+  it('filters by Blocked and Changed facets with or without text, keeping unknown distinct from false and preserving folds and order', () => {
+    const facetsById = {
+      top: { blocked: false, changed: false, missingOwner: false, stale: false, drift: false },
+      'db-in': { blocked: true, changed: 'unknown', missingOwner: true, stale: 'unknown', drift: 'unknown' },
+      'api-in': { blocked: 'unknown', changed: true, missingOwner: false, stale: false, drift: false },
+      'gate-in': { blocked: true, changed: true, missingOwner: false, stale: true, drift: true },
+    } as const
+    const tree = systemTreeOf(family(), 'top', (diagram) => ({
+      name: diagram.name,
+      level: diagram.model.level,
+      questions: 0,
+      facets: facetsById[diagram.id as keyof typeof facetsById],
+    }))!
+
+    // Facet-only without text matches only true rows; unknown does not match.
+    expect(filterMatches(tree, '', { facet: 'blocked' })).toEqual(new Set(['db-in', 'gate-in']))
+    expect(filterMatches(tree, '  ', { facet: 'changed' })).toEqual(new Set(['api-in', 'gate-in']))
+    // Combined with text narrows to rows matching both.
+    expect(filterMatches(tree, 'payment', { facet: 'changed' })).toEqual(new Set(['api-in']))
+    expect(filterMatches(tree, 'ledger', { facet: 'blocked' })).toEqual(new Set(['db-in']))
+    expect(filterMatches(tree, 'ledger', { facet: 'changed' })).toEqual(new Set())
+    // Existing text-only and empty calls remain intact (`top` matches via its Payment API block).
+    expect(filterMatches(tree, '')).toEqual(new Set())
+    expect(filterMatches(tree, 'payment')).toEqual(new Set(['top', 'api-in']))
+
+    // Folded ancestor opens when a descendant matches a facet filter, without mutating held folds.
+    const folded = new Set(['api-in'])
+    const shown = visibleRows(tree, folded, { matches: filterMatches(tree, '', { facet: 'blocked' }) })
+    expect(shown.map((one) => one.row.id)).toEqual(['top', 'db-in', 'api-in', 'gate-in'])
+    expect(shown.map((one) => one.matched)).toEqual([false, true, false, true])
+    expect(shown.find((one) => one.row.id === 'api-in')!.folded).toBe(false)
+    expect(folded.has('api-in')).toBe(true)
+
+    // Unknown remains distinct on the row data itself.
+    expect(tree.children[0]!.facets?.changed).toBe('unknown')
+    expect(tree.children[1]!.facets?.blocked).toBe('unknown')
+  })
+
+  it('falls back to grouped counts for Blocked when facets are omitted', () => {
+    const tree = systemTreeOf(family(), 'top', (diagram) => ({
+      name: diagram.name,
+      level: diagram.model.level,
+      questions: 0,
+      ...(diagram.id === 'gate-in' ? { counts: { questions: 0, places: 0, proven: 0, unverified: 1 } } : {}),
+    }))!
+
+    expect(filterMatches(tree, '', { facet: 'blocked' })).toEqual(new Set(['gate-in']))
+    expect(filterMatches(tree, '', { facet: 'changed' })).toEqual(new Set())
+  })
+
+  it('cuts a cycle at the diagram already on the path down and falls back to the block id when unnamed', () => {
+    const a = { ...stored('a', 'A', [{ ...node('b-slot', 'service'), name: '' }]), systemId: 's', parent: { diagramId: 'b', blockId: 'a-slot' } }
+    const b = { ...stored('b', 'B', [block('a-slot', 'Back to A')]), systemId: 's', parent: { diagramId: 'a', blockId: 'b-slot' } }
+
+    const tree = grown([a, b], 'a', { a: 2, b: 5 })
+
+    expect(tree.children.map((row) => [row.id, row.from])).toEqual([['b', 'b-slot']])
+    const repeated = tree.children[0]!.children[0]!
+    expect(repeated.id).toBe('a')
+    expect(repeated.from).toBe('Back to A')
+    expect(repeated.children).toEqual([])
+    expect(repeated.total).toBe(2)
+    expect(tree.children[0]!.total).toBe(7)
+    expect(tree.total).toBe(9)
+  })
+
+  it('orders children by layout top to bottom then left to right, putting unplaced blocks last in original order', () => {
+    const top = model([block('left', 'Left'), block('right', 'Right'), block('top-row', 'Top'), block('unplaced-a', 'Unplaced A'), block('unplaced-b', 'Unplaced B')])
+    top.layout = {
+      left: { x: 0, y: 200, w: 200, h: 64 },
+      right: { x: 300, y: 200, w: 200, h: 64 },
+      'top-row': { x: 150, y: 50, w: 200, h: 64 },
+    }
+    const diagrams = [
+      stored('top', 'Orders', top.nodes, { systemId: 's', model: top }),
+      { ...stored('ua', 'UA', [node('x', 'service')]), ...hanging('top', 'unplaced-a') },
+      { ...stored('r', 'R', [node('x', 'service')]), ...hanging('top', 'right') },
+      { ...stored('l', 'L', [node('x', 'service')]), ...hanging('top', 'left') },
+      { ...stored('ub', 'UB', [node('x', 'service')]), ...hanging('top', 'unplaced-b') },
+      { ...stored('t', 'T', [node('x', 'service')]), ...hanging('top', 'top-row') },
+    ]
+
+    const tree = grown(diagrams, 'top')
+
+    expect(tree.children.map((row) => row.id)).toEqual(['t', 'l', 'r', 'ua', 'ub'])
+  })
+
+  it('picks the first unviewed child as inside when opens is absent and keeps named views beside it', () => {
+    const top = model([{ ...block('api', 'Payment API'), views: [{ label: 'Deployment', diagram: 'api-view' }] }])
+    const diagrams = [
+      stored('top', 'Orders', top.nodes, { systemId: 's', model: top }),
+      { ...stored('api-view', 'Payments deployed', [node('pod', 'service')]), ...hanging('top', 'api') },
+      { ...stored('api-in', 'Payment inside', [node('gate', 'service')]), ...hanging('top', 'api') },
+    ]
+
+    const tree = grown(diagrams, 'top', { 'api-view': 6, 'api-in': 4 })
+
+    expect(tree.children.map((row) => [row.id, row.view])).toEqual([['api-view', 'Deployment'], ['api-in', undefined]])
+    expect(tree.total).toBe(4)
+  })
+
   it('picks rows by their name, by the block they expand, and by a block they hold, whatever the case', () => {
     const diagrams = [
       stored('top', 'Orders platform', [block('front', 'Front'), block('back', 'Back')], { systemId: 's' }),
@@ -233,8 +350,8 @@ describe('the small readings of a row', () => {
   })
 
   it('steps each level in, and holds at the deepest', () => {
-    expect(indentOf(3)).toBe(24)
-    expect(indentOf(8)).toBe(64)
-    expect(indentOf(12)).toBe(64)
+    expect(indentOf(3)).toBe(36)
+    expect(indentOf(8)).toBe(48)
+    expect(indentOf(12)).toBe(48)
   })
 })

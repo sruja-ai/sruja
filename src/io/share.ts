@@ -1,3 +1,4 @@
+import { lensOf, type Lens } from './navLink.ts'
 import type { Audience } from './linkAccess.ts'
 import type { Landing } from './compare.ts'
 import { KEY_AS_LINK, freshLinkText } from './shareCrypto.ts'
@@ -34,6 +35,8 @@ export function linkTo(page: string, share: { id: string; key: string | null }):
   const rest = new URLSearchParams(search)
   rest.delete('system')
   rest.delete('diagram')
+  rest.delete('lens')
+  rest.delete('overview')
   const kept = rest.toString()
   const where = `${origin}${pathname}${kept ? `?${kept}` : ''}`
   return share.key ? `${where}#s=${share.id}&k=${share.key}` : `${where}#s=${share.id}`
@@ -44,13 +47,14 @@ export function linkTo(page: string, share: { id: string; key: string | null }):
  * the share's link with `&d=<diagram>&b=<block>` appended in the #. Returns null for a diagram kept
  * only in this browser, which no one else can open.
  */
-export function linkToHere(page: string, share: { id: string; key: string | null } | null, at: { diagram: string; block?: string; system?: string }): string | null {
+export function linkToHere(page: string, share: { id: string; key: string | null } | null, at: { diagram: string; block?: string; system?: string; lens?: Lens }): string | null {
   if (!share) return null
   const base = linkTo(page, share)
   const extra = [
     at.system ? `sys=${encodeURIComponent(at.system)}` : '',
     `d=${encodeURIComponent(at.diagram)}`,
     at.block ? `b=${encodeURIComponent(at.block)}` : '',
+    at.lens ? `lens=${at.lens}` : '',
   ]
     .filter(Boolean)
     .join('&')
@@ -72,13 +76,14 @@ export function sharedLinkIn(hash: string): OpenedLink | null {
 }
 
 /** The diagram and block a share link asks for after its key: `&d=` and `&b=` in the `#`. */
-export function linkTargetIn(hash: string): { diagram: string; block?: string; system?: string } | null {
+export function linkTargetIn(hash: string): { diagram: string; block?: string; system?: string; lens?: Lens } | null {
   const asked = new URLSearchParams(hash.replace(/^#/, ''))
   const diagram = asked.get('d')
   if (!diagram) return null
   const block = asked.get('b')
   const system = asked.get('sys') ?? undefined
-  return { diagram, ...(block ? { block } : {}), ...(system ? { system } : {}) }
+  const lens = lensOf(asked.get('lens'))
+  return { diagram, ...(lens ? { lens } : {}), ...(block ? { block } : {}), ...(system ? { system } : {}) }
 }
 
 /** The system a link names, so the recipient lands in the system the diagram belongs to. Nothing when it names none. */
@@ -200,16 +205,17 @@ export async function sendTeamShare(
 }
 
 /** Fetches a team share. The answer carries the latest published version, so a copy knows how far behind it is. */
-export async function fetchTeamShare(id: string, idToken: string): Promise<Reply<{ diagram: unknown; expiresAt: string; title: string; version?: number }>> {
-  const response = await askShareServiceFor(sharePath(id), { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
+export async function fetchTeamShare(id: string, idToken: string, portfolio = false): Promise<Reply<{ diagram: unknown; linkMadeAt?: string; expiresAt: string; title: string; version?: number }>> {
+  const response = await askShareServiceFor(sharePath(id) + (portfolio ? '?view=portfolio' : ''), { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await readRefusal(response) }
-  const said = (await response.json().catch(() => null)) as { diagram?: unknown; expiresAt?: string; title?: string; version?: unknown } | null
+  const said = (await response.json().catch(() => null)) as { linkMadeAt?: unknown; diagram?: unknown; expiresAt?: string; title?: string; version?: unknown } | null
   return said && typeof said.expiresAt === 'string'
     ? {
         ok: true,
         value: {
           diagram: said.diagram ?? null,
+          ...(portfolio && typeof said.linkMadeAt === 'string' ? { linkMadeAt: said.linkMadeAt } : {}),
           expiresAt: said.expiresAt,
           title: said.title ?? '',
           ...(typeof said.version === 'number' ? { version: said.version } : {}),

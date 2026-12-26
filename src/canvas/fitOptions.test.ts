@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buttonFitOptions, firstFitOptions } from './focus.ts'
+import { buttonFitOptions, firstFitOptions, READABLE_FIT } from './focus.ts'
 
 /*
  * The fit a diagram gets when it has never been seen: labels stay readable, so the fit has a floor
@@ -7,9 +7,9 @@ import { buttonFitOptions, firstFitOptions } from './focus.ts'
  */
 
 describe('the first fit of a diagram', () => {
-  it('keeps labels readable: at least 0.6, at most 1', () => {
+  it('keeps labels readable: at least the readable fit, at most 1', () => {
     const options = firstFitOptions(false)
-    expect(options.minZoom).toBe(0.6)
+    expect(options.minZoom).toBe(READABLE_FIT)
     expect(options.maxZoom).toBe(1)
   })
 

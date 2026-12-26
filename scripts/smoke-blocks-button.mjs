@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 /*
- * Where the window has no room for both panels, the canvas shows a button that opens the blocks panel, and the panel's own
- * header puts it away again (#649). Each takes the other's place, so the focus goes from one to the other.
+ * The diagrams sidebar stands beside the drawing where there is room for it, and is asked for from the bar where there
+ * is not (#936): the toggle says which way it points, opens the sidebar over the drawing as its own overlay, and takes
+ * the focus back when the overlay is put away. There are no tabs in it: the one tree of diagrams is all the sidebar holds.
  */
 export async function checkBlocksButton(browser, url) {
   for (const viewport of [{ width: 900, height: 700 }, { width: 751, height: 715 }, { width: 600, height: 800 }, { width: 390, height: 844 }]) {
@@ -12,46 +14,33 @@ export async function checkBlocksButton(browser, url) {
     page.setDefaultTimeout(5000)
     const activate = (locator) => (touch ? locator.tap() : locator.click())
     const button = (name) => page.getByRole('button', { name, exact: true })
-    const show = button('Show the blocks panel')
+    const toggle = page.locator('#diagrams-toggle')
+    const sidebar = page.locator('.diagram-sidebar')
     try {
       await page.goto(url)
       await activate(button('Try a review'))
+      await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
-      if (touch) {
-        await page.locator('.canvas-play').waitFor()
-        assert.equal(await show.count(), 0, `${at}: a diagram that is only looked at offers its blocks`)
-        // The panel can still be opened from More, for its map. Its blocks wait until the diagram is edited.
-        await activate(button('More'))
-        const showFromMore = page.locator('.popover').getByText('Show the blocks panel', { exact: true })
-        if (!(await showFromMore.isVisible())) await activate(page.locator('.popover').getByText('View', { exact: true }))
-        await activate(showFromMore)
-        await page.keyboard.press('Escape')
-        await page.locator('.popover').waitFor({ state: 'detached' })
-        const panel = page.locator('.palette')
-        await panel.getByText('This diagram is view-only, so no block can be added.').waitFor()
-        assert.equal(await button('Add Database').count(), 0, `${at}: a view-only diagram offers a block to add`)
-        await activate(panel.getByRole('button', { name: 'Edit diagram', exact: true }))
-        await page.locator('#palette-tab-blocks:focus').waitFor()
-        await button('Add Database').waitFor()
-        await activate(button('Hide the blocks panel'))
-      }
-      await show.waitFor()
-      const [box, play] = [await show.boundingBox(), await page.locator('.canvas-play').boundingBox()]
-      assert(box && play && box.x + box.width <= play.x, `${at}: the blocks button and the way into a talk overlap: ${JSON.stringify({ box, play })}`)
-      const least = touch ? 44 : 32
-      assert(box.width >= least && box.height >= least, `${at}: the blocks button is ${box.width} by ${box.height}`)
-
-      await activate(show)
-      await page.locator('#palette-tab-blocks:focus').waitFor()
-      assert.equal(await show.count(), 0, `${at}: the button stays while the panel is on show`)
-      assert.equal(await button('Add Database').count(), 1, `${at}: the panel shows no blocks`)
-      await activate(button('Hide the blocks panel'))
-      await page.locator('#show-blocks-panel:focus').waitFor()
-
+      // Every one of these widths is too narrow for panels beside the drawing, so the diagrams stand hidden until asked.
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false', `${at}: the bar does not say the diagrams are away`)
+      assert.equal(await sidebar.count(), 0, `${at}: the diagrams stand over the drawing unasked`)
+      await activate(toggle)
+      await sidebar.waitFor()
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true', `${at}: the toggle does not say the diagrams are on show`)
+      const tree = page.locator('[role="tree"]')
+      await tree.waitFor()
+      assert.equal(await page.locator('.diagram-sidebar [role="tab"]').count(), 0, `${at}: the diagrams sidebar holds tabs`)
+      // The overlay is dismissed from its own backdrop, and the focus goes back to the toggle that asked for it.
+      await activate(page.getByRole('button', { name: 'Dismiss diagrams' }))
+      await sidebar.waitFor({ state: 'detached' })
+      assert.equal(await toggle.evaluate(el => el === document.activeElement), true, `${at}: dismissing the diagrams did not give the focus back to the toggle`)
+      // Asked for by keys alone, it opens the same way, and Escape from it hands the focus back too.
+      await toggle.focus()
       await page.keyboard.press('Enter')
-      await page.locator('#palette-tab-blocks:focus').waitFor()
-      await button('Hide the blocks panel').press('Enter')
-      await page.locator('#show-blocks-panel:focus').waitFor()
+      await sidebar.waitFor()
+      await page.keyboard.press('Escape')
+      await sidebar.waitFor({ state: 'detached' })
+      assert.equal(await toggle.evaluate(el => el === document.activeElement), true, `${at}: Escape did not give the focus back to the toggle`)
     } finally {
       await page.close()
     }
@@ -60,9 +49,13 @@ export async function checkBlocksButton(browser, url) {
   try {
     await page.goto(url)
     await page.locator('.canvas-empty').waitFor()
+    // Where there is room, the diagrams stand beside the drawing without asking: docked, at the width the sidebar keeps.
+    const docked = page.locator('.diagram-sidebar')
+    await docked.waitFor()
+    assert.equal(await docked.evaluate(el => el.dataset.overlay !== 'true' && Math.round(el.getBoundingClientRect().width) === 264), true, '1440px: the diagrams sidebar is not docked at its own width')
     assert.equal(await page.locator('.canvas-blocks').count(), 0, '1440px: a wide window shows the blocks button')
   } finally {
     await page.close()
   }
-  console.log('Blocks button: from 390 to 900 wide the canvas opens the blocks panel and the panel puts itself away, by pointer and by keys, and a wide window is as it was.')
+  console.log('Diagrams sidebar: from 390 to 900 wide the bar opens the diagrams over the drawing and puts them away, by pointer and by keys, and a wide window keeps them docked beside the drawing.')
 }

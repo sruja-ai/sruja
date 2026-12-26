@@ -476,7 +476,27 @@
   color: var(--ink-500);
 }
 
-/* The links this person made: a list of rows, not of bullets. */
+.access-review,
+.access-review form {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.access-review input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-m);
+}
+
+.access-review .text-button {
+  min-height: var(--control-m);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .share__list {
   display: flex;
   flex-direction: column;
@@ -1273,4 +1293,24 @@
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;
+}
+
+.capacity-comparison {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.capacity-comparison table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.capacity-comparison :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  padding: 0.5rem;
+  border-bottom: 1px solid currentColor;
 }

@@ -541,3 +541,17 @@
     min-width: 0;
   }
 }
+
+@media (width < 600px) {
+  .topbar__diagram .topbar__logo {
+    display: none;
+  }
+
+  .topbar .topbar__brand {
+    gap: var(--space-2);
+  }
+
+  .topbar .topbar__diagram {
+    padding-inline: var(--space-4);
+  }
+}

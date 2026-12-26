@@ -1,0 +1,164 @@
+.portfolio {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-12);
+  overflow-wrap: anywhere;
+}
+
+.portfolio__fields,
+.portfolio__metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-12);
+}
+
+.portfolio__fields .field,
+.portfolio__fields .text-input {
+  min-width: 0;
+  width: 100%;
+}
+
+.portfolio__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.portfolio__actions [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.portfolio__metrics {
+  background: var(--panel-quiet);
+}
+
+.portfolio__metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  padding: var(--space-12);
+  border-radius: var(--radius-m);
+}
+
+.portfolio__metrics strong,
+.portfolio__row summary span {
+  display: block;
+}
+
+.portfolio__metrics strong {
+  font-size: var(--text-3xl);
+}
+
+.portfolio summary {
+  cursor: pointer;
+  padding-block: var(--space-8);
+}
+
+.portfolio__row,
+.portfolio__drawing {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-8);
+}
+
+.portfolio__drawing p {
+  margin-block: var(--space-4);
+}
+
+.portfolio__actions .field,
+.portfolio__actions input[type="file"] { min-width: 0; max-width: 100%; }
+
+.portfolio__workload {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-8);
+}
+
+.portfolio__workload p { margin-block: var(--space-4); }
+.portfolio__workload > div { min-width: 0; }
+
+.traffic-plan table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.traffic-plan caption {
+  text-align: start;
+  font-weight: var(--weight-semibold);
+  padding-block: var(--space-8);
+}
+
+.traffic-plan :is(th, td) {
+  text-align: end;
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-4);
+  font-size: var(--text-m);
+}
+
+.traffic-plan th:first-child {
+  text-align: start;
+  width: 22%;
+}
+
+.traffic-plan .button {
+  justify-content: center;
+  min-height: var(--control-m);
+  padding-inline: var(--space-4);
+  width: 100%;
+}
+
+.traffic-plan [aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.portfolio__brief {
+  margin-block: var(--space-12);
+  padding: var(--space-12);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+  font: inherit;
+  line-height: var(--leading-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dialog:has(.systems-page) {
+  padding: 0;
+  background: var(--panel);
+}
+
+.dialog .dialog__card:has(.systems-page) {
+  height: 100dvh;
+  width: min(1200px, 100%);
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.dialog__card:has(.systems-page) .dialog__header {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding-block: var(--space-8);
+}
+
+.systems-page {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.systems-page .portfolio__actions .button {
+  min-height: var(--space-44);
+}

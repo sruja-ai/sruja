@@ -11,7 +11,9 @@
  *   node scripts/phase4-acceptance.mjs --shots            (also writes the screenshots)
  */
 import { build } from 'vite'
-import { encryptShare } from '../src/io/shareCrypto.ts'
+import { encryptShare, freshLinkText } from '../src/io/shareCrypto.ts'
+import { EDIT_HEADER } from '../src/io/shareProtocol.ts'
+import { answer } from '../server/src/service.ts'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -147,15 +149,34 @@ async function checkSealedLink(browser, pageErrors) {
     const sealed = await encryptShare(new TextEncoder().encode(JSON.stringify(bundle)))
     const page = await context.newPage()
     page.on('pageerror', (error) => pageErrors.push(String(error)))
-    await page.route(`${service}/s/${id}`, route => route.fulfill({
-      contentType: 'application/octet-stream',
-      headers: { 'Access-Control-Allow-Origin': origin },
-      body: Buffer.from(sealed.bytes),
-    }))
+    const bucket = new Map()
+    const env = {
+      ALLOWED_ORIGINS: origin, clientAddress: () => '127.0.0.1',
+      SHARES: {
+        get: async name => bucket.get(name) ?? null,
+        head: async name => bucket.get(name) ?? null,
+        put: async (name, bytes, { customMetadata }) => bucket.set(name, { customMetadata, arrayBuffer: async () => bytes }),
+        delete: async name => bucket.delete(name),
+      },
+    }
+    const address = service + '/s/' + id
+    const headers = { Origin: origin, [EDIT_HEADER]: freshLinkText(32) }
+    const uploaded = await answer(new Request(address, { method: 'PUT', headers, body: sealed.bytes }), env)
+    assert.ok(uploaded.ok, 'the local share service accepted the sealed diagram')
+    let opened = false
+    await page.route(address, async route => {
+      const request = route.request()
+      const response = await answer(new Request(request.url(), { method: request.method(), headers: request.headers() }), env)
+      opened = response.ok
+      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+    })
     // Target the second diagram so simply opening the default one cannot pass.
     await arrive(page, `${origin}/#s=${id}&k=${sealed.key}&d=${API_ID}&b=${AUTH_BLOCK}`)
     await page.locator(`.react-flow__node.selected[data-id="${AUTH_BLOCK}"]`).waitFor({ timeout: 8000 })
     assert.equal(new URL(page.url()).hash, '', 'the sealed link left the address')
+    assert.ok(opened, 'the recipient read the stored snapshot')
+    assert.equal((await answer(new Request(address, { method: 'DELETE', headers }), env)).status, 204)
+    assert.equal((await answer(new Request(address), env)).status, 404, 'stopped links cannot be fetched again')
   } finally {
     await context.close()
     await rm(outDir, { recursive: true, force: true })

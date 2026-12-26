@@ -7,7 +7,7 @@
 
 import { compareDesigns, diffDesigns, landingBlockOf, publishedTextOf, summarizeChanges } from '../io/compare.ts'
 import { otherPacksOf } from '../packs/appRegistry.ts'
-import type { DesignComparison, Landing, PublishedEntry } from '../io/compare.ts'
+import type { Landing, PublishedEntry } from '../io/compare.ts'
 import { endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, sendTeamShare, shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
@@ -126,12 +126,10 @@ export async function publishTeamUpdate(
 
     // The change is said from what went out to what stands, as the team link carries them: every
     // drawing of the link, not the first alone — a change inside a drawing beneath is a change the
-    // team is told of. The first drawing is said as it always was; the ones beneath are named, and
-    // the questions are asked of the first, as the sheet has always asked them.
+    // team is told of. Each changed diagram is evaluated under its own previous and proposed packs.
     const parsedTeam = JSON.parse(teamJson) as unknown
     const outgoing = bundleDiagramsOf(parsedTeam, what.diagramId)
     const published = record === null ? outgoing : bundleDiagramsOf(JSON.parse(record.diagramJson), what.diagramId)
-    const packs = await otherPacksOf((outgoing[0]?.model ?? emptyModel()) as Model)
     // A connection that went, or one whose ends moved, is named from the drawing it stands in first, then from the
     // one it came from: a block the later version dropped is still a name, never a raw id.
     const named = (drawing: Model) => {
@@ -140,7 +138,6 @@ export async function publishTeamUpdate(
       return (id: string) => blocks.get(id) ?? labelled.get(id) ?? ''
     }
     const publishedById = new Map(published.flatMap((one) => (typeof one.id === 'string' ? [[one.id, one] as const] : [])))
-    const nothingAsked: DesignComparison = { settled: [], unverified: [], kept: [], added: [] }
     const lines: string[] = []
     let landing: Landing | undefined
     // The record entry the first drawing stood in where no id matched it: one pair, said once.
@@ -177,7 +174,7 @@ export async function publishTeamUpdate(
       const inAfter = named(after)
       const inBase = named(before)
       const diff = diffDesigns(before, after)
-      const questions = at === 0 ? compareDesigns(before, after, packs, packs) : nothingAsked
+      const questions = compareDesigns(before, after, await otherPacksOf(before), await otherPacksOf(after))
       const saidBefore = lines.length
       for (const line of summarizeChanges(diff, questions, (id: string) => inAfter(id) || inBase(id))) lines.push(prefix + line)
       // A change the block words cannot say — a diagram checked, a level moved, a block shifted —

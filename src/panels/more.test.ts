@@ -35,7 +35,7 @@ describe('what the More sheet offers', () => {
       'Dark',
       'Projector',
       'Hide the layer bands',
-      'Hide the blocks panel',
+      'Hide diagrams',
       'Hide the review panel',
       'Hide the mini-map',
     ])
@@ -64,8 +64,8 @@ describe('what the More sheet offers', () => {
   it('names a row that shows or hides by what it will do now', () => {
     const hidden: MoreView = { ...everything, layersShown: false, paletteOpen: false, panelOpen: false, miniMapShown: false }
 
-    expect(labels(moreItems(hidden)).slice(-4)).toEqual(['Show the layer bands', 'Show the blocks panel', 'Show the review panel', 'Show the mini-map'])
-    expect(labels(moreItems({ ...hidden, layersShown: true, paletteOpen: true })).slice(-4)).toEqual(['Hide the layer bands', 'Hide the blocks panel', 'Show the review panel', 'Show the mini-map'])
+    expect(labels(moreItems(hidden)).slice(-4)).toEqual(['Show the layer bands', 'Show diagrams', 'Show the review panel', 'Show the mini-map'])
+    expect(labels(moreItems({ ...hidden, layersShown: true, paletteOpen: true })).slice(-4)).toEqual(['Hide the layer bands', 'Hide diagrams', 'Show the review panel', 'Show the mini-map'])
   })
 
   it('offers the layer bands only when the diagram has layers', () => {
@@ -75,7 +75,7 @@ describe('what the More sheet offers', () => {
   it('omits the drawing\u2019s own actions while the overview is on show, and keeps them on the drawing', () => {
     // The overview is not the drawing: there is nothing to tidy there, and no bands, blocks panel, review panel or small
     // map to show or hide. The bar hides the drawing's controls there, and so does the sheet.
-    const own = ['Tidy diagram', 'Hide the layer bands', 'Hide the blocks panel', 'Hide the review panel', 'Hide the mini-map']
+    const own = ['Tidy diagram', 'Hide the layer bands', 'Hide diagrams', 'Hide the review panel', 'Hide the mini-map']
     const overview = labels(moreItems({ ...everything, overviewOpen: true }))
     for (const label of own) expect(overview).not.toContain(label)
     // Everything else stands: the file, the other tools, the learning and the themes.

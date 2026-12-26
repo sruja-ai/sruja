@@ -42,7 +42,8 @@ export async function checkConcerns(browser, url) {
     const act = control => width === 390 ? control.tap() : control.click()
     try {
       await page.goto(url)
-      await act(button('Add a block'))
+      // The empty canvas's own way to add a block: the canvas holds another control of the same name beside it now.
+      await act(page.locator('#empty-add-block'))
       await page.getByRole('textbox', { name: 'Search for a block to add' }).fill('Service')
       await page.keyboard.press('Enter')
       await page.locator('.react-flow__node').first().click()

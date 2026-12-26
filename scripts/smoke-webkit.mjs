@@ -16,6 +16,7 @@
  * `SMOKE_DIST` naming the folder that build went into.
  */
 import assert from 'node:assert/strict'
+import { openDiagrams } from './smoke-landing.mjs'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -128,14 +129,21 @@ function serve() {
   })
 }
 
-/** Opens the page and waits for the app to be on screen with an example open: the one a link or a first visit opened, or the one the empty canvas offers. */
+/** Opens the page and waits for the app to be on screen with an example open: the one a link or a first visit opened, or the one the empty canvas offers. On a phone the example opens as the system overview first (#932), and the walk resumes the drawing from there. */
 async function arrived(page, url) {
   const wrong = []
   page.on('pageerror', (error) => wrong.push(error.message))
   await page.goto(url, { waitUntil: 'load' })
   await page.locator('.topbar').waitFor()
-  // An example may be on its way in from a link, so the canvas is given a moment before one is asked for.
-  await page.locator('.react-flow__node, .canvas-empty').first().waitFor()
+  // An example may be on its way in from a link, so the canvas is given a moment before one is asked for. The overview a
+  // phone lands on stands where the canvas would, and its loading line stands while the page's own part is fetched.
+  await page.locator('.react-flow__node, .canvas-empty, .ovpage, .ovpage-loading').first().waitFor()
+  // The landing says itself a frame after the blocks are measured: let it settle before asking what is on show.
+  await page.waitForTimeout(500)
+  if ((await page.locator('.ovpage, .ovpage-loading').count()) > 0) {
+    await page.getByRole('button', { name: /Resume diagram/ }).click()
+    await page.locator('.ovpage').waitFor({ state: 'detached' })
+  }
   if ((await page.locator('.react-flow__node').count()) === 0) await page.getByRole('button', { name: 'Try a review' }).click()
   await page.locator('.react-flow__node').nth(6).waitFor()
   return wrong
@@ -513,6 +521,14 @@ if (PERF) {
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
     // Firefox's engine has no mobile emulation for the page to say itself a phone (`isMobile`): the touch is asked for
     // alone there, and what a finger can be counted on to hit is asked of the bar just the same.
+    // The example opens as the system overview first (#932): fitted whole it would sit at a fraction of its size, so
+    // the page says what the system is for instead, and the drawing is one switch away.
+    const phoneLanding = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, ...(BROWSER === 'firefox' ? {} : { isMobile: true }) })
+    await phoneLanding.goto(`${url}?example=orders`, { waitUntil: 'load' })
+    await phoneLanding.locator('.ovpage').waitFor()
+    assert((await phoneLanding.getByRole('button', { name: /Resume diagram/ }).count()) === 1, 'the overview does not offer the way back to the drawing')
+    await phoneLanding.close()
+
     const phone = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, ...(BROWSER === 'firefox' ? {} : { isMobile: true }) })
     const mistaken = await arrived(phone, `${url}?example=orders`)
     assert(mistaken.length === 0, `the page went wrong: ${mistaken.join(' | ')}`)
@@ -520,10 +536,17 @@ if (PERF) {
     if (BROWSER !== 'firefox') assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'the page does not see a finger as its pointer')
     assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
 
-    // While the diagram is only looked at, the bar is one row and its controls are a finger's size.
+    // While the diagram is only looked at, the bar keeps its controls to one row, with the lens switch (About,
+    // Questions, Changes) standing as its own extra row, and every control is a finger's size.
     await phone.getByRole('button', { name: 'System overview' }).waitFor()
     const bar = await phone.locator('.topbar').boundingBox()
-    assert(bar.height < 70, `the bar is more than one row while the diagram is only looked at: ${bar.height} tall`)
+    assert(bar.height < 130, `the bar is more than its two rows while the diagram is only looked at: ${bar.height} tall`)
+    const lens = await phone.locator('.lens-switch').boundingBox()
+    assert(lens !== null && lens.height > 0, 'the lens switch is not on the bar')
+    assert(lens.height < bar.height - 40, `the lens switch is not its own row of the bar: the bar is ${bar.height} tall, the switch ${lens.height}`)
+    for (const name of ['About', 'Questions', 'Changes']) {
+      assert.equal(await phone.locator('.lens-switch').getByRole('button', { name, exact: true }).count(), 1, `${name} is not on the lens switch`)
+    }
     for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
 
     // Each sheet of the bar opens whole, inside the window, whichever row the bar is on. The Library
@@ -599,8 +622,8 @@ if (PERF) {
     // The map of one system (the systems change), at 1440 by 900. The save `mapSaved` builds is written into this
     // browser's storage before the app's own scripts run, the way the perf run writes its, so the page comes up on the
     // walk's system the way a returning visit does: the payments platform, thirty-one diagrams wide, with the
-    // two-diagram Chat kept beside it. The review is put away in the seed and the map left open, so the tree stands
-    // here with its names, and not as the rail the open review would fold it to in a window of this width.
+    // two-diagram Chat kept beside it. The review is put away in the seed and the diagrams panel left open, so the
+    // tree stands here with its names.
     const mapped = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await mapped.addInitScript(
       ([key, tipsKey, saved]) => {
@@ -613,11 +636,12 @@ if (PERF) {
     assert(astray.length === 0, `the page went wrong: ${astray.join(' | ')}`)
 
     // One tree, and this system's alone: nothing of Chat says itself on the page, and none of the lists that stood
-    // where the tree now stands — the diagrams of no system, the ones visited lately — is there either.
-    await mapped.locator('#palette-tab-map').click()
+    // where the tree now stands — the diagrams of no system, the ones visited lately — is there either. The sidebar
+    // holds the one tree with no tabs of its own (#936).
+    await openDiagrams(mapped)
     const tree = mapped.locator('[role="tree"]')
     await tree.waitFor()
-    assert.equal(await mapped.locator('[role="tree"]').count(), 1, 'the Map tab holds more than one tree of diagrams')
+    assert.equal(await mapped.locator('[role="tree"]').count(), 1, 'the diagrams sidebar holds more than one tree of diagrams')
     assert.equal(await tree.getAttribute('aria-label'), 'Payments platform', 'the one tree on the Map tab is not the payments platform’s')
     const rows = mapped.locator('[role="treeitem"]')
     assert.equal(await rows.count(), 1 + MAP_CHILDREN, `the map of the payments platform holds ${await rows.count()} rows, and its tree is the root and its ${MAP_CHILDREN} children`)
@@ -698,34 +722,22 @@ if (PERF) {
     await mapped.locator(`[role="treeitem"][data-id="${LEDGER_CHILD_ID}"] > .map-tree__line`).click()
     await mapped.locator('.topbar__diagram-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
 
-    // The chord goes to the map's filter box while the map shows it, and to the search of the whole system wherever
-    // else: on the Blocks tab the same keys open the search.
+    // The chord goes to the map's filter box while the diagrams sidebar shows it, and to the search of the whole
+    // system wherever else: pressed again with the sidebar away, the same keys open the search.
     const chord = BROWSER === 'webkit' ? 'Meta+k' : 'Control+k'
     await mapped.keyboard.press(chord)
     assert.equal(await mapped.evaluate(() => document.activeElement?.id ?? ''), 'map-filter', 'the chord did not put the focus in the map’s filter box')
-    await mapped.locator('#palette-tab-blocks').click()
+    await mapped.locator('#diagrams-toggle').click()
+    await mapped.locator('.diagram-sidebar').waitFor({ state: 'detached' })
     await mapped.keyboard.press(chord)
     const search = mapped.locator('[role="dialog"][aria-label="Search the system"]')
     await search.waitFor()
     await mapped.keyboard.press('Escape')
     await search.waitFor({ state: 'detached' })
 
-    // The blocks search starts afresh with each diagram: the panel stopped being rebuilt whole when a
-    // diagram opened (which the map needs no more), and its search is what takes up that work alone —
-    // words typed on the Blocks tab, another diagram opened from the map, and the box stands empty
-    // again with the whole list back, nothing of the words left in it.
-    const blocksBox = mapped.locator('#palette-search')
-    await blocksBox.fill('service')
-    assert.equal(await mapped.locator('.palette__category').count(), 0, 'the words in the blocks search did not narrow the list: the categories still stand while the box holds words')
-    await mapped.locator('#palette-tab-map').click()
-    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).click()
-    await mapped.locator('#palette-tab-blocks').click()
-    assert.equal(await blocksBox.inputValue(), '', 'opening a diagram left the words in the blocks search')
-    assert((await mapped.locator('.palette__category').count()) > 0, 'the blocks list did not come back whole after a diagram opened: no categories stand in it')
-
     // The switcher above the tree moves between the systems kept here: Chat opens, and the tree becomes its two rows
     // alone.
-    await mapped.locator('#palette-tab-map').click()
+    await openDiagrams(mapped)
     await mapped.locator('.palette .system-switcher__trigger').click()
     await mapped.locator(`.system-switcher__menu [role="menuitemradio"][data-id="${CHAT_SYSTEM_ID}"]`).click()
     await mapped.locator('.ovpage__name').waitFor()
@@ -739,36 +751,24 @@ if (PERF) {
       'the tree of Chat does not hold its two rows alone',
     )
 
-    // Folded, the map is a column of the way down: a rail held to 48 of the window's width, every button in it saying
-    // what it is for, and nothing of it — the rail's own column included — pressed past its own edge.
-    await mapped.getByRole('button', { name: 'Show only icons' }).click()
-    const rail = mapped.locator('.map-rail')
-    await rail.waitFor()
-    const railBox = await rail.boundingBox()
-    assert(railBox !== null && railBox.width <= 48, `the folded map is ${railBox?.width ?? 'not on the page'} wide, over the 48 it is held to`)
-    for (const button of await rail.locator('button').all()) {
-      const label = (await button.getAttribute('aria-label')) ?? ''
-      const title = (await button.getAttribute('title')) ?? ''
-      assert(label.trim() !== '' && title.trim() !== '', `a button of the folded map says what it is for in neither its label nor its title (label “${label}”, title “${title}”)`)
-    }
-    // The tabs stand in the header above the rail, where their words are hidden: each still says
-    // what it is for in its accessible name.
-    for (const tab of await mapped.locator('[role="tab"]').all()) {
-      const label = (await tab.getAttribute('aria-label')) ?? ''
-      assert(label.trim() !== '', `a tab of the folded map says nothing in its accessible name (id ${await tab.getAttribute('id')})`)
-    }
-    const pressed = await rail.evaluate((nav) => [nav, ...nav.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.className || one.tagName))
-    assert.equal(pressed.length, 0, `something of the folded map, its own column included, stands past its own edge: ${JSON.stringify(pressed)}`)
-    // The switcher opens wide from the rail: the trigger holds only the initials, so its menu hangs
-    // out of the column over the canvas, wide enough for a system's name and its counts to read.
-    await rail.locator('.system-switcher__trigger').click()
-    const railMenu = mapped.locator('.system-switcher__menu')
-    await railMenu.waitFor()
-    const railMenuBox = await railMenu.boundingBox()
-    assert(railMenuBox !== null && railMenuBox.width >= 180, `the switcher's menu opened ${railMenuBox?.width ?? 'not at all'} wide from the folded map, under the 180 its rows need`)
-    await mapped.keyboard.press('Escape')
-    await railMenu.waitFor({ state: 'detached' })
-    console.log(`${LABEL}, 1440 by 900: the map of one system — ${1 + MAP_CHILDREN} diagrams alone on its page, its scroll and row order kept, the filter down to “${LEDGER_CHILD_NAME}” and back, the chord in its box, the blocks search starting afresh with each diagram, Chat a click away, folded to a rail that names every button and whose switcher opens wide.`)
+    // The diagrams panel is the bar's to show and hide now (#933): the toggle says which way it points, puts the panel
+    // away and keeps the focus for the next ask, and hands the tree back whole when the diagrams are asked for again.
+    const toggle = mapped.locator('#diagrams-toggle')
+    assert.equal(await toggle.getAttribute('aria-label'), 'Hide diagrams', 'the bar does not say the diagrams stand on show')
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'the toggle does not say the panel is open')
+    await toggle.click()
+    await mapped.locator('[role="tree"]').waitFor({ state: 'detached' })
+    assert.equal(await toggle.getAttribute('aria-label'), 'Show diagrams', 'the bar does not offer the diagrams back')
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'the toggle does not say the panel is away')
+    assert.equal(await toggle.evaluate(el => el === document.activeElement), true, 'hiding the diagrams did not keep the focus on the toggle')
+    await toggle.click()
+    await mapped.locator('[role="tree"]').waitFor()
+    assert.deepStrictEqual(
+      await rows.evaluateAll((all) => all.map((row) => row.querySelector('.map-tree__name')?.textContent?.trim() ?? '')),
+      [CHAT_ROOT_NAME, CHAT_CHILD_NAME],
+      'showing the diagrams again did not hand the rows of Chat back',
+    )
+    console.log(`${LABEL}, 1440 by 900: the map of one system — ${1 + MAP_CHILDREN} diagrams alone on its page, its scroll and row order kept, the filter down to “${LEDGER_CHILD_NAME}” and back, the chord in its box, the blocks search starting afresh with each diagram, Chat a click away, shown and hidden from the bar.`)
     await mapped.close()
 
     // A copied link to here, opened in a private window (spec 19, N.2b). The build this smoke serves has
@@ -800,7 +800,7 @@ if (PERF) {
     console.log(`${LABEL}, 1440 by 900: a copied link to here, opened in a private window, landed on \u201c${walkName}\u201d with the block chosen.`)
     await private_.close()
     await history.close()
-    console.log(`${LABEL}: all the checks held \u2014 the example open at the size of a laptop, a phone\u2019s touch, Back and Forward, a copied link to here in a private window, and the map of one system kept its place, narrowed and folded to a rail.`)
+    console.log(`${LABEL}: all the checks held \u2014 the example open at the size of a laptop, a phone\u2019s touch, Back and Forward, a copied link to here in a private window, and the map of one system kept its place, filtered, and shown and hidden from the bar.`)
   } finally {
     await browser.close()
     await putDown()

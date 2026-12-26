@@ -16,8 +16,13 @@ const readBar = (page) =>
       })
     const name = bar.querySelector('.topbar__diagram-name')
     const line = bar.querySelector('.topbar__line-row')
-    // A phone puts the cue inside the Library button while the diagram is only looked at.
-    const free = line === null ? Infinity : bar.querySelector('.topbar__actions').getBoundingClientRect().left - line.getBoundingClientRect().right
+    // What stands next after the line decides the room it has: the lens switch on a desk, the actions where there is no lens.
+    const lens = bar.querySelector('.lens-switch')
+    const neighbours = [lens, bar.querySelector('.topbar__actions')].filter(Boolean)
+      .map((one) => one.getBoundingClientRect())
+      .filter((box) => box.width > 0)
+      .map((box) => box.left)
+    const free = line === null || neighbours.length === 0 ? Infinity : Math.min(...neighbours) - line.getBoundingClientRect().right
     const full = free <= 24 && line.offsetWidth <= parseFloat(getComputedStyle(line).minWidth) + 1
     return { full, height: bar.offsetHeight, controls, name: name.textContent, cut: name.scrollWidth > name.clientWidth, switcher: bar.querySelector('.system-switcher__trigger') !== null }
   })
@@ -107,9 +112,9 @@ export async function checkHeader(browser, url) {
         }
         if (width === 1440 && what === 'an inner diagram') {
           await checkOneLibraryOpener(browser, url, query, at)
-          // The keyboard meets the controls in the order they are seen.
+          // The keyboard meets the controls in the order they are seen, from the diagrams toggle at the head of the bar.
           const met = []
-          await page.locator('.topbar__home').focus()
+          await page.locator('#diagrams-toggle').focus()
           for (const { left } of bar.controls) {
             met.push(await page.evaluate(() => document.activeElement.getBoundingClientRect().left))
             assert(Math.abs(met.at(-1) - left) < 1, `${at}: Tab does not follow the order on show`)
@@ -167,12 +172,24 @@ async function checkPhoneRow(browser, url) {
     page.setDefaultTimeout(10000)
     try {
       await page.goto(url + query)
+      // A root example opens as the system overview on a phone (#932); an inner diagram named by the link keeps the drawing.
+      await page.locator('.ovpage, .ovpage-loading, .react-flow__node').first().waitFor()
+      if ((await page.locator('.ovpage, .ovpage-loading').count()) > 0) {
+        await page.getByRole('button', { name: /Resume diagram/ }).click()
+        await page.locator('.ovpage').waitFor({ state: 'detached' })
+      }
       await page.locator('.react-flow__node').first().waitFor()
       const bar = await readBar(page)
       const at = `390px, ${what}`
       checkFits(bar, 390, at)
-      const middles = new Set(bar.controls.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
-      assert.equal(middles.size, 1, `${at}: the controls stand on ${middles.size} lines`)
+      // The lens switch (About, Questions, Changes) stands as its own extra row on a phone; the bar's own controls stay on one line.
+      const lens = bar.controls.filter(({ name }) => ['All systems', 'About', 'Questions', 'Changes'].includes(name))
+      const others = bar.controls.filter(({ name }) => !['All systems', 'About', 'Questions', 'Changes'].includes(name))
+      assert.equal(lens.length, 4, `${at}: the lens switch does not hold All systems and its three lenses`)
+      const lensMiddles = new Set(lens.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
+      assert.equal(lensMiddles.size, 1, `${at}: the lens switch stands on ${lensMiddles.size} lines`)
+      const middles = new Set(others.map(({ top, bottom }) => Math.round((top + bottom) / 2)))
+      assert.equal(middles.size, 1, `${at}: the bar's controls stand on ${middles.size} lines`)
     } finally {
       await context.close()
     }
@@ -192,7 +209,7 @@ async function checkPhoneEditing(browser, url) {
         const local = query === '' && (width === 320 || width === 390)
         if (local) await checkStorageCue(page, at)
         if (query === '') {
-          await page.getByRole('button', { name: 'Add a block', exact: true }).tap()
+          await page.locator('#empty-add-block').tap()
           await page.locator('#quick-add-search').fill('Service')
           await page.getByRole('option').first().tap()
         } else {
@@ -208,9 +225,15 @@ async function checkPhoneEditing(browser, url) {
         })
         checkFits({ controls: [...bar.controls, kept] }, width, at)
         assert(kept.right - kept.left >= 60, `${at}: “${kept.name}” has no room to be read`)
-        const rows = new Set(bar.controls.map(({ top }) => Math.round(top)))
-        assert.equal(rows.size, 2, `${at}: the controls stand on ${rows.size} rows`)
-        assert.match(bar.controls[0].name, /^Library/, `${at}: the bar does not start with the name of the diagram`)
+        // The lens switch keeps its own row on a phone; the bar's own controls keep to two.
+        const lens = bar.controls.filter(({ name }) => ['All systems', 'About', 'Questions', 'Changes'].includes(name))
+        const others = bar.controls.filter(({ name }) => !['All systems', 'About', 'Questions', 'Changes'].includes(name))
+        const lensRows = new Set(lens.map(({ top }) => Math.round(top)))
+        assert.equal(lensRows.size, 1, `${at}: the lens switch stands on ${lensRows.size} rows`)
+        const rows = new Set(others.map(({ top }) => Math.round(top)))
+        assert.equal(rows.size, 2, `${at}: the bar's controls stand on ${rows.size} rows`)
+        assert.match(bar.controls[0].name, /^(Show|Hide) diagrams$/, `${at}: the bar does not start with the diagrams toggle`)
+        assert.match(bar.controls[1].name, /^Library/, `${at}: the bar does not hold the name next to it`)
         for (const name of ['Undo', 'Redo', 'Review panel', 'More']) assert(bar.controls.some((one) => one.name === name), `${at}: ${name} is missing`)
         assert.equal(await page.getByRole('button', { name: 'Open the diagram above' }).count(), query === '' ? 0 : 1, `${at}: the way up`)
         if (local) {

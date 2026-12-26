@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { openDiagrams } from './smoke-landing.mjs'
 import { mapSaved } from './perf-seed.mjs'
 
 export async function checkMapNames(browser, url) {
@@ -17,7 +18,7 @@ export async function checkMapNames(browser, url) {
       }, saved)
       const activate = item => touch ? item.tap() : item.click()
       await page.goto(url)
-      await activate(page.locator('#palette-tab-map'))
+      await openDiagrams(page)
       const rows = page.getByRole('treeitem')
       const root = rows.first()
       if (!touch) await root.hover()
@@ -38,11 +39,13 @@ export async function checkMapNames(browser, url) {
       await page.keyboard.press('Escape')
       await rows.nth(1).locator('.map-tree__line:focus').waitFor()
       await page.reload()
-      await activate(page.locator('#palette-tab-map'))
+      await openDiagrams(page)
       for (const [i, name] of ['Commerce overview', saved.diagrams[1].name].entries()) {
         const row = rows.nth(i)
-        await row.locator('.map-tree__questions').waitFor()
-        await row.locator('.map-tree__freshness').waitFor()
+        // A row says its review state in one status icon, and the rest — its counts and its freshness among them — in the details beside it.
+        await row.locator('.map-tree__status[data-status]').waitFor()
+        const said = await row.locator('.map-tree__preview').innerText()
+        assert(said.includes(' · ') && said.length > 0, `the row's details stand empty beside its status: “${said}”`)
         const title = row.locator('.map-tree__name')
         assert.equal(await title.textContent(), name)
         assert(await title.evaluate(el => el.clientWidth >= 110 && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), 'diagram name clipped')

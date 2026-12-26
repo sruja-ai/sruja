@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 
 const SIZES = [[1440, 900], [390, 844], [844, 390]]
 
@@ -27,7 +28,7 @@ export async function checkMoreScroll(browser, url) {
 
     try {
       await page.goto(url + '?example=orders')
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       if (width === 1440) {
         const palette = page.locator('.palette--compact')
         await palette.waitFor()

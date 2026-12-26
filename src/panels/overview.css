@@ -84,10 +84,6 @@
   min-width: min(280px, 78vw);
 }
 
-.topbar__brand > .system-switcher .system-switcher__trigger::after {
-  content: ' ▾';
-}
-
 .ovpage__switch {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -809,7 +805,8 @@
 }
 
 .overview-map__details {
-  height: 4.5em;
+  min-height: 4.5em;
+  max-height: 16em;
   overflow: auto;
   overflow-wrap: anywhere;
   font-size: var(--text-s);
@@ -819,7 +816,7 @@
 
 /* The room above is held for the words of a join, so the page does not move from one to the next. The hint needs none of it. */
 .overview-map__details.is-hint {
-  height: auto;
+  min-height: 0;
 }
 
 .overview-map__details button {
@@ -833,6 +830,12 @@
   overflow-wrap: anywhere;
   color: var(--accent);
   cursor: pointer;
+}
+
+/* The one way out of the overview: opening the drawing the chosen participant is named in. */
+.overview-map__open {
+  margin-top: var(--space-6);
+  font-weight: var(--weight-medium);
 }
 
 .overview-map__tools select {
@@ -1048,4 +1051,97 @@
 .overview__concerns .overview__hop-open {
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+.context-cards {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-24);
+  padding-top: var(--space-16);
+}
+
+.context-cards__lines {
+  position: absolute;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--ink-500);
+}
+
+.context-cards__group,
+.context-cards__details,
+.context-cards__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-8);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+
+.context-cards__group h4 {
+  margin: 0;
+  font-size: var(--text-m);
+}
+
+.context-cards__card {
+  gap: var(--space-4);
+  text-align: start;
+  width: 100%;
+  padding: var(--space-12);
+  background: var(--panel);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line-strong);
+}
+
+.context-cards__card strong {
+  color: var(--ink-900);
+  font-size: var(--text-m);
+}
+
+.context-cards__card span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.context-cards__group:nth-of-type(2) .context-cards__card,
+.context-cards__card:hover,
+.context-cards__card[aria-expanded='true'] {
+  background: var(--accent-soft);
+}
+
+.context-cards__card[aria-expanded='true'],
+.context-cards__card:hover {
+  border-color: var(--accent);
+}
+
+.context-cards__details {
+  padding: var(--space-10);
+}
+
+@media (width < 720px) {
+  .context-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-16);
+    padding-top: 0;
+  }
+
+  .context-cards__lines {
+    display: none;
+  }
+}
+
+.overview__context-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.overview__context-heading .overview__subheading,
+.overview__context-heading .overview__unfold {
+  margin: 0;
 }

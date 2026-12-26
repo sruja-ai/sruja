@@ -1,3 +1,4 @@
+import { questionWords, reviewCounts, blockerWords } from '../io/reviewCounts.ts'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { revealTarget } from '../canvas/focus.ts'
@@ -22,15 +23,19 @@ import { EmptyReview } from './EmptyReview.tsx'
  * the diagram it is asked in: from here, a question is followed there.
  */
 export function WholeSystem({ system, focus }: { system: SystemReview; focus: ReviewFocus | null }) {
-  if (system.diagrams.length === 0) return <EmptyReview text="No open questions in this system." />
   return (
     <>
+      <p className="review__summary">
+        {questionWords(system.counts)} in system
+        {system.counts.proven + system.counts.unverified > 0 && <span>CI blockers · {blockerWords(system.counts)}</span>}
+      </p>
+      {system.diagrams.length === 0 && <EmptyReview text="No open questions in this system." />}
       {system.diagrams.map((group) => (
         <section key={group.diagramId} className="review__group" aria-label={group.name}>
           <div className="review__pack">
             <h3 className="review__pack-name">{group.name}</h3>
             <span className="review__pack-count">
-              {group.count} {group.count === 1 ? 'question' : 'questions'}
+              {questionWords(reviewCounts(group.questions))}
             </span>
           </div>
           {group.path.length > 0 && <p className="review__path">{group.path.join(' › ')}</p>}

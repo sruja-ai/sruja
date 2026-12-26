@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Saved } from './storage.ts'
-import { addressFor, landingFor, localRouteIn, searchFor } from './navLink.ts'
+import { addressFor, lensOf, overviewForLens, landingFor, localRouteIn, searchFor } from './navLink.ts'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 
 /*
@@ -84,4 +84,15 @@ describe('the address a landing writes', () => {
     // A name already in the search stays where it stood, with the value asked for now.
     expect(searchFor('?system=s9&diagram=x&keep=yes', 's1', 'top')).toBe('?system=s1&diagram=top&keep=yes')
   })
+})
+
+it('validates lenses and keeps legacy overview destinations', () => {
+  expect(lensOf('settings')).toBeUndefined()
+  expect(lensOf(['about'])).toBeUndefined()
+  expect(overviewForLens('review')).toBe('review')
+  expect(overviewForLens('ownership', 'about')).toBe('ownership')
+  expect(overviewForLens('home', 'questions')).toBe('review')
+  expect(overviewForLens('review', 'changes')).toBe('changes')
+  expect(searchFor('?lens=invalid', 's1', 'd1')).toBe('?system=s1&diagram=d1')
+  expect(searchFor('', 's1', 'd1', undefined, 'questions')).toBe('?system=s1&diagram=d1&lens=questions')
 })

@@ -1,3 +1,4 @@
+import { PlayButton } from '../canvas/PlayButton.tsx'
 import { ReactFlowProvider } from '@xyflow/react'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -148,8 +149,9 @@ it('can start a presentation after returning from the desktop overview', () => {
   switchTo('Overview')
   expect(draw()).not.toContain('aria-label="Present a scenario"')
   switchTo('Diagram')
-  draw()
-  click('Present a scenario')
+  expect(draw()).not.toContain('Present a scenario')
+  expect(renderToStaticMarkup(<PlayButton />)).toContain('Checkout')
+  clickClass('canvas-play')
   expect(useUi.getState().presenting).toMatchObject({ flowId: 'checkout', index: 0 })
 })
 

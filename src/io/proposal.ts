@@ -1,4 +1,4 @@
-import { sameValue } from './compare.ts'
+import { sameValue } from './designDiff.ts'
 import { asProps, isRecord } from '../model/guards.ts'
 import type { Model, ModelEdge, ModelNode, Props } from '../model/types.ts'
 import { InputError } from './inputError.ts'
@@ -34,6 +34,16 @@ export function isPatch(value: unknown): boolean {
   return isRecord(value) && 'patchVersion' in value
 }
 
+/** Preserve the location separately from the message, which can include user-supplied ids. */
+export class OperationError extends InputError {
+  readonly index: number
+
+  constructor(index: number, cause: InputError) {
+    super(cause.lines)
+    this.index = index
+  }
+}
+
 function rejectPatch(reason: string): never {
   throw new InputError(`proposal: ${reason}`)
 }
@@ -57,7 +67,14 @@ export function applyPatch(base: Model, patch: unknown): Model {
   if (!Array.isArray(patch.operations)) rejectPatch('a patch needs an operations array')
 
   const next = structuredClone(base)
-  patch.operations.forEach((operation, at) => applyOperation(next, operation, at))
+  patch.operations.forEach((operation, at) => {
+    try {
+      applyOperation(next, operation, at)
+    } catch (error) {
+      if (error instanceof InputError) throw new OperationError(at, error)
+      throw error
+    }
+  })
   const problems = referenceProblems(next)
   if (problems.length > 0) rejectPatch(problems.join('; '))
   return next
@@ -144,7 +161,10 @@ function updateOperation(diagram: Model, target: 'block' | 'connection', operati
       if (key !== 'props' && !(fields as readonly string[]).includes(key)) rejectPatch(`${where}: "${key}" is not a field of a ${target}`)
     }
     const { props, ...rest } = changes
-    Object.assign(element, rest)
+    for (const [key, value] of Object.entries(rest)) {
+      if (value === undefined) Reflect.deleteProperty(element, key)
+      else Reflect.set(element, key, value)
+    }
     if (props !== undefined) element.props = { ...element.props, ...propsOf(props, where) }
   }
 

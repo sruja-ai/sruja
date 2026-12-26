@@ -33,7 +33,7 @@ export type DetailRequest = { kind: 'move'; blocks: string[] }
 /** One thread of the discussion of a team link, which can be another link than that of the open diagram. */
 export type DiscussionThreadPlace = { share: string; title: string; thread: string }
 
-export type CompareMode = 'diagrams' | 'deployed' | 'resources'
+export type CompareMode = 'diagrams' | 'deployed' | 'resources' | 'proposal'
 
 /** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
 export type DeleteRequest =
@@ -106,6 +106,7 @@ export type SheetsSlice = {
   /** Whether the sheet for sharing the diagram by a link is open. */
   sharing: boolean
   /** Whether the Library — the one list of every diagram — is open. It is opened from the name on the bar. */
+  allSystems: boolean
   library: boolean
   /** How many watched links have something not seen yet: said on the name button, and cleared by the seen rules. */
   unseenWatched: number
@@ -207,6 +208,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   importedPolicies: [],
   policyAside: {},
   sharing: false,
+  allSystems: false,
   library: false,
   unseenWatched: 0,
   waitingReviews: 0,
@@ -260,7 +262,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
       return { policyAside: aside }
     }),
   setSharing: (sharing) => set({ sharing }),
-  setLibrary: (library) => set({ library }),
+  setLibrary: (library) => set({ library, allSystems: false }),
   setUnseenWatched: (unseenWatched) => set({ unseenWatched }),
   setWaitingReviews: (waitingReviews) => set({ waitingReviews }),
   setDriveSaving: (driveSaving) => set({ driveSaving }),

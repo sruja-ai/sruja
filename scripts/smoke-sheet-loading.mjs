@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeIfLanded } from './smoke-landing.mjs'
 import { checkDescribeSentence } from './smoke-describe-sentence.mjs'
 
 const SHEET = 'Check against a policy'
@@ -17,7 +18,7 @@ async function pageWithSlowSheet(browser, url, [width, height]) {
     await route.continue()
   })
   await page.goto(`${url}?example=orders`)
-  await page.locator('.react-flow__node').first().waitFor()
+  await resumeIfLanded(page)
 
   const act = (control) => (phone ? control.tap() : control.press('Enter'))
   const more = page.getByRole('button', { name: /^More/ }).first()
@@ -154,7 +155,7 @@ export async function checkSheetFocus(browser, url) {
     }
     try {
       await page.goto(`${url}?example=orders`)
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       if (phone) {
         await press(more)
         await press(page.getByRole('button', { name: 'Edit diagram' }))

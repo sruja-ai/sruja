@@ -372,3 +372,26 @@ it('saves and shows nothing when the account changes at any point while a versio
   }
   throw new Error('The version never opened')
 })
+
+it('submits one reviewed batch to a restricted link and preserves the owner revision on invalid input', async () => {
+  const made = await makeTeamLink({ ...creation, audience: 'named' })
+  if (!made.ok) throw new Error(made.trouble)
+  const before = await fetchLinkAccess(made.id, 'ana')
+  if (!before.ok) throw new Error('No owner access')
+  const revision = before.value.revision
+  const invalid = await changeLinkAccess(made.id, { action: 'add-readers', emails: ['ben@work.example', 'cat@elsewhere.example'] }, 'ana', revision)
+  expect(invalid).toMatchObject({ ok: false, status: 400 })
+  expect(await fetchLinkAccess(made.id, 'ana')).toEqual(before)
+  const emails = Array.from({ length: 99 }, (_, i) => 'person' + i + '@work.example')
+  emails.push('ben@work.example')
+  const send = vi.fn(service.request)
+  shareFetchIs(send)
+  const batch = await changeLinkAccess(made.id, { action: 'add-readers', emails }, 'ana', revision)
+  expect(send).toHaveBeenCalledOnce()
+  if (!batch.ok || !batch.value?.owned) throw new Error('Missing batch result')
+  expect(batch.value.owned.readers).toHaveLength(100)
+  expect((await fetchTeamShare(made.id, 'ben')).ok).toBe(true)
+  const html = renderToStaticMarkup(<LinkAccessOwner owned={batch.value.owned} busy={false} change={() => {}} />)
+  expect(html).toContain('Find a reader')
+  expect(html).toContain('100 of 100 readers')
+})

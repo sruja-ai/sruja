@@ -33,13 +33,13 @@ describe('unpublishedChangesOf', () => {
 
   it.each(WITH_EVIDENCE.filter(([what]) => what !== 'an unconfirmed guess'))('counts added evidence of %s only when the publish included evidence', (_what, of) => {
     expect(unpublishedChangesOf(publishedAs(drawing(), false), [kept(of)])).toBe(0)
-    expect(unpublishedChangesOf(publishedAs(drawing(), true), [kept(of)])).toBeUndefined()
+    expect(unpublishedChangesOf(publishedAs(drawing(), true), [kept(of)])).toBe('changed')
   })
 
   it('reports a confirmed guess, since a copy without evidence still tells which guesses are unconfirmed', () => {
     const confirmed = withEvidence({ ...GUESS, confirmedBy: 'Asha', confirmedAt: '2026-01-02T00:00:00Z' })
 
-    expect(unpublishedChangesOf(publishedAs(withEvidence(GUESS), false), [kept(confirmed)])).toBeUndefined()
+    expect(unpublishedChangesOf(publishedAs(withEvidence(GUESS), false), [kept(confirmed)])).toBe('changed')
   })
 
   it('still counts a change to the drawing itself when evidence was left out', () => {
@@ -52,8 +52,8 @@ describe('unpublishedChangesOf', () => {
   it('still reports a drawing that was added beneath, or taken away', () => {
     const of = withEvidence(HUMAN)
 
-    expect(unpublishedChangesOf(publishedAs(of, false), [kept(of), kept(drawing(), 'd2')])).toBeUndefined()
-    expect(unpublishedChangesOf(publishedAs(of, false), [])).toBeUndefined()
+    expect(unpublishedChangesOf(publishedAs(of, false), [kept(of), kept(drawing(), 'd2')])).toBe('changed')
+    expect(unpublishedChangesOf(publishedAs(of, false), [])).toBe('changed')
   })
 
   it('leaves out links to outside records, which no publish carries', () => {
@@ -63,7 +63,7 @@ describe('unpublishedChangesOf', () => {
     expect(unpublishedChangesOf(publishedAs(linked, true), [kept(linked)])).toBe(0)
   })
 
-  it.each(['', '{', 'null', '{"nodes":[],"edges":[]}'])('makes no claim when the record holds no list of drawings: %s', (diagramJson) => {
+  it.each(['{"diagrams":[null]}', '{"diagrams":[{"id":"d1","model":{}}]}', bundleText([kept(drawing()), kept(drawing())]), '', '{', 'null', '{"nodes":[],"edges":[]}'])('makes no claim when the record has no usable list of drawings, case %#', (diagramJson) => {
     expect(unpublishedChangesOf({ diagramJson }, [kept(drawing())])).toBeUndefined()
   })
 })
@@ -77,7 +77,7 @@ describe('unpublishedChangesOf, for a record that does not say whether evidence 
 
   it('does not call the diagram published when it has evidence that the link does not', () => {
     // Left out of the publish, or added after a publish that included evidence: the record cannot tell which.
-    for (const [, of] of WITH_EVIDENCE) expect(unpublishedChangesOf(publishedByOlderRelease(drawing(), true), [kept(of)])).toBeUndefined()
+    for (const [, of] of WITH_EVIDENCE) expect(unpublishedChangesOf(publishedByOlderRelease(drawing(), true), [kept(of)])).toBe('changed')
   })
 
   it('finds nothing when the link carries all that is kept, even parts that are left out today', () => {
@@ -85,6 +85,6 @@ describe('unpublishedChangesOf, for a record that does not say whether evidence 
 
     expect(unpublishedChangesOf({ diagramJson: bundleText([kept(linked)]) }, [kept(linked)])).toBe(0)
     // Taking the link away is a change, since the published copy still has it.
-    expect(unpublishedChangesOf({ diagramJson: bundleText([kept(linked)]) }, [kept(drawing())])).toBeUndefined()
+    expect(unpublishedChangesOf({ diagramJson: bundleText([kept(linked)]) }, [kept(drawing())])).toBe('changed')
   })
 })

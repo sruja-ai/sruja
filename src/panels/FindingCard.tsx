@@ -19,6 +19,7 @@ import { QuestionRecords } from './QuestionRecords.tsx'
 import { openFindingProperties } from './reviewFocus.ts'
 import { PolicyControl } from './PolicyControl.tsx'
 import { accountWords } from './reviewReturn.ts'
+import { CopyAgentContext } from './CopyAgentContext.tsx'
 import type { ReturnAccount } from '../state/uiReview.ts'
 import './finding-details.css'
 
@@ -93,6 +94,7 @@ export function FindingCard({
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
+  const packs = useDiagram((state) => state.packs)
   const label = blockingLabel(question)
   const quiet = quietAdvisory && question.kind !== 'invariant'
   // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
@@ -158,7 +160,7 @@ export function FindingCard({
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
   const putAsideAll = () => {
     setDismissed(keys, true)
-    toast('info', several ? `${question.findings.length} questions put aside.` : 'Question put aside.', {
+    toast('info', several ? `Question put aside in ${question.findings.length} places.` : 'Question put aside.', {
       action: { label: 'Undo', run: () => setDismissed(keys, false) },
     })
   }
@@ -205,6 +207,12 @@ export function FindingCard({
         </button>
         {!answer && (
           <div className="finding__actions">
+            <CopyAgentContext
+              gather={async () => {
+                const { questionAgentContext } = await import('../io/agentContext.ts')
+                return questionAgentContext(model, packs, question)
+              }}
+            />
             {putAside ? (
               <button
                 type="button"
@@ -236,7 +244,7 @@ export function FindingCard({
                 <button
                   type="button"
                   className="finding__action"
-                  aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
+                  aria-label={several ? `Put this question aside in ${question.findings.length} places` : 'Put this question aside'}
                   title={several ? 'Put aside, for every block' : 'Put aside'}
                   onClick={putAsideAll}
                 >

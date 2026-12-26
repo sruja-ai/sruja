@@ -177,7 +177,13 @@ async function heldApart(browser, url) {
 async function undoAfterNewerSave(browser, url) {
   await session(browser, url, false, async (s) => {
     const second = await secondTab(s)
-    const addDatabase = () => second.locator('.palette__button[aria-label="Add Database"]').first().click()
+    const addDatabase = async () => {
+      await second.locator('#canvas-add-button').click()
+      const search = second.locator('#quick-add-search')
+      await search.waitFor()
+      await search.fill('Database')
+      await second.locator('#quick-add-list [role="option"]').first().click()
+    }
     const undo = () => second.keyboard.press('ControlOrMeta+z')
     await second.bringToFront()
     const before = (await kept(second)).nodes
@@ -276,7 +282,11 @@ async function editedAfterSecondOpened(browser, url) {
     const before = (await kept(s.page)).nodes
     await secondTab(s)
     await s.page.bringToFront()
-    await s.page.locator('.palette__button[aria-label="Add Database"]').first().click()
+    await s.page.locator('#canvas-add-button').click()
+    const search = s.page.locator('#quick-add-search')
+    await search.waitFor()
+    await search.fill('Database')
+    await s.page.locator('#quick-add-list [role="option"]').first().click()
     await s.page.waitForTimeout(700)
     assert.equal((await kept(s.page)).nodes, before + 1, 'the block added in the first tab was not saved after a second tab opened the same diagram')
     assert.equal(await s.page.locator('.dialog').count(), 0, 'the first tab was held apart though the second changed nothing')

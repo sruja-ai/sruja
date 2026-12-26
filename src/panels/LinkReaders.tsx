@@ -1,4 +1,6 @@
 import { useCallback, useId, useRef, useState } from 'react'
+import { READER_LIMIT } from '../io/shareProtocol.ts'
+import { ReaderBatch } from './ReaderBatch.tsx'
 import type { LinkAccessChange, LinkAccess } from '../io/linkAccess.ts'
 
 export function LinkReaders({ owned, busy, change }: {
@@ -12,9 +14,11 @@ export function LinkReaders({ owned, busy, change }: {
   const focusCancel = useCallback((button: HTMLButtonElement | null) => { button?.focus() }, [])
   const [confirm, setConfirm] = useState(false)
   const [address, setAddress] = useState('')
+  const [search, setSearch] = useState('')
   const [submitted, setSubmitted] = useState('')
   const named = owned.audience === 'named'
   const { readers } = owned
+  const filtered = readers.filter(reader => reader.email.includes(search.trim().toLowerCase()))
   const email = address.trim().toLowerCase()
   const known = readers.some((reader) => reader.email === email)
   const clear = known && submitted === email
@@ -56,9 +60,16 @@ export function LinkReaders({ owned, busy, change }: {
       )}
       <h4 className="link-access__heading">Named readers</h4>
       {!named && <p className="share__note">This list limits access only when you choose named people.</p>}
+      <p className="share__note">{readers.length} of {READER_LIMIT} readers · {readers.filter(reader => reader.bound).length} opened</p>
+      <ReaderBatch personal={owned.personalTeam} readers={readers} busy={busy} change={change} />
+      {(readers.length > 8 || search) && (
+        <input name="find-reader" type="search" aria-label="Find a reader" placeholder="Find a reader" className="text-input"
+          value={search} onChange={event => setSearch(event.target.value)} />
+      )}
+      {readers.length > 0 && !filtered.length && <p className="share__note" role="status">No matching readers.</p>}
       {readers.length === 0 ? <p className="share__note">No readers named yet.</p> : (
         <ul className="link-access__list">
-          {readers.map((reader) => {
+          {filtered.map((reader) => {
             const same = readers.filter((one) => one.email === reader.email)
             const position = same.indexOf(reader)
             const duplicate = same.length > 1

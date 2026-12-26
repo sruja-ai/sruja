@@ -4,6 +4,7 @@
  * scripts/smoke-webkit.mjs runs in the engine `SMOKE_BROWSER` names.
  */
 import assert from 'node:assert/strict'
+import { openDiagrams } from './smoke-landing.mjs'
 
 /** The keys the app keeps under: the diagrams (STORAGE_KEY, src/io/storage.ts) and the steps back of the tab (UNDO_KEY, src/state/undoKeeper.ts). */
 export const KEPT = 'sruja'
@@ -124,9 +125,9 @@ export async function libraryName(s) {
 
 /** The box the diagram at the top of the map is renamed in from its row. */
 export async function mapName(s) {
-  // The map folds to a rail while the review is on show at this width, and a rail holds no rows.
+  // The review covers the drawing at this width, and the diagrams sidebar stands hidden until it is asked for.
   if (await panel(s).isVisible()) await s.activate(s.page.getByRole('button', { name: 'Review panel', exact: true }))
-  await s.activate(s.page.locator('#palette-tab-map'))
+  await openDiagrams(s.page)
   const row = s.page.getByRole('treeitem').first()
   await row.hover()
   await s.activate(row.locator('.map-tree__more'))
@@ -149,7 +150,11 @@ export const noteBox = () => {
   let note = null
   return async (s) => {
     if (note === null) {
-      await s.activate(s.page.locator('.palette__button[aria-label="Add Note"]').first())
+      await s.activate(s.page.locator('#canvas-add-button'))
+      const search = s.page.locator('#quick-add-search')
+      await search.waitFor()
+      await search.fill('Note')
+      await s.activate(s.page.locator('#quick-add-list [role="option"]').first())
       const box = s.page.locator('.note__editor')
       await box.waitFor()
       note = (await box.getAttribute('id')).slice('note-'.length)

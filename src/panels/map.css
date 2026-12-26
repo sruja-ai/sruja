@@ -63,20 +63,6 @@
   text-align: center;
 }
 
-/* From the rail, the trigger takes its place among the icons it stands between — the same 32 of the
-   column's 48 they hold, so its box does not paint into the panel's padding — and its menu opens
-   wide past the column, since the initials alone cannot say the systems' names. */
-.map-rail .system-switcher__trigger {
-  width: var(--space-32);
-  min-width: var(--space-32);
-  height: var(--space-32);
-  padding: 0;
-}
-
-.map-rail .system-switcher__menu {
-  right: auto;
-  min-width: 180px;
-}
 
 .system-switcher__menu {
   position: absolute;
@@ -145,7 +131,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
 }
 
 /* The box that narrows the tree to the rows that say its words: a name, a block or an inside one.
@@ -173,7 +159,7 @@ mark.map-tree__hit {
 .map-tree__line {
   position: relative;
   display: grid;
-  grid-template-columns: var(--space-24) minmax(0, 1fr) var(--space-24);
+  grid-template-columns: var(--space-16) minmax(0, 1fr) var(--space-16) var(--space-24);
   align-items: center;
   column-gap: var(--space-4);
   min-height: var(--space-32);
@@ -189,7 +175,7 @@ mark.map-tree__hit {
   border-color: var(--line);
 }
 
-.map-tree__line.is-focused {
+.map-tree__line:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
@@ -201,7 +187,7 @@ mark.map-tree__hit {
 }
 
 .map-tree__twisty {
-  width: var(--space-24);
+  width: var(--space-16);
   height: var(--space-24);
   display: grid;
   place-items: center;
@@ -218,14 +204,20 @@ mark.map-tree__hit {
   cursor: default;
 }
 
-.map-tree__icon {
+.map-tree__row:not([aria-level="1"]) .map-tree__icon {
+  height: 100%;
+  width: 1px;
+  background: var(--line);
   justify-self: center;
   color: var(--ink-500);
 }
 
 /* Keep review details out of the name and rename field's width. */
 .map-tree__name {
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-m);
 }
 
@@ -240,86 +232,80 @@ mark.map-tree__hit {
   font-size: var(--text-m);
 }
 
-.map-tree__details {
-  grid-column: 2 / -1;
-  grid-row: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-6);
-  padding-bottom: var(--space-4);
-}
-
-.map-tree__details:empty {
-  display: none;
-}
-
-.map-tree__from {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-xs);
-  color: var(--ink-500);
-}
-
-.map-tree__view {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-pill);
-  background: var(--panel-quiet);
-  font-size: var(--text-xs);
-  color: var(--ink-500);
-  white-space: nowrap;
-}
-
-.map-tree__level {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-xs);
-  color: var(--ink-500);
-}
-
-/* The row's count: its own questions as a badge, and those with the diagrams beneath beside it. One wrapper, so one title
-   covers both for a pointer; the room between the two is the details' own. */
-.map-tree__count {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-}
-
-.map-tree__questions {
-  flex: none;
-  min-width: var(--space-18);
-  height: var(--space-18);
-  padding: 0 var(--space-4);
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-pill);
-  background: var(--high);
-  color: var(--on-high);
-  font-size: var(--text-xs);
+.map-tree__status {
+  grid-area: 1 / 3;
+  text-align: center;
+  color: var(--ink-700);
   font-weight: var(--weight-bold);
 }
 
-/* The questions of everything beneath the row, beside its own when the two differ. */
-.map-tree__total {
-  flex: none;
-  font-size: var(--text-xs);
-  color: var(--ink-500);
-  font-variant-numeric: tabular-nums;
+.map-tree__status[data-status="!"] {
+  color: var(--high);
+}
+
+.map-tree__preview, .map-tree__metadata {
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+  padding: var(--space-8);
+}
+
+.map-tree__preview {
+  position: absolute;
+  inset: 100% 0 auto;
+  visibility: hidden;
+  z-index: var(--z-popover);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow-m);
+  pointer-events: none;
+}
+
+.map-tree__line:focus-visible > .map-tree__preview {
+  visibility: visible;
+}
+
+
+  .map-tree__line:hover > .map-tree__preview {
+    visibility: visible;
+    transition: visibility 0s 450ms;
+  }
+
+  .map-tree__line:not(:hover, :focus-within) > .map-tree__more:not(.is-open) {
+    opacity: 0;
+  }
+
+@media (pointer: coarse) {
+  .map-tree__line:not(:hover, :focus-within) > .map-tree__more:not(.is-open) {
+    opacity: 1;
+  }
+}
+
+.map-facets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.map-facets button {
+  background: var(--panel-quiet);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.map-facets button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  border-color: var(--accent);
 }
 
 /* Actions remain visible on devices without hover. */
 .map-tree__more {
-  grid-area: 1 / 3;
+  grid-area: 1 / 4;
   width: var(--space-24);
   height: var(--space-24);
   display: grid;
@@ -332,6 +318,7 @@ mark.map-tree__hit {
 }
 
 .map-tree__menu {
+  width: 100%;
   position: absolute;
   right: 0;
   top: calc(100% + var(--space-2));
@@ -604,10 +591,6 @@ mark.map-tree__hit {
   flex: none;
 }
 
-.map-tree__name--unseen {
-  color: var(--ink-500);
-  font-weight: var(--weight-regular);
-}
 
 .app__canvas {
   transition: opacity var(--nav-move-ms, 200ms) var(--ease), transform var(--nav-move-ms, 200ms) var(--ease);
@@ -817,21 +800,6 @@ mark.map-tree__hit {
   margin-bottom: var(--space-2);
 }
 
-.map-tree__row.is-stale .map-tree__name,
-.map-tree__row.is-stale .map-tree__icon {
-  color: var(--warn);
-}
-
-.map-tree__stale {
-  flex: none;
-  padding: 0 var(--space-6);
-  border-radius: var(--radius-pill);
-  background: var(--warn-soft);
-  color: var(--warn);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-}
-
 .form__checked-row {
   display: flex;
   align-items: center;
@@ -915,22 +883,124 @@ mark.map-tree__hit {
 }
 
 /* Freshness (roadmap #174): one mark, its words in the title and the screen reader's label. */
-.map-tree__freshness {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--ink-500);
-  font-size: var(--text-s);
-  overflow-wrap: anywhere;
-}
 
 /* Freshness words, a press away on touch (roadmap #174, PR review). */
-.map-tree__fresh-words {
-  margin: 0;
-  padding: 0 var(--space-8) var(--space-4);
-  font-size: var(--text-s);
-  color: var(--ink-500);
+
+
+.system-switcher__trigger:not(.is-compact) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
 }
-.map-tree__freshness.is-open {
-  color: var(--accent);
+
+.system-switcher__trigger svg {
+  flex: none;
+}
+
+.system-switcher__divider {
+  border-top: 1px solid var(--line);
+  margin: var(--space-4) 0;
+}
+
+.system-switcher__menu {
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.system-switcher__item {
+  flex: none;
+}
+
+.diagram-sidebar {
+  position: relative;
+  min-height: 0;
+  grid-column: 1;
+}
+
+.diagram-sidebar > .palette {
+  width: 100%;
+  height: 100%;
+}
+
+.diagram-sidebar .palette__header {
+  display: flex;
+  align-items: center;
+  padding: var(--space-6) var(--space-10);
+  margin-bottom: 0;
+}
+
+.diagram-sidebar .palette__header .panel-title {
+  flex: 1;
+  margin: 0;
+}
+
+.diagram-sidebar__grip {
+  position: absolute;
+  inset: 0 calc(-1 * var(--space-4)) 0 auto;
+  z-index: 3;
+  width: var(--space-8);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.diagram-sidebar__grip:is(:hover, :focus-visible, :active) {
+  background: var(--accent);
+}
+
+.diagram-sidebar__backdrop {
+  display: none;
+}
+
+.app__body--overview > :is(.ovpage, .ovpage-loading) {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.map-panel__overview {
+  border: 0;
+  background: transparent;
+  color: var(--ink-900);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  padding-inline: var(--space-8);
+  min-height: var(--space-32);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.map-panel__overview:is([aria-current], :hover) {
+  background: var(--accent-soft);
+}
+
+
+  .app__body:has(.diagram-sidebar) {
+    position: relative;
+  }
+
+  .diagram-sidebar[data-overlay="true"] {
+    position: absolute;
+    inset: 0 auto 0 0;
+    max-width: calc(100% - var(--space-44));
+    z-index: var(--z-floating-panel);
+  }
+
+  .diagram-sidebar[data-overlay="true"] .diagram-sidebar__grip {
+    display: none;
+  }
+
+  .diagram-sidebar[data-overlay="true"] .diagram-sidebar__backdrop {
+    display: block;
+    position: absolute;
+    inset: 0 auto 0 100%;
+    width: 100vw;
+    border: none;
+    background: var(--ink-900);
+    opacity: 0.16;
+  }
+
+@media (pointer: coarse) {
+  .map-tree__line, .map-panel__overview {
+    min-height: var(--space-44);
+  }
 }

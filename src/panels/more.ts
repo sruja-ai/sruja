@@ -110,7 +110,7 @@ export function moreItems(view: MoreView): MoreSection[] {
   // A diagram without layers has no bands to hide.
   const showing: MoreItem[] = []
   if (view.hasLayers) showing.push({ label: view.layersShown ? 'Hide the layer bands' : 'Show the layer bands', action: 'toggle-bands' })
-  showing.push({ label: view.paletteOpen ? 'Hide the blocks panel' : 'Show the blocks panel', action: 'toggle-blocks-panel' })
+  showing.push({ label: view.paletteOpen ? 'Hide diagrams' : 'Show diagrams', action: 'toggle-blocks-panel' })
   showing.push({ label: view.panelOpen ? 'Hide the review panel' : 'Show the review panel', action: 'toggle-review-panel' })
   showing.push({ label: view.miniMapShown ? 'Hide the mini-map' : 'Show the mini-map', action: 'toggle-mini-map' })
 

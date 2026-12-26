@@ -252,3 +252,47 @@ describe('architecture evolution timeline (#281)', () => {
     expect(isConfirmedEmptyHistory(2, { teamStatus: 'ready', legacyCheckedWithoutBaseline: false, baselineSnapshotUnavailable: false })).toBe(false)
   })
 })
+
+describe('governance-only revisions', () => {
+  const initial: Model = {
+    ...model([node('db', 'database')]),
+    decisions: [{ id: 'd1', target: 'db', statement: 'Retain for 30 days', status: 'accepted' }],
+    policies: [{
+      schemaVersion: 1, name: 'Data', id: 'data', version: '1', maintainer: 'Security', description: 'Retention',
+      rules: [{ id: 'days', question: 'How long?', why: 'Check limits', severity: 'warn', appliesTo: ['database'] }],
+    }],
+  }
+  const next: Model = {
+    ...initial,
+    decisions: [
+      { ...initial.decisions![0]!, status: 'superseded' },
+      { id: 'd2', target: 'db', statement: 'Retain for 14 days', status: 'accepted', supersedes: 'd1' },
+    ],
+    policies: [],
+  }
+
+  it('reports policy removals and decision replacements without structural edits', () => {
+    const delta = diffTimelineRevisions(initial, next, next)
+    expect(delta.items).toEqual([])
+    expect(delta.policyChanges).toEqual(['policy Data 1 removed'])
+    expect(delta.decisionChanges).toMatchObject([
+      { kind: 'Superseded', changed: ['status'], decision: { id: 'd1' } },
+      { kind: 'Added', decision: { id: 'd2', supersedes: 'd1' } },
+    ])
+    expect(diffTimelineRevisions(next, initial, next).decisionChanges).toMatchObject([
+      { kind: 'Edited', decision: { status: 'accepted' } }, { kind: 'Removed', decision: { id: 'd2' } },
+    ])
+    expect(diffTimelineRevisions(next, next, next).decisionChanges).toEqual([])
+  })
+
+  it('avoids fabricated decision events and compares retained policies in either direction', () => {
+    const live = { ...next, reviewBaseline: { snapshot: structuralSnapshot(initial), by: 'Lin', at: '2026-12-01' } }
+    const baseline = buildLocalRevisions(live).revisions.find(r => r.source === 'review-baseline')!.model!
+    const forward = diffTimelineRevisions(baseline, live, live, undefined, 'before')
+    const reverse = diffTimelineRevisions(live, baseline, live, undefined, 'after')
+    expect(forward.decisionChanges).toBeNull()
+    expect(reverse.decisionChanges).toBeNull()
+    expect(forward.policyChanges).toEqual(['policy Data 1 removed'])
+    expect(reverse.policyChanges).toEqual(['policy Data 1 applied'])
+  })
+})

@@ -27,6 +27,18 @@ const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${proces
 
 const run = promisify(execFile)
 
+/** The example opens as the system overview on a phone-sized screen (#932); the walk resumes the drawing from there. */
+async function resumeIfLanded(page) {
+  await page.locator('.ovpage, .ovpage-loading, .react-flow__node').first().waitFor()
+  // The landing says itself a frame after the blocks are measured: let it settle before asking what is on show.
+  await page.waitForTimeout(500)
+  if ((await page.locator('.ovpage, .ovpage-loading').count()) > 0) {
+    await page.getByRole('button', { name: /Resume diagram/ }).click()
+    await page.locator('.ovpage').waitFor({ state: 'detached' })
+  }
+  await page.locator('.react-flow__node').first().waitFor()
+}
+
 const TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
@@ -413,7 +425,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
     const page = await context.newPage()
     await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
-    await page.locator('.react-flow__node').first().waitFor()
+    await resumeIfLanded(page)
     await putAway(page)
     const fit = page.locator('.react-flow__controls-fitview')
     if (await fit.isVisible()) await fit.click()
@@ -807,7 +819,7 @@ try {
       const panel = page.locator('#inspector-panel')
       const toggle = page.getByRole('button', { name: 'Review panel', exact: true })
       await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await putAway(page)
       await page.waitForTimeout(600)
       for (const kind of kinds) {

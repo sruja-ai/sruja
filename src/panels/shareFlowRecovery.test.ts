@@ -181,3 +181,25 @@ it('opens and records nothing when the reply does not say its version, so a newe
   expect(teamLinkRecordOf(id, storage)).toMatchObject({ version: 4, diagramJson: JSON.stringify(withDb) })
   expect(say).toHaveBeenCalledExactlyOnceWith(conflicted, expect.stringContaining('could not be opened'))
 })
+
+it('compares policy coverage on a child using each revision’s rules and keeps decision details out of notifications', async () => {
+  const policy = {
+    schemaVersion: 1, name: 'Data', id: 'data', version: '1', maintainer: 'Security', description: 'Retention',
+    rules: [{ id: 'days', question: 'How long?', why: 'Check limits', severity: 'warn', appliesTo: ['database'] }],
+  }
+  const child = { id: 'store', name: 'Storage', model: model([node('ledger', 'database')]) }
+  const previous = { diagrams: [...atTwo.diagrams, { ...child, model: { ...child.model, policies: [policy] } }] }
+  const decisions = [{ id: 'd1', target: 'ledger', statement: 'Private rationale', status: 'accepted', link: 'https://example.com/secret' }]
+  const next = { diagrams: [...atTwo.diagrams, { ...child, model: { ...child.model, decisions } }] }
+  setTeamLinkRecord(id, recordAt(2, JSON.stringify(previous)), storage)
+  vi.spyOn(useDiagrams.getState(), 'toTeamJson').mockReturnValue(JSON.stringify(next))
+  request.mockResolvedValueOnce(Response.json({ id, mode: 'team', title: 'Orders', expiresAt: later, version: 3, publishedAt: republishedAt }))
+  await publishTeamUpdate(update, vi.fn(), storage)
+  const { summary } = JSON.parse(String(request.mock.calls[0]?.[1]?.body))
+  expect(summary).toContain('"Storage": policy Data 1 removed')
+  expect(summary).toContain('data/days')
+  expect(summary).toContain('Added decision d1')
+  expect(summary).not.toContain('Private rationale')
+  expect(summary).not.toContain('example.com')
+  expect(summary).not.toContain('1 settled')
+})

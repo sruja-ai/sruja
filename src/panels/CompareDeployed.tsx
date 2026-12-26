@@ -4,6 +4,8 @@ import type { AcceptedDeployed } from '../io/deployed/diff.ts'
 import { normalizeResourceName } from '../io/deployed/resourceName.ts'
 import type { DeployedSource } from '../io/deployed/shared.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
+import { markProposalEvidence } from '../io/proposalEvidence.ts'
+import { DEPLOYED_SOURCE } from '../model/evidence.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Model, ModelNode } from '../model/types.ts'
@@ -12,6 +14,8 @@ import type { PackManifest } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { DeployedValueChanges } from './DeployedValueChanges.tsx'
+import { deployedProposal } from '../io/deployed/proposal.ts'
+import { ProposalReview } from './ProposedChange.tsx'
 import { ComparisonResult } from './ComparisonResult.tsx'
 
 /*
@@ -23,6 +27,7 @@ import { ComparisonResult } from './ComparisonResult.tsx'
 
 export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackManifest[] }) {
   const canEdit = useUi((state) => !state.viewOnly)
+  const request = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const [filename, setFilename] = useState('')
   const [deployed, setDeployed] = useState<Model | null>(null)
@@ -31,15 +36,22 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
   const [warnings, setWarnings] = useState<string[]>([])
   const [source, setSource] = useState<DeployedSource | null>(null)
   const [scopeName, setScopeName] = useState('')
+  const [reviewBase, setReviewBase] = useState(mine)
   const [chosen, setChosen] = useState<Record<string, string>>({})
+  const [replaceScopeConfirmed, setReplaceScopeConfirmed] = useState(false)
 
   const readFile = async (file: File) => {
+    const token = ++request.current
+    setDeployed(null)
+    setSource(null)
+    setFilename('')
     setError(null)
     setWarnings([])
     const text = await file.text()
     const readDeployedFile = await loadDeployedReader()
     await packRegistry.whenLoaded()
     const allPacks = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
+    if (token !== request.current) return
     const known = [core, ...allPacks.filter((p) => p.id !== core.id)]
     const res = readDeployedFile(text, file.name, known)
     if (!res.ok) {
@@ -48,6 +60,9 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
       setError(res.error)
       return
     }
+    setChosen({})
+    setReplaceScopeConfirmed(false)
+    setReviewBase(mine)
     setFilename(file.name)
     setDeployed(res.model)
     setDeployedPacks(known.filter((pack) => res.model.packs.some((ref) => ref.id === pack.id)))
@@ -63,20 +78,37 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     [packs, deployedPacks],
   )
   const scope = scopeName.trim() === '' ? (source ?? 'deployed') : `${source ?? 'deployed'}:${scopeName.trim()}`
-  const memory = mine.deployed
+  const stale = reviewBase !== mine
+  const memory = reviewBase.deployed
+  const savedMappings = memory ? Object.keys(memory.mappings).length : 0
+  const savedIgnored = memory ? memory.ignored.length : 0
+  const replacesOtherScope = Boolean(memory && memory.scope !== scope && (savedMappings > 0 || savedIgnored > 0))
+  const scopeBlocked = replacesOtherScope && !replaceScopeConfirmed
   const diff = useMemo(() => {
     if (!deployed) return null
-    const raw = diffDeployed(mine, deployed, applyPacks, memory, scope)
+    const raw = diffDeployed(reviewBase, deployed, applyPacks, reviewBase.deployed, scope)
     return Object.entries(chosen).reduce((read, [deployedName, currentId]) => confirmAmbiguous(read, deployedName, currentId), raw)
-  }, [mine, deployed, applyPacks, memory, scope, chosen])
+  }, [reviewBase, deployed, applyPacks, scope, chosen])
+  const plan = useMemo(() => {
+    if (!diff) return null
+    return deployedProposal(reviewBase, diff, applyPacks, scope, filename)
+  }, [reviewBase, diff, applyPacks, scope, filename])
   const hasChanges = diff ? diff.addedNodes.length + diff.addedEdges.length + diff.missingNodes.length + diff.missingEdges.length + diff.renameOptions.length + diff.ambiguous.length + diff.changedValues.length > 0 : false
+
+  const recheck = () => {
+    setReviewBase(mine)
+    setChosen({})
+    setReplaceScopeConfirmed(false)
+  }
 
   // One accepted batch is one change to the drawing and one record of what the import saw (roadmap #171).
   const applyAccepted = (accepted: AcceptedDeployed) => {
-    if (!diff) return
-    const next = applyDeployedChanges(mine, diff, accepted, applyPacks)
+    if (!diff || stale || scopeBlocked) return
+    const next = applyDeployedChanges(reviewBase, diff, accepted, applyPacks)
+    const marked = markProposalEvidence(reviewBase, next, () => ({ origin: 'imported', tool: DEPLOYED_SOURCE })) as Model
     const recorded = deployedRecordOf(diff, accepted, memory, { scope, at: calendarToday() })
-    void useDiagram.getState().replace({ ...next, deployed: recorded })
+    const draft = { ...marked, deployed: recorded }
+    if (useDiagram.getState().commitDraft(reviewBase, draft)) setReviewBase(draft)
   }
 
   // A connection can be added once both of its ends are in the diagram or are added with it. One that
@@ -91,14 +123,20 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
 
   // The questions are compared with the diagram as it would be with everything the file gives. The file
   // alone would seem to settle each question about something it leaves out.
-  const withFile = diff && applyDeployedChanges(mine, diff, { addNodes: addableNodes, addEdges: addableEdges, values: new Set(diff.changedValues.map(valueChangeId)) }, applyPacks)
+  const withFile = diff && applyDeployedChanges(reviewBase, diff, { addNodes: addableNodes, addEdges: addableEdges, values: new Set(diff.changedValues.map(valueChangeId)) }, applyPacks)
 
+  function toggleIdentity(targetMemory: NonNullable<Model['deployed']>, dep: ModelNode) {
+    if (stale || scopeBlocked) return
+    const draft = { ...reviewBase, deployed: toggleIgnoredIdentity(targetMemory, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) }
+    if (useDiagram.getState().commitDraft(reviewBase, draft)) setReviewBase(draft)
+  }
   const putAside = (dep: ModelNode) => {
+    if (stale || scopeBlocked) return
     if (!memory || memory.scope !== scope) {
-      void useDiagram.getState().replace({ ...mine, deployed: toggleIgnoredIdentity({ scope, mappings: {}, ignored: [] }, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) })
+      toggleIdentity({ scope, mappings: {}, ignored: [] }, dep)
       return
     }
-    void useDiagram.getState().replace({ ...mine, deployed: toggleIgnoredIdentity(memory, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) })
+    toggleIdentity(memory, dep)
   }
 
   return (
@@ -122,11 +160,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
         <button type="button" className="button" onClick={() => fileInput.current?.click()}>
           {filename ? `Choose another file… (${filename})` : 'Choose a file…'}
         </button>
-        {canEdit && addableNodes.size + addableEdges.size > 0 && (
-          <button type="button" className="button button--primary" onClick={addAllMissing}>
-            Add all missing
-          </button>
-        )}
+
       </div>
 
       {source && (
@@ -137,10 +171,31 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
             className="text-input"
             value={scopeName}
             placeholder="production, staging, the cluster's namespace…"
-            onChange={(event) => setScopeName(event.target.value)}
+            onChange={(event) => {
+              setScopeName(event.target.value)
+              setChosen({})
+              setReplaceScopeConfirmed(false)
+            }}
           />
           <span className="field__hint">A rename confirmed here is remembered for this environment only, so another one is never matched by mistake.</span>
         </label>
+      )}
+
+      {source && replacesOtherScope && (
+        <div className="form__notice is-warning" role="alert">
+          <p>
+            Saved reconciliation memory exists for <strong>{memory!.scope}</strong> ({savedMappings} {savedMappings === 1 ? 'mapping' : 'mappings'}, {savedIgnored} put aside). Applying or putting items aside under <strong>{scope}</strong> will replace it.
+          </p>
+          <label className="compare__scope-confirm">
+            <input
+              id="compare-deployed-replace-scope"
+              type="checkbox"
+              checked={replaceScopeConfirmed}
+              onChange={(event) => setReplaceScopeConfirmed(event.target.checked)}
+            />
+            <span>Replace saved memory from {memory!.scope}</span>
+          </label>
+        </div>
       )}
 
       {error && (
@@ -156,11 +211,27 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
 
       {diff && (
         <>
+          {stale && (
+            <div className="form__notice is-warning" role="alert">
+              The base diagram changed. Re-check to update this comparison before applying edits.{' '}
+              <button type="button" className="button" onClick={recheck}>
+                Re-check
+              </button>
+            </div>
+          )}
           {!canEdit && <p className="form__notice" role="status">This diagram is view-only. You can review the comparison here.</p>}
           {!hasChanges ? (
             <p className="dialog__text">This diagram matches everything {filename} says.</p>
           ) : (
             <div className="compare__diffs">
+              {plan && !scopeBlocked && <ProposalReview plan={plan} packs={applyPacks} recheck={recheck} />}
+              <details>
+                <summary>Match names, put items aside or edit directly</summary>
+                {canEdit && addableNodes.size + addableEdges.size > 0 && (
+                  <button type="button" className="button button--primary" disabled={stale || scopeBlocked} onClick={addAllMissing}>
+                    Add all missing
+                  </button>
+                )}
               {diff.renameOptions.length > 0 && (
                 <section className="compare__group" aria-label="Possible renames">
                   <h3 className="compare__group-title">
@@ -173,7 +244,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                           <strong>{option.deployed.name}</strong> might be a rename of {option.current.name}
                         </span>
                         {canEdit && (
-                          <button type="button" className="button" onClick={() => applyAccepted({ renames: new Set([option.deployed.name]) })}>
+                          <button type="button" className="button" disabled={stale || scopeBlocked} onClick={() => applyAccepted({ renames: new Set([option.deployed.name]) })}>
                             Rename {option.current.name}
                           </button>
                         )}
@@ -195,7 +266,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                         </span>
                         <span className="compare__options">
                           {canEdit && one.options.map((option) => (
-                            <button key={option.id} type="button" className="button" onClick={() => setChosen({ ...chosen, [one.deployed.name]: option.id })}>
+                            <button key={option.id} type="button" className="button" disabled={stale || scopeBlocked} onClick={() => setChosen({ ...chosen, [one.deployed.name]: option.id })}>
                               This is {option.name}
                             </button>
                           ))}
@@ -220,8 +291,9 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                           <button
                             type="button"
                             className="button"
+                            disabled={stale || scopeBlocked}
                             onClick={() => {
-                              if (memory && memory.scope === scope) void useDiagram.getState().replace({ ...mine, deployed: toggleIgnoredIdentity(memory, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) })
+                              if (memory && memory.scope === scope) toggleIdentity(memory, dep)
                             }}
                           >
                             Bring back
@@ -232,7 +304,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                   </ul>
                 </section>
               )}
-              <DeployedValueChanges changes={diff.changedValues} filename={filename} onUse={canEdit ? (id) => applyAccepted({ values: new Set([id]) }) : undefined} />
+              <DeployedValueChanges changes={diff.changedValues} filename={filename} onUse={canEdit && !stale && !scopeBlocked ? (id) => applyAccepted({ values: new Set([id]) }) : undefined} />
               {(diff.addedNodes.length > 0 || diff.addedEdges.length > 0) && (
                 <section className="compare__group" aria-label="In deployed, missing from diagram">
                   <h3 className="compare__group-title">
@@ -248,13 +320,14 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                           <button
                             type="button"
                             className="button"
+                            disabled={stale || scopeBlocked}
                             onClick={() => applyAccepted({ addNodes: new Set([n.id]) })}
                           >
                             Add
                           </button>
                         )}
                         {canEdit && (
-                          <button type="button" className="button" onClick={() => putAside(n)}>
+                          <button type="button" className="button" disabled={stale || scopeBlocked} onClick={() => putAside(n)}>
                             Put aside
                           </button>
                         )}
@@ -269,6 +342,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                           <button
                             type="button"
                             className="button"
+                            disabled={stale || scopeBlocked}
                             onClick={() => applyAccepted({ addEdges: new Set([item.edge.id]) })}
                           >
                             Add
@@ -296,6 +370,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                           <button
                             type="button"
                             className="button"
+                            disabled={stale || scopeBlocked}
                             onClick={() => applyAccepted({ removeNodes: new Set([n.id]) })}
                           >
                             Remove
@@ -312,6 +387,7 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                           <button
                             type="button"
                             className="button"
+                            disabled={stale || scopeBlocked}
                             onClick={() => applyAccepted({ removeEdges: new Set([item.edge.id]) })}
                           >
                             Remove
@@ -322,10 +398,11 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
                   </ul>
                 </section>
               )}
+              </details>
             </div>
           )}
 
-          {withFile && <ComparisonResult key={filename} mine={mine} other={withFile} packs={applyPacks} otherName={filename} />}
+          {withFile && <ComparisonResult key={filename} mine={reviewBase} other={withFile} packs={applyPacks} otherName={filename} />}
         </>
       )}
     </div>

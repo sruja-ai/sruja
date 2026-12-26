@@ -1,14 +1,15 @@
-import { diffDesigns, publishedAside, publishedTextOf } from '../io/compare.ts'
-import type { PublishedEntry } from '../io/compare.ts'
+import { diffDesigns, publishedAside, publishedTextOf } from '../io/designDiff.ts'
+import type { PublishedEntry } from '../io/designDiff.ts'
 import type { StoredDiagram } from '../io/storage.ts'
+import { isRecord } from '../model/guards.ts'
 import { sharedModel } from '../model/sharedModel.ts'
 import type { TeamLinkRecord } from '../state/teamLinks.ts'
 
 /**
  * Counts what a publish would change on the link now, given the kept drawings a publish would send. Returns 0 when
- * nothing would change, and undefined when something differs that cannot be counted, or the record holds no list of drawings.
+ * nothing would change, 'changed' for differences without a count, and undefined for an unavailable comparison.
  */
-export function unpublishedChangesOf(record: Pick<TeamLinkRecord, 'diagramJson' | 'includesEvidence'>, kept: readonly StoredDiagram[]): number | undefined {
+export function unpublishedChangesOf(record: Pick<TeamLinkRecord, 'diagramJson' | 'includesEvidence'>, kept: readonly StoredDiagram[]): number | 'changed' | undefined {
   let bundle: { diagrams?: PublishedEntry[] } | null
   try {
     bundle = JSON.parse(record.diagramJson) as { diagrams?: PublishedEntry[] } | null
@@ -17,6 +18,12 @@ export function unpublishedChangesOf(record: Pick<TeamLinkRecord, 'diagramJson' 
   }
   const published = Array.isArray(bundle?.diagrams) ? bundle.diagrams : []
   if (published.length === 0) return undefined
+  const ids = new Set<string>()
+  for (const entry of published) {
+    if (typeof entry?.id !== 'string' || !entry.id || ids.has(entry.id)) return undefined
+    ids.add(entry.id)
+    if (!isRecord(entry.model) || !Array.isArray(entry.model.nodes) || !Array.isArray(entry.model.edges)) return undefined
+  }
   // A record that does not say whether evidence went out is compared with it. Evidence added since then would otherwise
   // be reported as published. The next publish records the answer.
   const outgoing = asPublished(published, kept, record.includesEvidence ?? true)
@@ -25,13 +32,16 @@ export function unpublishedChangesOf(record: Pick<TeamLinkRecord, 'diagramJson' 
   const outgoingById = new Map(outgoing.map((one) => [one.id, one]))
   let changes = 0
   for (const one of published) {
-    if (typeof one?.id !== 'string') {
-      changes += 1
-      continue
-    }
+    if (typeof one.id !== 'string') return undefined
     const now = outgoingById.get(one.id)
-    if (now === undefined || typeof one.model !== 'object' || one.model === null) continue
-    const diff = diffDesigns(one.model as Parameters<typeof diffDesigns>[0], now.model)
+    if (now === undefined) continue
+    let diff
+    try {
+      diff = diffDesigns(one.model as Parameters<typeof diffDesigns>[0], now.model)
+    } catch {
+      // A broken saved model cannot establish the state of the draft.
+      return undefined
+    }
     changes +=
       diff.blocksAdded.length +
       diff.blocksRemoved.length +
@@ -49,7 +59,7 @@ export function unpublishedChangesOf(record: Pick<TeamLinkRecord, 'diagramJson' 
       diff.flowsRemoved.length +
       diff.flowsChanged.length
   }
-  return changes > 0 ? changes : undefined
+  return changes > 0 ? changes : 'changed'
 }
 
 /**

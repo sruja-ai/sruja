@@ -62,3 +62,34 @@
   margin-block-start: var(--space-4);
   padding-block-start: var(--space-12);
 }
+
+.link-access__list {
+  max-block-size: min(40vh, 22rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding-inline: var(--space-4);
+}
+
+.link-access__batch {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link-access__batch textarea {
+  height: auto;
+  resize: vertical;
+}
+
+.team-discussion summary {
+  cursor: pointer;
+  padding-block: var(--space-8);
+}
+
+.team-discussion textarea {
+  height: auto;
+  resize: vertical;
+}
+
+.team-discussion__text {
+  white-space: pre-wrap;
+}

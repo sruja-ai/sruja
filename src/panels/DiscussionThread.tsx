@@ -1,3 +1,7 @@
+import { useState } from 'react'
+import { ThreadFollowUp } from './ThreadFollowUp.tsx'
+import { sendDiscussionChange } from './discussionSends.ts'
+import { stateRefusalWords } from './discussionWords.ts'
 import type { Ref } from 'react'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagram } from '../state/store.ts'
@@ -23,6 +27,8 @@ type Props = {
 
 /** One thread of the discussion of a team link: what it is about, what was said, and who last resolved or reopened it. */
 export function DiscussionThread({ share, thread, onAnswer, onMoved, onOpenPlace, openingId, onLateReplyClosed, itemRef }: Props) {
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState('')
   const packs = useDiagram((state) => state.packs)
   const hasDraft = discussionDraft(replyPlace(share, thread.id)) !== ''
   const isOpening = openingId === thread.id
@@ -38,6 +44,23 @@ export function DiscussionThread({ share, thread, onAnswer, onMoved, onOpenPlace
         )}
         {thread.canResolve && <DiscussionResolve share={share} thread={thread} onAnswer={onAnswer} onMoved={onMoved} />}
       </div>
+      <ThreadFollowUp thread={thread} writable busy={saving} send={async request => {
+        if (saving) return
+        setSaving(true)
+        setProblem('')
+        try {
+          const reply = await sendDiscussionChange(share, request)
+          if (!reply) setProblem('Sign in again to change this.')
+          else if (!reply.ok) setProblem(reply.status === 409 ? 'The version or thread changed. Check the latest follow-up.' : stateRefusalWords(reply.reason, reply.status))
+          else if (request.action === 'verify') onMoved(true)
+        } catch {
+          setProblem('Could not confirm this change. Check again before retrying.')
+        } finally {
+          setSaving(false)
+          onAnswer()
+        }
+      }} />
+      {problem && <p className="share__note is-warning" role="alert">{problem}</p>}
       <ol className="discussion__messages">
         {thread.messages.map((message, at) => (
           <li key={at}>

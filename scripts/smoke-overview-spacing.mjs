@@ -1,3 +1,4 @@
+import { resumeIfLanded } from './smoke-landing.mjs'
 import assert from 'node:assert/strict'
 
 const LONG_NAME = 'Regional appointment booking and reminders platform for every hospital'
@@ -14,15 +15,18 @@ export async function checkOverviewSpacing(browser, url) {
     page.setDefaultTimeout(10000)
     try {
       await page.goto(`${url}?example=orders`)
-      await page.locator('.react-flow__node').first().waitFor()
+      await resumeIfLanded(page)
       await page.waitForFunction(() => localStorage.getItem('sruja')?.includes('Email provider'))
       const saved = (await page.evaluate(() => localStorage.getItem('sruja'))).replaceAll('Email provider', LONG_NAME)
       await context.close()
 
-      // The page's own code is held back, so the line that stands in for it can be measured.
+      // The page's own code is held back, so the line that stands in for it can be measured. The save is given a view of
+      // its own, so the page comes back on the drawing wherever a view was kept and the landing has nothing to say about.
+      const reopened = JSON.parse(saved)
+      for (const diagram of reopened.diagrams ?? []) diagram.viewport = { x: 24, y: 36, zoom: 0.9 }
       const slow = await browser.newContext({ viewport, reducedMotion: 'reduce' })
       try {
-        await slow.addInitScript((value) => localStorage.setItem('sruja', value), saved)
+        await slow.addInitScript((value) => localStorage.setItem('sruja', value), JSON.stringify(reopened))
         const overview = await slow.newPage()
         overview.setDefaultTimeout(10000)
         let release = () => {}
@@ -31,7 +35,7 @@ export async function checkOverviewSpacing(browser, url) {
           await held
           await route.continue()
         })
-        await overview.goto(url)
+        await overview.goto(url + '?diagram=' + encodeURIComponent(reopened.open))
         await overview.locator('.react-flow__node').first().waitFor()
         await overview.getByRole('button', { name: /^(System overview|Overview)$/ }).first().click()
         const loading = overview.getByText('Opening the overview…')
@@ -40,6 +44,7 @@ export async function checkOverviewSpacing(browser, url) {
         release()
         const title = overview.locator('.ovpage__name')
         await title.waitFor()
+        await overview.getByRole('button', { name: 'Show every participant' }).click()
         await overview.locator('.overview-map__box').first().waitFor()
         const heading = await title.boundingBox()
         assert(waiting.x >= 16, `${at}: the loading line stands ${waiting.x}px from the edge`)
@@ -54,15 +59,17 @@ export async function checkOverviewSpacing(browser, url) {
           return hint.getBoundingClientRect().height - words.getBoundingClientRect().height
         })
         assert(empty < 6, `${at}: ${empty}px stand empty under the hint`)
+        const reopenedText = JSON.stringify(reopened)
         for (const name of WIDE_NAMES) {
           const wide = await browser.newContext({ viewport, reducedMotion: 'reduce' })
           try {
-            await wide.addInitScript((value) => localStorage.setItem('sruja', value), saved.replaceAll(LONG_NAME, name))
+            await wide.addInitScript((value) => localStorage.setItem('sruja', value), reopenedText.replaceAll(LONG_NAME, name))
             const drawn = await wide.newPage()
             drawn.setDefaultTimeout(10000)
-            await drawn.goto(url)
+            await drawn.goto(url + '?diagram=' + encodeURIComponent(reopened.open))
             await drawn.locator('.react-flow__node').first().waitFor()
             await drawn.getByRole('button', { name: /^(System overview|Overview)$/ }).first().click()
+            await drawn.getByRole('button', { name: 'Show every participant' }).click()
             await drawn.locator('.overview-map__box').first().waitFor()
             await checkBoxes(drawn, name, at, 2)
           } finally {
@@ -84,6 +91,9 @@ export async function checkOverviewSpacing(browser, url) {
  * `slack` is taken off both: a fallback font's line is taller than what it draws.
  */
 async function checkBoxes(page, longName, at, slack = 0) {
+  // Verify the padding at actual size. The landing walk measures Fit at both widths.
+  await page.getByRole('button', { name: 'Actual size of the context' }).click()
+  await page.locator('.overview-map__svg:not([viewBox])').waitFor()
   const boxes = await page.locator('.overview-map__group').evaluateAll((groups) =>
     groups.map((group) => {
       const rect = (selector) => group.querySelector(selector).getBoundingClientRect()

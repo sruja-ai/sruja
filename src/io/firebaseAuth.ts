@@ -21,6 +21,9 @@ export type SignedIn = {
   personalGoogle?: true
 }
 
+/** Names a sign-in by its account and its Workspace. */
+export const ownerOf = (who: SignedIn | null): string | null => (who === null ? null : `${who.uid} ${who.hd}`)
+
 export type AuthApi = {
   available: boolean
   signInWithGoogle(): Promise<SignedIn | null>
