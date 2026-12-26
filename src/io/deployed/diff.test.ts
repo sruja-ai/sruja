@@ -493,7 +493,7 @@ services:
       addedEdges: [],
       missingEdges: [],
       renameOptions: [{ current: a1, deployed: model([{ ...node('x', 'service'), name: 'orders' }]).nodes[0]! }],
-      ambiguous: [{ deployed: model([{ ...node('y', 'service'), name: 'helper' }]).nodes[0]!, options: [a1, a2] }],
+      changedValues: [], ambiguous: [{ deployed: model([{ ...node('y', 'service'), name: 'helper' }]).nodes[0]!, options: [a1, a2] }],
       ignored: [],
     }
 
