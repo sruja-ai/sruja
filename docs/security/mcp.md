@@ -145,26 +145,36 @@ nothing of this section exists: the server has its six tools, opens no port and 
   nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` and
   `Cross-Origin-Resource-Policy: same-origin`. The answer the server writes itself for a request
   it cannot parse carries them too.
-- **Pairing.** The command opens the browser at `http://127.0.0.1:<port>/#link=<code>`. The code is
+- **Pairing.** The browser is opened at `http://127.0.0.1:<port>/#link=<code>`. The code is
   random, works once and stands for 60 seconds. The page exchanges it for a random session secret,
   takes the code out of its address with `history.replaceState`, keeps the secret in memory only,
   and sends it in an `Authorization` header, never in a cookie, since cookies are shared between
   local ports. Only the hash of the secret is kept by the command, and it is compared in constant
-  time. Neither the secret nor a code is printed or written anywhere but that one address. A
-  reload, a second tab or a browser that came up late has no code: the page asks once without one,
-  is refused, and says so; the command then prints, on stderr, that it must be started again for a
+  time. A reload, a second tab or a browser that came up late has no code: the page asks once
+  without one, is refused, and says so. It tells the person to download a copy first, because the
+  next run of the command serves a new address and what the browser kept under the old one cannot
+  be opened from there; the command then prints, on stderr, that it must be started again for a
   new address.
+- **How the browser is opened.** Not through the address, which would put the code into a
+  process's arguments where another account on the machine could read it. The command writes a
+  page that sends the browser on to the address into a temporary file only this user can read
+  (mode `0600`, inside a new folder only this user can enter), and gives the platform's opener
+  that file's address. The page and its folder are removed once the page has paired, when the code
+  expires, when the link is stopped, and when the command exits. No process argument holds the
+  code. With `--no-open` no page is written and nothing is opened.
 - **What the page can ask with the secret.** To read the one file; to save it; to share what is
-  open (the diagram as it is on screen, its name and what is picked); to read the suggestion that
-  waits; and to stop the link. Nothing else answers.
+  open (the diagram as it is on screen, its name and what is picked) or to take that back; to read
+  the suggestion that waits; and to stop the link. Nothing else answers.
 - **Saving.** Only the page saves, and only on the person's Save. The request carries the revision
   the file was read with: if the file on disk has changed since, the save is refused with 409 and
-  both versions stay, the one on disk and the one in the editor. The text must be a diagram the
-  shared reader opens (the reader of the app and of the CLI), within the file cap. It is written to
-  a temporary file in the same folder, which is renamed over the original once it is whole, so a
-  crash leaves either the old file or the new one; the file's permissions are kept, and a failed
-  write leaves the old file untouched. No tool of the server writes anything, and the agent has
-  no way to make the page save.
+  both versions stay, the one on disk and the one in the editor. Saves are taken one after the
+  other, so two sent at once with the same revision end with the first written and the second
+  refused. The text must be a diagram the shared reader opens (the reader of the app and of the
+  CLI), within the file cap. It is written to a temporary file in the same folder, which is renamed
+  over the original once it is whole, so a crash leaves either the old file or the new one; the
+  file's permissions are kept, and a failed write leaves the old file untouched. A file this user
+  may not write is refused before anything is written beside it. No tool of the server writes
+  anything, and the agent has no way to make the page save.
 - **Before anything starts.** The file must be one the editor can open, or the command exits with
   the reason. An empty file is the one exception: it is a new file, which the editor opens as an
   empty diagram linked to it, and the first Save writes.
@@ -177,7 +187,11 @@ untrusted diagram text, and none writes a file.
 - `open_diagram` returns the diagram the person has open as it is now, **with their unsaved
   changes**, with its name, the current selection, a revision made from that content, the path of
   the file and the revision of the file as the link last read or wrote it. Whatever the person has
-  drawn or typed is in it, and so is any text a diagram carries.
+  drawn or typed is in it, and so is any text a diagram carries. Only the diagram the command was
+  started with is shared: while the person has another diagram open in the editor, the diagram,
+  its name, the selection and the revision are left out, and nothing of the other diagram is sent.
+  A share the link refuses takes back what was shared before, so an older diagram is never left as
+  the current one.
 - `suggest_change` holds **one** patch in the version 1 patch format of `review_preview`, with a
   reason and a source (a file and an optional line), against the revision `open_diagram` returned.
   The patch may hold nothing but `patchVersion` and `operations`: evidence, decisions and packs
@@ -233,8 +247,16 @@ makes the page save, accept or discard.
   just before the rename, but it is not atomic.
 - What the editor keeps in the browser for the address `127.0.0.1:<port>`, as it does for any
   site. Whatever else is later served from that same port, on the same machine, could read that
-  copy. The port is a free one each time the command starts. Save the file, which is in the
-  project, rather than relying on that copy, and use a browser profile you trust.
+  copy. The port is a free one each time the command starts, so the copy cannot be opened from the
+  next run's address: save the file, which is in the project, rather than relying on that copy,
+  and use a browser profile you trust. The page says so when it has no working code or the link
+  is gone, and offers a download.
+- With the link on, the code in two more places while it stands. It is printed on stderr, so
+  whatever reads or logs that stream has it: an MCP host that keeps stderr, or a terminal scrollback
+  another person reads. And it is in the temporary page the browser is opened through, which a
+  program running as the same user can read during the moments it exists. Another account on the
+  machine can reach neither: the page is mode `0600` in a folder of its own, and no process
+  argument holds the code.
 - A person who saves without looking at what changed on disk. The link refuses the save and keeps
   both versions; which one is right is theirs to decide.
 
@@ -256,18 +278,24 @@ outside this server.
   call, refused sizes, labelled refusals, no writes, no network, no apply tool, and the real
   stdio process serving all six tools.
 - `cli/src/link/session.test.ts` - the one-time code (used, expired, wrong), the secret compared
-  without leaking, two sessions kept apart, one pending suggestion, and a stop that ends
-  everything.
+  without leaking, two sessions kept apart, one pending suggestion, what a page takes back, and a
+  stop that ends everything.
 - `cli/src/link/linkedFile.test.ts` - the one file: refused saves for a change on disk, for a
-  parent or a file swapped for a link, for a body that does not read, and a failed write that
-  leaves the old file whole.
+  parent or a file swapped for a link, for a file this user may not write, for a body that does
+  not read, and a failed write that leaves the old file whole.
 - `cli/src/link/serveLink.test.ts` and `serveLink.file.test.ts` - the port on 127.0.0.1: wrong
   Host and foreign Origin refused, only listed files served with no way to walk out, the headers
   on every answer, pairing once, a save only with the revision it opened with and never over a
-  change on disk, oversized and malformed bodies, the connection cap, a stop that closes it, and
-  a hung-up client or a stop mid-save that leaves the file whole.
+  change on disk, two saves taken one after the other, what is shared taken back, oversized and
+  malformed bodies, the connection cap, a stop that closes it, and a hung-up client or a stop
+  mid-save that leaves the file whole.
+- `cli/src/link/browserOpener.test.ts` - the page the browser is opened through: only this user
+  can read it, the opener is given the file and never the code, and it is removed by hand, by
+  the code expiring, by a pairing and by a stop.
 - `cli/src/mcp/linkTools.test.ts` - the three tools offered only with the link on: labelled
   output, a stale suggestion refused, a patch that does not hold refused with a repair, and
   everything refused after a stop.
 - `scripts/build-plugins.test.mjs` - the packed command with `--link`: it prints the address on
-  stderr, serves the editor, pairs once and answers `open_diagram` over stdio.
+  stderr, serves the editor, pairs once and answers `open_diagram` over stdio; and with a
+  stand-in for the platform's opener, it opens the browser through a private page that holds no
+  code in any argument and is gone once the page paired.
