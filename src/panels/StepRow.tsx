@@ -63,7 +63,7 @@ export function StepRow({ flowId, model, nameOf, step, diagramLabel, index, firs
   const { updateStep, removeStep, moveStep, addVariant } = actions
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => {
-    if (chosen) row.current?.scrollIntoView({ block: 'nearest' })
+    if (chosen) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [chosen])
   const change = (patch: Partial<Step>) => updateStep(flowId, step.id, patch)
   // The diagram this step could go into: the one opened by the first block it lights that opens any.

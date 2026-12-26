@@ -74,6 +74,7 @@ function Question({ origin: { share, version }, linkMadeAt, place, onSent, onCan
           </select>
         </label>
       )}
+      {model && !active && <p className="share__note" role="status">Choose a scenario before sending your question.</p>}
       {model && active && (
         <label className="field">
           <span className="field__label">Step</span>
