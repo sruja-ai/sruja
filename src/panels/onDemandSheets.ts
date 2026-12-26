@@ -25,6 +25,7 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
   { name: 'Change impact', load: () => import('./impactSheets.ts').then((part) => part.ImpactSheet), isOpen: (ui) => ui.impact !== null, close: (ui) => ui.setImpact(null) },
   { name: 'What this link touches', load: () => import('./impactSheets.ts').then((part) => part.LinkImpactSheet), isOpen: (ui) => ui.linkImpact !== null, close: (ui) => ui.setLinkImpact(null) },
   { name: 'Link to a published system', load: () => import('./LinkSystemSheet.tsx').then((part) => part.LinkSystemSheet), isOpen: (ui) => ui.linkingSystem !== null, close: (ui) => ui.setLinkingSystem(null) },
+  { name: 'Architecture timeline', load: () => import('./TimelineDialog.tsx').then((part) => part.TimelineDialog), isOpen: (ui) => ui.timeline, close: (ui) => ui.setTimeline(false) },
   { name: 'Compare designs', load: () => import('./CompareDialog.tsx').then((part) => part.CompareDialog), isOpen: (ui) => ui.comparing, close: (ui) => ui.setComparing(false) },
   { name: 'Sequence', load: () => import('./SequenceSheet.tsx').then((part) => part.SequenceSheet), isOpen: (ui) => ui.sequencing, close: (ui) => ui.setSequencing(false) },
   // Whether this build offers the discussion of a team link. MoreMenu.tsx reads the same switch. Each reads it directly, so a build
