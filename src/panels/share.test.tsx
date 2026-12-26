@@ -295,6 +295,12 @@ describe('the two modes', () => {
     expect(withAuth(personal, { hd: null, personalGoogle: true, sessionFailed: true }, true).teamReady).toBe(false)
   })
 
+  it('asks a personal account signed in before the service took them to sign in again', () => {
+    const early = (personalEnabled: boolean) => words(draw({ ...withAuth({ ...standing, personalEnabled }, { hd: null }, true) }))
+    expect(early(true)).toContain('Sign in again to make team links with your personal Google account.')
+    expect(early(false)).toContain('requires a Google Workspace account')
+  })
+
   it('asks for sign-in before assuming which accounts the service supports', () => {
     const personal = draw({ canTeam: true, teamReady: false })
     expect(personal).toContain('share-mode-team')

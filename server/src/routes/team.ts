@@ -267,7 +267,7 @@ export async function putTeam(
   const who = await signInForTeam(request, env, at)
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
   const personal = existing ? existing.personalTeam === true : !who.hd
-  if (personal && !existing && !(env.PERSONAL_TEAMS && who.personalGoogle && verifiedPerson(who).email && signInIsFresh(who, at))) return reply(403, allowed, { error: 'team' })
+  if (personal && !existing && !(who.personalGoogle && verifiedPerson(who).email && signInIsFresh(who, at))) return reply(403, allowed, { error: 'team' })
   if (existing && existing.mode === 'team' && !mayPublish(existing, who.uid, new Date(at))) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
   // The link keeps its history, watchers and channels, and all of them belong to the Workspace it was made in. An owner

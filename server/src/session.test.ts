@@ -42,7 +42,7 @@ describe('POST /me/session', () => {
     const back = await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
 
     expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: null } })
-    expect(deps.claims.get('user-1')).toEqual({})
+    expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true })
   })
 
   it('refuses without a Firebase bearer or a Google token', async () => {
@@ -114,27 +114,18 @@ describe('POST /me/session', () => {
     await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
     expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com' })
 
-    // A personal account clears hd and leaves the rest alone.
+    // A personal account clears hd, is marked as personal and leaves the rest alone.
     deps.verifyGoogle = async () => ({ sub: 'google-sub-1' })
     await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
-    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer' })
+    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', personalGoogle: true })
   })
 })
 
-it('marks a confirmed personal sign-in only when enabled and clears it on Workspace sign-in', async () => {
+it('marks a confirmed personal sign-in and clears the mark on Workspace sign-in', async () => {
   const deps = fakeDeps({ verifyGoogle: async () => ({ sub: 'google-sub-1' }) })
-  await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps, true)
+  await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps)
   expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true })
   const work = fakeDeps({ findUser: async () => ({ providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims: { personalGoogle: true } }) })
-  await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, work, true)
+  await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, work)
   expect(work.claims.get('user-1')).toEqual({ hd: 'example.com' })
-})
-
-it('keeps a confirmed personal account able to manage existing links after creation is disabled', async () => {
-  const deps = fakeDeps({
-    verifyGoogle: async () => ({ sub: 'google-sub-1' }),
-    findUser: async () => ({ providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims: { personalGoogle: true } }),
-  })
-  await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps, false)
-  expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true })
 })

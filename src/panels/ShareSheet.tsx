@@ -80,7 +80,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                   <span className="share__note">We signed you in, but could not confirm your Workspace just now, so team links stay off. Try signing in again below.</span>
                 )}
                 {!sheet.teamReady && !sheet.workspaceUnsure && (
-                  <span className="share__note">{sheet.personalUnsupported ? 'This service requires a Google Workspace account for new team links.' : 'Sign in with Google to check whether you can make a team link.'}</span>
+                  <span className="share__note">{sheet.personalUnsupported ? sheet.personalEnabled ? 'Sign in again to make team links with your personal Google account.' : 'This service requires a Google Workspace account for new team links.' : 'Sign in with Google to check whether you can make a team link.'}</span>
                 )}
                 {/* The sign-in is in the choice that needs it, not a list above: whoever is not in signs in here. While
                     that choice waits, the sign-in stands under the sheet's own primary action. */}

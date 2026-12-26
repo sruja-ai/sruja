@@ -209,7 +209,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
     const token = await firebaseAuth().idToken()
     if (!token) {
       setEnding(false)
-      setTrouble(ownOrigin ? 'Sign in with a Google Workspace account to stop a team link.' : 'Sign in to stop this link.')
+      setTrouble(ownOrigin ? 'Sign in with Google to stop a team link.' : 'Sign in to stop this link.')
       return
     }
     const ended = isTeam ? await endTeamShare(row.id, token) : await endOwnedShare(row.id, token)
