@@ -869,6 +869,13 @@ mark.map-tree__hit {
   color: var(--ink-700);
 }
 
+.packs__policy {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
+}
+
 .compare__deployed,
 .compare__diffs,
 .describe__file {

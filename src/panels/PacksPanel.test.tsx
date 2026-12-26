@@ -1,6 +1,8 @@
+import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('react/jsx-dev-runtime', { spy: true })
 // The panel is drawn once, the way a server draws a page, so each store is read as it is now (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('@xyflow/react', () => ({ useReactFlow: () => ({}) }))
@@ -59,5 +61,40 @@ describe('the Production readiness profile (roadmap #165)', () => {
   it('the questions arrive from the core pack\u2019s optional rules', () => {
     const optional = packRegistry.activeFor([core]).packs.flatMap((pack) => (pack.rules ?? []).filter((rule) => rule.defaultOff === true).map((rule) => rule.id))
     expect(optional).toEqual(expect.arrayContaining(['core-no-owner', 'core-no-runbook', 'core-no-dashboard']))
+  })
+})
+
+describe('company policy discovery from pack settings (#864)', () => {
+  beforeEach(() => {
+    vi.mocked(jsxDEV).mockClear()
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: model([node('svc1', 'service'), node('db1', 'database')]), packs: [core] })
+    useUi.setState({ toasts: [], checking: false })
+  })
+
+  it('explains advisory vs CI checks, session vs saved policies, and which owner field is read', () => {
+    const said = renderToStaticMarkup(<PacksPanel />)
+
+    expect(said).toContain('Company policies')
+    expect(said).toContain('No code or pull request is needed')
+    expect(said).toContain('advisory design checks')
+    expect(said).toContain('do not block CI')
+    expect(said).toContain('stay in this session until you add them to this diagram’s review')
+    expect(said).toContain('owner property')
+    expect(said).toContain('Owner in About')
+    expect(said).toContain('Create or import a policy')
+  })
+
+  it('opens the policy sheet when Create or import a policy is activated', () => {
+    renderToStaticMarkup(<PacksPanel />)
+    const button = vi.mocked(jsxDEV).mock.calls
+      .filter(([tag]) => tag === 'button')
+      .map(([, props]) => props as { children?: unknown; onClick?: () => void })
+      .find((props) => props.children === 'Create or import a policy')
+
+    expect(button?.onClick).toBeTypeOf('function')
+    expect(useUi.getState().checking).toBe(false)
+    button?.onClick?.()
+    expect(useUi.getState().checking).toBe(true)
   })
 })
