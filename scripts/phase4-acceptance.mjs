@@ -81,12 +81,30 @@ const viewOf = (page) =>
 const openId = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').open)
 const address = (page) => page.url()
 
-/** The way the bar tells it: the system, then each crumb's name, top first. */
-async function theWay(page) {
+/** The bar's accessible location: nav label, switcher (when shown), ancestor crumbs, fold button, and current diagram name. */
+async function wayParts(page) {
   return page.evaluate(() => {
-    const names = Array.from(document.querySelectorAll('.topbar__trail .system-switcher__trigger, .topbar__trail .topbar__crumb-name')).map((one) => one.textContent?.trim() ?? '')
-    return names
+    const nav = document.querySelector('.topbar__trail')
+    const systemEl = nav?.querySelector('.system-switcher__trigger')
+    const system = systemEl?.textContent?.trim() ?? null
+    const ancestors = Array.from(nav?.querySelectorAll('.topbar__crumb-name') ?? []).map((one) => one.textContent?.trim() ?? '')
+    const fold = nav?.querySelector('.topbar__crumb-fold')
+    const current = document.querySelector('.topbar__diagram-name')?.textContent?.trim() ?? null
+    return {
+      navLabel: nav?.getAttribute('aria-label') ?? null,
+      system,
+      ancestors,
+      foldLabel: fold?.getAttribute('aria-label') ?? null,
+      foldCount: nav?.querySelectorAll('.topbar__crumb-fold').length ?? 0,
+      current,
+    }
   })
+}
+
+/** The way the bar tells it: the system (when shown), each ancestor crumb, then the current diagram name. */
+async function theWay(page) {
+  const parts = await wayParts(page)
+  return [...(parts.system ? [parts.system] : []), ...parts.ancestors, ...(parts.current ? [parts.current] : [])]
 }
 
 const rowOf = (page, name) => page.locator('[role="treeitem"]', { hasText: name }).first()
@@ -151,37 +169,82 @@ async function run() {
     assert.equal(await openId(page), API_ID, 'the marker opens the child')
     assert.equal(await page.evaluate(() => history.length), historyBefore + 1, 'exactly one entry pushed')
     assert.ok(address(page).includes(`system=${PAYMENTS_ID}&diagram=${API_ID}`), `the address names the child: ${address(page)}`)
+    const wayInfo = await wayParts(page)
+    assert.equal(wayInfo.navLabel, 'The way here', 'the breadcrumb nav has its accessible label')
+    assert.equal(wayInfo.current, 'Payment API, inside', 'the current diagram is shown in the bar title')
+    assert.ok(!wayInfo.ancestors.includes('Payment API, inside'), 'the current diagram is not duplicated as an ancestor crumb')
     const way = await theWay(page)
     assert.deepEqual(way, ['Payments', 'Payments overview', 'Payment API, inside'], `the bar tells the way: ${way.join(' › ')}`)
     assert.equal(await page.evaluate(() => document.querySelector('.react-flow__node.selected')?.getAttribute('data-id') ?? null), null, 'nothing is picked on a plain arrival')
     await shot(page, '02-in-the-api-by-the-marker')
 
-    // The press: the room round the mark is measured at three zooms, read from the styles themselves,
-    // so the measure needs no click and cannot be put off by where the block happens to stand. The
-    // edge presses are taken at the fitted view, where the mark stands clear of the bar; the one
-    // place a mark is covered is with its block flush against the header, which a pan moves aside —
-    // the same corner the count of questions has always hung from.
+    // The press: the room round the mark is measured at three settled zooms (100%, ~50%, ~20%).
+    // The room itself includes the mark's counter-scale (--mark-scale), so the true screen size is
+    // `room * zoom * markScale`. Since PR #444 caps the room at 44 canvas units so it cannot bleed
+    // into adjacent blocks, the expected screen size is 24×24 when 44*zoom >= 24 (zoom >= ~0.545),
+    // and max(markRect, 44*zoom) below that. We also check real hit-testing via elementFromPoint.
     const up = page.getByRole('button', { name: 'Open the diagram above' })
+    const settleZoom = async (targetZoom) => {
+      await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } })
+      await page.keyboard.press('0')
+      await page.waitForTimeout(300)
+      for (let step = 0; step < 14; step++) {
+        const current = await viewOf(page)
+        if (current && current.zoom <= targetZoom + 0.02) break
+        await page.keyboard.press('-')
+        await page.waitForTimeout(260)
+      }
+      await page.waitForTimeout(300)
+    }
     const roomAt = () =>
       page.evaluate(() => {
         const mark = document.querySelector('.opens-marker--corner')
         if (!mark) return null
+        const wrap = mark.closest('.opens-marker-wrap')
         const room = getComputedStyle(mark, '::before')
         const canvas = mark.closest('.canvas')
         const zoom = Number((canvas && getComputedStyle(canvas).getPropertyValue('--zoom')) || 1) || 1
-        // The 0.5 of the assertion below is the reading of the zoom against the drawn transform, a
-        // rounding of the measurement alone; the room itself is 24.
-        return { w: parseFloat(room.width) * zoom, h: parseFloat(room.height) * zoom, y: mark.getBoundingClientRect().y }
+        const markScale = Number((wrap && getComputedStyle(wrap).getPropertyValue('--mark-scale')) || 1) || 1
+        const rect = mark.getBoundingClientRect()
+        const barBottom = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0
+        const centerX = rect.left + rect.width / 2
+        const centerY = rect.top + rect.height / 2
+        const uncovered =
+          centerY > barBottom && centerY < window.innerHeight && centerX > 0 && centerX < window.innerWidth
+        const hit = uncovered ? document.elementFromPoint(centerX, centerY) : null
+        return {
+          zoom,
+          markScale,
+          w: parseFloat(room.width) * zoom * markScale,
+          h: parseFloat(room.height) * zoom * markScale,
+          markW: rect.width,
+          markH: rect.height,
+          y: rect.y,
+          uncovered,
+          hitsMark: Boolean(hit?.closest('.opens-marker-wrap')),
+        }
       })
 
-    for (const [name, steps] of [['100%', 0], ['50%', 3], ['20%', 6]]) {
+    for (const [name, targetZoom] of [['100%', 1], ['50%', 0.512], ['20%', 0.2]]) {
       if ((await openId(page)) !== ROOT_ID) await up.click()
       await page.waitForTimeout(350)
-      await page.keyboard.press('0')
-      for (let at = 0; at < steps; at++) await page.keyboard.press('-')
-      await page.waitForTimeout(250)
+      await settleZoom(targetZoom)
       const room = await roomAt()
-      assert.ok(room && room.w >= 23.5 && room.h >= 23.5, `the mark is pressable at ${name}: ${room?.w}×${room?.h} on the screen`)
+      assert.ok(room, `the mark is present at ${name}`)
+      assert.ok(Math.abs(room.zoom - targetZoom) <= 0.08, `settled near ${name} zoom (got ${room.zoom.toFixed(3)})`)
+      if (44 * room.zoom >= 24) {
+        assert.ok(room.w >= 23.5 && room.h >= 23.5, `the mark is pressable at ${name}: ${room.w.toFixed(2)}×${room.h.toFixed(2)} on the screen`)
+      } else {
+        const expectedW = Math.max(room.markW, 44 * room.zoom)
+        const expectedH = Math.max(room.markH, 44 * room.zoom)
+        assert.ok(
+          Math.abs(room.w - expectedW) <= 0.8 && Math.abs(room.h - expectedH) <= 0.8,
+          `the mark keeps its capped #444 hit room at ${name} (zoom ${room.zoom.toFixed(3)}): got ${room.w.toFixed(2)}×${room.h.toFixed(2)}, expected ${expectedW.toFixed(2)}×${expectedH.toFixed(2)}`,
+        )
+      }
+      if (room.uncovered) {
+        assert.equal(room.hitsMark, true, `the mark answers elementFromPoint at ${name} (zoom ${room.zoom.toFixed(3)})`)
+      }
     }
 
     // The edges: at the fitted view, where the mark stands in the open. A press near each corner
@@ -286,13 +349,18 @@ async function run() {
     assert.equal(await openId(page), CHAT_ROOT_ID, 'the switcher opens Chat where its visitor was')
     await jumpTo(page, 'Level 8, inside')
     assert.equal(await openId(page), await page.evaluate(() => JSON.parse(localStorage.getItem('sruja')).diagrams.find((one) => one.name === 'Level 8, inside').id), 'the deep level opens')
+    let foldedInfo = await wayParts(page)
     let foldedWay = await theWay(page)
-    assert.ok(foldedWay.length <= 4 && (await page.locator('.topbar__crumb-fold').count()) === 1, `the way is folded: ${foldedWay.join(' › ')}`)
+    assert.ok(foldedWay.length <= 4 && foldedInfo.foldCount === 1, `the way is folded: ${foldedWay.join(' › ')}`)
+    assert.equal(foldedInfo.current, 'Level 8, inside', 'the folded bar still names the current diagram')
+    assert.ok(foldedInfo.foldLabel?.includes('Diagrams between') && foldedInfo.foldLabel?.includes('Level 8, inside'), `the fold button describes its hidden range: ${foldedInfo.foldLabel}`)
     await shot(page, '06-folded-eight-deep')
 
     // The fold's names are reached by the keys alone.
     await page.locator('.topbar__crumb-fold').click()
     await page.waitForSelector('[role="menu"] [role="menuitem"]')
+    const foldedNames = await page.locator('[role="menu"] [role="menuitem"]').allTextContents()
+    assert.ok(foldedNames.includes('Level 3, inside'), `the fold lists hidden ancestors: ${foldedNames.join(', ')}`)
     await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(450)
@@ -303,7 +371,7 @@ async function run() {
       `the fold opened a hidden level by the keys: ${walkedTo?.name}`,
     )
 
-    // An ancestor renamed, and the bar says so at once.
+    // An ancestor renamed, and the bar says so at once (including inside the fold menu).
     await jumpTo(page, 'Level 3, inside')
     await jumpTo(page, 'Level 8, inside')
     // Rename the level 3 diagram from the Map's own row menu.
@@ -317,8 +385,19 @@ async function run() {
     await renameBox.fill('Vault, inside')
     await renameBox.press('Enter')
     await page.waitForTimeout(500)
+    foldedInfo = await wayParts(page)
     foldedWay = await theWay(page)
-    assert.ok(foldedWay.some((one) => one === 'Level 3, inside') === false || (await page.locator('.topbar__crumb-fold').count()) === 0, 'the bar no longer says the old name where it showed it')
+    assert.ok(!foldedWay.includes('Level 3, inside'), 'the visible bar no longer says the old name')
+    if (foldedInfo.foldCount > 0) {
+      await page.locator('.topbar__crumb-fold').click()
+      await page.waitForSelector('[role="menu"] [role="menuitem"]')
+      const renamedFold = await page.locator('[role="menu"] [role="menuitem"]').allTextContents()
+      assert.ok(renamedFold.includes('Vault, inside'), `the fold menu shows the renamed ancestor: ${renamedFold.join(', ')}`)
+      assert.ok(!renamedFold.includes('Level 3, inside'), `the fold menu dropped the old name: ${renamedFold.join(', ')}`)
+      await page.keyboard.press('Escape')
+    } else {
+      assert.ok(foldedWay.includes('Vault, inside'), `the unfolded bar shows the renamed ancestor: ${foldedWay.join(' › ')}`)
+    }
 
     // The switcher opens from the bar itself, with the Map folded away.
     await page.getByRole('button', { name: 'Show only icons' }).click()
