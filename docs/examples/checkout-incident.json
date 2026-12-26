@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "web",
+      "type": "client",
+      "name": "Storefront",
+      "props": {}
+    },
+    {
+      "id": "s1",
+      "type": "service",
+      "name": "Checkout",
+      "props": {
+        "instances": 3,
+        "stateless": true
+      }
+    },
+    {
+      "id": "s2",
+      "type": "service",
+      "name": "Orders",
+      "props": {
+        "instances": 3,
+        "stateless": true
+      }
+    },
+    {
+      "id": "s3",
+      "type": "service",
+      "name": "Payments",
+      "props": {
+        "instances": 3,
+        "stateless": true
+      }
+    },
+    {
+      "id": "orders",
+      "type": "database",
+      "name": "Order history",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true,
+        "owner": "Sales"
+      }
+    },
+    {
+      "id": "bank",
+      "type": "externalSystem",
+      "name": "Card processor",
+      "props": {}
+    },
+    {
+      "id": "ledger",
+      "type": "database",
+      "name": "Payment ledger",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "events",
+      "type": "queue",
+      "name": "Order events",
+      "props": {
+        "durable": true
+      }
+    },
+    {
+      "id": "worker",
+      "type": "service",
+      "name": "Fulfilment",
+      "props": {
+        "instances": 3,
+        "stateless": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "s1",
+      "to": "s2",
+      "props": {
+        "call": "sync",
+        "retries": 2,
+        "timeoutMs": 4000,
+        "idempotent": true,
+        "circuitBreaker": true
+      },
+      "label": "Create"
+    },
+    {
+      "id": "e2",
+      "from": "s2",
+      "to": "s3",
+      "props": {
+        "call": "sync",
+        "retries": 2,
+        "timeoutMs": 1000,
+        "idempotent": true,
+        "circuitBreaker": true
+      },
+      "label": "Charge"
+    },
+    {
+      "id": "buy",
+      "from": "web",
+      "to": "s1",
+      "label": "Buy",
+      "props": {
+        "interaction": "call",
+        "call": "sync",
+        "protocol": "http",
+        "timeoutMs": 15000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "idempotent": true
+      }
+    },
+    {
+      "id": "save",
+      "from": "s2",
+      "to": "orders",
+      "label": "Save",
+      "props": {
+        "interaction": "writes",
+        "call": "sync",
+        "protocol": "sql",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "idempotent": true
+      }
+    },
+    {
+      "id": "auth",
+      "from": "s3",
+      "to": "bank",
+      "label": "Authorise",
+      "props": {
+        "interaction": "call",
+        "call": "sync",
+        "protocol": "http",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "idempotent": true
+      }
+    },
+    {
+      "id": "record",
+      "from": "s3",
+      "to": "ledger",
+      "label": "Record",
+      "props": {
+        "interaction": "writes",
+        "call": "sync",
+        "protocol": "sql",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "idempotent": true
+      }
+    },
+    {
+      "id": "publish",
+      "from": "s2",
+      "to": "events",
+      "label": "Publish",
+      "props": {
+        "interaction": "sends",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "idempotent": true
+      }
+    },
+    {
+      "id": "ship",
+      "from": "events",
+      "to": "worker",
+      "label": "Dispatch",
+      "props": {
+        "interaction": "takes",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "idempotent": true
+      }
+    }
+  ],
+  "layout": {
+    "web": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 76
+    },
+    "s1": {
+      "x": 40,
+      "y": 236,
+      "w": 200,
+      "h": 76
+    },
+    "s2": {
+      "x": 365,
+      "y": 236,
+      "w": 200,
+      "h": 76
+    },
+    "s3": {
+      "x": 690,
+      "y": 236,
+      "w": 200,
+      "h": 76
+    },
+    "orders": {
+      "x": 365,
+      "y": 40,
+      "w": 200,
+      "h": 76
+    },
+    "bank": {
+      "x": 690,
+      "y": 40,
+      "w": 200,
+      "h": 76
+    },
+    "ledger": {
+      "x": 690,
+      "y": 432,
+      "w": 200,
+      "h": 76
+    },
+    "events": {
+      "x": 365,
+      "y": 432,
+      "w": 200,
+      "h": 76
+    },
+    "worker": {
+      "x": 40,
+      "y": 432,
+      "w": 200,
+      "h": 76
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ],
+  "policies": [
+    {
+      "schemaVersion": 1,
+      "id": "finance",
+      "name": "Finance controls",
+      "version": "1.0.0",
+      "maintainer": "Risk",
+      "description": "Name a recovery owner for every database that receives writes.",
+      "rules": [
+        {
+          "id": "store-owner",
+          "severity": "high",
+          "appliesTo": [
+            "database"
+          ],
+          "when": {
+            "all": [
+              {
+                "hasIncoming": {
+                  "prop": "interaction",
+                  "in": [
+                    "writes",
+                    "read-write"
+                  ]
+                }
+              },
+              {
+                "prop": "owner",
+                "isEmpty": true
+              }
+            ]
+          },
+          "question": "Who owns recovery for this database?",
+          "why": "An on-call team must reconcile payments after an outage.",
+          "suggestion": "Record the team in the database owner property.",
+          "control": {
+            "source": "Recovery standard §4",
+            "owner": "Finance engineering",
+            "evidence": "On-call rotation and most recent restore drill"
+          }
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "name": "Place an order",
+      "id": "flow0",
+      "steps": [
+        {
+          "id": "f0s0",
+          "type": "message",
+          "edge": "buy",
+          "caption": "Submit the basket"
+        },
+        {
+          "id": "f0s1",
+          "type": "message",
+          "edge": "e1",
+          "caption": "Create an order"
+        },
+        {
+          "id": "f0s2",
+          "type": "message",
+          "edge": "save",
+          "caption": "Save the pending order"
+        },
+        {
+          "id": "f0s3",
+          "type": "message",
+          "edge": "e2",
+          "caption": "Request payment"
+        },
+        {
+          "id": "f0s4",
+          "type": "message",
+          "edge": "auth",
+          "caption": "Authorise the card"
+        },
+        {
+          "id": "f0s5",
+          "type": "message",
+          "edge": "record",
+          "caption": "Persist the result"
+        },
+        {
+          "id": "f0s6",
+          "type": "message",
+          "edge": "publish",
+          "caption": "Publish the paid order"
+        },
+        {
+          "id": "f0s7",
+          "type": "message",
+          "edge": "ship",
+          "caption": "Start fulfilment"
+        }
+      ]
+    },
+    {
+      "name": "Lost payment response",
+      "id": "flow1",
+      "steps": [
+        {
+          "id": "f1s0",
+          "type": "message",
+          "edge": "e1",
+          "caption": "Submit the order"
+        },
+        {
+          "id": "f1s1",
+          "type": "message",
+          "edge": "e2",
+          "caption": "Request payment"
+        },
+        {
+          "id": "f1s2",
+          "type": "message",
+          "edge": "auth",
+          "caption": "The processor approves"
+        },
+        {
+          "id": "f1s3",
+          "type": "message",
+          "edge": "record",
+          "caption": "The ledger commits but the response is lost"
+        },
+        {
+          "id": "f1s4",
+          "type": "message",
+          "edge": "e2",
+          "caption": "Orders retries the payment with the same key"
+        },
+        {
+          "id": "f1s5",
+          "type": "message",
+          "edge": "e1",
+          "caption": "If Orders returns an error after its retries, Checkout repeats the whole request"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "finance",
+  "name": "Finance controls",
+  "version": "1.0.0",
+  "maintainer": "Risk",
+  "description": "Name a recovery owner for every database that receives writes.",
+  "rules": [
+    {
+      "id": "store-owner",
+      "severity": "high",
+      "appliesTo": [
+        "database"
+      ],
+      "when": {
+        "all": [
+          {
+            "hasIncoming": {
+              "prop": "interaction",
+              "in": [
+                "writes",
+                "read-write"
+              ]
+            }
+          },
+          {
+            "prop": "owner",
+            "isEmpty": true
+          }
+        ]
+      },
+      "question": "Who owns recovery for this database?",
+      "why": "An on-call team must reconcile payments after an outage.",
+      "suggestion": "Record the team in the database owner property.",
+      "control": {
+        "source": "Recovery standard §4",
+        "owner": "Finance engineering",
+        "evidence": "On-call rotation and most recent restore drill"
+      }
+    }
+  ]
+}
