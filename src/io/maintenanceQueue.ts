@@ -109,8 +109,9 @@ export function maintenanceQueueOf(rows: readonly PortfolioRow[]): MaintenanceQu
     if (system.owner === '') {
       const root = system.root ?? system.drawings[0]
       owners.push({
-        // Three parts where a drawing key has two: no drawing id can fold the owner line into itself.
-        key: JSON.stringify([system.id, 'owner', 'system']),
+        // Three parts where a drawing key has two, with null where a drawing id would stand: no
+        // drawing id can fold the owner line into itself.
+        key: JSON.stringify([system.id, null, 'owner']),
         systemId: system.id,
         systemName: system.name,
         diagramId: root?.id ?? '',

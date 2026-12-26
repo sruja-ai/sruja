@@ -106,7 +106,7 @@ describe('the maintenance queue of a scan', () => {
       row('b'),
     ])
     expect(queue.owners).toHaveLength(1)
-    expect(queue.owners[0]).toMatchObject({ key: JSON.stringify(['a', 'owner', 'system']), systemId: 'a', diagramId: 'a-root', drawingName: 'Root' })
+    expect(queue.owners[0]).toMatchObject({ key: JSON.stringify(['a', null, 'owner']), systemId: 'a', diagramId: 'a-root', drawingName: 'Root' })
     expect(queue.owners[0]?.reasons).toEqual([{ category: 'owner', words: 'No owner recorded for the system', lens: 'about' }])
     expect(queue.owners[0]?.counts).toMatchObject({ questions: 0 })
   })
