@@ -1,4 +1,4 @@
-import { reviewSections, useCardFocus } from './prioritySections.ts'
+import { reviewSections, useCardFocus, useCardReasons } from './prioritySections.ts'
 import { reviewCounts, questionWords } from '../io/reviewCounts.ts'
 import { Info } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
@@ -95,6 +95,7 @@ export function Findings() {
   const displayedOpen = view === 'conceptual' ? conceptualOpen : open
   const groups = useMemo(() => reviewSections(groupFindings(displayedOpen, packs)), [displayedOpen, packs])
   const rememberFocus = useCardFocus(groups)
+  const reasonFor = useCardReasons(useDiagrams(state => state.id))
   const deploymentCards = useMemo(() => mergeFindings(deploymentOpen), [deploymentOpen])
   const deploymentKeys = useMemo(() => new Set(deploymentCards.map(presentationKey)), [deploymentCards])
   const openCards = useMemo(
@@ -262,11 +263,12 @@ export function Findings() {
               return (
                 <FindingCard
                   key={key}
+                  reason={reasonFor(key)}
                   open={reviewOpen.includes(key)}
                   onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, key))}
                   question={question}
                   about={aboutOf(question)}
-                  pack={severalPacks || groupKey === 'first' ? packOf(question.findings[0]!) : undefined}
+                  pack={severalPacks ? packOf(question.findings[0]!) : undefined}
                   quietAdvisory={quietAdvisory}
                   nameOf={nameOf}
                   inputs={questionInputs(question, model, packs, nameOf)}

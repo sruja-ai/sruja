@@ -53,6 +53,25 @@ try {
         await first.getByRole('button', { name: /^Put this question aside/ }).first().evaluate(el => el.click())
         await page.waitForFunction(n => document.querySelectorAll('.review__group .finding').length === n, keys.length - 3)
         assert(await page.evaluate(() => document.activeElement === document.body))
+
+        // The final four are in priority order. Three regroup by pack, so the next
+        // question is no longer necessarily at the index of the one just removed.
+        const dismiss = async (index, count) => {
+          const control = cards.nth(index).getByRole('button', { name: /^Put this question aside/ }).first()
+          await control.press('Enter')
+          await page.waitForFunction(n => document.querySelectorAll('.review__group .finding').length === n, count - 1)
+        }
+        for (let n = keys.length - 3; n > 4; n--) await dismiss(n - 1, n)
+        const retained = await cards.nth(1).getAttribute('data-question')
+        const why = cards.nth(1).locator('.finding__why-toggle')
+        if (await why.getAttribute('aria-expanded') !== 'true') await why.press('Enter')
+        await dismiss(0, 4)
+        assert.equal(await first.count(), 0)
+        const next = cards.filter({ has: page.locator('.finding__main:focus') })
+        assert.equal(await next.getAttribute('data-question'), retained)
+        assert.equal(await next.locator('.finding__why-toggle').getAttribute('aria-expanded'), 'true')
+        for (let n = 3; n > 0; n--) await dismiss(0, n)
+        await page.locator('#tab-review:focus').waitFor()
       }
       await page.close()
     }
