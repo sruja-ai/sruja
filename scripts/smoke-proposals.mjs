@@ -66,6 +66,17 @@ try {
         op: 'update', target: 'block', id, changes: { name: 'Proposal ' + index },
       })) },
     })
+    if (width === 1440) {
+      const unsafe = JSON.parse(task(base))
+      unsafe.proposal.operations = [{ op: 'update', target: 'block', id: base.nodes[0].id, changes: { opens: 'missing' } }]
+      await field.fill(JSON.stringify(unsafe))
+      await button('Preview proposal').click()
+      await dialog.getByText(/Cannot change the diagrams linked/).waitFor()
+      await button('Accept').first().click()
+      await dialog.getByText(/Cannot change the diagrams linked/).waitFor()
+      assert.ok(await button('Apply to local draft (1)').isDisabled())
+      assert.deepEqual(await current(), base)
+    }
     await field.fill(task(base))
     await button('Preview proposal').click()
     const review = page.getByRole('region', { name: 'Proposed change' })

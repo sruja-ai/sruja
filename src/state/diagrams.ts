@@ -49,6 +49,7 @@ import { withReadablePolicies } from '../model/appliedPolicies.ts'
 import { tellPoliciesLeftOut } from './policyWarnings.ts'
 import type { Model } from '../model/types.ts'
 import { sameDiagram } from './history.ts'
+import { registerDraftChildren } from './draftStructure.ts'
 import { useDiagram, watchHistory } from './store.ts'
 import { keptUndo } from './undoKeeper.ts'
 import { contentWentBack, contentWentForward, restoreContentSeqs, noteContentChange } from './editClock.ts'
@@ -1092,6 +1093,11 @@ export function createDiagramsState(): DiagramsState {
 }
 
 export const useDiagrams = create<DiagramsState>(createDiagramsState)
+
+registerDraftChildren(() => {
+  const { id } = useDiagrams.getState()
+  return keptSave().diagrams.filter(d => d.parent?.diagramId === id)
+})
 
 // The order of every change is kept against this store's diagram: the watcher is told when the
 // diagram's own history moves, so "take that back" can answer to the newer of it and a step.

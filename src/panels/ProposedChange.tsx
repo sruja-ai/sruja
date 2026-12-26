@@ -1,3 +1,4 @@
+import { draftStructureProblem } from '../state/draftStructure.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
 import type { Model } from '../model/types.ts'
@@ -102,7 +103,9 @@ export function ProposalReview({ plan, packs, recheck }: { plan: ProposedChange;
     let current = true
     if (stale) return
     void checkedDraft(plan, selected, packs).then(draft => {
-      if (current) setReview({ selected, packs, draft, impact: consequences(plan.base, draft, packs) })
+      if (!current) return
+      const issue = draftStructureProblem(plan.base, draft)
+      setReview(issue ? { selected, packs, issue } : { selected, packs, draft, impact: consequences(plan.base, draft, packs) })
     }).catch(reason => { if (current) setReview({ selected, packs, issue: problem(reason) }) })
     return () => { current = false }
   }, [plan, packs, selected, stale])
@@ -157,7 +160,10 @@ export function ProposalReview({ plan, packs, recheck }: { plan: ProposedChange;
       setNotice('Load the missing packs before applying this draft.')
       return
     }
-    if (!useDiagram.getState().commitDraft(plan.base, review.draft)) return
+    if (!useDiagram.getState().commitDraft(plan.base, review.draft)) {
+      setNotice(draftStructureProblem(plan.base, review.draft) ?? 'Could not apply this draft. Check the current diagram and editing access.')
+      return
+    }
     if (useUi.getState().timeline) useUi.getState().setTimeline(false)
     else useUi.getState().setComparing(false)
     useUi.getState().toast('info', 'Local draft updated. Review the questions before publishing.')

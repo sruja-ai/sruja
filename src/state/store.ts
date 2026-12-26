@@ -1,3 +1,4 @@
+import { draftStructureProblem } from './draftStructure.ts'
 import { planBlockTypeChange } from '../model/changeBlockType.ts'
 import { create } from 'zustand'
 import type { JsonValue, Model, Props } from '../model/types.ts'
@@ -325,7 +326,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       return { ok: true }
     },
     commitDraft: (base, next) => {
-      if (useDiagram.getState().model !== base || useUi.getState().viewOnly) return false
+      if (useDiagram.getState().model !== base || useUi.getState().viewOnly || useUi.getState().staleTab) return false
+      const issue = draftStructureProblem(base, next)
+      if (issue) {
+        useUi.getState().toast('error', issue)
+        return false
+      }
       commit(next)
       return true
     },
