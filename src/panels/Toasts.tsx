@@ -65,18 +65,19 @@ function ToastItem({ toast }: { toast: Toast }) {
             {toast.detail}
           </div>
         )}
-        {toast.action && (
+        {[toast.action, toast.otherAction].map((action) => action && (
           <button
+            key={action.label}
             type="button"
             className="toast__action"
             onClick={() => {
-              toast.action?.run()
+              action.run()
               dismiss()
             }}
           >
-            {toast.action.label}
+            {action.label}
           </button>
-        )}
+        ))}
       </div>
       <button type="button" className="toast__close" aria-label="Dismiss this message" onClick={dismiss}>
         <X size={14} />

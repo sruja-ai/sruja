@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState } from 'react'
 import { READER_LIMIT } from '../io/shareProtocol.ts'
 import { ReaderBatch } from './ReaderBatch.tsx'
+import { useGithubSignIn } from './useGithubSignIn.ts'
 import type { LinkAccessChange, LinkAccess } from '../io/linkAccess.ts'
 
 export function LinkReaders({ owned, busy, change }: {
@@ -9,6 +10,7 @@ export function LinkReaders({ owned, busy, change }: {
   change: (asked: LinkAccessChange) => void
 }) {
   const readerId = useId()
+  const hasGithub = useGithubSignIn(owned.personalTeam === true)
   const input = useRef<HTMLInputElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const focusCancel = useCallback((button: HTMLButtonElement | null) => { button?.focus() }, [])
@@ -63,7 +65,7 @@ export function LinkReaders({ owned, busy, change }: {
       {!named && <p className="share__note">This list limits access only when you choose named people. Add pending reviewers before restricting access so they can still decide.</p>}
       {named && readers.length > 0 && <p className="share__note">Removing a reader keeps any review assignment. If they lose access, replace them in Version review.</p>}
       <p className="share__note">{readers.length} of {READER_LIMIT} readers</p>
-      <ReaderBatch personal={owned.personalTeam} readers={readers} busy={busy} change={change} />
+      <ReaderBatch personal={owned.personalTeam} hasGithub={hasGithub} readers={readers} busy={busy} change={change} />
       {(readers.length > 8 || search) && (
         <input name="find-reader" type="search" aria-label="Find a reader" placeholder="Find a reader" className="text-input"
           value={search} onChange={event => setSearch(event.target.value)} />
@@ -102,7 +104,7 @@ export function LinkReaders({ owned, busy, change }: {
         change({ action: 'add-reader', email })
       }}>
         <label className="field" htmlFor={readerId}>
-          <span className="field__label">{owned.personalTeam ? 'Reader’s Google account email' : 'Reader’s Workspace email'}</span>
+          <span className="field__label">{owned.personalTeam ? hasGithub ? 'Email address the reader signs in with' : 'Reader’s Google account email' : 'Reader’s Workspace email'}</span>
           <input id={readerId} ref={input} type="email" className="text-input" required maxLength={255} value={clear ? '' : address} onChange={(event) => {
             setAddress(event.target.value)
             setSubmitted('')

@@ -18,7 +18,7 @@ export function LinkAccess({ id, prepareOnRead, onManage, children }: {
     if (section.current?.contains(document.activeElement)) focusSheetClose(section.current)
   }, [])
   const state = useLinkAccess(id, prepareOnRead, beforeAccountChange)
-  return children(state, state.uid ? <LinkAccessControl key={state.uid} state={state} sectionRef={section} onManage={onManage} /> : null)
+  return children(state, state.signIn ? <LinkAccessControl key={state.signIn} state={state} sectionRef={section} onManage={onManage} /> : null)
 }
 
 function focusSheetClose(section: HTMLElement | null) {

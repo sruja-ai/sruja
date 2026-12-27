@@ -42,9 +42,12 @@ if (!hashKey && !onlyThisMachine) {
   process.exit(1)
 }
 
+// Turn on only once GitHub is set up as a provider in Firebase. See the README.
+const GITHUB_SIGN_IN = process.env.GITHUB_SIGN_IN === 'true'
+
 // Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
-const session = googleClientId ? sessionDeps(googleClientId) : null
+const session = googleClientId ? sessionDeps(googleClientId, GITHUB_SIGN_IN) : null
 
 // The Slack app the service installs into a Workspace. Both halves or none: with one, nothing is connected or sent, and the
 // routes say `setup` rather than half-do it. The secret stays in this environment and goes to Slack alone.
@@ -75,6 +78,7 @@ const env: Omit<Env, 'clientAddress'> = {
   NOTICE_WRITES: process.env.NOTICE_WRITES === 'true',
   // Turn on only once no revision from before this one takes publishes, or their systems go unrecorded. See the README.
   DEPENDANTS: process.env.DEPENDANTS === 'true',
+  GITHUB_SIGN_IN: GITHUB_SIGN_IN && session !== null,
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://app.sruja.ai',
   // Turn on only after the Slack app exists with its three scopes and its redirect URL. See the README.
   SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true',

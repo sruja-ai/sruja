@@ -8,7 +8,7 @@ import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { DirectoryFinder } from './DirectoryFinder.tsx'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { resultIdOf } from './openDirectorySystem.ts'
 import { useWorkspaceAccount } from './useWorkspaceAccount.ts'
 import './linked-system.css'
@@ -27,7 +27,7 @@ export function LinkSystemSheet() {
       {account.state === 'signed-out' && (
         <>
           <p className="share__note">Sign in with your Workspace account to find the systems other teams have published.</p>
-          <SignInWithGoogle />
+          <SignInButtons googleOnly />
         </>
       )}
       {account.state === 'no-workspace' && <p className="share__note">{account.note}</p>}

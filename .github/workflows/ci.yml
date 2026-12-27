@@ -307,6 +307,8 @@ jobs:
       # The check job already verifies TypeScript. Build here with smoke defaults.
       - run: npx vite build
       - run: npm run smoke:chromium
+      # The security policy of the live app, on a page opened again with a saved diagram.
+      - run: node scripts/smoke-hosting-policy.mjs
       - run: node scripts/smoke-diagrams.mjs
       - run: node scripts/smoke-lenses.mjs
       - run: node scripts/smoke-proposals.mjs
@@ -337,48 +339,7 @@ jobs:
       # gate itself is `npm run smoke:perf` on a development machine.
       - run: SMOKE_PERF_REPORT=1 npm run smoke:perf
 
-  publish:
-    needs: [check, server, chromium]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.second.outputs.page_url }}
-    steps:
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: site
-          path: dist
-      # Failed-job retries reuse the checked site. Give each upload a distinct name
-      # so deploy-pages can select this attempt even when earlier uploads remain.
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: dist
-          name: github-pages-${{ github.run_attempt }}
-          # .well-known/security.txt is in a folder that starts with a dot.
-          include-hidden-files: true
-      # GitHub can take a few seconds to list a finished upload, and deploy-pages asks once and fails when it is missing,
-      # so a failed deploy is tried a second time. The job fails if that one fails too.
-      - id: deployment
-        continue-on-error: true
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
-      - if: steps.deployment.outcome == 'failure'
-        run: sleep 15
-      - id: second
-        if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
-
-  # Puts the checked app and the home page (site/) on Firebase Hosting, at the sites firebase.json names. The Pages copy
-  # of the app above stays as the way back.
+  # Puts the checked app and the home page (site/) on Firebase Hosting, at the sites firebase.json names.
   # Google trusts this workflow only for a push to main in the app-hosting environment (docs/app-hosting.md).
   publish-sites:
     needs: [check, server, chromium]

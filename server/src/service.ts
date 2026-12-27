@@ -52,7 +52,7 @@ export type Env = {
    * Who is sending `Authorization: Bearer <Firebase ID token>`, if anyone. `authTime` is the seconds since the epoch
    * of their last sign-in. A token that does not verify (including a revoked one) is nothing.
    */
-  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; personalGoogle?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean } | null>
+  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; personalGoogle?: boolean; personalGithub?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean } | null>
   /** Owned and team links. Without it, only anonymous sealed shares are kept. */
   RECORDS?: ShareStore
   /** Tells a team link's chat channels: one post per webhook url. Wired in `main.ts` with `fetch`; tests stand in. */
@@ -65,6 +65,8 @@ export type Env = {
   NOTICE_WRITES?: boolean
   /** Whether listing or publishing a listed link records which systems its blocks point at, and `/s/<name>/dependants` answers. */
   DEPENDANTS?: boolean
+  /** Whether people may sign in with GitHub. `verifyFirebase` applies it; this one tells the app to offer the button. */
+  GITHUB_SIGN_IN?: boolean
   /** Where the app lives, for the link a channel notice points at. */
   APP_ORIGIN?: string
   /** Whether a review assignment may be told to a reviewer in Slack. Off, every `/s/<name>/slack` path is a path that is not there. */

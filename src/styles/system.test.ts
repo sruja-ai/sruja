@@ -63,6 +63,8 @@ const BY_HAND: readonly (readonly [selector: string, what: string, length: strin
   ["[data-theme='dark'] .share__google.is-quiet", 'background', '#131314', "Google's approved dark-theme button fill, the quiet way in on a dark sheet"],
   ["[data-theme='dark'] .share__google.is-quiet", 'border-color', '#8e918f', "the dark-theme button's own stroke, as that spec draws it"],
   ["[data-theme='dark'] .share__google.is-quiet", 'color', '#e3e3e3', "the dark-theme button's own words on its dark fill"],
+  ['.share__github-mark', 'fill', '#000', "GitHub's logo rules allow its mark in black or white only"],
+  ["[data-theme='dark'] .is-quiet .share__github-mark", 'fill', '#fff', "GitHub's white mark, on the dark button"],
   ['.flows__kind', 'line-height', 'var(--control-m)', 'a label standing where a control would be, as tall as that control'],
   // The link to here keeps its words small but reaches the height a finger is counted against
   // (TARGET, scripts/smoke-webkit.mjs): the padding is that reach less the words it grows from, and

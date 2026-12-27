@@ -230,7 +230,7 @@ also catch it: a broken origin answers `origin` instead of `proof`. Then set, in
 The next build of the site hands it to the app as `VITE_SHARE_SERVICE`. Until it is set, the site has
 no Share row: a link is offered only where there is a service to make it through. Setting the variable
 does not build the site by itself — after setting it, start a new build of `main` (re-run the last
-**Check** workflow run for `main` from the Actions tab), and the Pages deploy carries the address.
+**Check** workflow run for `main` from the Actions tab), and its publish carries the address.
 
 To check the service is alive:
 
@@ -276,7 +276,7 @@ are wanted, and a maintainer approves the new credential. No Slack app is made b
 
 ### 9. Optional: map a custom domain
 
-The live app origin is `https://app.sruja.ai` (GitHub Pages custom domain; `sruja-ai.github.io/sruja/` redirects there). `ALLOWED_ORIGINS` names both so a share still works if someone hits the Pages address directly. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
+The live app origin is `https://app.sruja.ai` (Firebase Hosting, [app-hosting.md](app-hosting.md)); `sruja-ai.github.io/sruja/` redirects there. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
 
 ## After it is out
 

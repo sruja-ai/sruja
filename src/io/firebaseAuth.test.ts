@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leftUnsure, noteUnsure } from './firebaseAuth.ts'
+import { canUseTeamLinks, leftUnsure, noteUnsure, ownerOf } from './firebaseAuth.ts'
 import type { StorageLike } from './storage.ts'
 
 /*
@@ -50,11 +50,17 @@ describe('the note of a sign-in left unconfirmed', () => {
   // says who is in, the confirmed sign-in and the sign-out take it away, and a user whose claims say
   // nothing of a Workspace reads the note back. None of that is done in a page, so the source is read.
   it('is written at the sign-in for who is in, and read wherever the claims say nothing of a Workspace', () => {
-    const [auth] = Object.values(import.meta.glob<string>('./firebaseAuth.ts', { eager: true, query: '?raw', import: 'default' }))
+    const [signIn, auth] = Object.values(import.meta.glob<string>(['./confirmSignIn.ts', './firebaseAuth.ts'], { eager: true, query: '?raw', import: 'default' }))
 
-    expect(auth).toMatch(/noteUnsure\(pageStorage\(\), firebaseUser\.uid, true\)/)
-    expect(auth).toMatch(/noteUnsure\(pageStorage\(\), firebaseUser\.uid, false\)/)
+    expect(signIn).toMatch(/noteUnsure\(pageStorage\(\), user\.uid, !session\.ok && !isRefused\)/)
     expect(auth).toMatch(/noteUnsure\(pageStorage\(\), who\?\.uid \?\? '', false\)/)
     expect(auth).toMatch(/leftUnsure\(pageStorage\(\), user\.uid\)/)
   })
+})
+
+it('names Google and GitHub sign-ins of one account differently, and counts both as able to use team links', () => {
+  const google = { uid: 'one', email: null, hd: null, personalGoogle: true } as const
+  const github = { uid: 'one', email: null, hd: null, provider: 'github', personalGithub: true } as const
+  expect(ownerOf(github)).not.toBe(ownerOf(google))
+  expect([google, github, null, { uid: 'one', email: null, hd: null, provider: 'github', sessionFailed: true } as const].map(canUseTeamLinks)).toEqual([true, true, false, false])
 })

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { ATTENTION_LABELS, attentionOf, linkCopiesOf, reasonWords } from '../io/maintenance.ts'
 import type { AttentionReason, LinkCopy } from '../io/maintenance.ts'
 import { pageStorage } from '../io/storage.ts'
@@ -45,7 +45,7 @@ function useAttention() {
   const packs = useDiagram((state) => state.packs)
   const own = useOwnLinks()
   // The dates read for another account are not used.
-  const ends = own.uid !== null && own.uid === firebaseAuth().current()?.uid ? own.ends : NO_ENDS
+  const ends = own.owner !== null && own.owner === ownerOf(firebaseAuth().current()) ? own.ends : NO_ENDS
   const [now] = useState(Date.now)
   return useMemo(() => {
     const diagrams = diagramsWithLive(id, model, kept, name)

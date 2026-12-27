@@ -18,6 +18,7 @@ import { openWatched } from './linkOpen.ts'
 
 const as = (over: Partial<AuthApi> = {}): AuthApi => ({
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -152,7 +153,7 @@ describe('My links', () => {
     const [auth] = Object.values(import.meta.glob<string>('../io/firebaseAuth.ts', { eager: true, query: '?raw', import: 'default' }))
 
     // The try again signs in once more, and the links are read back for whoever is in then.
-    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?showLinks\(await readLinks\(\)\)/)
+    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?showLinks\(await readLinks\(\)/)
     // It asks once at a time: while a try stands, the press is held.
     expect(links).toMatch(/disabled=\{trying\}/)
     expect(links).toMatch(/Trying…/)
