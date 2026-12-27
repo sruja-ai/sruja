@@ -66,7 +66,8 @@ export const bundle = (model) => ({ version: 2, diagrams: [{ id: 'orders', name:
 export async function startService(vite, initial = FIRST, over = {}) {
   const load = (path) => vite.ssrLoadModule(path)
   const { fakeTeamService } = await load('/src/testing/teamService.ts')
-  const { sendTeamShare, shareFetchIs, shareServiceIs } = await load('/src/io/share.ts')
+  const { sendTeamShare } = await load('/src/io/teamPublish.ts')
+  const { shareFetchIs, shareServiceIs } = await load('/src/io/share.ts')
   const { changeLinkAccess } = await load('/src/io/teamAccess.ts')
   const service = fakeTeamService(Date.now, false, over)
   for (const uid of ['ana', 'ben']) service.signUp(uid, DOMAIN)
