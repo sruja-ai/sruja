@@ -476,6 +476,26 @@ describe('team link review', () => {
     expect((await change(changes(1, spaced), reader)).status).toBe(200)
   })
 
+  it('keeps the format characters that joined emoji, Persian and Sinhala are written with in review reasons and notes', async () => {
+    const { change, readers } = await world('named')
+    await readers(reader, peer)
+    const kept = ['Family 👩\u200D👧\u200D👦', 'این می\u200Cشود', 'Seen: ශ්\u200Dරී ලංකාව', 'A soft\u00ADhyphen']
+    // A version is asked for review once, so one note carries every kind of format character.
+    const note = 'Family 👩\u200D👧\u200D👦, می\u200Cشود and a soft\u00ADhyphen'
+    expect((await change({ ...request(1), note })).status, JSON.stringify(note)).toBe(201)
+    for (const reason of kept) {
+      expect((await change(changes(1, reason), reader)).status, JSON.stringify(reason)).toBe(200)
+    }
+  })
+
+  it('treats a review reason of only format characters as missing', async () => {
+    const { change, readers } = await world('named')
+    await readers(reader, peer)
+    for (const reason of ['\u200D'.repeat(3), '\u200C', '\u00AD']) {
+      expect(await change(changes(1, reason)), JSON.stringify(reason)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    }
+  })
+
   it('writes nothing until reviews are turned on, and what was decided still reads', async () => {
     const { env, db, call, change, ask, publish, review, readers } = await world('named')
     await readers(reader, peer)

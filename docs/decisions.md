@@ -1576,9 +1576,13 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
   The share service's `ALLOWED_ORIGINS` names both, so a browser that hits either address can share.
   Turnstile is made for `sruja.ai`, which covers its subdomains.
 - **The home page is at `https://sruja.ai`**, apart from the app, since 27 December 2026. New visitors met an empty
-  editor that did not say what Sruja is. The page is in `site/` and is served by Firebase Hosting. A person publishes it:
-  `npm run build:home`, then `npx firebase-tools deploy --only hosting --project <id>`. It loads nothing from other
-  sites, because diagrams saved before the move are still in browsers' storage under that address.
+  editor that did not say what Sruja is. The page is in `site/` and is served by Firebase Hosting.
+  CI publishes it with the app (`docs/app-hosting.md`). It loads nothing from other sites, because diagrams saved before the move are still in browsers' storage under that address.
+- **The app is moving to Firebase Hosting**, decided on 27 December 2026. GitHub Pages cannot send security headers, and
+  its terms rule out running a commercial service. `ci.yml` publishes each checked build to both places. Pages stays as
+  the way back until the `app` DNS record points at Firebase and the app has been checked there. The content security
+  policy in `firebase.json` only reports for now; enforce it after sign-in, the Drive picker, sharing and image export
+  have run on the live address without a report. The setup is in `docs/app-hosting.md`. It leaves out `frame-ancestors`, because the app allows for being embedded.
 - **One site, and no staging site.** The owner's call, on 12 December: an app this size does not
   carry two environments. `main` is what is live, and a pull request is where a change is looked
   at before it gets there.
