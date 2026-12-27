@@ -42,6 +42,9 @@ At sign-in the app sends GitHub's access token to `POST /me/session` once. The s
 account ID and the verified primary address, stores both as Firebase claims, and does not keep the token. An account
 without a verified primary address gets 403 `email`. The address counts for seven days, then the person signs in again.
 
+Before turning it on, check with test accounts what Firebase does when one address signs in with GitHub first and Google
+second. It is expected to keep the user, and so the links it owns, and to drop the GitHub sign-in, which then stops working here.
+
 To turn it off, set the switch back to `false`. Links stay stored, and GitHub accounts cannot open or change them until it is on again.
 
 ## Updating an existing service

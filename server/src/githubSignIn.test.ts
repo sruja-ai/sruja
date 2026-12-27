@@ -20,10 +20,11 @@ beforeEach(() => {
 const NOW = Date.now()
 const SECONDS = Math.floor(NOW / 1000)
 const DAY = 86_400
-const linked = { providerData: [{ providerId: 'github.com', uid: '42' }] }
+const confirmed = { githubSub: '42', githubEmail: 'ana@mail.example', githubCheckedAt: SECONDS }
+const linked = { providerData: [{ providerId: 'github.com', uid: '42' }], customClaims: confirmed }
 const token = (over: Record<string, unknown> = {}) => ({
   uid: 'user-1', auth_time: SECONDS, email: 'claimed@firebase.example', email_verified: true,
-  githubSub: '42', githubEmail: 'ana@mail.example', githubCheckedAt: SECONDS,
+  ...confirmed,
   firebase: { sign_in_provider: 'github.com', identities: { 'github.com': ['42'] } }, ...over,
 })
 
@@ -51,14 +52,15 @@ describe('the Firebase check of a GitHub sign-in', () => {
     ['no address was confirmed', { githubEmail: undefined }],
     ['no time was kept', { githubCheckedAt: undefined }],
   ])('gives no personal account when %s', async (_label, over) => {
-    auth.verifyIdToken.mockResolvedValue(token(over))
-    auth.getUser.mockResolvedValue(linked)
+    // The token still carries what was confirmed before. Only the account as it is now counts.
+    auth.verifyIdToken.mockResolvedValue(token())
+    auth.getUser.mockResolvedValue({ ...linked, customClaims: { ...confirmed, ...over } })
     expect(await sessionDeps('client', true).verifyFirebase('bearer')).toEqual({ uid: 'user-1', signInProvider: 'github.com' })
   })
 
   it('counts freshness from the older of the sign-in and the check with GitHub', async () => {
-    auth.verifyIdToken.mockResolvedValue(token({ githubCheckedAt: SECONDS - 8 * DAY }))
-    auth.getUser.mockResolvedValue(linked)
+    auth.verifyIdToken.mockResolvedValue(token())
+    auth.getUser.mockResolvedValue({ ...linked, customClaims: { ...confirmed, githubCheckedAt: SECONDS - 8 * DAY } })
     expect((await sessionDeps('client', true).verifyFirebase('bearer'))?.authTime).toBe(SECONDS - 8 * DAY)
   })
 
@@ -70,6 +72,21 @@ describe('the Firebase check of a GitHub sign-in', () => {
     expect(await sessionDeps('client').verifyFirebase('bearer')).toBeNull()
     expect(sessionDeps('client')).not.toHaveProperty('verifyGithub')
   })
+})
+
+it('does not let an old token claim an invitation to an address GitHub no longer verifies', async () => {
+  const { call } = world()
+  await call(github('owner'), 'PUT', PERSONAL, { ...drawing, audience: 'personal' })
+  expect((await call(github('owner'), 'POST', `${PERSONAL}/access`, { action: 'add-reader', email: 'ana@mail.example' })).status).toBe(200)
+  auth.verifyIdToken.mockResolvedValue(token())
+  let customClaims: Record<string, unknown> = confirmed
+  auth.getUser.mockImplementation(async () => ({ ...linked, customClaims }))
+  auth.setCustomUserClaims.mockImplementation(async (_uid: string, next: Record<string, unknown>) => { customClaims = next })
+  const live = sessionDeps('client', true)
+
+  const back = await startSession({ bearer: 'old', githubAccessToken: 'token' }, { ...live, verifyGithub: async () => ({ id: '42', email: null }) })
+  expect(back).toEqual({ ok: false, error: 'email' })
+  expect((await call((await live.verifyFirebase('old'))!, 'GET', PERSONAL)).status).toBe(401)
 })
 
 describe('POST /me/session with a GitHub token', () => {
@@ -183,6 +200,7 @@ describe('what a GitHub account may do', () => {
       expect([401, 403, 404], `${method} ${path}`).toContain((await call(same, method, WORKSPACE + path, body)).status)
     }
     expect((await call(github('ana'), 'GET', '/directory')).status).toBe(403)
+    expect(await call(same, 'POST', `${WORKSPACE}/cancel`)).toEqual({ status: 403, body: { error: 'team' } })
     expect((await call(owner, 'GET', WORKSPACE)).status).toBe(200)
   })
 

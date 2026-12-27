@@ -55,7 +55,13 @@ export async function markNoticesRead(request: Request, env: Env, allowed: Allow
   const read = await readBody(request)
   if (!read) return reply(400, allowed, { error: 'word' })
   try {
-    await env.RECORDS!.markNoticesRead(who.uid, read)
+    const records = env.RECORDS!
+    if (who.signInProvider !== 'google.com') {
+      // One Firebase user can hold both sign-ins, so GitHub may clear only the notices it can see.
+      const shown = new Set((await records.noticesFor(who.uid, (link) => mayOpen(records, link, who, now))).map((one) => one.thread))
+      read.threads = read.threads.filter((one) => shown.has(one.id))
+    }
+    await records.markNoticesRead(who.uid, read)
     return reply(200, allowed, { ok: true })
   } catch {
     return reply(503, allowed, { error: 'unknown' })

@@ -25,10 +25,11 @@ export function sessionDeps(googleClientId: string, githubSignIn = false): Sessi
     const sub = Array.isArray(ids) && ids.length === 1 ? (ids[0] as unknown) : undefined
     if (typeof sub !== 'string' || sub === '') return null
     // Firebase drops an unverified GitHub sign-in when the same address signs in with Google, and keeps the account.
-    // A token made before that is good for up to an hour, so the link is read again here.
+    // A token made before that is good for up to an hour, so the link is read again here. The confirmed address comes from
+    // the same read, not from the token, so one that GitHub no longer verifies stops working at once.
     const user = await auth.getUser(decoded.uid)
     if (!user.providerData.some((one) => one.providerId === 'github.com' && one.uid === sub)) return null
-    const { githubSub, githubEmail, githubCheckedAt } = decoded
+    const { githubSub, githubEmail, githubCheckedAt } = user.customClaims ?? {}
     if (githubSub !== sub || typeof githubEmail !== 'string' || githubEmail === '' || typeof githubCheckedAt !== 'number') return said
     // The address was true when GitHub was asked, so access ends seven days after that, however new the sign-in is.
     return { ...said, personalGithub: true, authTime: Math.min(decoded.auth_time, githubCheckedAt), email: githubEmail, emailVerified: true }
