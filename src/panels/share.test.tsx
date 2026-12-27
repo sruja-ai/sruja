@@ -638,11 +638,11 @@ describe('the channels the owner tells', () => {
     expect(html).not.toContain('services/T0000')
   })
 
-  it('says of a switched-off channel why it is off', () => {
+  it('says of a switched-off channel why it is off and what brings it back', () => {
     const off = block({ ...HOOKS, list: [{ ...HOOK, disabled: true }] })
 
-    expect(words(off.html)).toContain('A hook that misses three times in a row is switched off.')
-    expect(words(block(HOOKS).html)).not.toContain('switched off')
+    expect(words(off.html)).toContain('Turned off after three missed updates. Remove and add a working URL again to turn it back on.')
+    expect(words(block(HOOKS).html)).not.toContain('Turned off')
   })
 
   it('says where an ask of the channels came to nothing', () => {
