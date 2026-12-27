@@ -30,7 +30,7 @@ const metrics = {
 type Metric = keyof typeof metrics
 type TaskMetric = 'openFollowUps' | 'overdueFollowUps'
 type SnapshotRow = Record<Exclude<Metric, TaskMetric>, number> & Record<TaskMetric, number | null> & {
-  grouped?: boolean; name: string; owner: string; inventory: string; evidence?: Record<keyof typeof evidenceMetrics, number>; standing?: string; capacity?: CapacitySnapshot
+  incompleteDrawing?: boolean; grouped?: boolean; name: string; owner: string; inventory: string; evidence?: Record<keyof typeof evidenceMetrics, number>; standing?: string; capacity?: CapacitySnapshot
 }
 export type PortfolioSnapshot = { scannedAt: string; scope: string; complete: boolean; total: number; systems: SnapshotRow[] }
 const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
@@ -48,6 +48,7 @@ function readSystem(value: unknown, scenario: unknown): SnapshotRow | null {
     missingEvidence: coverage.missingEvidence, overdueControls: 0,
     openFollowUps: open as number | null, overdueFollowUps: overdue as number | null,
   }
+  if (!value.diagrams.length) row.incompleteDrawing = true
   row.capacity = capacitySnapshot(scenario, value.diagrams)
   if (value.standing !== undefined) {
     const standing = readStanding(value.standing, value.version)
@@ -59,6 +60,7 @@ function readSystem(value: unknown, scenario: unknown): SnapshotRow | null {
   const inventory: string[] = []
   for (const diagram of value.diagrams) {
     if (!isRecord(diagram) || typeof diagram.name !== 'string' || !Array.isArray(diagram.policies) || !Array.isArray(diagram.controls)) return null
+    if (diagram.incomplete === true) row.incompleteDrawing = true
     for (const key of ['blockers', 'unverified', 'policyFindings', 'setAside'] as const) {
       if (!count(diagram[key])) return null
       const total = row[key] + diagram[key]
@@ -107,7 +109,7 @@ export function readPortfolioSnapshot(value: unknown): PortfolioSnapshot | null 
   return { scannedAt: value.scannedAt, scope: value.scope, complete: value.complete, total: value.total, systems }
 }
 
-function indexRows(rows: SnapshotRow[]) {
+export function indexRows(rows: SnapshotRow[]) {
   const index = new Map<string, SnapshotRow | null>()
   for (const row of rows) index.set(row.name, !row.name.trim() || index.has(row.name) ? null : row)
   return index

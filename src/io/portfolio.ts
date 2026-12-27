@@ -1,3 +1,4 @@
+import { noReserve, type CapacityReserve } from './capacityReserve.ts'
 import { reviewCards, sumReviewCounts } from './reviewCounts.ts'
 import { sizingPlan } from './serviceSizing.ts'
 export { sizingPlan } from './serviceSizing.ts'
@@ -128,14 +129,14 @@ export function withServiceTargets(portfolio: Portfolio, targets: ReadonlyMap<Ca
   }
 }
 
-export function portfolioFacts(portfolio: Portfolio, factor: number, limit: number) {
+export function portfolioFacts(portfolio: Portfolio, factor: number, limit: number, reserve: CapacityReserve = noReserve) {
   const today = followUpDay(new Date(portfolio.at))
   const conflicts = new Set(portfolio.inventory.filter(p => p.conflict).map(p => JSON.stringify([p.id, p.version])))
   const versions = new Map<string, number>()
   for (const policy of portfolio.inventory) versions.set(policy.id, (versions.get(policy.id) ?? 0) + 1)
   return portfolio.systems.map(system => {
     const { drawings } = system
-    const plans = drawings.map(d => sizingPlan(d, factor, limit))
+    const plans = drawings.map(d => sizingPlan(d, factor, limit, reserve))
     const services = plans.flat()
     const blockers = drawings.reduce((sum, d) => sum + d.blockers, 0)
     const conflict = drawings.some(d => d.policies.some(p => conflicts.has(JSON.stringify([p.id, p.version]))))
@@ -173,21 +174,30 @@ export function portfolioFacts(portfolio: Portfolio, factor: number, limit: numb
       'No recorded services': !services.length,
       'Unknown service load': services.some(s => s.extra === undefined),
     }
-    return { system, plans, flags, blockers, counts: sumReviewCounts(drawings.map(d => d.counts)) }
+    return { system, plans, flags, blockers, ...(reserve !== noReserve && { reserve: { ...reserve } }), counts: sumReviewCounts(drawings.map(d => d.counts)) }
   }).sort((a, b) => b.blockers - a.blockers || a.system.name.localeCompare(b.system.name))
 }
 
 export type PortfolioRow = ReturnType<typeof portfolioFacts>[number]
 
 /** Allowlist the export. No diagram bodies, comments, decision text, account tokens or team link ids. */
-export function portfolioReport(portfolio: Portfolio, shown: PortfolioRow[], factor: number, limit: number) {
+export function portfolioReport(portfolio: Portfolio, shown: PortfolioRow[], factor: number, limit: number, reserve: CapacityReserve = shown[0]?.reserve ?? noReserve) {
+  // Keep the filtered selection and per-service overrides. Recalculate flags and plans together
+  // so a different export multiplier, target or reserve cannot contradict the traffic totals.
+  const systems = shown.map(row => row.system)
+  const rows = portfolioFacts({ ...portfolio, systems }, factor, limit, reserve)
   return {
     blockerUnit: 'card',
     scannedAt: new Date(portfolio.at).toISOString(), scope: portfolio.workspace ? 'Listed Workspace links' : 'On this device',
     complete: portfolio.complete, unavailable: portfolio.unavailable, total: portfolio.systems.length,
-    trafficScenarios: trafficScenarios(shown.map(row => row.system), limit),
-    scenario: { peakMultiplier: factor, assumedRequestsPerSecondPerInstance: limit },
-    systems: shown.map(({ system, flags, plans }) => ({
+    trafficScenarios: trafficScenarios(systems, limit, undefined, reserve),
+    scenario: {
+      peakMultiplier: factor, assumedRequestsPerSecondPerInstance: limit,
+      ...(reserve.headroomPercent || reserve.unavailablePerService ? {
+        reserve: { headroomPercent: reserve.headroomPercent, unavailablePerService: reserve.unavailablePerService },
+      } : {}),
+    },
+    systems: rows.map(({ system, flags, plans }) => ({
       standing: system.standing === undefined ? undefined : readStanding(system.standing, system.version),
       openFollowUps: system.tasks === null ? null : system.tasks?.length,
       overdueFollowUps: system.tasks === null ? null : system.tasks?.filter(t => t.due < followUpDay(new Date(portfolio.at))).length,

@@ -14,7 +14,8 @@ import './policy-editor.css'
 
 const reserved = standard.offered.map(({ policy }) => policy)
 
-export function PolicyEditor({ source, leave, close, back }: {
+export function PolicyEditor({ source, leave, close, back, initialField }: {
+  initialField?: string
   source?: Policy
   leave: Ref<() => void>
   close: () => void
@@ -34,7 +35,7 @@ export function PolicyEditor({ source, leave, close, back }: {
   const [tried, setTried] = useState(false)
   const [preview, setPreview] = useState<Policy>()
   const [message, setMessage] = useState('')
-  const [focus, setFocus] = useState({ id: 'name' })
+  const [focus, setFocus] = useState({ id: initialField ?? 'name' })
   const problems = tried ? readDraft(draft, reserved).problems : {}
   const change = (patch: Partial<PolicyDraft>, id?: string) => {
     setDraft({ ...draft, ...patch })
@@ -43,7 +44,7 @@ export function PolicyEditor({ source, leave, close, back }: {
     if (id) setFocus({ id })
   }
   useLayoutEffect(() => {
-    const target = focus.id ? document.getElementById(focus.id) : document.querySelector<HTMLElement>('.policy-editor [aria-invalid="true"]')
+    const target = focus.id ? document.getElementById(focus.id) ?? document.getElementById('name') : document.querySelector<HTMLElement>('.policy-editor [aria-invalid="true"]')
     const details = target?.closest('details')
     if (details) details.open = true
     target?.focus()
