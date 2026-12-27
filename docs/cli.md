@@ -15,8 +15,9 @@ Releases after 0.14.0 include the package as `sruja-cli-<version>.tgz`, with sig
 
 ```sh
 gh attestation verify sruja-cli-<version>.tgz --repo sruja-ai/sruja \
-  --signer-workflow sruja-ai/sruja/.github/workflows/release-cli.yml
-npm install --global --ignore-scripts ./sruja-cli-<version>.tgz
+  --signer-workflow sruja-ai/sruja/.github/workflows/release-cli.yml \
+  --source-ref refs/tags/sruja-v<version> &&
+  npm install --global --ignore-scripts ./sruja-cli-<version>.tgz
 sruja --help
 ```
 

@@ -1,6 +1,7 @@
 # Attaches the CLI package and its signed build provenance to a release. The release job in ci.yml
 # starts this on the new tag, so the package and the commit named in its provenance match the tag.
-# If a run fails, start it again from the Actions tab with the release tag selected.
+# If this did not start, or a run failed, start it for the tag. A finished release is left as it is:
+#   gh workflow run release-cli.yml --repo sruja-ai/sruja --ref sruja-v<version>
 name: Release CLI
 
 on:
@@ -60,15 +61,43 @@ jobs:
         with:
           name: cli-package
           path: release
+      # The build job ran installed dependencies, so the file to sign is named from the tag here.
+      - name: Check the package and the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          package="sruja-cli-${GITHUB_REF_NAME#sruja-v}.tgz"
+          if [ "$(ls -A release)" != "$package" ] || [ ! -f "release/$package" ] || [ -L "release/$package" ]; then
+            echo "::error::Expected only $package from the build"
+            exit 1
+          fi
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$GITHUB_REF_NAME moved to $tagged after this run started"
+            exit 1
+          fi
+          uploaded=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | select(.state == "uploaded") | .name')
+          # The package is uploaded last, so a release that has it is complete.
+          if grep -qxF "$package" <<< "$uploaded"; then
+            echo "::notice::$GITHUB_REF_NAME already has $package"
+          else
+            echo "package=release/$package" >> "$GITHUB_OUTPUT"
+          fi
       - id: attest
+        if: steps.release.outputs.package != ''
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: release/*.tgz
-      - name: Attach the package and its provenance
+          subject-path: ${{ steps.release.outputs.package }}
+      - name: Attach the provenance, then the package
+        if: steps.release.outputs.package != ''
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          PACKAGE: ${{ steps.release.outputs.package }}
+        # --clobber replaces only what an unfinished run left: a complete release stops above.
         run: |
-          package=$(ls release/*.tgz)
-          cp "$BUNDLE" "$package.intoto.jsonl"
-          gh release upload "$GITHUB_REF_NAME" "$package" "$package.intoto.jsonl" --repo "$GITHUB_REPOSITORY"
+          cp "$BUNDLE" "$PACKAGE.intoto.jsonl"
+          gh release upload "$GITHUB_REF_NAME" "$PACKAGE.intoto.jsonl" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$GITHUB_REF_NAME" "$PACKAGE" --clobber --repo "$GITHUB_REPOSITORY"
