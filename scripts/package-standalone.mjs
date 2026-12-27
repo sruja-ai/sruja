@@ -92,10 +92,12 @@ export async function packageStandalone(options = {}) {
   return { version, commit, tarball, sums, digest }
 }
 
-/** Removes what names sruja.ai as the address of the site: the file for security reports, and the preview tags of the page. A standalone bundle is served from an address of its own.
+/** Removes what names sruja.ai as the address of the site: the file for security reports, and the preview tags of the
+ * page. A standalone bundle is served from an address of its own. The Slack redirect goes with them: it leads to a live
+ * invitation an offline bundle cannot keep alive.
  */
 export async function removeSiteAddress(stage) {
-  await rm(join(stage, '.well-known'), { recursive: true, force: true })
+  for (const name of ['.well-known', 'slack']) await rm(join(stage, name), { recursive: true, force: true })
   const page = join(stage, 'index.html')
   const html = await readFile(page, 'utf8')
   await writeFile(page, html.replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/(?:app\.)?sruja\.ai\/[^>]*>\r?\n/gm, ''))
