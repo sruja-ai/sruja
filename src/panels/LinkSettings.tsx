@@ -98,7 +98,7 @@ export function HooksBlock({
           {guideOpen && (
             <ul id={HOOK_GUIDE_ID} className="share__list share__note">
               <li><strong>Slack:</strong> Create an incoming webhook for the channel and paste its <code>hooks.slack.com</code> URL.</li>
-              <li><strong>Microsoft Teams Workflows and Azure Logic Apps:</strong> This service only accepts HTTPS <code>.logic.azure.com</code> hosts and posts plain JSON <code>{'{ "text": "..." }'}</code>. Current Teams Workflows URLs may use another host or payload format and are not guaranteed to work. If your URL is refused, copy and share the diagram link instead.</li>
+              <li><strong>Microsoft Teams Workflows and Azure Logic Apps:</strong> For an HTTPS trigger on a <code>.logic.azure.com</code> host, configure the workflow to accept JSON <code>{'{ "text": "..." }'}</code>. Current Teams Workflows URLs may use another host or payload format and are not guaranteed to work. If the URL is refused or the test message doesn’t arrive, copy and share the diagram link instead.</li>
               <li><strong>Google Chat:</strong> Add a webhook to the space and paste its <code>chat.googleapis.com</code> URL.</li>
               <li><strong>Privacy:</strong> Only HTTPS URLs on supported hosts are accepted. Full URLs stay on the server; only the host and last four characters appear here.</li>
               <li><strong>What gets sent:</strong> After a new version is saved (not the first publish), Sruja posts JSON <code>{'{ "text": "..." }'}</code> with the title, version, publisher email, optional note, up to 20 change-summary lines (plus a count of remaining lines), and a link to open where it changed.</li>
