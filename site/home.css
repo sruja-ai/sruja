@@ -42,6 +42,7 @@ a { color: var(--indigo-deep); text-underline-offset: 0.2em; }
 
 .skip { position: absolute; left: -999px; top: 8px; z-index: 5; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: #fff; }
 .skip:focus { left: 8px; }
+main:focus { outline: none; }
 
 .bar { display: flex; align-items: center; justify-content: space-between; padding: 16px var(--edge); }
 .bar nav { display: flex; align-items: center; gap: clamp(14px, 2.4vw, 30px); }
@@ -105,7 +106,7 @@ a { color: var(--indigo-deep); text-underline-offset: 0.2em; }
 .show__words p { max-width: 36rem; }
 .show img { width: 100%; border: 1.5px solid var(--line); border-radius: 16px; }
 
-.team { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: center; gap: clamp(36px, 5vw, 80px); padding: clamp(64px, 8vw, 112px) 0 clamp(64px, 8vw, 112px) var(--edge); overflow: hidden; background: var(--indigo); color: var(--on-indigo); }
+.team { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: center; gap: clamp(36px, 5vw, 80px); padding: clamp(64px, 8vw, 112px) 0 clamp(64px, 8vw, 112px) var(--edge); overflow: clip; background: var(--indigo); color: var(--on-indigo); }
 .team__words { display: grid; justify-items: start; gap: 24px; }
 .team__words p { max-width: 34rem; }
 .team ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; color: var(--on-indigo-soft); }
