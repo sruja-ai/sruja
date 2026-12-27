@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { promiseGate } from '../testing/promiseGate.ts'
 import type { Account } from './account.ts'
 
 type User = { uid: string; email: string; getIdToken: () => Promise<string>; getIdTokenResult: () => Promise<{ claims: object }> }
@@ -18,6 +19,8 @@ beforeEach(() => {
   databases = []
   stops = []
   initializeApp.mockReset().mockReturnValue({})
+  vi.stubEnv('VITE_SHARE_SERVICE', 'https://share.example.org')
+  vi.stubGlobal('fetch', async () => Response.json({ uid: 'ana', hd: 'example.org' }))
   vi.stubEnv('VITE_FIREBASE_API_KEY', 'key')
   vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', 'auth.example.org')
   vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'project')
@@ -39,18 +42,22 @@ afterEach(() => {
 })
 
 /** Loads the page again with `saved` as the session Firebase kept, and collects what a follower is told. */
-async function visit(saved: User | null = null) {
+async function visit(saved: User | null = null, signsIn = user) {
   vi.resetModules()
   const auth = { currentUser: saved, authStateReady: async () => {}, onIdTokenChanged: () => {} }
   vi.doMock('firebase/app', () => ({ initializeApp, getApp: () => ({}), getApps: () => [] }))
   vi.doMock('firebase/auth', () => ({
     getAuth: () => auth,
     GoogleAuthProvider: class {
-      static credentialFromResult = () => null
+      static credentialFromResult = () => ({ idToken: 'google' })
+    },
+    GithubAuthProvider: class {
+      static credentialFromResult = () => ({ accessToken: 'github' })
+      addScope() {}
     },
     signInWithPopup: async () => {
-      auth.currentUser = user
-      return { user }
+      auth.currentUser = signsIn
+      return { user: signsIn }
     },
     signOut: async () => { auth.currentUser = null },
   }))
@@ -136,4 +143,26 @@ it('tells nothing and notes nothing in a build without sign-in', async () => {
   await settle()
   expect(told).toEqual([])
   expect(entries.size).toBe(0)
+})
+
+it('finds the session after a reload while the service was still confirming the sign-in', async () => {
+  const { api } = await visit()
+  await settle()
+  const session = promiseGate()
+  vi.stubGlobal('fetch', () => session.promise.then(() => Response.json({ uid: 'ana', hd: 'example.org' })))
+  const signingIn = api.signInWithGoogle()
+  await vi.waitFor(() => expect(entries.get(NOTE)).toBe('1'))
+  const { told } = await visit(user)
+  await vi.waitFor(() => expect(told.at(-1)).toEqual(signedIn))
+  session.resolve()
+  await signingIn
+})
+
+it('does not note a GitHub sign-in that the service refused', async () => {
+  const byGithub = { ...user, getIdTokenResult: async () => ({ claims: { firebase: { sign_in_provider: 'github.com' } } }) }
+  const { api } = await visit(null, byGithub)
+  await settle()
+  vi.stubGlobal('fetch', async () => Response.json({ error: 'email' }, { status: 403 }))
+  await expect(api.signInWithGithub()).rejects.toThrow('unverified-email')
+  expect(entries.get(NOTE)).toBe('0')
 })

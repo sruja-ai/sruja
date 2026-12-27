@@ -132,6 +132,8 @@ function wire(): AuthApi {
   const tellCurrentUser = (hdHint: string | null = null, isNewSignIn = false): Promise<SignedIn | null> => {
     const read: Promise<SignedIn | null> = readCurrentUser(hdHint).then((next) => {
       if (read !== newestRead) return newestRead
+      // Also when nothing changed: the note can still say that someone is signed in after their session is gone.
+      noteSignIn(next !== null)
       if (isNewSignIn || JSON.stringify(next) !== JSON.stringify(who)) tell(next)
       return next
     })
@@ -156,8 +158,7 @@ function wire(): AuthApi {
     })
     // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
     await auth.authStateReady()
-    // Nothing is told when nobody is signed in, but the note can still say that someone is.
-    noteSignIn((await tellCurrentUser()) !== null)
+    await tellCurrentUser()
     return { authMod, ...signInMod }
   }
   let loaded: ReturnType<typeof load> | null = null
@@ -172,6 +173,8 @@ function wire(): AuthApi {
 
   const holdChanges = (): void => {
     isChangeHeld = true
+    // Firebase has saved the session already, so a reload before the service answers must find it.
+    noteSignIn(true)
   }
 
   const signIn = async (provider: SignInProvider): Promise<SignedIn | null> => {
