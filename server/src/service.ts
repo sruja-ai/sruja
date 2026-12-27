@@ -10,7 +10,7 @@ import { answerConfig } from './routes/session.ts'
 import { markNoticesRead, myNotices } from './routes/notices.ts'
 import { reviewsWaiting, teamReview } from './routes/review.ts'
 import { answerSealed } from './routes/share.ts'
-import { putTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
+import { putTeam, signInForTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
 /*
  * Anyone with the link can fetch an encrypted snapshot from the service. The link holds the
@@ -158,6 +158,16 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (sub !== undefined || old !== null || hookN !== null) return reply(404, allowed, { error: 'unknown' })
 
   if (request.method === 'GET' && isTeam && record) return teamOpen(request, env, name, record, gone, allowed, now)
+
+  // Refuse an unverifiable bearer on a missing or expired id so it matches a live team link (401).
+  // Delegate to answerSealed first so a live anonymous share (no Firestore record) still serves its bytes.
+  if (request.method === 'GET' && !record && request.headers.has('Authorization')) {
+    const at = now()
+    if ((await signInForTeam(request, env, at)) === 'refused') {
+      const sealed = await answerSealed(request, env, name, record, isTeam, gone, allowed, () => at)
+      return sealed.status === 404 ? reply(401, allowed, { error: 'word' }) : sealed
+    }
+  }
 
   if (request.method === 'PUT' && !request.headers.has(EDIT_HEADER) && request.headers.get('Content-Type')?.includes('application/json')) {
     return await putTeam(request, env, name, record, allowed, now())

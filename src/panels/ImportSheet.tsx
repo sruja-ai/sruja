@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { useUi } from '../state/ui.ts'
 import { DescribePreview } from './DescribePreview.tsx'
@@ -93,6 +94,10 @@ function ImportForm() {
   }
 
   const chooseDeployed = (file: File) => {
+    if (file.size > MAX_RESOURCE_FILE_BYTES) {
+      setTrouble({ message: `"${file.name}" is larger than 5 MiB.`, detail: 'Open a smaller file.' })
+      return
+    }
     void file.text().then(
       (content) => {
         setDeployedFile(file.name)

@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { blockForComponent, readBackstageCatalog, applyBackstage, collectSelections } from '../io/backstage.ts'
 import type { BackstagePreviewChoices } from '../io/backstage.ts'
 import type { BackstageComponent, BackstageResult, BackstageSelection } from '../io/backstage.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import type { BlockAbout, Model, ModelNode } from '../model/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -108,6 +109,11 @@ export function BackstageSheet() {
   }
 
   const readFile = async (file: File) => {
+    if (file.size > MAX_RESOURCE_FILE_BYTES) {
+      setChosen({})
+      setResult({ ok: false, error: `"${file.name}" is larger than 5 MiB. Open a smaller file.` })
+      return
+    }
     const text = await file.text()
     // A new catalog forgets what was confirmed for the last one: an overwrite decided for one file
     // must never silently stand for the next (the PR-200 review caught it surviving).

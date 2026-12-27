@@ -173,6 +173,20 @@ const contextItems = list({ oneOf: [
     system: id, diagram: id, id, target: { enum: ['diagram', 'flow', 'block', 'connection'] }, origin: { const: 'explicit' }, label: string, url: string,
   }, ['system', 'diagram', 'id', 'target', 'origin', 'url']),
   contextItem(['impact'], { ...endpoints, diagram: id, system: id, origin: { const: 'inferred' } }, ['diagram', 'system', 'id', 'from', 'to', 'origin']),
+  contextItem(['decision'], {
+    id, diagram: id, system: id, target: id, scope: { enum: ['diagram', 'target'] },
+    statement: string, date: string, link: string, truncated: { type: 'boolean' },
+  }, ['id', 'diagram', 'system', 'target', 'scope', 'statement']),
+  contextItem(['owner'], {
+    diagram: id, system: id, scope: { const: 'component' }, id, name: string, owner: string, source: { type: 'object' },
+  }, ['diagram', 'system', 'scope', 'id', 'name', 'owner']),
+  contextItem(['owner'], {
+    diagram: id, system: id, scope: { const: 'aspect' }, aspect: string, owner: string,
+  }, ['diagram', 'system', 'scope', 'aspect', 'owner']),
+  contextItem(['unconfirmed'], {
+    diagram: id, system: id, target: id, targetKind: { enum: ['block', 'connection'] },
+    property: string, origin: { enum: ['inferred', 'generated'] },
+  }, ['diagram', 'system', 'target', 'targetKind', 'property', 'origin']),
   contextItem(['warning'], { message: string }, ['message']),
 ] })
 const resourceRef = object({ id, type: id, name: string })
@@ -264,7 +278,7 @@ function tool(name: keyof typeof inputs, description: string) {
 export const schema = { $defs, object, list, string, strings, shortText, filledText, revision, trust, patch, repair }
 
 export const TOOLS = [
-  tool('system_context', 'Read a system or diagram by ID. Choose a component for callers and dependencies or a flow for authored steps. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
+  tool('system_context', 'Read a system or diagram by ID, including accepted architecture decisions (date and optional link; superseded omitted), component and aspect owners (or "unknown"), and unconfirmed facts. Choose a component for callers and dependencies or a flow for authored steps. Use links to find diagram, flow, component and connection URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),

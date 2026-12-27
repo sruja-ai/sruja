@@ -48,7 +48,7 @@ jobs:
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+          npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
 
       - id: auth
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
