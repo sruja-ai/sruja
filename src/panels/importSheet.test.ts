@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
@@ -145,6 +146,21 @@ describe('a Sruja diagram file chosen in the sheet', () => {
     const opened = await openDiagramFile(file)
 
     expect(opened).toEqual({ opened: false, refusal: { message: '"orders.json" could not be read in this browser.' } })
+    expect(saidOverThePage()).toEqual([])
+  })
+
+  it('that is over the 5 MiB bound is refused to the sheet before it is read, previewed or not', async () => {
+    const file = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'orders.json', { type: 'application/json' })
+    const read = vi.spyOn(file, 'text')
+
+    const previewed = await openDiagramFile(file, vi.fn<(lines: string[]) => void>())
+    expect(previewed).toEqual({ opened: false, refusal: { message: '"orders.json" is larger than 5 MiB.', detail: 'Open a smaller diagram.' } })
+
+    const opened = await openDiagramFile(file)
+    expect(opened).toEqual({ opened: false, refusal: { message: '"orders.json" is larger than 5 MiB.', detail: 'Open a smaller diagram.' } })
+
+    expect(read).not.toHaveBeenCalled()
+    expect(useUi.getState().importing).toBe(true)
     expect(saidOverThePage()).toEqual([])
   })
 

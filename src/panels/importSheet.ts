@@ -1,5 +1,6 @@
 import { withInputWatched } from '../state/watchForInput.ts'
 import { importDiagram } from '../io/importExport.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { openDescribedDeployed, openDescribedMermaid, openInPlaceOfBlank } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'
@@ -66,6 +67,10 @@ export async function openDiagramFile(file: File, preview?: (lines: string[]) =>
 }
 
 async function readDiagramFile(file: File, isHeard: () => boolean, preview?: (lines: string[]) => void): Promise<FileOpened> {
+  // Refused before its text is read, on the same bound the store's opening uses, so an oversized file is never read whole.
+  if (file.size > MAX_RESOURCE_FILE_BYTES) {
+    return { opened: false, refusal: { message: `"${file.name}" is larger than 5 MiB.`, detail: 'Open a smaller diagram.' } }
+  }
   let text: string
   try {
     text = await file.text()
