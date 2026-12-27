@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { label, panelTest, type Control } from '../testing/panelTest.ts'
 import { githubSignInIs } from '../io/githubSignIn.ts'
-import { SignInError } from '../io/signInError.ts'
+import { signInErrorFor } from '../io/signInErrorFor.ts'
 import { useUi } from '../state/ui.ts'
 import { MyLinks } from './MyLinks.tsx'
 import { clearSignInRefusal } from './signInRefusal.ts'
@@ -238,7 +238,7 @@ it('says when a sign-out does not go through, keeps the links, and clears them o
 
 it('explains a blocked window when the Workspace is tried again', async () => {
   who = { ...account, hd: null, sessionFailed: true }
-  signIn.mockRejectedValueOnce(new SignInError('popup-blocked', 'google'))
+  signIn.mockRejectedValueOnce(signInErrorFor('popup-blocked', 'google'))
   draw()
   click('Try again')
   await vi.waitFor(() => expect(draw()).toMatch(/role="alert"[^>]*>Your browser blocked/))
@@ -265,7 +265,7 @@ it('keeps the reason on show when a GitHub account is signed out during Try agai
   who = { uid: 'owner', email: null, hd: null, provider: 'github', sessionFailed: true }
   signInGithub.mockImplementation(async () => {
     changeAccount(null)
-    throw new SignInError('unverified-email', 'github')
+    throw signInErrorFor('unverified-email', 'github')
   })
   draw()
   click('Try again')

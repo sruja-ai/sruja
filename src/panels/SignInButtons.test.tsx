@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs, type SignedIn } from '../io/firebaseAuth.ts'
 import { githubSignInIs } from '../io/githubSignIn.ts'
-import { SignInError } from '../io/signInError.ts'
+import { signInErrorFor } from '../io/signInErrorFor.ts'
 import { panelTest } from '../testing/panelTest.ts'
 import { promiseGate } from '../testing/promiseGate.ts'
 import { SignInButtons } from './SignInButtons.tsx'
@@ -66,9 +66,9 @@ it('says nothing when the person closes the window', async () => {
 })
 
 it.each([
-  [new SignInError('popup-blocked', 'google'), 'allow pop-ups for this site'],
-  [new SignInError('no-connection', 'google'), 'Check your connection'],
-  [new SignInError('unknown', 'google'), 'Could not sign you in'],
+  [signInErrorFor('popup-blocked', 'google'), 'allow pop-ups for this site'],
+  [signInErrorFor('no-connection', 'google'), 'Check your connection'],
+  [signInErrorFor('unknown', 'google'), 'Could not sign you in'],
   [new Error('unexpected'), 'Could not sign you in'],
 ])('explains %s beside the button until the next try', async (error, words) => {
   signIn.mockRejectedValueOnce(error).mockResolvedValueOnce(null)
@@ -113,12 +113,12 @@ it.each([
 })
 
 it.each([
-  ['use-google', 'Use Sign in with Google instead'],
+  ['use-google', 'Sign in with Google once to connect GitHub'],
   ['unverified-email', 'Verify it in your GitHub email settings'],
   ['popup-blocked', 'blocked the GitHub sign-in window'],
 ] as const)('explains the GitHub error %s', async (reason, words) => {
   githubSignInIs(true)
-  signInGithub.mockRejectedValueOnce(new SignInError(reason, 'github'))
+  signInGithub.mockRejectedValueOnce(signInErrorFor(reason, 'github'))
   draw()
   click(GITHUB_NAME)
   await vi.waitFor(() => expect(draw()).toMatch(new RegExp(`role="alert"[^>]*>[^<]*${words}`)))
@@ -129,7 +129,7 @@ it('still says why a refused GitHub account was signed out when another sheet ha
   let tell: (who: SignedIn | null) => void = () => {}
   firebaseAuthIs({ ...firebaseAuth(), whenChanged: (heard) => { tell = heard; heard(null); return () => {} } })
   const refused = promiseGate()
-  signInGithub.mockImplementation(() => refused.promise.then(() => { throw new SignInError('unverified-email', 'github') }))
+  signInGithub.mockImplementation(() => refused.promise.then(() => { throw signInErrorFor('unverified-email', 'github') }))
   draw()
   click(GITHUB_NAME)
   // The sign-out takes these buttons away before the reason is known.
