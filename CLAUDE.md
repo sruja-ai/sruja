@@ -45,6 +45,11 @@ feedback out of code, issues, PRs and commits.
 When several agents work at once, one coordinator hands out the work. Use up to three workers, each
 in its own worktree on different files, with at least two on features. Use Orca to coordinate live work and keep durable decisions on issues and PRs. [Testing tips](docs/testing-tips.md) lists the browser and CI problems already met.
 
+**Keep the root checkout clean.** It stays on main with no edits, including when only one agent is
+working or a coordinator is combining branches. Start every change with
+`git worktree add ../sruja-<topic> -b <branch> origin/main`, and remove the worktree after the merge.
+If the root already has uncommitted changes, find their owner before cleaning it.
+
 ## Code style
 
 ### Naming
