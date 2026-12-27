@@ -1,27 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { isLocale, resolveLocale, stripLang } from './locales.ts'
+import { isLocale, stripLang } from './locales.ts'
 
-describe('the locale a page starts in', () => {
-  it('lets a supported query value win, then the stored preference, then English', () => {
-    expect(resolveLocale('?lang=es', 'en')).toBe('es')
-    expect(resolveLocale('?lang=en', 'es')).toBe('en')
-    expect(resolveLocale('?utm=chat', 'es')).toBe('es')
-    expect(resolveLocale('', 'es')).toBe('es')
-    expect(resolveLocale('', undefined)).toBe('en')
-  })
-
-  it('ignores an unsupported query value without falling back to the browser language', () => {
-    expect(resolveLocale('?lang=fr', 'es')).toBe('es')
-    expect(resolveLocale('?lang=fr', 'en')).toBe('en')
-    expect(resolveLocale('?lang=', undefined)).toBe('en')
-  })
-
-  it('ignores an unknown or damaged stored value', () => {
-    expect(resolveLocale('', 'fr')).toBe('en')
-    expect(resolveLocale('', 3)).toBe('en')
-    expect(resolveLocale('', { locale: 'es' })).toBe('en')
+describe('the locales the pilot supports', () => {
+  it('answers for its two tags and nothing else', () => {
     expect(isLocale('es')).toBe(true)
+    expect(isLocale('en')).toBe(true)
     expect(isLocale('fr')).toBe(false)
+    expect(isLocale(3)).toBe(false)
+    expect(isLocale({ locale: 'es' })).toBe(false)
   })
 })
 

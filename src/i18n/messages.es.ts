@@ -51,6 +51,7 @@ export const esMessages: Record<MessageKey, string> = {
   'palette.startFromPiece': 'Empezar desde una pieza',
   'palette.likelyNext': 'Probablemente después',
   'palette.addNamed': 'Añadir {name}',
+  'palette.addGeneric': 'Añadir un {name}',
   'palette.nextNamed': 'Añadir {name}, conectado a {joinedTo}',
   'palette.starterBlocks': '{count, plural, one {# bloque} many {# bloques} other {# bloques}}',
   'palette.packs': 'Paquetes: {names} · ',

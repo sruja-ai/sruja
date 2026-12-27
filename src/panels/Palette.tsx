@@ -346,7 +346,7 @@ function PaletteItem({
   const t = useT()
   const packs = useDiagram((state) => state.packs)
   const shape = shapeOf(model, entry.type)
-  const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : t('palette.addNamed', { name: entry.label }))
+  const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : t('palette.addGeneric', { name: entry.label.toLowerCase() }))
   return (
     <li
       className="palette__item"

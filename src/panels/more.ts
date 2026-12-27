@@ -201,6 +201,8 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
     {
       key: 'language',
       title: t('language.title'),
+      // Folded like the view, so the sheet stays short: two languages are a setting, not a doorway.
+      fold: true,
       choices: true,
       items: LOCALES.map((code) => ({ label: LOCALE_NAMES[code], action: `language:${code}`, chosen: (view.locale ?? 'en') === code })),
     },

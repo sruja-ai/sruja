@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Locale } from './locales.ts'
 import { resetCatalogs } from './catalog.ts'
 import { installCatalog } from './catalog.ts'
 import { persistLocalePref, queryLocale, resolveBoot, storedLocale, switchLocale } from './boot.ts'
@@ -71,10 +72,36 @@ describe('keeping an explicit boot choice', () => {
     expect(saved.open).toBe('d1')
   })
 
-  it('does nothing when storage is missing or damaged', () => {
+  it('starts a first record for an explicit choice, and refuses damaged storage or none', () => {
     expect(persistLocalePref(null, 'es')).toBe(false)
-    expect(persistLocalePref({ getItem: () => null, setItem: () => undefined }, 'es')).toBe(false)
+    const written: string[] = []
+    expect(persistLocalePref({ getItem: () => null, setItem: (_key, value) => void written.push(value) }, 'es')).toBe(true)
+    const started = JSON.parse(written[0]!)
+    expect(started).toEqual({ version: 3, open: null, prefs: { locale: 'es' }, diagrams: [], systems: {} })
     expect(persistLocalePref({ getItem: () => 'not json', setItem: () => undefined }, 'es')).toBe(false)
+  })
+
+  it('lets the newest choice stand when an older load lands late', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((done) => {
+      release = done
+    })
+    const applied: Locale[] = []
+    const deps = {
+      apply: (locale: Locale) => {
+        applied.push(locale)
+        useUi.setState({ locale })
+      },
+      notify: () => undefined,
+    }
+    const pending = switchLocale('es', { load: () => gate.then(() => installCatalog('es', esMessages)), ...deps })
+
+    // Choosing the language already on show is a choice all the same: it stands aside the older load.
+    expect(await switchLocale('en', { load: async () => undefined, ...deps })).toBe(true)
+    release()
+    expect(await pending).toBe(false)
+    expect(useUi.getState().locale).toBe('en')
+    expect(applied).toEqual([])
   })
 })
 

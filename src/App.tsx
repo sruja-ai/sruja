@@ -141,8 +141,6 @@ export function App() {
       useUi.setState(startupPrefs(result.prefs, noRoomForPanels()))
       const { prefs: _preferences, unavailableDiagramIds, ...open } = result
       useDiagrams.getState().adopt(open)
-      // A one-time ?lang= request becomes the stored preference after startup, then leaves the address with
-      // the other query parameters and the hash kept. Everything after this reads the stripped search.
       const boot = bootInfo()
       // A one-time ?lang= request becomes the stored preference after startup, then leaves the address with
       // the other query parameters and the hash kept. Everything after this reads the stripped search.

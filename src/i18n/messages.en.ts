@@ -49,6 +49,7 @@ export const enMessages = {
   'palette.startFromPiece': 'Start from a piece',
   'palette.likelyNext': 'Likely next',
   'palette.addNamed': 'Add {name}',
+  'palette.addGeneric': 'Add a {name}',
   'palette.nextNamed': 'Add {name}, joined to {joinedTo}',
   'palette.starterBlocks': '{count, plural, one {# block} other {# blocks}}',
   'palette.packs': 'Packs: {names} · ',

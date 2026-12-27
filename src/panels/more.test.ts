@@ -57,7 +57,7 @@ describe('what the More sheet offers', () => {
     expect(labels([sections[2]!])).toEqual(['Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
     expect(labels([sections[3]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
     expect(labels([sections[5]!])).toEqual(['English', 'Español'])
-    expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'view'])
+    expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'view', 'language'])
     expect(sections[6]!.title).toBeUndefined()
   })
 

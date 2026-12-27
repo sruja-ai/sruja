@@ -53,7 +53,12 @@ export function persistLocalePref(storage: Pick<Storage, 'getItem' | 'setItem'> 
   if (!storage) return false
   try {
     const raw = storage.getItem('sruja')
-    if (raw === null) return false
+    // Nothing kept yet: a first visit starts its one record here, so an explicit choice survives a reload before
+    // the first save makes one of its own.
+    if (raw === null) {
+      storage.setItem('sruja', JSON.stringify({ version: 3, open: null, prefs: { locale }, diagrams: [], systems: {} }))
+      return true
+    }
     const parsed: unknown = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return false
     const record = parsed as { prefs?: unknown }
@@ -75,10 +80,14 @@ export type LocaleSwitchDeps = {
   notify?: (tone: 'info' | 'error', message: string) => void
 }
 
+/** Applies switches in the order they were asked: the newest choice is the one that lands. */
+let latestSwitch = 0
+
 /**
  * Switches the interface to another locale. The catalog loads first; a load that does not arrive leaves the current
  * locale and address untouched and says so in the current language. A successful switch changes only
- * the browser preference and document language, never the URL.
+ * the browser preference and document language, never the URL. A choice made while an older load is still on its
+ * way stands: when the older load lands, it is set aside, whatever it was.
  */
 export async function switchLocale(locale: Locale, deps: LocaleSwitchDeps = {}): Promise<boolean> {
   const load = deps.load ?? loadCatalog
@@ -90,13 +99,17 @@ export async function switchLocale(locale: Locale, deps: LocaleSwitchDeps = {}):
     })
   const notify = deps.notify ?? ((tone: 'info' | 'error', message: string) => useUi.getState().toast(tone, message))
   const current = useUi.getState().locale
+  // Re-choosing the language on show is still a choice: it stands aside any older load that has yet to land.
+  latestSwitch += 1
   if (locale === current) return true
+  const request = latestSwitch
   try {
     await load(locale)
   } catch {
-    notify('error', translate(current, 'language.notChanged'))
+    if (request === latestSwitch) notify('error', translate(current, 'language.notChanged'))
     return false
   }
+  if (request !== latestSwitch) return false
   apply(locale)
   notify('info', translate(locale, 'language.switched'))
   return true

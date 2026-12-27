@@ -62,10 +62,20 @@ describe('lazy catalog loading', () => {
   it('loads Spanish as required and English in parallel as the fallback', async () => {
     resetCatalogs()
     await loadCatalog('es', loaders())
+    // The fallback installs whenever it lands, so give its own turn of the clock a moment before asking for it.
+    await new Promise((done) => setTimeout(done, 0))
 
     expect(translate('es', 'empty.addBlock')).toBe('Añadir un bloque')
     expect(translate('es', 'canvasAdd.addBlock')).toBe('Añadir un bloque')
     expect(translate('en', 'empty.addBlock')).toBe('Add a block')
+  })
+
+  it('mounts Spanish even when the English fallback never answers', async () => {
+    resetCatalogs()
+    await loadCatalog('es', { en: () => new Promise<Messages>(() => undefined), es: () => Promise.resolve(esMessages) })
+
+    expect(translate('es', 'empty.addBlock')).toBe('Añadir un bloque')
+    expect(translate('es', 'startup.unloaded.reload')).toBe('Volver a cargar')
   })
 
   it('still mounts Spanish when the optional English fallback fails', async () => {

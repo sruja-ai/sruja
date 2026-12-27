@@ -80,6 +80,22 @@ async function checkEnglishAsksForNoSpanish(browser, url) {
   }
 }
 
+/** A first visit that asks for Spanish keeps the choice over a reload, before any diagram was ever saved. */
+async function checkFreshVisitorKeepsSpanish(browser, url) {
+  const { context, page } = await visit(browser, url)
+  try {
+    await page.goto(`${url}?lang=es`)
+    await page.getByRole('button', { name: 'Probar una revisión' }).waitFor()
+    await keptIs(page, 'es')
+    await page.reload()
+    await page.getByRole('button', { name: 'Probar una revisión' }).waitFor()
+    assert.equal(await lang(page), 'es', 'a reload took a fresh visitor back to English')
+    assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('lang')), null, 'the one-time query came back')
+  } finally {
+    await context.close()
+  }
+}
+
 /** The journey of the pilot, start to finish, in Spanish, and the way back out of it. */
 async function checkSpanishJourney(browser, url) {
   const { context, page } = await visit(browser, url, SEED)
@@ -122,6 +138,7 @@ async function checkSpanishJourney(browser, url) {
     // Choosing English in More changes the page at once, says so, and never touches the address.
     const address = await page.evaluate(() => location.href)
     await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('button', { name: 'Idioma' }).click()
     await page.getByRole('radio', { name: 'English' }).click()
     await page.locator('.toast').filter({ hasText: 'Language changed' }).waitFor()
     assert.equal(await lang(page), 'en')
@@ -148,6 +165,7 @@ async function checkSpanishJourney(browser, url) {
 
 export async function checkSpanishPilot(browser, url) {
   await checkEnglishAsksForNoSpanish(browser, url)
+  await checkFreshVisitorKeepsSpanish(browser, url)
   await checkSpanishJourney(browser, url)
   process.stdout.write(
     'Spanish pilot: ?lang=es reads Spanish to the first block and keeps it over a reload, the one-time query leaves the address, English never asks for the Spanish catalog, and English survives More, Back and a reload.\n',

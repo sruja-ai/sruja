@@ -60,8 +60,10 @@ const defaultLoaders: CatalogLoaders = {
 }
 
 /**
- * Loads the active catalog before the app mounts. A Spanish boot also loads English in parallel as the fallback;
- * an optional English catalog that does not arrive does not stop Spanish from mounting.
+ * Loads the active catalog before the app mounts. A Spanish boot also asks for English in parallel as the fallback;
+ * it is welcome whenever it lands, and neither its refusal nor its silence holds Spanish back. The formatter is
+ * wanted before the first paint, but a file that refuses to arrive is not worth holding the start back: without it, a
+ * message with a value in it reads as it was written until the formatter comes.
  */
 export async function loadCatalog(locale: Locale, loaders: CatalogLoaders = defaultLoaders): Promise<void> {
   if (locale === 'en') {
@@ -69,13 +71,10 @@ export async function loadCatalog(locale: Locale, loaders: CatalogLoaders = defa
     await ensureFormatter()
     return
   }
-  const fallback = catalogs.en
-    ? Promise.resolve()
-    : loaders.en().then((messages) => installCatalog('en', messages), () => undefined)
-  const formatter = ensureFormatter()
-  try {
-    installCatalog('es', await loaders.es())
-  } finally {
-    await Promise.all([fallback, formatter])
-  }
+  // English is an optional fallback on a Spanish boot: asked for beside the required catalog, installed whenever it
+  // lands, and never waited for — neither its refusal nor its silence holds Spanish back.
+  if (!catalogs.en) void loaders.en().then((messages) => installCatalog('en', messages), () => undefined)
+  const formatter = ensureFormatter().catch(() => undefined)
+  installCatalog('es', await loaders.es())
+  await formatter
 }

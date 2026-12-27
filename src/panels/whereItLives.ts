@@ -51,11 +51,9 @@ export type WhereItLivesTold = {
   changes?: number | 'changed'
 }
 
-/** The click each action stands for. */
-const TITLES: Record<WhereItLivesAct, string> = {
-  library: 'Open the Library',
+/** The click each still-English action stands for; the local-only lines carry their own translated titles. */
+const TITLES = {
   save: 'Save now (Ctrl/Cmd+S)',
-  download: 'Download a copy',
   share: 'Open Share',
   latest: 'Open the newer version beside this one',
 }
