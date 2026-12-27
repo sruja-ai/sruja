@@ -1,5 +1,5 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
-import { bundleText, downloadDiagrams, fileStem } from '../io/importExport.ts'
+import { bundleText, diagramFile, downloadDiagrams, fileStem } from '../io/importExport.ts'
 import { forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileProvider, FileRef, Problem, SaveAsOptions } from '../io/files/types.ts'
@@ -54,6 +54,11 @@ function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<File
       }
       if (problem === 'folder') {
         useUi.getState().toast('error', 'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.')
+        return
+      }
+      // An open carries no file name, so the file is not named here.
+      if (problem === 'large') {
+        useUi.getState().toast('error', 'That file is larger than 5 MiB. Nothing was opened.')
         return
       }
       if (problem === 'forbidden') {
@@ -135,14 +140,15 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       const saved = ctx.settled()
       const linked = linkedDiagrams(saved, ctx.current().id)
       const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)), saved.diagrams)
-      downloadDiagrams(bundle.diagrams, ctx.current().name, bundle.systems)
+      if (!downloadDiagrams(bundle.diagrams, ctx.current().name, bundle.systems)) return false
       const message = keptLinks(bundle.diagrams)
-      if (!message) return
+      if (!message) return true
       const id = ctx.current().id
       useUi.getState().toast('info', message, { action: { label: 'Download a copy to share', run: () => {
         if (ctx.current().id === id) ctx.current().downloadShared()
         else useUi.getState().toast('info', 'Open the original diagram again to download its copy.')
       } } })
+      return true
     },
 
     openRemote: (providerId) => withInputWatched(async (isHeard) => {
@@ -170,6 +176,7 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       const linked = linkedDiagrams(saved, id)
       const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)), saved.diagrams)
       const text = bundleText(bundle.diagrams, bundle.systems)
+      if (!diagramFile(text, name)) return false
       const suggested = options?.filename?.trim() || fileStem(name)
       const saveOptions: SaveAsOptions = {}
       if (options?.pickFolder !== undefined) saveOptions.pickFolder = options.pickFolder
@@ -201,20 +208,18 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
           const { id } = ctx.current()
           const saved = ctx.settled()
           const linked = linkedFileFor(saved, id, ctx.storage())
-          if (!linked) {
-            ctx.current().saveAs()
-            return true
-          }
+          if (!linked) return ctx.current().saveAs()
           const provider = providerOf(linked.ref.provider)
           if (!provider || !provider.available()) {
             const label = provider?.label ?? (linked.ref.provider === 'drive' ? 'Google Drive' : 'this computer')
-            ctx.current().saveAs()
+            if (!ctx.current().saveAs()) return false
             useUi.getState().toast('info', `${label} is not set up on this page, so the diagram was downloaded instead.`)
             return true
           }
           const ownerLinked = linkedDiagrams(saved, linked.owner)
           const bundle = rebasedBundle(ctx.followedDiagrams(ownerLinked), systemsCovering(ownerLinked, Object.values(saved.systems)), saved.diagrams)
           const text = bundleText(bundle.diagrams, bundle.systems)
+          if (!diagramFile(text, ownerLinked[0]?.name)) return false
           const written = await provider.save(linked.ref, text, nextForce)
           if (!written.ok) {
             if (written.problem === 'gone') {

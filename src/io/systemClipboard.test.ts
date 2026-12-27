@@ -179,6 +179,20 @@ describe('the system clipboard', () => {
     })
   })
 
+  // Built by hand: JSON.stringify would overflow its own stack on a payload this deep.
+  const deepText = (levels: number): string =>
+    `{"app":"sruja:blocks","version":1,"nodes":[{"id":"x","type":"service","props":{"deep":${'['.repeat(levels)}1${']'.repeat(levels)}}}],"edges":[],"layout":{}}`
+
+  it('reads a payload nested 70 deep without throwing, leaving the too-deep prop out', () => {
+    const read = readClipboard(deepText(70))
+    expect(read?.nodes[0]?.props).toEqual({})
+  })
+
+  it('reads a payload nested far past the depth bound without throwing, leaving the too-deep prop out', () => {
+    const read = readClipboard(deepText(10_000))
+    expect(read?.nodes[0]?.props).toEqual({})
+  })
+
   it('pastes what the system clipboard holds when it is ours, and otherwise what was copied in the tab', () => {
     const copiedInTab = { text: clipboardText(clip), reachedSystem: false }
 

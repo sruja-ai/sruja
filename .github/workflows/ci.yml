@@ -28,7 +28,7 @@ jobs:
       documents: ${{ steps.documents.outcome }}
     steps:
       - id: source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
         continue-on-error: true
         with:
@@ -57,10 +57,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -80,7 +80,7 @@ jobs:
       - name: Require guidance to pass whitespace and conflict checks
         if: env.DOCS_ONLY == 'true'
         run: test "${{ needs.scope.outputs.documents }}" = success
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - name: Keep released examples append-only
@@ -88,7 +88,7 @@ jobs:
         # The checkout is GitHub's test merge. Its first parent is the actual base, even when
         # main advanced after the PR opened and the event still names an older commit.
         run: git diff --exit-code --no-renames --diff-filter=a --name-status HEAD^1 HEAD -- src/testing/corpus/releases src/testing/corpus/releaseInputs
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # The one place the version of Node is written. `package.json` asks for the same.
           node-version-file: .nvmrc
@@ -126,6 +126,9 @@ jobs:
           # Opt in only after the matching share service features are ready.
           VITE_VERSION_REVIEW: ${{ vars.VITE_VERSION_REVIEW }}
           VITE_DEPENDANTS: ${{ vars.VITE_DEPENDANTS }}
+          # Sends app failures to Sentry, from sruja.ai and app.sruja.ai only (src/io/errorReport.ts). Without a DSN nothing is sent.
+          VITE_ERROR_REPORT_DSN: ${{ vars.VITE_ERROR_REPORT_DSN }}
+          VITE_BUILD_COMMIT: ${{ github.sha }}
       - if: env.DOCS_ONLY != 'true'
         name: Verify the MCP client against source and a clean CLI install
         run: |
@@ -183,7 +186,7 @@ jobs:
         continue-on-error: true
         run: npm run coverage:server
       - if: env.DOCS_ONLY != 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-summaries
           path: |
@@ -205,7 +208,7 @@ jobs:
           test "$root" = success && test "$server" = success
       # What the build made is handed on, so that the site put out is the one that was checked. The file that keeps Jekyll
       # from running has a name that starts with a dot, and is left out unless asked for.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           name: site
@@ -224,19 +227,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-summaries
       - name: Coveralls (page, CLI and scripts)
-        uses: coverallsapp/github-action@v2
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path-to-lcov: coverage/lcov.info
           flag-name: root
           parallel: true
       - name: Coveralls (share service)
-        uses: coverallsapp/github-action@v2
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path-to-lcov: server/coverage/lcov.info
@@ -245,7 +248,7 @@ jobs:
           parallel: true
       - name: Coveralls finished
         if: always()
-        uses: coverallsapp/github-action@v2
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           parallel-finished: true
@@ -257,8 +260,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -278,8 +281,8 @@ jobs:
     # browser checks take 8 to 10 minutes. A job that runs out of time holds back the publish.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -288,7 +291,7 @@ jobs:
         name: Read Playwright version
         run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
       - id: pw-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-chromium-${{ steps.pw.outputs.version }}
@@ -343,14 +346,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.second.outputs.page_url }}
     steps:
-      - uses: actions/configure-pages@v6
-      - uses: actions/download-artifact@v8
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site
           path: dist
       # Failed-job retries reuse the checked site. Give each upload a distinct name
       # so deploy-pages can select this attempt even when earlier uploads remain.
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
           name: github-pages-${{ github.run_attempt }}
@@ -360,14 +363,14 @@ jobs:
       # so a failed deploy is tried a second time. The job fails if that one fails too.
       - id: deployment
         continue-on-error: true
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
       - if: steps.deployment.outcome == 'failure'
         run: sleep 15
       - id: second
         if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
 
@@ -379,6 +382,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write # Start release-cli.yml on the new tag.
     steps:
       # Release Please reads the branch from GitHub, not from this run's commit, so a newer merge
       # could be released by an older run whose checks did not cover it. Release only while the
@@ -393,8 +397,16 @@ jobs:
             echo "::notice::main moved to $tip; this run leaves the release to the newer one"
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         if: steps.tip.outputs.current == 'true'
+      # A release made with the workflow token does not trigger other workflows, so start this one by name.
+      - name: Build and sign the CLI package for the new release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: gh workflow run release-cli.yml --ref "$TAG" --repo "$GITHUB_REPOSITORY"
 
   conventional-title:
     if: github.event_name == 'pull_request'

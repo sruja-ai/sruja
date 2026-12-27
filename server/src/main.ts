@@ -68,7 +68,7 @@ const env: Omit<Env, 'clientAddress'> = {
   NOTICE_WRITES: process.env.NOTICE_WRITES === 'true',
   // Turn on only once no revision from before this one takes publishes, or their systems go unrecorded. See the README.
   DEPENDANTS: process.env.DEPENDANTS === 'true',
-  APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
+  APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://app.sruja.ai',
 }
 
 const server = createServer((req, res) => {

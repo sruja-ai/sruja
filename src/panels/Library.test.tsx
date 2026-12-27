@@ -12,6 +12,7 @@ import { bundledExamples } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
+import { translatorFor } from '../i18n/catalog.ts'
 import { pageTitle } from './documentTitle.ts'
 import { brandButtonLabel, nameButtonLabel } from './nameButtonLabel.ts'
 import { whereItLives } from './whereItLives.ts'
@@ -286,7 +287,7 @@ describe('the Library', () => {
   // action would open the Library it stands in.
   it('says where the diagram lives under On this device while only looking, and not while editing', () => {
     // The state kept here is a plain diagram: no file, no share, no team link — the line's bare words.
-    const said = whereItLives({ saved: useUi.getState().saved, file: null, share: null, origin: null, head: null })
+    const said = whereItLives({ saved: useUi.getState().saved, file: null, share: null, origin: null, head: null }, translatorFor('en'))
 
     useUi.setState({ viewOnly: true })
     expect(renderToStaticMarkup(<Library />)).toContain(`<p class="library__where">${said.words}</p>`)

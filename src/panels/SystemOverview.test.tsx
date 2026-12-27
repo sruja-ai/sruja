@@ -212,6 +212,16 @@ describe('the system overview page', () => {
     expect(rules.join()).toMatch(/overflow-x:\s*auto/)
   })
 
+  it('wraps the overview tab bar with fade and chevron scroll hints for overflowing mobile tabs', () => {
+    openOn('pay-components')
+    const html = renderToStaticMarkup(<SystemOverview />)
+    expect(html).toContain('class="ovpage__tabs-wrap"')
+    expect(html).toContain('class="ovpage__tabs-hint"')
+    expect(overviewCss).toContain('.ovpage__tabs-wrap.is-more-right::after')
+    expect(overviewCss).toContain('.ovpage__tabs-wrap.is-more-right .ovpage__tabs-hint')
+    expect(overviewCss).toContain('.ovpage__tabs-wrap.is-more-left::before')
+  })
+
   it('names the way back for what it does, in both modes: the return it makes, never the edit the bar\u2019s own button starts', () => {
     saved = paymentsSaved('system-context', { purpose: 'Moves money.' })
     saveSaved(saved, storage)

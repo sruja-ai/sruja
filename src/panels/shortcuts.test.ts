@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { translatorFor } from '../i18n/catalog.ts'
 import { moreItems } from './more.ts'
 import type { MoreView } from './more.ts'
 import { SHORTCUTS, filterShortcuts } from './shortcuts.ts'
@@ -32,7 +33,7 @@ describe('the list of shortcuts', () => {
   it('names the keys the More sheet shows for the same actions, so the two cannot drift apart', () => {
     const keys = new Set(SHORTCUTS.flatMap((group) => group.items).flatMap((shortcut) => shortcut.chords.map((chord) => chord.join('+'))))
     const view: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null }
-    const withKeys = moreItems(view).flatMap((section) => section.items).filter((item) => item.shortcut !== undefined)
+    const withKeys = moreItems(view, translatorFor('en')).flatMap((section) => section.items).filter((item) => item.shortcut !== undefined)
 
     expect(withKeys.map((item) => [item.label, item.shortcut])).toEqual([
       ['Download', 'Ctrl/Cmd+S'],

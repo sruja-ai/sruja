@@ -5,9 +5,18 @@
   <img src="docs/brand/sruja-logo.svg" alt="Sruja" width="240">
 </picture>
 
+[![Check](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml)
+[![Coverage Status](https://coveralls.io/repos/github/sruja-ai/sruja/badge.svg?branch=main)](https://coveralls.io/github/sruja-ai/sruja?branch=main)
+[![Latest release](https://img.shields.io/github/v/release/sruja-ai/sruja)](https://github.com/sruja-ai/sruja/releases/latest)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licence)
+[![CodeQL](https://github.com/sruja-ai/sruja/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/github-code-scanning/codeql)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18413/badge)](https://www.bestpractices.dev/projects/18413)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sruja-ai/sruja/badge)](https://scorecard.dev/viewer/?uri=github.com/sruja-ai/sruja)
+[![Good first issues](https://img.shields.io/github/issues/sruja-ai/sruja/good%20first%20issue?label=good%20first%20issues)](https://github.com/sruja-ai/sruja/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)
+
 **Draw your system, spot design risks, and review changes with your team.**
 
-[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md)
+[Try Sruja in your browser](https://app.sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Review skill](docs/cli.md#install-the-optional-review-skill) · [Documentation](docs/README.md) · [Slack](#contributing)
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
@@ -25,7 +34,7 @@ That is an upper bound on calls, not a count of successful charges.
 ![Checkout incident in Sruja. The review explains how retries multiply across Checkout, Orders and Payments. The ledger has a separate ownership warning.](docs/images/checkout-incident.png)
 
 1. Download the raw [incident diagram](docs/examples/checkout-incident.json) and drop it onto
-   the [canvas](https://sruja.ai). In **Flows**, select **Lost payment response** and press
+   the [canvas](https://app.sruja.ai). In **Flows**, select **Lost payment response** and press
    its play button. Step through both retry loops, then press **Esc** to return.
 2. In **Review**, open **What happens when retries stack on retries?** and **Why this question**
    to see the calculation. Set **Retries** on **Orders → Payments** to **0** so only Checkout
@@ -44,13 +53,6 @@ The first comparison reintroduces the incident, adds `core-retry-amplification@e
 The second applies the repair, settles both questions, and exits **0**. The ownership question is
 advisory; only the retry invariant blocks. The gate checks diagram changes, not deployed services.
 [Walk through the same repair in the editor, CLI and MCP](docs/retry-walkthrough.md).
-
-[![Check](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml)
-[![Coverage Status](https://coveralls.io/repos/github/sruja-ai/sruja/badge.svg?branch=main)](https://coveralls.io/github/sruja-ai/sruja?branch=main)
-[![Latest release](https://img.shields.io/github/v/release/sruja-ai/sruja)](https://github.com/sruja-ai/sruja/releases/latest)
-[![CodeQL](https://github.com/sruja-ai/sruja/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/github-code-scanning/codeql)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18413/badge)](https://www.bestpractices.dev/projects/18413)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licence)
 
 - **Working on your own?** Draw without signing in. Sruja saves your work in the browser.
   Download a JSON file to keep a separate copy or save to [Google Drive](#google-drive) where configured.
@@ -186,10 +188,14 @@ The model, rules and packs are plain TypeScript, kept separate from the React in
 
 ## Contributing
 
+New to Sruja? [Browse open good first issues](https://github.com/sruja-ai/sruja/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) and leave a comment on the one you pick.
+
 Read the [specification](docs/spec/README.md), [build status](docs/build-status.md) and [design decisions](docs/decisions.md).
 
 Changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, what a change should
 satisfy before it is called done, and where to add a pack.
+
+Questions? [Join our Slack workspace](https://sruja.ai/slack) or [open an issue](https://github.com/sruja-ai/sruja/issues).
 
 ## Licence
 

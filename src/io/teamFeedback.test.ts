@@ -71,3 +71,25 @@ it('reads verified resolutions and refuses invalid verification notes, versions 
   expect((await read(valid, 'reopen')).ok).toBe(false)
   expect((await read(valid, 'resolve', 0)).ok).toBe(false)
 })
+
+it('reads scenario anchors on links and diagrams, and refuses malformed ones', async () => {
+  const withAnchor = (anchor: unknown) => {
+    shareFetchIs(async () => Response.json({ linkMadeAt: question.linkMadeAt, threads: [{
+      id: 't', version: 1, anchor, words: 'question', messages: [{ by: 'B', at: question.linkMadeAt, text: 'Retry?' }],
+      canResolve: true, resolved: false, current: false, inHistory: true,
+    }] }))
+    return fetchLinkFeedback(LINK, 'ana')
+  }
+  const scenario = { flow: 'Checkout', step: 'Pay' }
+  expect((await withAnchor({ kind: 'link', scenario })).ok).toBe(true)
+  expect((await withAnchor({ kind: 'diagram', diagram: 'd1', scenario: { flow: 'Checkout' } })).ok).toBe(true)
+  for (const anchor of [
+    { kind: 'link', scenario: 'Checkout' },
+    { kind: 'link', scenario: { flow: '  ' } },
+    { kind: 'link', scenario: { flow: 'Checkout', step: '   ' } },
+    { kind: 'link', scenario: { flow: 'Checkout', step: 2 } },
+    { kind: 'block', id: 'b1', diagram: null, scenario },
+  ]) {
+    expect((await withAnchor(anchor)).ok).toBe(false)
+  }
+})
