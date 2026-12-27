@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { signInErrorMessage } from '../io/signInError.ts'
 import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, shareRefusalReason } from '../io/share.ts'
@@ -7,7 +7,8 @@ import { keepDialogFocus } from './keepDialogFocus.ts'
 import { lazyPart } from './lazyPart.ts'
 import { openWatched } from './linkOpen.ts'
 import { scrollMessageIntoView } from './scrollMessageIntoView.ts'
-import { SignInWithGoogle } from './SignInWithGoogle.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
+import { keepSignInRefusal } from './signInRefusal.ts'
 import type { MyShare, Watching } from '../io/share.ts'
 import { useOwnLinks } from '../state/ownLinks.ts'
 import { useUi } from '../state/ui.ts'
@@ -126,38 +127,37 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   // Why the last sign-out or repeated sign-in did not go through.
   const [accountTrouble, setAccountTrouble] = useState<string | null>(null)
 
+  const owner = ownerOf(who)
   useEffect(
     () =>
       firebaseAuth().whenChanged((next) => {
         setWho(next)
-        if (next?.uid !== who?.uid) {
+        if (ownerOf(next) !== owner) {
           setReviewing(false)
           setSaid(null)
           setAccountTrouble(null)
-        }
-        // A sign-out (including one from another tab) clears the lists, which belong to the signed-out session.
-        if (next === null || next.uid !== who?.uid) {
+          // The lists belong to the sign-in that ended, here or in another tab.
           setRows([])
           setWatching([])
           setWatchSaid(null)
         }
       }),
-    [who?.uid],
+    [owner],
   )
 
   // Reads the links this person made and watches. The lists are cleared on sign-out, so a stale read is never shown.
   const readLinks = useCallback(async () => {
-    const uid = firebaseAuth().current()?.uid ?? null
+    const owner = ownerOf(firebaseAuth().current())
     const token = await firebaseAuth().idToken()
-    if (!uid || uid !== firebaseAuth().current()?.uid) return null
+    if (owner === null || owner !== ownerOf(firebaseAuth().current())) return null
     const mine = token ? await listMyShares(token) : null
     const watched = token ? await listWatching(token) : null
-    return { uid, mine, watched }
+    return { owner, mine, watched }
   }, [])
   const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
-    if (!read || read.uid !== firebaseAuth().current()?.uid) return
+    if (!read || read.owner !== ownerOf(firebaseAuth().current())) return
     setRows(read.mine?.ok ? read.mine.value : [])
-    useOwnLinks.getState().keepOwnLinks(read.uid, read.mine?.ok ? read.mine.value : null)
+    useOwnLinks.getState().keepOwnLinks(read.owner, read.mine?.ok ? read.mine.value : null)
     setWatching(read.watched?.ok ? read.watched.value : [])
     setWatchSaid(read.watched && !read.watched.ok ? shareRefusalReason(read.watched.reason, 'open') : null)
   }, [])
@@ -178,9 +178,10 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   const settings = (one: MyShare) => useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
   const stop = async (one: MyShare) => {
     const token = await firebaseAuth().idToken()
-    if (!token) return
+    if (!token || owner !== ownerOf(firebaseAuth().current())) return
     const ended = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
-    setSaid(ended.ok ? 'Stopped.' : shareRefusalReason(ended.reason, 'stop'))
+    // Not said to another sign-in. The links are then read again for that one.
+    if (owner === ownerOf(firebaseAuth().current())) setSaid(ended.ok ? 'Stopped.' : shareRefusalReason(ended.reason, 'stop'))
     if (ended.ok) showLinks(await readLinks())
   }
 
@@ -188,9 +189,9 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   // and where the service said no, the reason stands where the Watching list is.
   const stopWatching = async (one: Watching) => {
     const token = await firebaseAuth().idToken()
-    if (!token) return
+    if (!token || owner !== ownerOf(firebaseAuth().current())) return
     const stopped = await unwatchTeam(one.id, token)
-    setWatchSaid(stopped.ok ? null : shareRefusalReason(stopped.reason, 'stop'))
+    if (owner === ownerOf(firebaseAuth().current())) setWatchSaid(stopped.ok ? null : shareRefusalReason(stopped.reason, 'stop'))
     if (stopped.ok) {
       showLinks(await readLinks())
       onWatchingChanged?.()
@@ -204,12 +205,13 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
     setTrying(true)
     setAccountTrouble(null)
     try {
-      const after = await firebaseAuth().signInWithGoogle()
+      const isGithub = who?.provider === 'github'
+      const after = isGithub ? await firebaseAuth().signInWithGithub() : await firebaseAuth().signInWithGoogle()
       // The sign-in is done. Links that cannot be read now must not be reported as a sign-in error.
       showLinks(await readLinks().catch(() => null))
-      setSaid(after?.sessionFailed ? 'We tried again, and the Workspace still could not be confirmed. You can try once more.' : null)
+      setSaid(after?.sessionFailed ? `We tried again, and the ${isGithub ? 'GitHub account' : 'Workspace'} still could not be confirmed. You can try once more.` : null)
     } catch (error) {
-      setAccountTrouble(signInErrorMessage(error))
+      if (!keepSignInRefusal(error)) setAccountTrouble(signInErrorMessage(error))
     } finally {
       setTrying(false)
     }
@@ -235,7 +237,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
     return (
       <div className="share__mine" data-testid="my-links-signed-out">
         <p className="dialog__text">Sign in to see the links you made on any device.</p>
-        <SignInWithGoogle />
+        <SignInButtons />
       </div>
     )
   }
@@ -243,7 +245,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   return (
     <div className="share__mine" data-testid="my-links">
       <div className="share__account" ref={keepDialogFocus}>
-        <span className="share__account-name">Signed in as {who.email ?? who.uid}</span>
+        <span className="share__account-name">{who.provider === 'github' ? `Signed in with GitHub${who.email ? ` as ${who.email}` : ''}` : `Signed in as ${who.email ?? who.uid}`}</span>
         {who.hd && <span className="share__badge share__badge--team">Workspace {who.hd}</span>}
         <button type="button" className="text-button" aria-disabled={signingOut} onClick={() => void signOut()}>
           {signingOut ? 'Signing out…' : 'Sign out'}
@@ -253,10 +255,12 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
       {/* Where the claims still know the Workspace, team links work with it: no doubt is said. */}
       {who.sessionFailed && !who.hd && (
         <p className="share__note is-warning" role="status">
-          We signed you in, but could not confirm your Workspace just now, so team links stay off.{' '}
-          <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
-            {trying ? 'Trying…' : 'Try again'}
-          </button>
+          {who.provider === 'unknown' ? 'We could not finish checking your account, so team links stay off. Check your connection, then reload the page.' : <>
+            {who.provider === 'github' ? 'We signed you in, but could not confirm your GitHub account just now, so team links stay off.' : 'We signed you in, but could not confirm your Workspace just now, so team links stay off.'}{' '}
+            <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
+              {trying ? 'Trying…' : 'Try again'}
+            </button>
+          </>}
         </p>
       )}
       <p className="share__note">
@@ -268,7 +272,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
           {reviewing ? 'Close access review' : 'Review teammate access'}
         </button>
         {reviewing && <Suspense fallback={<p role="status">Loading access review…</p>}>
-          <AccessReview key={who.uid} uid={who.uid} settings={settings} />
+          <AccessReview key={owner} owner={owner} settings={settings} />
         </Suspense>}
       </>}
       {rows.length === 0 ? (

@@ -420,12 +420,11 @@
   background: var(--panel-quiet);
 }
 
-/* The sign-in button, with why a sign-in did not finish under it. */
+/* The sign-in buttons, as wide as the widest of them, with the notes under them on the full width. */
 .share__sign-in {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-6);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: var(--space-6);
   min-width: 0;
 }
 
@@ -435,7 +434,7 @@
 .share__google {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
+  grid-column: 1;
   gap: var(--space-8);
   height: var(--control-l);
   padding: 0 var(--space-14);
@@ -451,6 +450,10 @@
 
 .share__google:hover {
   box-shadow: var(--shadow-m);
+}
+
+.share__sign-in > .share__note {
+  grid-column: 1 / -1;
 }
 
 /* No fade while a sign-in is pending: it would dim the words and Google's mark. */
@@ -471,6 +474,15 @@
   background: #131314;
   border-color: #8e918f;
   color: #e3e3e3;
+}
+
+/* GitHub's logo rules allow its mark in black or white only. */
+.share__github-mark {
+  fill: #000;
+}
+
+[data-theme='dark'] .is-quiet .share__github-mark {
+  fill: #fff;
 }
 
 /* The account of whoever is in: the address, the Workspace it belongs to, and the way out, on one line. */

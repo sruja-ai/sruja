@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import type { Origin } from '../state/teamLinks.ts'
@@ -16,7 +16,7 @@ import { DiscussionThread } from './DiscussionThread.tsx'
 import { markThreadsRead } from './followNotices.ts'
 import { Segmented } from './fields.tsx'
 import { keepDialogFocus } from './keepDialogFocus.ts'
-import { SignInWithGoogle } from './SignInWithGoogle.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { useLinkFeedback } from './useLinkFeedback.ts'
 import './discussion.css'
 
@@ -82,7 +82,7 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
     return (
       <div className="discussion">
         <p className="dialog__text">Sign in to read what your team says about this link.</p>
-        <SignInWithGoogle then={refresh} />
+        <SignInButtons then={refresh} />
       </div>
     )
   }
@@ -99,7 +99,7 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
   }
   const onMoved = (isResolved: boolean) => threadLeft(isResolved ? 'Thread resolved. It is now under Resolved.' : 'Thread reopened. It is now under Open.')
   const onLateReplyClosed = (wasSent: boolean) => threadLeft(wasSent ? 'Reply sent. The thread is under Resolved.' : 'Reply cancelled. The thread is under Resolved.')
-  const uid = firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
   return (
     <div className="discussion">
       {title !== undefined && <p className="dialog__text">About the team link <strong>{title}</strong>.</p>}
@@ -126,11 +126,11 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
       <p className={trouble === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the discussion…' : trouble}
       </p>
-      {needsSignIn && <SignInWithGoogle then={refresh} />}
+      {needsSignIn && <SignInButtons then={refresh} />}
       <p className="visually-hidden" role="status">{moved}</p>
       {feedback && threadId !== undefined && !asked && <p className="share__note" role="status">The thread you chose is no longer in this discussion.</p>}
-      {feedback && origin && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setChosen('open')} />}
-      {feedback && <Threads key={uid} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={threads} askedId={threadId} landOn={landOn} nothing={words ? 'No matching threads.' : shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
+      {feedback && origin && <DiscussionAsk key={`ask ${owner}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setChosen('open')} />}
+      {feedback && <Threads key={owner} share={share} onAnswer={refresh} onMoved={onMoved} onOpenPlace={onOpenPlace} openingId={opening?.id ?? null} onLateReplyClosed={onLateReplyClosed} threads={threads} askedId={threadId} landOn={landOn} nothing={words ? 'No matching threads.' : shown === 'open' ? 'No open threads.' : 'Nothing is resolved yet.'} />}
     </div>
   )
 }

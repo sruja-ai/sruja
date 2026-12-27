@@ -15,7 +15,7 @@ import { teamOriginOf } from '../state/teamOrigin.ts'
 import { dependantRefusalWords } from './dependantWords.ts'
 import { followForAccount } from './followForAccount.ts'
 import type { Followed } from './followForAccount.ts'
-import { SignInWithGoogle } from './SignInWithGoogle.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { useFollowing } from './useFollowing.ts'
 import './workspace-directory.css'
 
@@ -66,7 +66,7 @@ function Dependants({ share }: { share: string }) {
       <p className={refusal === null ? 'share__note' : 'share__note is-warning'} role="status">
         {said}
       </p>
-      {(status === 'signed-out' || refusal === 'word' || refusal === 'team') && <SignInWithGoogle then={status === 'signed-out' ? undefined : retry} />}
+      {(status === 'signed-out' || refusal === 'word' || refusal === 'team') && <SignInButtons googleOnly then={status === 'signed-out' ? undefined : retry} />}
       {refusal !== null && refusal !== 'word' && refusal !== 'team' && (
         <button type="button" className="button directory__more" onClick={retry}>
           Try again

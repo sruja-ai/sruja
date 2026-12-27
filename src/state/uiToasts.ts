@@ -5,13 +5,17 @@ import type { UiState } from './ui.ts'
 
 type Tone = 'info' | 'success' | 'error'
 
+type ToastAction = { label: string; run: () => void }
+
 export type Toast = {
   id: number
   tone: Tone
   message: string
   /** A second line, for example the first things wrong with a file. */
   detail?: string
-  action?: { label: string; run: () => void }
+  action?: ToastAction
+  /** A second choice beside `action`. Pressing either one dismisses the message. */
+  otherAction?: ToastAction
   /** Called when the person closes the message or presses its action. */
   onDismiss?: () => void
   /** Kept when another diagram goes on screen: for what is about the browser itself, and not about a diagram. */

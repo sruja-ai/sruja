@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { canUseTeamLinks, firebaseAuth } from '../io/firebaseAuth.ts'
 import { originOf, ownedRecordOf, subscribeTeamLinks, teamLinkRevision } from './teamLinks.ts'
 
 export function useTeamLinkRevision(): number {
@@ -17,5 +17,5 @@ export function usePublishOffer(openId: string): boolean {
   const [who, setWho] = useState(() => firebaseAuth().current())
   useEffect(() => firebaseAuth().whenChanged(setWho), [])
   useTeamLinkRevision()
-  return Boolean(who?.hd || who?.personalGoogle) && hasPublishBase(openId)
+  return canUseTeamLinks(who) && hasPublishBase(openId)
 }

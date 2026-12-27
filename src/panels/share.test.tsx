@@ -36,6 +36,7 @@ const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'no
 
 const signedOutAuth = (): AuthApi => ({
   available: false,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -455,7 +456,7 @@ describe('the owner\u2019s publish of the next version', () => {
 
   it('shows who can open a link before publishing and hides the title after access is lost', () => {
     const sheet = { ...standing, teamTitle: 'Orders', team: TEAM_LINK }
-    const state = { uid: 'ben', busy: false, trouble: null, retryable: false, retry: vi.fn(), change: vi.fn() }
+    const state = { uid: 'ben', signIn: 'ben', busy: false, trouble: null, retryable: false, retry: vi.fn(), change: vi.fn() }
     const publish = (access: import('../io/linkAccess.ts').LinkAccess | null, denied = false) =>
       renderToStaticMarkup(<PublishSheet sheet={sheet} actions={actions} access={{ ...state, access, denied }} />)
     expect(publish({ part: 'owner', owned: { readers: [], publishers: [], changes: [], audience: 'workspace' } })).toContain('Everyone in your Workspace')
@@ -671,7 +672,7 @@ describe('the channels the owner tells', () => {
     // The newest ask is the one whose answer lands: an answer to an ask another ask has got past
     // says nothing, so a slow load cannot set down a list older than a mutation just applied.
     expect(settings).toMatch(/const at = \+\+asks\.current/)
-    expect(settings).toMatch(/if \(at !== asks\.current \|\| forUid !== firebaseAuth\(\)\.current\(\)\?\.uid\) return/)
+    expect(settings).toMatch(/if \(at !== asks\.current \|\| signIn !== ownerOf\(firebaseAuth\(\)\.current\(\)\)\) return/)
     // The field is cleared only while it still holds what the ask sent: typing that landed while the
     // ask was out is kept.
     expect(settings).toMatch(/said\.url === '' && current\.url !== '' \? current\.url : said\.url/)
@@ -701,6 +702,7 @@ describe('the publish flow', () => {
 
   const asInApp = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },
@@ -1257,6 +1259,7 @@ describe('the channel flow', () => {
 
   const asHooked = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },

@@ -1,4 +1,4 @@
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { importDiagram } from '../io/importExport.ts'
 import type { ImportedDiagram } from '../io/parseDrawing.ts'
 import { deltaBetween, deltaCountOf } from '../io/reviewDelta.ts'
@@ -43,13 +43,13 @@ export async function changesBetween(before: unknown, after: unknown): Promise<V
 
 /** Fetches two versions of a link as the signed-in account and compares them. Returns why where one cannot be had, or `unreadable`. */
 export async function fetchVersionChanges(share: string, from: number, to: number): Promise<VersionChanges | { refusal: Refusal | 'unreadable' | 'signed-out' }> {
-  const uid = firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
   const token = await firebaseAuth().idToken().catch(() => undefined)
   if (token === undefined) return { refusal: 'no-answer' }
   if (token === null) return { refusal: 'signed-out' }
   const [before, after] = await Promise.all([fetchTeamVersion(share, from, token), fetchTeamVersion(share, to, token)])
   // What one account may read is not shown once another is signed in.
-  if (uid !== firebaseAuth().current()?.uid) return { refusal: 'signed-out' }
+  if (owner !== ownerOf(firebaseAuth().current())) return { refusal: 'signed-out' }
   if (!before.ok) return { refusal: before.reason }
   if (!after.ok) return { refusal: after.reason }
   return (await changesBetween(before.value.diagram, after.value.diagram)) ?? { refusal: 'unreadable' }
