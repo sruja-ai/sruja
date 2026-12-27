@@ -5,6 +5,7 @@ import type { AcceptedDeployed } from '../io/deployed/diff.ts'
 import { normalizeResourceName } from '../io/deployed/resourceName.ts'
 import type { DeployedSource } from '../io/deployed/shared.ts'
 import { loadDeployedReader } from '../io/deployed/loadReader.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import { markProposalEvidence } from '../io/proposalEvidence.ts'
 import { DEPLOYED_SOURCE } from '../model/evidence.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
@@ -48,6 +49,11 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     setFilename('')
     setError(null)
     setWarnings([])
+    if (file.size > MAX_RESOURCE_FILE_BYTES) {
+      setDeployedPacks([])
+      setError(`"${file.name}" is larger than 5 MiB. Open a smaller file.`)
+      return
+    }
     const text = await file.text()
     const readDeployedFile = await loadDeployedReader()
     await packRegistry.whenLoaded()
