@@ -1,0 +1,36 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: npm
+    directory: /server
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+  - package-ecosystem: github-actions
+    directory: /
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /server
+    commit-message:
+      prefix: "chore(deps)"
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly

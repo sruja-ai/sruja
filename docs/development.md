@@ -49,6 +49,7 @@ Every package is here for one reason:
 | `elkjs` | Lays a drawing out when the person asks for it ("Tidy diagram", spec 09). Chosen over dagre because it lays out blocks inside groups, gives each line a route and a place for its words, and crosses 39% fewer lines on the twenty examples; 467 KB gzipped, fetched the first time Tidy is used and never with the first page. |
 | `lucide-react` | One set of icons (ISC licence) for the toolbar, the blocks and the questions. |
 | `vite`, `vitest`, `@vitejs/plugin-react` | Build, tests and hot reload. |
+| `fast-check` | Generates diagram imports in Vitest and shrinks a failing case to a small example. Test only. |
 | `typescript` | The native compiler, 7.0.2. |
 | `oxlint` | Linting. [Tooling](decisions.md#tooling) says why. |
 | `@resvg/resvg-js` | Renders the icons from the drawings. A development dependency: none of it is in the app. |

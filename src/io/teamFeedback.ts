@@ -18,6 +18,12 @@ function isTarget(value: unknown): value is FeedbackTarget {
 
 function isAnchor(value: unknown): value is FeedbackAnchor {
   if (!isRecord(value)) return false
+  if (value.scenario !== undefined) {
+    if (value.kind !== 'link' && value.kind !== 'diagram') return false
+    if (!isRecord(value.scenario)) return false
+    const { flow, step } = value.scenario
+    if (!isText(flow) || !flow.trim() || (step !== undefined && (!isText(step) || !step.trim()))) return false
+  }
   if (value.kind === 'link') return true
   if (value.kind === 'diagram') return isText(value.diagram)
   if (value.diagram !== null && !isText(value.diagram)) return false

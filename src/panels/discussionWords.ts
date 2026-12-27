@@ -13,13 +13,14 @@ function reviewQuestion(key: string, packs: readonly PackManifest[]): string | u
 /** What a thread is about and the version it was asked on, such as "Connection · Version 2, the latest". */
 export function placeOf({ anchor, version, current, inHistory }: FeedbackThread, packs: readonly PackManifest[]): string {
   const question = anchor.kind === 'question' ? reviewQuestion(anchor.question, packs) : undefined
-  const about = question === undefined ? KINDS[anchor.kind] : `${KINDS.question}: ${question}`
+  const scenario = 'scenario' in anchor && anchor.scenario
+  const about = scenario ? (scenario.step ? 'Scenario step' : 'Scenario') : question === undefined ? KINDS[anchor.kind] : `${KINDS.question}: ${question}`
   const which = current ? 'the latest' : inHistory ? 'an earlier one' : 'no longer in the history'
   return [about, `Version ${version}, ${which}`].filter(Boolean).join(' · ')
 }
 
 /** What the button that opens the thread's version says. */
-export const openWords = ({ anchor, version }: FeedbackThread): string => (anchor.kind === 'link' ? `Open version ${version}` : `Show in version ${version}`)
+export const openWords = ({ anchor, version }: FeedbackThread): string => (anchor.kind === 'link' && !anchor.scenario ? `Open version ${version}` : `Show in version ${version}`)
 
 const MESSAGE_LIMIT = 1000
 const MAY_HAVE_BEEN_SENT: readonly Refusal[] = ['no-answer', 'bad-answer', 'unknown']

@@ -57,7 +57,7 @@ const SECOND = drawing([block('api', 'Reports')])
 export const bundle = (model) => ({ version: 2, diagrams: [{ id: 'orders', name: 'Orders', model }] })
 
 /** The share service over a database in memory, with a link of one version for ana, who owns it, and ben, its reader. */
-export async function startService(vite) {
+export async function startService(vite, initial = FIRST) {
   const load = (path) => vite.ssrLoadModule(path)
   const { fakeTeamService } = await load('/src/testing/teamService.ts')
   const { sendTeamShare, shareFetchIs, shareServiceIs } = await load('/src/io/share.ts')
@@ -70,7 +70,7 @@ export async function startService(vite) {
   const publish = async (diagram, lastSeen) =>
     assert.equal((await sendTeamShare(LINK, { title: 'Orders', days: 30, note: '', summary: '', lastSeen, diagram, audience: 'named' }, 'ana')).ok, true)
   const access = async (action, uid = 'ben') => assert.equal((await changeLinkAccess(LINK, { action, email: `${uid}@${DOMAIN}` }, 'ana')).ok, true)
-  await publish(bundle(FIRST), null)
+  await publish(bundle(initial), null)
   await access('add-reader')
   return { request: service.request, publish, access, load }
 }
@@ -151,10 +151,28 @@ async function twoPeople(browser, url, service) {
     await ana.page.locator('.react-flow__node').filter({ hasText: 'Orders API' }).click()
     await ana.open()
     await ask(ana, 'Orders API', 'Does this keep names?')
+    await ana.act(ana.button('Ask a question'))
+    await ana.dialog.getByRole('radio', { name: 'A scenario or step' }).check()
+    assert(await ana.button('Send question').isDisabled())
+    await ana.dialog.getByLabel('Scenario in version 1').selectOption('checkout')
+    await ana.dialog.getByRole('combobox', { name: 'Step', exact: true }).selectOption('paid')
+    await ana.dialog.getByLabel('Your question').fill('Can the buyer retry?')
+    await ana.act(ana.button('Send question'))
+    await ana.thread('Can the buyer retry?').waitFor()
     const shared = await ana.page.evaluate(() => window.discussionSmoke.sharedText())
     assert(!/Who is on call|Does this keep names/.test(shared), 'The discussion got into the shared file')
     await service.publish(bundle(SECOND), 1)
     await ben.act(ben.button('Check again'))
+    await ben.act(ben.button('Show in version 1: Step 2 · Checkout'))
+    await ben.dialog.waitFor({ state: 'detached' })
+    const number = ben.page.locator('.flows__step.is-chosen .flows__number').filter({ hasText: /^2$/ })
+    await number.waitFor()
+    assert.equal(await ben.page.getByLabel('Caption of step 2').inputValue(), 'Record payment')
+    assert(await number.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return element.contains(document.elementFromPoint(rect.left + 4, rect.top + 4))
+    }), 'The phone hid the step behind another panel')
+    await ben.open()
     const about = ben.thread('Does this keep names?')
     await about.getByText('Version 1, an earlier one').waitFor()
     await ben.act(about.getByRole('button', { name: 'Show in version 1: Orders API' }))
@@ -242,7 +260,11 @@ export async function checkDiscussion(browser) {
     const warm = await browser.newPage()
     await warm.goto(vite.resolvedUrls.local[0], { waitUntil: 'load' })
     await warm.close()
-    await twoPeople(browser, vite.resolvedUrls.local[0], await startService(vite))
+    const initial = { ...FIRST, flows: [{ id: 'checkout', name: 'Checkout', steps: [
+      { id: 'start', type: 'intro', caption: 'Begin' },
+      { id: 'paid', type: 'message', edge: 'call', caption: 'Record payment' },
+    ] }] }
+    await twoPeople(browser, vite.resolvedUrls.local[0], await startService(vite, initial))
   } finally {
     await vite.close()
     if (before === undefined) delete process.env.VITE_TEAM_DISCUSSION
