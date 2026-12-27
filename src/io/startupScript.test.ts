@@ -49,7 +49,7 @@ describe('the page before the app has started', () => {
       /** Whether the first render of the app has cleared the page of the message. */
       cleared: false,
       window: Object.assign(new EventTarget(), {
-        location: { reload: () => void (reloads.count += 1), search: options.search ?? '' },
+        location: { reload: () => void (reloads.count += 1), search: options.search ?? '', origin: 'http://localhost:5173' },
         ...(storage ? { localStorage: storage } : {}),
       }),
       document: Object.assign(new EventTarget(), {
@@ -126,6 +126,18 @@ describe('the page before the app has started', () => {
     for (const target of [{ tagName: 'LINK' }, { tagName: 'IMG' }, standIn.window, null, undefined]) failureOf(standIn, target)
 
     expect(standIn.failed.hidden).toBe(true)
+  })
+
+  it('keeps the message hidden for a script of another site, and shows it for a file of this site by an absolute address', () => {
+    const standIn = loadingPage()
+    standIn.parsed = true
+
+    const named = (src: string) => ({ tagName: 'SCRIPT', getAttribute: (name: string) => (name === 'src' ? src : null) })
+    failureOf(standIn, named('https://cloud.umami.is/script.js'))
+    expect(standIn.failed.hidden).toBe(true)
+
+    failureOf(standIn, named('http://localhost:5173/assets/index-abc.js'))
+    expect(standIn.failed.hidden).toBe(false)
   })
 
   it('waits for the body when the failure comes in before the message is read', () => {

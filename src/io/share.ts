@@ -2,8 +2,8 @@ export { type SharedLink, type OpenedLink, isLinkMadeAt, newShareId, newShareWor
 import type { Audience } from './linkAccess.ts'
 import type { Landing } from './compare.ts'
 import { EDIT_HEADER, PROOF_HEADER, VERSION_HEADER, sharePath } from './shareProtocol.ts'
-import { WAIT_ASK, WAIT_READ, WAIT_SEND, askShareServiceFor, readRefusal, shareServiceAddress } from './shareRequest.ts'
-import type { Refusal, Reply } from './shareRequest.ts'
+import { WAIT_ASK, WAIT_READ, WAIT_SEND, askShareServiceFor, readRefusal } from './shareRequest.ts'
+import type { Reply } from './shareRequest.ts'
 
 export { shareFetchIs, shareRefusalReason, shareServiceIs, sharingOn } from './shareRequest.ts'
 export type { Refusal, Reply } from './shareRequest.ts'
@@ -17,20 +17,31 @@ export type { Refusal, Reply } from './shareRequest.ts'
 
 export type ShareConfig = {
   personalTeams?: true
+  /** Set when the service accepts GitHub accounts. */
+  githubSignIn?: true
   /** The key of the check the service wants proof of a person from, or null where it asks for none. */
   turnstile: string | null
   maxBytes: number
   days: number
 }
 
-/** Fetches the service's requirements: whether a proof is required, the size cap and the link lifetimes. */
-export async function askShareService(): Promise<Reply<ShareConfig>> {
+let askingService: Promise<Reply<ShareConfig>> | null = null
+
+/** Fetches the service's requirements: whether a proof is required, the size cap and the link lifetimes. Calls made while one is on its way share its answer. */
+export function askShareService(): Promise<Reply<ShareConfig>> {
+  askingService ??= fetchShareConfig().finally(() => {
+    askingService = null
+  })
+  return askingService
+}
+
+async function fetchShareConfig(): Promise<Reply<ShareConfig>> {
   const response = await askShareServiceFor('/config', { method: 'GET' }, WAIT_ASK)
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await readRefusal(response) }
   const said = (await response.json().catch(() => null)) as Partial<ShareConfig> | null
   if (!said || typeof said.maxBytes !== 'number' || typeof said.days !== 'number') return { ok: false, reason: 'bad-answer' }
-  return { ok: true, value: { turnstile: typeof said.turnstile === 'string' ? said.turnstile : null, maxBytes: said.maxBytes, days: said.days, ...(said.personalTeams === true ? { personalTeams: true } : {}) } }
+  return { ok: true, value: { turnstile: typeof said.turnstile === 'string' ? said.turnstile : null, maxBytes: said.maxBytes, days: said.days, ...(said.personalTeams === true ? { personalTeams: true } : {}), ...(said.githubSignIn === true ? { githubSignIn: true } : {}) } }
 }
 
 /** Fetches the encrypted bytes kept under a share name. */
@@ -292,20 +303,6 @@ export async function testTeamHook(id: string, n: number, idToken: string): Prom
   const said = (await response.json().catch(() => null)) as { sent?: unknown } | null
   return said?.sent === true ? { ok: true, value: undefined } : { ok: false, reason: 'bad-answer' }
 }
-
-/** Copies the Google `hd` claim onto this Firebase user. The app must refresh its ID token after this. */
-export async function startShareSession(idToken: string, googleIdToken: string): Promise<Reply<{ uid: string; hd: string | null }>> {
-  const response = await fetch(`${shareServiceAddress()}/me/session`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ googleIdToken }),
-  }).catch(() => null)
-  if (!response) return { ok: false, reason: 'no-answer' }
-  const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null; error?: Refusal } | null
-  if (!response.ok || !body?.uid) return { ok: false, reason: body?.error ?? 'bad-answer' }
-  return { ok: true, value: { uid: body.uid, hd: body.hd ?? null } }
-}
-
 
 export type MyShare = { id: string; title: string; mode: 'link' | 'team'; expiresAt: string; updatedAt: string }
 

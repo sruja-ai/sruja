@@ -1,10 +1,14 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
+import { signInErrorMessage } from '../io/signInError.ts'
 import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, shareRefusalReason } from '../io/share.ts'
+import { keepDialogFocus } from './keepDialogFocus.ts'
 import { lazyPart } from './lazyPart.ts'
 import { openWatched } from './linkOpen.ts'
+import { scrollMessageIntoView } from './scrollMessageIntoView.ts'
+import { SignInButtons } from './SignInButtons.tsx'
+import { keepSignInRefusal } from './signInRefusal.ts'
 import type { MyShare, Watching } from '../io/share.ts'
 import { useOwnLinks } from '../state/ownLinks.ts'
 import { useUi } from '../state/ui.ts'
@@ -15,30 +19,6 @@ const AccessReview = lazyPart(() => import('./AccessReview.tsx').then(part => ({
  * The list of shares this person made on any device, once they sign in. Anonymous notes kept only in this browser
  * stay under `sruja:shares` and are not listed here.
  */
-
-/** Google's mark, in its four colours, as its sign-in branding asks. Nothing in the app reads it; it is a picture. */
-function GoogleG() {
-  return (
-    <svg className="share__google-g" width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-      <path
-        fill="#EA4335"
-        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-      />
-      <path
-        fill="#4285F4"
-        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-      />
-      <path
-        fill="#34A853"
-        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-      />
-    </svg>
-  )
-}
 
 /** What one link this person made reads as: its name, who may open it, until when, and the way to stop it. */
 export function LinkRows({
@@ -132,25 +112,6 @@ export function WatchingList({ rows, said, onOpen, onStop }: { rows: readonly Wa
   )
 }
 
-/** The branded sign-in, for the sheet whose choice needs it: My links, and the team choice of Share. `quiet` sets it under
-    the sheet's own primary action, where the choice it serves is not the one on offer; the colours stay the brand's own. */
-export function SignInWithGoogle({ then, quiet = false }: { then?: () => void; quiet?: boolean } = {}): ReactNode {
-  return (
-    <button
-      type="button"
-      className={quiet ? 'share__google is-quiet' : 'share__google'}
-      data-testid="sign-in"
-      onClick={async () => {
-        await firebaseAuth().signInWithGoogle()
-        then?.()
-      }}
-    >
-      <GoogleG />
-      Sign in with Google
-    </button>
-  )
-}
-
 /** `watchingChanges` goes up when a watch changes elsewhere, and `onWatchingChanged` runs after one was ended here. */
 export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { onOpen?: (one: MyShare) => void; watchingChanges?: number; onWatchingChanged?: () => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
@@ -162,38 +123,41 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   const [said, setSaid] = useState<string | null>(null)
   // Whether a try of the sign-in stands: while it does, the press is held, so two tries are not asked of the popup at once.
   const [trying, setTrying] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  // Why the last sign-out or repeated sign-in did not go through.
+  const [accountTrouble, setAccountTrouble] = useState<string | null>(null)
 
+  const owner = ownerOf(who)
   useEffect(
     () =>
       firebaseAuth().whenChanged((next) => {
         setWho(next)
-        if (next?.uid !== who?.uid) {
+        if (ownerOf(next) !== owner) {
           setReviewing(false)
           setSaid(null)
-        }
-        // A sign-out (including one from another tab) clears the lists, which belong to the signed-out session.
-        if (next === null || next.uid !== who?.uid) {
+          setAccountTrouble(null)
+          // The lists belong to the sign-in that ended, here or in another tab.
           setRows([])
           setWatching([])
           setWatchSaid(null)
         }
       }),
-    [who?.uid],
+    [owner],
   )
 
   // Reads the links this person made and watches. The lists are cleared on sign-out, so a stale read is never shown.
   const readLinks = useCallback(async () => {
-    const uid = firebaseAuth().current()?.uid ?? null
+    const owner = ownerOf(firebaseAuth().current())
     const token = await firebaseAuth().idToken()
-    if (!uid || uid !== firebaseAuth().current()?.uid) return null
+    if (owner === null || owner !== ownerOf(firebaseAuth().current())) return null
     const mine = token ? await listMyShares(token) : null
     const watched = token ? await listWatching(token) : null
-    return { uid, mine, watched }
+    return { owner, mine, watched }
   }, [])
   const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
-    if (!read || read.uid !== firebaseAuth().current()?.uid) return
+    if (!read || read.owner !== ownerOf(firebaseAuth().current())) return
     setRows(read.mine?.ok ? read.mine.value : [])
-    useOwnLinks.getState().keepOwnLinks(read.uid, read.mine?.ok ? read.mine.value : null)
+    useOwnLinks.getState().keepOwnLinks(read.owner, read.mine?.ok ? read.mine.value : null)
     setWatching(read.watched?.ok ? read.watched.value : [])
     setWatchSaid(read.watched && !read.watched.ok ? shareRefusalReason(read.watched.reason, 'open') : null)
   }, [])
@@ -214,9 +178,10 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   const settings = (one: MyShare) => useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
   const stop = async (one: MyShare) => {
     const token = await firebaseAuth().idToken()
-    if (!token) return
+    if (!token || owner !== ownerOf(firebaseAuth().current())) return
     const ended = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
-    setSaid(ended.ok ? 'Stopped.' : shareRefusalReason(ended.reason, 'stop'))
+    // Not said to another sign-in. The links are then read again for that one.
+    if (owner === ownerOf(firebaseAuth().current())) setSaid(ended.ok ? 'Stopped.' : shareRefusalReason(ended.reason, 'stop'))
     if (ended.ok) showLinks(await readLinks())
   }
 
@@ -224,9 +189,9 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   // and where the service said no, the reason stands where the Watching list is.
   const stopWatching = async (one: Watching) => {
     const token = await firebaseAuth().idToken()
-    if (!token) return
+    if (!token || owner !== ownerOf(firebaseAuth().current())) return
     const stopped = await unwatchTeam(one.id, token)
-    setWatchSaid(stopped.ok ? null : shareRefusalReason(stopped.reason, 'stop'))
+    if (owner === ownerOf(firebaseAuth().current())) setWatchSaid(stopped.ok ? null : shareRefusalReason(stopped.reason, 'stop'))
     if (stopped.ok) {
       showLinks(await readLinks())
       onWatchingChanged?.()
@@ -238,12 +203,33 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
   // and one that lands where the last did says so, where the press was made.
   const tryAgain = async () => {
     setTrying(true)
+    setAccountTrouble(null)
     try {
-      const after = await firebaseAuth().signInWithGoogle()
-      showLinks(await readLinks())
-      setSaid(after?.sessionFailed ? 'We tried again, and the Workspace still could not be confirmed. You can try once more.' : null)
+      const isGithub = who?.provider === 'github'
+      const after = isGithub ? await firebaseAuth().signInWithGithub() : await firebaseAuth().signInWithGoogle()
+      // The sign-in is done. Links that cannot be read now must not be reported as a sign-in error.
+      showLinks(await readLinks().catch(() => null))
+      setSaid(after?.sessionFailed ? `We tried again, and the ${isGithub ? 'GitHub account' : 'Workspace'} still could not be confirmed. You can try once more.` : null)
+    } catch (error) {
+      if (!keepSignInRefusal(error)) setAccountTrouble(signInErrorMessage(error))
     } finally {
       setTrying(false)
+    }
+  }
+
+  const signOut = async () => {
+    if (signingOut) return
+    setSigningOut(true)
+    setAccountTrouble(null)
+    try {
+      await firebaseAuth().signOut()
+      setRows([])
+      setWatching([])
+      setWatchSaid(null)
+    } catch {
+      setAccountTrouble('Could not sign you out. You are still signed in on this browser. Try again.')
+    } finally {
+      setSigningOut(false)
     }
   }
 
@@ -251,47 +237,30 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
     return (
       <div className="share__mine" data-testid="my-links-signed-out">
         <p className="dialog__text">Sign in to see the links you made on any device.</p>
-        <button
-          type="button"
-          className="share__google"
-          data-testid="sign-in"
-          onClick={async () => {
-            await firebaseAuth().signInWithGoogle()
-            showLinks(await readLinks())
-          }}
-        >
-          <GoogleG />
-          Sign in with Google
-        </button>
+        <SignInButtons />
       </div>
     )
   }
 
   return (
     <div className="share__mine" data-testid="my-links">
-      <div className="share__account">
-        <span className="share__account-name">Signed in as {who.email ?? who.uid}</span>
+      <div className="share__account" ref={keepDialogFocus}>
+        <span className="share__account-name">{who.provider === 'github' ? `Signed in with GitHub${who.email ? ` as ${who.email}` : ''}` : `Signed in as ${who.email ?? who.uid}`}</span>
         {who.hd && <span className="share__badge share__badge--team">Workspace {who.hd}</span>}
-        <button
-          type="button"
-          className="text-button"
-          onClick={async () => {
-            await firebaseAuth().signOut()
-            setRows([])
-            setWatching([])
-            setWatchSaid(null)
-          }}
-        >
-          Sign out
+        <button type="button" className="text-button" aria-disabled={signingOut} onClick={() => void signOut()}>
+          {signingOut ? 'Signing out…' : 'Sign out'}
         </button>
       </div>
+      {accountTrouble !== null && <p className="share__note is-warning" role="alert" ref={scrollMessageIntoView}>{accountTrouble}</p>}
       {/* Where the claims still know the Workspace, team links work with it: no doubt is said. */}
       {who.sessionFailed && !who.hd && (
         <p className="share__note is-warning" role="status">
-          We signed you in, but could not confirm your Workspace just now, so team links stay off.{' '}
-          <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
-            {trying ? 'Trying…' : 'Try again'}
-          </button>
+          {who.provider === 'unknown' ? 'We could not finish checking your account, so team links stay off. Check your connection, then reload the page.' : <>
+            {who.provider === 'github' ? 'We signed you in, but could not confirm your GitHub account just now, so team links stay off.' : 'We signed you in, but could not confirm your Workspace just now, so team links stay off.'}{' '}
+            <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
+              {trying ? 'Trying…' : 'Try again'}
+            </button>
+          </>}
         </p>
       )}
       <p className="share__note">
@@ -303,7 +272,7 @@ export function MyLinks({ onOpen, watchingChanges = 0, onWatchingChanged }: { on
           {reviewing ? 'Close access review' : 'Review teammate access'}
         </button>
         {reviewing && <Suspense fallback={<p role="status">Loading access review…</p>}>
-          <AccessReview key={who.uid} uid={who.uid} settings={settings} />
+          <AccessReview key={owner} owner={owner} settings={settings} />
         </Suspense>}
       </>}
       {rows.length === 0 ? (

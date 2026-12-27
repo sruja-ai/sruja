@@ -42,6 +42,7 @@ const savedNow = () => loadSaved(storage).saved as Saved
 function auth(over: Partial<AuthApi> = {}): AuthApi {
   return {
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
     },

@@ -2,7 +2,7 @@ import { onThisMachine } from '../shareProtocol.ts'
 import { driveAuth } from './googleAuth.ts'
 import type { DriveApi } from './googleDrive.ts'
 import { GSI_SCRIPT, loadScript } from './scripts.ts'
-import type { FileProvider, FileRef, Opened, SaveAsOptions, Written } from './types.ts'
+import type { FileProvider, FileRef, Opened, Problem, SaveAsOptions, Written } from './types.ts'
 
 /*
  * Google Drive file provider: browser sign-in via Google Identity Services, file selection via
@@ -50,14 +50,14 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
       try {
         const tok = await auth.token()
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
-        const { pickDriveFile } = await import('./googlePicker.ts')
+        const { pickDriveFile } = await appPart(import('./googlePicker.ts'))
         const chosen = await pickDriveFile(config, tok)
         if (!chosen) return { ok: false, problem: 'cancelled' }
         if (chosen.isFolder) return { ok: false, problem: 'folder' }
-        const { readDriveFile } = await import('./googleDrive.ts')
+        const { readDriveFile } = await appPart(import('./googleDrive.ts'))
         return await readDriveFile(api, chosen.id)
       } catch (error) {
-        return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
+        return { ok: false, problem: problemOf(error) }
       }
     },
 
@@ -66,12 +66,12 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
       try {
         // Start sign-in inside the user gesture, before loading the Drive client.
         if (await auth.token() === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
-        const { updateDriveFile } = await import('./googleDrive.ts')
+        const { updateDriveFile } = await appPart(import('./googleDrive.ts'))
         const written = await updateDriveFile(api, ref, text, force)
         if (!written.ok && written.problem === 'denied' && auth.closed()) return { ok: false, problem: 'cancelled' }
         return written
       } catch (error) {
-        return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
+        return { ok: false, problem: problemOf(error) }
       }
     },
 
@@ -83,12 +83,12 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
         let parentId: string | undefined
         if (options?.pickFolder) {
-          const { pickDriveFolder } = await import('./googlePicker.ts')
+          const { pickDriveFolder } = await appPart(import('./googlePicker.ts'))
           const folder = await pickDriveFolder(config, tok)
           if (!folder) return { ok: false, problem: 'cancelled' }
           parentId = folder.id
         }
-        const { createDriveFile, createDriveFolder } = await import('./googleDrive.ts')
+        const { createDriveFile, createDriveFolder } = await appPart(import('./googleDrive.ts'))
         const folderName = options?.newFolder?.trim()
         if (folderName) {
           const created = await createDriveFolder(api, folderName, parentId)
@@ -97,10 +97,23 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
         }
         return await createDriveFile(api, name, text, parentId)
       } catch (error) {
-        return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
+        return { ok: false, problem: problemOf(error) }
       }
     },
   }
+}
+
+class AppPartMissing extends Error {}
+
+/** Resolves to the imported module, or throws `AppPartMissing`: an import that does not arrive is a TypeError, as is a request that found no network. */
+function appPart<T>(loading: Promise<T>): Promise<T> {
+  return loading.catch(() => { throw new AppPartMissing() })
+}
+
+function problemOf(error: unknown): Problem {
+  // Without a network nothing loads, and a reload would not help.
+  if (error instanceof AppPartMissing) return navigator.onLine === false ? 'offline' : 'unloaded'
+  return error instanceof TypeError ? 'offline' : 'unknown'
 }
 
 function currentPage(): string {

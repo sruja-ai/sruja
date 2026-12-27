@@ -1,5 +1,5 @@
 import { fetchNotices, sendNoticesRead } from '../io/discussionNotices.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { NOTICE_LIMIT } from '../io/linkNotices.ts'
 import type { Refusal } from '../io/shareRequest.ts'
@@ -18,7 +18,7 @@ const PASSING: readonly Refusal[] = ['no-answer', 'bad-answer', 'often', 'setup'
  */
 export function followNotices(): () => void {
   const auth = firebaseAuth()
-  let uid: string | null = null
+  let owner: string | null = null
   let latestAsk = 0
   let askedAt = 0
 
@@ -32,19 +32,19 @@ export function followNotices(): () => void {
     else if (!PASSING.includes(reply.reason)) useNotices.getState().show([])
   }
   const askIfDue = () => {
-    if (uid !== null && Date.now() - askedAt >= ASK_AGAIN_AFTER) void ask()
+    if (owner !== null && Date.now() - askedAt >= ASK_AGAIN_AFTER) void ask()
   }
   const onReturn = () => {
     if (document.visibilityState === 'visible') askIfDue()
   }
 
   const stopAuth = auth.whenChanged((who) => {
-    const next = who?.uid ?? null
-    if (next === uid) return
-    uid = next
+    const next = ownerOf(who)
+    if (next === owner) return
+    owner = next
     latestAsk++
     useNotices.getState().clear()
-    if (uid !== null) void ask()
+    if (owner !== null) void ask()
   })
   const stopUi = useUi.subscribe((ui, before) => {
     if (ui.library && !before.library) askIfDue()
@@ -72,11 +72,11 @@ export async function markThreadsRead(shown: readonly FeedbackThread[]): Promise
     .slice(0, NOTICE_LIMIT)
     .map((one) => ({ id: one.id, messages: one.messages.length }))
   if (threads.length === 0) return
-  const uid = firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
   for (const { id } of threads) sending.add(id)
   try {
-    const reply = await withToken(async (token) => (firebaseAuth().current()?.uid === uid ? await sendNoticesRead({ threads }, token) : null))
-    if (reply?.ok && firebaseAuth().current()?.uid === uid) useNotices.getState().markRead(threads)
+    const reply = await withToken(async (token) => (ownerOf(firebaseAuth().current()) === owner ? await sendNoticesRead({ threads }, token) : null))
+    if (reply?.ok && ownerOf(firebaseAuth().current()) === owner) useNotices.getState().markRead(threads)
   } finally {
     for (const { id } of threads) sending.delete(id)
   }

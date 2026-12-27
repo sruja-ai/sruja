@@ -123,8 +123,8 @@ it('shows nothing of the last search when the account changed while the Library 
 })
 
 it.each<[string, SignedIn, string]>([
-  ['a personal account', { ...BEN, hd: null }, 'The directory is for Google Workspace accounts.'],
-  ['a Workspace that was not confirmed', { ...BEN, hd: null, sessionFailed: true }, 'We could not confirm your Workspace'],
+  ['a personal account', { ...BEN, hd: null }, 'Links you made or watch are under My links.'],
+  ['a Workspace that was not confirmed', { ...BEN, hd: null, sessionFailed: true }, 'We could not finish checking your account, so this list is closed. Choose Try again under My links.'],
 ])('asks nothing of the service for %s', async (_name, who, said) => {
   const asked = vi.fn(team.service.request)
   shareFetchIs(asked)

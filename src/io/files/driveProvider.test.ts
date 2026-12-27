@@ -117,6 +117,31 @@ describe('on-demand script loading', () => {
   })
 })
 
+describe('a page opened before an update', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.doUnmock('./googlePicker.ts')
+    vi.doUnmock('./googleAuth.ts')
+    vi.resetModules()
+  })
+
+  it('says a part of the app is missing, not that Google Drive is out of reach', async () => {
+    vi.resetModules()
+    vi.doMock('./googleAuth.ts', () => ({ driveAuth: () => ({ token: async () => 'tok-1', renew: async () => 'tok-1', closed: () => false }) }))
+    vi.doMock('./googlePicker.ts', () => {
+      throw new TypeError('Failed to fetch dynamically imported module')
+    })
+    const { driveProvider: freshProvider } = await import('./driveProvider.ts')
+    const drive = freshProvider(VALID_CONFIG, 'https://app.example/')
+
+    await expect(drive.open()).resolves.toEqual({ ok: false, problem: 'unloaded' })
+    await expect(drive.saveAs('orders', '{}', { pickFolder: true })).resolves.toEqual({ ok: false, problem: 'unloaded' })
+
+    vi.stubGlobal('navigator', { onLine: false })
+    await expect(drive.open()).resolves.toEqual({ ok: false, problem: 'offline' })
+  })
+})
+
 describe('Google Picker error, folder browsing, and folder selection', () => {
   const originalGoogle = (globalThis as { google?: unknown }).google
   const originalFetch = globalThis.fetch

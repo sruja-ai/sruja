@@ -35,5 +35,8 @@ In the GitHub repository, create the `app-hosting` environment, allow only `main
 | Environment secret | `APP_PUBLISHER_SERVICE_ACCOUNT` | `sruja-app-publisher@<project>.iam.gserviceaccount.com` |
 | Repository variable | `PUBLISH_TO_FIREBASE` | `1`. Without it the job does not run |
 
+The job also keeps the asset files of the last 20 builds online (`scripts/keep-recent-assets.sh`), so a page opened before an
+update can still open its panels. The site stores its last 20 releases, which keeps that inside the free storage.
+
 To go back to an earlier version, use **Release history** for that site in the Firebase console. The next merge to `main`
 publishes again.

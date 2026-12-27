@@ -42,6 +42,7 @@ const owner = { uid: 'owner', email: 'owner@example.com', hd: 'example.com' }
 const signedIn = (current: () => SignedIn | null, idToken = async (): Promise<string | null> => null) => {
   firebaseAuthIs({
     available: true, current, idToken,
+    signInWithGithub: async () => null,
     signInWithGoogle: async () => null,
     signOut: async () => {},
     whenChanged: () => () => {},
@@ -263,6 +264,7 @@ function signInLater() {
   const listeners = new Set<(who: SignedIn | null) => void>()
   firebaseAuthIs({
     available: true, current: () => who, idToken: async () => who?.uid ?? null,
+    signInWithGithub: async () => null,
     signInWithGoogle: async () => null,
     signOut: async () => {},
     whenChanged: (heard) => {

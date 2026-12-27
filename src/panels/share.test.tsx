@@ -36,6 +36,7 @@ const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'no
 
 const signedOutAuth = (): AuthApi => ({
   available: false,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -139,6 +140,28 @@ describe('the sheet for sharing a diagram', () => {
       ['Cancel', false],
       ['Make a link', true],
     ])
+  })
+
+  it.each<[string, Partial<Sheet>, string]>([
+    ['the service has not answered', { check: 'asking', ready: false }, 'Getting ready to make a link…'],
+    ['the check of a person is not done', { check: '0x4AAA', ready: false }, 'This will be ready once the check above is done.'],
+    ['the check is not done for an update', { check: '0x4AAA', ready: false, link: { url: LINK, until: UNTIL, changed: true } }, 'This will be ready once the check above is done.'],
+  ])('says why the button is disabled while %s', (_name, sheet, reason) => {
+    const html = draw(sheet, true)
+    expect(html).toContain(`<p id="share-wait-reason" class="share__note share__wait" role="status">${reason}</p>`)
+    expect(html).toMatch(/<button[^>]*button--primary[^>]*disabled=""[^>]*aria-describedby="share-wait-reason"/)
+  })
+
+  it('points to the sign-in note when a team link is what cannot be made', () => {
+    const html = draw({ mode: 'team', teamReady: false, teamBlocker: 'check-unfinished' })
+    expect(html).toMatch(/<button[^>]*button--primary[^>]*disabled=""[^>]*aria-describedby="share-team-note"/)
+    expect(html).toContain('role="status"></p>')
+  })
+
+  it('keeps an empty line for the reason once the button is ready', () => {
+    const html = draw({})
+    expect(html).toContain('<p id="share-wait-reason" class="share__note share__wait" role="status"></p>')
+    expect(html).not.toContain('aria-describedby="share-wait-reason"')
   })
 
   it('shows a link once made, and offers to copy it', () => {
@@ -295,25 +318,31 @@ describe('the two modes', () => {
     expect(withAuth(personal, { hd: null, personalGoogle: true, sessionFailed: true }, true).teamReady).toBe(false)
   })
 
-  it('asks a personal account signed in before the service took them to sign in again', () => {
-    const early = (personalEnabled: boolean) => words(draw({ ...withAuth({ ...standing, personalEnabled }, { hd: null }, true) }))
-    expect(early(true)).toContain('Sign in again to make team links with your personal Google account.')
-    expect(early(false)).toContain('requires a Google Workspace account')
+  it.each<[string, Parameters<typeof withAuth>[1], Partial<Sheet>, string]>([
+    ['nobody signed in', null, {}, 'Sign in with Google to make team links.'],
+    ['a sign-in with no account check', { hd: null }, {}, 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.'],
+    ['a sign-in with no account check, before the service answers', { hd: null }, { check: 'asking', personalEnabled: undefined }, 'You are signed in, but we cannot tell yet whether this account can make team links. Sign in again to check it.'],
+    ['a check that did not finish', { hd: null, sessionFailed: true }, {}, 'You are signed in, but we could not finish checking your account. Sign in again to make team links.'],
+    ['a service without personal team links', { hd: null, personalGoogle: true }, { personalEnabled: false }, 'This service requires a Google Workspace account for new team links.'],
+  ])('says why My team is off for %s, with the sign-in outside the label', (_name, who, service, note) => {
+    const html = draw(withAuth({ ...standing, personalEnabled: true, ...service }, who, true))
+    expect(html).toContain(`<p id="share-team-note" class="share__note">${note}</p>`)
+    expect(html.match(/<input id="share-mode-team"[^>]*>/)?.[0]).toMatch(/disabled="".*aria-describedby="share-team-note"/)
+    expect(html).toContain('data-testid="sign-in"')
+    for (const [label] of html.matchAll(/<label\b.*?<\/label>/gs)) expect(label).not.toContain('<button')
+    // An anonymous link needs no sign-in.
+    expect(offered(html)).toContainEqual(['Make a link', false])
   })
 
-  it('asks for sign-in before assuming which accounts the service supports', () => {
-    const personal = draw({ canTeam: true, teamReady: false })
-    expect(personal).toContain('share-mode-team')
-    expect(personal).toContain('Sign in with Google to check')
-    expect(personal).toContain('disabled')
-  })
-
-  // A Workspace whose confirm did not go through is not a personal account: what is said under the
-  // choice is what became of the confirm, and where the try again stands.
-  it('say what became of a confirm that did not go through, and not that personal accounts cannot', () => {
-    const unsure = draw({ canTeam: true, teamReady: false, workspaceUnsure: true })
-    expect(unsure).toContain('could not confirm your Workspace')
-    expect(unsure).not.toContain('Personal accounts cannot')
+  it.each<[string, Parameters<typeof withAuth>[1], Partial<Sheet>]>([
+    ['a Workspace account', { hd: 'example.com' }, {}],
+    ['a checked personal account', { hd: null, personalGoogle: true }, {}],
+    ['a checked personal account, before the service answers', { hd: null, personalGoogle: true }, { check: 'asking', personalEnabled: undefined }],
+  ])('asks for no sign-in from %s', (_name, who, service) => {
+    const html = draw(withAuth({ ...standing, personalEnabled: true, ...service }, who, true))
+    expect(html).toContain('share-mode-team')
+    expect(html).not.toContain('share-team-note')
+    expect(html).not.toContain('data-testid="sign-in"')
   })
 
   it('asks for a title and a lifetime when the mode is team', () => {
@@ -380,10 +409,9 @@ describe('following the sign-in', () => {
 
   it('says where the confirm did not go through, and not where the claims know the Workspace', () => {
     const sheet = { ...standing, canTeam: true, teamReady: false }
-    expect(withAuth(sheet, { hd: null, sessionFailed: true }, true).workspaceUnsure).toBe(true)
+    expect(withAuth(sheet, { hd: null, sessionFailed: true }, true).teamBlocker).toBe('check-unfinished')
     // A Workspace the claims still know is not doubted: team links work with it.
-    expect(withAuth(sheet, { hd: 'example.com', sessionFailed: true }, true).workspaceUnsure).toBe(false)
-    expect(withAuth(sheet, { hd: null }, true).workspaceUnsure).toBe(false)
+    expect(withAuth(sheet, { hd: 'example.com', sessionFailed: true }, true).teamBlocker).toBeNull()
   })
 
   // How the sheet comes to hear of a sign-in at all — the sheet may be open before Firebase has brought the user
@@ -428,7 +456,7 @@ describe('the owner\u2019s publish of the next version', () => {
 
   it('shows who can open a link before publishing and hides the title after access is lost', () => {
     const sheet = { ...standing, teamTitle: 'Orders', team: TEAM_LINK }
-    const state = { uid: 'ben', busy: false, trouble: null, retryable: false, retry: vi.fn(), change: vi.fn() }
+    const state = { uid: 'ben', signIn: 'ben', busy: false, trouble: null, retryable: false, retry: vi.fn(), change: vi.fn() }
     const publish = (access: import('../io/linkAccess.ts').LinkAccess | null, denied = false) =>
       renderToStaticMarkup(<PublishSheet sheet={sheet} actions={actions} access={{ ...state, access, denied }} />)
     expect(publish({ part: 'owner', owned: { readers: [], publishers: [], changes: [], audience: 'workspace' } })).toContain('Everyone in your Workspace')
@@ -644,7 +672,7 @@ describe('the channels the owner tells', () => {
     // The newest ask is the one whose answer lands: an answer to an ask another ask has got past
     // says nothing, so a slow load cannot set down a list older than a mutation just applied.
     expect(settings).toMatch(/const at = \+\+asks\.current/)
-    expect(settings).toMatch(/if \(at !== asks\.current \|\| forUid !== firebaseAuth\(\)\.current\(\)\?\.uid\) return/)
+    expect(settings).toMatch(/if \(at !== asks\.current \|\| signIn !== ownerOf\(firebaseAuth\(\)\.current\(\)\)\) return/)
     // The field is cleared only while it still holds what the ask sent: typing that landed while the
     // ask was out is kept.
     expect(settings).toMatch(/said\.url === '' && current\.url !== '' \? current\.url : said\.url/)
@@ -674,6 +702,7 @@ describe('the publish flow', () => {
 
   const asInApp = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },
@@ -1230,6 +1259,7 @@ describe('the channel flow', () => {
 
   const asHooked = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return null
     },

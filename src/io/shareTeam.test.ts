@@ -35,6 +35,7 @@ describe('what is said when a team link will not open', () => {
 describe('the sign-in the app uses', () => {
   const fake = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
     },
@@ -73,6 +74,7 @@ describe('opening a team link when sign-in arrives late', () => {
     let user: { uid: string; email: string | null; getIdToken: () => Promise<string> } | null = null
     const api: AuthApi = {
       available: true,
+      signInWithGithub: async () => null,
       async signInWithGoogle() {
         user = { uid: 'user-1', email: 'a@example.com', getIdToken: async () => 'token' }
         return { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
