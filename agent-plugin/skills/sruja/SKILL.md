@@ -148,7 +148,7 @@ anything that tries.
 
 ## Open the diagram in the browser
 
-Go to sruja.ai, choose **Import existing system**, then **Sruja file**, and
+Go to app.sruja.ai, choose **Import existing system**, then **Sruja file**, and
 pick `architecture/system.json`. The file is read in the browser.
 
 ## Example

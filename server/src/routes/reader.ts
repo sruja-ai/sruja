@@ -82,6 +82,7 @@ export async function signInForTeam(request: Request, env: Env, at: number): Pro
   const auth = await signedIn(request, env)
   if (auth === 'refused') return 'refused'
   if (auth === null) return null
+  if (auth.needsSession) return 'refused'
   // Named-only personal links check freshness in matchesTeam or on first publish.
   if (!auth.hd && !auth.personalGoogle) return auth
   if (!signInIsFresh(auth, at)) return 'refused'

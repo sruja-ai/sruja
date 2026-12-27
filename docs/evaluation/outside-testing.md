@@ -8,7 +8,7 @@ The plan is [E.3 of the evaluation's specification](../spec/08-evaluation.md). W
 two systems from a one-line brief, this asks for one system of the engineer's own, in thirty
 minutes. What they need decides the order of what is built next.
 
-A drawing stays in the tester's browser unless they send it out. Sharing is live on https://sruja.ai:
+A drawing stays in the tester's browser unless they send it out. Sharing is live on https://app.sruja.ai:
 **Share**, **Publish** and **Save to Google Drive…** each send a copy. An anonymous link is encrypted,
 but anyone with the full link can open it. The share service can read a team link. The tasks below
 need none of these. Ask testers not to share during a session, and never to draw patient data,
@@ -53,7 +53,7 @@ timing instructions and observation notes private.
 
 **1. Find a risk in your own system. 5 minutes.**
 
-> Open https://sruja.ai. Draw a small part of your system or import your own flowchart.
+> Open https://app.sruja.ai. Draw a small part of your system or import your own flowchart.
 > Find a question the app raises that matters to you. Point to what it concerns and explain
 > why it matters. If nothing seems useful, tell me.
 

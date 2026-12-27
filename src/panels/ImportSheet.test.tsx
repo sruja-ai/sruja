@@ -1,6 +1,7 @@
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -233,6 +234,25 @@ describe('the sheet for importing a system', () => {
     view.choose('import-deployed-file', fileOf(COMPOSE, 'billing.yml'))
     await view.settle(() => expect(view.draw()).toContain('Chosen: billing.yml (change…)'))
     expect(view.draw()).toContain('value="Checkout"')
+  })
+
+  it('refuses a deployed file over 5 MiB before calling text() and stays usable for a smaller file', async () => {
+    const view = sheet()
+    view.press('Deployed file')
+
+    const huge = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'huge-compose.yml')
+    const read = vi.spyOn(huge, 'text')
+    view.choose('import-deployed-file', huge)
+
+    const refused = await view.settle(() => expect(said(view.draw())).toBe('"huge-compose.yml" is larger than 5 MiB. Open a smaller file.'))
+    expect(refused).toContain('<li>Open a smaller file.</li>')
+    expect(read).not.toHaveBeenCalled()
+    expect(useUi.getState().importing).toBe(true)
+    expect(useUi.getState().toasts).toEqual([])
+
+    view.choose('import-deployed-file', fileOf(COMPOSE, 'web.yml'))
+    const chosen = await view.settle(() => expect(view.draw()).toContain('Chosen: web.yml (change…)'))
+    expect(chosen).not.toContain('is larger than 5 MiB.')
   })
 
   it('says in the sheet why a deployed file is not recognised, and keeps the chosen file to be changed', async () => {

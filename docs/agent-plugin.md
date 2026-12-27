@@ -18,7 +18,7 @@ This writes both plugins and their marketplaces to `dist-plugins/`.
 ## Who needs it
 
 People who draw, review and change architecture together with an agent. If you
-only read diagrams, you do not need the plugin: open sruja.ai, choose
+only read diagrams, you do not need the plugin: open app.sruja.ai, choose
 **Import existing system**, then **Sruja file**, and open
 `architecture/system.json`.
 

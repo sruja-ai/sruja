@@ -235,7 +235,7 @@ async function notifyHooks(env: Env, name: string, made: Pick<LinkIdentity, 'cre
   try {
     const records = env.RECORDS
     if (!records || !env.NOTIFY) return
-    const link = noticeLink(env.APP_ORIGIN ?? 'https://sruja.ai', name, notice.landing)
+    const link = noticeLink(env.APP_ORIGIN ?? 'https://app.sruja.ai', name, notice.landing)
     for (const hook of await records.hooks(name, made)) {
       if (hook.disabled) continue
       // A link can be restricted while an earlier channel is answering.
