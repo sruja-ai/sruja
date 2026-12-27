@@ -2,6 +2,7 @@ import { LinkRefused, pairLocalLink } from '../io/localLink/client.ts'
 import type { LinkFetch, LocalLinkClient } from '../io/localLink/client.ts'
 import { linkFileProvider } from '../io/files/linkedFile.ts'
 import { registerProvider } from '../io/files/providers.ts'
+import { endAgentLink, rememberShared, startAgentLink, useAgentLink } from './agentLink.ts'
 import { useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -47,13 +48,17 @@ export async function openLinkedFile(code: string | null, page: LinkPage = linkP
   registerProvider(linkFileProvider(client))
   // A blank file opens as a new diagram linked to it; one the editor cannot read opens nothing and says so.
   const opened = await useDiagrams.getState().openRemote('link')
-  if (opened) shareWhileOpen(client, useDiagrams.getState().id)
+  if (opened) {
+    const linkedId = useDiagrams.getState().id
+    startAgentLink(client, linkedId)
+    shareWhileOpen(client, linkedId)
+  }
   return opened
 }
 
 /**
  * Shares the diagram the linked file opened as, with its name and its selection, once the
- * drawing has been quiet, until the link is gone. While another diagram is on screen the agent's
+ * drawing has been quiet, until the link has ended. While another diagram is on screen the agent's
  * side is told nothing is open: no other diagram reaches the agent.
  */
 function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
@@ -64,6 +69,7 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
   const stop = (): void => {
     for (const off of stops) off()
     clearTimeout(timer)
+    endAgentLink()
   }
   // A secret that no longer works, or a stopped link: nothing can be shared or taken back after either.
   const gone = (error: unknown): boolean => error instanceof LinkRefused && (error.status === 401 || error.status === 410)
@@ -81,7 +87,7 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
     if (text === sent) return
     try {
       if (state === null) await client.unshareOpen()
-      else await client.shareOpen(state)
+      else rememberShared((await client.shareOpen(state)).revision, state.diagram)
     } catch (error) {
       // What the link holds is not what is open now, so it is taken back rather than left as current, unless nothing answers or the link is gone.
       sent = ''
@@ -96,6 +102,10 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
     timer = setTimeout(() => void share(), SHARE_QUIET_MS)
   }
   stops.push(
+    // Once the link has ended, another program may be given its port, so nothing more is sent there.
+    useAgentLink.subscribe((state) => {
+      if (state.status !== 'linked') stop()
+    }),
     useDiagram.subscribe((state, before) => {
       if (state.model !== before.model) schedule()
     }),

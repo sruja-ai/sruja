@@ -147,6 +147,19 @@ describe('the one file over the local link', () => {
     // Only the paired page can: without the secret, it is the ask of a page that came without a code.
     expect((await api('/link/open', { method: 'DELETE', secret: null })).status).toBe(401)
   })
+  it('clears the waiting suggestion for the paired page only', async () => {
+    const { api, pair, session } = await start()
+    const { secret } = await pair()
+    const shared = await api('/link/open', { method: 'PUT', secret, body: { name: 'orders', diagram: DIAGRAM, selection: { nodes: [], edges: [] } } })
+    const { revision: baseRevision } = (await shared.json()) as { revision: string }
+    session.hold({ baseRevision, patch: { patchVersion: 1, operations: [] }, reason: 'Why', source: { file: 'a.ts' } })
+
+    expect((await api('/link/suggestion', { method: 'DELETE', secret: null, body: { baseRevision } })).status).toBe(401)
+    expect(await (await api('/link/suggestion', { method: 'DELETE', secret, body: { baseRevision: 'sha256:other' } })).json()).toEqual({ cleared: false })
+    expect(session.suggestion).not.toBeNull()
+    expect(await (await api('/link/suggestion', { method: 'DELETE', secret, body: { baseRevision } })).json()).toEqual({ cleared: true })
+    expect(session.suggestion).toBeNull()
+  })
   it('refuses a body over the cap, and one that is not JSON', async () => {
     const { api, pair } = await start()
     const { secret } = await pair()

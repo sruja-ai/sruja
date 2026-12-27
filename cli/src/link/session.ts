@@ -189,6 +189,13 @@ class Session {
     return { ok: true, held: suggestion }
   }
 
+  /** Clears the waiting suggestion made for this revision, once the person has accepted or discarded it. Returns whether one was cleared. */
+  clearSuggestion(baseRevision: unknown): boolean {
+    const before = this.#waiting.length
+    this.#waiting = this.#waiting.filter((waiting) => waiting.baseRevision !== baseRevision)
+    return this.#waiting.length < before
+  }
+
   /** Ends the access now: nothing pairs or authorizes afterwards, what was shared is let go, and the listeners hear it once. */
   stop(): void {
     if (this.#stopped) return

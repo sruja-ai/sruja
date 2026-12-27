@@ -165,7 +165,8 @@ nothing of this section exists: the server has its six tools, opens no port and 
   code. With `--no-open` no page is written and nothing is opened.
 - **What the page can ask with the secret.** To read the one file; to save it; to share what is
   open (the diagram as it is on screen, its name and what is picked) or to take that back; to read
-  the suggestion that waits; and to stop the link. Nothing else answers.
+  the suggestion that waits, or to clear it once the person has accepted or discarded it; and to
+  stop the link. Nothing else answers.
 - **Saving.** Only the page saves, and only on the person's Save. The request carries the revision
   the file was read with: if the file on disk has changed since, the save is refused with 409 and
   both versions stay, the one on disk and the one in the editor. Saves are taken one after the
@@ -207,6 +208,20 @@ untrusted diagram text, and none writes a file.
 
 The agent still cannot accept, dismiss, answer or approve anything. Those are the person's, on
 the page, and no tool reaches them.
+
+### What the person sees
+
+The page asks the link every two seconds whether a suggestion waits, and shows it in a bar under
+the diagram. It does not move the view, take the focus or open anything. **Review** shows the
+reason, the source and each change, with its effect on the review questions. The reason and the
+source are shown as plain text, never as a link.
+
+- Nothing changes until the person accepts a change and applies it. That is one step to undo, the
+  values stay unverified, and only Save writes the file.
+- If the person changed something the suggestion touches after the agent read it, the suggestion is
+  refused and can only be discarded. Changes elsewhere in the diagram are kept.
+- **Stop** ends the agent's access at once. The page then sends nothing more to that address, since
+  another program may be given the port. The drawing stays, with a button to download a copy.
 
 ### Limits of the link
 

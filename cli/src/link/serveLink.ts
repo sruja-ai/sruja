@@ -179,6 +179,12 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
         json(res, 200, { revision: null })
       },
     },
+    // The person accepted or discarded the suggestion on the page. The agent has no way to ask for this.
+    '/link/suggestion': {
+      DELETE: async (req, res) => {
+        json(res, 200, { cleared: session.clearSuggestion((await jsonObject(req)).baseRevision) })
+      },
+    },
     '/link/stop': {
       POST: async (req, res) => {
         await jsonObject(req)

@@ -19,6 +19,8 @@ export type LocalLinkClient = {
   /** Takes back what was shared: the agent's side then has nothing open, until the page shares again. */
   unshareOpen(): Promise<void>
   readOpen(): Promise<{ revision: string | null; suggestion: unknown }>
+  /** Clears the waiting suggestion made for this revision, once the person accepted or discarded it. */
+  clearSuggestion(baseRevision: string): Promise<void>
   /** Ends the link from the page: nothing can be read or saved afterwards. */
   stop(): Promise<void>
 }
@@ -78,6 +80,7 @@ export function localLinkClient(secret: string, origin: string, fetch: LinkFetch
     shareOpen: async (state) => ({ revision: String((await ask(secret, origin, fetch, 'PUT', '/link/open', state)).revision) }),
     unshareOpen: async () => void (await ask(secret, origin, fetch, 'DELETE', '/link/open')),
     readOpen: async () => (await ask(secret, origin, fetch, 'GET', '/link/open')) as { revision: string | null; suggestion: unknown },
+    clearSuggestion: async (baseRevision) => void (await ask(secret, origin, fetch, 'DELETE', '/link/suggestion', { baseRevision })),
     stop: async () => void (await ask(secret, origin, fetch, 'POST', '/link/stop', {})),
   }
 }

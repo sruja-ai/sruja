@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { model, node } from '../testing/fixtures.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { availableProviders, providerOf, useProviders } from '../io/files/providers.ts'
+import { endAgentLink, stopAgentLink, useAgentLink } from './agentLink.ts'
 import { useDiagrams, createDiagramsState, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -78,6 +79,7 @@ describe('the editor on a page the local link served', () => {
   })
 
   afterEach(() => {
+    endAgentLink()
     vi.useRealTimers()
     useProviders(null)
   })
@@ -241,6 +243,22 @@ describe('the editor on a page the local link served', () => {
     expect(toast?.action).toBeUndefined()
     expect(useDiagram.getState().model.nodes.map((node) => node.name)).toEqual(['Orders v2'])
     expect(now().file).toMatchObject({ provider: 'link', version: 'sha256:old' })
+  })
+
+  it('sends nothing more once the person stops the link, and keeps the drawing', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(useAgentLink.getState()).toMatchObject({ status: 'linked', diagramId: now().id })
+    useDiagram.getState().updateBlock('svc', { name: 'Edited' })
+    fetch.mockImplementationOnce(async () => new Response('{"stopped":true}', { status: 200 }))
+    await stopAgentLink()
+    const requests = asked.length
+    useDiagram.getState().updateBlock('svc', { name: 'Edited again' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(asked).toHaveLength(requests)
+    expect(useAgentLink.getState().status).toBe('ended')
+    expect(useDiagram.getState().model.nodes[0]?.name).toBe('Edited again')
   })
 
   it('stops sharing once the link is gone, without touching the drawing', async () => {
