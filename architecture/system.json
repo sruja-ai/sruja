@@ -72,7 +72,7 @@
           {
             "id": "files",
             "type": "fileStore",
-            "name": "Storage",
+            "name": "Shared copies",
             "props": {},
             "notes": "Cloud Storage holds encrypted copies for anyone with the complete link. The number of stored copies is unverified.",
             "evidence": {
@@ -87,9 +87,9 @@
           {
             "id": "team",
             "type": "database",
-            "name": "Firestore",
+            "name": "Team versions",
             "props": {},
-            "notes": "Stores team versions that teammates can review. Replication and backup settings are unverified.",
+            "notes": "Firestore keeps the team versions that teammates can review. Replication and backup settings are unverified.",
             "evidence": {
               "": {
                 "origin": "inferred",
