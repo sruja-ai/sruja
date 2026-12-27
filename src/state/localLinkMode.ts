@@ -102,15 +102,7 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
     clearTimeout(timer)
     timer = setTimeout(() => void share(), SHARE_QUIET_MS)
   }
-  // A page the browser brings back after it was left has told the link that it closed, so it shares again.
-  const cameBack = (event: PageTransitionEvent): void => {
-    if (!event.persisted) return
-    sent = ''
-    schedule()
-  }
-  globalThis.addEventListener?.('pageshow', cameBack)
   stops.push(
-    () => globalThis.removeEventListener?.('pageshow', cameBack),
     // Once the link has ended, another program may be given its port, so nothing more is sent there.
     useAgentLink.subscribe((state, before) => {
       if (state.status === 'ended' || state.status === 'off') stop()

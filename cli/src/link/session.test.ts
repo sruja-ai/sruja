@@ -56,7 +56,7 @@ describe('the link session', () => {
     const session = createLinkSession({ file: FILE, now: () => now })
     const { secret } = session.pair(session.code) as { secret: string }
     const shared = session.share(opened()) as { revision: string }
-    now += PAGE_SILENT_MS
+    now += PAGE_SILENT_MS - 1
     expect(session.opened).not.toBeNull()
     now += 1
     expect(session.pageGone).toBe(true)
@@ -79,9 +79,11 @@ describe('the link session', () => {
     expect(session.opened).not.toBeNull()
     const proof = createHmac('sha256', createHash('sha256').update(secret).digest()).update('leaving').digest('base64url')
     expect(session.leave(proof)).toBe(true)
-    // A request that was already on its way does not bring the drawing back.
-    session.authorize(secret)
+    // A share that was already on its way does not bring the drawing back.
+    expect(session.authorize(secret)).toBe(true)
+    expect(session.share(opened())).toEqual({ ok: false, reason: 'stopped' })
     expect(session.opened).toBeNull()
+    expect(session.pageGone).toBe(true)
   })
 
   it('makes a new secret and code for every session, so two sessions cannot read each other', () => {

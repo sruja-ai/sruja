@@ -3,8 +3,8 @@
 `sruja mcp --allow <dir>` lets an agent read diagram files and ask the review questions about
 them, over stdio. `sruja mcp --project <dir>` does the same for one project, reaching only its
 `architecture` folder. With `--link <file>` the command also serves the editor on this machine
-for that one file; [the local link](#the-local-link---link) has its own section below, and without
-that option none of it exists. This page says what it trusts, what it refuses, and what it cannot
+for that one file, and with `--project` the packed command lets the agent open it when the person
+asks. [The local link](#the-local-link---link) has its own section below. This page says what it trusts, what it refuses, and what it cannot
 protect against. The tests it names are in `cli/src/mcp/` and `cli/src/link/`.
 
 ## What the server is
@@ -137,7 +137,9 @@ It opens no port until the agent calls `open_editor`:
 - The answer says only that the browser was asked to open. The address and the code are never
   returned to the agent, nor printed on stderr.
 - One page is linked at a time. A second call for the same file opens nothing, and another file is
-  refused until the person presses Stop or closes the page.
+  refused until the person presses Stop or closes the page. A page that has been silent for 150
+  seconds, such as on a computer that slept, counts as closed and can be replaced. It then keeps its
+  drawing and offers a copy, but can no longer save to the file.
 - The browser is opened at most three times in five minutes, also across stops.
 - A page that never pairs is stopped with its code, after 60 seconds.
 
@@ -190,10 +192,12 @@ client already approved the tool.
   stop the link. Nothing else answers.
 - **Consent.** The page names the file and asks before it shares anything, once for each page, with
   `--link` too. Until the person presses **Allow** it sends the link no drawing, name or selection.
-  It still asks for a waiting suggestion, which carries nothing, and the person can save.
+  It still asks for a waiting suggestion, which carries nothing. The person can
+  save before that, and the agent can read a saved file under its grant as it always could.
 - **When the page closes.** It sends `/link/leave` with a proof made from the secret, not the secret
-  itself, since there is no time to check who answers. The command then drops what was shared. If
-  that message is lost, the agent can read nothing once the page has been silent for 150 seconds; a
+  itself, since there is no time to check who answers. The command then drops what was shared and
+  refuses any share that arrives later; a page the browser brings back finds its link ended. If the
+  message is lost, the agent can read nothing once the page has been silent for 150 seconds; a
   hidden tab still asks about once a minute. A page that asks again after a silence is there again.
 - **Saving.** Only the page saves, and only on the person's Save. The request carries the revision
   the file was read with: if the file on disk has changed since, the save is refused with 409 and

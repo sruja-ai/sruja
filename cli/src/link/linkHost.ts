@@ -40,19 +40,25 @@ export class LinkHost {
    */
   async open(requested: string): Promise<EditorState> {
     const { real, name } = await linkedFileIn(requested, this.#source.roots)
-    const current = this.#current
-    const state = current === null ? null : stateOf(current.session)
-    if (current !== null && state !== null) {
-      if (current.file.real === real) return state
-      throw new InputError(`${current.file.name} is open in the editor. Ask the person to finish there and press Stop before you open ${name}.`)
-    }
+    const state = this.#stateFor(real, name)
+    if (state !== null) return state
     const now = this.#now()
     this.#launches = this.#launches.filter((at) => now - at < LAUNCH_WINDOW_MS)
     if (this.#launches.length >= MAX_LAUNCHES) throw new InputError('the editor was opened several times just now. Ask the person before you try again in a few minutes.')
 
     const next = await startLinkFor(requested, this.#source, () => undefined)
-    // The page before this one was stopped, closed or silent. One that is still there keeps its drawing and offers a copy.
-    await current?.server.close()
+    // A page that was only silent may have answered again meanwhile, and then it stays.
+    try {
+      const resumed = this.#stateFor(real, name)
+      if (resumed !== null) {
+        await next.server.close()
+        return resumed
+      }
+    } catch (error) {
+      await next.server.close()
+      throw error
+    }
+    await this.#current?.server.close()
     this.#current = next
     this.#launches.push(now)
     if (!(await openInBrowser(next, this.#launcher))) {
@@ -65,6 +71,15 @@ export class LinkHost {
     }, CODE_LIFETIME_MS)
     expiry.unref()
     return 'opening'
+  }
+
+  /** Returns where the page of this file stands, or null when a page may be opened. Throws InputError while another file's page is open. */
+  #stateFor(real: string, name: string): EditorState | null {
+    const current = this.#current
+    const state = current === null ? null : stateOf(current.session)
+    if (current === null || state === null) return null
+    if (current.file.real === real) return state
+    throw new InputError(`${current.file.name} is open in the editor. Ask the person to finish there and press Stop before you open ${name}.`)
   }
 
   /** Ends the link, if there is one. */

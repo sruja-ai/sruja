@@ -184,12 +184,14 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     },
     '/link/open': {
       GET: async (_req, res) => {
+        // A page the browser brings back after it closed hears that the link has ended, as a reloaded one does.
+        if (session.left) throw new Refused(410, 'stopped')
         json(res, 200, { revision: session.opened?.revision ?? null, suggestion: session.suggestion })
       },
       PUT: async (req, res) => {
         const shared = session.share(await jsonObject(req))
         if (shared.ok) return json(res, 200, { revision: shared.revision })
-        throw new Refused(400, shared.reason)
+        throw new Refused(shared.reason === 'stopped' ? 410 : 400, shared.reason)
       },
       // The page has another diagram open, or the link refused what it tried to share: what it shared before is taken back, so the agent is not left with it as what is open now.
       DELETE: async (_req, res) => {

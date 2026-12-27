@@ -146,7 +146,7 @@ class Session {
 
   /** Whether the linked page was closed, or has not asked for anything for so long that it must have been. */
   get pageGone(): boolean {
-    return this.#paired && (this.#left || this.#now() - this.#seenAt > PAGE_SILENT_MS)
+    return this.#paired && (this.#left || this.#now() - this.#seenAt >= PAGE_SILENT_MS)
   }
 
   /** What the page shared, or null when it shared nothing or is gone. */
@@ -175,11 +175,7 @@ class Session {
   /** Whether a request carries the session's secret, which only the pairing can have handed out. Before it, nothing does. */
   authorize(secret: unknown): boolean {
     const isPage = !this.#stopped && this.#secretHash !== null && sameSecret(secret, this.#secretHash)
-    if (isPage) {
-      // A page the browser brought back after it was closed is there again.
-      this.#seenAt = this.#now()
-      this.#left = false
-    }
+    if (isPage) this.#seenAt = this.#now()
     return isPage
   }
 
@@ -192,6 +188,11 @@ class Session {
     return createHmac('sha256', this.#secretHash).update(challenge).digest('base64url')
   }
 
+  /** Whether the page said that it closed. That is final: a request still on its way then cannot share again. */
+  get left(): boolean {
+    return this.#left
+  }
+
   /** Hears that the page was closed, so the agent can no longer read what it shared. Returns false without the page's proof. */
   leave(proof: unknown): boolean {
     if (this.#stopped || this.#secretHash === null || !sameSecret(proof, digest(createHmac('sha256', this.#secretHash).update(LEAVING).digest('base64url')))) return false
@@ -201,7 +202,7 @@ class Session {
   }
 
   share(value: unknown): Shared {
-    if (this.#stopped) return { ok: false, reason: 'stopped' }
+    if (this.#stopped || this.#left) return { ok: false, reason: 'stopped' }
     const open = openDiagramOf(value)
     if (open === null) return { ok: false, reason: 'refused' }
     // The name is part of what is open: renaming the diagram is an edit like any other.

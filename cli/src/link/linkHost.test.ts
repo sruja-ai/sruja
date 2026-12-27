@@ -97,12 +97,28 @@ describe('opening the editor when the agent asks', () => {
     expect((await leave('someone else')).status).toBe(401)
     expect(JSON.parse((await call('open_diagram')).text)).toHaveProperty('diagram')
     expect((await leave(await linkProof(secret, 'leaving'))).status).toBe(200)
+    // A share that was on its way when the page closed arrives late.
+    const late = await fetch(`${url.origin}/link/open`, { method: 'PUT', headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify({ name: 'orders', diagram: DIAGRAM, selection: { nodes: [], edges: [] } }) })
+    expect(late.status).toBe(410)
     expect(JSON.parse((await call('open_diagram')).text)).not.toHaveProperty('diagram')
 
     expect(JSON.parse((await call('open_editor', { file: orders() })).text)).toMatchObject({ state: 'opening' })
     expect(host.session).not.toBe(first)
     expect(host.session!.opened).toBeNull()
     expect(launched).toHaveLength(2)
+  })
+
+  it('keeps a silent page that answers again while the next one is being prepared', async () => {
+    const { host, launched, call, pair } = start()
+    await call('open_editor', { file: orders() })
+    await pair()
+    const session = host.session!
+    let isGone = true
+    Object.defineProperty(session, 'pageGone', { get: () => { const answer = isGone; isGone = false; return answer } })
+    expect(JSON.parse((await call('open_editor', { file: orders() })).text)).toMatchObject({ state: 'open' })
+    expect(host.session).toBe(session)
+    expect(session.stopped).toBe(false)
+    expect(launched).toHaveLength(1)
   })
 
   it('stops opening after three times in a row, also when each was stopped', async () => {
