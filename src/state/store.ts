@@ -121,7 +121,7 @@ export type DiagramState = BlocksSlice &
     /** Swaps in another diagram, for example one that was uploaded. The old one stays undoable. */
     replace: (model: Model) => Promise<void>
     /** Only the snapshot reviewed can be changed, even if the diagram changed during validation. */
-    commitDraft: (base: Model, next: Model) => boolean
+    commitDraft: (base: Model, next: Model, persist?: () => void) => boolean
     /** Ensures packs listed by `model` are loaded before replacing the open diagram. */
     prepare: (model: Model) => Promise<void>
     /** Replaces the open diagram synchronously once its packs are ready. */
@@ -322,13 +322,15 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       commit(next)
       return { ok: true }
     },
-    commitDraft: (base, next) => {
+    commitDraft: (base, next, persist) => {
       if (useDiagram.getState().model !== base || useUi.getState().viewOnly || useUi.getState().staleTab) return false
       const issue = draftStructureProblem(base, next)
       if (issue) {
         useUi.getState().toast('error', issue)
         return false
       }
+      // A restore must reach the library after all guards, before it changes the canvas or Undo.
+      persist?.()
       commit(next)
       return true
     },

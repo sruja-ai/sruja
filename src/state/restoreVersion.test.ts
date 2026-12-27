@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { loadSaved } from '../io/storage.ts'
+import { loadSaved, saveSaved } from '../io/storage.ts'
 import { saveVersion } from '../io/localVersions.ts'
 import { model, node, savedWith, stored } from '../testing/fixtures.ts'
 import { useDiagrams } from './diagrams.ts'
@@ -10,7 +10,7 @@ import { restoreVersion } from './restoreVersion.ts'
 
 vi.mock('../io/localVersions.ts', () => ({ saveVersion: vi.fn(), trackVersions: vi.fn() }))
 vi.mock('../io/storage.ts', async original => ({
-  ...await original<typeof import('../io/storage.ts')>(), loadSaved: vi.fn(),
+  ...await original<typeof import('../io/storage.ts')>(), loadSaved: vi.fn(), saveSaved: vi.fn(),
 }))
 
 const base = model([node('orders', 'service')])
@@ -22,7 +22,8 @@ beforeEach(() => {
   noteLoaded(saved)
   useDiagram.setState({ model: base })
   useDiagrams.setState({ id: 'd' })
-  useUi.setState({ timeline: true, viewOnly: false, presenting: null, staleTab: null, timelineVisits: {} })
+  useUi.setState({ toasts: [], timeline: true, viewOnly: false, presenting: null, staleTab: null, timelineVisits: {} })
+  vi.mocked(saveSaved).mockReset().mockReturnValue(true)
   vi.mocked(loadSaved).mockReturnValue({ saved })
   vi.mocked(saveVersion).mockReset().mockResolvedValue([])
 })
@@ -80,5 +81,36 @@ it('cancels a pending restore when the dialog closes or the comparison changes',
     return []
   })
   await expect(restoreVersion('d', base, past, attempt.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  expect(useDiagram.getState().model).toBe(base)
+})
+
+it('keeps the canvas and Undo untouched on library refusal, then saves the selected copy before success', async () => {
+  const history = useDiagram.getState().history
+  vi.mocked(saveSaved).mockReturnValueOnce(false)
+  await expect(restoreVersion('d', base, past)).rejects.toThrow('Could not save the restored drawing')
+  expect(useDiagram.getState().model).toBe(base)
+  expect(useDiagram.getState().history).toBe(history)
+  expect(useUi.getState().timeline).toBe(true)
+  expect(useUi.getState().toasts).toHaveLength(0)
+  vi.mocked(saveSaved).mockImplementationOnce(candidate => {
+    expect(candidate.open).toBe('d')
+    expect(candidate.diagrams[0]?.model).toEqual(past)
+    expect(useDiagram.getState().model).toBe(base)
+    return true
+  })
+  await restoreVersion('d', base, past)
+  expect(saveSaved).toHaveBeenCalledTimes(2)
+  expect(useDiagram.getState().model).toEqual(past)
+  expect(useUi.getState().timeline).toBe(false)
+  expect(useUi.getState().toasts.at(-1)?.message).toContain('Version restored locally')
+})
+
+it('refuses a competing write that lands during the backup', async () => {
+  vi.mocked(saveVersion).mockImplementationOnce(async () => {
+    vi.mocked(loadSaved).mockReturnValue({ saved: savedWith([stored('d', 'Design', [node('other', 'service')])]) })
+    return []
+  })
+  await expect(restoreVersion('d', base, past)).rejects.toThrow('another tab')
+  expect(saveSaved).not.toHaveBeenCalled()
   expect(useDiagram.getState().model).toBe(base)
 })

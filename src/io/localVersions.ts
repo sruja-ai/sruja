@@ -20,6 +20,8 @@ export function missedAutomaticVersion(id: string) {
 
 /** Named versions never age out. Backups bypass the autosave interval, even during a burst of restores. */
 export function withVersion(rows: LocalVersion[], entry: LocalVersion): LocalVersion[] {
+  // Retrying a refused library write must not evict older backups.
+  if (entry.kind === 'backup' && rows[0]?.kind === 'backup' && JSON.stringify(rows[0].model) === JSON.stringify(entry.model)) return rows
   if (entry.kind === 'automatic' && rows[0] && (
     entry.at - rows[0].at < interval || JSON.stringify(rows[0].model) === JSON.stringify(entry.model)
   )) return rows

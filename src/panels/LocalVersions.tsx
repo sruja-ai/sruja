@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { downloadDiagram } from '../io/importExport.ts'
 import { saveVersion } from '../io/localVersions.ts'
 import type { TimelineRevision } from '../io/timeline.ts'
 import type { Model } from '../model/types.ts'
-import { restoreVersion } from '../state/restoreVersion.ts'
+import { restoreVersion, RestoreWriteError } from '../state/restoreVersion.ts'
 import { revision } from './useLocalVersions.ts'
 
 export function NameVersion({ id, model, saved }: {
@@ -44,23 +45,26 @@ export function RestoreVersion({ id, model, snapshot, label }: {
   useEffect(() => () => attempt.current?.abort(), [])
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Error | null>(null)
   if (JSON.stringify(model) === JSON.stringify(snapshot)) return null
   if (!confirm) return <button className="button" type="button" onClick={() => setConfirm(true)}>Restore this version</button>
   return (
     <div className="timeline__notice">
       <p>Restore “{label}”? This replaces the drawing, comments and review records in this diagram. We’ll save the current copy first. Published versions stay unchanged.</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error.message}</p>}
       <div className="timeline__actions">
         <button type="button" className="button" disabled={busy} onClick={() => {
           setBusy(true)
           attempt.current = new AbortController()
           void restoreVersion(id, model, snapshot, attempt.current.signal).catch(reason => {
-            setError(reason instanceof Error ? reason.message : 'Could not restore this version.')
+            setError(reason instanceof Error ? reason : new Error('Could not restore this version.'))
             setBusy(false)
           })
-        }}>{busy ? 'Restoring…' : 'Confirm restore'}</button>
-        <button type="button" className="button" disabled={busy} onClick={() => { setConfirm(false); setError('') }}>Cancel</button>
+        }}>{busy ? 'Restoring…' : error instanceof RestoreWriteError ? 'Retry restore' : 'Confirm restore'}</button>
+        {error instanceof RestoreWriteError && (
+          <button className="button" type="button" disabled={busy} onClick={() => downloadDiagram(snapshot, label)}>Download selected version</button>
+        )}
+        <button type="button" className="button" disabled={busy} onClick={() => { setConfirm(false); setError(null) }}>Cancel</button>
       </div>
     </div>
   )

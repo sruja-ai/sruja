@@ -1,5 +1,5 @@
 import { saveVersion } from '../io/localVersions.ts'
-import { loadSaved } from '../io/storage.ts'
+import { loadSaved, saveSaved } from '../io/storage.ts'
 import { treeProblems } from '../io/systems.ts'
 import { shapeProblems } from '../io/drawingLimits.ts'
 import { parseModel } from '../model/validate.ts'
@@ -10,6 +10,12 @@ import { useDiagrams } from './diagrams.ts'
 import { takenOverBy } from './staleTab.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
+
+export class RestoreWriteError extends Error {
+  constructor() {
+    super('Could not save the restored drawing. Your current drawing is unchanged. Free up browser storage and retry, or download the selected version.')
+  }
+}
 
 function checkCurrent(id: string, base: Model, next: Model, signal?: AbortSignal) {
   signal?.throwIfAborted()
@@ -38,8 +44,10 @@ function checkCurrent(id: string, base: Model, next: Model, signal?: AbortSignal
       throw new Error('This version changes a block linked to another diagram. Review the individual changes instead.')
     }
   }
-  const diagrams = saved.diagrams.map(d => d.id === id ? { ...d, model: next } : d)
-  if (treeProblems({ ...saved, diagrams }).length) throw new Error('Restoring would break links between diagrams.')
+  const diagrams = saved.diagrams.map(d => d.id === id ? { ...d, model: next, savedAt: Date.now() } : d)
+  const candidate = { ...saved, open: id, diagrams }
+  if (treeProblems(candidate).length) throw new Error('Restoring would break links between diagrams.')
+  return candidate
 }
 
 /** No mutation until the backup is durable. Recheck the tab and the live draft after every asynchronous step. */
@@ -58,8 +66,12 @@ export async function restoreVersion(id: string, base: Model, snapshot: Model, s
   } catch {
     throw new Error('Could not save a backup in this browser. Nothing was restored. Check available storage.')
   }
-  checkCurrent(id, base, snapshot, signal)
-  if (!useDiagram.getState().commitDraft(base, snapshot)) throw new Error('Could not restore this version. Reopen version history.')
+  // Flush uses the last render. Write the exact validated snapshot instead, before publishing success.
+  const candidate = checkCurrent(id, base, snapshot, signal)
+  const committed = useDiagram.getState().commitDraft(base, snapshot, () => {
+    if (!saveSaved(candidate)) throw new RestoreWriteError()
+  })
+  if (!committed) throw new Error('Could not restore this version. Reopen version history.')
   useUi.getState().select({ nodes: [], edges: [] })
   useUi.getState().setTimeline(false)
   useUi.getState().toast('info', 'Version restored locally. Your previous drawing is in Version history.')

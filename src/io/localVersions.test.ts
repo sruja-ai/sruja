@@ -18,6 +18,11 @@ describe('local version history', () => {
     expect(rows.at(-1)).toBe(first)
     expect(rows.find(row => row.kind === 'backup')?.at).toBe(49)
   })
+  it('does not consume a second backup slot on retry', () => {
+    const rows = [version(1, 'backup')]
+    expect(withVersion(rows, { ...version(1, 'backup'), at: 2 })).toBe(rows)
+    expect(withVersion(rows, version(2, 'backup'))).toHaveLength(2)
+  })
   it('skips repeat snapshots and groups edits for ten minutes', () => {
     const rows = [version(1)]
     expect(withVersion(rows, version(600000))).toBe(rows)
