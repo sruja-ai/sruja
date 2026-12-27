@@ -100,14 +100,18 @@ export function counted(from: string): string {
 }
 
 /**
- * How many counted reads one account may make a minute, under the key `read:<uid>`: the team head, the history and
+ * How many read requests one account may make a minute, under the key `read:<uid>`: the team head, the history and
  * one version, opening a link, the access answer, watching and the watching list, and the `standing`, `assignments`
- * and `tasks` projections. The write routes stop at twenty. This is fifteen times that, sized from what the editor
- * asks: a portfolio scan reads one document per listed link, so a full directory of two hundred fits with room to
- * spare, and the heaviest scan, with tasks and reviews, reads three per link and fits a hundred exactly. A page
- * asking its link's head once a minute spends a three-hundredth of it. (#1002)
+ * and `tasks` projections. The write routes stop at twenty. This is 1500, sized from what the editor asks: the
+ * heaviest portfolio scan, with tasks and reviews, makes three requests per link, so two full scans of a directory
+ * of 200 links take 1200 and leave room to open links in the same minute. A page asking its link's head once a
+ * minute spends a fifteen-hundredth of it.
+ *
+ * The count is of requests, not of billable reads: one request is one count whatever it goes on to read, and the
+ * sign-in check and the link's own record are read before the count, so a request refused with 429 has already
+ * cost both. A page that is refused here is told so after it is admitted, never in place of a 401, 403 or 404. (#1002)
  */
-export const READ_LIMIT = 300
+export const READ_LIMIT = 1500
 
 /** Counts a read against the account's read budget. Returns whether it may go on; where nothing is bound, nothing is counted. */
 export const withinReadBudget = async (env: Pick<Env, 'UPLOADS'>, uid: string): Promise<boolean> =>

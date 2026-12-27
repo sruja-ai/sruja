@@ -157,12 +157,15 @@ gets 403 `restricted`. Neither answer includes details about the link.
 
 Opening a team link, its head, its history, one version, the access answer (including the renewal answer of a stopped
 link), starting or stopping a watch, the watching list, and the `tasks`, `standing` and `assignments` projections each
-count against 300 reads per account per minute, under the key `read:<uid>` of the same limiter the writes use. The
-count is taken after the caller is admitted and before any further document is read, so a refusal (401, 403 or 404)
-is never hidden behind a 429, and a refused watch never opens the transaction a publisher's own would contend with.
-A page asks its link's head at most once a minute, a portfolio scan reads one document per listed link (three with
-tasks and reviews), and an access scan reads one per link owned (two with review assignments), so a full directory
-of 200 links scans within the budget; the heaviest scan fits 100 links. Past the budget the answer is 429 `often`.
+count as one read against 1500 reads per account per minute, under the key `read:<uid>` of the same limiter the
+writes use. The limit counts requests, not billable reads: a request is one count whatever it goes on to read, and
+the sign-in check and the link's own record are read before the count, so a request refused with 429 has already
+cost both. The count is taken after the caller is admitted and before any further document is read, so a refusal
+(401, 403 or 404) is never hidden behind a 429 and is never counted, and a refused watch never opens the transaction
+a publisher's own would contend with. A page asks its link's head at most once a minute, a portfolio scan makes one
+request per listed link (three with tasks and reviews), and an access scan one per link owned (two with review
+assignments). Two full scans of a directory of 200 links with tasks and reviews are 1200 requests, and leave room to
+open links in the same minute; an access scan with assignments is 400. Past the budget the answer is 429 `often`.
 `GET /me/shares`, `GET /s/<name>/hooks` and `GET /s/<name>/listing` are not counted. (#1002)
 
 | Request | Result |
@@ -635,7 +638,7 @@ walk stand a fake in for Slack.
 | What is put is not shaped as a sealed diagram: it does not start as one, or is too short to hold one. | 400, and keeps nothing. |
 | A browser on a page that was not named in `ALLOWED_ORIGINS` writes to it. | 403. |
 | More than 20 shares are made from one address in a minute. A stretch of the newer addresses counts as one, since one connection is given a whole stretch. | 429. |
-| More than 300 team reads are made from one account in a minute: opens, the head, history, versions, access, watching, the watching list and the scan projections. | 429. |
+| More than 1500 team read requests are made from one account in a minute: opens, the head, history, versions, access, watching, the watching list and the scan projections. | 429. |
 | The proof of a person is missing or does not hold, where a check is set up. | 403. |
 | Only half of a check is set up. | 503, rather than keep with no check. |
 | No check is set up, and a page that is not on this machine is allowed to write to it. | 503, the same. Without a check it keeps only for this machine. |

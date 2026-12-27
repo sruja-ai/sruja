@@ -8,9 +8,10 @@ import { shareRecords } from '../shareRecords.ts'
 import { meWatching } from './session.ts'
 
 /*
- * The account's read budget (#1002). Every team read route counts against `read:<uid>`, at a ceiling fifteen times the
- * write routes', after the caller is admitted and before any further store read. Nothing here talks to Firebase or a
- * bucket. The ceiling itself is tried against the Firestore emulator in firestoreLimiter.test.ts.
+ * The account's read budget (#1002). Every team read route counts one request against `read:<uid>`, at most 1500 a
+ * minute, after the caller is admitted and before any further store read. Nothing here talks to Firebase or a bucket,
+ * and the clock of the world never turns, so all of it is one minute. The ceiling itself is tried against the Firestore
+ * emulator in firestoreLimiter.test.ts.
  */
 
 const NOW = Date.UTC(2026, 11, 27)
@@ -198,6 +199,16 @@ describe('the read budget of an account', () => {
     expect(limit).not.toHaveBeenCalled()
   })
 
+  it('answers the 1500th read of a minute and refuses the 1501st with 429 often', async () => {
+    const { env, call } = await world()
+    const limiter = countingLimiter()
+    env.UPLOADS = limiter
+    for (let at = 1; at <= 1500; at++) expect((await call(ana)).status, `read ${at}`).toBe(200)
+    expect(await call(ana)).toEqual(often)
+    // A refusal is not a read: the count stands where the budget was filled.
+    expect(limiter.spent('read:ana')).toBe(1500)
+  })
+
   it('keeps one account’s reads apart from another’s, and apart from its own writes', async () => {
     const { env, call, publish } = await world()
     const limiter = countingLimiter()
@@ -224,7 +235,7 @@ describe('what the usual round trips cost', () => {
     return { ...made, names, limiter }
   }
 
-  it('the default portfolio scan reads one document per listed link, so a full directory of two hundred fits with room to spare', async () => {
+  it('the default portfolio scan reads one request per listed link, so a full directory of two hundred fits with room to spare', async () => {
     const { call, names, limiter } = await listedWorld(200)
     let refused = 0
     let index = 0
@@ -239,8 +250,11 @@ describe('what the usual round trips cost', () => {
     expect(limiter.spent('uid:ana')).toBe(0)
   })
 
-  it('the heaviest portfolio scan, with tasks and reviews, reads three per link and fits a hundred exactly', async () => {
-    const { call, names, limiter } = await listedWorld(100)
+  /** The `call` of a world, as the scan below takes it. */
+  type Call = Awaited<ReturnType<typeof world>>['call']
+
+  /** One portfolio scan the way the editor makes it with tasks and reviews: three readers, each taking a link at a time. Returns how many reads were refused. */
+  async function scanOfTasksAndReviews(call: Call, names: string[]) {
     let refused = 0
     let index = 0
     const read = async () => {
@@ -250,15 +264,32 @@ describe('what the usual round trips cost', () => {
       }
     }
     await Promise.all([read(), read(), read()])
-    expect(refused).toBe(0)
-    expect(limiter.spent('read:ana')).toBe(READ_LIMIT)
+    return refused
+  }
+
+  /** What the Library asks to open a link: the watching list, the link, its head and its access. Returns how many were refused. */
+  async function openFromLibrary(call: Call, name: string) {
+    let refused = 0
+    for (const [method, path] of [['GET', '/me/watching'], ['GET', ''], ['GET', '/head'], ['GET', '/access']] as const) {
+      if ((await call(ana, method, path === '/me/watching' ? path : '/s/' + name + path)).status !== 200) refused++
+    }
+    return refused
+  }
+
+  it('the heaviest portfolio scan, with tasks and reviews, reads three per link, so two full scans of two hundred links fit in one minute and a link still opens', async () => {
+    const { call, names, limiter } = await listedWorld(200)
+    // Two scans in one minute, as a refresh makes: 600 requests each, every link answered both times.
+    expect(await scanOfTasksAndReviews(call, names)).toBe(0)
+    expect(await scanOfTasksAndReviews(call, names)).toBe(0)
+    expect(limiter.spent('read:ana')).toBe(1200)
     expect(limiter.spent('uid:ana')).toBe(0)
-    // The next read of the same minute is the first the budget refuses.
-    expect(await call(ana)).toEqual(often)
+    // The budget is not spent by them: a link opens from the Library afterwards.
+    expect(await openFromLibrary(call, names[0]!)).toBe(0)
+    expect(limiter.spent('read:ana')).toBe(1204)
   })
 
-  it('an access scan reads one document per link owned, two with the review assignments', async () => {
-    const { call, names, limiter } = await listedWorld(100)
+  it('an access scan reads one request per link owned, two with the review assignments, so a full directory fits', async () => {
+    const { call, names, limiter } = await listedWorld(200)
     let refused = 0
     for (const name of names) {
       for (const path of ['/access', '/review?view=assignments']) if ((await call(ana, 'GET', '/s/' + name + path)).status !== 200) refused++
