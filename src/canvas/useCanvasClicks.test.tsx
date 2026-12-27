@@ -247,6 +247,80 @@ describe('clicks while editing', () => {
   })
 })
 
+describe('a click on the block the diagram is faded around', () => {
+  /** Presses and clicks a block the way React Flow reports it: selected between the press and the click. */
+  const pressAndClick = (id: string, fadedAround: string | null, detail = 1) => {
+    const clicks = capture(() => useCanvasClicks(fadedAround))
+    clicks.onPointerDownCapture()
+    if (!ui().selected.nodes.includes(id)) ui().select({ nodes: [id] })
+    clicks.onNodeClick({ shiftKey: false, detail } as MouseEvent, { id })
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) })
+  })
+
+  it('returns to the full diagram at once where a double-click means nothing', () => {
+    useUi.setState({ viewOnly: true })
+    pressAndClick('db', null)
+    expect(ui().selected.nodes).toEqual(['db'])
+    pressAndClick('db', 'db')
+    expect(ui().selected.nodes).toEqual([])
+  })
+
+  it('moves the focus when another block is clicked', () => {
+    useUi.setState({ viewOnly: true })
+    pressAndClick('db', null)
+    pressAndClick('api', 'db')
+    vi.runAllTimers()
+    expect(ui().selected.nodes).toEqual(['api'])
+  })
+
+  it('waits for a double-click while editing, and on a block that opens a diagram', () => {
+    pressAndClick('db', null)
+    pressAndClick('db', 'db')
+    expect(ui().selected.nodes).toEqual(['db'])
+    vi.runAllTimers()
+    expect(ui().selected.nodes).toEqual([])
+
+    useUi.setState({ viewOnly: true })
+    pressAndClick('api', null)
+    pressAndClick('api', 'api')
+    expect(ui().selected.nodes).toEqual(['api'])
+    vi.runAllTimers()
+    expect(ui().selected.nodes).toEqual([])
+  })
+
+  it.each([
+    ['on a block not yet focused', null],
+    ['on the focused block', 'db'],
+  ])('keeps the block selected for the rename a double-click begins %s', (_, fadedAround) => {
+    if (fadedAround) ui().select({ nodes: [fadedAround] })
+    pressAndClick('db', fadedAround)
+    pressAndClick('db', 'db', 2)
+    ui().setRenaming('db')
+    vi.runAllTimers()
+    expect(ui()).toMatchObject({ renaming: 'db', selected: { nodes: ['db'], edges: [] } })
+  })
+
+  it('keeps the selection while editing at working zoom, where nothing is faded', () => {
+    pressAndClick('db', null)
+    pressAndClick('db', null)
+    vi.runAllTimers()
+    expect(ui().selected.nodes).toEqual(['db'])
+  })
+
+  it('does not open the properties it would cover the full diagram with in a narrow window', () => {
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) })
+    useUi.setState({ viewOnly: true, panelOpen: false })
+    ui().select({ nodes: ['db'] })
+    pressAndClick('db', 'db')
+    vi.runAllTimers()
+    expect(ui()).toMatchObject({ panelOpen: false, selected: { nodes: [], edges: [] } })
+  })
+})
+
 describe('clicks in a narrow window', () => {
   const windowNarrow = (narrow: boolean) => vi.stubGlobal('window', { matchMedia: () => ({ matches: narrow }) })
   const pick = (id: string) => {

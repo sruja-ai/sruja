@@ -14,6 +14,7 @@ import { compactReviewWindow, useHighContrast } from '../state/layout.ts'
 import { focusBlock } from './focusedItem.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { BlockFocusPill } from './BlockFocusPill.tsx'
 import { FitAllPill } from './FitAllPill.tsx'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
 import { FlowEdge } from './edges/FlowEdge.tsx'
@@ -98,12 +99,13 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const surface = useRef<HTMLDivElement>(null)
   const labelOverlay = useRef<HTMLDivElement>(null)
 
-  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused } = useDrawnDiagram()
+  const [zoomedOut, setZoomedOut] = useState(false)
+  const { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused, fadedAround } = useDrawnDiagram(zoomedOut)
   const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
   const { onNodesChange, onEdgesChange } = useCanvasChangeHandlers()
-  const { openMenu, onNodeClick, onEdgeClick } = useCanvasClicks()
+  const { openMenu, onPointerDownCapture, onNodeClick, onEdgeClick } = useCanvasClicks(fadedAround)
   const { onConnect, isValidConnection, onConnectEnd } = useLinkDragHandlers(flow)
   const { overCanvas, onDragOver, onDragLeave, onDrop, onNodeDrag, onNodeDragStop, onNodeDragStart } = useCanvasDragHandlers(flow, packs)
   const { initialFitOptions, fitButtonOptions } = useFitOptions(presenting)
@@ -192,7 +194,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => observer.disconnect()
   }, [flow])
 
-  const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused)
+  const applyZoom = useZoomDetail(surface, labelOverlay, flow, nodes, blockFocused, setZoomedOut)
 
   const { moving, onMoveEnd: keepMoveEnd } = useKeptView(leaveWhole, onViewportChange)
 
@@ -241,6 +243,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       data-high-contrast={highContrast ? 'true' : undefined}
       data-block-focus={blockFocused ? 'true' : undefined}
       className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${viewOnly && !presenting ? ' canvas--viewing' : ''}${presenting ? ' canvas--presenting' : ''}`}
+      onPointerDownCapture={onPointerDownCapture}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
@@ -346,6 +349,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {presenting ? null : <ToolHint />}
       {/* A first fit stopped by the readable floor says so, and offers the whole drawing. A talk shows the diagram and nothing else. */}
       {fitAllShown && presenting === null && <FitAllPill flow={flow} onPutAway={() => setFitAllShown(false)} />}
+      {fadedAround !== null && <BlockFocusPill blockId={fadedAround} />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
       {!presenting && !recording && !comparison && (
         <>

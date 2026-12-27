@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
-import { isNote } from '../model/notes.ts'
 import { spotOf } from '../model/playback.ts'
 import type { Travel } from '../model/playback.ts'
 import type { Model } from '../model/types.ts'
@@ -11,6 +10,7 @@ import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { blockFocusOf, fadesOutsideBlockFocus } from './blockFocus.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
@@ -38,8 +38,9 @@ function withoutUnspecifiedWords(routes: ReadonlyMap<string, Route>, model: Mode
  * The diagram as the canvas draws it: its blocks and connections with what is picked out on them, dimmed and lit as the
  * layer and the step on show make them, the words on the connections, the piece of the canvas their lines may be cut out
  * of, and the colours of the small map.
+ * `zoomedOut` says the view is below the low-zoom threshold. `fadedAround` is the block the rest is faded around, if any.
  */
-export function useDrawnDiagram() {
+export function useDrawnDiagram(zoomedOut = false) {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const findings = useDiagram((state) => state.findings)
@@ -47,6 +48,7 @@ export function useDrawnDiagram() {
   const selectedEdges = useUi((state) => state.selected.edges)
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
+  const viewOnly = useUi((state) => state.viewOnly)
   const layerFocus = useUi((state) => state.layerFocus)
   const tool = useUi((state) => state.tool)
   const linkFrom = useUi((state) => state.linkFrom)
@@ -66,6 +68,8 @@ export function useDrawnDiagram() {
   // Worked out again as the diagram is edited, so a mark goes once its difference does.
   const comparison = useMemo(() => (compared ? comparisonMarks({ model, packs }, compared.other) : null), [compared, model, packs])
   const reviewFocus = shown || stage || projector || highContrast ? null : reviewSelection
+  // Read only while one block is picked, so crossing the zoom threshold otherwise redraws no block.
+  const fadesRest = pickedNodes.size === 1 && fadesOutsideBlockFocus({ viewOnly, zoomedOut })
   // Dimming precedence: presentation/recording playback > review jump > comparison > layer focus > single-block focus.
   const marks = useMemo(() => {
     if (reviewFocus) {
@@ -97,21 +101,15 @@ export function useDrawnDiagram() {
     // Single-block focus: highlight the selected block, its direct connections and the blocks they reach.
     if (!shown && !reviewSelection && !comparison && tool !== 'connect' && linkFrom === null && pickedNodes.size === 1 && pickedEdges.size === 0) {
       const [focusId] = pickedNodes
-      const target = focusId === undefined ? undefined : model.nodes.find((node) => node.id === focusId)
-      if (target && !isNote(target)) {
-        const touching = model.edges.filter((edge) => edge.from === target.id || edge.to === target.id)
-        // Regular groups contain children rather than edges; only focus a group that carries direct connections.
-        if (!isGroup(target) || touching.length > 0) {
-          const keptEdges = new Set(touching.map((edge) => edge.id))
-          const keptNodes = new Set([target.id, ...touching.flatMap((edge) => [edge.from, edge.to])])
-          const neighbourNodes = new Set([...keptNodes].filter((id) => id !== target.id))
-          return {
-            nodes: new Set(model.nodes.filter((node) => !keptNodes.has(node.id)).map((node) => node.id)),
-            edges: new Set(model.edges.filter((edge) => !keptEdges.has(edge.id)).map((edge) => edge.id)),
-            neighbourNodes,
-            neighbourEdges: keptEdges,
-            blockFocused: true,
-          }
+      const focus = focusId === undefined ? null : blockFocusOf(model, focusId)
+      if (focus && focusId !== undefined) {
+        return {
+          nodes: fadesRest ? focus.outsideNodes : NOTHING,
+          edges: fadesRest ? focus.outsideEdges : NOTHING,
+          neighbourNodes: focus.neighbourNodes,
+          neighbourEdges: focus.neighbourEdges,
+          blockFocused: true,
+          fadedAround: fadesRest ? focusId : null,
         }
       }
     }
@@ -119,7 +117,7 @@ export function useDrawnDiagram() {
       nodes: NOTHING,
       edges: NOTHING,
     }
-  }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges])
+  }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges, fadesRest])
   // What sits on top of something else is outlined, so it can be found and moved.
   const overlapping = useOverlappingIds()
   // While an audience is watching, no question is counted on a block or a connection: the counts are for the people
@@ -158,5 +156,5 @@ export function useDrawnDiagram() {
     [model, packs],
   )
 
-  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused: marks.blockFocused === true }
+  return { nodes, edges, words, cutAround, blockColours, comparisonShown, comparison, blockFocused: marks.blockFocused === true, fadedAround: marks.fadedAround ?? null }
 }
