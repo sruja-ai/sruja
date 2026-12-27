@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Locale } from './locales.ts'
-import { resetCatalogs } from './catalog.ts'
-import { installCatalog } from './catalog.ts'
-import { persistLocalePref, queryLocale, resolveBoot, storedLocale, switchLocale } from './boot.ts'
+import { installCatalog, resetCatalogs } from './catalog.ts'
+import { queryLocale, resolveBoot, storedLocale, switchLocale } from './boot.ts'
 import { enMessages } from './messages.en.ts'
 import { esMessages } from './messages.es.ts'
 import { useUi } from '../state/ui.ts'
@@ -56,31 +55,7 @@ describe('reading the boot locale', () => {
   })
 })
 
-describe('keeping an explicit boot choice', () => {
-  it('merges locale into the saved preferences without changing diagrams or other fields', () => {
-    const written: string[] = []
-    const record = { version: 3, open: 'd1', prefs: { theme: 'dark' }, diagrams: [{ id: 'd1', name: 'Orders', model: { nodes: [] } }], systems: {} }
-    const storage = {
-      getItem: () => JSON.stringify(record),
-      setItem: (_key: string, value: string) => void written.push(value),
-    }
-
-    expect(persistLocalePref(storage, 'es')).toBe(true)
-    const saved = JSON.parse(written[0]!)
-    expect(saved.prefs).toEqual({ theme: 'dark', locale: 'es' })
-    expect(saved.diagrams).toEqual(record.diagrams)
-    expect(saved.open).toBe('d1')
-  })
-
-  it('starts a first record for an explicit choice, and refuses damaged storage or none', () => {
-    expect(persistLocalePref(null, 'es')).toBe(false)
-    const written: string[] = []
-    expect(persistLocalePref({ getItem: () => null, setItem: (_key, value) => void written.push(value) }, 'es')).toBe(true)
-    const started = JSON.parse(written[0]!)
-    expect(started).toEqual({ version: 3, open: null, prefs: { locale: 'es' }, diagrams: [], systems: {} })
-    expect(persistLocalePref({ getItem: () => 'not json', setItem: () => undefined }, 'es')).toBe(false)
-  })
-
+describe('switching language at runtime', () => {
   it('lets the newest choice stand when an older load lands late', async () => {
     let release!: () => void
     const gate = new Promise<void>((done) => {
@@ -103,9 +78,7 @@ describe('keeping an explicit boot choice', () => {
     expect(useUi.getState().locale).toBe('en')
     expect(applied).toEqual([])
   })
-})
 
-describe('switching language at runtime', () => {
   it('updates the locale and announces the switch in the new language without changing the address', async () => {
     const applied: string[] = []
     const said: string[] = []

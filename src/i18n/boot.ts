@@ -48,32 +48,6 @@ export function resolveBoot(search: string, storage: LocaleStorage | null | unde
   return { locale: asked ?? storedLocale(storage) ?? 'en', fromQuery: asked !== null }
 }
 
-/** Keeps an explicit boot choice in the existing `prefs` object without touching diagrams or exports. */
-export function persistLocalePref(storage: Pick<Storage, 'getItem' | 'setItem'> | null | undefined, locale: Locale): boolean {
-  if (!storage) return false
-  try {
-    const raw = storage.getItem('sruja')
-    // Nothing kept yet: a first visit starts its one record here, so an explicit choice survives a reload before
-    // the first save makes one of its own.
-    if (raw === null) {
-      storage.setItem('sruja', JSON.stringify({ version: 3, open: null, prefs: { locale }, diagrams: [], systems: {} }))
-      return true
-    }
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return false
-    const record = parsed as { prefs?: unknown }
-    const prefs =
-      typeof record.prefs === 'object' && record.prefs !== null && !Array.isArray(record.prefs)
-        ? (record.prefs as Record<string, unknown>)
-        : {}
-    record.prefs = { ...prefs, locale }
-    storage.setItem('sruja', JSON.stringify(record))
-    return true
-  } catch {
-    return false
-  }
-}
-
 export type LocaleSwitchDeps = {
   load?: (locale: Locale) => Promise<void>
   apply?: (locale: Locale) => void

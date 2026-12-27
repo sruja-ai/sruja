@@ -10,7 +10,7 @@ import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { SaveChangedError } from './io/startupStorage.ts'
 import { requireStartupStyles } from './io/startupStyles.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
-import { bootInfo, persistLocalePref } from './i18n/boot.ts'
+import { bootInfo } from './i18n/boot.ts'
 import { stripLang } from './i18n/locales.ts'
 import { useT } from './i18n/useT.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
@@ -142,11 +142,11 @@ export function App() {
       const { prefs: _preferences, unavailableDiagramIds, ...open } = result
       useDiagrams.getState().adopt(open)
       const boot = bootInfo()
-      // A one-time ?lang= request becomes the stored preference after startup, then leaves the address with
-      // the other query parameters and the hash kept. Everything after this reads the stripped search.
+      // A one-time ?lang= request leaves the address with the other query parameters and the hash kept; the
+      // language itself is kept by the ordinary save of preferences, together with whatever else was kept.
+      // Everything after this reads the stripped search.
       const addressSearch = boot.fromQuery ? stripLang(incomingSearch) : incomingSearch
       if (boot.fromQuery) {
-        persistLocalePref(pageStorage(), boot.locale)
         history.replaceState(history.state, '', location.pathname + stripLang(window.location.search) + window.location.hash)
       }
       const first = firstVisit()
