@@ -213,7 +213,7 @@ describe('the status line of a system', () => {
     beforeEach(() => vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)' }) }))
     afterEach(() => vi.unstubAllGlobals())
 
-    it('labels the system total beside the diagram button', async () => {
+    it('labels the other diagrams count beside the diagram button without contradicting it', async () => {
       await openPayments()
       useDiagramStorage(backing)
       useUi.setState({ panelOpen: false })
@@ -221,10 +221,12 @@ describe('the status line of a system', () => {
       const html = renderToStaticMarkup(<StatusBar />)
       const said = words(html)
       expect(html).toMatch(/<button[^>]*>See 2 questions<\/button>/)
-      expect(said).toContain('9 questions in system')
+      expect(said).toContain('7 questions in other diagrams')
+      expect(html).toContain('title="9 questions in the whole system (2 questions in this diagram)."')
+      expect(said).not.toContain('9 questions in system')
     })
 
-    it('includes a single extra question in the system count', async () => {
+    it('includes a single extra question in other diagrams', async () => {
       const ask = async (id: string, name: string, open: number, over: Partial<StoredDiagram> = {}, blocks: string[] = []): Promise<StoredDiagram> => {
         const kept = await openedTrap()
         const drawn = { ...kept, nodes: [...kept.nodes, ...blocks.map((blockId) => node(blockId, 'service'))] }
@@ -250,7 +252,8 @@ describe('the status line of a system', () => {
       const html = renderToStaticMarkup(<StatusBar />)
       const said = words(html)
       expect(html).toMatch(/<button[^>]*>See 2 questions<\/button>/)
-      expect(said).toContain('3 questions in system')
+      expect(said).toContain('1 question in other diagrams')
+      expect(html).toContain('title="3 questions in the whole system (2 questions in this diagram)."')
     })
 
     it('says nothing of other diagrams when they ask nothing', async () => {

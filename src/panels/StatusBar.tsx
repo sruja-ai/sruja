@@ -41,6 +41,8 @@ export function StatusBar() {
   const system = useSystemReview(true)
   const inSystem = system.diagrams.length > 0 && system.total !== questions ? system.total : null
   const systemWords = inSystem === null ? null : questionWords(system.counts) + ' in system'
+  const otherInSystem = inSystem !== null ? Math.max(0, inSystem - questions) : 0
+  const labelledSystemWords = otherInSystem > 0 ? `${count(otherInSystem, 'question')} in other diagrams` : systemWords
   const selected = useUi((state) => state.selected.nodes.length + state.selected.edges.length)
   const overlaps = useOverlaps()
   const overlapped = useMemo(() => overlappingIds(overlaps), [overlaps])
@@ -101,10 +103,10 @@ export function StatusBar() {
           <span className="statusbar__totals">
             {count(tally.blocks, 'block')}
             {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')}
-            {labelled && systemWords && (
-              <span className="statusbar__system" title="Whole system, including this diagram.">
+            {labelled && labelledSystemWords && (
+              <span className="statusbar__system" title={`${questionWords(system.counts)} in the whole system (${said} in this diagram).`}>
                 {' · '}
-                {systemWords}
+                {labelledSystemWords}
               </span>
             )}
           </span>
