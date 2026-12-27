@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { versionLinkTo } from '../io/versionLink.ts'
+import type { LinkAccess } from '../io/linkAccess.ts'
+import { copyText } from '../io/systemClipboard.ts'
+import { fetchLinkAccess } from '../io/teamAccess.ts'
+import { followForAccount, type Followed } from './followForAccount.ts'
+import { useFollowing } from './useFollowing.ts'
+import { handoffAccessState, openTeamsShare, reviewHandoffMessage } from './versionReviewHandoff.ts'
+import './version-review-handoff.css'
+
+type Props = {
+  share: string
+  linkMadeAt: string
+  version: number
+}
+
+type Notice = { tone: 'info' | 'warning'; text: string }
+
+const COPIED_FOR_MS = 2000
+
+/**
+ * One-time chat handoff actions for an existing version review request. Checks who can open the link before enabling
+ * user-initiated sharing; makes no automatic posts and never changes link access.
+ */
+export function VersionReviewHandoff({ share, linkMadeAt, version }: Props) {
+  const pageUrl = typeof window === 'undefined' ? '' : window.location.href
+  const reviewUrl = versionLinkTo(pageUrl, share, version, linkMadeAt)
+  if (reviewUrl === null) {
+    return (
+      <section className="version-review-handoff" aria-label={`Share version ${version} for review`}>
+        <p className="version-review-handoff__heading">Share version {version} for review</p>
+        <p className="share__note is-warning" role="status">Could not build a verified link to version {version}. Your review request is still saved.</p>
+      </section>
+    )
+  }
+  return <VerifiedHandoff share={share} linkMadeAt={linkMadeAt} version={version} reviewUrl={reviewUrl} />
+}
+
+function VerifiedHandoff({ share, linkMadeAt, version, reviewUrl }: Props & { reviewUrl: string }) {
+  const follow = useCallback(
+    (tell: (state: Followed<LinkAccess>) => void) => followForAccount((token) => fetchLinkAccess(share, token), tell),
+    [share],
+  )
+  const access = useFollowing(follow, { status: 'loading', heard: null, refusal: null })
+  const state = handoffAccessState(access)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [copied, setCopied] = useState<'message' | 'link' | null>(null)
+  const mounted = useRef(true)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  useEffect(() => {
+    if (copied === null) return
+    const timer = setTimeout(() => setCopied(null), COPIED_FOR_MS)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  const ready = state.kind === 'ready'
+  const statusText = notice?.text ?? (state.kind === 'ready' ? '' : state.message)
+  const statusIsWarning = notice ? notice.tone === 'warning' : state.kind !== 'checking' && state.kind !== 'ready'
+
+  const handleCopy = async (kind: 'message' | 'link') => {
+    if (!ready) return
+    const focused = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const text = kind === 'message' ? reviewHandoffMessage(version, reviewUrl) : reviewUrl
+    let ok = false
+    try {
+      ok = await copyText(text)
+    } catch {
+      ok = false
+    }
+    if (!mounted.current) return
+    // The clipboard fallback selects a temporary textarea on body; restore focus so Escape and keyboard navigation keep working.
+    if (focused && focused.isConnected && document.activeElement === document.body) focused.focus()
+    if (ok) {
+      setCopied(kind)
+      setNotice({
+        tone: 'info',
+        text: kind === 'message'
+          ? 'Review message copied. Nothing was sent—paste it into Slack or another chat to share it.'
+          : 'Version link copied. Nothing was sent.',
+      })
+    } else {
+      setCopied(null)
+      setNotice({
+        tone: 'warning',
+        text: kind === 'message'
+          ? 'Could not copy the review message. Your review request is still saved.'
+          : 'Could not copy the link. Your review request is still saved.',
+      })
+    }
+  }
+
+  const handleShareToTeams = () => {
+    if (!ready) return
+    const outcome = openTeamsShare(reviewUrl, version, linkMadeAt)
+    if (outcome === 'opened') {
+      setNotice({ tone: 'info', text: 'Opened Microsoft Teams. Nothing is posted until you send it there.' })
+    } else if (outcome === 'blocked') {
+      setNotice({ tone: 'warning', text: 'Your browser blocked the Teams window. Your review request is still saved. Copy the review message or link instead.' })
+    } else {
+      setNotice({ tone: 'warning', text: 'Could not prepare a Teams link for this version. Your review request is still saved.' })
+    }
+  }
+
+  return (
+    <section className="version-review-handoff" aria-label={`Share version ${version} for review`}>
+      <p className="version-review-handoff__heading">Share version {version} for review</p>
+      {state.kind === 'ready' && (
+        <p className="share__note">
+          {state.audienceNote} Shares only the version number and link—no diagram data, notes, or email addresses. Previews are turned off in Teams.
+        </p>
+      )}
+      {state.kind === 'ready' || state.kind === 'checking' ? (
+        <div className="discussion__buttons version-review-handoff__actions">
+          <button type="button" className="button" aria-disabled={!ready} onClick={handleShareToTeams}>
+            Share to Teams
+          </button>
+          <button type="button" className="button" aria-disabled={!ready} onClick={() => void handleCopy('message')}>
+            {copied === 'message' ? 'Message copied' : 'Copy review message'}
+          </button>
+          <button type="button" className="button" aria-disabled={!ready} onClick={() => void handleCopy('link')}>
+            {copied === 'link' ? 'Link copied' : 'Copy link'}
+          </button>
+        </div>
+      ) : (
+        <div className="discussion__buttons version-review-handoff__actions">
+          <button type="button" className="button" onClick={() => { setNotice(null); access.refresh() }}>
+            Check again
+          </button>
+        </div>
+      )}
+      <p className={statusIsWarning ? 'share__note is-warning' : 'share__note'} role="status">
+        {statusText}
+      </p>
+    </section>
+  )
+}

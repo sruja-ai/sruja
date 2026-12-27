@@ -9,7 +9,8 @@ export async function checkDependants(browser) {
   try {
     await vite.listen()
     const { fakeTeamService } = await vite.ssrLoadModule('/src/testing/teamService.ts')
-    const { sendTeamShare, shareFetchIs, shareServiceIs } = await vite.ssrLoadModule('/src/io/share.ts')
+    const { sendTeamShare } = await vite.ssrLoadModule('/src/io/teamPublish.ts')
+    const { shareFetchIs, shareServiceIs } = await vite.ssrLoadModule('/src/io/share.ts')
     const { setDirectoryListed } = await vite.ssrLoadModule('/src/io/workspaceDirectory.ts')
     const service = fakeTeamService(Date.now, true)
     shareServiceIs(SERVICE)

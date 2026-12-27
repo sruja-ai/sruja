@@ -101,7 +101,6 @@ export async function teamOneVersion(request: Request, env: Env, name: string, o
   if (access instanceof Response) return access
   if (old > (access.record.version ?? 1)) return reply(404, allowed, { error: 'none' })
   const published = (await env.RECORDS!.versions(name, access.record)).find((version) => version.n === old)
-  // A version number the service never stored is answered as missing, like the link itself.
   if (!published) return reply(404, allowed, { error: 'none' })
   let diagram: unknown = null
   try {
@@ -112,6 +111,7 @@ export async function teamOneVersion(request: Request, env: Env, name: string, o
   return reply(200, allowed, {
     diagram,
     version: published.n,
+    linkMadeAt: access.record.createdAt.toISOString(),
     note: published.note,
     publishedAt: published.publishedAt.toISOString(),
     publishedBy: published.publishedBy,
