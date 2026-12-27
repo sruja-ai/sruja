@@ -270,7 +270,7 @@ jobs:
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+          npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
 
   # Runs after the merge, not on pull requests, where it was most of the wait. Publish and release
   # need it, so a failure here keeps the site as it was. GitHub counts the skipped job as passed.
