@@ -2,6 +2,10 @@
 
 Read [the repository workflow](CLAUDE.md#how-we-work) and [the checks for your change](CONTRIBUTING.md#choose-local-checks-by-risk). Follow the user's current assignments and any merge hold. These directions are for contributors working on this repository. They do not assign reviewers to a customer's architecture diagram.
 
+## Communicate in English
+
+All agents must communicate with users and each other in English only. Display all conversations in English, including progress updates, handoffs and final replies. Translate any non-English excerpts into English before displaying them.
+
 ## Plan the work
 
 - Follow the [product priorities and validation targets](CLAUDE.md#what-to-validate-next). When choosing work, ask what prevents a new user from finding a useful risk in their own architecture within two minutes.
