@@ -48,7 +48,8 @@ secrets or anything else confidential.
 
 ## The task
 
-Read this to the engineer, or leave it in front of them. The times are for whoever keeps them.
+Read or show the engineer only the quoted prompts, one step at a time. Keep the headings,
+timing instructions and observation notes private.
 
 **1. Find a risk in your own system. 5 minutes.**
 
