@@ -1,14 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LinkRefused, localLinkClient, localLinkCodeIn, pairLocalLink } from './client.ts'
+import { linkProof } from './proof.ts'
 
 const ORIGIN = 'http://127.0.0.1:51731'
 const CODE = 'k'.repeat(43)
 const SECRET = 's'.repeat(43)
 
+/** The answer of the command that holds the secret. */
+async function proofFor(init: RequestInit, secret = SECRET): Promise<Response> {
+  const { challenge } = JSON.parse(String(init.body)) as { challenge: string }
+  return Response.json({ proof: await linkProof(secret, challenge) })
+}
+
 /** A link that answers what it is told to, and remembers what it was asked. */
 function link(answer: (path: string, init: RequestInit) => { status: number; body: unknown } = () => ({ status: 404, body: { error: 'no such request' } })) {
   const asked: { path: string; method: string; headers: Record<string, string>; body: unknown }[] = []
   const fetch = vi.fn(async (url: string | URL, init: RequestInit = {}) => {
+    if (new URL(url).pathname === '/link/prove') {
+      expect(new Headers(init.headers).has('authorization')).toBe(false)
+      return proofFor(init)
+    }
     const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([name, value]) => [name.toLowerCase(), String(value)]))
     asked.push({ path: new URL(url).pathname, method: init.method ?? 'GET', headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined })
     const { status, body } = answer(new URL(url).pathname, init)
@@ -83,8 +94,34 @@ describe('the page side of the local link', () => {
     await expect(client.saveFile('{}', 'sha256:old')).rejects.toMatchObject({ status: 409, error: 'conflict', reason: 'orders.json changed on disk after it was opened' })
     await expect(client.readFile()).rejects.toMatchObject({ status: 410, error: 'gone' })
 
-    const plain = vi.fn(async () => new Response('<html>nope</html>', { status: 500 }))
+    const plain = vi.fn(async (url: string, init: RequestInit = {}) => (url.endsWith('/link/prove') ? proofFor(init) : new Response('<html>nope</html>', { status: 500 })))
     await expect(localLinkClient(SECRET, ORIGIN, plain).readFile()).rejects.toBeInstanceOf(LinkRefused)
     await expect(localLinkClient(SECRET, ORIGIN, plain).readFile()).rejects.toMatchObject({ status: 500 })
+  })
+
+  it.each<[string, (init: RequestInit) => Response | Promise<Response>]>([
+    ['another secret', (init) => proofFor(init, 'x'.repeat(43))],
+    ['no proof', () => Response.json({})],
+    ['a page that is not the link', () => new Response('<html></html>', { status: 404 })],
+  ])('sends neither the secret nor the drawing to a program that answers with %s', async (_label, answer) => {
+    const sent: string[] = []
+    const client = localLinkClient(SECRET, ORIGIN, async (url, init = {}) => {
+      sent.push(url + JSON.stringify(init.headers) + String(init.body))
+      return answer(init)
+    })
+    await expect(client.saveFile('private drawing', 'sha256:old')).rejects.toMatchObject({ status: 410 })
+    await expect(client.shareOpen({ name: 'private name', diagram: {}, selection: { nodes: [], edges: [] } })).rejects.toMatchObject({ status: 410 })
+    await expect(client.readOpen()).rejects.toMatchObject({ status: 410 })
+    expect(sent).toHaveLength(3)
+    expect(sent.join()).not.toMatch(new RegExp(`${SECRET}|private`))
+  })
+
+  it('tells a link that does not answer from one that is not the link, and sends nothing once closed', async () => {
+    const offline = vi.fn(async () => { throw new TypeError('refused') })
+    const client = localLinkClient(SECRET, ORIGIN, offline)
+    await expect(client.readOpen()).rejects.toMatchObject({ status: 0 })
+    client.close()
+    await expect(client.saveFile('{}', 'sha256:old')).rejects.toMatchObject({ status: 410 })
+    expect(offline).toHaveBeenCalledOnce()
   })
 })

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import { downloadBlob } from '../io/importExport.ts'
 import type { portfolioReport } from '../io/portfolio.ts'
 import { historyText, portfolioHistory } from '../io/portfolioHistory.ts'
@@ -20,7 +21,7 @@ export function PortfolioComparison({ current, valid }: { current: () => ReturnT
     select(0)
     setNotice('')
     if (!files.length) return
-    if (files.length > 12 || files.some(f => f.size > 5 * 1024 * 1024) || files.reduce((n, f) => n + f.size, 0) > 20 * 1024 * 1024) {
+    if (files.length > 12 || files.some(f => f.size > MAX_RESOURCE_FILE_BYTES) || files.reduce((n, f) => n + f.size, 0) > 20 * 1024 * 1024) {
       setNotice('Choose up to 12 reports, at most 5 MiB each and 20 MiB in total.')
       return
     }

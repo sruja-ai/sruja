@@ -1,3 +1,4 @@
+import { isLinkProof, newChallenge } from '../../../src/io/localLink/proof.ts'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -146,6 +147,33 @@ describe('the one file over the local link', () => {
 
     // Only the paired page can: without the secret, it is the ask of a page that came without a code.
     expect((await api('/link/open', { method: 'DELETE', secret: null })).status).toBe(401)
+  })
+  it('proves itself to the paired page, by the check the page uses, and to nobody before the pairing or after a stop', async () => {
+    const { api, pair, session } = await start()
+    const challenge = newChallenge()
+    const prove = (value: unknown) => api('/link/prove', { method: 'POST', secret: null, body: { challenge: value } })
+    expect((await prove(challenge)).status).toBe(401)
+    const { secret } = await pair()
+    const { proof } = (await (await prove(challenge)).json()) as { proof: string }
+    expect(await isLinkProof(secret, challenge, proof)).toBe(true)
+    expect(await isLinkProof(secret, newChallenge(), proof)).toBe(false)
+    expect(await isLinkProof('x'.repeat(43), challenge, proof)).toBe(false)
+    for (const bad of ['short', 1, null, challenge + 'a']) expect((await prove(bad)).status).toBe(401)
+    session.stop()
+    expect(session.prove(challenge)).toBeNull()
+  })
+  it('clears the waiting suggestion for the paired page only', async () => {
+    const { api, pair, session } = await start()
+    const { secret } = await pair()
+    const shared = await api('/link/open', { method: 'PUT', secret, body: { name: 'orders', diagram: DIAGRAM, selection: { nodes: [], edges: [] } } })
+    const { revision: baseRevision } = (await shared.json()) as { revision: string }
+    session.hold({ baseRevision, patch: { patchVersion: 1, operations: [] }, reason: 'Why', source: { file: 'a.ts' } })
+
+    expect((await api('/link/suggestion', { method: 'DELETE', secret: null, body: { baseRevision } })).status).toBe(401)
+    expect(await (await api('/link/suggestion', { method: 'DELETE', secret, body: { baseRevision: 'sha256:other' } })).json()).toEqual({ cleared: false })
+    expect(session.suggestion).not.toBeNull()
+    expect(await (await api('/link/suggestion', { method: 'DELETE', secret, body: { baseRevision } })).json()).toEqual({ cleared: true })
+    expect(session.suggestion).toBeNull()
   })
   it('refuses a body over the cap, and one that is not JSON', async () => {
     const { api, pair } = await start()

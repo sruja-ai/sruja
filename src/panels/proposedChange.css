@@ -8,6 +8,7 @@
 }
 
 .proposal h3,
+.proposal h4,
 .proposal p,
 .proposal ol {
   margin: 0;
@@ -15,8 +16,13 @@
 }
 
 .proposal h3,
+.proposal h4,
 .proposal strong {
   color: var(--ink-900);
+}
+
+.proposal h4 {
+  font-size: var(--text-m);
 }
 
 .proposal li {
@@ -29,6 +35,24 @@
 .proposal textarea {
   height: auto;
   resize: vertical;
+}
+
+.proposal__request {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+}
+
+.proposal__leaves {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.proposal__stale {
+  color: var(--ink-700);
 }
 
 .proposal__actions {

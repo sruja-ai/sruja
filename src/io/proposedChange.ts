@@ -8,6 +8,7 @@ import { retryBound, type Finding } from '../rules/types.ts'
 import { compareDesigns } from './compare.ts'
 import { shapeProblems } from './drawingLimits.ts'
 import { laterTargetOf } from './lostRetryEvidence.ts'
+import type { EditScope } from './proposedChangeRequest.ts'
 import { applyPatch, BLOCK_FIELDS, changedBetween, CONNECTION_FIELDS } from './proposal.ts'
 import { markProposalEvidence } from './proposalEvidence.ts'
 
@@ -125,8 +126,38 @@ export function diagramProposal(base: Model, other: Model, source: string, agent
   }
 }
 
+/** A scoped request allows one update of one field of one target: anything else is refused, named by its operation. */
+function checkScope(scope: EditScope, op: Record<string, unknown>, index: number): void {
+  const propKey = scope.field.startsWith('props.') ? scope.field.slice('props.'.length) : undefined
+  const key = propKey ?? scope.field
+  const again = `Ask again for only an update of ${key} on the ${scope.target} "${scope.id}".`
+  const at = `Operation ${index + 1}`
+  if (op.op !== 'update' || op.target !== scope.target) throw new Error(`${at} is not an update of the ${scope.target} "${scope.id}". ${again}`)
+  if (op.id !== scope.id) throw new Error(`${at} changes the ${scope.target} "${String(op.id)}" instead. ${again}`)
+  if (op.changes !== undefined) {
+    if (!isRecord(op.changes)) throw new Error(`${at} does not say its changes as an object. ${again}`)
+    for (const changed of Object.keys(op.changes)) {
+      if (propKey === undefined) {
+        if (changed !== scope.field) throw new Error(`${at} changes "${changed}", outside the requested scope. ${again}`)
+        continue
+      }
+      if (changed !== 'props') throw new Error(`${at} changes "${changed}", outside the requested scope. ${again}`)
+      if (!isRecord(op.changes.props)) throw new Error(`${at} changes "props" without an object of values. ${again}`)
+      for (const inner of Object.keys(op.changes.props)) {
+        if (inner !== propKey) throw new Error(`${at} changes the property "${inner}", outside the requested scope. ${again}`)
+      }
+    }
+  }
+  if (op.removeProps !== undefined && (!Array.isArray(op.removeProps) || op.removeProps.length > 0)) {
+    const removed = Array.isArray(op.removeProps) ? op.removeProps.map(String) : []
+    if (propKey === undefined || !removed.every((one) => one === propKey)) {
+      throw new Error(`${at} removes ${removed.length ? removed.map((one) => `"${one}"`).join(', ') : 'properties'} outside the requested scope. ${again}`)
+    }
+  }
+}
+
 /** A task can propose facts, never its own confirmation, a policy change or a decision. */
-export async function handoffProposal(base: Model, input: unknown, browserRevision?: { model: Model; value: string }): Promise<ProposedChange> {
+export async function handoffProposal(base: Model, input: unknown, browserRevision?: { model: Model; value: string }, scope?: EditScope): Promise<ProposedChange> {
   if (!isRecord(input) || typeof input.baseRevision !== 'string' || !isRecord(input.proposal)) {
     throw new Error('Supply baseRevision and a version 1 proposal patch.')
   }
@@ -142,6 +173,8 @@ export async function handoffProposal(base: Model, input: unknown, browserRevisi
   for (const [index, op] of patch.operations.entries()) {
     if (!isRecord(op) || (op.target !== 'block' && op.target !== 'connection')) throw new Error('Invalid target at operation ' + (index + 1))
     checkKeys(op, op.op === 'add' ? ['op', 'target', 'value'] : op.op === 'remove' ? ['op', 'target', 'id'] : ['op', 'target', 'id', 'changes', 'removeProps'])
+    // A scoped request says what it allows before the shape of it is checked, so its refusal names the operation.
+    if (scope) checkScope(scope, op, index)
     const add = op.op === 'add'
     const data = add ? op.value : op.changes
     if (isRecord(data)) checkKeys(data, [...(add ? ['id'] : []), 'props', ...fieldsOf(op.target)])

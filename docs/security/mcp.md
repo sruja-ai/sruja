@@ -163,9 +163,15 @@ nothing of this section exists: the server has its six tools, opens no port and 
   expires, when the link is stopped, and when the command exits on its own.
   If a signal ends the command before a page pairs, the file stays, but its code opens nothing. No process argument holds the
   code. With `--no-open` no page is written and nothing is opened.
+- **Who answers.** Before every request the page sends a random challenge without the secret, and
+  the command returns its HMAC-SHA-256 keyed by the hash of the secret. Without the right proof the
+  page ends the link and sends neither the secret nor the drawing, so a program that is given the
+  port after the command ended receives nothing. What remains is a command that ends in the instant
+  between the proof and the request that follows it.
 - **What the page can ask with the secret.** To read the one file; to save it; to share what is
   open (the diagram as it is on screen, its name and what is picked) or to take that back; to read
-  the suggestion that waits; and to stop the link. Nothing else answers.
+  the suggestion that waits, or to clear it once the person has accepted or discarded it; and to
+  stop the link. Nothing else answers.
 - **Saving.** Only the page saves, and only on the person's Save. The request carries the revision
   the file was read with: if the file on disk has changed since, the save is refused with 409 and
   both versions stay, the one on disk and the one in the editor. Saves are taken one after the
@@ -207,6 +213,22 @@ untrusted diagram text, and none writes a file.
 
 The agent still cannot accept, dismiss, answer or approve anything. Those are the person's, on
 the page, and no tool reaches them.
+
+### What the person sees
+
+The page asks the link every two seconds whether a suggestion waits, and shows it in a bar under
+the diagram. It does not move the view, take the focus or open anything. **Review** shows the
+reason, the source and each change, with its effect on the review questions. The reason and the
+source are shown as plain text, never as a link.
+
+- Nothing changes until the person accepts a change and applies it. That is one step to undo, the
+  values stay unverified, and only Save writes the file.
+- If the person changed something the suggestion touches after the agent read it, the suggestion is
+  refused and can only be discarded. Changes elsewhere in the diagram are kept.
+- **Stop** ends the agent's access at once. The page then sends nothing more to that address, not
+  even on Save. If the command does not confirm the stop, the page says so and asks the person to
+  end the command, because the agent may still read what was shared last.
+- If the command does not answer, the page says so, keeps trying, and shares again once it does.
 
 ### Limits of the link
 

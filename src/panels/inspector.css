@@ -12,6 +12,8 @@
 }
 
 .inspector__body {
+  /* Holds what is positioned inside it. Otherwise a hidden control low in the panel makes the whole workspace scrollable. */
+  position: relative;
   overflow-y: auto;
   /* A tooltip that reaches past the edge must not make the panel scroll sideways. */
   overflow-x: hidden;
