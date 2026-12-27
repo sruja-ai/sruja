@@ -225,7 +225,7 @@ describe('the form of what is selected', () => {
 
   // The settings of the block's kind are what a question points at: following a single-instance
   // warning reaches Instances without passing the links and the ownership fields (P1.3).
-  it('puts the settings of the block before the diagram it opens and who owns it', () => {
+  it('shows the way inside by the name and keeps settings before ownership', () => {
     useUi.setState({ selected: { nodes: ['svc1'], edges: [] } })
 
     const said = renderToStaticMarkup(<Inspector />)
@@ -236,7 +236,7 @@ describe('the form of what is selected', () => {
     expect(settings).toBeGreaterThan(-1)
     expect(inside).toBeGreaterThan(-1)
     expect(about).toBeGreaterThan(-1)
-    expect(settings).toBeLessThan(inside)
+    expect(inside).toBeLessThan(settings)
     expect(settings).toBeLessThan(about)
     // The rename stands at the top of the form, where it stood.
     expect(said.indexOf('>Name<')).toBeLessThan(settings)
@@ -445,8 +445,7 @@ describe('Inside this block', () => {
     const said = renderToStaticMarkup(<Inspector />)
 
     expect(said).toContain('Inside this block')
-    expect(said).toContain('Nothing inside yet')
-    expect(said).toContain('Zoom in')
+    expect(said).toContain('Zoom in to design inside')
     // The dropdown of every diagram in the browser is gone.
     expect(said).not.toContain('Another diagram')
     expect(said).not.toContain('id="block-opens"')
@@ -462,8 +461,7 @@ describe('Inside this block', () => {
     const n = coreFindings(savedWith([stored('child', 'x', [node('db1', 'database')])]).diagrams[0]!.model).length
     expect(n).toBeGreaterThan(0)
     expect(said).toContain(`${n} open question${n === 1 ? '' : 's'}`)
-    // The section offers Zoom in too: it opens the inside that is there.
-    expect(said).toContain('Zoom in')
+    expect(said).not.toContain('Zoom in to design inside')
     expect(said).not.toContain('Another diagram')
   })
 

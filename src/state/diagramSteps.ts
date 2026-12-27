@@ -1,3 +1,4 @@
+import { narrowWindow } from './layout.ts'
 import { insideName, newSystem, removeDiagram, storedDiagram, summariesOf, uniqueDiagramName, unlinked, upsertDiagram, viewToShow } from '../io/diagrams.ts'
 import { forgetFile } from '../io/files/links.ts'
 import { forgetShare } from '../io/shareRecords.ts'
@@ -222,7 +223,7 @@ export function stepActions(
             return true
           }
           // A child never seen is fitted anew; one seen before comes back at the view it was left at.
-          await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: viewToShow(existing) === null })
+          await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: viewToShow(existing) === null, panelOpen: narrowWindow() ? false : undefined })
           return true
         }
         if (existing !== undefined) return false
@@ -261,7 +262,7 @@ export function stepActions(
           openAfter: { id, trail, viewport: null },
           blankChild: id,
         })
-        await show(started, made, savedWithChild, { trail, whole: true })
+        await show(started, made, savedWithChild, { trail, whole: true, panelOpen: narrowWindow() ? false : undefined })
         return true
       } finally {
         zoomSwitching = false

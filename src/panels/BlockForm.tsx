@@ -101,6 +101,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       {node.evidence?.[''] && <EvidenceLine entry={node.evidence['']} what="the block itself" onConfirm={() => confirmEvidence(id, '')} />}
 
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
+      <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <OpenQuestions targetId={id} />
       <BlockProperties key={`properties:${node.type}`} node={node} packs={packs} reviewField={reviewField} />
 
@@ -163,7 +164,6 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
         </label>
       )}
 
-      <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <LinkedSystemSection node={node} />
       <AppearsIn blockId={id} diagramId={openId} />
       <ConcernsSection key={JSON.stringify([openId, id])} block={id} />
@@ -332,7 +332,10 @@ function InsideSection({
   return (
     <FormSection title="Inside this block">
       {inside === undefined ? (
-        <p className="inside__empty">Nothing inside yet</p>
+        <button type="button" className="button" onClick={() => void useDiagrams.getState().zoomIn(id)}>
+          <ArrowRight size={14} aria-hidden="true" />
+          Zoom in to design inside
+        </button>
       ) : (
         <div className="inside__row">
           <button type="button" className="inside__link" aria-label={`Open ${inside.name}`} onClick={() => void useDiagrams.getState().openFrom(id)}>
@@ -371,10 +374,6 @@ function InsideSection({
           )}
         </div>
       )}
-      <button type="button" className="button" onClick={() => void useDiagrams.getState().zoomIn(id)}>
-        <ArrowRight size={14} aria-hidden="true" />
-        Zoom in →
-      </button>
     </FormSection>
   )
 }
