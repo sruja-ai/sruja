@@ -309,10 +309,19 @@ function endPresentation(): (() => void) | null {
   }
 }
 
+/** Whether a step keeps the talk playing: the talk's own step does, and a step taken by hand pauses it. */
+export type StepOptions = { keepPlaying?: boolean }
+
 /** Moves the presentation to a step: the next one, the one before, the first or the last, or one named. Past the last step the whole diagram is shown. */
-async function moveTo(asked: number): Promise<void> {
-  const { presenting, setPresenting } = useUi.getState()
+async function moveTo(asked: number, keepPlaying = false): Promise<void> {
+  const { setPresenting } = useUi.getState()
+  let presenting = useUi.getState().presenting
   if (!presenting) return
+  // A step taken by hand pauses the talk. The local copy changes too, so the spreads below cannot carry playing back.
+  if (!keepPlaying && presenting.playing) {
+    presenting = { ...presenting, playing: false }
+    setPresenting(presenting)
+  }
   const model = useDiagram.getState().model
   const currentId = useDiagrams.getState().id
   // A flow the diagram no longer has has nothing to show, so the presentation stays where it is.
@@ -369,15 +378,15 @@ async function moveTo(asked: number): Promise<void> {
   setPresenting({ ...presenting, stayed: undefined, index, away: null })
 }
 
-export function stepPresentation(to: 'next' | 'back' | 'first' | 'last'): Promise<void> {
+export function stepPresentation(to: 'next' | 'back' | 'first' | 'last', options: StepOptions = {}): Promise<void> {
   const { presenting } = useUi.getState()
   if (!presenting) return Promise.resolve()
-  return moveTo(to === 'next' ? presenting.index + 1 : to === 'back' ? presenting.index - 1 : to === 'first' ? 0 : Infinity)
+  return moveTo(to === 'next' ? presenting.index + 1 : to === 'back' ? presenting.index - 1 : to === 'first' ? 0 : Infinity, options.keepPlaying === true)
 }
 
 /** Goes straight to a step of the flow being presented. */
-export function goToStep(index: number): Promise<void> {
-  return moveTo(index)
+export function goToStep(index: number, options: StepOptions = {}): Promise<void> {
+  return moveTo(index, options.keepPlaying === true)
 }
 
 /**
