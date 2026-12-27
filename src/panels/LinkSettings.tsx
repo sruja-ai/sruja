@@ -256,6 +256,10 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
       }
       return
     }
+    if (stoppingOwner !== ownerOf(firebaseAuth().current())) {
+      setEnding(false)
+      return
+    }
     if (!token) {
       setEnding(false)
       setTrouble(ownOrigin ? 'Sign in to stop this team link.' : 'Sign in to stop this link.')

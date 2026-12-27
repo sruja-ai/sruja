@@ -243,6 +243,47 @@ it('undoes Stopping… and says so when the check of the sign-in throws while st
   expect(sheet.onClose).not.toHaveBeenCalled()
 })
 
+it('shows no stop error and sends no DELETE when the account switches while idToken is in flight', async () => {
+  const request = stubService(() => json(null))
+  let current: typeof who = who
+  let rejectToken!: (error: Error) => void
+  let resolveToken!: (token: string | null) => void
+  const idToken = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce('ana-token')
+  firebaseAuthIs({
+    ...originalAuth,
+    available: true,
+    current: () => current,
+    idToken,
+    whenChanged: (listener) => { listener(current); return () => {} },
+  })
+  const sheet = settings(row, owner)
+  sheet.draw()
+
+  // Rejection path after account switch: no error shown to the next account.
+  idToken.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectToken = reject }))
+  sheet.click('Stop sharing')
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
+  current = { uid: 'ben', email: 'ben@work.example', hd: 'work.example' }
+  rejectToken(new Error('offline'))
+  await settle()
+  const afterReject = sheet.draw()
+  expect(afterReject).not.toContain('Your sign-in could not be checked')
+  expect(afterReject).not.toContain('Stopping…')
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
+
+  // Resolution path after account switch: DELETE is never sent with the new account's token.
+  current = who
+  idToken.mockImplementationOnce(() => new Promise((resolve) => { resolveToken = resolve }))
+  sheet.draw()
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
+  current = { uid: 'ben', email: 'ben@work.example', hd: 'work.example' }
+  resolveToken('ben-token')
+  await settle()
+  expect(sheet.draw()).not.toContain('Stopping…')
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
+  expect(sheet.onClose).not.toHaveBeenCalled()
+})
+
 it('keeps the row expiry when the service refuses a request and shows the next link’s service expiry and version', async () => {
   const next = { ...row, id: 'bbcdefghijklmnop', title: 'Checkout' }
   const expiresAt = '2091-05-01T00:00:00.000Z'
