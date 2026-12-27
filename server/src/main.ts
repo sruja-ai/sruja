@@ -47,7 +47,7 @@ const GITHUB_SIGN_IN = process.env.GITHUB_SIGN_IN === 'true'
 
 // Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
-const session = googleClientId ? sessionDeps(googleClientId, GITHUB_SIGN_IN) : null
+const session = googleClientId ? sessionDeps(googleClientId, GITHUB_SIGN_IN, process.env.GITHUB_CLIENT_ID) : null
 
 // The Slack app the service installs into a Workspace. Both halves or none: with one, nothing is connected or sent, and the
 // routes say `setup` rather than half-do it. The secret stays in this environment and goes to Slack alone.
@@ -112,7 +112,7 @@ const server = createServer((req, res) => {
 
     // A browser asks what it may do before it sends the session post.
     if (req.url === '/me/session') {
-      await meSession(toRequest(req), res, env, session)
+      await meSession(toRequest(req), res, env, session, addressOf(req))
       return
     }
 

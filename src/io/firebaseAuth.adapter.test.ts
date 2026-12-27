@@ -43,13 +43,11 @@ afterEach(() => {
 async function visit(user = account(), restored: User | null = null) {
   vi.resetModules()
   const app = {}
-  const deleteApp = vi.fn(async () => {})
   const initializeApp = vi.fn(() => app)
   const getApp = vi.fn(() => app)
-  vi.doMock('firebase/app', () => ({ initializeApp, getApp, getApps: () => restored ? [app] : [], deleteApp }))
+  vi.doMock('firebase/app', () => ({ initializeApp, getApp, getApps: () => restored ? [app] : [] }))
   let ready = false
   const auth = {
-    app: { options: config },
     currentUser: null as User | null,
     async authStateReady() {
       if (!ready) auth.currentUser = restored
@@ -65,10 +63,10 @@ async function visit(user = account(), restored: User | null = null) {
   const githubCredential = vi.fn<() => { accessToken: string } | null>(() => ({ accessToken: 'github-access' }))
   const addScope = vi.fn()
   const signOut = vi.fn(async () => { auth.currentUser = null })
-  // The second Firebase app, which connects GitHub apart from the session of the page.
-  const connecting = {}
-  const linkWithCredential = vi.fn(async () => ({ user }))
-  const signInWithCredential = vi.fn(async () => ({ user }))
+  const signInWithCredential = vi.fn(async () => {
+    auth.currentUser = user
+    return { user }
+  })
   vi.doMock('firebase/auth', () => ({
     getAuth: () => auth,
     GoogleAuthProvider: class {
@@ -81,18 +79,11 @@ async function visit(user = account(), restored: User | null = null) {
     },
     signInWithPopup: popup,
     signOut,
-    linkWithCredential,
     signInWithCredential,
-    initializeAuth: () => connecting,
-    inMemoryPersistence: {},
   }))
   const { firebaseAuth } = await import('./firebaseAuth.ts')
-  return { api: firebaseAuth(), auth, initializeApp, getApp, popup, credential, addScope, signOut, linkWithCredential, signInWithCredential, connecting, deleteApp }
+  return { api: firebaseAuth(), auth, initializeApp, getApp, popup, credential, addScope, signOut, signInWithCredential }
 }
-
-type Visited = Awaited<ReturnType<typeof visit>>
-type Api = Visited['api']
-type Popup = Visited['popup']
 
 it('keeps Firebase unloaded for an incomplete configuration', async () => {
   vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', undefined)
@@ -314,63 +305,46 @@ describe('a GitHub sign-in', () => {
     expect(changed.mock.calls.every(([who]) => who === null)).toBe(true)
   })
 
-  it('points to Google when the address already signs in with it, and connects nothing yet', async () => {
-    const { api, popup, linkWithCredential } = await visit()
-    popup.mockRejectedValueOnce({ code: 'auth/account-exists-with-different-credential' })
-    await expect(api.signInWithGithub()).rejects.toMatchObject({ reason: 'use-google' })
-    expect(api.current()).toBeNull()
-    expect(request).not.toHaveBeenCalled()
-    expect(linkWithCredential).not.toHaveBeenCalled()
-  })
-
-  /** Visits with a GitHub sign-in that was refused because `email` already signs in with Google. */
-  async function refusedGithub(email: string) {
-    const visited = await visit(account('one', googleClaims))
-    visited.popup.mockRejectedValueOnce({ code: 'auth/account-exists-with-different-credential', customData: { email } })
-    await expect(visited.api.signInWithGithub()).rejects.toMatchObject({ reason: 'use-google' })
-    request.mockImplementation(async () => Response.json({ uid: 'one', hd: 'example.org' }))
+  /** Visits with a GitHub sign-in that Firebase refuses, because its address already signs in with Google. */
+  async function refusedByFirebase(answerToJoin: () => Response | Promise<Response>) {
+    const visited = await visit(account('one', confirmed))
+    await visited.api.idToken()
+    visited.popup.mockRejectedValueOnce({ code: 'auth/account-exists-with-different-credential' })
+    request.mockImplementation(async (_url, init) => new Headers(init!.headers).has('Authorization') ? Response.json({ uid: 'one', hd: null }) : answerToJoin())
     return visited
   }
 
-  it('connects the refused GitHub sign-in once the same address signs in with Google, apart from the session', async () => {
-    const { api, auth, linkWithCredential, signInWithCredential, connecting, deleteApp } = await refusedGithub('One@example.org')
-    const session = vi.fn()
-    api.whenChanged(session)
-    expect(ownerOf(await api.signInWithGoogle())).toBe('one example.org')
-    await vi.waitFor(() => expect(deleteApp).toHaveBeenCalledOnce())
-    expect(signInWithCredential).toHaveBeenCalledExactlyOnceWith(connecting, { idToken: 'google-id' })
-    expect(signInWithCredential).not.toHaveBeenCalledWith(auth, expect.anything())
-    expect(linkWithCredential).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ uid: 'one' }), { accessToken: 'github-access' })
-    await api.signInWithGoogle()
-    expect(linkWithCredential).toHaveBeenCalledOnce()
-  })
-
-  it.each(['never answers', 'fails'])('signs in with Google also when the connecting %s', async (how) => {
-    const { api, linkWithCredential } = await refusedGithub('one@example.org')
-    linkWithCredential.mockImplementationOnce(() => how === 'fails' ? Promise.reject(new Error('offline')) : new Promise(() => {}))
-    expect(ownerOf(await api.signInWithGoogle())).toBe('one example.org')
-    expect(ownerOf(api.current())).toBe('one example.org')
+  it('joins GitHub to the Google account with the same address, and signs in without a second window', async () => {
+    const { api, auth, popup, signInWithCredential } = await refusedByFirebase(() => Response.json({ joined: true }))
+    expect(ownerOf(await api.signInWithGithub())).toBe('one null github')
+    expect(popup).toHaveBeenCalledOnce()
+    expect(signInWithCredential).toHaveBeenCalledExactlyOnceWith(auth, { accessToken: 'github-access' })
+    // The first request joins the accounts, and the second confirms the sign-in like any other.
+    expect(request.mock.calls.map(([, init]) => [new Headers(init!.headers).get('Authorization'), init!.body])).toEqual([
+      [null, JSON.stringify({ githubAccessToken: 'github-access' })],
+      ['Bearer firebase-id', JSON.stringify({ githubAccessToken: 'github-access' })],
+    ])
   })
 
   it.each([
-    ['another address', 'two@example.org', async () => {}],
-    ['a sign-out', 'one@example.org', (api: Api) => api.signOut()],
-    ['a new GitHub try', 'one@example.org', async (api: Api, popup: Popup) => {
-      popup.mockRejectedValueOnce({ code: 'auth/popup-closed-by-user' })
-      await api.signInWithGithub()
-    }],
-    ['more than five minutes', 'one@example.org', async () => { vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 301_000) }],
-  ])('does not connect a refused GitHub sign-in after %s', async (_label, email, meanwhile) => {
-    const { api, popup, signInWithCredential, linkWithCredential } = await refusedGithub(email)
-    try {
-      await meanwhile(api, popup)
-      expect(ownerOf(await api.signInWithGoogle())).toBe('one example.org')
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(signInWithCredential).not.toHaveBeenCalled()
-      expect(linkWithCredential).not.toHaveBeenCalled()
-    } finally {
-      vi.restoreAllMocks()
-    }
+    ['refuses', () => Response.json({ error: 'word' }, { status: 401 }), 'use-google'],
+    ['cannot be reached', () => Promise.reject(new Error('offline')), 'use-google'],
+    ['says the address is not verified', () => Response.json({ error: 'email' }, { status: 403 }), 'unverified-email'],
+  ] as const)('signs nobody in when the service %s', async (_label, answer, reason) => {
+    const { api, signInWithCredential } = await refusedByFirebase(answer)
+    await expect(api.signInWithGithub()).rejects.toMatchObject({ reason, provider: 'github' })
+    expect(signInWithCredential).not.toHaveBeenCalled()
+    expect(api.current()).toBeNull()
+  })
+
+  it('leaves the account of another tab alone when it signed in while the accounts were joined', async () => {
+    const { api, auth, signInWithCredential } = await refusedByFirebase(() => {
+      auth.currentUser = account('two', googleClaims)
+      return Response.json({ joined: true })
+    })
+    await expect(api.signInWithGithub()).rejects.toMatchObject({ reason: 'use-google' })
+    expect(signInWithCredential).not.toHaveBeenCalled()
+    expect(ownerOf(api.current())).toBe('two example.org')
   })
 
   it('returns null for a closed window and names GitHub in other errors', async () => {
