@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { blockerWords, questionWords } from '../io/reviewCounts.ts'
+import { questionWords } from '../io/reviewCounts.ts'
 import { MAINTENANCE_CATEGORIES, MAINTENANCE_LABEL, maintenanceQueueOf, visibleLines, type MaintenanceCategory, type MaintenanceLine } from '../io/maintenanceQueue.ts'
 import type { Lens } from '../io/navLink.ts'
 import type { PortfolioRow } from '../io/portfolio.ts'
+import { blockerSummary } from './portfolioFilters.ts'
 import './maintenanceQueue.css'
 
 /** How many lines the queue draws before it offers the rest, so a wide portfolio never draws the
@@ -21,16 +22,18 @@ function QueueLine({ line, opening, onOpen }: {
   opening: boolean
   onOpen: (diagram: string, lens: Lens) => void
 }) {
+  const systemMeta = [
+    line.systemName.trim() !== line.drawingName.trim() ? line.systemName : '',
+    line.version !== undefined ? `v${line.version}` : '',
+    line.publishedAt !== undefined ? `published ${line.publishedAt.slice(0, 10)}` : '',
+  ].filter(Boolean).join(' · ')
+  const blockers = blockerSummary(line.counts)
   return (
     <li className="queue__line" data-key={line.key}>
       <div className="queue__what">
         <strong className="queue__drawing">{line.drawingName}</strong>
-        <span className="queue__system">
-          {line.systemName}
-          {line.version !== undefined && ` · v${line.version}`}
-          {line.publishedAt !== undefined && ` · published ${line.publishedAt.slice(0, 10)}`}
-        </span>
-        <span className="queue__counts">{questionWords(line.counts)} · CI blockers · {blockerWords(line.counts)}</span>
+        {systemMeta && <span className="queue__system">{systemMeta}</span>}
+        <span className="queue__counts">{questionWords(line.counts)}{blockers && ` · ${blockers}`}</span>
       </div>
       <div className="queue__reasons">
         {line.reasons.map((reason) => (
@@ -79,7 +82,7 @@ export function MaintenanceQueue({ rows, opening, open, complete }: {
   return (
     <section className="queue" aria-label="Maintenance queue">
       <details>
-        <summary>Maintenance queue · {shown.length} items · {hidden.length ? hidden.length + ' reasons hidden' : 'All reasons'}</summary>
+        <summary>Maintenance queue · {shown.length} {shown.length === 1 ? 'item' : 'items'} · {hidden.length ? `${hidden.length} ${hidden.length === 1 ? 'reason hidden' : 'reasons hidden'}` : 'All reasons'}</summary>
       <div className="queue__filters" role="group" aria-label="Reasons to show">
         {MAINTENANCE_CATEGORIES.map((category) => (
           <button
