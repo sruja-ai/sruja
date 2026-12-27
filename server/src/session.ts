@@ -48,10 +48,17 @@ export async function startSession(request: SessionRequest, deps: SessionDeps): 
   const hd = typeof google.hd === 'string' && google.hd !== '' ? google.hd : undefined
   // `setCustomUserClaims` replaces the whole map, so keep any claim added later and refresh only the account claims.
   const kept = { ...(user.customClaims ?? {}) }
+  delete kept.hd
+  delete kept.hdSub
   delete kept.personalGoogle
-  if (google.hd === undefined) kept.personalGoogle = true
-  if (hd) kept.hd = hd
-  else delete kept.hd
+  delete kept.personalGoogleSub
+  if (hd) {
+    kept.hd = hd
+    kept.hdSub = google.sub
+  } else if (google.hd === undefined) {
+    kept.personalGoogle = true
+    kept.personalGoogleSub = google.sub
+  }
   await deps.setCustomClaims(caller.uid, kept)
   return { ok: true, value: { uid: caller.uid, hd: hd ?? null } }
 }

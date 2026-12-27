@@ -76,7 +76,7 @@ it('leaves out what names sruja.ai as the address of the site', async () => {
     expect(page).toContain('name="twitter:description"')
     const names = await readdir(unpacked)
     expect(names).toContain('favicon.svg')
-    expect(names.filter((name) => ['robots.txt', 'sitemap.xml', '.well-known'].includes(name))).toEqual([])
+    expect(names.filter((name) => ['robots.txt', 'sitemap.xml', '.well-known', 'slack'].includes(name))).toEqual([])
   } finally {
     await rm(bundle, { recursive: true, force: true })
     await rm(where.root, { recursive: true, force: true })

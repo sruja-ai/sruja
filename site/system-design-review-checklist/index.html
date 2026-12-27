@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>System design review checklist: 15 questions to ask before you build</title>
+    <meta name="description" content="Fifteen questions to ask in a system design review, with why each one matters and what a good answer looks like. Covers failures, retries, data, queues and ownership." />
+    <link rel="canonical" href="https://sruja.ai/system-design-review-checklist/" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#4F46E5" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://sruja.ai/system-design-review-checklist/" />
+    <meta property="og:title" content="System design review checklist: 15 questions to ask before you build" />
+    <meta property="og:description" content="Fifteen questions to ask in a system design review, with why each one matters and what a good answer looks like. Covers failures, retries, data, queues and ownership." />
+    <meta property="og:image" content="https://sruja.ai/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/home.css" />
+    <link rel="stylesheet" href="/article.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar">
+      <a class="bar__logo" href="/"><img src="/images/sruja-logo.svg" alt="Sruja" width="106" height="40" /></a>
+      <nav aria-label="Main">
+        <a class="bar__link" href="https://github.com/sruja-ai/sruja/blob/main/docs/README.md">Docs</a>
+        <a class="bar__link" href="https://github.com/sruja-ai/sruja">GitHub</a>
+        <a class="button button--small" href="https://app.sruja.ai/">Open Sruja</a>
+      </nav>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <article class="article">
+        <header>
+          <h1>System design review checklist</h1>
+          <p class="lead">
+            Fifteen questions to ask before you build. Each one says why it matters and what a good answer sounds like, so
+            people who do not write code can follow the discussion too.
+          </p>
+          <div class="actions">
+            <a class="button" href="https://app.sruja.ai/?example=orders">See the questions on a diagram</a>
+          </div>
+        </header>
+
+        <section aria-labelledby="use">
+          <h2 id="use">How to use it</h2>
+          <p>
+            Put a diagram in front of everyone. Go through each block and arrow and ask the questions that fit. Write down the
+            answer, or who will find out and by when. “We accept this risk” is a fine answer when someone has decided it.
+          </p>
+        </section>
+
+          <section aria-labelledby="failure">
+            <h2 id="failure">When something fails</h2>
+            <ol>
+            <li value="1">
+              <h3>What happens when this instance dies?</h3>
+              <p>With one copy, a deploy, a crash or a lost machine takes the whole service out until a replacement is up.</p>
+              <p class="good"><b>A good answer:</b> two or more copies run at once. If the service keeps state, the team can say how a second copy gets it.</p>
+            </li>
+            <li value="2">
+              <h3>What happens when a service you call hangs?</h3>
+              <p>A call with no timeout waits as long as the other side takes. Requests pile up behind it, so one slow service can stall every service that calls it.</p>
+              <p class="good"><b>A good answer:</b> every call that waits has a timeout, shorter than its own caller waits, and there is a decision about what to return when it runs out.</p>
+            </li>
+            <li value="3">
+              <h3>What happens if the main database fails?</h3>
+              <p>A database with no replica has nothing to take over. It is down until it recovers, and a damaged disk can lose data.</p>
+              <p class="good"><b>A good answer:</b> there is a replica, and it is clear whether it takes over, only serves reads or is only a backup.</p>
+            </li>
+            </ol>
+          </section>
+
+          <section aria-labelledby="retries">
+            <h2 id="retries">When calls are tried again</h2>
+            <ol>
+            <li value="4">
+              <h3>What happens when retries stack on retries?</h3>
+              <p>If checkout tries three times and the order service also tries three times, one click can become nine payment attempts, all landing on something already struggling.</p>
+              <p class="good"><b>A good answer:</b> only one level retries. The others return the error at once.</p>
+            </li>
+            <li value="5">
+              <h3>What happens if the same request goes through twice?</h3>
+              <p>A retry is sent when no answer came back, which also happens when the first attempt worked. That is how a customer is charged twice.</p>
+              <p class="good"><b>A good answer:</b> requests that change something carry a key, and the receiver remembers it and ignores the repeat.</p>
+            </li>
+            <li value="6">
+              <h3>What stops retries from making an outage worse?</h3>
+              <p>When a service is failing for everyone, retries add load just when it can least take it.</p>
+              <p class="good"><b>A good answer:</b> retries are capped and spread out over time, and calls stop for a while after repeated failures (a circuit breaker).</p>
+            </li>
+            </ol>
+          </section>
+
+          <section aria-labelledby="data">
+            <h2 id="data">Where data is kept</h2>
+            <ol>
+            <li value="7">
+              <h3>How do you get the data back after a mistake?</h3>
+              <p>Replicas copy bad changes too. A deleted table is gone from all of them at once.</p>
+              <p class="good"><b>A good answer:</b> backups run on a schedule, are kept for longer than it takes to notice a mistake, and someone has restored one.</p>
+            </li>
+            <li value="8">
+              <h3>Which service owns this database?</h3>
+              <p>When several services write to the same tables, a change made for one breaks another, and nobody can say what the data means.</p>
+              <p class="good"><b>A good answer:</b> one service owns the tables. The others ask it for the data.</p>
+            </li>
+            <li value="9">
+              <h3>What happens when the data behind a cache changes?</h3>
+              <p>If cached entries never expire, people keep seeing the old value.</p>
+              <p class="good"><b>A good answer:</b> entries expire, or are cleared when the data is written.</p>
+            </li>
+            <li value="10">
+              <h3>Who can reach the data directly?</h3>
+              <p>An app that connects straight to a database goes around every check a service would make.</p>
+              <p class="good"><b>A good answer:</b> A service stands in front and checks who is asking and what they ask for.</p>
+            </li>
+            </ol>
+          </section>
+
+          <section aria-labelledby="messages">
+            <h2 id="messages">When work happens later</h2>
+            <ol>
+            <li value="11">
+              <h3>What happens to a message that keeps failing?</h3>
+              <p>It is delivered again and again, can hold up the messages behind it, and may then vanish without a trace.</p>
+              <p class="good"><b>A good answer:</b> it moves to a separate queue after a few tries, and a named person or team looks there.</p>
+            </li>
+            <li value="12">
+              <h3>What happens if the data is saved but the event is not sent?</h3>
+              <p>The two steps can disagree. Other systems never hear about a change, or hear about one that never happened.</p>
+              <p class="good"><b>A good answer:</b> the event is saved together with the change and sent from there (the outbox pattern).</p>
+            </li>
+            <li value="13">
+              <h3>What happens if a scheduled job stops halfway?</h3>
+              <p>Its work is left half done, and often nobody notices until someone needs the result.</p>
+              <p class="good"><b>A good answer:</b> it is safe to run again, and someone is told when it does not finish.</p>
+            </li>
+            </ol>
+          </section>
+
+          <section aria-labelledby="people">
+            <h2 id="people">When someone has to fix it</h2>
+            <ol>
+            <li value="14">
+              <h3>Who owns this service?</h3>
+              <p>When it breaks at night, nobody knows which team to call.</p>
+              <p class="good"><b>A good answer:</b> one team is named, somewhere everyone can find it.</p>
+            </li>
+            <li value="15">
+              <h3>Where are the steps to check it and recover it?</h3>
+              <p>The person who is called may never have worked on it.</p>
+              <p class="good"><b>A good answer:</b> A short runbook is linked from the diagram, and someone else on the team has tried it.</p>
+            </li>
+            </ol>
+          </section>
+
+        <section aria-labelledby="where">
+          <h2 id="where">Where to start when time is short</h2>
+          <p>
+            Ask about single copies, missing timeouts, stacked retries and untested backups first. You can check all four from a
+            diagram and a few settings, before any code is written.
+          </p>
+        </section>
+      </article>
+
+      <section class="close">
+        <h2>Let the diagram ask the questions.</h2>
+        <p>
+          Sruja checks your drawing for these risks as you work and shows each question on the block it is about. It is free
+          and open source, and you can draw without an account.
+        </p>
+        <div class="actions">
+          <a class="button" href="https://app.sruja.ai/">Draw your system</a>
+          <a class="button button--quiet" href="https://app.sruja.ai/?example=orders">Try an example</a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>Sruja means creation. Open source under MIT or Apache 2.0.</p>
+      <nav aria-label="Footer">
+        <a href="https://github.com/sruja-ai/sruja/issues">Report a problem</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+      </nav>
+    </footer>
+  </body>
+</html>

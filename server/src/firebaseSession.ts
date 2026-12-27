@@ -19,10 +19,27 @@ export function sessionDeps(googleClientId: string): SessionDeps {
       try {
         // `true` also checks the session was not revoked, so a disabled or deleted account loses access at once.
         const decoded = await auth.verifyIdToken(bearer, true)
+        const googleIds: unknown = decoded.firebase?.identities?.['google.com']
+        // Fail closed when multiple Google identities are linked because array order is not guaranteed.
+        const googleSub =
+          Array.isArray(googleIds) && googleIds.length === 1 && typeof googleIds[0] === 'string' && googleIds[0] !== ''
+            ? googleIds[0]
+            : undefined
+        const rawHd = typeof decoded.hd === 'string' && decoded.hd !== '' ? decoded.hd : undefined
+        const rawHdSub = typeof decoded.hdSub === 'string' && decoded.hdSub !== '' ? decoded.hdSub : undefined
+        const rawPersonal = decoded.personalGoogle === true
+        const rawPersonalSub =
+          typeof decoded.personalGoogleSub === 'string' && decoded.personalGoogleSub !== ''
+            ? decoded.personalGoogleSub
+            : undefined
+        const hd = rawHd && rawHdSub && rawHdSub === googleSub ? rawHd : undefined
+        const personalGoogle = rawPersonal && rawPersonalSub !== undefined && rawPersonalSub === googleSub
+        const needsSession = (rawHd !== undefined && rawHdSub === undefined) || (rawPersonal && rawPersonalSub === undefined)
         return {
           uid: decoded.uid,
-          hd: typeof decoded.hd === 'string' ? decoded.hd : undefined,
-          ...(decoded.personalGoogle === true ? { personalGoogle: true } : {}),
+          hd,
+          ...(personalGoogle ? { personalGoogle: true } : {}),
+          ...(needsSession ? { needsSession: true } : {}),
           authTime: decoded.auth_time,
           signInProvider: decoded.firebase?.sign_in_provider,
           email: decoded.email,

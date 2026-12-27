@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SHARE_MAX_BYTES, VERSION_HEADER } from '../../../src/io/shareProtocol.ts'
 import { aFakeDb } from '../../test/shareDb.ts'
+import { sessionDeps } from '../firebaseSession.ts'
 import type { Who } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
 import { admitOwner, putTeam, teamHead, teamHooks, teamOneVersion, teamOpen, teamVersions, teamWatch } from './team.ts'
+
+const mockAuth = { verifyIdToken: vi.fn(), getUser: vi.fn(), setCustomUserClaims: vi.fn() }
+vi.mock('firebase-admin/app', () => ({ getApps: () => [], initializeApp: vi.fn() }))
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => mockAuth }))
+vi.mock('google-auth-library', () => ({ OAuth2Client: class { verifyIdToken = vi.fn() } }))
 
 const id = 'abcdefghijklmnop'
 const now = () => Date.UTC(2026, 11, 20)
@@ -51,7 +57,9 @@ describe('team access', () => {
     const env = service({ uid: 'personal', signInProvider: 'google.com' })
     const guest = new Request('https://example.org/')
     expect((await teamHead(guest, env, legacy, false, null, now)).status).toBe(404)
-    expect((await teamHead(request(), env, legacy, false, null, now)).status).toBe(403)
+    const denied = await teamHead(request(), env, legacy, false, null, now)
+    expect(denied.status).toBe(403)
+    expect(await denied.json()).toEqual({ error: 'team' })
     expect((await putTeam(request('PUT', '{}'), env, id, null, null, now())).status).toBe(403)
     expect(await env.RECORDS.get(id)).toBeNull()
   })
@@ -88,6 +96,40 @@ describe('team access', () => {
       expect([expired.status, await expired.json()]).toEqual([404, { error: 'none' }])
       expect([missing.status, await missing.json()]).toEqual([404, { error: 'none' }])
     }
+  })
+
+  it('asks legacy tokens without hdSub to refresh their session instead of denying the team', async () => {
+    const verify = sessionDeps('client-id').verifyFirebase
+    const env = { ...service(), verifyFirebase: verify }
+    mockAuth.verifyIdToken.mockResolvedValue({
+      uid: 'owner',
+      hd: 'example.org',
+      auth_time: now() / 1000,
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['workspace-sub'] } },
+    })
+
+    const head = await teamHead(request(), env, legacy, false, null, now)
+    expect(head.status).toBe(401)
+    expect(await head.json()).toEqual({ error: 'word' })
+    const put = await putTeam(request('PUT', '{}'), env, id, null, null, now())
+    expect(put.status).toBe(401)
+    expect(await put.json()).toEqual({ error: 'word' })
+    expect(await env.RECORDS.get(id)).toBeNull()
+  })
+
+  it('denies a token whose hdSub differs from its linked Google identity with 403 team', async () => {
+    const env = { ...service(), verifyFirebase: sessionDeps('client-id').verifyFirebase }
+    mockAuth.verifyIdToken.mockResolvedValue({
+      uid: 'owner',
+      hd: 'example.org',
+      hdSub: 'workspace-sub',
+      auth_time: now() / 1000,
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['personal-sub'] } },
+    })
+
+    const head = await teamHead(request(), env, legacy, false, null, now)
+    expect(head.status).toBe(403)
+    expect(await head.json()).toEqual({ error: 'team' })
   })
 })
 

@@ -1,6 +1,7 @@
 import { REVIEWER_LIMIT } from '../../src/io/shareProtocol.ts'
 import type { ReviewOutcome, ReviewRequest } from '../../src/io/linkReview.ts'
 import { isAddress, mayReadAddress, type Person } from './accessRules.ts'
+import { cleanText, hasVisibleCharacter } from './feedbackRules.ts'
 import type { ShareRecord } from './records.ts'
 
 /*
@@ -18,11 +19,11 @@ const NOTE_LIMIT = 500
 const emailOf = (text: string): string => text.trim().toLowerCase()
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** The trimmed text, and whether it is within `limit` characters. */
+/** The trimmed text, and whether it is within `limit` characters. A text of only spaces and format characters is ''. */
 function words(value: unknown, limit: number): string | null {
   if (value === undefined) return ''
-  if (typeof value !== 'string') return null
-  const text = value.trim()
+  if (typeof value !== 'string' || !cleanText(value)) return null
+  const text = hasVisibleCharacter(value) ? value.trim() : ''
   return Array.from(text).length <= limit ? text : null
 }
 

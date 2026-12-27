@@ -1704,6 +1704,12 @@ describe('the hosts a webhook may name', () => {
     expect(hookHostOk('http://hooks.slack.com/services/ABCD')).toBe(false)
     expect(hookHostOk('http://chat.googleapis.com/v1/spaces/xxxx/messages')).toBe(false)
   })
+
+  it('refuses a named host on a spoken port, and keeps the default port', () => {
+    expect(hookHostOk('https://hooks.slack.com:8443/services/ABCD')).toBe(false)
+    expect(hookHostOk('https://north.logic.azure.com:8443/x')).toBe(false)
+    expect(hookHostOk('https://hooks.slack.com:443/services/ABCD')).toBe(true)
+  })
 })
 
 describe('what a channel is told', () => {
