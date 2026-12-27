@@ -250,7 +250,7 @@ offer is no longer open.
 
 ### Feedback on a version
 
-Readers with a verified address can write. Each POST counts against 20 changes per account per minute.
+Readers with a verified address can write. Each POST counts against 20 changes per account per minute. Each full `GET` of the threads or of the reviews counts against 20 reads per account per minute, separately from the writes; the `?view=` projections the portfolio and access scans use are not counted.
 The service checks read rights again in the transaction. It takes the author and time from the sign-in
 and server clock. Removing read rights cuts off access at once. Other readers still see earlier messages.
 
