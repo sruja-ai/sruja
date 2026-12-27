@@ -1438,12 +1438,9 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().presenting).toBeNull()
     })
 
-    it('the right arrow, Space, Enter and PageDown go on', () => {
+    it('the right arrow, Enter and PageDown go on', () => {
       onStage(0)
       press('ArrowRight')
-      expect(at()).toBe(1)
-      onStage(0)
-      press(' ')
       expect(at()).toBe(1)
       onStage(0)
       press('Enter')
@@ -1451,6 +1448,31 @@ describe('the keys, pressed into the app itself', () => {
       onStage(0)
       press('PageDown')
       expect(at()).toBe(1)
+    })
+
+    it('Space plays or pauses, and does not go on', () => {
+      onStage(0)
+      const marks = press(' ')
+      expect(marks.prevented).toBe(true)
+      expect(useUi.getState().presenting).toMatchObject({ index: 0, playing: true })
+      press(' ')
+      expect(useUi.getState().presenting).toMatchObject({ index: 0, playing: false })
+    })
+
+    it('Space on a button of the bar presses the button, and does not play', () => {
+      onStage(0)
+      press(' ', { target: new StubElement(['button']) })
+      expect(at()).toBe(0)
+      expect(useUi.getState().presenting?.playing).toBeUndefined()
+    })
+
+    it('Space held down does not toggle the talk again', () => {
+      onStage(0)
+      press(' ')
+      expect(useUi.getState().presenting).toMatchObject({ playing: true })
+      const marks = press(' ', { repeat: true })
+      expect(marks.prevented).toBe(true)
+      expect(useUi.getState().presenting).toMatchObject({ playing: true })
     })
 
     it('the left arrow and PageUp go back; Home and End go to the first and the last step', () => {
