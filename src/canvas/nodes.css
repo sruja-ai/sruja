@@ -1111,7 +1111,7 @@ button.block__badge {
   display: none;
 }
 
-.canvas[data-zoom-detail='low'] .block:not([data-name-hidden='true']) .block__icon {
+.canvas[data-zoom-detail='low'] .block[data-name-shown='true'] .block__icon {
   display: none;
 }
 
@@ -1147,58 +1147,48 @@ button.block__badge {
   padding-right: 0;
 }
 
-.canvas[data-zoom-detail='low'] .block__name {
-  font-size: max(var(--text-block), calc(11.2px / var(--zoom, 1)));
+.canvas[data-zoom-detail='low'] .block[data-name-shown='true'] .block__name {
+  font-size: max(var(--text-block), var(--low-zoom-font, 0px));
   line-height: var(--leading-none);
   white-space: nowrap;
 }
 
-.canvas[data-zoom-detail='low'] .block:not([data-name-hidden='true']) .block__text {
-  flex: none;
+.canvas[data-zoom-detail='low'] .block[data-name-shown='true'] .block__text {
+  max-width: 100%;
 }
 
-.canvas[data-zoom-detail='low'] .block:not([data-name-hidden='true']) .block__name {
-  padding: 1px 4px;
-  border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--canvas) 90%, transparent);
-}
-
-.canvas[data-zoom-detail='low'] .block:not([data-name-hidden='true']) .block__line {
+.canvas[data-zoom-detail='low'] .block[data-name-shown='true'] .block__line {
   white-space: nowrap;
 }
 
-.canvas[data-zoom-detail='low'] .block[data-name-wrap='true']:not([data-name-hidden='true']) .block__name {
-  max-width: var(--low-zoom-wrap-w, none);
+.canvas[data-zoom-detail='low'] .block[data-name-shown='true'][data-name-wrap='true'] .block__name {
+  max-width: min(100%, var(--low-zoom-wrap-w, 100%));
   white-space: normal;
   text-wrap: balance;
 }
 
-.canvas[data-zoom-detail='low'] .block[data-name-wrap='true']:not([data-name-hidden='true']) .block__line {
+.canvas[data-zoom-detail='low'] .block[data-name-shown='true'][data-name-wrap='true'] .block__line {
   white-space: normal;
   overflow-wrap: break-word;
 }
 
-.canvas[data-zoom-detail='low'] .block[data-name-wrap='true'] .block__name {
-  white-space: normal;
-}
-
 /* Float low-zoom group names just above the top border so child blocks never cover them. */
-.canvas[data-zoom-detail='low'] .group__title {
+.canvas[data-zoom-detail='low'] .group[data-name-shown='true'] .group__title {
   top: auto;
   bottom: calc(100% + 4px);
   max-width: 100%;
   padding: 2px 4px;
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--canvas) 92%, transparent);
-  font-size: max(var(--text-group), calc(11.2px / var(--zoom, 1)), var(--low-zoom-font, 0px));
+  font-size: max(var(--text-group), var(--low-zoom-font, 0px));
   line-height: var(--leading-none);
 }
 
-.canvas[data-zoom-detail='low'] .group__name {
+.canvas[data-zoom-detail='low'] .group[data-name-shown='true'] .group__name {
   white-space: nowrap;
 }
 
-.canvas[data-zoom-detail='low'] .group[data-name-wrap='true'] .group__name {
+.canvas[data-zoom-detail='low'] .group[data-name-shown='true'][data-name-wrap='true'] .group__name {
   white-space: normal;
   overflow-wrap: break-word;
 }
@@ -1216,7 +1206,7 @@ button.block__badge {
   content: ' ';
 }
 
-/* Hide names that cannot fit at 11 px on screen instead of shrinking them, keeping text for screen readers. */
+/* Hide names that cannot fit inside their boxes, keeping text for screen readers. */
 .canvas[data-zoom-detail='low'] .block[data-name-hidden='true'] .block__name,
 .canvas[data-zoom-detail='low'] .group[data-name-hidden='true'] .group__title {
   position: absolute;
