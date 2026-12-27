@@ -1,4 +1,4 @@
-import { MAX_RESOURCE_FILE_BYTES } from '../resources/resourceFile.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../fileSize.ts'
 import type { FileProvider, FileRef, Opened, Problem, Written } from './types.ts'
 
 /*

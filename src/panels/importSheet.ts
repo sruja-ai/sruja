@@ -1,6 +1,6 @@
 import { withInputWatched } from '../state/watchForInput.ts'
 import { importDiagram } from '../io/importExport.ts'
-import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { openDescribedDeployed, openDescribedMermaid, openInPlaceOfBlank } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'

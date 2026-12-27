@@ -1,4 +1,4 @@
-import { MAX_RESOURCE_FILE_BYTES } from '../resources/resourceFile.ts'
+import { MAX_RESOURCE_FILE_BYTES } from '../fileSize.ts'
 import { isRecord, isText } from '../../model/guards.ts'
 import type { FileRef, Opened, Problem, Written } from './types.ts'
 
@@ -37,13 +37,28 @@ export async function readDriveFile(api: DriveApi, id: string): Promise<Opened> 
     await content.response.body?.cancel().catch(() => undefined)
     return { ok: false, problem: 'large' }
   }
+  // Count the bytes delivered by fetch even if the server omits or understates the length.
+  const reader = content.response.body?.getReader()
+  if (!reader) return { ok: true, ref: toRef(meta.value), text: '' }
   try {
-    const text = await content.response.text()
-    // A response may come without a length, so the size is checked again once it is read.
-    if (new Blob([text]).size > MAX_RESOURCE_FILE_BYTES) return { ok: false, problem: 'large' }
-    return { ok: true, ref: toRef(meta.value), text }
+    const decoder = new TextDecoder()
+    let bytes = 0
+    let text = ''
+    while (true) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      bytes += chunk.value.byteLength
+      if (bytes > MAX_RESOURCE_FILE_BYTES) {
+        await reader.cancel().catch(() => undefined)
+        return { ok: false, problem: 'large' }
+      }
+      text += decoder.decode(chunk.value, { stream: true })
+    }
+    return { ok: true, ref: toRef(meta.value), text: text + decoder.decode() }
   } catch {
     return { ok: false, problem: 'unknown' }
+  } finally {
+    reader.releaseLock()
   }
 }
 

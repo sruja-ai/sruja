@@ -179,14 +179,31 @@ describe('Google Drive reads and writes', () => {
     expect(cancel).toHaveBeenCalledOnce()
   })
 
-  it('returns large after reading when a response without content-length carries over 5 MiB', async () => {
-    const huge = new Response('x'.repeat(MAX_RESOURCE_FILE_BYTES + 1), { status: 200 })
-    const { api } = fakeApi([
-      json({ id: 'file-1', name: 'orders.json', version: '7', trashed: false }),
-      huge,
-    ])
-
-    expect(await readDriveFile(api, 'file-1')).toEqual({ ok: false, problem: 'large' })
+  describe.each([null, '12'])('chunked Drive response with Content-Length %s', (length) => {
+    it.each([0, 1])('stops at the byte limit plus %i', async (extra) => {
+      const chunks = [new Uint8Array(MAX_RESOURCE_FILE_BYTES - 2), new Uint8Array([0xc3]), new Uint8Array([0xa9])]
+      if (extra) chunks.push(new Uint8Array(1), new Uint8Array(20))
+      let cancelled = false
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          const chunk = chunks.shift()
+          if (chunk) controller.enqueue(chunk)
+          else controller.close()
+        },
+        cancel() { cancelled = true },
+      }, { highWaterMark: 0 })
+      const response = new Response(stream, { headers: length ? { 'Content-Length': length } : {} })
+      const { api } = fakeApi([json({ id: 'file-1', name: 'orders.json', version: '7', trashed: false }), response])
+      const result = await readDriveFile(api, 'file-1')
+      if (extra) {
+        expect(result).toEqual({ ok: false, problem: 'large' })
+        expect(cancelled).toBe(true)
+        expect(chunks).toHaveLength(1)
+      } else {
+        expect(result.ok && result.text.endsWith('é')).toBe(true)
+        expect(cancelled).toBe(false)
+      }
+    })
   })
 
   it('returns offline when fetch throws TypeError', async () => {
