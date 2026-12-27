@@ -100,7 +100,14 @@ export async function removeSiteAddress(stage) {
   for (const name of ['.well-known', 'slack']) await rm(join(stage, name), { recursive: true, force: true })
   const page = join(stage, 'index.html')
   const html = await readFile(page, 'utf8')
-  await writeFile(page, html.replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/(?:app\.)?sruja\.ai\/[^>]*>\r?\n/gm, ''))
+  const stripped = html
+    .replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/(?:app\.)?sruja\.ai\/[^>]*>\r?\n/gm, '')
+    // Each measurement block is a comment over its script, and names the service it counts for. A block about
+    // anything else is left alone.
+    .replace(/^[ \t]*<!--[\s\S]*?-->[ \t]*\r?\n[ \t]*<script\b[^>]*>[\s\S]*?<\/script>[ \t]*\r?\n/gm, (block) =>
+      /umami/i.test(block) ? '' : block,
+    )
+  await writeFile(page, stripped)
 }
 
 /** What a build carries for a static host or an administrator, which a browser is never served. */

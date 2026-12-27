@@ -240,7 +240,15 @@
          own diagrams and systems never leave the browser. -->
     <script>
       window.__srujaUmamiBeforeSend = function (_type, payload) {
-        if (payload && 'title' in payload) payload.title = 'Sruja'
+        if (!payload || typeof payload !== 'object') return payload
+        if ('title' in payload) payload.title = 'Sruja'
+        // The tracker is told to leave the query and the fragment out as well; stripping them here keeps them away
+        // even if the script arrives changed.
+        var fields = ['url', 'referrer']
+        for (var i = 0; i < fields.length; i += 1) {
+          var value = payload[fields[i]]
+          if (typeof value === 'string') payload[fields[i]] = value.split(/[?#]/)[0]
+        }
         return payload
       }
     </script>
