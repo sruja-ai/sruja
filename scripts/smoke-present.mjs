@@ -519,7 +519,7 @@ const LONGEST_HOLD = 6500
 export async function checkAutoPlay(browser, url) {
   for (const [label, size, touch] of [
     ['desktop', { width: 1440, height: 900 }, false],
-    ['phone', { width: 390, height: 844 }, true],
+    ['phone', { width: 375, height: 812 }, true],
   ]) {
     const page = await browser.newPage({ viewport: size, hasTouch: touch, reducedMotion: 'reduce', ...(touch && browser.browserType().name() !== 'firefox' ? { isMobile: true } : {}) })
     page.setDefaultTimeout(5000)
@@ -540,6 +540,11 @@ export async function checkAutoPlay(browser, url) {
       const button = (name) => bar.getByRole('button', { name, exact: true })
       const playing = () => button('Pause').count().then((count) => count === 1)
       const lines = bar.locator('.present__transcript li')
+      // A second row of buttons makes the bar tall enough to cover the blocks of the step.
+      const assertOneButtonRow = async (state) => {
+        const tops = await bar.locator('.present__row').last().locator('.button').evaluateAll((buttons) => buttons.map((own) => Math.round(own.getBoundingClientRect().top)))
+        assert.equal(new Set(tops).size, 1, `${label}: the buttons of the bar wrap while ${state}`)
+      }
       const marked = () => lines.evaluateAll((items) => items.findIndex((item) => item.getAttribute('aria-current') === 'step'))
 
       // The transcript holds one line for each step, and marks the step on show.
@@ -552,6 +557,7 @@ export async function checkAutoPlay(browser, url) {
       const first = await step()
       await button('Play').click()
       assert(await playing(), 'Play did not offer Pause')
+      await assertOneButtonRow('playing')
       await autoStepChanged(page, first)
       assert.notEqual(await caption(), shown, 'Play did not change the caption')
       assert.equal(await marked(), (await stepNumber()) - 1, "the transcript's mark did not move with the talk")
