@@ -92,6 +92,18 @@ describe('the maintenance queue of a scan', () => {
     expect(never.drawings[0]?.reasons.map((reason) => reason.category)).toEqual(['never-reviewed'])
   })
 
+  it('asks to check an unreadable review date on its own, opening the about lens', () => {
+    const check = maintenanceQueueOf([row('a', { drawings: [drawing('a-d', 'Main', { review: 'Check review date' })] })])
+    expect(check.drawings[0]?.reasons).toEqual([{ category: 'check-review-date', words: 'Check review date', lens: 'about' }])
+  })
+
+  it('keeps a real 90-day overdue apart from the unreadable review date', () => {
+    const overdue = maintenanceQueueOf([row('a', { drawings: [drawing('a-d', 'Main', { review: 'Overdue' })] })])
+    expect(overdue.drawings[0]?.reasons.map((reason) => reason.category)).toEqual(['stale'])
+    const checked = maintenanceQueueOf([row('b', { drawings: [drawing('b-d', 'Main', { review: 'Check review date' })] })])
+    expect(checked.drawings[0]?.reasons.map((reason) => reason.category)).toEqual(['check-review-date'])
+  })
+
   it('carries the scan version and date where the scan knows them, and nothing where it does not', () => {
     const known = maintenanceQueueOf([row('a', { version: 4, publishedAt: '2026-09-30T10:00:00Z', drawings: [drawing('a-d', 'Main', { review: 'Overdue' })] })])
     expect(known.drawings[0]).toMatchObject({ version: 4, publishedAt: '2026-09-30T10:00:00Z' })
@@ -141,6 +153,14 @@ describe('the queue filter', () => {
   it('keeps a line while any of its reasons is still asked for', () => {
     expect(visibleLines(queue, []).map((line) => line.key)).toEqual([JSON.stringify(['a', null, 'owner']), JSON.stringify(['a', 'a-d']), JSON.stringify(['b', 'b-d'])])
     expect(visibleLines(queue, ['owner', 'proven']).map((line) => line.key)).toEqual([JSON.stringify(['b', 'b-d'])])
+  })
+
+  it('filters the review-date check out on its own, leaving the 90-day overdue', () => {
+    const mixed = maintenanceQueueOf([row('c', { drawings: [
+      drawing('c-checked', 'Checked', { review: 'Check review date' }),
+      drawing('c-overdue', 'Overdue', { review: 'Overdue' }),
+    ] })])
+    expect(visibleLines(mixed, ['check-review-date']).map((line) => line.drawingName)).toEqual(['Overdue'])
   })
 
   it('names every category it can be filtered by, once each', () => {

@@ -27,7 +27,7 @@ export const ON_DEMAND_SHEETS: readonly OnDemandSheet[] = [
       else ui.setSharing(false)
     },
   },
-  { name: 'Check against a policy', load: () => import('./PolicySheet.tsx').then((part) => part.PolicySheet), isOpen: (ui) => ui.checking, close: (ui) => ui.setChecking(false) },
+  { name: 'Check against a policy', load: () => import('./PolicySheet.tsx').then((part) => part.PolicySheet), isOpen: (ui) => Boolean(ui.checking), close: (ui) => ui.setChecking(false) },
   { name: 'Describe your system', load: () => import('./DescribeSheet.tsx').then((part) => part.DescribeSheet), isOpen: (ui) => ui.describing, close: (ui) => ui.setDescribing(false) },
   { name: 'Import existing system', load: () => import('./ImportSheet.tsx').then((part) => part.ImportSheet), isOpen: (ui) => ui.importing, close: (ui) => ui.setImporting(false) },
   { name: 'Import from Backstage', load: () => import('./BackstageSheet.tsx').then((part) => part.BackstageSheet), isOpen: (ui) => ui.backstage, close: (ui) => ui.setBackstage(false) },

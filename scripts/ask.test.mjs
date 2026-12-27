@@ -8,6 +8,8 @@ beforeEach(() => {
   vi.stubEnv('ORCA_AGENT_SESSION_ID', 'caller')
   spawnSync.mockImplementation((_, args) => {
     const results = {
+      'worker-show': { workspace: 'child' },
+      show: { worktree: { id: args[3] === 'active' ? 'caller' : 'child', repoId: 'repo', parentWorktreeId: 'caller', isMainWorktree: false } },
       installed: { agents: [{ id: 'claude', default: true }, { id: 'codex' }, { id: 'opencode2' }] },
       list: { agents: [{ orcaSessionId: 'caller', agent: 'claude' }] },
       models: { models: [{ id: 'example' }] },
@@ -62,5 +64,31 @@ it('passes a supported model and never retries a failed launch', () => {
 it('addresses follow-ups to the original dispatch', () => {
   ask(['--follow-up', 'dispatch:abc', 'question'])
   expect(execFileSync.mock.calls[0][1].slice(0, 4)).toEqual(['orchestration', 'send', '--to', 'dispatch:abc'])
-  expect(spawnSync).not.toHaveBeenCalled()
+  expect(spawnSync.mock.calls[0][1]).toContain('abc')
+})
+
+it('creates distinct child worktrees even for identical questions', () => {
+  ask(['claude', 'question'])
+  ask(['claude', 'question'])
+  const names = execFileSync.mock.calls.map(([, args]) => {
+    expect(args[args.indexOf('--worktree') + 1]).toBe('new-child')
+    expect(args).toContain('--name')
+    return args[args.indexOf('--name') + 1]
+  })
+  expect(names[0]).not.toBe(names[1])
+})
+
+it.each([
+  { id: 'sibling', repoId: 'repo', parentWorktreeId: 'different', isMainWorktree: false },
+  { id: 'root', repoId: 'repo', isMainWorktree: true },
+  { id: 'caller', repoId: 'repo', isMainWorktree: false },
+  { id: 'other', repoId: 'elsewhere', isMainWorktree: false },
+  { id: 'unknown', repoId: 'repo' },
+])('blocks a follow-up to $id', target => {
+  const reply = result => ({ status: 0, stdout: JSON.stringify({ ok: true, result }) })
+  spawnSync.mockReturnValueOnce(reply({ workspace: target.id }))
+    .mockReturnValueOnce(reply({ worktree: { id: 'caller', repoId: 'repo' } }))
+    .mockReturnValueOnce(reply({ worktree: { parentWorktreeId: 'caller', ...target } }))
+  expect(() => ask(['--follow-up', 'abc', 'question'])).toThrow(/separate worktree/)
+  expect(execFileSync).not.toHaveBeenCalled()
 })
