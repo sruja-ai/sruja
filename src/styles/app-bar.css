@@ -764,6 +764,13 @@
   }
 }
 
+/* The diagram's name needs the room more than the count, which the status line also shows. */
+@media (width < 1180px) {
+  .lens-switch__count {
+    display: none;
+  }
+}
+
 /* Inside a diagram the names above take the room the level had. The Diagrams list and the overview show the level. */
 @media not (width < 980px) {
   .topbar .topbar__trail:has(.system-switcher) ~ .topbar__named .topbar__level {

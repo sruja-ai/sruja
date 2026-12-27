@@ -26,7 +26,7 @@ export function LensSwitch() {
       <button type="button" className="all-systems-link" onClick={() => useUi.setState({ allSystems: true, library: true })}>All systems</button>
       {lenses.map(lens => lens === 'questions' && !overview ? (
         <button type="button" key={lens} aria-description={counts.questions + ' open'} aria-pressed={reviewing} onClick={toggleQuestions}>
-          Questions <span aria-hidden="true">{counts.questions}</span>
+          Questions <span className="lens-switch__count" aria-hidden="true">{counts.questions}</span>
         </button>
       ) : (
         <button type="button" key={lens} aria-pressed={active === lens} onClick={() => visitLens(lens)}>

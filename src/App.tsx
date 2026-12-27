@@ -202,13 +202,15 @@ export function App() {
   }, [ready, talkOfLink])
 
   // Leave starter actions unobstructed until a person explicitly asks for a panel.
-  const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0)
+  // The panel follows the selection only beside the canvas. Over it, clearing a selection must not close the panel in use.
+  const picked = useUi(state => state.selected.nodes.length + state.selected.edges.length > 0) && !noRoom
   const blank = model.nodes.length === 0 && !model.challenge
   useEffect(() => {
     // Opening properties by touch clears the saved preference. Only a layout or content
     // transition should apply the default again, or it closes the panel just opened.
     const ui = useUi.getState()
-    if (ready && !ui.panelsChosen.panel && !(picked && noRoom)) {
+    const inspecting = noRoom && ui.selected.nodes.length + ui.selected.edges.length > 0
+    if (ready && !ui.panelsChosen.panel && !inspecting) {
       useUi.setState({ panelOpen: !blank && !noRoom && (ui.reviewMarks || picked || Boolean(model.challenge)) })
     }
   }, [blank, noRoom, ready, model.challenge, picked])

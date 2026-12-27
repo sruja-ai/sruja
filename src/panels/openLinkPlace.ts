@@ -1,7 +1,7 @@
 import { blocksOfTargets } from '../model/externalLinks.ts'
 import type { ExternalLinkTarget } from '../model/externalLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { phoneWindow } from '../state/layout.ts'
+import { noRoomForPanels, phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -17,6 +17,8 @@ export function selectLinkPlace(target: ExternalLinkTarget, url: string): void {
   ui.select(target.kind === 'block' ? { nodes: [target.id] } : target.kind === 'connection' ? { edges: [target.id] } : {}, { keepTab: true })
   ui.setTab(tab)
   if (target.kind === 'flow') ui.setFlow(target.id)
+  // Beside the canvas the panel would close with the selection, and take the link with it.
+  if (!noRoomForPanels()) useUi.setState((state) => ({ panelOpen: true, panelsChosen: { ...state.panelsChosen, panel: true } }))
   // The button pressed goes away with the form it was in. The next frame has the form of the place.
   requestAnimationFrame(() => {
     const link = [...document.querySelectorAll<HTMLElement>('.external-links__open')].find((one) => one.dataset.link === url)
