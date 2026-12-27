@@ -97,9 +97,8 @@ export type SheetsSlice = {
   linkingSystem: string | null
   /** Whether the sheet that reads a Backstage catalog is open. */
   backstage: boolean
-  /** Whether the sheet that checks the drawing against policies is open. */
-  checking: boolean
-  controlVisit: ControlVisit | null
+  /** False closes the policy sheet. True opens its overview, and a visit opens a specific control. */
+  checking: boolean | ControlVisit
   /** The ids of the policies chosen in that sheet: the standard ones, and any imported here. */
   checkedPolicies: readonly string[]
   /** Policies read from a file or an address in this visit, kept until the page is left. */
@@ -157,7 +156,7 @@ export type SheetsSlice = {
   setLinkImpact: (link: { url: string; name: string } | null) => void
   setLinkingSystem: (block: string | null) => void
   setBackstage: (open: boolean) => void
-  setChecking: (open: boolean, visit?: ControlVisit) => void
+  setChecking: (open: boolean | ControlVisit) => void
   /** Chooses a policy to check the drawing against, or leaves it out. Its findings follow. */
   choosePolicy: (id: string, checked: boolean) => void
   /** Says why a check is not for this drawing. No reason given: it is not put aside. */
@@ -207,7 +206,6 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   linkingSystem: null,
   backstage: false,
   checking: false,
-  controlVisit: null,
   checkedPolicies: [],
   importedPolicies: [],
   policyAside: {},
@@ -254,7 +252,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setLinkImpact: (linkImpact) => set({ linkImpact }),
   setLinkingSystem: (linkingSystem) => set({ linkingSystem }),
   setBackstage: (backstage) => set({ backstage }),
-  setChecking: (checking, visit) => set({ checking, controlVisit: checking && visit ? visit : null }),
+  setChecking: (checking) => set({ checking }),
   choosePolicy: (id, checked) => set((state) => ({
     checkedPolicies: checked ? [...new Set([...state.checkedPolicies, id])] : state.checkedPolicies.filter((own) => own !== id),
   })),

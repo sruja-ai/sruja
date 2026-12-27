@@ -206,7 +206,7 @@ function Results({ portfolio }: { portfolio: Portfolio }) {
       visitLens(lens, true)
       if (check) {
         const policy = row.system.drawings.find(d => d.id === diagram)?.policies.find(p => p.id === check.split('/')[0])
-        if (policy) useUi.getState().setChecking(true, { diagram: useDiagrams.getState().id, version: policy.version, check })
+        if (policy) useUi.getState().setChecking({ diagram: useDiagrams.getState().id, version: policy.version, check })
       }
     } finally {
       if (live.current) setOpening(false)

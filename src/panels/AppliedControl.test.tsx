@@ -20,7 +20,7 @@ beforeEach(() => {
   model.policyRecords = [decision(), decision({ policy: 'recovery', target: 'archive', id: 'other' })]
   useDiagrams.setState({ id: 'shop' })
   useDiagram.setState({ model })
-  useUi.getState().setChecking(true, visit)
+  useUi.getState().setChecking(visit)
 })
 
 it('opens the applied check even when a session copy has the same id and no current finding exists', () => {
@@ -34,7 +34,7 @@ it('opens the applied check even when a session copy has the same id and no curr
 
 it('requires the same diagram, policy version and check', () => {
   for (const change of [{ diagram: 'elsewhere' }, { version: '1.0.1' }, { check: 'access/other' }]) {
-    useUi.getState().setChecking(true, { ...visit, ...change })
+    useUi.getState().setChecking({ ...visit, ...change })
     expect(render()).toContain('Scan again')
     expect(render()).not.toContain('Applied owner')
   }
@@ -42,8 +42,8 @@ it('requires the same diagram, policy version and check', () => {
 
 it('forgets a control visit when closing or opening the regular policy sheet', () => {
   useUi.getState().setChecking(false)
-  expect(useUi.getState().controlVisit).toBeNull()
-  useUi.getState().setChecking(true, visit)
+  expect(useUi.getState().checking).toBe(false)
+  useUi.getState().setChecking(visit)
   useUi.getState().setChecking(true)
   expect(render()).toBe('')
 })

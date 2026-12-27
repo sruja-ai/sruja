@@ -14,11 +14,11 @@ export function AppliedControl({ edit, bundled }: {
   edit: (policy: Policy, field: string) => void
   bundled: readonly PackManifest[] | null
 }) {
-  const visit = useUi(state => state.controlVisit)
+  const visit = useUi(state => state.checking)
   const diagram = useDiagrams(state => state.id)
   const model = useDiagram(state => state.model)
   const packs = useDiagram(state => state.packs)
-  if (!visit) return null
+  if (typeof visit === 'boolean') return null
   const [id, rule] = visit.check.split('/')
   const policy = policiesOf(model).find(p => p.id === id && p.version === visit.version)
   const index = policy?.rules.findIndex(r => r.id === rule) ?? -1
