@@ -163,6 +163,11 @@ nothing of this section exists: the server has its six tools, opens no port and 
   expires, when the link is stopped, and when the command exits on its own.
   If a signal ends the command before a page pairs, the file stays, but its code opens nothing. No process argument holds the
   code. With `--no-open` no page is written and nothing is opened.
+- **Who answers.** Before every request the page sends a random challenge without the secret, and
+  the command returns its HMAC-SHA-256 keyed by the hash of the secret. Without the right proof the
+  page ends the link and sends neither the secret nor the drawing, so a program that is given the
+  port after the command ended receives nothing. What remains is a command that ends in the instant
+  between the proof and the request that follows it.
 - **What the page can ask with the secret.** To read the one file; to save it; to share what is
   open (the diagram as it is on screen, its name and what is picked) or to take that back; to read
   the suggestion that waits, or to clear it once the person has accepted or discarded it; and to
@@ -220,12 +225,10 @@ source are shown as plain text, never as a link.
   values stay unverified, and only Save writes the file.
 - If the person changed something the suggestion touches after the agent read it, the suggestion is
   refused and can only be discarded. Changes elsewhere in the diagram are kept.
-- **Stop** ends the agent's access at once. The page says so only once the link confirms
-  it. It then sends nothing more to that address, not even on Save, since another program may be
-  given the port. The drawing stays, with a button to download a copy.
-- If the command ends by itself, the page finds out on its next request, at most about three
-  seconds later. An answer that is not the link's ends it at once. A program of the same machine
-  that takes the port in that time could receive what the page sends in between.
+- **Stop** ends the agent's access at once. The page then sends nothing more to that address, not
+  even on Save. If the command does not confirm the stop, the page says so and asks the person to
+  end the command, because the agent may still read what was shared last.
+- If the command does not answer, the page says so, keeps trying, and shares again once it does.
 
 ### Limits of the link
 

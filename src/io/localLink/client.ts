@@ -41,7 +41,12 @@ export class LinkRefused extends Error {
 }
 
 import { localLinkCodeIn } from './asked.ts'
+import { isLinkProof, newChallenge } from './proof.ts'
 export { localLinkCodeIn }
+
+/** How long a request may take before it counts as unanswered. A save can carry a large file. */
+const ANSWER_WITHIN_MS = 10_000
+const SAVE_WITHIN_MS = 30_000
 
 const SECRET = /^[A-Za-z0-9_-]{32,128}$/
 
@@ -54,6 +59,7 @@ async function ask(secret: string | null, origin: string, fetch: LinkFetch, meth
   try {
     response = await fetch(`${origin}${path}`, {
       method,
+      signal: AbortSignal.timeout(path === '/link/file' ? SAVE_WITHIN_MS : ANSWER_WITHIN_MS),
       headers: { ...(secret === null ? {} : { authorization: `Bearer ${secret}` }), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
@@ -74,16 +80,32 @@ async function ask(secret: string | null, origin: string, fetch: LinkFetch, meth
   return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {}
 }
 
+/** Checks that the command this page paired with is the one that answers. Throws LinkRefused with 410 when something else does. */
+async function checkIsLink(secret: string, origin: string, fetch: LinkFetch): Promise<void> {
+  const challenge = newChallenge()
+  let proof: unknown
+  try {
+    proof = (await ask(null, origin, fetch, 'POST', '/link/prove', { challenge })).proof
+  } catch (error) {
+    if (error instanceof LinkRefused && error.status === 0) throw error
+    throw new LinkRefused(410, 'not the link')
+  }
+  if (!(await isLinkProof(secret, challenge, proof))) throw new LinkRefused(410, 'not the link')
+}
+
 /** Reads a revision from an answer. Throws when there is none: then something other than the link answered. */
 function revisionIn(answer: Record<string, unknown>): string {
   if (typeof answer.revision !== 'string' || !answer.revision.startsWith('sha256:')) throw new LinkRefused(410, 'not the link')
   return answer.revision
 }
 
-/** A client for a paired page: every request carries the secret the code was exchanged for, until it is closed. */
+/** A client for a paired page: every request first checks who answers, then carries the secret the code was exchanged for, until it is closed. */
 export function localLinkClient(secret: string, origin: string, fetch: LinkFetch = globalThis.fetch): LocalLinkClient {
   let isClosed = false
   const send = async (method: string, path: string, body?: unknown): Promise<Record<string, unknown>> => {
+    if (isClosed) throw new LinkRefused(410, 'stopped')
+    await checkIsLink(secret, origin, fetch)
+    // It may have been closed while the proof was on its way.
     if (isClosed) throw new LinkRefused(410, 'stopped')
     return ask(secret, origin, fetch, method, path, body)
   }

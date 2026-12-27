@@ -11,14 +11,15 @@ import './agentLink.css'
 
 /** Shows that a coding agent is linked, the suggestion that waits, and the way to stop. Draws nothing without a link. */
 export function AgentLinkBar() {
-  const { status, suggestion, diagramId, isReviewing } = useAgentLink()
+  const { status, isStopConfirmed, suggestion, diagramId, isReviewing } = useAgentLink()
   const openId = useDiagrams((state) => state.id)
   if (status === 'off') return null
 
   if (status === 'ended') {
     return (
       <section className="agent-link" aria-label="Coding agent">
-        <p role="status">The link to your coding agent has ended. Your diagram is still here, but this page can no longer save to the file.</p>
+        <p role="status">The link to your coding agent has ended. Your diagram is still here, but this page can no longer save to the file.
+          {!isStopConfirmed && ' The command did not confirm it. End the command too, or the agent may still read the diagram as it was last shared.'}</p>
         <div className="agent-link__actions">
           <button type="button" className="button" onClick={() => useDiagrams.getState().saveAs()}>Download a copy</button>
           <button type="button" className="button" onClick={() => useAgentLink.setState({ status: 'off' })}>Hide</button>
@@ -31,14 +32,14 @@ export function AgentLinkBar() {
     if (diagramId !== null && openId !== diagramId) await useDiagrams.getState().open(diagramId)
     if (useDiagrams.getState().id === diagramId) useAgentLink.setState({ isReviewing: true })
   }
-  const stop = () => void stopAgentLink().catch(() => useUi.getState().toast('error', 'The link did not confirm that it stopped. Try again, or end the command that opened this page.'))
 
   return (
     <section className="agent-link" aria-label="Coding agent">
-      <p role="status">{suggestion ? 'Your coding agent suggests a change.' : 'Linked to your coding agent. It can read this diagram and suggest changes.'}</p>
+      <p role="status">{status === 'silent' ? 'The link to your coding agent does not answer. Keep drawing: this page keeps trying. If you ended the command, download a copy.' : suggestion ? 'Your coding agent suggests a change.' : 'Linked to your coding agent. It can read this diagram and suggest changes.'}</p>
       <div className="agent-link__actions">
+        {status === 'silent' && <button type="button" className="button" onClick={() => useDiagrams.getState().saveAs()}>Download a copy</button>}
         {suggestion && <button type="button" className="button button--primary" onClick={() => void review()}>Review</button>}
-        <button type="button" className="button" onClick={stop}>Stop</button>
+        <button type="button" className="button" onClick={() => void stopAgentLink()}>Stop</button>
       </div>
       {suggestion && isReviewing && openId === diagramId && <SuggestionReview />}
     </section>

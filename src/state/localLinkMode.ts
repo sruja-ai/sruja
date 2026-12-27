@@ -103,8 +103,10 @@ function shareWhileOpen(client: LocalLinkClient, linkedId: string): void {
   }
   stops.push(
     // Once the link has ended, another program may be given its port, so nothing more is sent there.
-    useAgentLink.subscribe((state) => {
-      if (state.status !== 'linked') stop()
+    useAgentLink.subscribe((state, before) => {
+      if (state.status === 'ended' || state.status === 'off') stop()
+      // What was drawn while the link did not answer has not been shared yet.
+      else if (state.status === 'linked' && before.status === 'silent') schedule()
     }),
     useDiagram.subscribe((state, before) => {
       if (state.model !== before.model) schedule()

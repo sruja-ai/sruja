@@ -70,28 +70,41 @@ it('does not show a suggestion again while the link is still clearing it', async
   expect(now().suggestion).toBeNull()
 })
 
-it('ends at once when the link refuses, and only after three unanswered reads', async () => {
-  readOpen.mockRejectedValueOnce(new LinkRefused(410, 'stopped'))
-  await poll()
-  expect(now().status).toBe('ended')
-
-  startAgentLink(client, 'orders')
-  for (let i = 0; i < 3; i++) readOpen.mockRejectedValueOnce(new LinkRefused(0, 'offline'))
+it('ends at once when the link refuses, and keeps trying one that does not answer', async () => {
+  for (let i = 0; i < 4; i++) readOpen.mockRejectedValueOnce(new LinkRefused(0, 'offline'))
   await poll()
   expect(now().status).toBe('linked')
   await vi.advanceTimersByTimeAsync(500)
+  expect(now()).toMatchObject({ status: 'silent', diagramId: 'orders' })
+  await poll(2)
+  expect(now().status).toBe('linked')
+
+  readOpen.mockRejectedValueOnce(new LinkRefused(410, 'stopped'))
+  await poll()
   expect(now().status).toBe('ended')
   const reads = readOpen.mock.calls.length
   await poll(3)
   expect(readOpen).toHaveBeenCalledTimes(reads)
 })
 
-it.each([500, 0])('stays linked when the link does not confirm the stop (%s), then stops', async (status) => {
-  stop.mockRejectedValueOnce(new LinkRefused(status, 'refused'))
-  await expect(stopAgentLink()).rejects.toThrow()
-  expect(now().status).toBe('linked')
+it('asks again to clear a settled suggestion the link did not answer for, and does not show it', async () => {
+  waiting = suggestion
+  await poll()
+  clear.mockRejectedValueOnce(new LinkRefused(0, 'offline'))
+  await clearSuggestion()
+  await poll()
+  expect(clear).toHaveBeenCalledTimes(2)
+  expect(now().suggestion).toBeNull()
+  // The agent may then make another for the same drawing.
+  waiting = { ...suggestion, reason: 'Another' }
+  await poll(2)
+  expect(now().suggestion?.reason).toBe('Another')
+})
+
+it.each([[null, true], [410, true], [500, false], [0, false]])('lets go of the link on Stop, and says whether it was confirmed (%s)', async (status, isStopConfirmed) => {
   close.mockClear()
+  if (status !== null) stop.mockRejectedValueOnce(new LinkRefused(status, 'refused'))
   await stopAgentLink()
-  expect(now()).toMatchObject({ status: 'ended', suggestion: null })
+  expect(now()).toMatchObject({ status: 'ended', suggestion: null, isStopConfirmed })
   expect(close).toHaveBeenCalledOnce()
 })

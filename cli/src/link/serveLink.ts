@@ -150,6 +150,14 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
         unpaired(res)
       },
     },
+    // Asked without the secret, since the page does not send it before it knows who answers.
+    '/link/prove': {
+      POST: async (req, res) => {
+        const proof = session.prove((await jsonObject(req)).challenge)
+        if (proof === null) throw new Refused(401, 'unpaired')
+        json(res, 200, { proof })
+      },
+    },
     '/link/file': {
       GET: async (_req, res) => {
         try {
@@ -228,7 +236,8 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     if (route === undefined) throw new Refused(404, 'no such request')
     const answer = route[method as (typeof METHODS)[number]]
     if (answer === undefined) throw new Refused(405, 'not a method for this request')
-    if (pathname !== '/link/pair') {
+    if (pathname === '/link/prove' && session.stopped) throw new Refused(410, 'stopped')
+    if (pathname !== '/link/pair' && pathname !== '/link/prove') {
       // A stopped link is said to be stopped, not mistaken for a page that came without a code.
       if (session.stopped) throw new Refused(410, 'stopped')
       const token = BEARER.exec(req.headers.authorization ?? '')?.[1]

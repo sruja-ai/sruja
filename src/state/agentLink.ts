@@ -10,14 +10,17 @@ import type { Model } from '../model/types.ts'
 
 /** How often the page asks for a waiting suggestion. The link is on this machine, so a request is cheap. */
 export const SUGGESTION_POLL_MS = 2000
-/** How many requests in a row may go unanswered before the link counts as ended, and how soon the next is tried. */
+/** How many reads in a row may go unanswered before the page says so, and how soon the next is tried. */
 const MAX_UNANSWERED = 3
 const RETRY_MS = 200
 /** How many shared drawings are kept to match a suggestion with the one the agent read. */
 const MAX_SHARED = 50
 
 type AgentLinkState = {
-  status: 'off' | 'linked' | 'ended'
+  /** `silent` is a link that does not answer for now. It is still tried, and saving works again as soon as it answers. */
+  status: 'off' | 'linked' | 'silent' | 'ended'
+  /** False when the person stopped a link that did not confirm it, so the agent may still read what was shared last. */
+  isStopConfirmed: boolean
   /** The diagram the linked file opened as. Suggestions are for this one only. */
   diagramId: string | null
   suggestion: AgentSuggestion | null
@@ -26,7 +29,7 @@ type AgentLinkState = {
   isReviewing: boolean
 }
 
-const OFF: AgentLinkState = { status: 'off', diagramId: null, suggestion: null, base: null, isReviewing: false }
+const OFF: AgentLinkState = { status: 'off', isStopConfirmed: true, diagramId: null, suggestion: null, base: null, isReviewing: false }
 export const useAgentLink = create<AgentLinkState>()(() => OFF)
 
 let linkClient: LocalLinkClient | null = null
@@ -35,6 +38,8 @@ let unanswered = 0
 // A read that began before a suggestion was cleared can still carry it, so its answer is ignored.
 let readTurn = 0
 let isClearing = false
+// The revision of a settled suggestion the link has not cleared yet, because it did not answer.
+let unclearedRevision: string | null = null
 const sharedModels = new Map<string, Model>()
 
 /** Remembers a drawing by the revision the link gave it. */
@@ -54,14 +59,15 @@ export function startAgentLink(client: LocalLinkClient, diagramId: string): void
 }
 
 /** Shows the link as ended. The drawing is left as it is. */
-export function endAgentLink(): void {
+export function endAgentLink(isStopConfirmed = true): void {
   clearTimeout(pollTimer)
   readTurn++
   // Save uses the same client, so closing it here stops that too.
   linkClient?.close()
   linkClient = null
   sharedModels.clear()
-  if (useAgentLink.getState().status === 'linked') useAgentLink.setState({ ...OFF, status: 'ended' })
+  unclearedRevision = null
+  if (['linked', 'silent'].includes(useAgentLink.getState().status)) useAgentLink.setState({ ...OFF, status: 'ended', isStopConfirmed })
 }
 
 async function readSuggestion(): Promise<void> {
@@ -72,13 +78,18 @@ async function readSuggestion(): Promise<void> {
     const suggestion = agentSuggestionOf((await client.readOpen()).suggestion)
     if (client !== linkClient) return
     unanswered = 0
-    if (turn === readTurn && !isClearing) showSuggestion(suggestion)
+    if (useAgentLink.getState().status === 'silent') useAgentLink.setState({ status: 'linked' })
+    if (turn === readTurn && !isClearing) {
+      if (suggestion && suggestion.baseRevision === unclearedRevision) await sendClear(client, unclearedRevision)
+      else showSuggestion(suggestion)
+    }
   } catch (error) {
     if (client !== linkClient) return
     const isEnded = error instanceof LinkRefused && (error.status === 401 || error.status === 410)
-    if (isEnded || ++unanswered >= MAX_UNANSWERED) return endAgentLink()
+    if (isEnded) return endAgentLink()
+    if (++unanswered >= MAX_UNANSWERED) useAgentLink.setState({ status: 'silent' })
   }
-  pollTimer = setTimeout(() => void readSuggestion(), unanswered ? RETRY_MS : SUGGESTION_POLL_MS)
+  pollTimer = setTimeout(() => void readSuggestion(), unanswered > 0 && unanswered < MAX_UNANSWERED ? RETRY_MS : SUGGESTION_POLL_MS)
 }
 
 function showSuggestion(suggestion: AgentSuggestion | null): void {
@@ -92,27 +103,34 @@ function showSuggestion(suggestion: AgentSuggestion | null): void {
 export async function clearSuggestion(): Promise<void> {
   const { suggestion } = useAgentLink.getState()
   if (!suggestion || !linkClient) return
-  const client = linkClient
-  isClearing = true
   useAgentLink.setState({ suggestion: null, base: null, isReviewing: false })
+  await sendClear(linkClient, suggestion.baseRevision)
+}
+
+/** Asks the link to clear a settled suggestion. When it does not answer, the next read that still carries the suggestion asks again. */
+async function sendClear(client: LocalLinkClient, baseRevision: string): Promise<void> {
+  isClearing = true
+  unclearedRevision = baseRevision
   try {
-    await client.clearSuggestion(suggestion.baseRevision)
+    await client.clearSuggestion(baseRevision)
+    unclearedRevision = null
   } catch {
-    // The next read shows the suggestion again, or shows that the link has ended.
+    // Kept in `unclearedRevision`.
   }
   isClearing = false
   readTurn++
 }
 
-/** Ends the agent's access now. Throws when the link did not confirm it, because the agent may still have access then. */
+/** Ends the link. When the command does not confirm it, the page still lets go, and says that the agent may read what was shared last. */
 export async function stopAgentLink(): Promise<void> {
   const client = linkClient
   if (!client) return
+  let isConfirmed = true
   try {
     await client.stop()
   } catch (error) {
-    // The link says it was already stopped.
-    if (!(error instanceof LinkRefused) || (error.status !== 401 && error.status !== 410)) throw error
+    // 401 and 410 say the link was already stopped, or that the command is no longer there.
+    isConfirmed = error instanceof LinkRefused && (error.status === 401 || error.status === 410)
   }
-  endAgentLink()
+  if (client === linkClient) endAgentLink(isConfirmed)
 }

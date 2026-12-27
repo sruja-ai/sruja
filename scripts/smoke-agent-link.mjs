@@ -84,6 +84,8 @@ export async function checkAgentLink(browser, { shots } = {}) {
         throw new Error('The agent never saw the open diagram')
       }
       const suggestRetries = async (retries) => {
+        // The link hears of a discard a moment after the page shows it.
+        for (let i = 0; i < 50 && (await open()).suggestion; i++) await page.waitForTimeout(50)
         const { revision } = await open()
         const held = await agent.call('suggest_change', {
           baseRevision: revision, reason: 'The payment client retries.', source: { file: 'src/payments/client.ts', line: 42 },
