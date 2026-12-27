@@ -2,10 +2,24 @@
 
 The same review the browser runs, without a browser. The CLI and the MCP server import
 `src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
-the same way everywhere. Use Node 26 or later. The checkout runs TypeScript directly. The local npm package
+the same way everywhere. Use Node 26 or later. The checkout runs TypeScript directly. The npm package
 contains a compiled JavaScript entry point for use outside the repository.
 
 This is the first slice of #198. What it does not do yet is listed at the end.
+
+## Install from a release
+
+Releases after 0.14.0 include the package as `sruja-cli-<version>.tgz`, with signed build provenance in
+`sruja-cli-<version>.tgz.intoto.jsonl`. It is not on the npm registry. Download the package from
+[Releases](https://github.com/sruja-ai/sruja/releases), check that this repository built it, then install it:
+
+```sh
+gh attestation verify sruja-cli-<version>.tgz --repo sruja-ai/sruja \
+  --signer-workflow sruja-ai/sruja/.github/workflows/release-cli.yml \
+  --source-ref refs/tags/sruja-v<version> &&
+  npm install --global --ignore-scripts ./sruja-cli-<version>.tgz
+sruja --help
+```
 
 ## Commands
 
@@ -523,7 +537,7 @@ Check that the probe lists both tools. In your agent client, register the whole 
 Run [the Python example](../scripts/mcp-example.py) from a trusted checkout after installing the
 Node dependencies. It uses the Python standard library and grants access only to temporary
 fixtures. To try both the checkout and the installed executable, run the commands below in a
-POSIX shell. The package is private and built locally. Installation needs access to the npm
+POSIX shell. These commands build the package locally. Installation needs access to the npm
 dependencies or a populated cache.
 
 ```sh

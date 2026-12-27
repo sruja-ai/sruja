@@ -379,6 +379,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      actions: write # Start release-cli.yml on the new tag.
     steps:
       # Release Please reads the branch from GitHub, not from this run's commit, so a newer merge
       # could be released by an older run whose checks did not cover it. Release only while the
@@ -393,8 +394,16 @@ jobs:
             echo "::notice::main moved to $tip; this run leaves the release to the newer one"
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
-      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+      - id: release
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         if: steps.tip.outputs.current == 'true'
+      # A release made with the workflow token does not trigger other workflows, so start this one by name.
+      - name: Build and sign the CLI package for the new release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: gh workflow run release-cli.yml --ref "$TAG" --repo "$GITHUB_REPOSITORY"
 
   conventional-title:
     if: github.event_name == 'pull_request'
