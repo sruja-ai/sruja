@@ -119,6 +119,7 @@ describe('on-demand script loading', () => {
 
 describe('a page opened before an update', () => {
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.doUnmock('./googlePicker.ts')
     vi.doUnmock('./googleAuth.ts')
     vi.resetModules()
@@ -135,6 +136,9 @@ describe('a page opened before an update', () => {
 
     await expect(drive.open()).resolves.toEqual({ ok: false, problem: 'unloaded' })
     await expect(drive.saveAs('orders', '{}', { pickFolder: true })).resolves.toEqual({ ok: false, problem: 'unloaded' })
+
+    vi.stubGlobal('navigator', { onLine: false })
+    await expect(drive.open()).resolves.toEqual({ ok: false, problem: 'offline' })
   })
 })
 

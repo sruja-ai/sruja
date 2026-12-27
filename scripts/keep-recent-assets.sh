@@ -11,12 +11,15 @@ builds=${3:-20}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-gh api "repos/$repository/actions/artifacts?name=site&per_page=$builds" --jq '
+# Keeping older files is a help to open pages, never a reason to hold back the new build.
+if ! gh api "repos/$repository/actions/artifacts?name=site&per_page=$builds" --jq '
   .artifacts[] | select(.expired | not) | .workflow_run as $run
-  | select($run.head_branch == "main" and $run.head_repository_id == $run.repository_id) | .id' > "$work/ids"
+  | select($run.head_branch == "main" and $run.head_repository_id == $run.repository_id) | .id' > "$work/ids"; then
+  echo '::warning::The list of recent builds could not be read, so none of their files are kept.'
+  exit 0
+fi
 
 before=$(find "$build/assets" -type f | wc -l)
-# An older build that cannot be fetched only costs open pages its files, so the publish goes on without it.
 export repository work
 xargs -P 5 -I{} sh -c 'gh api "repos/$repository/actions/artifacts/{}/zip" > "$work/{}.zip" || true' < "$work/ids"
 while read -r id; do

@@ -111,7 +111,8 @@ function appPart<T>(loading: Promise<T>): Promise<T> {
 }
 
 function problemOf(error: unknown): Problem {
-  if (error instanceof AppPartMissing) return 'unloaded'
+  // Without a network nothing loads, and a reload would not help.
+  if (error instanceof AppPartMissing) return navigator.onLine === false ? 'offline' : 'unloaded'
   return error instanceof TypeError ? 'offline' : 'unknown'
 }
 
