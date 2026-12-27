@@ -137,11 +137,8 @@ export type DiagramState = BlocksSlice &
     orderBlocks: (ids: readonly string[], where: Order) => void
     /** Locks or unlocks blocks, so they are not moved by accident. */
     setLocked: (ids: readonly string[], locked: boolean) => void
-    /**
-     * Makes a block exactly tall enough for its words. It is not a step of its own in the history:
-     * the room the words need is part of the change that made them need it.
-     */
-    settleBlock: (id: string, height: number) => void
+    /** Makes blocks tall enough for their words in one update, skipping removed ids. */
+    settleBlocks: (heights: ReadonlyMap<string, number>) => void
   }
 
 /**
@@ -368,11 +365,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     },
     ungroup: (ids) => change((model) => ungroup(model, ids)),
     separate: () => change((model) => separateOverlaps(model)),
-    settleBlock: (id, height) => {
-      const { model } = useDiagram.getState()
-      if (model.nodes.some((node) => node.id === id) && model.layout[id]?.h !== height) {
-        useDiagram.setState({ model: resizeBlock(model, id, { w: storedOf(model, id).w, h: height }) })
+    settleBlocks: (heights) => {
+      let next = useDiagram.getState().model
+      for (const [id, height] of heights) {
+        if (next.nodes.some((n) => n.id === id) && next.layout[id]?.h !== height) next = resizeBlock(next, id, { w: storedOf(next, id).w, h: height })
       }
+      if (next !== useDiagram.getState().model) useDiagram.setState({ model: next })
     },
   }
 }

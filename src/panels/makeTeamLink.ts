@@ -62,7 +62,7 @@ function createTeamLink(what: NewLink, uid: string | undefined, storage: Storage
       return { ok: false, trouble: 'Your sign-in could not be checked, so no link was made. Check the connection, then try again.' }
     }
     if (!isCurrent()) return ACCOUNT_CHANGED
-    if (!token) return { ok: false, trouble: 'Sign in with a Google Workspace account to make a team link.' }
+    if (!token) return { ok: false, trouble: 'Sign in with Google to make a team link.' }
 
     const inDoubt = await settleLostLinks(uid ?? '', token, storage)
     if (!isCurrent()) return ACCOUNT_CHANGED

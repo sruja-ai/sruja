@@ -69,10 +69,10 @@ describe('recovering from a team version conflict', () => {
     idToken.mockResolvedValue(null)
     const say = vi.fn()
     await publishTeamUpdate(update, say, storage)
-    expect(say).toHaveBeenLastCalledWith({ ...team, publishing: false }, expect.stringContaining('Workspace'))
+    expect(say).toHaveBeenLastCalledWith({ ...team, publishing: false }, expect.stringContaining('Sign in with Google'))
     const conflicted: TeamPublish = { ...team, conflict: true, summary: '+ orders-db (database)' }
     await reloadLatestTeam({ id, team: conflicted }, say, storage)
-    expect(say).toHaveBeenLastCalledWith(conflicted, expect.stringContaining('Workspace'))
+    expect(say).toHaveBeenLastCalledWith(conflicted, expect.stringContaining('Sign in with Google'))
     expect(request).not.toHaveBeenCalled()
     expect(teamLinkRecordOf(id, storage)).toBeNull()
   })
