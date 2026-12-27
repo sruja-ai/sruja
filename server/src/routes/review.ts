@@ -38,7 +38,9 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
     if (!person.email) return reply(403, allowed, { error: 'word' })
   } else if (request.method === 'GET') {
     // Every review document is read, so the full read is counted like a write. The standing and assignments
-    // projections are left out: the portfolio and access scans call them once per link, inside the directory's own bound.
+    // projections are not counted: the portfolio and access scans call them once per
+    // link. They cost the same store read as the full list, and a direct caller can reach them without a count;
+    // giving them a budget of their own is #1002.
     const view = new URL(request.url).searchParams.get('view')
     if (view !== 'standing' && view !== 'assignments' && env.UPLOADS && !(await env.UPLOADS.limit({ key: `review-read:${person.uid}` })).success) return reply(429, allowed, { error: 'often' })
   } else return reply(404, allowed, { error: 'unknown' })
