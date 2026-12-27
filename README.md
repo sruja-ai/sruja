@@ -186,6 +186,8 @@ The model, rules and packs are plain TypeScript, kept separate from the React in
 
 ## Contributing
 
+New to Sruja? [Browse open good first issues](https://github.com/sruja-ai/sruja/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) and leave a comment on the one you pick.
+
 Read the [specification](docs/spec/README.md), [build status](docs/build-status.md) and [design decisions](docs/decisions.md).
 
 Changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, what a change should
