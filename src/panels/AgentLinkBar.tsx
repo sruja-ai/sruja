@@ -31,7 +31,7 @@ export function AgentLinkBar() {
     if (diagramId !== null && openId !== diagramId) await useDiagrams.getState().open(diagramId)
     if (useDiagrams.getState().id === diagramId) useAgentLink.setState({ isReviewing: true })
   }
-  const stop = () => void stopAgentLink().catch(() => useUi.getState().toast('error', 'The link did not stop. Try again, or close the command that opened this page.'))
+  const stop = () => void stopAgentLink().catch(() => useUi.getState().toast('error', 'The link did not confirm that it stopped. Try again, or end the command that opened this page.'))
 
   return (
     <section className="agent-link" aria-label="Coding agent">

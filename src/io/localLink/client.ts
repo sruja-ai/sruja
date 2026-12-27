@@ -23,6 +23,8 @@ export type LocalLinkClient = {
   clearSuggestion(baseRevision: string): Promise<void>
   /** Ends the link from the page: nothing can be read or saved afterwards. */
   stop(): Promise<void>
+  /** Refuses every later request here, without sending it: the port may belong to another program by then. */
+  close(): void
 }
 
 /** The link's refusal, with the status it sent and the reason it gave. */
@@ -72,16 +74,36 @@ async function ask(secret: string | null, origin: string, fetch: LinkFetch, meth
   return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : {}
 }
 
-/** A client for a paired page: every ask carries the secret the code was exchanged for. */
+/** Reads a revision from an answer. Throws when there is none: then something other than the link answered. */
+function revisionIn(answer: Record<string, unknown>): string {
+  if (typeof answer.revision !== 'string' || !answer.revision.startsWith('sha256:')) throw new LinkRefused(410, 'not the link')
+  return answer.revision
+}
+
+/** A client for a paired page: every request carries the secret the code was exchanged for, until it is closed. */
 export function localLinkClient(secret: string, origin: string, fetch: LinkFetch = globalThis.fetch): LocalLinkClient {
+  let isClosed = false
+  const send = async (method: string, path: string, body?: unknown): Promise<Record<string, unknown>> => {
+    if (isClosed) throw new LinkRefused(410, 'stopped')
+    return ask(secret, origin, fetch, method, path, body)
+  }
   return {
-    readFile: async () => (await ask(secret, origin, fetch, 'GET', '/link/file')) as unknown as LinkFile,
-    saveFile: async (text, revision) => (await ask(secret, origin, fetch, 'PUT', '/link/file', { revision, text })) as { revision: string },
-    shareOpen: async (state) => ({ revision: String((await ask(secret, origin, fetch, 'PUT', '/link/open', state)).revision) }),
-    unshareOpen: async () => void (await ask(secret, origin, fetch, 'DELETE', '/link/open')),
-    readOpen: async () => (await ask(secret, origin, fetch, 'GET', '/link/open')) as { revision: string | null; suggestion: unknown },
-    clearSuggestion: async (baseRevision) => void (await ask(secret, origin, fetch, 'DELETE', '/link/suggestion', { baseRevision })),
-    stop: async () => void (await ask(secret, origin, fetch, 'POST', '/link/stop', {})),
+    readFile: async () => (await send('GET', '/link/file')) as unknown as LinkFile,
+    saveFile: async (text, revision) => ({ revision: revisionIn(await send('PUT', '/link/file', { revision, text })) }),
+    shareOpen: async (state) => ({ revision: revisionIn(await send('PUT', '/link/open', state)) }),
+    unshareOpen: async () => void (await send('DELETE', '/link/open')),
+    readOpen: async () => {
+      const answer = await send('GET', '/link/open')
+      if (!('suggestion' in answer) || answer.revision === undefined) throw new LinkRefused(410, 'not the link')
+      return { revision: answer.revision === null ? null : revisionIn(answer), suggestion: answer.suggestion }
+    },
+    clearSuggestion: async (baseRevision) => void (await send('DELETE', '/link/suggestion', { baseRevision })),
+    stop: async () => {
+      if ((await send('POST', '/link/stop', {})).stopped !== true) throw new LinkRefused(500, 'not stopped')
+    },
+    close: () => {
+      isClosed = true
+    },
   }
 }
 

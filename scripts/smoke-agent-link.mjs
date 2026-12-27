@@ -147,6 +147,7 @@ export async function checkAgentLink(browser, { shots } = {}) {
       page.on('request', (sent) => { if (sent.url().includes('/link/')) requests.push(sent.url()) })
       assert.equal((await agent.call('open_diagram')).isError, true)
       await page.locator('.react-flow__node, .ovpage').first().waitFor()
+      await page.keyboard.press('ControlOrMeta+s')
       await page.waitForTimeout(2500)
       assert.deepEqual(requests, [])
       await shot('ended')

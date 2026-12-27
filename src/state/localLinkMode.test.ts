@@ -245,6 +245,18 @@ describe('the editor on a page the local link served', () => {
     expect(now().file).toMatchObject({ provider: 'link', version: 'sha256:old' })
   })
 
+  it('ends the link when something else answers on its port', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+    fetch.mockImplementation(async () => new Response('{}', { status: 200 }))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(useAgentLink.getState().status).toBe('ended')
+    const requests = [asked.length, fetch.mock.calls.length]
+    useDiagram.getState().updateBlock('svc', { name: 'Private' })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect([asked.length, fetch.mock.calls.length]).toEqual(requests)
+  })
+
   it('sends nothing more once the person stops the link, and keeps the drawing', async () => {
     const { fetch, asked } = link()
     await openLinkedFile(CODE, page().page, fetch)
@@ -255,6 +267,7 @@ describe('the editor on a page the local link served', () => {
     await stopAgentLink()
     const requests = asked.length
     useDiagram.getState().updateBlock('svc', { name: 'Edited again' })
+    expect(await now().save()).toBe(false)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(asked).toHaveLength(requests)
     expect(useAgentLink.getState().status).toBe('ended')

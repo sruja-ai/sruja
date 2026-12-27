@@ -220,8 +220,12 @@ source are shown as plain text, never as a link.
   values stay unverified, and only Save writes the file.
 - If the person changed something the suggestion touches after the agent read it, the suggestion is
   refused and can only be discarded. Changes elsewhere in the diagram are kept.
-- **Stop** ends the agent's access at once. The page then sends nothing more to that address, since
-  another program may be given the port. The drawing stays, with a button to download a copy.
+- **Stop** ends the agent's access at once. The page says so only once the link confirms
+  it. It then sends nothing more to that address, not even on Save, since another program may be
+  given the port. The drawing stays, with a button to download a copy.
+- If the command ends by itself, the page finds out on its next request, at most about three
+  seconds later. An answer that is not the link's ends it at once. A program of the same machine
+  that takes the port in that time could receive what the page sends in between.
 
 ### Limits of the link
 
