@@ -16,15 +16,10 @@ export const newShareWord = (): string => freshLinkText(32)
  */
 export function linkTo(page: string, share: { id: string; key: string | null }): string {
   const { origin, pathname, search } = new URL(page)
-  // Where this browser stands in its own diagrams is nobody else's business: the local route comes
-  // out, and only what the page carried besides it stays.
+  // Where this browser stands in its own diagrams, and which language it asked to be shown in once,
+  // are nobody else's business along with it: they come out, and what the page carried besides stays.
   const rest = new URLSearchParams(search)
-  rest.delete('system')
-  rest.delete('diagram')
-  rest.delete('lens')
-  rest.delete('overview')
-  // A share opens in the recipient's own language, never the sender's one-time request.
-  rest.delete('lang')
+  for (const gone of ['system', 'diagram', 'lens', 'overview', 'lang']) rest.delete(gone)
   const kept = rest.toString()
   const where = `${origin}${pathname}${kept ? `?${kept}` : ''}`
   return share.key ? `${where}#s=${share.id}&k=${share.key}` : `${where}#s=${share.id}`
