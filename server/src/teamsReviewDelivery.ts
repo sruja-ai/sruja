@@ -5,6 +5,7 @@ import {
   verifyTeamsInstallation,
   verifyTeamsRecipient,
   verifyTeamsRequestSnapshot,
+  type TeamsAccountBinding,
   type TeamsInstallation,
   type TeamsRefusalReason,
   type TeamsReviewRequest,
@@ -15,18 +16,25 @@ import type { TeamsTransport } from './teamsReviewTransport.ts'
  * Orchestrates private 1:1 Microsoft Teams delivery for one assigned version review.
  *
  * Enforced sequence (no channel fallback, no automatic email, no blind retry on uncertain sends):
- * 1. Validate installation (active, trusted serviceUrl, verified installer-to-owner binding, ownership epoch).
- * 2. Validate initial request snapshot, exact HTTPS `#s=<id>&v=<n>&m=<linkMadeAt>` link, and minimal card.
- * 3. Validate trusted Sruja-account-to-Entra binding (never email or display name alone).
- * 4. Look up directory user by immutable Entra object ID and verify tenant, member status, enabled, non-bot.
- * 5. Atomically re-authorize and claim AFTER lookup and BEFORE any send via the injected claim store.
- * 6. Acquire single-tenant Bot Framework token and open/reuse the 1:1 personal conversation.
- * 7. Run optional pre-send guard right before posting (catches mid-flight revocation, transfer, or replacement).
- * 8. Post the minimal Adaptive Card once.
- * 9. Settle the claim tied strictly to the exact installation and assignment generations.
+ * 1. Require a usable `preSendGuard` before doing any lookup, claim, or network work.
+ * 2. Validate installation (active, trusted serviceUrl, verified installer-to-owner binding, ownership epoch).
+ * 3. Validate initial request snapshot, exact HTTPS `#s=<id>&v=<n>&m=<linkMadeAt>` link, and minimal card.
+ * 4. Validate trusted Sruja-account-to-Entra binding (never email or display name alone).
+ * 5. Look up directory user by immutable Entra object ID and verify tenant, member status, enabled, non-bot.
+ * 6. Atomically re-authorize and claim AFTER lookup and BEFORE any send via the injected claim store.
+ * 7. Acquire single-tenant Bot Framework token and open/reuse the 1:1 personal conversation.
+ * 8. Run the mandatory `preSendGuard` immediately before posting (catches mid-flight revocation, transfer,
+ *    sender ineligibility, binding revocation, assignment replacement, or lost access).
+ * 9. Post the minimal Adaptive Card once.
+ * 10. Settle the claim tied strictly to the exact installation and assignment generations.
  */
 
-/** Deduplication and generation scope identifying one unique review notification attempt. */
+/**
+ * Claim context identifying one review notification attempt.
+ * Deduplication must key on `(shareId, linkMadeAt, version, tenantId, installationId, installationGeneration,
+ * recipientUid, assignmentGeneration)` — not `senderUid`. `senderUid` is carried on the claim so the mandatory
+ * pre-send guard can re-verify the original sender's eligibility before the activity POST.
+ */
 export type TeamsNoticeClaimKey = {
   shareId: string
   linkMadeAt: string
@@ -36,6 +44,7 @@ export type TeamsNoticeClaimKey = {
   installationGeneration: number
   ownerUid: string
   ownershipEpoch: number
+  senderUid: string
   recipientUid: string
   recipientEntraObjectId: string
   assignmentGeneration: number
@@ -74,8 +83,8 @@ export type TeamsSettleResult = { ok: true } | { ok: false; reason: 'stale-claim
 
 /**
  * Transactional claim store interface to be backed by Firestore in shared integration wiring.
- * `claim` MUST re-verify current authorization, ownerUid, ownershipEpoch, active installation generation,
- * assignment generation, and deduplication state atomically before returning `ok: true`.
+ * `claim` MUST re-verify current authorization, original `senderUid`, `ownerUid`, `ownershipEpoch`, active
+ * installation generation, assignment generation, and deduplication state atomically before returning `ok: true`.
  */
 export type TeamsNoticeClaimStore = {
   claim(input: { key: TeamsNoticeClaimKey; senderUid: string; claimedAt: string }): Promise<TeamsClaimResult>
@@ -93,11 +102,23 @@ export type TeamsInstallationLifecycle = {
   }): Promise<void>
 }
 
-/** Optional final authorization check immediately before outbound activity POST. */
+/**
+ * Context passed to the mandatory final authorization check immediately before `sendPersonalCard`.
+ * Implementations must re-verify original sender eligibility (from `senderUid` / `key.senderUid`), current
+ * active installation and owner/epoch, current recipient binding, exact assignment generation, and access.
+ */
+export type TeamsPreSendCheckInput = {
+  claimId: string
+  key: TeamsNoticeClaimKey
+  senderUid: string
+  recipientBinding: TeamsAccountBinding
+  serviceUrl: string
+}
+
+/** Mandatory final authorization check executed immediately before the outbound activity POST. */
 export type TeamsPreSendGuard = {
   verifyStillAuthorized(
-    key: TeamsNoticeClaimKey,
-    claimId: string,
+    input: TeamsPreSendCheckInput,
   ): Promise<{ ok: true } | { ok: false; reason: TeamsRefusalReason }>
 }
 
@@ -105,11 +126,12 @@ export type TeamsDeliveryDeps = {
   transport: TeamsTransport
   claimStore: TeamsNoticeClaimStore
   lifecycle?: TeamsInstallationLifecycle
-  preSendGuard?: TeamsPreSendGuard
+  /** Mandatory final guard run after token/conversation work and before posting the card. */
+  preSendGuard: TeamsPreSendGuard
   nowIso?: () => string
 }
 
-type SettledState = true | 'stale-claim' | 'not-found'
+type SettledState = true | 'stale-claim' | 'not-found' | 'failed'
 
 /** Redacted outcome of a single private Teams delivery attempt. */
 export type TeamsDeliveryResult =
@@ -125,6 +147,9 @@ export type TeamsDeliveryResult =
 const isDuplicateReason = (reason: TeamsClaimRefusalReason): reason is TeamsDuplicateReason =>
   reason === 'already-sent' || reason === 'already-pending' || reason === 'already-uncertain'
 
+const hasPreSendGuard = (guard: unknown): guard is TeamsPreSendGuard =>
+  typeof guard === 'object' && guard !== null && typeof (guard as TeamsPreSendGuard).verifyStillAuthorized === 'function'
+
 async function settleClaim(
   claimStore: TeamsNoticeClaimStore,
   claimId: string,
@@ -133,8 +158,41 @@ async function settleClaim(
   settledAt: string,
   extra: { activityId?: string; retryAfterMs?: number; errorCode?: string } = {},
 ): Promise<SettledState> {
-  const result = await claimStore.settle({ claimId, key, status, settledAt, ...extra })
-  return result.ok ? true : result.reason
+  try {
+    const result = await claimStore.settle({ claimId, key, status, settledAt, ...extra })
+    return result.ok ? true : result.reason
+  } catch {
+    return 'failed'
+  }
+}
+
+async function runPreSendGuard(
+  deps: TeamsDeliveryDeps,
+  context: { shareId: string; installation: TeamsInstallation; claimId: string; key: TeamsNoticeClaimKey; nowIso: () => string },
+  input: TeamsPreSendCheckInput,
+): Promise<{ ok: true } | { ok: false; result: TeamsDeliveryResult }> {
+  const failGuard = async (reason: TeamsRefusalReason): Promise<{ ok: false; result: TeamsDeliveryResult }> => {
+    const settled = await settleClaim(deps.claimStore, context.claimId, context.key, 'failed', context.nowIso(), {
+      errorCode: reason,
+    })
+    return { ok: false, result: { ok: false, status: 'refused', sent: false, retryable: false, reason, claimId: context.claimId, settled } }
+  }
+  if (!hasPreSendGuard(deps.preSendGuard)) return failGuard('pre-send-guard-unavailable')
+  let check: { ok: true } | { ok: false; reason: TeamsRefusalReason }
+  try {
+    check = await deps.preSendGuard.verifyStillAuthorized(input)
+  } catch {
+    return failGuard('pre-send-guard-failed')
+  }
+  if (typeof check !== 'object' || check === null) return failGuard('pre-send-guard-failed')
+  if (check.ok === true) return { ok: true }
+  if (check.ok !== false || typeof check.reason !== 'string' || check.reason.trim() === '') {
+    return failGuard('pre-send-guard-failed')
+  }
+  if (check.reason === 'installation-revoked') {
+    return { ok: false, result: await finishClaimFailure(deps, context, { reason: 'revoked', errorCode: 'installation-revoked' }) }
+  }
+  return failGuard(check.reason)
 }
 
 async function finishClaimFailure(
@@ -183,8 +241,8 @@ async function finishClaimFailure(
 
 /**
  * Attempts one private Teams review notification for an assigned Sruja reviewer.
- * Fails closed at every prerequisite, performs no channel fallback or automatic email, and never
- * blind-retries an uncertain send.
+ * Fails closed at every prerequisite (including a missing, invalid, or throwing `preSendGuard`),
+ * performs no channel fallback or automatic email, and never blind-retries an uncertain send.
  */
 export async function deliverTeamsReviewNotice(
   deps: TeamsDeliveryDeps,
@@ -193,13 +251,18 @@ export async function deliverTeamsReviewNotice(
 ): Promise<TeamsDeliveryResult> {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString())
 
-  // 1. Verify active single-tenant installation, trusted serviceUrl, installer-to-owner binding, and ownership epoch.
+  // 1. Fail closed before any lookup, claim, or send if the mandatory pre-send guard is absent or malformed.
+  if (!hasPreSendGuard(deps.preSendGuard)) {
+    return { ok: false, status: 'refused', sent: false, retryable: false, reason: 'pre-send-guard-unavailable' }
+  }
+
+  // 2. Verify active single-tenant installation, trusted serviceUrl, installer-to-owner binding, and ownership epoch.
   const checkedInstall = verifyTeamsInstallation(installation, request.currentOwnerUid, request.currentOwnershipEpoch)
   if (!checkedInstall.ok) {
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedInstall.reason }
   }
 
-  // 2. Verify request shape, initial authorization flags, exact `#s=<id>&v=<n>&m=<linkMadeAt>` link, and card size.
+  // 3. Verify request shape, initial authorization flags, exact `#s=<id>&v=<n>&m=<linkMadeAt>` link, and card size.
   const checkedSnapshot = verifyTeamsRequestSnapshot(request)
   if (!checkedSnapshot.ok) {
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedSnapshot.reason }
@@ -214,7 +277,7 @@ export async function deliverTeamsReviewNotice(
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: builtCard.reason }
   }
 
-  // 3. Require a trusted, verified binding between the assigned Sruja account and an Entra ID object ID in this tenant.
+  // 4. Require a trusted, verified binding between the assigned Sruja account and an Entra ID object ID in this tenant.
   const checkedBinding = verifyTeamsAccountBinding(request.recipientBinding, installation.tenantId, request.reviewerUid)
   if (!checkedBinding.ok) {
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedBinding.reason }
@@ -226,7 +289,7 @@ export async function deliverTeamsReviewNotice(
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: 'untrusted-service-url' }
   }
 
-  // 4. Verify recipient in the directory using the immutable Entra object ID (never email or display name).
+  // 5. Verify recipient in the directory using the immutable Entra object ID (never email or display name).
   const lookup = await deps.transport.lookupUser(installation.tenantId, checkedBinding.binding.entraObjectId)
   if (!lookup.ok) {
     if (lookup.reason === 'revoked') {
@@ -277,7 +340,7 @@ export async function deliverTeamsReviewNotice(
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: verifiedRecipient.reason }
   }
 
-  // 5. Re-authorize and claim atomically AFTER recipient lookup and BEFORE token/conversation/send calls.
+  // 6. Re-authorize and claim atomically AFTER recipient lookup and BEFORE token/conversation/send calls.
   const claimKey: TeamsNoticeClaimKey = {
     shareId: request.shareId,
     linkMadeAt: request.linkMadeAt,
@@ -287,6 +350,7 @@ export async function deliverTeamsReviewNotice(
     installationGeneration: installation.installationGeneration,
     ownerUid: request.currentOwnerUid,
     ownershipEpoch: request.currentOwnershipEpoch,
+    senderUid: request.senderUid,
     recipientUid: request.reviewerUid,
     recipientEntraObjectId: verifiedRecipient.entraObjectId,
     assignmentGeneration: request.assignmentGeneration,
@@ -299,11 +363,11 @@ export async function deliverTeamsReviewNotice(
   }
   const context = { shareId: request.shareId, installation, claimId: claimed.claimId, key: claimKey, nowIso }
 
-  // 6. Acquire single-tenant Bot Framework access token.
+  // 7. Acquire single-tenant Bot Framework access token.
   const botToken = await deps.transport.acquireBotToken(installation.tenantId)
   if (!botToken.ok) return finishClaimFailure(deps, context, botToken)
 
-  // 7. Reuse cached 1:1 conversation ID or create a personal conversation in this tenant (never a channel).
+  // 8. Reuse cached 1:1 conversation ID or create a personal conversation in this tenant (never a channel).
   const recipientId = verifiedRecipient.teamsUserId ?? verifiedRecipient.entraObjectId
   let conversationId = checkedBinding.binding.conversationId
   if (conversationId === undefined || conversationId.trim() === '') {
@@ -318,26 +382,18 @@ export async function deliverTeamsReviewNotice(
     conversationId = created.conversationId
   }
 
-  // 8. Final pre-send guard right before the non-idempotent POST catches mid-flight revocation, transfer, or replacement.
-  if (deps.preSendGuard !== undefined) {
-    const stillAllowed = await deps.preSendGuard.verifyStillAuthorized(claimKey, claimed.claimId)
-    if (!stillAllowed.ok) {
-      const settled = await settleClaim(deps.claimStore, claimed.claimId, claimKey, 'failed', nowIso(), {
-        errorCode: stillAllowed.reason,
-      })
-      return {
-        ok: false,
-        status: 'refused',
-        sent: false,
-        retryable: false,
-        reason: stillAllowed.reason,
-        claimId: claimed.claimId,
-        settled,
-      }
-    }
-  }
+  // 9. Mandatory final pre-send guard right before the non-idempotent POST. Any missing, invalid, throwing,
+  //    or denying guard aborts before sending and settles the claim safely because no POST occurred.
+  const guardResult = await runPreSendGuard(deps, context, {
+    claimId: claimed.claimId,
+    key: claimKey,
+    senderUid: request.senderUid,
+    recipientBinding: checkedBinding.binding,
+    serviceUrl,
+  })
+  if (!guardResult.ok) return guardResult.result
 
-  // 9. Send the minimal Adaptive Card once. Uncertain outcomes are settled as `'uncertain'` to prevent blind retries.
+  // 10. Send the minimal Adaptive Card once. Uncertain outcomes are settled as `'uncertain'` to prevent blind retries.
   const sent = await deps.transport.sendPersonalCard({
     accessToken: botToken.accessToken,
     serviceUrl,

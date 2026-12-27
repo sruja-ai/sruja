@@ -156,6 +156,8 @@ export type TeamsRefusalReason =
   | 'authorization-revoked'
   | 'installation-stale'
   | 'assignment-stale'
+  | 'pre-send-guard-unavailable'
+  | 'pre-send-guard-failed'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

@@ -3,9 +3,12 @@ import {
   deliverTeamsReviewNotice,
   type TeamsClaimResult,
   type TeamsClaimSettlement,
+  type TeamsDeliveryDeps,
   type TeamsInstallationLifecycle,
   type TeamsNoticeClaimKey,
   type TeamsNoticeClaimStore,
+  type TeamsPreSendCheckInput,
+  type TeamsPreSendGuard,
   type TeamsSettleResult,
 } from './teamsReviewDelivery.ts'
 import type {
@@ -24,6 +27,10 @@ const SHARE_ID = 'AbCdEfGh12345678'
 const LINK_MADE_AT = '2026-12-27T08:00:00.000Z'
 const PAGE_URL = 'https://sruja.example/app/'
 const NOW_ISO = '2026-12-27T08:05:00.000Z'
+
+const allowPreSendGuard: TeamsPreSendGuard = {
+  verifyStillAuthorized: async () => ({ ok: true }),
+}
 
 const makeInstallation = (overrides: Partial<TeamsInstallation> = {}): TeamsInstallation => ({
   installationId: 'inst-1',
@@ -89,6 +96,7 @@ const makeRequest = (overrides: Partial<TeamsReviewRequest> = {}): TeamsReviewRe
   ...overrides,
 })
 
+// Deduplication omits senderUid intentionally so two authorized publishers do not notify the same assignment twice.
 const claimKeyId = (key: TeamsNoticeClaimKey): string =>
   [
     key.shareId,
@@ -154,8 +162,9 @@ class MemoryClaimStore implements TeamsNoticeClaimStore {
 }
 
 describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
-  it('enforces lookup -> post-lookup claim -> token -> conversation -> pre-send guard -> send -> generation-scoped settle', async () => {
+  it('enforces guard check -> lookup -> post-lookup claim -> token -> conversation -> mandatory pre-send guard -> send -> settle', async () => {
     const order: string[] = []
+    let receivedGuardInput: TeamsPreSendCheckInput | undefined
     const store = new MemoryClaimStore()
     const origClaim = store.claim.bind(store)
     store.claim = async (input) => {
@@ -168,22 +177,10 @@ describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
       return origSettle(settlement)
     }
     const transport: TeamsTransport = {
-      async lookupUser() {
-        order.push('lookup')
-        return { ok: true, user: makeDirectoryUser() }
-      },
-      async acquireBotToken() {
-        order.push('token')
-        return { ok: true, accessToken: 'bot-tok' }
-      },
-      async createPersonalConversation() {
-        order.push('conversation')
-        return { ok: true, conversationId: 'a:personal-1' }
-      },
-      async sendPersonalCard() {
-        order.push('send')
-        return { ok: true, activityId: 'act-1' }
-      },
+      lookupUser: async () => { order.push('lookup'); return { ok: true, user: makeDirectoryUser() } },
+      acquireBotToken: async () => { order.push('token'); return { ok: true, accessToken: 'bot-tok' } },
+      createPersonalConversation: async () => { order.push('conversation'); return { ok: true, conversationId: 'a:personal-1' } },
+      sendPersonalCard: async () => { order.push('send'); return { ok: true, activityId: 'act-1' } },
     }
     const result = await deliverTeamsReviewNotice(
       {
@@ -191,17 +188,34 @@ describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
         claimStore: store,
         nowIso: () => NOW_ISO,
         preSendGuard: {
-          async verifyStillAuthorized() {
+          async verifyStillAuthorized(input) {
             order.push('pre-send-guard')
+            receivedGuardInput = input
             return { ok: true }
           },
         },
       },
       makeInstallation(),
-      makeRequest(),
+      makeRequest({ senderUid: 'publisher-uid-9' }),
     )
 
     expect(order).toEqual(['lookup', 'claim', 'token', 'conversation', 'pre-send-guard', 'send', 'settle'])
+    expect(receivedGuardInput).toMatchObject({
+      claimId: 'claim-1',
+      senderUid: 'publisher-uid-9',
+      serviceUrl: 'https://smba.trafficmanager.net/amer',
+      key: {
+        senderUid: 'publisher-uid-9',
+        ownerUid: 'owner-uid-1',
+        ownershipEpoch: 0,
+        installationId: 'inst-1',
+        installationGeneration: 1,
+        recipientUid: 'reviewer-uid-1',
+        recipientEntraObjectId: REVIEWER_OID,
+        assignmentGeneration: 0,
+      },
+      recipientBinding: { srujaUid: 'reviewer-uid-1', entraObjectId: REVIEWER_OID },
+    })
     expect(result).toEqual({
       ok: true,
       status: 'sent',
@@ -214,70 +228,193 @@ describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
     expect(store.settlements[0]?.key.assignmentGeneration).toBe(0)
   })
 
-  it('refuses stale, replaced, or ownership-transferred assignments discovered after lookup without sending', async () => {
+  it('fails closed at runtime when preSendGuard is missing or invalid without lookup, claim, or send', async () => {
     const store = new MemoryClaimStore()
-    store.interceptClaim(() => ({ ok: false, reason: 'assignment-stale' }))
+    let lookupCalls = 0
+    let claimCalls = 0
     let sendCalls = 0
+    const origClaim = store.claim.bind(store)
+    store.claim = async (input) => { claimCalls++; return origClaim(input) }
     const transport: TeamsTransport = {
-      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
+      lookupUser: async () => { lookupCalls++; return { ok: true, user: makeDirectoryUser() } },
       acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
       createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
-      sendPersonalCard: async () => {
-        sendCalls++
-        return { ok: true, activityId: 'act' }
-      },
+      sendPersonalCard: async () => { sendCalls++; return { ok: true, activityId: 'act' } },
     }
-    const stale = await deliverTeamsReviewNotice({ transport, claimStore: store, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
-    store.interceptClaim(() => ({ ok: false, reason: 'ownership-changed' }))
-    const transferredDuringLookup = await deliverTeamsReviewNotice(
-      { transport, claimStore: store, nowIso: () => NOW_ISO },
-      makeInstallation(),
-      makeRequest(),
-    )
-    expect(stale).toEqual({ ok: false, status: 'refused', sent: false, retryable: false, reason: 'assignment-stale' })
-    expect(transferredDuringLookup).toEqual({
-      ok: false,
-      status: 'refused',
-      sent: false,
-      retryable: false,
-      reason: 'ownership-changed',
-    })
-    expect(sendCalls).toBe(0)
-  })
+    const depsMissing = { transport, claimStore: store, nowIso: () => NOW_ISO } as unknown as TeamsDeliveryDeps
+    const result = await deliverTeamsReviewNotice(depsMissing, makeInstallation(), makeRequest())
 
-  it('blocks send when ownership changes or installation revokes mid-flight before activity POST', async () => {
-    const store = new MemoryClaimStore()
-    let sendCalls = 0
-    const transport: TeamsTransport = {
-      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
-      acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
-      createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
-      sendPersonalCard: async () => {
-        sendCalls++
-        return { ok: true, activityId: 'act' }
-      },
-    }
-    const result = await deliverTeamsReviewNotice(
-      {
-        transport,
-        claimStore: store,
-        nowIso: () => NOW_ISO,
-        preSendGuard: {
-          verifyStillAuthorized: async () => ({ ok: false, reason: 'ownership-changed' }),
-        },
-      },
-      makeInstallation(),
-      makeRequest(),
-    )
     expect(result).toEqual({
       ok: false,
       status: 'refused',
       sent: false,
       retryable: false,
-      reason: 'ownership-changed',
+      reason: 'pre-send-guard-unavailable',
+    })
+    expect(lookupCalls).toBe(0)
+    expect(claimCalls).toBe(0)
+    expect(sendCalls).toBe(0)
+  })
+
+  it('blocks send and revokes exact generation when installation is revoked during conversation creation', async () => {
+    const store = new MemoryClaimStore()
+    let revokedDuringConversation = false
+    let sendCalls = 0
+    const revoked: Array<{ shareId: string; installationId: string; installationGeneration: number; errorCode?: string; at: string }> = []
+    const lifecycle: TeamsInstallationLifecycle = {
+      markRevoked: async (input) => { revoked.push(input) },
+    }
+    const transport: TeamsTransport = {
+      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
+      acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
+      createPersonalConversation: async () => {
+        revokedDuringConversation = true
+        return { ok: true, conversationId: 'a:conv' }
+      },
+      sendPersonalCard: async () => { sendCalls++; return { ok: true, activityId: 'act' } },
+    }
+    const result = await deliverTeamsReviewNotice(
+      {
+        transport,
+        claimStore: store,
+        lifecycle,
+        nowIso: () => NOW_ISO,
+        preSendGuard: {
+          verifyStillAuthorized: async () => (revokedDuringConversation ? { ok: false, reason: 'installation-revoked' } : { ok: true }),
+        },
+      },
+      makeInstallation(),
+      makeRequest(),
+    )
+
+    expect(result).toEqual({
+      ok: false,
+      status: 'revoked',
+      sent: false,
+      retryable: false,
+      installationMarkedRevoked: true,
+      claimId: 'claim-1',
+      settled: true,
+      errorCode: 'installation-revoked',
+    })
+    expect(revoked).toEqual([
+      {
+        shareId: SHARE_ID,
+        installationId: 'inst-1',
+        installationGeneration: 1,
+        errorCode: 'installation-revoked',
+        at: NOW_ISO,
+      },
+    ])
+    expect(store.settlements[0]?.status).toBe('revoked')
+    expect(sendCalls).toBe(0)
+  })
+
+  it('blocks send and settles claim safely when preSendGuard throws, returns malformed data, or settle itself fails', async () => {
+    const makeTransport = (onSend: () => void): TeamsTransport => ({
+      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
+      acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
+      createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
+      sendPersonalCard: async () => { onSend(); return { ok: true, activityId: 'act' } },
+    })
+
+    let sendCalls = 0
+    const store1 = new MemoryClaimStore()
+    const thrown = await deliverTeamsReviewNotice(
+      {
+        transport: makeTransport(() => { sendCalls++ }),
+        claimStore: store1,
+        nowIso: () => NOW_ISO,
+        preSendGuard: { verifyStillAuthorized: async () => { throw new Error('store unavailable') } },
+      },
+      makeInstallation(),
+      makeRequest(),
+    )
+    expect(thrown).toEqual({
+      ok: false,
+      status: 'refused',
+      sent: false,
+      retryable: false,
+      reason: 'pre-send-guard-failed',
       claimId: 'claim-1',
       settled: true,
     })
+    expect(store1.settlements[0]).toMatchObject({ status: 'failed', errorCode: 'pre-send-guard-failed' })
+
+    const store2 = new MemoryClaimStore()
+    store2.settle = async () => { throw new Error('settle write failed') }
+    const malformed = await deliverTeamsReviewNotice(
+      {
+        transport: makeTransport(() => { sendCalls++ }),
+        claimStore: store2,
+        nowIso: () => NOW_ISO,
+        preSendGuard: {
+          verifyStillAuthorized: async () => ({ ok: false } as unknown as { ok: true }),
+        },
+      },
+      makeInstallation(),
+      makeRequest(),
+    )
+    expect(malformed).toEqual({
+      ok: false,
+      status: 'refused',
+      sent: false,
+      retryable: false,
+      reason: 'pre-send-guard-failed',
+      claimId: 'claim-1',
+      settled: 'failed',
+    })
+    expect(sendCalls).toBe(0)
+  })
+
+  it('refuses stale, replaced, or ownership-transferred assignments discovered after lookup without sending', async () => {
+    const store = new MemoryClaimStore()
+    let sendCalls = 0
+    const transport: TeamsTransport = {
+      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
+      acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
+      createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
+      sendPersonalCard: async () => { sendCalls++; return { ok: true, activityId: 'act' } },
+    }
+    store.interceptClaim(() => ({ ok: false, reason: 'assignment-stale' }))
+    const stale = await deliverTeamsReviewNotice(
+      { transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO },
+      makeInstallation(),
+      makeRequest(),
+    )
+    store.interceptClaim(() => ({ ok: false, reason: 'ownership-changed' }))
+    const transferred = await deliverTeamsReviewNotice(
+      { transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO },
+      makeInstallation(),
+      makeRequest(),
+    )
+    expect(stale).toEqual({ ok: false, status: 'refused', sent: false, retryable: false, reason: 'assignment-stale' })
+    expect(transferred).toEqual({ ok: false, status: 'refused', sent: false, retryable: false, reason: 'ownership-changed' })
+    expect(sendCalls).toBe(0)
+  })
+
+  it('blocks send when sender eligibility, ownership, binding, or access fails in preSendGuard', async () => {
+    const store = new MemoryClaimStore()
+    let sendCalls = 0
+    const transport: TeamsTransport = {
+      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
+      acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
+      createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
+      sendPersonalCard: async () => { sendCalls++; return { ok: true, activityId: 'act' } },
+    }
+    for (const reason of ['sender-unauthorized', 'ownership-changed', 'teams-binding-revoked', 'reviewer-access-lost'] as const) {
+      const result = await deliverTeamsReviewNotice(
+        {
+          transport,
+          claimStore: store,
+          nowIso: () => NOW_ISO,
+          preSendGuard: { verifyStillAuthorized: async () => ({ ok: false, reason }) },
+        },
+        makeInstallation(),
+        makeRequest(),
+      )
+      expect(result).toMatchObject({ ok: false, status: 'refused', sent: false, retryable: false, reason, settled: true })
+    }
     expect(sendCalls).toBe(0)
   })
 
@@ -293,173 +430,106 @@ describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
         sendCalls++
         if (sendCalls === 1) {
           duplicateWhilePending = await deliverTeamsReviewNotice(
-            { transport, claimStore: store, nowIso: () => NOW_ISO },
+            { transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO },
             makeInstallation(),
-            makeRequest(),
+            makeRequest({ senderUid: 'other-authorized-publisher' }),
           )
         }
         return sendCalls === 1 ? { ok: true, activityId: 'act-1' } : { ok: true, activityId: 'act-2' }
       },
     }
 
-    const first = await deliverTeamsReviewNotice({ transport, claimStore: store, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
-    const duplicate = await deliverTeamsReviewNotice({ transport, claimStore: store, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
+    const first = await deliverTeamsReviewNotice(
+      { transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO },
+      makeInstallation(),
+      makeRequest(),
+    )
+    const duplicate = await deliverTeamsReviewNotice(
+      { transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO },
+      makeInstallation(),
+      makeRequest({ senderUid: 'other-authorized-publisher' }),
+    )
     store.setActiveGenerations(1, 1)
     const reassigned = await deliverTeamsReviewNotice(
-      { transport, claimStore: store, nowIso: () => NOW_ISO },
+      { transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO },
       makeInstallation(),
       makeRequest({ assignmentGeneration: 1 }),
     )
 
     expect(first.status).toBe('sent')
-    expect(duplicateWhilePending).toEqual({
-      ok: false,
-      status: 'duplicate',
-      sent: false,
-      retryable: false,
-      reason: 'already-pending',
-    })
+    expect(duplicateWhilePending).toEqual({ ok: false, status: 'duplicate', sent: false, retryable: false, reason: 'already-pending' })
     expect(duplicate).toEqual({ ok: false, status: 'duplicate', sent: false, retryable: false, reason: 'already-sent' })
     expect(reassigned.status).toBe('sent')
     expect(sendCalls).toBe(2)
   })
 
-  it('never blind-retries an uncertain send and blocks subsequent retries', async () => {
-    const store = new MemoryClaimStore()
-    let sendCalls = 0
-    const transport: TeamsTransport = {
+  it('never blind-retries an uncertain send, allows explicit retry after 429, and marks exact generation revoked on 401/403', async () => {
+    const uncertainStore = new MemoryClaimStore()
+    let uncertainCalls = 0
+    const uncertainTransport: TeamsTransport = {
+      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
+      acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
+      createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
+      sendPersonalCard: async () => { uncertainCalls++; return { ok: false, reason: 'uncertain', errorCode: 'ServiceUnavailable' } },
+    }
+    const u1 = await deliverTeamsReviewNotice({ transport: uncertainTransport, claimStore: uncertainStore, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
+    const u2 = await deliverTeamsReviewNotice({ transport: uncertainTransport, claimStore: uncertainStore, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
+    expect(u1).toMatchObject({ ok: false, status: 'uncertain', sent: 'unknown', retryable: false, settled: true })
+    expect(u2).toEqual({ ok: false, status: 'duplicate', sent: false, retryable: false, reason: 'already-uncertain' })
+    expect(uncertainCalls).toBe(1)
+
+    const limitStore = new MemoryClaimStore()
+    let limitCalls = 0
+    const limitTransport: TeamsTransport = {
       lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
       acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
       createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
       sendPersonalCard: async () => {
-        sendCalls++
-        return { ok: false, reason: 'uncertain', errorCode: 'ServiceUnavailable' }
+        limitCalls++
+        return limitCalls === 1 ? { ok: false, reason: 'limited', retryAfterMs: 30_000, errorCode: 'Throttled' } : { ok: true, activityId: 'act-retry' }
       },
     }
+    const l1 = await deliverTeamsReviewNotice({ transport: limitTransport, claimStore: limitStore, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
+    const l2 = await deliverTeamsReviewNotice({ transport: limitTransport, claimStore: limitStore, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
+    expect(l1).toMatchObject({ ok: false, status: 'limited', retryable: true, retryAfterMs: 30_000, settled: true })
+    expect(l2).toMatchObject({ ok: true, status: 'sent', activityId: 'act-retry' })
+    expect(limitCalls).toBe(2)
 
-    const first = await deliverTeamsReviewNotice({ transport, claimStore: store, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
-    const retry = await deliverTeamsReviewNotice({ transport, claimStore: store, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
-
-    expect(first).toEqual({
-      ok: false,
-      status: 'uncertain',
-      sent: 'unknown',
-      retryable: false,
-      claimId: 'claim-1',
-      settled: true,
-      errorCode: 'ServiceUnavailable',
-    })
-    expect(retry).toEqual({ ok: false, status: 'duplicate', sent: false, retryable: false, reason: 'already-uncertain' })
-    expect(sendCalls).toBe(1)
-  })
-
-  it('allows explicit retry after throttling (429) without blind looping', async () => {
-    const store = new MemoryClaimStore()
-    let sendCalls = 0
-    const transport: TeamsTransport = {
-      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
-      acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
-      createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
-      sendPersonalCard: async () => {
-        sendCalls++
-        return sendCalls === 1
-          ? { ok: false, reason: 'limited', retryAfterMs: 30_000, errorCode: 'Throttled' }
-          : { ok: true, activityId: 'act-retry' }
-      },
-    }
-
-    const first = await deliverTeamsReviewNotice({ transport, claimStore: store, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
-    const second = await deliverTeamsReviewNotice({ transport, claimStore: store, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
-
-    expect(first).toEqual({
-      ok: false,
-      status: 'limited',
-      sent: false,
-      retryable: true,
-      retryAfterMs: 30_000,
-      claimId: 'claim-1',
-      settled: true,
-      errorCode: 'Throttled',
-    })
-    expect(second).toMatchObject({ ok: true, status: 'sent', activityId: 'act-retry' })
-    expect(sendCalls).toBe(2)
-  })
-
-  it('marks exact installation generation revoked on 401/403 and surfaces stale-claim on superseded settlement', async () => {
-    const store = new MemoryClaimStore()
+    const revokeStore = new MemoryClaimStore()
     const revoked: Array<{ shareId: string; installationId: string; installationGeneration: number; errorCode?: string; at: string }> = []
-    const lifecycle: TeamsInstallationLifecycle = {
-      markRevoked: async (input) => {
-        revoked.push(input)
-      },
-    }
-    const transport: TeamsTransport = {
+    const revokeTransport: TeamsTransport = {
       lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
       acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
       createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
       sendPersonalCard: async () => {
-        store.setActiveGenerations(2, 0)
+        revokeStore.setActiveGenerations(2, 0)
         return { ok: false, reason: 'revoked', errorCode: 'InvalidAuthenticationToken' }
       },
     }
-
-    const result = await deliverTeamsReviewNotice(
-      { transport, claimStore: store, lifecycle, nowIso: () => NOW_ISO },
+    const r1 = await deliverTeamsReviewNotice(
+      { transport: revokeTransport, claimStore: revokeStore, preSendGuard: allowPreSendGuard, lifecycle: { markRevoked: async (input) => { revoked.push(input) } }, nowIso: () => NOW_ISO },
       makeInstallation(),
       makeRequest(),
     )
-    expect(revoked).toEqual([
-      {
-        shareId: SHARE_ID,
-        installationId: 'inst-1',
-        installationGeneration: 1,
-        errorCode: 'InvalidAuthenticationToken',
-        at: NOW_ISO,
-      },
-    ])
-    expect(result).toEqual({
-      ok: false,
-      status: 'revoked',
-      sent: false,
-      retryable: false,
-      installationMarkedRevoked: true,
-      claimId: 'claim-1',
-      settled: 'stale-claim',
-      errorCode: 'InvalidAuthenticationToken',
-    })
+    expect(revoked).toEqual([{ shareId: SHARE_ID, installationId: 'inst-1', installationGeneration: 1, errorCode: 'InvalidAuthenticationToken', at: NOW_ISO }])
+    expect(r1).toMatchObject({ ok: false, status: 'revoked', installationMarkedRevoked: true, settled: 'stale-claim' })
   })
 
-  it('refuses guests, unmapped users, ownership transfer, and missing bindings without claiming or sending', async () => {
+  it('refuses guests, unmapped users, and ownership transfer before claiming or sending', async () => {
     const store = new MemoryClaimStore()
     let claimCalls = 0
     let sendCalls = 0
     const origClaim = store.claim.bind(store)
-    store.claim = async (input) => {
-      claimCalls++
-      return origClaim(input)
-    }
+    store.claim = async (input) => { claimCalls++; return origClaim(input) }
     const transport: TeamsTransport = {
       lookupUser: async () => ({ ok: true, user: makeDirectoryUser({ userType: 'Guest' }) }),
       acquireBotToken: async () => ({ ok: true, accessToken: 'tok' }),
       createPersonalConversation: async () => ({ ok: true, conversationId: 'a:conv' }),
-      sendPersonalCard: async () => {
-        sendCalls++
-        return { ok: true, activityId: 'act' }
-      },
+      sendPersonalCard: async () => { sendCalls++; return { ok: true, activityId: 'act' } },
     }
-
-    const guest = await deliverTeamsReviewNotice({ transport, claimStore: store, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
-    const unmapped = await deliverTeamsReviewNotice(
-      { transport, claimStore: store, nowIso: () => NOW_ISO },
-      makeInstallation(),
-      makeRequest({ recipientBinding: null }),
-    )
-    const transferred = await deliverTeamsReviewNotice(
-      { transport, claimStore: store, nowIso: () => NOW_ISO },
-      makeInstallation(),
-      makeRequest({ currentOwnerUid: 'owner-uid-2' }),
-    )
-
+    const guest = await deliverTeamsReviewNotice({ transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest())
+    const unmapped = await deliverTeamsReviewNotice({ transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest({ recipientBinding: null }))
+    const transferred = await deliverTeamsReviewNotice({ transport, claimStore: store, preSendGuard: allowPreSendGuard, nowIso: () => NOW_ISO }, makeInstallation(), makeRequest({ currentOwnerUid: 'owner-uid-2' }))
     expect(guest).toMatchObject({ ok: false, status: 'refused', reason: 'teams-guest' })
     expect(unmapped).toMatchObject({ ok: false, status: 'refused', reason: 'teams-unmapped' })
     expect(transferred).toMatchObject({ ok: false, status: 'refused', reason: 'ownership-changed' })
