@@ -170,8 +170,11 @@ export function syncFloatingLabels(
   const blockFocused = surface.hasAttribute('data-block-focus')
   const candidateNodes = new Set<HTMLElement>()
 
+  for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.selected')) {
+    candidateNodes.add(el)
+  }
   if (blockFocused) {
-    for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.selected, .react-flow__node.is-focus-neighbour')) {
+    for (const el of surface.querySelectorAll<HTMLElement>('.react-flow__node.is-focus-neighbour')) {
       candidateNodes.add(el)
     }
   }
@@ -193,6 +196,20 @@ export function syncFloatingLabels(
   // Keep floating block names clear of visible group titles (e.g. "Booking core" at 12%).
   for (const titleEl of surface.querySelectorAll<HTMLElement>('.group:not([data-name-hidden="true"]) .group__title')) {
     const rawRect = titleEl.getBoundingClientRect()
+    if (rawRect.width <= 0 || rawRect.height <= 0) continue
+    obstacles.push({
+      x: rawRect.left - surfaceRect.left,
+      y: rawRect.top - surfaceRect.top,
+      w: rawRect.width,
+      h: rawRect.height,
+    })
+  }
+
+  // Keep floating pills clear of blocks whose in-box names remain shown.
+  for (const shownBlock of surface.querySelectorAll<HTMLElement>('.react-flow__node > .block[data-name-shown="true"]')) {
+    const nodeEl = shownBlock.parentElement
+    if (!nodeEl || candidateNodes.has(nodeEl)) continue
+    const rawRect = nodeEl.getBoundingClientRect()
     if (rawRect.width <= 0 || rawRect.height <= 0) continue
     obstacles.push({
       x: rawRect.left - surfaceRect.left,

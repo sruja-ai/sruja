@@ -11,9 +11,18 @@ export const ZOOM_DETAIL_ENTER_LOW = 0.55
 /** Zoom level at or above which full canvas detail returns (hysteresis gap prevents flicker). */
 export const ZOOM_DETAIL_EXIT_LOW = 0.62
 
-// Match --text-block and --text-group. React Flow scales both the text and its box.
+/** Minimum on-screen height of block and group names in pixels when zoomed out. */
+export const MIN_SCREEN_NAME_PX = 11
+
+/** Target on-screen font size for block names when zoomed out (buffer avoids subpixel dips under 11 px). */
+export const LOW_ZOOM_BLOCK_PX = 11.2
+
+// Match --text-block and --text-group.
 const BLOCK_FONT_PX = 13
 const GROUP_FONT_PX = 12
+
+/** Preferred on-screen font sizes for group names when zoomed out, falling back toward 11.2 px. */
+const GROUP_CANDIDATE_PX = [14, 13, 12, LOW_ZOOM_BLOCK_PX] as const
 
 const BLOCK_PAD_X = 10
 const BLOCK_PAD_Y = 8
@@ -57,7 +66,11 @@ function fitsTwoLines(name: string, fontSizePx: number, maxWidth: number, measur
   return widest !== null && widest <= maxWidth
 }
 
-/** Fit in canvas units so zooming alone never changes the line breaks. */
+/**
+ * Decides whether a block or group name fits inside its box at or above `MIN_SCREEN_NAME_PX` on
+ * screen at `zoom`, given its box size in canvas units. Returns `{ shown: false }` rather than
+ * shrinking below the readable floor or overflowing the box.
+ */
 export function fitNameAtZoom(
   name: string,
   boxWidth: number,
@@ -75,13 +88,23 @@ export function fitNameAtZoom(
   const availH = boxHeight - padY
   if (availW <= 0 || availH <= 0) return { shown: false }
 
-  const fontSizePx = kind === 'group' ? GROUP_FONT_PX : BLOCK_FONT_PX
-  const lineH = fontSizePx * LINE_HEIGHT_RATIO
-  if (lineH <= availH && measure(trimmed, fontSizePx) <= availW) {
-    return { shown: true, fontSizePx, wrap: false }
+  const candidates = kind === 'group' ? GROUP_CANDIDATE_PX : [LOW_ZOOM_BLOCK_PX]
+  const baseCanvasPx = kind === 'group' ? GROUP_FONT_PX : BLOCK_FONT_PX
+
+  // Prefer a single readable line before wrapping so names stay compact inside their boxes.
+  for (const screenPx of candidates) {
+    const fontSizePx = Math.max(baseCanvasPx, screenPx / zoom)
+    const lineH = fontSizePx * LINE_HEIGHT_RATIO
+    if (lineH <= availH && measure(trimmed, fontSizePx) <= availW) {
+      return { shown: true, fontSizePx, wrap: false }
+    }
   }
-  if (lineH * 2 <= availH && fitsTwoLines(trimmed, fontSizePx, availW, measure)) {
-    return { shown: true, fontSizePx, wrap: true }
+  for (const screenPx of candidates) {
+    const fontSizePx = Math.max(baseCanvasPx, screenPx / zoom)
+    const lineH = fontSizePx * LINE_HEIGHT_RATIO
+    if (lineH * 2 <= availH && fitsTwoLines(trimmed, fontSizePx, availW, measure)) {
+      return { shown: true, fontSizePx, wrap: true }
+    }
   }
   return { shown: false }
 }
@@ -205,11 +228,13 @@ export function applyLowZoomLabels(
       el.removeAttribute('data-name-hidden')
       el.removeAttribute('data-name-shown')
       el.removeAttribute('data-name-wrap')
+      el.style.removeProperty('--low-zoom-font')
     }
     for (const el of blocks) {
       el.removeAttribute('data-name-hidden')
       el.removeAttribute('data-name-shown')
       el.removeAttribute('data-name-wrap')
+      el.style.removeProperty('--low-zoom-font')
       el.style.removeProperty('--low-zoom-wrap-w')
     }
     return
@@ -232,7 +257,6 @@ export function applyLowZoomLabels(
 
   const groupWrites: Array<{ el: HTMLElement; fit: LowZoomFit }> = []
   const obstacles: LabelBox[] = []
-  const labelScreenH = Math.ceil(BLOCK_FONT_PX * zoom * LINE_HEIGHT_RATIO) + 2
 
   for (const el of groups) {
     const wrapper = el.parentElement
@@ -250,11 +274,11 @@ export function applyLowZoomLabels(
     groupWrites.push({ el, fit })
     if (fit.shown) {
       const textW = Math.min(width, fit.wrap ? width - GROUP_PAD_X : groupMeasure(rawName.trim(), fit.fontSizePx))
-      const titleH = (fit.wrap ? 2 : 1) * fit.fontSizePx * LINE_HEIGHT_RATIO * zoom + 4
-      const titleW = textW * zoom + 8
+      const titleH = (fit.wrap ? 2 : 1) * fit.fontSizePx * LINE_HEIGHT_RATIO * zoom + 4 * zoom
+      const titleW = textW * zoom + 8 * zoom
       obstacles.push({
         x: boxRect.left - surfaceRect.left,
-        y: boxRect.top - surfaceRect.top - (4 * zoom) - titleH,
+        y: boxRect.top - surfaceRect.top - 4 * zoom - titleH,
         w: titleW,
         h: titleH,
       })
@@ -269,7 +293,7 @@ export function applyLowZoomLabels(
 
   const blockCandidates: BlockNameCandidate[] = []
   const allBlockBoxes: Array<{ id: string; box: LabelBox }> = []
-  const blockEls = new Map<string, { el: HTMLElement; wrapWidthPx: number | null }>()
+  const blockEls = new Map<string, { el: HTMLElement; fit: LowZoomFit; wrapWidthPx: number | null }>()
   const inFrame = (r: LabelBox) =>
     r.x >= 4 && r.x + r.w <= surfaceRect.width - 4 && r.y >= 4 && r.y + r.h <= surfaceRect.height - 4
 
@@ -293,10 +317,11 @@ export function applyLowZoomLabels(
     const wrapWidthPx = twoLineCanvasW !== null
       ? Math.min(Math.max(0, Math.floor(width - BLOCK_PAD_X)), Math.ceil(twoLineCanvasW) + 4)
       : null
-    blockEls.set(id, { el, wrapWidthPx })
+    blockEls.set(id, { el, fit, wrapWidthPx })
     if (!fit.shown) continue
 
-    const labelW = Math.ceil(measure(rawName, fit.fontSizePx) * zoom) + 4
+    const labelW = Math.ceil(measure(rawName, fit.fontSizePx) * zoom) + 2
+    const labelScreenH = Math.ceil(fit.fontSizePx * zoom * LINE_HEIGHT_RATIO) + 2
     const oneLine: LabelBox = {
       x: box.x + (box.w - labelW) / 2,
       y: box.y + (box.h - labelScreenH) / 2,
@@ -306,7 +331,7 @@ export function applyLowZoomLabels(
     const twoLineH = Math.ceil(2 * fit.fontSizePx * zoom * LINE_HEIGHT_RATIO) + 2
     const wrapped: LabelBox | null = twoLineCanvasW !== null
       ? (() => {
-          const w = Math.ceil(twoLineCanvasW * zoom) + 4
+          const w = Math.ceil(twoLineCanvasW * zoom) + 2
           const rect: LabelBox = { x: box.x + (box.w - w) / 2, y: box.y + (box.h - twoLineH) / 2, w, h: twoLineH }
           return inFrame(rect) ? rect : null
         })()
@@ -331,30 +356,35 @@ export function applyLowZoomLabels(
       el.setAttribute('data-name-hidden', 'true')
       el.removeAttribute('data-name-shown')
       el.removeAttribute('data-name-wrap')
+      el.style.removeProperty('--low-zoom-font')
     } else {
       el.removeAttribute('data-name-hidden')
       el.setAttribute('data-name-shown', 'true')
       if (fit.wrap) el.setAttribute('data-name-wrap', 'true')
       else el.removeAttribute('data-name-wrap')
+      el.style.setProperty('--low-zoom-font', `${fit.fontSizePx.toFixed(1)}px`)
     }
   }
 
-  for (const [id, { el, wrapWidthPx }] of blockEls) {
+  for (const [id, { el, fit, wrapWidthPx }] of blockEls) {
     const choice = shownBlocks.get(id)
-    if (!choice) {
+    if (!choice || !fit.shown) {
       el.setAttribute('data-name-hidden', 'true')
       el.removeAttribute('data-name-shown')
       el.removeAttribute('data-name-wrap')
+      el.style.removeProperty('--low-zoom-font')
       el.style.removeProperty('--low-zoom-wrap-w')
     } else if (choice.wrap && wrapWidthPx !== null) {
       el.removeAttribute('data-name-hidden')
       el.setAttribute('data-name-shown', 'true')
       el.setAttribute('data-name-wrap', 'true')
+      el.style.setProperty('--low-zoom-font', `${fit.fontSizePx.toFixed(1)}px`)
       el.style.setProperty('--low-zoom-wrap-w', `${wrapWidthPx}px`)
     } else {
       el.removeAttribute('data-name-hidden')
       el.setAttribute('data-name-shown', 'true')
       el.removeAttribute('data-name-wrap')
+      el.style.setProperty('--low-zoom-font', `${fit.fontSizePx.toFixed(1)}px`)
       el.style.removeProperty('--low-zoom-wrap-w')
     }
   }

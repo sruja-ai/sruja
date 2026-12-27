@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   applyLowZoomLabels,
   fitNameAtZoom,
+  LOW_ZOOM_BLOCK_PX,
+  MIN_SCREEN_NAME_PX,
   nextZoomDetail,
   selectVisibleBlockNames,
   ZOOM_DETAIL_ENTER_LOW,
@@ -35,16 +37,39 @@ describe('zoom detail hysteresis', () => {
 })
 
 describe('low-zoom name fitting', () => {
-  it.each(['block', 'group'] as const)('scales %s text with the box and keeps line breaks stable', (kind) => {
-    const fontSizePx = kind === 'block' ? 13 : 12
-    for (const zoom of [0.12, 0.24, 0.5, 1]) {
-      expect(fitNameAtZoom('API', 100, 64, zoom, kind, measure))
-        .toEqual({ shown: true, fontSizePx, wrap: false })
-      expect(fitNameAtZoom('Patient channels', 100, 64, zoom, kind, measure))
-        .toEqual({ shown: true, fontSizePx, wrap: true })
-      expect(fitNameAtZoom('Patient channels', 100, 30, zoom, kind, measure)).toEqual({ shown: false })
-      expect(fitNameAtZoom('Appointments', 80, 64, zoom, kind, measure)).toEqual({ shown: false })
-    }
+  it('scales short block names to at least 11 px on screen when they fit inside their box', () => {
+    const zoom = 0.34
+    const fit = fitNameAtZoom('Orders', 200, 64, zoom, 'block', measure)
+    expect(fit.shown).toBe(true)
+    if (!fit.shown) return
+    expect(fit.fontSizePx * zoom).toBeGreaterThanOrEqual(MIN_SCREEN_NAME_PX)
+    expect(fit.fontSizePx * zoom).toBeCloseTo(LOW_ZOOM_BLOCK_PX, 2)
+    expect(fit.wrap).toBe(false)
+  })
+
+  it('hides block names that cannot fit inside their box at 11 px instead of shrinking or overflowing', () => {
+    expect(fitNameAtZoom('Appointments database service', 200, 64, 0.34, 'block', measure)).toEqual({ shown: false })
+    expect(fitNameAtZoom('Load balancer', 200, 64, 0.34, 'block', measure)).toEqual({ shown: false })
+    expect(fitNameAtZoom('API', 200, 64, 0.2, 'block', measure)).toEqual({ shown: false })
+    expect(fitNameAtZoom('API', 200, 64, 0.12, 'block', measure)).toEqual({ shown: false })
+  })
+
+  it('enlarges group names and wraps them onto two lines where space allows', () => {
+    const large = fitNameAtZoom('Booking core', 700, 924, 0.24, 'group', measure)
+    expect(large.shown).toBe(true)
+    if (!large.shown) return
+    expect(large.fontSizePx * 0.24).toBeGreaterThanOrEqual(13)
+    expect(large.wrap).toBe(false)
+
+    const tallNarrow = fitNameAtZoom('Patient channels', 280, 274, 0.24, 'group', measure)
+    expect(tallNarrow.shown).toBe(true)
+    if (!tallNarrow.shown) return
+    expect(tallNarrow.fontSizePx * 0.24).toBeGreaterThanOrEqual(MIN_SCREEN_NAME_PX)
+    expect(tallNarrow.wrap).toBe(true)
+  })
+
+  it('hides group names that do not fit even wrapped at 11 px', () => {
+    expect(fitNameAtZoom('Patient channels', 280, 274, 0.12, 'group', measure)).toEqual({ shown: false })
   })
 
   it('handles empty names and invalid zoom safely', () => {
@@ -183,11 +208,11 @@ describe('applyLowZoomLabels DOM updates', () => {
     return block
   }
 
-  it('hides overflowing names, marks fitting ones, and clears wrap width on exit to full zoom', () => {
-    const zoom = 0.24
+  it('applies --low-zoom-font only to fitting names, hides overflowing ones, and clears all low-zoom styles on exit', () => {
+    const zoom = 0.34
     const shortBlock = makeBlock('short', 'API', 200, 64, zoom, 100, 100)
-    const longBlock = makeBlock('long', 'Appointments database service', 80, 64, zoom, 300, 100)
-    const wrappedBlock = makeBlock('wrap', 'Merchant store', 100, 112, zoom, 500, 100)
+    const longBlock = makeBlock('long', 'Appointments database service', 200, 64, zoom, 300, 100)
+    const wrappedBlock = makeBlock('wrap', 'Merchant store', 200, 112, zoom, 500, 100)
     const blocks = [shortBlock, longBlock, wrappedBlock]
     const groupWrapper = makeElement({
       attrs: { 'data-id': 'grp' },
@@ -203,7 +228,6 @@ describe('applyLowZoomLabels DOM updates', () => {
       rect: { left: 40, top: 200, width: 144 * 0.25, height: 120 * 0.25 },
       style: { width: '144px', height: '120px' },
     })
-    // At 12px, letter spacing pushes the estimated width from 134.4 to 136.8 in 136px of space.
     const tightGroupName = makeElement({ text: 'ABCDEFGHIJKLMNOPQRST' })
     const tightGroup = makeElement()
     tightGroup.parentElement = tightGroupWrapper
@@ -225,26 +249,36 @@ describe('applyLowZoomLabels DOM updates', () => {
       expect(shortBlock.getAttribute('data-name-shown')).toBe('true')
       expect(shortBlock.getAttribute('data-name-hidden')).toBeNull()
       expect(shortBlock.getAttribute('data-name-wrap')).toBeNull()
+      expect(Number.parseFloat(shortBlock.style.getPropertyValue('--low-zoom-font')) * zoom).toBeGreaterThanOrEqual(MIN_SCREEN_NAME_PX)
 
       expect(longBlock.getAttribute('data-name-hidden')).toBe('true')
       expect(longBlock.getAttribute('data-name-shown')).toBeNull()
+      expect(longBlock.style.getPropertyValue('--low-zoom-font')).toBe('')
 
       expect(wrappedBlock.getAttribute('data-name-shown')).toBe('true')
       expect(wrappedBlock.getAttribute('data-name-wrap')).toBe('true')
-      expect(Number.parseInt(wrappedBlock.style.getPropertyValue('--low-zoom-wrap-w'), 10)).toBeLessThanOrEqual(90)
+      expect(Number.parseFloat(wrappedBlock.style.getPropertyValue('--low-zoom-font')) * zoom).toBeGreaterThanOrEqual(MIN_SCREEN_NAME_PX)
+      expect(Number.parseInt(wrappedBlock.style.getPropertyValue('--low-zoom-wrap-w'), 10)).toBeLessThanOrEqual(190)
 
       expect(group.getAttribute('data-name-shown')).toBe('true')
       expect(group.getAttribute('data-name-hidden')).toBeNull()
+      expect(Number.parseFloat(group.style.getPropertyValue('--low-zoom-font')) * zoom).toBeGreaterThanOrEqual(MIN_SCREEN_NAME_PX)
 
-      applyLowZoomLabels(surface as unknown as HTMLElement, 'low', 0.25)
+      // At 20% zoom, 64 px-tall blocks cannot fit 11 px text without overflowing, so all hide.
+      applyLowZoomLabels(surface as unknown as HTMLElement, 'low', 0.2)
+      expect(shortBlock.getAttribute('data-name-hidden')).toBe('true')
+      expect(shortBlock.getAttribute('data-name-shown')).toBeNull()
+      expect(shortBlock.style.getPropertyValue('--low-zoom-font')).toBe('')
       expect(tightGroup.getAttribute('data-name-hidden')).toBe('true')
       expect(tightGroup.getAttribute('data-name-shown')).toBeNull()
+      expect(tightGroup.style.getPropertyValue('--low-zoom-font')).toBe('')
 
       applyLowZoomLabels(surface as unknown as HTMLElement, 'full', 1)
       for (const el of [...blocks, ...groups]) {
         expect(el.getAttribute('data-name-hidden')).toBeNull()
         expect(el.getAttribute('data-name-shown')).toBeNull()
         expect(el.getAttribute('data-name-wrap')).toBeNull()
+        expect(el.style.getPropertyValue('--low-zoom-font')).toBe('')
         expect(el.style.getPropertyValue('--low-zoom-wrap-w')).toBe('')
       }
     } finally {

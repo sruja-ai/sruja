@@ -1148,6 +1148,7 @@ button.block__badge {
 }
 
 .canvas[data-zoom-detail='low'] .block[data-name-shown='true'] .block__name {
+  font-size: max(var(--text-block), var(--low-zoom-font, 0px));
   line-height: var(--leading-none);
   white-space: nowrap;
 }
@@ -1179,6 +1180,7 @@ button.block__badge {
   padding: 2px 4px;
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--canvas) 92%, transparent);
+  font-size: max(var(--text-group), var(--low-zoom-font, 0px));
   line-height: var(--leading-none);
 }
 
