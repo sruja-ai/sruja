@@ -26,8 +26,9 @@ describe('the Firebase check of a session bearer token', () => {
     auth.verifyIdToken.mockResolvedValue({
       uid: 'user-1',
       hd: 'example.com',
+      hdSub: 'google-sub-1',
       auth_time: 1760000000,
-      firebase: { sign_in_provider: 'google.com' },
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['google-sub-1'] } },
     })
 
     const said = await sessionDeps('client-id').verifyFirebase('bearer')
@@ -35,6 +36,72 @@ describe('the Firebase check of a session bearer token', () => {
     expect(said).toEqual({ uid: 'user-1', hd: 'example.com', authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
     // `true` also checks the session was not revoked.
     expect(auth.verifyIdToken).toHaveBeenCalledWith('bearer', true)
+  })
+
+  it('drops hd when hdSub differs from the linked Google identity', async () => {
+    auth.verifyIdToken.mockResolvedValue({
+      uid: 'user-1',
+      hd: 'example.com',
+      hdSub: 'workspace-sub',
+      auth_time: 1760000000,
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['personal-sub'] } },
+    })
+
+    const said = await sessionDeps('client-id').verifyFirebase('bearer')
+
+    expect(said).toEqual({ uid: 'user-1', hd: undefined, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
+  })
+
+  it.each([
+    ['missing hdSub', { hd: 'example.com', firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['google-sub-1'] } } }],
+    ['missing google identity', { hd: 'example.com', hdSub: 'google-sub-1', firebase: { sign_in_provider: 'google.com' } }],
+  ])('drops hd when %s', async (_case, claims) => {
+    auth.verifyIdToken.mockResolvedValue({ uid: 'user-1', auth_time: 1760000000, ...claims })
+
+    const said = await sessionDeps('client-id').verifyFirebase('bearer')
+
+    expect(said).toEqual({ uid: 'user-1', hd: undefined, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
+  })
+
+  it('keeps personalGoogle when personalGoogleSub matches the linked Google identity', async () => {
+    auth.verifyIdToken.mockResolvedValue({
+      uid: 'user-1',
+      personalGoogle: true,
+      personalGoogleSub: 'personal-sub',
+      auth_time: 1760000000,
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['personal-sub'] } },
+    })
+
+    const said = await sessionDeps('client-id').verifyFirebase('bearer')
+
+    expect(said).toEqual({ uid: 'user-1', hd: undefined, personalGoogle: true, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
+  })
+
+  it('omits personalGoogle when personalGoogleSub differs from the linked Google identity', async () => {
+    auth.verifyIdToken.mockResolvedValue({
+      uid: 'user-1',
+      personalGoogle: true,
+      personalGoogleSub: 'personal-sub',
+      auth_time: 1760000000,
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['other-sub'] } },
+    })
+
+    const said = await sessionDeps('client-id').verifyFirebase('bearer')
+
+    expect(said).toEqual({ uid: 'user-1', hd: undefined, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
+    expect(said).not.toHaveProperty('personalGoogle')
+  })
+
+  it.each([
+    ['missing personalGoogleSub', { personalGoogle: true, firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['personal-sub'] } } }],
+    ['missing google identity', { personalGoogle: true, personalGoogleSub: 'personal-sub', firebase: { sign_in_provider: 'google.com' } }],
+  ])('omits personalGoogle when %s', async (_case, claims) => {
+    auth.verifyIdToken.mockResolvedValue({ uid: 'user-1', auth_time: 1760000000, ...claims })
+
+    const said = await sessionDeps('client-id').verifyFirebase('bearer')
+
+    expect(said).toEqual({ uid: 'user-1', hd: undefined, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
+    expect(said).not.toHaveProperty('personalGoogle')
   })
 
   it('answers with nothing when the account is gone or the token is not good', async () => {

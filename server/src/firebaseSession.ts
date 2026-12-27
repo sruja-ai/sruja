@@ -19,10 +19,25 @@ export function sessionDeps(googleClientId: string): SessionDeps {
       try {
         // `true` also checks the session was not revoked, so a disabled or deleted account loses access at once.
         const decoded = await auth.verifyIdToken(bearer, true)
+        const googleIds: unknown = decoded.firebase?.identities?.['google.com']
+        const googleSub = Array.isArray(googleIds) && typeof googleIds[0] === 'string' && googleIds[0] !== '' ? googleIds[0] : undefined
+        const hd =
+          typeof decoded.hd === 'string' &&
+          decoded.hd !== '' &&
+          typeof decoded.hdSub === 'string' &&
+          decoded.hdSub !== '' &&
+          decoded.hdSub === googleSub
+            ? decoded.hd
+            : undefined
+        const personalGoogle =
+          decoded.personalGoogle === true &&
+          typeof decoded.personalGoogleSub === 'string' &&
+          decoded.personalGoogleSub !== '' &&
+          decoded.personalGoogleSub === googleSub
         return {
           uid: decoded.uid,
-          hd: typeof decoded.hd === 'string' ? decoded.hd : undefined,
-          ...(decoded.personalGoogle === true ? { personalGoogle: true } : {}),
+          hd,
+          ...(personalGoogle ? { personalGoogle: true } : {}),
           authTime: decoded.auth_time,
           signInProvider: decoded.firebase?.sign_in_provider,
           email: decoded.email,
