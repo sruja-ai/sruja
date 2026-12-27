@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { versionLinkTo } from '../io/shareAddress.ts'
+import { versionLinkTo } from '../io/versionLink.ts'
 import type { LinkAccess } from '../io/linkAccess.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { fetchLinkAccess } from '../io/teamAccess.ts'

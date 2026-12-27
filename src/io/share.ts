@@ -1,4 +1,4 @@
-export { type SharedLink, type OpenedLink, isLinkMadeAt, newShareId, newShareWord, linkTo, linkToHere, versionLinkTo, sharedLinkIn, linkTargetIn, systemInLink } from './shareAddress.ts'
+export { type SharedLink, type OpenedLink, isLinkMadeAt, newShareId, newShareWord, linkTo, linkToHere, sharedLinkIn, linkTargetIn, systemInLink } from './shareAddress.ts'
 import type { Landing } from './compare.ts'
 import { EDIT_HEADER, PROOF_HEADER, sharePath } from './shareProtocol.ts'
 import { WAIT_ASK, WAIT_READ, WAIT_SEND, askShareServiceFor, readRefusal } from './shareRequest.ts'
@@ -112,13 +112,6 @@ export async function fetchTeamShare(id: string, idToken: string, portfolio = fa
     : { ok: false, reason: 'bad-answer' }
 }
 
-export async function endTeamShare(id: string, idToken: string): Promise<Reply<undefined>> {
-  const response = await askShareServiceFor(sharePath(id), { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (response.status === 404) return { ok: true, value: undefined }
-  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response), status: response.status }
-}
-
 /** The head of a team link: the newest version's number, when it was published, and the note it went out with. */
 export type TeamHead = { version: number; publishedAt: string; note: string; landing?: Landing }
 
@@ -218,21 +211,3 @@ export async function listWatching(idToken: string): Promise<Reply<Watching[]>> 
 export type TeamHook = { n: number; host: string; last4: string; failures: number; disabled: boolean }
 
 export type MyShare = { id: string; title: string; mode: 'link' | 'team'; expiresAt: string; updatedAt: string }
-
-/** The shares this Firebase user made, on any device. Live ones only; list fields, never a diagram body. */
-export async function listMyShares(idToken: string): Promise<Reply<MyShare[]>> {
-  const response = await askShareServiceFor('/me/shares', { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (!response.ok) return { ok: false, reason: await readRefusal(response) }
-  const body = (await response.json().catch(() => null)) as { shares?: MyShare[] } | null
-  return Array.isArray(body?.shares) ? { ok: true, value: body.shares } : { ok: false, reason: 'bad-answer' }
-}
-
-
-/** Stops an owned share by Firebase identity, without its word. */
-export async function endOwnedShare(id: string, idToken: string): Promise<Reply<undefined>> {
-  const response = await askShareServiceFor(sharePath(id), { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (response.status === 404) return { ok: true, value: undefined }
-  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await readRefusal(response) }
-}

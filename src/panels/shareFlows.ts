@@ -1,3 +1,4 @@
+import { endTeamShare } from '../io/ownedShares.ts'
 /*
  * What the share sheets ask of the service, kept apart from what they draw: the publish of the next
  * version, the bringing back of the latest, the channels, and the stopping. Each is told how to say
@@ -9,7 +10,7 @@ import { compareDesigns, diffDesigns, landingBlockOf, publishedTextOf, summarize
 import { otherPacksOf } from '../packs/appRegistry.ts'
 import type { Landing, PublishedEntry } from '../io/compare.ts'
 import { sendTeamShare } from '../io/teamPublish.ts'
-import { endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, shareRefusalReason } from '../io/share.ts'
+import { fetchTeamHead, fetchTeamShare, fetchTeamVersion, shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
 import { firebaseAuth, ownerOf, isPersonalAccount } from '../io/firebaseAuth.ts'
 import { signInForTeamLinksMessage } from '../io/githubSignIn.ts'

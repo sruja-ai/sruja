@@ -1,7 +1,7 @@
+import { endTeamShare } from './ownedShares.ts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addTeamHook, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook } from './teamPublish.ts'
 import {
-  endTeamShare,
   fetchTeamHead,
   fetchTeamShare,
   fetchTeamVersion,
