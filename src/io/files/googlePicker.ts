@@ -95,13 +95,14 @@ function runPicker(
   picker: GooglePickerApi,
   config: DriveConfig,
   token: string,
-  view: DocsView,
+  views: DocsView[],
   options: { title: string; selectableMimeTypes?: string; markFolders?: boolean },
 ): Promise<PickedItem | null> {
   const errorAction = picker.Action.ERROR ?? 'error'
   return new Promise((resolve, reject) => {
     const builder = new picker.PickerBuilder()
-      .addView(view)
+    for (const view of views) builder.addView(view)
+    builder
       .setOAuthToken(token)
       .setDeveloperKey(config.apiKey)
       .setAppId(config.appId)
@@ -131,15 +132,25 @@ function runPicker(
   })
 }
 
+/** Returns a view of the person's own and shared-with-them files, then one of shared drives. `setEnableDrives(true)` leaves
+ * everything but shared drives out of a view, so one view cannot show both. */
+function driveViews(makeView: () => DocsView): DocsView[] {
+  const sharedDrives = makeView()
+  if (!sharedDrives.setEnableDrives) return [makeView()]
+  return [makeView(), sharedDrives.setEnableDrives(true)]
+}
+
 /** Shows the Google Picker for `.json` files (with folder browsing and Shared Drives when selection filtering is supported) and returns the chosen file, or null if closed. */
 export async function pickDriveFile(config: DriveConfig, token: string): Promise<PickedItem | null> {
   const picker = await loadPicker()
   const probe = new picker.PickerBuilder()
   const canFilterSelection = typeof probe.setSelectableMimeTypes === 'function'
-  const view = new picker.DocsView(picker.ViewId.DOCS).setMimeTypes(canFilterSelection ? `${JSON_MIME},${FOLDER_MIME}` : JSON_MIME)
-  if (canFilterSelection) view.setIncludeFolders?.(true)
-  view.setEnableDrives?.(true)
-  return runPicker(picker, config, token, view, {
+  const views = driveViews(() => {
+    const view = new picker.DocsView(picker.ViewId.DOCS).setMimeTypes(canFilterSelection ? `${JSON_MIME},${FOLDER_MIME}` : JSON_MIME)
+    if (canFilterSelection) view.setIncludeFolders?.(true)
+    return view
+  })
+  return runPicker(picker, config, token, views, {
     title: 'Open a diagram from Google Drive',
     selectableMimeTypes: canFilterSelection ? JSON_MIME : undefined,
     markFolders: true,
@@ -149,11 +160,13 @@ export async function pickDriveFile(config: DriveConfig, token: string): Promise
 /** Shows the Google Picker in folder-selection mode and returns the chosen destination folder, or null if closed. */
 export async function pickDriveFolder(config: DriveConfig, token: string): Promise<{ id: string; name: string } | null> {
   const picker = await loadPicker()
-  const view = new picker.DocsView(picker.ViewId.FOLDERS ?? picker.ViewId.DOCS).setMimeTypes(FOLDER_MIME)
-  view.setIncludeFolders?.(true)
-  view.setSelectFolderEnabled?.(true)
-  view.setEnableDrives?.(true)
-  return runPicker(picker, config, token, view, {
+  const views = driveViews(() => {
+    const view = new picker.DocsView(picker.ViewId.FOLDERS ?? picker.ViewId.DOCS).setMimeTypes(FOLDER_MIME)
+    view.setIncludeFolders?.(true)
+    view.setSelectFolderEnabled?.(true)
+    return view
+  })
+  return runPicker(picker, config, token, views, {
     title: 'Choose a folder on Google Drive',
   })
 }
