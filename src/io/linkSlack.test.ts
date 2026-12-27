@@ -15,7 +15,7 @@ const posts: string[] = []
 // Slack as a test needs it: one workspace with Ben in it, and a record of every message.
 const slack = {
   authorizeUrl: (redirect: string, state: string) => `https://slack.com/oauth/v2/authorize?redirect_uri=${encodeURIComponent(redirect)}&state=${state}`,
-  install: async () => ({ teamId: 'T-ACME', teamName: 'Acme', token: 'xoxb-fake-token', scopes: ['chat:write', 'users:read.email'] }),
+  install: async () => ({ teamId: 'T-ACME', teamName: 'Acme', token: 'xoxb-fake-token', scopes: ['chat:write', 'users:read', 'users:read.email'] }),
   lookupByEmail: async (_token: string, email: string) => ({ ok: true as const, user: { id: 'UBEN1', team_id: 'T-ACME', profile: { email } } }),
   postDirect: async (_token: string, userId: string, text: string) => {
     posts.push(`${userId}:${text}`)

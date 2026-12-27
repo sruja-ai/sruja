@@ -364,8 +364,10 @@ The brief asked for the simplest option, recorded here.
   (#1078, 27 December).** Over a directory sync or a picker of our own: Slack itself finds the person
   with the address the review already names, so no teammate list is read and no account is matched in
   Sruja. The workspace is bound to the link by an OAuth install whose one-time state the service keeps
-  on the link for the owner who asked, and the bot token never leaves the service. Chosen because the
-  alternative, a channel webhook, tells everyone and so cannot carry a private assignment; the
+  on the link for the owner who asked, and the bot token never leaves the service. The app asks for the
+  two scopes a notice needs and for `users:read`, which Slack requires beside `users:read.email` and
+  which the service never uses to list people; a test holds it to its three Slack addresses. Chosen
+  because the alternative, a channel webhook, tells everyone and so cannot carry a private assignment; the
   channel hooks stay as they were. **The claim is kept before the message is sent**, keyed by workspace,
   link creation, version, recipient and assignment generation: a retry after Slack confirmed, or did not
   confirm, sends nothing again, since telling a person twice is worse than a copy of the link. A refusal

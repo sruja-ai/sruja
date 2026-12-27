@@ -21,7 +21,7 @@ Set the following service environment variables to `true` only after the prerequ
 | `REVIEW_WRITES` | `VITE_VERSION_REVIEW` | [Version review storage and index](#turning-reviews-on) |
 | `NOTICE_WRITES` | `VITE_DISCUSSION_NOTICES` and `VITE_TEAM_DISCUSSION` | [Notice expiry](#turning-notices-on) |
 | `DEPENDANTS` | `VITE_DEPENDANTS` | [Compatible publishers](#turning-dependants-on) |
-| `SLACK_NOTIFY` | `VITE_SLACK_NOTIFY` | [A Slack app with two scopes and a redirect URL](#private-slack-notification-of-a-review) |
+| `SLACK_NOTIFY` | `VITE_SLACK_NOTIFY` | [A Slack app with three scopes and a redirect URL](#private-slack-notification-of-a-review) |
 
 The optional teammate access scan uses `GET /s/<name>/review?view=assignments` for each owned team link. Only callers allowed to request reviews can read this list. Each outstanding assignment includes a version number and address for matching in the browser. Decisions, notes, account IDs and versions no longer in history are excluded.
 
@@ -51,7 +51,7 @@ for sruja.ai. A self-hosted build can use different settings.
 | Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
 | Version reviews | `VITE_VERSION_REVIEW` set by repository variable | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
 | Dependants | `VITE_DEPENDANTS` set by repository variable | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
-| Private Slack notifications | `VITE_SLACK_NOTIFY` unset | `SLACK_NOTIFY=false` | Make the Slack app with its two scopes only after an independent access review and a maintainer's approval of the new credentials. No live installation was made. |
+| Private Slack notifications | `VITE_SLACK_NOTIFY` unset | `SLACK_NOTIFY=false` | Make the Slack app with its three scopes only after an independent access review and a maintainer's approval of the new credentials. No live installation was made. |
 
 [Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,
 measure startup budgets on Linux with all four client features compiled in. Enable and verify the service
@@ -483,12 +483,21 @@ sent without that press, for that reviewer; no channel is posted to; no email is
 The message is the version number and a link to that exact version, `#s=<id>&v=<version>&m=<linkMadeAt>`, and nothing
 else: no diagram data, note or address. This is separate from the chat channels above, which are told of every publish.
 
-**The Slack app.** Make one Slack app with a bot token and these two scopes, and no more:
+**The Slack app.** Make one Slack app with a bot token and these three scopes, and no more:
 
 | Scope | What it is for |
 | --- | --- |
-| `users:read.email` | `users.lookupByEmail`: find the Slack user whose address is the one the review names. |
 | `chat:write` | `chat.postMessage` with the user's id as the channel: one direct message. No `im:write` is needed. |
+| `users:read.email` | `users.lookupByEmail`: find the Slack user whose address is the one the review names. |
+| `users:read` | Nothing of its own. Slack's page for `users:read.email` says that scope *must be requested at the same time as* `users:read`, so it is asked for with it. |
+
+`users:read` on its own would let an app list the people of a workspace (`users.list`, `users.info`) and their
+presence. Sruja never calls a method of it: the service speaks to Slack in three places only, the code exchange,
+`users.lookupByEmail` and `chat.postMessage`, and the tests pin those addresses. A workspace admin who reads the install
+screen will see *View people in a workspace* beside the two permissions the feature needs; that is the cost of the address
+lookup, and the owner should know it before connecting. The list of scopes is written as Slack's guidance writes it,
+comma-separated, and the scopes Slack says it granted are kept with the installation; a token held back one of the three
+is connected but tells nobody (`slack-scope`) until the owner connects again.
 
 Add the service's callback URL, `<service origin>/s/<name>/slack/callback` for any `<name>`, under *Redirect URLs*. Slack
 matches the whole address, so the origin must be the one people reach. No signing secret, event subscription or user
@@ -533,7 +542,7 @@ new collection, TTL policy or index is needed.
 
 Off until the service environment has `SLACK_NOTIFY=true`, and the site build has `VITE_SLACK_NOTIFY=1`. Reading the
 connection state needs the switch and no app: it says whether a workspace is connected. Turn it on only after the
-Slack app exists with its two scopes and its redirect URL, and after reviews are on, since a notice needs a review
+Slack app exists with its three scopes and its redirect URL, and after reviews are on, since a notice needs a review
 assignment. A service from before this one sends nothing to Slack and, at the next publish, drops the `slack` field
 with the rest of the link document it rewrites: rolling back is safe for who is told, and the owner connects again
 after rolling forward. An independent access review and a maintainer's approval of the new credentials are required

@@ -19,7 +19,7 @@ const fakeSlack = () => {
     posts,
     provider: {
       authorizeUrl: (redirect, state) => `https://slack.com/oauth/v2/authorize?redirect_uri=${encodeURIComponent(redirect)}&state=${state}`,
-      install: async () => ({ teamId: 'T-SMOKE', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read.email'] }),
+      install: async () => ({ teamId: 'T-SMOKE', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'] }),
       lookupByEmail: async (_token, email) => ({ ok: true, user: { id: 'UBEN1', team_id: 'T-SMOKE', profile: { email } } }),
       postDirect: async (_token, userId, text) => {
         posts.push(`${userId}:${text}`)

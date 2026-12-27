@@ -1,4 +1,4 @@
-import { SLACK_SCOPES } from './slackRules.ts'
+import { readGrantedScopes, SLACK_SCOPES, SLACK_SCOPE_SEPARATOR } from './slackRules.ts'
 
 /*
  * Talks to Slack for one link's installation: exchanges the code of an install for its bot token, finds the user with an
@@ -38,9 +38,12 @@ const TOO_MANY = new Set(['ratelimited', 'rate_limited', 'message_limit_exceeded
 /** Its words for a fault after which something may have happened after all. */
 const MAYBE_DONE = new Set(['internal_error', 'fatal_error'])
 
-/** The page Slack sends the person back to after they choose a workspace, with the one-time state that binds it to one link. */
+/**
+ * The page Slack sends the person back to after they choose a workspace, with the one-time state that binds it to one link. Slack's
+ * own guidance writes the scopes as a comma-separated list; the encoding of the query is left to the URL, as Slack's own libraries do.
+ */
 export const slackAuthorizeUrl = (clientId: string, redirectUri: string, state: string): string =>
-  `https://slack.com/oauth/v2/authorize?${new URLSearchParams({ client_id: clientId, scope: SLACK_SCOPES.join(' '), redirect_uri: redirectUri, state })}`
+  `https://slack.com/oauth/v2/authorize?${new URLSearchParams({ client_id: clientId, scope: SLACK_SCOPES.join(SLACK_SCOPE_SEPARATOR), redirect_uri: redirectUri, state })}`
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -98,7 +101,7 @@ export function slackProvider(settings: SlackProviderSettings, post: Post = (url
       if (!answer.ok) return { ok: false, reason: answer.reason === 'uncertain' ? 'uncertain' : 'invalid' }
       const { access_token, scope, team } = answer.body
       if (typeof access_token !== 'string' || access_token === '' || !isRecord(team) || typeof team.id !== 'string' || typeof team.name !== 'string') return { ok: false, reason: 'invalid' }
-      return { teamId: team.id, teamName: team.name, token: access_token, scopes: typeof scope === 'string' ? scope.split(',').map((one) => one.trim()).filter((one) => one !== '') : [] }
+      return { teamId: team.id, teamName: team.name, token: access_token, scopes: readGrantedScopes(scope) }
     },
     async lookupByEmail(token, email) {
       const answer = sorted(await ask(post, `${API}users.lookupByEmail?${new URLSearchParams({ email })}`, { method: 'GET', headers: bearer(token) }, timeoutMs), false)

@@ -112,7 +112,7 @@ export function slackRefusalReason(reason: Refusal, reviewer: string): string {
     case 'slack-revoked':
       return 'Slack no longer accepts this link’s app, so nothing was sent. The owner must connect Slack again; copy the message instead.'
     case 'slack-scope':
-      return `The Slack app was not given the two permissions Sruja needs, so nothing was sent to ${reviewer}. The owner must connect again with them; copy the message instead.`
+      return `The Slack app was not given every permission Sruja needs, so nothing was sent to ${reviewer}. The owner must connect again with them; copy the message instead.`
     case 'slack-unmapped':
       return `Slack has no account with the address ${reviewer} in this workspace, so nothing was sent. Check the address, or copy the message instead.`
     case 'slack-guest':

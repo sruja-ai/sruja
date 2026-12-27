@@ -6,8 +6,21 @@ import type { StoredReview } from './reviewDocs.ts'
  * same address. `slackRecords.ts` runs them inside the transaction that read the link as it is.
  */
 
-/** The least a Slack app needs to tell one reviewer privately: open a direct message and post to it, and find a user by their address. */
-export const SLACK_SCOPES = ['chat:write', 'users:read.email'] as const
+/**
+ * The least a Slack app needs to tell one reviewer privately, as Slack's own pages state it: open a direct message and post to it,
+ * find a user by their address, and the companion scope Slack insists on beside it. `users:read` alone would let an app list the
+ * people of a workspace; the service never calls a method of it, and asks for it only because `users:read.email` must be requested
+ * at the same time as `users:read`.
+ */
+export const SLACK_SCOPES = ['chat:write', 'users:read', 'users:read.email'] as const
+
+/** How Slack writes a list of scopes, in its authorize URL and in the scopes it says it granted: separated by commas. */
+export const SLACK_SCOPE_SEPARATOR = ','
+
+/** The scopes Slack granted at an install, as its answer writes them: a text of scopes separated by commas, or by spaces. Anything else is none. */
+export function readGrantedScopes(scope: unknown): string[] {
+  return typeof scope === 'string' ? scope.split(/[,\s]+/).map((one) => one.trim()).filter((one) => one !== '') : []
+}
 
 /** How long the one-time state of a connect is good for, from the press in Sruja to Slack's answer. */
 export const SLACK_CONNECT_FOR = 10 * 60 * 1000
@@ -71,7 +84,10 @@ export function readSlackNotice(value: unknown): SlackNoticeRequest | 'reviewers
   return { action: 'notify', linkMadeAt, version, reviewer: emailOf(reviewer) }
 }
 
-/** Whether an installation was granted every scope a notice needs. One without them is kept, and tells nobody. */
+/**
+ * Whether an installation was granted every scope a notice needs, the companion scope included: Slack granted it at the install or
+ * withheld it, and a notice asked of a token without one is refused before anything is sent. One without them is kept, and tells nobody.
+ */
 export function slackCanNotify(installation: SlackInstallation): boolean {
   return SLACK_SCOPES.every((one) => installation.scopes.includes(one)) && installation.revoked !== true
 }

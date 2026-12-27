@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { alreadyNotified, generationOf, readSlack, readSlackConnect, readSlackNotice, readSlackPending, slackCanNotify, slackRecipientOf, slackWorkspaceOf } from './slackRules.ts'
+import { alreadyNotified, generationOf, readGrantedScopes, readSlack, readSlackConnect, readSlackNotice, readSlackPending, SLACK_SCOPES, slackCanNotify, slackRecipientOf, slackWorkspaceOf } from './slackRules.ts'
 import type { StoredReview } from './reviewDocs.ts'
 
 const BEN = { id: 'U123', team_id: 'T-ACME', profile: { email: 'ben@example.org' }, is_restricted: false, is_ultra_restricted: false, is_bot: false, deleted: false }
-const installation = { teamId: 'T-ACME', teamName: 'Acme', token: 'xoxb-fake', scopes: ['chat:write', 'users:read.email'], by: 'ana', at: '2026-12-24T00:00:00.000Z' }
+const GRANTED = ['chat:write', 'users:read', 'users:read.email']
+const installation = { teamId: 'T-ACME', teamName: 'Acme', token: 'xoxb-fake', scopes: GRANTED, by: 'ana', at: '2026-12-24T00:00:00.000Z' }
 /** A review document with only what a test names. */
 const stored = (over: Partial<StoredReview>): StoredReview => ({ version: 1, fingerprint: '', asked: { uid: 'ana', by: 'ana@example.org', at: 'x' }, publishedBy: 'ana@example.org', note: '', reviewers: [], decisions: [], ...over })
 
@@ -23,9 +24,23 @@ describe('the Slack rules of a link', () => {
     expect(slackWorkspaceOf(installation)).toEqual({ id: 'T-ACME', name: 'Acme', at: installation.at })
   })
 
-  it('needs both scopes to tell anyone, and nothing from a revoked installation', () => {
+  it('asks for the two scopes a notice needs and the one Slack insists on beside them, and for nothing else', () => {
+    // users:read.email must be requested at the same time as users:read (Slack's own page for the scope).
+    expect([...SLACK_SCOPES]).toEqual(['chat:write', 'users:read', 'users:read.email'])
+    expect(readGrantedScopes('chat:write,users:read,users:read.email')).toEqual([...SLACK_SCOPES])
+    expect(readGrantedScopes('chat:write, users:read , users:read.email')).toEqual([...SLACK_SCOPES])
+    expect(readGrantedScopes('chat:write users:read users:read.email')).toEqual([...SLACK_SCOPES])
+    expect(readGrantedScopes('')).toEqual([])
+    for (const none of [undefined, null, 3, ['chat:write']]) expect(readGrantedScopes(none)).toEqual([])
+  })
+
+  it('needs every scope to tell anyone, the companion scope included, and nothing from a revoked installation', () => {
     expect(slackCanNotify(readSlack(installation)!)).toBe(true)
+    expect(slackCanNotify({ ...installation, scopes: [...SLACK_SCOPES, 'chat:write.public'] })).toBe(true)
     expect(slackCanNotify({ ...installation, scopes: ['chat:write'] })).toBe(false)
+    // The pair without users:read is what an app holds that asked for users:read.email alone: Slack withholds the address.
+    expect(slackCanNotify({ ...installation, scopes: ['chat:write', 'users:read.email'] })).toBe(false)
+    expect(slackCanNotify({ ...installation, scopes: ['chat:write', 'users:read'] })).toBe(false)
     expect(slackCanNotify({ ...installation, scopes: ['users:read.email', 'chat:write.public'] })).toBe(false)
     expect(slackCanNotify({ ...installation, revoked: true })).toBe(false)
   })

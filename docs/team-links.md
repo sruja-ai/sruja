@@ -53,7 +53,7 @@ If you named the wrong person, choose **Ask someone else** beside them. This wor
 
 When [Slack notifications are enabled](../server/README.md#private-slack-notification-of-a-review), a review card offers a private Slack message beside each reviewer still to decide, under **Share version N for review**. Sruja sends no email.
 
-1. **Connect.** The owner chooses **Connect Slack** on a review card. A Slack window opens and the owner picks the workspace there. Only that workspace is connected to the link, and the owner can disconnect it at any time. No teammate list is read, and nothing is posted to a channel.
+1. **Connect.** The owner chooses **Connect Slack** on a review card. A Slack window opens and the owner picks the workspace there. Only that workspace is connected to the link, and the owner can disconnect it at any time. No teammate list is read, and nothing is posted to a channel. Slack's install screen names three permissions: sending a message as the app, finding a person by their address, and viewing people in the workspace. The last is there only because Slack grants the address lookup with it and never without it; Sruja does not list the workspace's people.
 2. **Notify.** The owner or a publisher chooses **Notify in Slack** beside a reviewer. Sruja asks Slack for the account with that reviewer's address in the connected workspace and sends it one private message: the version number and a link that opens exactly that version. The message carries no diagram data, note or address, and Slack's preview of the link is turned off.
 3. **Decide in Sruja.** The reviewer opens the link and decides on the version as above. Nothing is decided in Slack.
 

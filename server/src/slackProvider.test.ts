@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { slackAuthorizeUrl, slackProvider, type Post } from './slackProvider.ts'
 
@@ -13,16 +14,23 @@ describe('the Slack provider', () => {
     const url = new URL(slackAuthorizeUrl('1234.5678', 'https://share.example/s/abcdefghijklmnop/slack/callback', 'state-1'))
     expect(`${url.origin}${url.pathname}`).toBe('https://slack.com/oauth/v2/authorize')
     expect(url.searchParams.get('client_id')).toBe('1234.5678')
-    expect(url.searchParams.get('scope')).toBe('chat:write users:read.email')
+    // Slack's guidance writes the scopes as a comma-separated list; users:read.email is requested together with users:read.
+    expect(url.searchParams.get('scope')).toBe('chat:write,users:read,users:read.email')
+    expect(url.search).toContain('scope=chat%3Awrite%2Cusers%3Aread%2Cusers%3Aread.email')
     expect(url.searchParams.get('redirect_uri')).toBe('https://share.example/s/abcdefghijklmnop/slack/callback')
     expect(url.searchParams.get('state')).toBe('state-1')
     expect(slackProvider(SETTINGS).authorizeUrl('https://share.example/cb', 's')).toContain('state=s')
   })
 
   it('exchanges a code for the bot token, and keeps nothing of a refused or empty answer', async () => {
-    const post = line(200, JSON.stringify({ ok: true, access_token: 'xoxb-1', scope: 'chat:write, users:read.email', team: { id: 'T1', name: 'Acme' }, authed_user: { id: 'U9' } }))
+    const post = line(200, JSON.stringify({ ok: true, access_token: 'xoxb-1', scope: 'chat:write,users:read,users:read.email', team: { id: 'T1', name: 'Acme' }, authed_user: { id: 'U9' } }))
     const installed = await slackProvider(SETTINGS, post).install('1.2.3', 'https://share.example/cb')
-    expect(installed).toEqual({ teamId: 'T1', teamName: 'Acme', token: 'xoxb-1', scopes: ['chat:write', 'users:read.email'] })
+    expect(installed).toEqual({ teamId: 'T1', teamName: 'Acme', token: 'xoxb-1', scopes: ['chat:write', 'users:read', 'users:read.email'] })
+    // What Slack says it granted is kept as it comes, so a token held back a scope is known before anything is sent.
+    const granted = async (scope: unknown) => ((await slackProvider(SETTINGS, line(200, JSON.stringify({ ok: true, access_token: 'xoxb-1', scope, team: { id: 'T1', name: 'Acme' } }))).install('c', 'r')) as { scopes?: string[] }).scopes
+    expect(await granted('chat:write, users:read.email')).toEqual(['chat:write', 'users:read.email'])
+    expect(await granted('chat:write users:read users:read.email')).toEqual(['chat:write', 'users:read', 'users:read.email'])
+    expect(await granted(undefined)).toEqual([])
 
     const [url, init] = vi.mocked(post).mock.calls[0]!
     expect(url).toBe('https://slack.com/api/oauth.v2.access')
@@ -96,5 +104,16 @@ describe('the Slack provider', () => {
     const hanging: Post = (_url, init) => new Promise((_done, refuse) => init.signal?.addEventListener('abort', () => refuse(new Error('aborted'))))
     expect(await slackProvider(SETTINGS, hanging, 10).lookupByEmail('xoxb-1', 'ben@example.org')).toEqual({ ok: false, reason: 'failed' })
     expect(await slackProvider(SETTINGS, hanging, 10).postDirect('xoxb-1', 'U1', 'hi')).toEqual({ ok: false, reason: 'uncertain' })
+  })
+
+  it('speaks to Slack in three places only, so the companion scope buys nothing but the address lookup', () => {
+    // `users:read` is asked for because Slack requires it beside `users:read.email`. It would also allow listing a workspace's
+    // people; this holds the provider to the addresses a connect and a notice need, as the wording test holds the words.
+    const source = readFileSync(new URL('./slackProvider.ts', import.meta.url), 'utf8')
+    const literal = [...source.matchAll(/https:\/\/slack\.com\/[A-Za-z0-9./]+/g)].map((one) => one[0]).toSorted()
+    expect(literal).toEqual(['https://slack.com/api/', 'https://slack.com/api/oauth.v2.access', 'https://slack.com/oauth/v2/authorize'])
+    // Two method addresses are built on the API root: the lookup and the post, and no third.
+    expect([...source.matchAll(/\$\{API\}([A-Za-z.]+)/g)].map((one) => one[1]).toSorted()).toEqual(['chat.postMessage', 'users.lookupByEmail'])
+    expect(source).not.toMatch(/users\.(list|info)\b|conversations\.|search\.|team\.info|auth\.revoke/)
   })
 })

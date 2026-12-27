@@ -76,7 +76,7 @@ const env: Omit<Env, 'clientAddress'> = {
   // Turn on only once no revision from before this one takes publishes, or their systems go unrecorded. See the README.
   DEPENDANTS: process.env.DEPENDANTS === 'true',
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://app.sruja.ai',
-  // Turn on only after the Slack app exists with its two scopes and its redirect URL. See the README.
+  // Turn on only after the Slack app exists with its three scopes and its redirect URL. See the README.
   SLACK_NOTIFY: process.env.SLACK_NOTIFY === 'true',
   SLACK,
   SLACK_CALLBACK_ORIGIN: process.env.SLACK_CALLBACK_ORIGIN ?? '',

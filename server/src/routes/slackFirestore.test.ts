@@ -18,7 +18,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
   let post = 'ok'
   const provider: SlackProvider = {
     authorizeUrl: (redirect, state) => `https://slack.com/oauth/v2/authorize?state=${state}&redirect_uri=${encodeURIComponent(redirect)}`,
-    install: async () => ({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read.email'] }),
+    install: async () => ({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read', 'users:read.email'] }),
     lookupByEmail: async (_token, email) => ({ ok: true, user: { id: 'UBEN1', team_id: 'T-ACME', profile: { email } } }),
     postDirect: async (_token, userId, text) => {
       posts.push(`${userId}:${text}`)
@@ -56,7 +56,7 @@ it.runIf(process.env.FIRESTORE_EMULATOR_HOST)('connects a link, and claims, send
     expect(answered.status).toBe(200)
     expect(answered.text).toContain('Slack connected to Sruja')
     const stored = (await linkDoc.get()).data()!
-    expect(JSON.parse(String(stored.slack))).toMatchObject({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, by: 'sana', scopes: ['chat:write', 'users:read.email'] })
+    expect(JSON.parse(String(stored.slack))).toMatchObject({ teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, by: 'sana', scopes: ['chat:write', 'users:read', 'users:read.email'] })
     expect(stored.slackPending).toBeUndefined()
     expect(answered.text).not.toContain(TOKEN)
 

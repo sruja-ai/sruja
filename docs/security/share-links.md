@@ -207,10 +207,13 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
   it. The page Slack sends the person back to, `/s/<name>/slack/callback`, is known by a one-time
   `state` the service wrote for the owner who asked, good for ten minutes and spent once, and is
   counted by address as an anonymous put is: without the state a code is not exchanged. The app is
-  asked for two scopes alone, `chat:write` and `users:read.email`; the person told is found by the
-  address the review already names, and refused unless Slack returns a full member of that workspace
-  holding exactly that address. Nothing in it changes who may open a link. Off until a Slack app
-  exists. [The service's notes](../../server/README.md#private-slack-notification-of-a-review) say
+  asked for three scopes alone: `chat:write`, `users:read.email`, and `users:read`, which Slack's own page
+  says must be requested at the same time as `users:read.email` and which the service never calls a method
+  of, so the install screen's *View people in a workspace* buys nothing but the address lookup; the
+  person told is found by the address the review already names, and refused unless Slack returns a full
+  member of that workspace holding exactly that address. The scopes Slack says it granted are kept with
+  the installation, and a token held back one tells nobody. Nothing in it changes who may open a link.
+  Off until a Slack app exists. [The service's notes](../../server/README.md#private-slack-notification-of-a-review) say
   the rest; an independent access review and a maintainer's approval of the credential are required
   before it is turned on.
 

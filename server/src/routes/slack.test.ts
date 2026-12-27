@@ -37,7 +37,9 @@ function fakeSlack() {
     authorizeUrl: (redirect, state) => `https://slack.com/oauth/v2/authorize?redirect_uri=${encodeURIComponent(redirect)}&state=${state}`,
     install: vi.fn(async (code: string, redirect: string): Promise<SlackInstall | SlackInstallRefused> => {
       calls.push(`install:${code}:${redirect}`)
-      return behaviour.install === 'invalid' ? { ok: false, reason: 'invalid' } : { teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, scopes: ['chat:write', 'users:read.email'] }
+      // Slack writes the scopes it granted as a comma-separated text; a test can hold one back through `behaviour.scopes`.
+      if (behaviour.install === 'invalid') return { ok: false, reason: 'invalid' }
+      return { teamId: 'T-ACME', teamName: 'Acme', token: TOKEN, scopes: (behaviour.scopes ?? 'chat:write,users:read,users:read.email').split(',') }
     }),
     lookupByEmail: vi.fn(async (token: string, email: string): Promise<SlackLookup> => {
       calls.push(`lookup:${token === TOKEN ? 'token' : token}:${email}`)
@@ -326,6 +328,26 @@ describe('telling a reviewer in Slack', () => {
     expect((await review()).reviewers[0]).not.toHaveProperty('notified')
     people.set(reader.email, BEN)
     expect((await notify(reader.email)).body).toEqual({ state: 'sent' })
+  })
+
+  it('tells nobody from an installation granted without the companion scope, until the owner connects again with it', async () => {
+    const { ask, readers, connected, connect, notify, slack, call, review } = await world('named')
+    await readers(reader, peer)
+    await ask()
+    slack.people.set(reader.email, BEN)
+    // An app that asked for users:read.email without users:read is connected, and its token holds no address: nothing is sent.
+    slack.behaviour.scopes = 'chat:write,users:read.email'
+    expect(await connect()).toBe(200)
+    expect((await call(owner, 'GET')).body.connected).toBe(true)
+    expect(await notify(reader.email)).toMatchObject({ status: 409, body: { error: 'slack-scope' } })
+    expect(slack.lookups()).toEqual([])
+    expect(slack.posts()).toEqual([])
+    // No claim was left: the button stands, and a connect that was granted every scope tells.
+    expect((await review()).reviewers[0]).not.toHaveProperty('notified')
+    slack.behaviour.scopes = 'chat:write,users:read,users:read.email'
+    await connected()
+    expect((await notify(reader.email)).body).toEqual({ state: 'sent' })
+    expect(slack.posts()).toHaveLength(1)
   })
 
   it('keeps a revoked installation from telling anyone until the owner connects again', async () => {

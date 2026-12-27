@@ -244,8 +244,10 @@ curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and w
 Nothing here is needed until [private Slack notifications](../server/README.md#private-slack-notification-of-a-review)
 are wanted, and a maintainer approves the new credential. No Slack app is made by any script.
 
-1. In Slack, make an app with a bot token and exactly two scopes: `users:read.email` and
-   `chat:write`. Under *Redirect URLs* add the service's callback: the service address from step 8
+1. In Slack, make an app with a bot token and exactly three scopes: `chat:write`, `users:read.email`
+   and `users:read`. The last is asked for only because Slack requires it to be requested at the same time as
+   `users:read.email`; Sruja never lists a workspace's people with it. The install screen will say *View people in a
+   workspace*, so tell the owner who connects before they see it. Under *Redirect URLs* add the service's callback: the service address from step 8
    followed by `/s/<name>/slack/callback`, for example `https://sruja-share-xxxxx-uc.a.run.app/s/abcdefghijklmnop/slack/callback`.
    Slack matches the whole address, so a custom domain from step 9 needs its own entry.
 2. Put the app's client secret in Secret Manager, as the Turnstile secret was in step 6:
