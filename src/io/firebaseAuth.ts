@@ -25,6 +25,8 @@ export type SignedIn = {
   provider?: 'github' | 'unknown'
   /** Set when the service has confirmed the GitHub account and its address. */
   personalGithub?: true
+  /** Set when both Google and GitHub open this account. */
+  hasBothProviders?: true
 }
 
 /**
