@@ -673,6 +673,7 @@
 @media (width < 720px), (width < 980px) and (height < 500px) and (orientation: landscape) {
   .present__play {
     min-width: var(--control-s);
+    justify-content: center;
     padding: 0;
   }
 
