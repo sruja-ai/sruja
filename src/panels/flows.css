@@ -665,4 +665,16 @@
   .present__tick {
     min-width: 24px;
   }
+
+  /* The way along the steps needs the room: Play shows its icon alone, named for a screen reader, and the count gives way
+     to the marks, which say the same. */
+  .present__play {
+    min-width: var(--control-s);
+    padding: 0;
+  }
+
+  .present__play-word,
+  .present__count {
+    display: none;
+  }
 }
