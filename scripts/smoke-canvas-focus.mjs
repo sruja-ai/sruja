@@ -174,8 +174,12 @@ export async function checkReviewHighlight(browser, url) {
       assert.equal(await opacity(focusedNode), 1)
       assert.equal(await dimmed.count(), await nodes.count() + await edges.count() - 1)
 
+      const pill = page.locator('.canvas-block-focus').filter({ hasText: 'Focusing Orders API' })
+      await pill.waitFor()
+
       if (!hasTouch) await checkDimmedTabStops(page, tab, colorScheme)
-      await page.keyboard.press('Escape')
+      if (hasTouch) await activate(pill.getByRole('button', { name: 'Show all', exact: true }))
+      else await page.keyboard.press('Escape')
       await focusedNode.waitFor({ state: 'detached' })
       await dimmed.first().waitFor({ state: 'detached' })
       await page.reload()

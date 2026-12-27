@@ -22,11 +22,12 @@ const diagram = {
   ]),
 }
 
-function marks(drawing = diagram) {
+function marks(drawing = diagram, zoomedOut = true) {
   useDiagram.setState({ model: drawing })
+  // Zoomed out by default, where every highlight fades what is outside it, single-block focus included.
   let dimmed: { nodes: string[]; edges: string[] } | undefined
   function Diagram() {
-    const { nodes, edges } = useDrawnDiagram()
+    const { nodes, edges } = useDrawnDiagram(zoomedOut)
     dimmed = {
       nodes: nodes.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
       edges: edges.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
@@ -46,25 +47,60 @@ it('dims unrelated items after a Review block jump and focuses neighbours on a r
   expect(marks()).toEqual({ nodes: [], edges: [] })
 })
 
-it('highlights a single selected block, its connections and neighbours, and marks neighbours', () => {
+it.each([
+  ['editing at working zoom', { viewOnly: false, zoomedOut: false }, false],
+  ['editing while zoomed out', { viewOnly: false, zoomedOut: true }, true],
+  ['only looking at working zoom', { viewOnly: true, zoomedOut: false }, true],
+  ['only looking while zoomed out', { viewOnly: true, zoomedOut: true }, true],
+])('accents the connections of a selected block, and fades the rest only where it should: %s', (_, { viewOnly, zoomedOut }, fades) => {
   useDiagram.setState({ model: diagram })
+  useUi.setState({ viewOnly })
   useUi.getState().select({ nodes: ['api'] })
-  let result: { dimmedNodes: string[]; dimmedEdges: string[]; neighbourNodes: string[]; neighbourEdges: string[]; blockFocused: boolean } | undefined
+  let result: { dimmedNodes: string[]; dimmedEdges: string[]; neighbourNodes: string[]; neighbourEdges: string[]; blockFocused: boolean; fadedAround: string | null } | undefined
   function Diagram() {
-    const { nodes, edges, blockFocused } = useDrawnDiagram()
+    const { nodes, edges, blockFocused, fadedAround } = useDrawnDiagram(zoomedOut)
     result = {
       dimmedNodes: nodes.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
       dimmedEdges: edges.filter((item) => item.className?.split(' ').includes('is-dimmed')).map((item) => item.id),
       neighbourNodes: nodes.filter((item) => item.className?.split(' ').includes('is-focus-neighbour')).map((item) => item.id),
       neighbourEdges: edges.filter((item) => item.className?.split(' ').includes('is-focus-neighbour')).map((item) => item.id),
       blockFocused,
+      fadedAround,
     }
     return null
   }
   renderToStaticMarkup(<Diagram />)
-  expect(result).toEqual({ dimmedNodes: ['worker'], dimmedEdges: ['worker->db'], neighbourNodes: ['db'], neighbourEdges: ['api->db'], blockFocused: true })
+  expect(result).toEqual({
+    dimmedNodes: fades ? ['worker'] : [],
+    dimmedEdges: fades ? ['worker->db'] : [],
+    neighbourNodes: ['db'],
+    neighbourEdges: ['api->db'],
+    blockFocused: true,
+    fadedAround: fades ? 'api' : null,
+  })
+})
 
-  // Selecting several blocks clears single-block focus.
+it('names the block a Review jump fades the diagram around, and none for a connection or once cleared', () => {
+  useDiagram.setState({ model: diagram })
+  const fadedAround = () => {
+    let around: string | null = null
+    function Diagram() {
+      around = useDrawnDiagram().fadedAround
+      return null
+    }
+    renderToStaticMarkup(<Diagram />)
+    return around
+  }
+  // Editing at working zoom, where an ordinary click fades nothing.
+  useUi.getState().select({ nodes: ['api'] }, { keepTab: true, fromReview: true })
+  expect(fadedAround()).toBe('api')
+  useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
+  expect(fadedAround()).toBeNull()
+  useUi.getState().select({})
+  expect(fadedAround()).toBeNull()
+})
+
+it('ends single-block focus when several blocks are selected', () => {
   useUi.getState().select({ nodes: ['api', 'worker'] })
   expect(marks()).toEqual({ nodes: [], edges: [] })
 })
