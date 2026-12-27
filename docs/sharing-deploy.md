@@ -103,7 +103,7 @@ diagrams. A test that talks to the emulator can prove a client is refused; it ca
 ### 4. Make the Firebase web app
 
 In the Firebase console for the same GCP project: Authentication → Sign-in method → Google, and add the app's
-domains (`sruja.ai`, `localhost`). Project settings → Your apps → Web app. Copy the public config into the GitHub
+domains (`app.sruja.ai`, `localhost`). Project settings → Your apps → Web app. Copy the public config into the GitHub
 repository variables (and your local `.env` if you run the app here):
 
 | Variable | Value |
@@ -196,13 +196,13 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `GCP_REGION` | `us-central1` (or the region you chose) |
 | Variable | `GCP_SERVICE` | `sruja-share` |
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
-| Variable | `ALLOWED_ORIGINS` | `https://sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
+| Variable | `ALLOWED_ORIGINS` | `https://app.sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 5 |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
 
 Mind the two spellings of that value. The GitHub variable takes `\,` — but the `ALLOWED_ORIGINS`
 environment variable handed to `setup.sh` from the shell takes a plain comma. An escaped comma there
-would reach Cloud Run with its backslash, the origin would no longer match `https://sruja.ai`, and
+would reach Cloud Run with its backslash, the origin would no longer match `https://app.sruja.ai`, and
 every share from the site would be refused with 403 `origin`.
 
 ### 8. Put the service out, then tell the app
@@ -241,7 +241,7 @@ curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and w
 
 ### 9. Optional: map a custom domain
 
-The live app origin is `https://sruja.ai` (GitHub Pages custom domain; `sruja-ai.github.io/sruja/` redirects there). `ALLOWED_ORIGINS` names both so a share still works if someone hits the Pages address directly. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
+The live app origin is `https://app.sruja.ai` (GitHub Pages custom domain; `sruja-ai.github.io/sruja/` redirects there). `ALLOWED_ORIGINS` names both so a share still works if someone hits the Pages address directly. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
 
 ## After it is out
 
@@ -315,7 +315,7 @@ the `ALLOWED_ORIGINS` variable the deploy workflow passes to Cloud Run, or with:
 
 ```sh
 gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" \
-  --update-env-vars="^;^ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io"
+  --update-env-vars="^;^ALLOWED_ORIGINS=https://app.sruja.ai,https://sruja-ai.github.io"
 ```
 
 The `^;^` makes `;` the separator between settings, so the comma in the value stays in it.
