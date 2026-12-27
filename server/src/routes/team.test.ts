@@ -6,7 +6,7 @@ import type { Who } from '../http.ts'
 import type { ShareRecord } from '../records.ts'
 import type { Env } from '../service.ts'
 import { shareRecords } from '../shareRecords.ts'
-import { admitOwner, putTeam, teamHead, teamHooks, teamOpen, teamWatch } from './team.ts'
+import { admitOwner, putTeam, teamHead, teamHooks, teamOneVersion, teamOpen, teamVersions, teamWatch } from './team.ts'
 
 const mockAuth = { verifyIdToken: vi.fn(), getUser: vi.fn(), setCustomUserClaims: vi.fn() }
 vi.mock('firebase-admin/app', () => ({ getApps: () => [], initializeApp: vi.fn() }))
@@ -56,12 +56,46 @@ describe('team access', () => {
   it('distinguishes personal accounts from missing credentials', async () => {
     const env = service({ uid: 'personal', signInProvider: 'google.com' })
     const guest = new Request('https://example.org/')
-    expect((await teamHead(guest, env, legacy, false, null, now)).status).toBe(401)
+    expect((await teamHead(guest, env, legacy, false, null, now)).status).toBe(404)
     const denied = await teamHead(request(), env, legacy, false, null, now)
     expect(denied.status).toBe(403)
     expect(await denied.json()).toEqual({ error: 'team' })
     expect((await putTeam(request('PUT', '{}'), env, id, null, null, now())).status).toBe(403)
     expect(await env.RECORDS.get(id)).toBeNull()
+  })
+
+  it.each([
+    ['open', (req: Request, env: Env, record: ShareRecord | null, expired: boolean) => teamOpen(req, env, id, record, expired, null, now)],
+    ['head', (req: Request, env: Env, record: ShareRecord | null, expired: boolean) => teamHead(req, env, record, expired, null, now)],
+    ['versions', (req: Request, env: Env, record: ShareRecord | null, expired: boolean) => teamVersions(req, env, id, record, expired, null, now)],
+    ['version 1', (req: Request, env: Env, record: ShareRecord | null, expired: boolean) => teamOneVersion(req, env, id, 1, record, expired, null, now)],
+    ['watch', (req: Request, env: Env, record: ShareRecord | null, expired: boolean) => teamWatch(req, env, id, record, expired, null, now)],
+  ] as const)('answers a live, expired and missing link the same for %s when the bearer is invalid or absent', async (_route, call) => {
+    const badBearer = () => new Request('https://example.org/s/' + id, { method: 'PUT', headers: { Authorization: 'Bearer not-a-token' } })
+    const noHeader = () => new Request('https://example.org/s/' + id, { method: 'PUT' })
+    const nonBearer = () => new Request('https://example.org/s/' + id, { method: 'PUT', headers: { Authorization: 'not-a-bearer' } })
+
+    const unverified: Env = { ...service(), verifyFirebase: async () => null }
+    const wrongProvider: Env = service({ ...owner, signInProvider: 'password' })
+    const stale: Env = service({ ...owner, authTime: 0 })
+
+    for (const env of [unverified, wrongProvider, stale]) {
+      const live = await call(badBearer(), env, legacy, false)
+      const expired = await call(badBearer(), env, legacy, true)
+      const missing = await call(badBearer(), env, null, false)
+      expect([live.status, await live.json()]).toEqual([401, { error: 'word' }])
+      expect([expired.status, await expired.json()]).toEqual([401, { error: 'word' }])
+      expect([missing.status, await missing.json()]).toEqual([401, { error: 'word' }])
+    }
+
+    for (const makeReq of [noHeader, nonBearer]) {
+      const live = await call(makeReq(), unverified, legacy, false)
+      const expired = await call(makeReq(), unverified, legacy, true)
+      const missing = await call(makeReq(), unverified, null, false)
+      expect([live.status, await live.json()]).toEqual([404, { error: 'none' }])
+      expect([expired.status, await expired.json()]).toEqual([404, { error: 'none' }])
+      expect([missing.status, await missing.json()]).toEqual([404, { error: 'none' }])
+    }
   })
 
   it('asks legacy tokens without hdSub to refresh their session instead of denying the team', async () => {
