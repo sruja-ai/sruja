@@ -184,12 +184,12 @@ showed, what was changed because of it, and what the app still cannot say.
 
 ## Sruja, drawn in Sruja
 
-![How Sruja works: the web app, the command line and the share service, with the outside services they use.](docs/images/sruja-architecture.png)
+[![How Sruja works: the web app, the command line and the share service, with the outside services they use.](docs/images/sruja-architecture.png)](https://app.sruja.ai/?example=sruja)
 
-To look around, download [`architecture/system.json`](architecture/system.json) and drop it onto the
-[canvas](https://app.sruja.ai). The web app, the command line and the share service open to show their
-parts, and three flows step through sharing, signing in and accepting a coding agent's suggestion.
-Press **Questions** to see what the review still asks about our own design.
+[Open it in Sruja](https://app.sruja.ai/?example=sruja) or [go through it step by step](https://app.sruja.ai/?example=sruja&present=1).
+The web app, the command line and the share service open to show their parts, and three flows follow
+sharing, signing in and accepting a coding agent's suggestion. Press **Questions** to see what the
+review still asks about our own design. The file is [`architecture/system.json`](architecture/system.json).
 
 ## How the code is arranged
 
