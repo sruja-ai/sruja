@@ -633,11 +633,10 @@ codex mcp add sruja-editor -- node /path/to/sruja/dist-cli/sruja.js mcp --projec
 - Selecting or dragging sends nothing. Only **Send** does, and each **Send** is one Codex turn,
   billed to your account. A question is never sent again on its own, and a second **Send** waits
   for the first to finish or be stopped.
-- Codex receives your question and what you selected: the picked blocks and connections with
-  their names, types, properties and notes, the connections of a picked block, the names of the
-  blocks they join, and the decisions recorded about them. The rest of the diagram, and every
-  link out of it, stays on your machine. The dialog says this before you send, and says
-  separately what Codex may read in the project.
+- Codex receives your question, selected items, their properties and notes, connections of selected
+  blocks, endpoint identifiers and names, uncertainty labels and applicable accepted decisions.
+  The prompt omits investigation history. Review the selection before sending. The client can
+  read project files separately. Only use this feature in a trusted project.
 - **Stop** ends the turn: the Codex process is ended. Stopping the link ends it too. What was
   already sent cannot be taken back.
 

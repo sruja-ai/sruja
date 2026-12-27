@@ -129,6 +129,7 @@ describe('one question sent to the link\u2019s client', () => {
   })
 
   it('names a selected block with its connections, when the person picked a block', async () => {
+    link.share({ name: 'orders', diagram: DIAGRAM, selection: { nodes: ['payments'], edges: [] } })
     await start({ selection: { nodes: ['payments'], edges: [] } })
     const { prompt } = fake.runs[0]!.request
     expect(prompt).toContain('"Payments DB"')

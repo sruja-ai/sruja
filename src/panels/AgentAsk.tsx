@@ -5,7 +5,8 @@ import { useAgentLink } from '../state/agentLink.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { askedAbout, decisionsAbout, outcomeOf, WHAT_THE_CLIENT_RECEIVES } from './askedAbout.ts'
+import { askScope } from '../io/askScope.ts'
+import { askedAbout, outcomeOf, WHAT_THE_CLIENT_RECEIVES } from './askedAbout.ts'
 import { Dialog } from './Dialog.tsx'
 import './agentLink.css'
 
@@ -88,7 +89,7 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
   }
 
   const about = askedAbout(model, selected)
-  const decisions = decisionsAbout(model, selected)
+  const { decisions, uncertain } = askScope(model, selected)
   return (
     <Dialog title={`Ask ${client.name}`} onClose={closeAsk}>
       <div className="agent-ask">
@@ -97,8 +98,14 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
           <dd>{client.name}</dd>
           <dt>You selected</dt>
           <dd>{about.length > 0 ? about.join(', ') : 'Nothing yet. Select a block or connection first.'}</dd>
+          {uncertain.length > 0 && <>
+            <dt>Needs verification</dt>
+            <dd>{uncertain.map(item => [item.id, item.property, item.status].filter(Boolean).join(' · ')).join(', ')}</dd>
+          </>}
+          <dt>Selected IDs</dt>
+          <dd>{[...selected.nodes, ...selected.edges].join(', ') || 'None'}</dd>
           <dt>Decision</dt>
-          <dd>{decisions.length > 0 ? decisions.map((decision) => `${decision.statement} (${decision.status}${decision.date ? `, ${decision.date}` : ''})`).join(' ') : 'No decision is recorded on the selection.'}</dd>
+          <dd>{decisions.length > 0 ? decisions.map((decision) => `${decision.target} · ${decision.statement} (${decision.status}${decision.date ? `, ${decision.date}` : ''})`).join(' ') : 'No decision is recorded on the selection.'}</dd>
           <dt>Linked diagram</dt>
           <dd>{fileName}, with your unsaved changes</dd>
           <dt>{client.name} receives</dt>

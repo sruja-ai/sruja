@@ -104,6 +104,7 @@ export class AskTurns {
   #turn: Turn | null = null
   #used = new Set<string>()
   #cancelRun: (() => void) | null = null
+  readonly #offUnshare: () => void
   readonly #offStop: () => void
 
   constructor({ session, registry, ask }: { session: LinkSession; registry: Registry; ask: AskClient }) {
@@ -111,6 +112,10 @@ export class AskTurns {
     this.#registry = registry
     this.#client = ask
     // A stop of the link ends the turn: the client's process is ended, and nothing it says afterwards is shown.
+    this.#offUnshare = session.onUnshare(() => {
+      this.#end('stale', 'The diagram is no longer shared.')
+      this.#turn = null
+    })
     this.#offStop = session.onStop(() => this.#end('cancelled', 'the link was stopped'))
   }
 
@@ -135,6 +140,10 @@ export class AskTurns {
     if (opened === null) return { ok: false, reason: 'nothing-open', detail: 'nothing is open in the editor that the agent may see. Open the linked diagram and allow it first.' }
     if (typeof baseRevision !== 'string' || !REVISION.test(baseRevision)) return refused('the request carries the revision of the open diagram')
     if (baseRevision !== opened.revision) return { ok: false, reason: 'stale', detail: 'the diagram changed since you looked. Ask again from the diagram as it is now.' }
+    const same = (keys: string[], selected: string[]) => keys.length === selected.length && new Set(keys).size === keys.length && keys.every(key => selected.includes(key))
+    if (!same(picked.nodes, opened.selection.nodes) || !same(picked.edges, opened.selection.edges)) {
+      return refused('The selection changed. Wait for the link to update, then ask again.')
+    }
     const model = opened.diagram as Model
     const inDiagram = (id: string, of: { id: string }[]) => of.some((item) => item.id === id)
     if (!picked.nodes.every((id) => inDiagram(id, model.nodes)) || !picked.edges.every((id) => inDiagram(id, model.edges))) return refused('the selection names a block or connection that is not in the open diagram')
@@ -158,6 +167,7 @@ export class AskTurns {
   close(): void {
     this.#end('cancelled', 'the link was closed')
     this.#offStop()
+    this.#offUnshare()
     this.#client.close()
   }
 
@@ -218,6 +228,7 @@ export class AskTurns {
 
   /** Settles a turn the client replied to. A proposal is checked and held as a suggestion, against the revision the person asked about. */
   async #answered(turn: Turn, kind: 'answer' | 'proposal' | 'refused', reply: { answer?: string; proposal?: unknown; reason?: string }): Promise<void> {
+    if (this.#session.opened?.revision !== turn.baseRevision) return this.#settle(turn, 'stale', 'The diagram changed. Ask again from the current view.')
     if (kind === 'answer') return this.#settle(turn, 'answered', null, reply.answer ?? null)
     if (kind === 'refused') return this.#settle(turn, 'refused', reply.reason ?? 'the client declined to answer')
     const opened = this.#session.opened

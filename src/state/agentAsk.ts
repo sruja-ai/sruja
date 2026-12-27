@@ -2,6 +2,9 @@ import { create } from 'zustand'
 import type { AskTurn } from '../io/agentAsk.ts'
 import { LinkRefused } from '../io/localLink/client.ts'
 import { agentLinkClient, useAgentLink } from './agentLink.ts'
+import { useDiagrams } from './diagrams.ts'
+import { useDiagram } from './store.ts'
+import { sharedModelIs } from './agentLink.ts'
 import { useUi } from './ui.ts'
 
 /*
@@ -68,7 +71,7 @@ async function read(): Promise<void> {
     const held = await client.readTurn()
     // The turn may have been cancelled or the link ended while the read was on its way.
     if (at !== readTurn || useAgentAsk.getState().turn?.requestId !== turn.requestId) return
-    if (held === null || held.requestId !== turn.requestId) return endTurn('The link no longer holds this question.')
+    if (held === null || held.requestId !== turn.requestId || held.baseRevision !== turn.baseRevision) return endTurn('The link no longer holds this question.')
     useAgentAsk.setState({ turn: { ...held, diagramId: turn.diagramId } })
     if (held.state === 'running') return follows()
   } catch (error) {
@@ -102,12 +105,20 @@ export async function ask(question: string): Promise<void> {
   if (!client || link.client === null) return refuse('Ask is not available on this link. Start the command with --ask codex to use it.')
   if (link.diagramId === null || link.revision === null) return refuse('Nothing is shared with your coding agent yet. Open the linked diagram and allow it first.')
   if (selection.nodes.length + selection.edges.length === 0) return refuse('Select a block or connection first, then ask about it.')
+  if (!link.isAllowed || link.status !== 'linked' || useDiagrams.getState().id !== link.diagramId) return refuse('Open the linked diagram before asking.')
+  if (!sharedModelIs(link.revision, useDiagram.getState().model)) return refuse('Wait for the link to receive your latest changes, then send again.')
+  const ticket = ++generation
   const requestId = crypto.randomUUID()
   useAgentAsk.setState({ isSending: true, refusal: null })
   try {
     await client.askTurn({ requestId, question, baseRevision: link.revision, selection })
   } catch (error) {
+    if (ticket !== generation) return
     return refuse(refusalOf(error))
+  }
+  if (ticket !== generation) {
+    if (client === agentLinkClient()) void client.cancelTurn(requestId).catch(() => {})
+    return
   }
   useAgentAsk.setState({
     isSending: false,
@@ -129,10 +140,23 @@ export async function cancelAsk(): Promise<void> {
   }
 }
 
+let generation = 0
+function resetAsk() {
+  generation++
+  stopPolling()
+  useAgentAsk.setState({ ...EMPTY })
+}
+
+// An outstanding send, read or answer belongs to the original view, even after a quick round trip.
+useDiagrams.subscribe((state, before) => {
+  if (state.id === before.id) return
+  void cancelAsk()
+  resetAsk()
+})
+
 // The link ending takes the turn with it: nothing can come of it, and nothing of it is left on another diagram.
 useAgentLink.subscribe((state, before) => {
   if ((state.status === 'ended' || state.status === 'off') && before.status !== state.status) {
-    stopPolling()
-    useAgentAsk.setState({ ...EMPTY })
+    resetAsk()
   }
 })

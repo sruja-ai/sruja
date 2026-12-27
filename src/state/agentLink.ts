@@ -52,6 +52,10 @@ let isClearing = false
 let unclearedRevision: string | null = null
 const sharedModels = new Map<string, Model>()
 
+export function sharedModelIs(revision: string, model: Model): boolean {
+  return sharedModels.get(revision) === model
+}
+
 /** Remembers a drawing by the revision the link gave it. */
 export function rememberShared(revision: string, model: Model): void {
   sharedModels.delete(revision)

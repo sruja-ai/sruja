@@ -59,9 +59,10 @@ export class AskCancelled extends Error {
 
 /** The least of a spawned process the client needs, so a test can stand one in. */
 export type Spawned = {
-  stdin: { write(chunk: string): boolean; end(): void }
+  stdin: { write(chunk: string): boolean; end(): void; on?(event: 'error', listener: (err: Error) => void): unknown }
   stdout: AsyncIterable<Buffer | string>
   stderr?: AsyncIterable<Buffer | string>
+  on(event: 'error', listener: (err: Error) => void): unknown
   on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown
   kill(signal?: NodeJS.Signals): boolean
 }
@@ -127,7 +128,7 @@ export function codexExecClient({ cwd, spawner = spawnProcess }: { cwd: string; 
     run({ prompt, schema }, onEvent) {
       if (isClosed) throw new AskCancelled('the client was closed')
       writeFileSync(schemaPath, JSON.stringify(schema), { mode: 0o600 })
-      const child = spawner('codex', ['exec', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-C', cwd, '--output-schema', schemaPath, '-'], { cwd })
+      const child = spawner('codex', ['exec', '--ignore-user-config', '--json', '--ephemeral', '--sandbox', 'read-only', '--skip-git-repo-check', '-C', cwd, '--output-schema', schemaPath, '-'], { cwd })
       const turn = { exited: false, stdoutDone: false, code: null as number | null, settled: false, lastMessage: null as string | null, failure: null as string | null, stderr: '' }
       let resolveReply!: (reply: AskReply) => void
       let rejectReply!: (error: Error) => void
@@ -143,6 +144,8 @@ export function codexExecClient({ cwd, spawner = spawnProcess }: { cwd: string; 
       // Settled once the process is gone and its output is read whole, so the last message is the last one printed.
       const settle = (): void => {
         if (turn.settled || !turn.exited || !turn.stdoutDone) return
+        turn.settled = true
+        running.delete(cancel)
         if (turn.failure !== null) return refuse(new AskFailed(turn.failure))
         if (turn.code !== 0) return refuse(new AskFailed(`codex exec ended with ${turn.code === null ? 'a signal' : `code ${turn.code}`}${turn.stderr === '' ? '' : `: ${turn.stderr}`}`))
         if (turn.lastMessage === null) return refuse(new AskFailed('codex exec ended without an answer'))
@@ -156,16 +159,30 @@ export function codexExecClient({ cwd, spawner = spawnProcess }: { cwd: string; 
         if (turn.settled) return
         refuse(new AskCancelled('the turn was cancelled'))
         child.kill('SIGTERM')
-        const kill = setTimeout(() => child.kill('SIGKILL'), CANCEL_GRACE_MS)
+        const kill = setTimeout(() => { if (!turn.exited) child.kill('SIGKILL') }, CANCEL_GRACE_MS)
         kill.unref()
       }
       running.add(cancel)
+      child.on('error', () => {
+        if (!turn.settled) refuse(new AskFailed('Could not start Codex. Check that the CLI is installed.'))
+      })
+      child.stdin.on?.('error', () => {
+        if (turn.settled) return
+        refuse(new AskFailed('The Codex input stream closed.'))
+        child.kill('SIGTERM')
+      })
 
       void (async () => {
         const decoder = new StringDecoder('utf8')
         let rest = ''
         try {
           for await (const chunk of child.stdout) {
+            if (turn.settled) break
+            if (Buffer.byteLength(rest) + Buffer.byteLength(chunk) > MAX_ASK_MESSAGE_BYTES * 4) {
+              refuse(new AskOversized('The client emitted an oversized event.'))
+              child.kill('SIGTERM')
+              break
+            }
             rest += typeof chunk === 'string' ? chunk : decoder.write(chunk)
             let at = rest.indexOf('\n')
             while (at >= 0) {

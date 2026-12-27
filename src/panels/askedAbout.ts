@@ -1,4 +1,4 @@
-import type { Decision, Model } from '../model/types.ts'
+import type { Model } from '../model/types.ts'
 
 /*
  * What the Ask says to the person before they send: what they picked, the decisions recorded
@@ -14,15 +14,8 @@ export function askedAbout(model: Model, selection: { nodes: string[]; edges: st
   return [...nodes, ...edges]
 }
 
-/** The decisions recorded about what the person picked, and about the connections of a block they picked. */
-export function decisionsAbout(model: Model, selection: { nodes: string[]; edges: string[] }): Decision[] {
-  const joined = model.edges.filter((edge) => selection.edges.includes(edge.id) || selection.nodes.includes(edge.from) || selection.nodes.includes(edge.to))
-  const about = new Set([...selection.nodes, ...joined.map((edge) => edge.id)])
-  return (model.decisions ?? []).filter((decision) => about.has(decision.target))
-}
-
 /** What the client receives from the page, in the prompt the command builds. */
-export const WHAT_THE_CLIENT_RECEIVES = 'Your question, the selected blocks and connections with their names, types, properties and notes, the connections of a selected block, the names of the blocks they join, and the decisions recorded about them.'
+export const WHAT_THE_CLIENT_RECEIVES = 'Your question, the selected blocks and connections with their names, types, properties and notes, the connections of a selected block, the names of the blocks they join, uncertainty labels and applicable decisions. Investigation notes and sources are omitted from the prompt.'
 
 /** What came of a turn, in a line, for the states that carry no answer of their own. */
 export function outcomeOf(state: 'proposed' | 'refused' | 'error' | 'stale' | 'timed-out' | 'cancelled', client: string): string {

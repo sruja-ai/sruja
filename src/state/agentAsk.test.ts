@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AskRequest, AskTurn } from '../io/agentAsk.ts'
 import { LinkRefused } from '../io/localLink/client.ts'
 import type { LocalLinkClient } from '../io/localLink/client.ts'
-import { allowSharing, endAgentLink, startAgentLink, SUGGESTION_POLL_MS, useAgentLink } from './agentLink.ts'
+import { useDiagrams } from './diagrams.ts'
+import { useDiagram } from './store.ts'
+import { rememberShared, allowSharing, endAgentLink, startAgentLink, SUGGESTION_POLL_MS, useAgentLink } from './agentLink.ts'
 import { ASK_POLL_MS, ask, cancelAsk, closeAsk, openAsk, useAgentAsk } from './agentAsk.ts'
 import { useUi } from './ui.ts'
 
@@ -28,7 +30,9 @@ const client = {
 const now = () => useAgentAsk.getState()
 /** Links, allows, and lets the link say what it holds once, so the page knows the client and the revision. */
 const linked = async () => {
+  useDiagrams.setState({ id: 'orders' })
   startAgentLink(client, 'orders', 'orders.json')
+  rememberShared(REVISION, useDiagram.getState().model)
   allowSharing()
   await vi.advanceTimersByTimeAsync(SUGGESTION_POLL_MS)
 }
@@ -69,6 +73,16 @@ it('sends one question bound to the diagram, the selection, the revision and a f
   readTurn.mockClear()
   await vi.advanceTimersByTimeAsync(ASK_POLL_MS * 5)
   expect(readTurn).not.toHaveBeenCalled()
+})
+
+it('ignores an in-flight send if the file changed and came back', async () => {
+  const pending = ask('Check the contract?')
+  useDiagrams.setState({ id: 'elsewhere' })
+  useDiagrams.setState({ id: 'orders' })
+  await pending
+  expect(now().turn).toBeNull()
+  expect(now().isSending).toBe(false)
+  expect(cancelTurn).toHaveBeenCalledTimes(1)
 })
 
 it('does not send while a turn runs, or while a send is on its way', async () => {

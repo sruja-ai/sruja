@@ -111,6 +111,8 @@ describe('the Ask on the agent link', () => {
     useAgentLink.setState({ status: 'linked', isAllowed: true, client: { name: 'Codex', access: 'in /p' }, fileName: 'orders.json', diagramId: 'orders', revision: REVISION })
     useAgentAsk.setState({ isOpen: true, turn: { requestId: 'ask-1', baseRevision: REVISION, state: 'answered', progress: [], answer: 'Through an event stream.', reason: null, usage: null, diagramId: 'orders' } })
     useDiagrams.setState({ id: 'other', name: 'other' })
+    expect(useAgentAsk.getState().turn).toBeNull()
+    useAgentAsk.setState({ isOpen: true })
     const shown = strip(text())
     expect(shown).not.toContain('Through an event stream.')
     expect(shown).toContain('orders.json')
