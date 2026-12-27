@@ -33,7 +33,13 @@ npm run --silent cli -- mcp --allow examples
 ```
 
 `check` reviews each file and gates on it. `questions` reviews and always exits 0 when the
-review completed. `diff` reads two versions of a drawing and says what changed, by block and
+review completed. For a multi-diagram file (with an overview and diagrams inside its blocks),
+both commands review every diagram in the file, enforce the whole-file size and shape limits,
+and validate cross-diagram flow steps. In text output, each diagram heading includes its ID and
+name (`file#id (name)`); in JSON output, each diagram gets its own entry with `name` and
+`diagram` alongside the existing fields. `check` exits 1 when any diagram has a blocking
+finding, and both exit 2 when any diagram or the bundle envelope fails validation. Single-diagram
+output is unchanged. `diff` reads two versions of a drawing and says what changed, by block and
 connection, with the questions the change settles and the ones it adds. It uses the same
 `diffDesigns` and `compareDesigns` as the app's comparison. With `--gate` it also exits 1 when
 the change adds an invariant the earlier drawing did not have, which is what a pull request
@@ -217,7 +223,9 @@ check or target is gone, and one warning for each record that does not read, wit
 
 Records change no exit code, and `check` does not show them. A diagram without records reads as it always did.
 
-`check`, `questions` and `freshness` require a single diagram per file. To explore a multi-diagram save, use `context`.
+`check`, `questions`, `diff` and `context` accept multi-diagram files. `freshness` and the MCP review tools
+(`review_open`, `review_questions`, `review_diff`, `review_preview`) require a single diagram per file;
+their refusal points to `check`, `questions`, `diff` and `context` (`system_context` over MCP).
 
 ## Explore a system
 
@@ -662,7 +670,8 @@ The server reports oversized files and results as tool refusals. Oversized reque
 a JSON-RPC error. The transport buffers a line before checking the message size.
 
 The shape is bounded too: a value may nest 64 levels, one diagram may hold 10,000 blocks and
-20,000 connections, one string may be 100,000 characters, and a patch may hold 10,000 operations.
+20,000 connections (and a multi-diagram file up to 100 diagrams within those same aggregate limits),
+one string may be 100,000 characters, and a patch may hold 10,000 operations.
 Text may not carry C0 control characters other than tab, line break and carriage return, nor a
 lone surrogate; a multiline note is kept as written. These are refusals of input that is too
 large or is not text, not a judgement of a drawing, and the MCP server applies the same ones to a

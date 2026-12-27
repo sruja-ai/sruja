@@ -248,11 +248,213 @@ describe('sruja on the command line', () => {
     expect(out.join('\n')).toContain('core/core-timeout-budget')
   })
 
-  it('reviews a save that holds one diagram, and refuses one that holds several', async () => {
-    expect(await runCli(['check', join(dir, 'one-of-two.json')], recorder().io)).toBe(0)
-    const { io, err } = recorder()
-    expect(await runCli(['check', join(dir, 'two.json')], io)).toBe(2)
-    expect(err.join('\n')).toContain('holds 2 diagrams')
+  it('reviews a save that holds one diagram with unchanged output, and reviews every diagram in a bundle', async () => {
+    const single = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'one-of-two.json')], single.io)).toBe(0)
+    const [only] = JSON.parse(single.out.join('\n')) as Record<string, unknown>[]
+    expect(only).toHaveProperty('name', 'A')
+    expect(only).not.toHaveProperty('diagram')
+
+    const singleStandalone = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'advisory.json')], singleStandalone.io)).toBe(0)
+    const [standalone] = JSON.parse(singleStandalone.out.join('\n')) as Record<string, unknown>[]
+    expect(standalone).not.toHaveProperty('name')
+    expect(standalone).not.toHaveProperty('diagram')
+
+    const singleText = recorder()
+    expect(await runCli(['check', join(dir, 'advisory.json')], singleText.io)).toBe(0)
+    expect(singleText.out[0]).toMatch(new RegExp(`^${join(dir, 'advisory.json').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · \\d+ questions?$`))
+
+    const bundle = recorder()
+    expect(await runCli(['check', join(dir, 'two.json')], bundle.io)).toBe(0)
+    expect(bundle.out.join('\n')).toContain(`${join(dir, 'two.json')}#a (A) ·`)
+    expect(bundle.out.join('\n')).toContain(`${join(dir, 'two.json')}#b (B) ·`)
+
+    const bundleJson = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'two.json')], bundleJson.io)).toBe(0)
+    const entries = JSON.parse(bundleJson.out.join('\n')) as { file: string; name: string; diagram: string; blocking: unknown[] }[]
+    expect(entries.map(({ name, diagram }) => ({ name, diagram }))).toEqual([
+      { name: 'A', diagram: 'a' },
+      { name: 'B', diagram: 'b' },
+    ])
+
+    // Single-diagram-only commands still refuse multi-diagram files and name the commands that work.
+    const stale = recorder()
+    expect(await runCli(['freshness', join(dir, 'two.json')], stale.io)).toBe(2)
+    expect(stale.err.join('\n')).toContain('holds 2 diagrams')
+    expect(stale.err.join('\n')).toContain('check, questions, diff or context')
+  })
+
+  it('exits 1 for check and 0 for questions when only an inner diagram has a blocking finding, naming that diagram', async () => {
+    const path = join(dir, 'inner-blocking.json')
+    await writeFile(
+      path,
+      JSON.stringify({
+        documentId: 'doc',
+        diagrams: [
+          {
+            id: 'overview',
+            name: 'Overview',
+            model: {
+              ...ADVISORY,
+              nodes: ADVISORY.nodes.map((one) => (one.id === 'svc' ? { ...one, opens: 'inside' } : one)),
+            },
+          },
+          { id: 'inside', name: 'Service inside', model: BLOCKING },
+        ],
+      }),
+    )
+
+    const checked = recorder()
+    expect(await runCli(['check', path], checked.io)).toBe(1)
+    const text = checked.out.join('\n')
+    expect(text).toContain(`${path}#overview (Overview) ·`)
+    expect(text).toContain(`${path}#inside (Service inside) ·`)
+    expect(text).toContain('core/core-timeout-budget')
+
+    const checkedJson = recorder()
+    expect(await runCli(['check', '--json', path], checkedJson.io)).toBe(1)
+    const data = JSON.parse(checkedJson.out.join('\n')) as { diagram: string; name: string; blocking: { ruleId: string }[] }[]
+    expect(data).toHaveLength(2)
+    expect(data[0]).toMatchObject({ diagram: 'overview', name: 'Overview', blocking: [] })
+    expect(data[1]).toMatchObject({ diagram: 'inside', name: 'Service inside' })
+    expect(data[1]?.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-timeout-budget' }))
+
+    const asked = recorder()
+    expect(await runCli(['questions', path], asked.io)).toBe(0)
+    expect(asked.out.join('\n')).toContain(`${path}#inside (Service inside) ·`)
+    expect(asked.out.join('\n')).toContain('core/core-timeout-budget')
+  })
+
+  it('exits 2 and names the broken inner diagram even when another diagram has a blocking finding', async () => {
+    const brokenCases: [string, unknown, string][] = [
+      [
+        'broken-inner-edge.json',
+        {
+          diagrams: [
+            { id: 'overview', name: 'Overview', model: BLOCKING },
+            { id: 'inside', name: 'Inside', model: { ...ADVISORY, edges: [{ id: 'e1', from: 'svc', to: 'ghost', props: {} }] } },
+          ],
+        },
+        '#inside (Inside)',
+      ],
+      [
+        'broken-inner-schema.json',
+        {
+          diagrams: [
+            { id: 'overview', name: 'Overview', model: BLOCKING },
+            { id: 'inside', name: 'Inside', model: { version: 1, nodes: [{ id: 'a' }] } },
+          ],
+        },
+        '#inside (Inside)',
+      ],
+      [
+        'broken-inner-missing-model.json',
+        {
+          diagrams: [
+            { id: 'overview', name: 'Overview', model: BLOCKING },
+            { id: 'inside', name: 'Inside' },
+          ],
+        },
+        'diagram 2',
+      ],
+      [
+        'broken-inner-missing-id.json',
+        {
+          diagrams: [
+            { id: 'overview', name: 'Overview', model: BLOCKING },
+            { name: 'Inside', model: ADVISORY },
+          ],
+        },
+        'non-empty ID',
+      ],
+      [
+        'broken-inner-duplicate-id.json',
+        {
+          diagrams: [
+            { id: 'same', name: 'Overview', model: BLOCKING },
+            { id: 'same', name: 'Inside', model: ADVISORY },
+          ],
+        },
+        'duplicate id "same"',
+      ],
+      [
+        'broken-inner-flow.json',
+        {
+          diagrams: [
+            {
+              id: 'overview',
+              name: 'Overview',
+              model: {
+                ...ADVISORY,
+                flows: [{ id: 'f1', name: 'Flow', steps: [{ id: 's1', type: 'message', caption: 'Jump', diagram: 'missing', nodes: ['x'] }] }],
+              },
+            },
+            { id: 'inside', name: 'Inside', model: ADVISORY },
+          ],
+        },
+        'missing',
+      ],
+    ]
+    for (const [name, content, expected] of brokenCases) {
+      const path = join(dir, name)
+      await writeFile(path, JSON.stringify(content))
+      for (const command of ['check', 'questions'] as const) {
+        const result = recorder()
+        expect(await runCli([command, path], result.io), `${command} ${name}`).toBe(2)
+        expect(result.err.join('\n'), `${command} ${name}`).toContain(expected)
+      }
+    }
+  })
+
+  it('enforces whole-file limits across diagrams in check and questions', async () => {
+    const many = join(dir, 'too-many-diagrams.json')
+    await writeFile(
+      many,
+      JSON.stringify({ diagrams: Array.from({ length: 101 }, (_, i) => ({ id: `d${i}`, name: `D${i}`, model: { version: 1, nodes: [], edges: [] } })) }),
+    )
+    const manyResult = recorder()
+    expect(await runCli(['check', many], manyResult.io)).toBe(2)
+    expect(manyResult.err.join('\n')).toContain('100 diagrams')
+
+    const tooManyBlocks = join(dir, 'too-many-blocks.json')
+    const nodesOf = (count: number, prefix: string) =>
+      Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, type: 'service', name: `${prefix}${i}`, props: {} }))
+    await writeFile(
+      tooManyBlocks,
+      JSON.stringify({
+        diagrams: [
+          { id: 'a', name: 'A', model: { version: 1, nodes: nodesOf(5001, 'a'), edges: [] } },
+          { id: 'b', name: 'B', model: { version: 1, nodes: nodesOf(5000, 'b'), edges: [] } },
+        ],
+      }),
+    )
+    const blocksResult = recorder()
+    expect(await runCli(['check', tooManyBlocks], blocksResult.io)).toBe(2)
+    expect(blocksResult.err.join('\n')).toContain('block or connection limit')
+
+    const badMeta = join(dir, 'bad-bundle-meta.json')
+    await writeFile(badMeta, JSON.stringify({ documentId: 'bad\u0000id', diagrams: [{ id: 'a', name: 'A', model: ADVISORY }, { id: 'b', name: 'B', model: ADVISORY }] }))
+    const metaResult = recorder()
+    expect(await runCli(['questions', badMeta], metaResult.io)).toBe(2)
+    expect(metaResult.err.join('\n')).toContain('control character')
+  })
+
+  it('escapes control-like newlines in multi-diagram headings', async () => {
+    const path = join(dir, 'newline-heading.json')
+    await writeFile(
+      path,
+      JSON.stringify({
+        diagrams: [
+          { id: 'a', name: 'One\n  fake line', model: ADVISORY },
+          { id: 'b', name: 'Two', model: ADVISORY },
+        ],
+      }),
+    )
+    const result = recorder()
+    expect(await runCli(['check', path], result.io)).toBe(0)
+    expect(result.out).not.toContain('  fake line')
+    expect(result.out.join('\n')).toContain('\\u000a')
   })
 
   it('blocks an otherwise valid generated value until it is confirmed', async () => {

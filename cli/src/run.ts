@@ -24,7 +24,7 @@ import { InputError, readSourceFile } from './readInput.ts'
 import { blockingText, diffPackWarningLines, reviewText } from './report.ts'
 import { diffPackWarningsData, reviewData } from './reviewData.ts'
 import { resourcesCommand } from './resources.ts'
-import { reviewsForDiff, reviewSource } from './review.ts'
+import { reviewsForDiff, reviewsOfSource, reviewSource } from './review.ts'
 import type { Review } from './review.ts'
 import { calendarToday } from './today.ts'
 
@@ -43,8 +43,8 @@ const HELP = `sruja · a headless review of a diagram
 Usage:
   sruja architecture-check <base> [--project <root> <entry>]   Compare committed JSON drawings since the merge base with HEAD
   sruja project-check <root> <entry>  Validate linked project files under a local directory
-  sruja check [--json] <file...>     Review files and exit 1 when an invariant is violated
-  sruja questions [--json] <file...> Review files and always exit 0 when the review completed
+  sruja check [--json] <file...>     Review files (including bundles) and exit 1 when an invariant is violated
+  sruja questions [--json] <file...> Review files (including bundles) and always exit 0 when the review completed
   sruja diff [--json] [--gate] [--lock-policies] [--gate-retry-growth] <before> <after>  What changed between two versions of a drawing;
                                     --gate exits 1 when the change adds an invariant,
                                     or loses the retry count that proved one
@@ -118,11 +118,11 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo, today:
   }
 }
 
-/** Reviews each named file, and writes what came of it. */
-async function reviewsOf(files: readonly string[]): Promise<Review[]> {
+/** Reviews every diagram in each named file. */
+async function reviewsOf(files: readonly string[], command: string): Promise<Review[]> {
   const registry = nodeRegistry()
   const reviews: Review[] = []
-  for (const path of files) reviews.push(await reviewSource(await readSourceFile(path), registry))
+  for (const path of files) reviews.push(...(await reviewsOfSource(await readSourceFile(path), registry, command)))
   return reviews
 }
 
@@ -142,7 +142,7 @@ function writeReviews(reviews: readonly Review[], json: boolean, io: Io, today?:
 async function check(args: readonly string[], io: Io): Promise<number> {
   const { json, files } = parseArgs(args, 'check')
   if (files.length === 0) throw new InputError('check: name at least one diagram file')
-  const reviews = await reviewsOf(files)
+  const reviews = await reviewsOf(files, 'check')
   writeReviews(reviews, json, io)
   return reviews.some((review) => review.blocking.length > 0) ? 1 : 0
 }
@@ -150,7 +150,7 @@ async function check(args: readonly string[], io: Io): Promise<number> {
 async function questions(args: readonly string[], io: Io, today: string): Promise<number> {
   const { json, files } = parseArgs(args, 'questions')
   if (files.length === 0) throw new InputError('questions: name at least one diagram file')
-  writeReviews(await reviewsOf(files), json, io, today)
+  writeReviews(await reviewsOf(files, 'questions'), json, io, today)
   // Reading the questions is not the gate: only input that cannot be read makes this exit 2.
   return 0
 }
@@ -229,7 +229,10 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
 async function freshness(args: readonly string[], io: Io): Promise<number> {
   const { json, gate, files } = parseArgs(args, 'freshness', { gate: true })
   if (files.length === 0) throw new InputError('freshness: name at least one diagram file')
-  const all = (await reviewsOf(files)).map((review) => ({ file: review.file.path, fresh: freshnessOf(review.model, review.packs) }))
+  const registry = nodeRegistry()
+  const reviews: Review[] = []
+  for (const path of files) reviews.push(await reviewSource(await readSourceFile(path), registry))
+  const all = reviews.map((review) => ({ file: review.file.path, fresh: freshnessOf(review.model, review.packs) }))
   if (json) io.out(JSON.stringify(all.map(({ file, fresh }) => ({ file, ...fresh })), null, 2))
   else for (const { file, fresh } of all) io.out(`${file}: ${freshnessWords(fresh).join('; ')}`)
   if (!gate) return 0
