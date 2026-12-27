@@ -56,6 +56,33 @@ describe('who can be told', () => {
 })
 
 describe('changes while a card is on its way', () => {
+  it('refuses a binding after its verified Sruja address changes', async () => {
+    const w = await readyToNotify('workspace')
+    w.emails.ben = 'renamed@example.org'
+    expect(await w.notify('ben')).toEqual(refused(409, 'teams-unmapped'))
+    expect(w.posts).toEqual([])
+  })
+
+  it('rechecks the verified Sruja address after claiming the notice', async () => {
+    const w = await readyToNotify('workspace')
+    whileSending(w, async () => { w.emails.ben = 'renamed@example.org' })
+    expect(await w.notify('ben')).toEqual(refused(409, 'teams-unmapped'))
+    expect(w.posts).toEqual([])
+  })
+
+  it('refuses a card if Entra disables the reviewer during conversation creation', async () => {
+    const w = await readyToNotify()
+    const lookup = w.transport.lookupUser
+    whileSending(w, async () => {
+      w.transport.lookupUser = async (...args) => {
+        const result = await lookup(...args)
+        return result.ok ? { ...result, user: { ...result.user, accountEnabled: false } } : result
+      }
+    })
+    expect(await w.notify('ben')).toEqual(refused(409, 'teams-disabled'))
+    expect(w.posts).toEqual([])
+  })
+
   it.each([
     ['the reviewer is removed', (w: World) => w.access('ana', { action: 'remove-reader', email: 'ben@example.org' })],
     ['the link is stopped', (w: World) => w.call('ana', 'DELETE')],

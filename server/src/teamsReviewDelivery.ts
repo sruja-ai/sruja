@@ -230,18 +230,15 @@ export async function deliverTeamsReviewNotice(
 ): Promise<TeamsDeliveryResult> {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString())
 
-  // 1. Fail closed before any lookup, claim, or send if the mandatory pre-send guard is absent or malformed.
   if (!hasPreSendGuard(deps.preSendGuard)) {
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: 'pre-send-guard-unavailable' }
   }
 
-  // 2. Verify active single-tenant installation, trusted serviceUrl, installer-to-owner binding, and ownership epoch.
   const checkedInstall = verifyTeamsInstallation(installation, request.currentOwnerUid, request.currentOwnershipEpoch)
   if (!checkedInstall.ok) {
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedInstall.reason }
   }
 
-  // 3. Verify request shape, initial authorization flags, exact `#s=<id>&v=<n>&m=<linkMadeAt>` link, and card size.
   const checkedSnapshot = verifyTeamsRequestSnapshot(request)
   if (!checkedSnapshot.ok) {
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedSnapshot.reason }
@@ -256,7 +253,6 @@ export async function deliverTeamsReviewNotice(
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: builtCard.reason }
   }
 
-  // 4. Require a trusted, verified binding between the assigned Sruja account and an Entra ID object ID in this tenant.
   const checkedBinding = verifyTeamsAccountBinding(request.recipientBinding, installation.tenantId, request.reviewerUid)
   if (!checkedBinding.ok) {
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: checkedBinding.reason }
@@ -268,7 +264,6 @@ export async function deliverTeamsReviewNotice(
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: 'untrusted-service-url' }
   }
 
-  // 5. Verify recipient in the directory using the immutable Entra object ID (never email or display name).
   const lookup = await deps.transport.lookupUser(installation.tenantId, checkedBinding.binding.entraObjectId)
   if (!lookup.ok) {
     if (lookup.reason === 'revoked') {
@@ -308,18 +303,18 @@ export async function deliverTeamsReviewNotice(
     }
   }
 
-  const verifiedRecipient = verifyTeamsRecipient({
+  const verifyRecipient = (directoryUser: typeof lookup.user) => verifyTeamsRecipient({
     expectedTenantId: installation.tenantId,
     expectedSrujaUid: request.reviewerUid,
     binding: checkedBinding.binding,
-    directoryUser: lookup.user,
+    directoryUser,
     ...(request.expectedEmail === undefined ? {} : { expectedEmail: request.expectedEmail }),
   })
+  const verifiedRecipient = verifyRecipient(lookup.user)
   if (!verifiedRecipient.ok) {
     return { ok: false, status: 'refused', sent: false, retryable: false, reason: verifiedRecipient.reason }
   }
 
-  // 6. Re-authorize and claim atomically AFTER recipient lookup and BEFORE token/conversation/send calls.
   const claimKey: TeamsNoticeClaimKey = {
     shareId: request.shareId,
     linkMadeAt: request.linkMadeAt,
@@ -344,11 +339,9 @@ export async function deliverTeamsReviewNotice(
 
   let posting = false
   try {
-    // 7. Acquire single-tenant Bot Framework access token.
     const botToken = await deps.transport.acquireBotToken(installation.tenantId)
     if (!botToken.ok) return finishClaimFailure(deps, context, botToken)
 
-    // 8. Reuse cached 1:1 conversation ID or create a personal conversation in this tenant (never a channel).
     const recipientId = verifiedRecipient.teamsUserId ?? verifiedRecipient.entraObjectId
     let conversationId = checkedBinding.binding.conversationId
     if (conversationId === undefined || conversationId.trim() === '') {
@@ -363,8 +356,18 @@ export async function deliverTeamsReviewNotice(
       conversationId = created.conversationId
     }
 
-    // 9. Mandatory final pre-send guard right before the non-idempotent POST. Any missing, invalid, throwing,
-    //    or denying guard aborts before sending and settles the claim safely because no POST occurred.
+    // Conversation creation can take time. Refresh directory eligibility before the final Sruja guard.
+    const freshLookup = await deps.transport.lookupUser(installation.tenantId, checkedBinding.binding.entraObjectId)
+    if (!freshLookup.ok) {
+      const reason = freshLookup.reason === 'unmapped' ? 'not-installed' : freshLookup.reason
+      return finishClaimFailure(deps, context, { ...freshLookup, reason })
+    }
+    const freshRecipient = verifyRecipient(freshLookup.user)
+    if (!freshRecipient.ok || (freshRecipient.teamsUserId ?? freshRecipient.entraObjectId) !== recipientId) {
+      const reason = freshRecipient.ok ? 'teams-account-mismatch' : freshRecipient.reason
+      const settled = await settleClaim(deps.claimStore, claimed.claimId, claimKey, 'failed', nowIso(), { errorCode: reason })
+      return { ok: false, status: 'refused', sent: false, retryable: false, reason, claimId: claimed.claimId, settled }
+    }
     const guardResult = await runPreSendGuard(deps, context, {
       claimId: claimed.claimId,
       key: claimKey,
@@ -374,7 +377,7 @@ export async function deliverTeamsReviewNotice(
     })
     if (!guardResult.ok) return guardResult.result
 
-    // 10. Send the minimal Adaptive Card once. Uncertain outcomes are settled as `'uncertain'` to prevent blind retries.
+    // The POST may have reached Teams even when the response is lost.
     posting = true
     const sent = await deps.transport.sendPersonalCard({
       accessToken: botToken.accessToken,

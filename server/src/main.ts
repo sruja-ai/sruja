@@ -91,6 +91,7 @@ const env: Omit<Env, 'clientAddress'> = {
   // Off by default and unprovisioned until maintainer approves Entra app, Azure Bot, and secret storage. See docs/teams-review-notifications.md.
   TEAMS_NOTIFY: process.env.TEAMS_NOTIFY === 'true',
   TEAMS: undefined,
+  verifyTeamsRecipientAddress: session?.verifyTeamsRecipientAddress,
   TEAMS_CALLBACK_ORIGIN: process.env.TEAMS_CALLBACK_ORIGIN ?? '',
 }
 
