@@ -196,7 +196,8 @@ function wire(): AuthApi {
     signInWithGoogle: () => signIn('google'),
     signInWithGithub: () => signIn('github'),
     async signOut() {
-      const { authMod, noteUnsure } = await start()
+      const { authMod, forgetGithubToConnect, noteUnsure } = await start()
+      forgetGithubToConnect()
       await authMod.signOut(auth)
       // Signing out ends the doubt with it: the next sign-in is asked of its own.
       noteUnsure(pageStorage(), who?.uid ?? '', false)
