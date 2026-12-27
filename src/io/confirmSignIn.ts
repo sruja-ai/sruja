@@ -104,7 +104,7 @@ function keepGithubToConnect(error: unknown, { GithubAuthProvider }: AuthModule)
 /**
  * Connects the waiting GitHub sign-in to the Google account with the same address, so either button works from then on.
  * Connecting turns a session into a GitHub one, so a second Firebase app does it, and the session of the page and of
- * other tabs does not change. When it fails, the Google sign-in stands and the GitHub button starts over.
+ * other tabs does not change. Without the connection, the Google sign-in stands and the GitHub button starts over.
  */
 async function connectGithub(result: UserCredential, auth: Auth, authMod: AuthModule): Promise<void> {
   const waiting = githubToConnect

@@ -21,7 +21,7 @@ export class SignInError extends Error {
 
 export const nameOfProvider = (provider: SignInProvider): string => (provider === 'github' ? 'GitHub' : 'Google')
 
-/** The error for a sign-in that could not reach the provider. It is here because the other messages load with Firebase, which can be what failed. */
+/** The error for a sign-in that could not reach the provider. It is here because the other messages load with Firebase, which itself can be out of reach. */
 export const noConnectionError = (provider: SignInProvider): SignInError =>
   new SignInError('no-connection', provider, `Could not reach ${nameOfProvider(provider)} sign-in. Check your connection and try again. If that does not help, reload the page.`)
 
