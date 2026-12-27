@@ -28,11 +28,11 @@ export function RetryReview({ edge }: { edge: ModelEdge }) {
       <summary>{entry?.certainty ? labels[entry.certainty] : count === undefined ? 'Track a retry question' : 'Mark as assumed or verified'}</summary>
       <label className="field">
         <span className="field__label">Question or finding</span>
-        <input className="text-input" placeholder="Does the provider retry?" maxLength={500} value={note} onChange={event => setNote(event.target.value)} />
+        <input name="retry-note" className="text-input" placeholder="Does the provider retry?" maxLength={500} value={note} onChange={event => setNote(event.target.value)} />
       </label>
       <label className="field">
         <span className="field__label">Source or experiment (optional)</span>
-        <input className="text-input" placeholder="Contract, test or link" maxLength={500} value={source} onChange={event => setSource(event.target.value)} />
+        <input name="retry-source" className="text-input" placeholder="Contract, test or link" maxLength={500} value={source} onChange={event => setSource(event.target.value)} />
       </label>
       {count === undefined
         ? <button type="button" className="button" onClick={() => save('unknown')}>Save open question</button>

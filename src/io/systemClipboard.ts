@@ -7,6 +7,7 @@ import { cleanExternalLinks } from '../model/externalLinks.ts'
 import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
 import { cleanLinkedSystems } from '../model/linkedSystems.ts'
 import { LINE_STYLES } from '../model/lines.ts'
+import { retryRecords } from '../model/retryReview.ts'
 import { evidenceSchema } from '../model/schemaElementMetadata.ts'
 import type { Evidence, EvidenceRecord, Layout, ModelEdge, ModelNode } from '../model/types.ts'
 
@@ -132,6 +133,9 @@ function asEvidence(value: unknown): EvidenceRecord | undefined {
     if (!origin) continue
     const entry: Evidence = { origin }
     if (raw.certainty === 'unknown' || raw.certainty === 'assumed' || raw.certainty === 'verified') entry.certainty = raw.certainty
+    if (entry.certainty && Array.isArray(raw.retryHistory)) {
+      entry.retryHistory = retryRecords({ ...entry, retryHistory: raw.retryHistory })
+    }
     for (const field of ['actor', 'tool', 'at', 'confirmedBy', 'confirmedAt'] as const) {
       const text = raw[field]
       if (isText(text) && text !== '') entry[field] = text

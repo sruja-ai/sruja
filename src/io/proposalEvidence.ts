@@ -58,6 +58,15 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
     if (props[key] === undefined) continue
     if (!same(base.props[key], props[key])) evidence[key] = marker(id, key)
   }
+  // A proposal can change a retry count, but cannot replace the author's investigation.
+  const previous = base.evidence?.retries
+  if ('from' in base && previous?.certainty) {
+    const changed = !same(base.props.retries, props.retries) || base.from !== proposed.from || base.to !== proposed.to
+    evidence.retries = changed ? {
+      ...marker(id, 'retries'), certainty: props.retries == null ? 'unknown' : 'assumed',
+      ...(previous.retryHistory && { retryHistory: previous.retryHistory }),
+    } : previous
+  }
   if (level.some((field) => !same(base[field as keyof typeof base], proposed[field]))) evidence[''] = marker(id, '')
   if (Object.keys(evidence).length > 0) next.evidence = evidence
   return next

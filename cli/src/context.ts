@@ -84,7 +84,12 @@ function* neighbors(drawing: StoredDiagram, node: ModelNode) {
   for (const edge of model.edges) {
     if (edge.from !== node.id && edge.to !== node.id) continue
     incident.push(edge)
-    const { id, from, to, label, props, evidence } = edge
+    const { id, from, to, label, props } = edge
+    // Investigation notes and sources are private and can exceed the context page budget.
+    const evidence = edge.evidence && Object.fromEntries(Object.entries(edge.evidence).map(([key, entry]) => {
+      const { retryHistory: _history, ...fact } = entry
+      return [key, fact]
+    }))
     yield {
       kind: from === to ? 'self-loop' : from === node.id ? 'dependency' : 'caller',
       diagram, id, from, to, label, call: props.call ?? null, constraints: props, evidence,

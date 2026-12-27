@@ -132,6 +132,11 @@ export function updateEdge(model: Model, id: string, patch: EdgePatch): Model {
   const ends = { from: patch.from ?? edge.from, to: patch.to ?? edge.to }
   const next = restyled(edge, patch)
   if (canJoin(model, ends.from, ends.to)) Object.assign(next, ends)
+  const retries = next.evidence?.retries
+  if (retries?.certainty === 'verified' && (next.from !== edge.from || next.to !== edge.to)) {
+    const { confirmedBy: _by, confirmedAt: _at, confirmed: _confirmed, ...rest } = retries
+    next.evidence = { ...next.evidence, retries: { ...rest, certainty: 'assumed' } }
+  }
 
   if (JSON.stringify(next) === JSON.stringify(edge)) return model
   return { ...model, edges: model.edges.map((candidate) => (candidate === edge ? next : candidate)) }
