@@ -206,9 +206,30 @@ const INGESTION: Flow = {
     { id: 's2', type: 'conclusion', caption: 'That is the night.' },
   ],
 }
+
+/** A talk whose second step is inside the detail, so that going on from the first has a diagram to open. */
+const THROUGH: Flow = {
+  id: 'f3',
+  name: 'Through the detail',
+  steps: [
+    { id: 't1', type: 'process', caption: 'The lake gathers the files.', nodes: ['svc1'] },
+    { id: 't2', type: 'process', caption: 'The detail cache fills.', diagram: 'detail', nodes: ['cache1'] },
+    { id: 't3', type: 'conclusion', caption: 'That is the night.' },
+  ],
+}
+/** A talk of the detail, so that a talk begun there has a step to go on to. */
+const CACHE_TALK: Flow = {
+  id: 'd1',
+  name: 'Cache fill',
+  steps: [
+    { id: 'c1', type: 'process', caption: 'The cache takes the file.', nodes: ['cache1'] },
+    { id: 'c2', type: 'conclusion', caption: 'That is the cache.' },
+  ],
+}
+
 const lakeModel = () => ({
   ...model([{ ...node('svc1', 'service'), opens: 'detail' }, node('db1', 'database')], [edge('svc1', 'db1')]),
-  flows: [INGESTION],
+  flows: [INGESTION, THROUGH],
 })
 
 function fakeStorage(): StorageLike {
@@ -235,7 +256,7 @@ async function openLake(): Promise<StorageLike> {
   const storage = fakeStorage()
   const top = stored('top', 'Lake overview', [node('svc1', 'service')], { systemId: 'sys' })
   const lake = stored('lake', 'Lake', [], { systemId: 'sys', model: lakeModel(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1, parent: { diagramId: 'top', blockId: 'svc1' } })
-  const detail = stored('detail', 'Ingestion detail', [], { systemId: 'sys', model: model([node('cache1', 'cache')]), savedAt: 2, parent: { diagramId: 'lake', blockId: 'svc1' } })
+  const detail = stored('detail', 'Ingestion detail', [], { systemId: 'sys', model: { ...model([node('cache1', 'cache')]), flows: [CACHE_TALK] }, savedAt: 2, parent: { diagramId: 'lake', blockId: 'svc1' } })
   const saved = savedWith([top, lake, detail], { systems: { sys: systemRecord('sys', 'Lake', 'top') }, open: 'lake' })
   saveSaved(saved, storage)
   useDiagrams.setState(createDiagramsState(), true)
@@ -325,5 +346,63 @@ describe('Play at the end', () => {
     await restarting
     expect(useUi.getState().presenting).toMatchObject({ index: 0 })
     expect(useUi.getState().presenting?.playing).toBeUndefined()
+  })
+})
+
+describe('steps asked for during a slow step', () => {
+  /** Holds the opening of the detail until released, as a slow first load of the pack files would. */
+  let gate: ReturnType<typeof promiseGate>
+
+  beforeEach(async () => {
+    gate = promiseGate()
+    useDiagramStorage(await openLake())
+    useDiagram.setState({ prepare: () => gate.waiting })
+    useUi.setState(useUi.getInitialState(), true)
+  })
+
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  /** Puts the talk on the first step of the scenario whose second step is inside the detail. */
+  function onThroughStep() {
+    useUi.setState({ presenting: { flowId: 'f3', index: 0, generation: 99, away: null } })
+  }
+
+  it('each go on from where the one before landed', async () => {
+    onThroughStep()
+    const opening = stepPresentation('next')
+    const goingOn = stepPresentation('next')
+    gate.release()
+    await opening
+    await goingOn
+    expect(useUi.getState().presenting).toMatchObject({ flowId: 'f3', index: 2, away: null })
+    expect(useDiagrams.getState().id).toBe('lake')
+  })
+
+  it('are not taken by a talk that replaced the one they were asked for', async () => {
+    onThroughStep()
+    const opening = stepPresentation('next')
+    const goingOn = stepPresentation('next')
+    // The talk ended, and another began in the detail the slow step was opening.
+    useUi.setState({ presenting: { flowId: 'd1', index: 0, generation: 100, away: null } })
+    gate.release()
+    await opening
+    await goingOn
+    expect(useUi.getState().presenting).toMatchObject({ flowId: 'd1', index: 0, generation: 100 })
+  })
+
+  it('are not taken by a scenario chosen meanwhile', async () => {
+    onThroughStep()
+    const opening = stepPresentation('next')
+    const switching = presentFlow('f1')
+    const goingOn = stepPresentation('next')
+    gate.release()
+    await opening
+    await switching
+    await goingOn
+    expect(useUi.getState().presenting).toMatchObject({ flowId: 'f1', index: 0, away: null })
+    expect(useDiagrams.getState().id).toBe('lake')
   })
 })

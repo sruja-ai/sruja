@@ -374,9 +374,23 @@ function endPresentation(): (() => void) | null {
 /** Whether a step keeps the talk playing: the talk's own step does, and a step taken by hand pauses it. */
 export type StepOptions = { keepPlaying?: boolean }
 
-/** Moves the presentation to a step: the next one, the one before, the first or the last, or one named. Past the last step the whole diagram is shown. A step still waiting on a diagram is waited for first. */
-function moveTo(asked: number, keepPlaying = false): Promise<void> {
-  return whenNoStepUnderWay((progress) => moveToStep(asked, keepPlaying, progress))
+/** A step asked for: a place in the flow, or so many steps on from wherever the talk is when the step is taken. */
+type Asked = number | ((index: number) => number)
+
+/**
+ * Moves the presentation to a step: the next one, the one before, the first or the last, or one named. Past the last
+ * step the whole diagram is shown. A step still waiting on a diagram is waited for first; a relative step is counted
+ * from where that step landed, and is taken only by the talk and the scenario it was asked for.
+ */
+function moveTo(asked: Asked, keepPlaying = false): Promise<void> {
+  const askedOf = useUi.getState().presenting
+  if (!askedOf) return Promise.resolve()
+  return whenNoStepUnderWay((progress) => {
+    // The talk may have ended, been replaced, or changed scenario while the step waited: it is not taken then.
+    const now = useUi.getState().presenting
+    if (!now || !sameTalk(askedOf, now) || now.flowId !== askedOf.flowId) return
+    return moveToStep(typeof asked === 'number' ? asked : asked(now.index), keepPlaying, progress)
+  })
 }
 
 /** The work of one step of a talk, once no other step is waiting on a diagram. */
@@ -454,10 +468,17 @@ async function moveToStep(asked: number, keepPlaying = false, progress: Progress
   setPresenting({ ...running, stayed: undefined, index, away: null })
 }
 
+/** The relative steps: so many on from the step on show when the step is taken. */
+const RELATIVE: Record<'next' | 'back' | 'first' | 'last', Asked> = {
+  next: (index) => index + 1,
+  back: (index) => index - 1,
+  first: 0,
+  last: Infinity,
+}
+
 export function stepPresentation(to: 'next' | 'back' | 'first' | 'last', options: StepOptions = {}): Promise<void> {
-  const { presenting } = useUi.getState()
-  if (!presenting) return Promise.resolve()
-  return moveTo(to === 'next' ? presenting.index + 1 : to === 'back' ? presenting.index - 1 : to === 'first' ? 0 : Infinity, options.keepPlaying === true)
+  if (!useUi.getState().presenting) return Promise.resolve()
+  return moveTo(RELATIVE[to], options.keepPlaying === true)
 }
 
 /** Goes straight to a step of the flow being presented. */
