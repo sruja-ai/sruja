@@ -1,3 +1,4 @@
+import { designFindings } from './designFindings.ts'
 import { useMemo } from 'react'
 import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
@@ -10,6 +11,7 @@ import { useHighContrast } from '../state/layout.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
 import { useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
+import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
 import { comparisonMarks } from './comparisonMarks.ts'
 import { badgeReachesOf, routesOf } from './routing.ts'
@@ -45,6 +47,7 @@ export function useDrawnDiagram() {
   const findings = useDiagram((state) => state.findings)
   const selectedNodes = useUi((state) => state.selected.nodes)
   const selectedEdges = useUi((state) => state.selected.edges)
+  const marked = useUi(showMarks)
   const presenting = useUi((state) => state.presenting)
   const recording = useUi((state) => state.recording)
   const layerFocus = useUi((state) => state.layerFocus)
@@ -122,22 +125,21 @@ export function useDrawnDiagram() {
   }, [model, layerFocus, stage, reviewFocus, reviewSelection, comparison, projector, highContrast, shown, tool, linkFrom, pickedNodes, pickedEdges])
   // What sits on top of something else is outlined, so it can be found and moved.
   const overlapping = useOverlappingIds()
-  // While an audience is watching, no question is counted on a block or a connection: the counts are for the people
-  // drawing, and a talk shows the diagram and nothing else.
-  const asked = useMemo(() => (presenting ? NO_QUESTIONS : findings), [presenting, findings])
+  // Filter only the canvas. Review cards and CI still include every unconfirmed value.
+  const asked = useMemo(() => (marked ? designFindings(findings) : NO_QUESTIONS), [marked, findings])
   // The connections with an open question about them carry a badge for it, as a block does, so the router finds each a place.
   const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
   // Every connection's line is worked out from where the blocks sit: once for each change to the
   // diagram, and not again when only the selection changes.
-  const drawnRoutes = useMemo(() => routesOf(model, askedLinks, packs, !presenting), [model, askedLinks, packs, presenting])
-  const routes = useMemo(() => (presenting ? withoutUnspecifiedWords(drawnRoutes, model, marks.travelling) : drawnRoutes), [presenting, drawnRoutes, model, marks.travelling])
+  const drawnRoutes = useMemo(() => routesOf(model, askedLinks, packs, marked), [model, askedLinks, packs, marked])
+  const routes = useMemo(() => (!marked ? withoutUnspecifiedWords(drawnRoutes, model, marks.travelling) : drawnRoutes), [marked, drawnRoutes, model, marks.travelling])
   // The question badges that stand where a block's bottom-edge mark hangs, so the mark steps
   // aside for them: once for each change to the diagram or the questions on the connections,
   // like the lines the badges stand on.
   const reaches = useMemo(() => badgeReachesOf(model, routes), [model, routes])
   const nodes = useMemo(
-    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, neighbour: marks.neighbourNodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
-    [model, pickedNodes, asked, marks, comparison, overlapping, packs, reaches],
+    () => toFlowNodes(model, pickedNodes, asked, { statedOnly: !marked, dimmed: marks.nodes, neighbour: marks.neighbourNodes, overlapping, lit: marks.lit, down: marks.down, differing: comparison?.blocks }, packs, reaches),
+    [model, pickedNodes, asked, marked, marks, comparison, overlapping, packs, reaches],
   )
   const edges = useMemo(
     () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, neighbour: marks.neighbourEdges, travelling: marks.travelling, playing: marks.playing, differing: comparison?.connections }, routes, asked),

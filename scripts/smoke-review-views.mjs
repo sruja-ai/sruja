@@ -64,7 +64,7 @@ export async function checkReviewViews(browser, url) {
   await button('Show types and connections').press('Enter')
   await button('Draw it').press('Enter')
 
-  // Open Review tab if not already open.
+  await button('Questions').press('Enter')
   const reviewTab = page.getByRole('tab', { name: /Review/ })
   if ((await reviewTab.getAttribute('aria-selected')) !== 'true') {
     await reviewTab.click()
@@ -73,9 +73,9 @@ export async function checkReviewViews(browser, url) {
   // All questions shows the single-instance question with omitted default provenance.
   const status = page.locator('#inspector-panel [role="status"]').first()
   const fullSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
-  assert.match(fullSummary, /2 high/)
-  assert.match(fullSummary, /6 consider/)
-  assert.match(fullSummary, /4 to confirm/)
+  assert.match(fullSummary, /1 high/)
+  assert.match(fullSummary, /3 consider/)
+  assert.match(fullSummary, /Show 1 unverified check/)
   assert.doesNotMatch(fullSummary, /block CI/, 'a sketch with only unconfirmed values is not told that it blocks CI')
 
   const singleInstanceCard = page.locator('.finding').filter({ hasText: 'What happens when this instance dies?' })
@@ -93,9 +93,9 @@ export async function checkReviewViews(browser, url) {
   assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true')
   assert.equal(await conceptualRadio.evaluate((el) => document.activeElement === el), true)
   const conceptualSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
-  assert.match(conceptualSummary, /6 consider/)
-  assert.match(conceptualSummary, /2 about running it, grouped below/)
-  assert.match(conceptualSummary, /4 to confirm/)
+  assert.match(conceptualSummary, /3 consider/)
+  assert.match(conceptualSummary, /1 about running it, grouped below/)
+  assert.match(conceptualSummary, /Show 1 unverified check/)
   assert.equal(await singleInstanceCard.count(), 0)
 
   // Keyboard-activating a deployment badge while Design only is collapsed must keep focus and draft past 5s expiry,
@@ -112,14 +112,14 @@ export async function checkReviewViews(browser, url) {
   assert.equal(await singleInstanceCard.count(), 1, 'deployment card must stay mounted after 5s focus highlight expires')
   assert.equal(await answerInput.inputValue(), 'Scaling plan in Q1.', 'answer draft must stay intact past 5s')
   assert.equal(await answerInput.evaluate((el) => document.activeElement === el), true, 'focus must stay in answer textarea past 5s')
-  await page.getByRole('button', { name: 'Hide 2 questions about running it', exact: true }).click()
+  await page.getByRole('button', { name: 'Hide 1 question about running it', exact: true }).click()
   assert.equal(await singleInstanceCard.count(), 0, 'Hide must collapse deployment assumptions immediately')
 
-  const toggle = page.getByRole('button', { name: 'Show 2 questions about running it', exact: true })
+  const toggle = page.getByRole('button', { name: 'Show 1 question about running it', exact: true })
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
   await toggle.focus()
   await toggle.press('Enter')
-  assert.equal(await page.getByRole('button', { name: 'Hide 2 questions about running it', exact: true }).getAttribute('aria-expanded'), 'true')
+  assert.equal(await page.getByRole('button', { name: 'Hide 1 question about running it', exact: true }).getAttribute('aria-expanded'), 'true')
   assert.equal(await singleInstanceCard.count(), 1)
   assert.match(await page.locator('.review__deployment').innerText(), /A setting nobody gave is taken at its usual value until confirmed/)
 
@@ -140,7 +140,7 @@ export async function checkReviewViews(browser, url) {
   assert.equal(await conceptualRadio.getAttribute('aria-checked'), 'true')
   const updatedSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(updatedSummary, /1 about running it, grouped below/)
-  assert.match(updatedSummary, /4 to confirm/)
+  assert.match(updatedSummary, /Show 1 unverified check/)
   assert.equal(await singleInstanceCard.count(), 1)
 
   const whyButton = singleInstanceCard.getByRole('button', { name: /Why this question/ })
@@ -159,8 +159,8 @@ export async function checkReviewViews(browser, url) {
   assert.equal(await fullRadio.getAttribute('aria-checked'), 'true')
   const restoredSummary = (await status.innerText()).replace(/\s+/g, ' ').trim()
   assert.match(restoredSummary, /1 high/)
-  assert.match(restoredSummary, /6 consider/)
-  assert.match(restoredSummary, /4 to confirm/)
+  assert.match(restoredSummary, /3 consider/)
+  assert.match(restoredSummary, /Show 1 unverified check/)
 
   // Phone viewport check: reopen Review drawer after the responsive layout collapses it, then confirm Design only view fits.
   await page.setViewportSize({ width: 390, height: 844 })
