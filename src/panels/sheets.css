@@ -409,6 +409,15 @@
   background: var(--panel-quiet);
 }
 
+/* The sign-in button, with why a sign-in did not finish under it. */
+.share__sign-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
 /* The way in is Google's own button: white, dark words on it, and the standard-colour mark, as the
    light theme and the loud way in draw it — the dark theme's quiet variant is its own rule below.
    It keeps the shape of the dialog's buttons, so the sheet reads as one thing. */
@@ -433,6 +442,14 @@
   box-shadow: var(--shadow-m);
 }
 
+/* No fade while a sign-in is pending: it would dim the words and Google's mark. */
+.share__google[aria-disabled='true'],
+.share__account .text-button[aria-disabled='true'] {
+  box-shadow: none;
+  text-decoration: none;
+  cursor: progress;
+}
+
 /* The sign-in inside Share waits on the choice it serves: while that choice is not the one on
    offer, it stands quieter than the sheet's own primary action. The quieting is Google's own
    themes, never a fade — a fade dimmed the words below the contrast minimum on the light sheet
@@ -451,6 +468,12 @@
   align-items: center;
   gap: var(--space-8);
   flex-wrap: wrap;
+}
+
+/* A long address or Workspace wraps instead of widening the sheet. */
+.share__account > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .share__account-name {

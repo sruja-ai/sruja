@@ -1,5 +1,7 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
+import type { SignedIn } from '../io/firebaseAuth.ts'
+import { signInErrorMessage } from '../io/signInError.ts'
 import { downloadDiagrams, importDiagram } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
 import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
@@ -71,6 +73,30 @@ function sharedText(ctx: DiagramsContext, includeEvidence: boolean, readers: Sha
 const diagramIdsIn = (result: Extract<ImportResult, { ok: true }>): string[] =>
   [result.id, ...result.others.map((one) => one.id)].filter((id) => id !== undefined)
 
+const SIGN_IN_TO_OPEN_MSG = 'Sign in to open this team link.'
+
+/**
+ * Shows a toast with a sign-in button, then runs `openLink` once someone is signed in. Pressing the button dismisses the
+ * toast, so a sign-in that did not finish shows it again. Otherwise the link could only be tried again by a reload.
+ */
+function askToSignIn(message: string, openLink: (isHeard: () => boolean) => Promise<void>): void {
+  const signInAndOpen = async (isHeard: () => boolean) => {
+    let who: SignedIn | null
+    try {
+      who = await firebaseAuth().signInWithGoogle()
+    } catch (error) {
+      askToSignIn(signInErrorMessage(error), openLink)
+      return
+    }
+    if (who) await openLink(isHeard)
+    else askToSignIn(SIGN_IN_TO_OPEN_MSG, openLink)
+  }
+  useUi.getState().toast('error', message, {
+    stays: true,
+    action: { label: 'Sign in', run: () => void withInputWatched(signInAndOpen) },
+  })
+}
+
 /**
  * Opens what a shared link holds. The open diagram stays usable while the link loads, and text still in a field would be
  * lost when another diagram replaces it, so once `isHeard` returns true the link is not opened, and a toast says so.
@@ -93,17 +119,7 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
     if (before && before !== uid) return
     if (!token) {
       // The link stays in the address: sign in, then the same open is tried again.
-      useUi.getState().toast('error', 'Sign in to open this team link.', {
-        stays: true,
-        action: {
-          label: 'Sign in',
-          run: () => {
-            void withInputWatched(async (isHeard) => {
-              if (await firebaseAuth().signInWithGoogle()) await openSharedLink(ctx, link, clear, isHeard)
-            })
-          },
-        },
-      })
+      askToSignIn(SIGN_IN_TO_OPEN_MSG, (isHeard) => openSharedLink(ctx, link, clear, isHeard))
       return
     }
     const fetched = await fetchTeamShare(link.id, token)

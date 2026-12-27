@@ -16,7 +16,7 @@ import { DiscussionThread } from './DiscussionThread.tsx'
 import { markThreadsRead } from './followNotices.ts'
 import { Segmented } from './fields.tsx'
 import { keepDialogFocus } from './keepDialogFocus.ts'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInWithGoogle } from './SignInWithGoogle.tsx'
 import { useLinkFeedback } from './useLinkFeedback.ts'
 import './discussion.css'
 
@@ -126,7 +126,7 @@ function Discussion({ share, origin, title, threadId }: { share: string; origin?
       <p className={trouble === null ? 'share__note' : 'share__note is-warning'} role="status">
         {status === 'loading' ? 'Reading the discussion…' : trouble}
       </p>
-      {needsSignIn && <div ref={keepDialogFocus}><SignInWithGoogle then={refresh} /></div>}
+      {needsSignIn && <SignInWithGoogle then={refresh} />}
       <p className="visually-hidden" role="status">{moved}</p>
       {feedback && threadId !== undefined && !asked && <p className="share__note" role="status">The thread you chose is no longer in this discussion.</p>}
       {feedback && origin && <DiscussionAsk key={`ask ${uid}`} origin={origin} linkMadeAt={feedback.linkMadeAt} onSent={() => setChosen('open')} />}

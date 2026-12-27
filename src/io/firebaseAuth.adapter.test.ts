@@ -161,14 +161,58 @@ it('clears an unconfirmed sign-in on sign-out, including after another visit', a
   expect(next.api.current()).toEqual({ uid: user.uid, email: user.email, hd: null })
 })
 
-it('does not post a session when a popup fails or supplies no Google credential', async () => {
+it('does not post a session when the popup is closed or supplies no Google credential', async () => {
   const user = account()
   const { api, popup, credential } = await visit(user)
-  popup.mockRejectedValueOnce(new Error('popup closed'))
+  popup.mockRejectedValueOnce({ code: 'auth/popup-closed-by-user' })
   expect(await api.signInWithGoogle()).toBeNull()
   expect(api.current()).toBeNull()
   credential.mockReturnValueOnce(null)
   user.getIdTokenResult.mockRejectedValueOnce(new Error('claims unavailable'))
   expect(await api.signInWithGoogle()).toEqual({ uid: user.uid, email: user.email, hd: null })
   expect(request).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['auth/popup-blocked', undefined, 'popup-blocked'],
+  ['auth/network-request-failed', undefined, 'no-connection'],
+  // What Firebase throws when Google's script does not load, as it does offline.
+  ['auth/internal-error', { type: 'error' }, 'no-connection'],
+  ['auth/internal-error', undefined, 'unknown'],
+  ['auth/unauthorized-domain', undefined, 'unknown'],
+])('throws for %s with %o as %s, and signs in on the next try', async (code, customData, reason) => {
+  const user = account()
+  const { api, popup, credential } = await visit(user)
+  popup.mockRejectedValueOnce({ code, customData })
+  await expect(api.signInWithGoogle()).rejects.toMatchObject({ name: 'SignInError', reason })
+  expect(api.current()).toBeNull()
+  expect(request).not.toHaveBeenCalled()
+  credential.mockReturnValueOnce(null)
+  expect(await api.signInWithGoogle()).toMatchObject({ uid: user.uid })
+})
+
+it.each(['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'])('returns null for %s', async (code) => {
+  const { api, popup } = await visit()
+  popup.mockRejectedValueOnce({ code })
+  expect(await api.signInWithGoogle()).toBeNull()
+})
+
+it('reports no connection when Firebase does not load, and loads it again on the next try', async () => {
+  const user = account()
+  const { api, initializeApp, popup, credential } = await visit(user)
+  initializeApp.mockImplementationOnce(() => { throw new Error('not loaded') })
+  await expect(api.signInWithGoogle()).rejects.toMatchObject({ reason: 'no-connection' })
+  expect(popup).not.toHaveBeenCalled()
+  credential.mockReturnValueOnce(null)
+  expect(await api.signInWithGoogle()).toMatchObject({ uid: user.uid })
+})
+
+it('keeps the person and the Workspace note when a sign-out does not go through', async () => {
+  const user = account()
+  request.mockResolvedValue(Response.json({ error: 'no-session' }, { status: 403 }))
+  const { api, signOut } = await visit(user)
+  await api.signInWithGoogle()
+  signOut.mockRejectedValueOnce(new Error('storage'))
+  await expect(api.signOut()).rejects.toThrow('storage')
+  expect(api.current()).toMatchObject({ uid: user.uid, sessionFailed: true })
 })
