@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 
@@ -40,4 +40,16 @@ it('builds every image stage from the same pinned digest of node:26-slim', () =>
   expect(digests).toHaveLength(2)
   expect(digests[0]).toBeTypeOf('string')
   expect(digests[1]).toBe(digests[0])
+})
+
+// A moved or hijacked major tag would run third-party code with the workflow's credentials (`id-token: write`,
+// `pages: write`), so every `uses:` pins one full commit SHA and names the reviewed tag in a comment.
+it('pins every workflow action to a full commit SHA with the tag as a comment', () => {
+  const workflows = resolve(ROOT, '.github/workflows')
+  const uses = readdirSync(workflows)
+    .filter((file) => file.endsWith('.yml'))
+    .flatMap((file) => readFileSync(resolve(workflows, file), 'utf8').split('\n'))
+    .filter((line) => /^\s*-?\s*uses:\s*/.test(line))
+  expect(uses.length).toBeGreaterThan(0)
+  for (const line of uses) expect(line).toMatch(/@[0-9a-f]{40} # v\S+$/)
 })
