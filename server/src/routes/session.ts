@@ -1,9 +1,9 @@
 import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
-import { daysIn, isAcceptedSignIn, readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import { counted as countedAddress, daysIn, isAcceptedSignIn, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import type { Landing, ShareStore } from '../records.ts'
 import { mayOpen } from './reader.ts'
 import { belongsTo } from '../shareDocs.ts'
-import { startSession, type SessionDeps } from '../session.ts'
+import { joinGithub, startSession, type SessionDeps } from '../session.ts'
 import type { Env } from '../service.ts'
 
 /*
@@ -151,7 +151,7 @@ export async function meWatching(request: Request, res: MeRes, env: MeEnv, sessi
 const textOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
 
 // A browser asks what it may do before it sends the session post.
-export async function meSession(request: Request, res: MeRes, env: MeEnv, session: SessionDeps | null): Promise<void> {
+export async function meSession(request: Request, res: MeRes, env: MeEnv, session: SessionDeps | null, from = ''): Promise<void> {
   const { reply, preflight } = meAnswers(request, res, env, session, 'POST, OPTIONS')
   if (request.method === 'OPTIONS') return preflight()
   if (request.method !== 'POST' || !session) {
@@ -178,7 +178,15 @@ export async function meSession(request: Request, res: MeRes, env: MeEnv, sessio
     return
   }
   const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
-  const back = await startSession({ bearer, googleIdToken: textOf(body?.googleIdToken), githubAccessToken: textOf(body?.githubAccessToken) }, session)
+  const githubAccessToken = textOf(body?.githubAccessToken)
+  // Firebase signed nobody in, because the address belongs to a Google user. Nobody has proved who they are yet, so the
+  // tries are counted by address before GitHub is asked.
+  if (!bearer && githubAccessToken) {
+    if (env.UPLOADS && !(await env.UPLOADS.limit({ key: `github-join:${countedAddress(from)}` })).success) return reply(429, { error: 'often' })
+    const joined = await joinGithub(githubAccessToken, session)
+    return joined.ok ? reply(200, { joined: true }) : reply(joined.error === 'email' ? 403 : 401, { error: joined.error })
+  }
+  const back = await startSession({ bearer, googleIdToken: textOf(body?.googleIdToken), githubAccessToken }, session)
   if (!back.ok) {
     // A token that does not verify is 401; the word is the same one the share routes use.
     reply(back.error === 'email' ? 403 : 401, { error: back.error })
