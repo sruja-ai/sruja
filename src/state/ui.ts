@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { Locale } from '../i18n/locales.ts'
 import { createCanvasSlice } from './uiCanvas.ts'
 import { createFlowsSlice } from './uiFlows.ts'
 import { createPanelsSlice } from './uiPanels.ts'
@@ -52,9 +53,12 @@ export type UiState = SelectionSlice &
   FlowsSlice &
   SessionSlice & {
     theme: Theme
+    /** The language of the interface chrome. English is the canonical default. */
+    locale: Locale
     /** How the last save went, for the status line. */
     saved: SavedState
     setTheme: (theme: Theme) => void
+    setLocale: (locale: Locale) => void
     setSaved: (saved: SavedState) => void
   }
 
@@ -70,7 +74,9 @@ export const useUi = create<UiState>()((set, get, api) => ({
   ...createFlowsSlice(set, get, api),
   ...createSessionSlice(set, get, api),
   theme: 'system',
+  locale: 'en',
   saved: 'idle',
   setTheme: (theme) => set({ theme }),
+  setLocale: (locale) => set({ locale }),
   setSaved: (saved) => set({ saved }),
 }))

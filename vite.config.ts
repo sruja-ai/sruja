@@ -59,6 +59,7 @@ export default defineConfig({
   test: {
     // Says why, where the list is: scripts/testRunnerExcludes.ts.
     exclude: TEST_RUNNER_EXCLUDES,
+    setupFiles: ['./src/testing/i18n.ts'],
     // threads reuses worker threads across files (~35% less CPU time than spawning 199 child processes)
     // without vmThreads' cross-realm instanceof caveats.
     pool: 'threads',

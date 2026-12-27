@@ -1,6 +1,7 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { Suspense, useMemo, useState } from 'react'
 import { challengeSample } from '../challenges/open.ts'
+import { useT } from '../i18n/useT.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
 import { openExample } from '../state/examples.ts'
@@ -63,6 +64,7 @@ export function MoreMenu() {
 
 /** The rows of the sheet, worked out from what is on screen. */
 function MoreRows() {
+  const t = useT()
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
   const openId = useDiagrams((state) => state.id)
   const linkedFile = useDiagrams((state) => state.file)
@@ -75,6 +77,7 @@ function MoreRows() {
     panelOpen: useUi((state) => state.panelOpen),
     theme: useUi((state) => state.theme),
     miniMapShown: useUi((state) => state.miniMapShown),
+    locale: useUi((state) => state.locale),
     file,
     hasDriveProvider: availableProviders().some((provider) => provider.id === 'drive'),
     phone: usePhoneWindow(),
@@ -84,7 +87,7 @@ function MoreRows() {
     publishOffer: usePublishOffer(openId),
     discussion: import.meta.env.VITE_TEAM_DISCUSSION === '1' && teamOriginOf(openId) !== null,
     versionReview: import.meta.env.VITE_VERSION_REVIEW === '1' && teamOriginOf(openId) !== null,
-  })
+  }, t)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   return (

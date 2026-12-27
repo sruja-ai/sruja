@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StoredDiagram } from '../io/storage.ts'
+import { installCatalog } from '../i18n/catalog.ts'
+import { esMessages } from '../i18n/messages.es.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -64,6 +66,22 @@ describe('the empty canvas', () => {
     expect(more).toContain('<summary>More ways to start</summary>')
     expect(more).not.toContain('Describe your system')
     expect(more).not.toContain('Show diagrams')
+  })
+
+  it('says the first screen in Spanish when the language is, and keeps the samples as written', () => {
+    installCatalog('es', esMessages)
+    useUi.setState({ locale: 'es' })
+    const [start, more] = draw().split('<details class="canvas-empty__more">')
+
+    expect(start).toContain('Empieza un diagrama de sistema')
+    expect(start).toContain('Explora preguntas de diseño en un ejemplo')
+    for (const words of ['Probar una revisión', 'Describir tu sistema', 'Añadir un bloque', 'Importar un sistema existente']) {
+      expect(start).toContain(words)
+    }
+    expect(more).toContain('<summary>Más formas de empezar</summary>')
+    expect(more).toContain('<h3>Diagramas de ejemplo</h3>')
+    // The samples are the packs' own content, not chrome: their names stay as written.
+    expect(more).toContain('Orders on AWS')
   })
 
   // A developer with a system of their own should not have to know that a file opens from the Library, or a flowchart

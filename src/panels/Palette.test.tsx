@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installCatalog } from '../i18n/catalog.ts'
+import { esMessages } from '../i18n/messages.es.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
@@ -94,5 +96,31 @@ describe('the block catalogue browser', () => {
   it('disables dragging when opened from a connected request', () => {
     const html = draw({ connectFrom: 'svc' })
     expect(html).not.toContain('draggable="true"')
+  })
+
+  it('says its chrome in Spanish while the pack words stay as written', () => {
+    installCatalog('es', esMessages)
+    useUi.setState({ locale: 'es' })
+
+    const html = draw()
+    expect(html).toContain('aria-label="Bloques"')
+    expect(html).toContain('<h2 class="panel-title">Bloques</h2>')
+    expect(html).toContain('Arrastra al lienzo o haz clic para añadir.')
+    expect(html).toContain('placeholder="Buscar un bloque"')
+    expect(html).toContain('Paquetes: Core cloud backend · ')
+    expect(html).toContain('>cambiar</button>')
+    // The categories and blocks are the packs' own words, in every language.
+    expect(html).toContain('<h3 class="palette__category">Compute</h3>')
+    expect(html).toContain('aria-label="Añadir Service"')
+
+    useUi.setState({ selected: { nodes: ['svc'], edges: [] } })
+    const withNext = draw()
+    expect(withNext).toContain('Lo que suele venir después está al final de esta lista.')
+    expect(withNext).toContain('aria-label="Probablemente después"')
+    expect(withNext).toContain('aria-label="Añadir Database, conectado a svc"')
+
+    const popover = draw({ onBack: () => {}, onClose: () => {} })
+    expect(popover).toContain('aria-label="Volver a la búsqueda rápida"')
+    expect(popover).toContain('aria-label="Cerrar bloques"')
   })
 })

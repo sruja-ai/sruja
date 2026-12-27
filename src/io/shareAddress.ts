@@ -23,6 +23,8 @@ export function linkTo(page: string, share: { id: string; key: string | null }):
   rest.delete('diagram')
   rest.delete('lens')
   rest.delete('overview')
+  // A share opens in the recipient's own language, never the sender's one-time request.
+  rest.delete('lang')
   const kept = rest.toString()
   const where = `${origin}${pathname}${kept ? `?${kept}` : ''}`
   return share.key ? `${where}#s=${share.id}&k=${share.key}` : `${where}#s=${share.id}`

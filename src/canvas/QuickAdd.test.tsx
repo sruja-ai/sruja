@@ -3,6 +3,8 @@ import { jsxDEV } from 'react/jsx-dev-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PackManifest } from '../packs/types.ts'
 import { core } from '../packs/core/manifest.ts'
+import { installCatalog } from '../i18n/catalog.ts'
+import { esMessages } from '../i18n/messages.es.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { QuickAdd as QuickAddRequest } from '../state/ui.ts'
@@ -313,6 +315,26 @@ describe('QuickAdd', () => {
     const connected = renderQuickAdd()
     expect(findOptions(connected.calls)[0]?.draggable).toBe(false)
     expect(connected.html).toContain('Joined from')
+  })
+
+  it('speaks Spanish when the language is, and keeps the blocks it lists as written', () => {
+    installCatalog('es', esMessages)
+    useUi.setState({ locale: 'es' })
+    vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 800 })
+    useUi.setState({ quickAdd: { x: 240, y: 64, query: '', placeAt: { x: 300, y: 200 } } })
+    const view = renderQuickAdd()
+
+    expect(view.html).toContain('aria-label="Añadir un bloque"')
+    expect(view.html).toContain('placeholder="Añadir un bloque"')
+    expect(view.html).toContain('aria-label="Buscar un bloque para añadir"')
+    expect(view.html).toContain('aria-label="Bloques"')
+    expect(view.html).toContain('Explorar categorías')
+    expect(view.html).toContain('arrastrar para colocar')
+    // An empty answer is chrome and is said in Spanish; the blocks are the packs' own words, in every language.
+    findInput(view.calls).onChange({ target: { value: 'zzz' } })
+    const empty = renderQuickAdd()
+    expect(empty.html).toContain('Ningún bloque coincide con &quot;zzz&quot;.')
+    useUi.setState({ quickAdd: null })
   })
 
   it('opens the full Palette browser from Browse categories, carries over the query, returns on Quick search, and dismisses with Escape', () => {

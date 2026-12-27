@@ -1,4 +1,6 @@
 import type { Prefs } from '../io/storage.ts'
+import { bootInfo } from '../i18n/boot.ts'
+import { isLocale } from '../i18n/locales.ts'
 import type { UiState } from './ui.ts'
 
 /*
@@ -10,6 +12,7 @@ import type { UiState } from './ui.ts'
 export function prefsOf(ui: UiState): Prefs {
   return {
     theme: ui.theme,
+    locale: ui.locale,
     paletteOpen: ui.panelsChosen.palette ? ui.paletteOpen : undefined,
     panelOpen: ui.panelsChosen.panel ? ui.panelOpen : undefined,
     paletteCompact: ui.paletteCompact,
@@ -41,9 +44,10 @@ function mapFoldedOf(value: unknown): Record<string, string[]> {
 export function uiPrefsOf(
   prefs: Prefs,
   narrow = false,
-): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
+): Pick<UiState, 'theme' | 'locale' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
   return {
     theme: prefs.theme ?? 'system',
+    locale: isLocale(prefs.locale) ? prefs.locale : 'en',
     paletteOpen: prefs.paletteOpen ?? !narrow,
     panelOpen: prefs.panelOpen ?? !narrow,
     panelsChosen: { palette: prefs.paletteOpen !== undefined, panel: prefs.panelOpen !== undefined },
@@ -58,4 +62,16 @@ export function uiPrefsOf(
     seenDiagrams: Array.isArray(prefs.seenDiagrams) ? prefs.seenDiagrams.filter((id): id is string => typeof id === 'string') : [],
     mapFolded: mapFoldedOf(prefs.mapFolded),
   }
+}
+
+/**
+ * The preferences a page starts under: what was kept, with the language the boot resolved applied last. The boot
+ * language outranks a saved one — an explicit `?lang=es` wins over a saved English and a saved Spanish stands when
+ * no query asks otherwise — so applying the kept preferences alone can never undo the page's own resolution.
+ */
+export function startupPrefs(
+  prefs: Prefs,
+  narrow = false,
+): Pick<UiState, 'theme' | 'locale' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
+  return { ...uiPrefsOf(prefs, narrow), locale: bootInfo().locale }
 }

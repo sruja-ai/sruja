@@ -9,6 +9,7 @@ import { forgetOrigin, setOrigin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import type { LinkFeedbackState } from './followLinkFeedback.ts'
 import { keepDiscussionDraft, replyPlace } from './discussionDrafts.ts'
+import { translatorFor } from '../i18n/catalog.ts'
 import { carryOut, moreItems } from './more.ts'
 
 const refresh = vi.hoisted(() => vi.fn())
@@ -155,7 +156,7 @@ describe('the discussion of a team link', () => {
 
 describe('the way to the discussion', () => {
   const VIEW = { hasLayers: false, layersShown: false, paletteOpen: true, panelOpen: true, theme: 'light', miniMapShown: false, file: null, hasDriveProvider: false, phone: false, viewOnly: false, overviewOpen: false } as Parameters<typeof moreItems>[0]
-  const labels = (view: typeof VIEW) => moreItems(view).flatMap((section) => section.items.map((item) => item.label))
+  const labels = (view: typeof VIEW) => moreItems(view, translatorFor('en')).flatMap((section) => section.items.map((item) => item.label))
 
   it('is in More only where there is a discussion to open', () => {
     expect(labels(VIEW)).not.toContain('Team discussion')
