@@ -70,10 +70,12 @@ feedback out of code, issues, PRs and commits.
 Follow the [worktree handoff and cleanup rules](AGENTS.md#finish-the-work) after verification.
 [Testing tips](docs/testing-tips.md) lists known browser and CI problems.
 
-**Keep the root checkout clean.** It stays on main with no edits, including when only one agent is
-working or a coordinator is combining branches. Start every change with
-`git worktree add ../sruja-<topic> -b <branch> origin/main`, and remove the worktree after the merge.
-If the root already has uncommitted changes, find their owner before cleaning it.
+**Keep the root checkout clean.** It stays on `main` with no edits, including when only one agent is
+working or a coordinator is combining branches. Start every change in its own worktree, following the
+[worktree setup rules](AGENTS.md#use-one-worktree-per-agent). Clean up worktrees under the
+[cleanup rules](AGENTS.md#finish-the-work) after the merge and verification. If the root already has
+uncommitted changes or another branch is checked out, leave it alone and identify its owner; never
+switch, clean, stash or reset it.
 
 ## Code style
 
