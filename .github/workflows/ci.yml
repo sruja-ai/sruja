@@ -375,7 +375,7 @@ jobs:
           artifact_name: github-pages-${{ github.run_attempt }}
 
   # Puts the checked site on Firebase Hosting, which serves app.sruja.ai. The Pages copy above stays as the way back.
-  # Google trusts this workflow only for a push to main in the app-hosting environment (docs/sharing-deploy.md, step 7).
+  # Google trusts this workflow only for a push to main in the app-hosting environment (docs/app-hosting.md).
   publish-app:
     needs: [check, server, chromium]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.APP_HOSTING_SITE != '' }}
@@ -426,8 +426,8 @@ jobs:
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         if: steps.retry.outputs.stale != 'true'
         with:
-          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ secrets.APP_PUBLISHER_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.APP_PUBLISHER_SERVICE_ACCOUNT }}
       - name: Publish the app
         if: steps.retry.outputs.stale != 'true'
         env:

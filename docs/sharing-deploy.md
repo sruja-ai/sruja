@@ -157,10 +157,9 @@ it is generated in place and never printed.
 ### 7. Connect GitHub Actions to GCP (no stored keys)
 
 Workload Identity Federation lets the GitHub workflow act as the service account without any JSON
-key sitting in GitHub. Restrict the provider to the two jobs that deploy from `main`: the share service
-workflow, and the `publish-app` job of `ci.yml`, which runs in the `app-hosting` environment. Other jobs
-can request identity tokens for their own services. If you rename a workflow or the environment, update
-the provider condition to match.
+key sitting in GitHub. Restrict the provider to the deployment workflow on `main`. Other workflows
+can request identity tokens for their own services. If you rename the deployment workflow, update
+the provider condition to match its new path.
 
 ```sh
 export PROJECT_ID=sruja-share
@@ -177,21 +176,14 @@ gcloud iam workload-identity-pools providers create-oidc github \
   --workload-identity-pool=github \
   --issuer-uri="https://token.actions.githubusercontent.com" \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO' && assertion.ref=='refs/heads/main' && (assertion.workflow_ref=='$GH_ORG/$GH_REPO/.github/workflows/deploy-share.yml@refs/heads/main' || (assertion.workflow_ref=='$GH_ORG/$GH_REPO/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push' && has(assertion.environment) && assertion.environment=='app-hosting'))"
+  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='$GH_ORG/$GH_REPO/.github/workflows/deploy-share.yml@refs/heads/main'"
 
 # Bind the pool to the *deployer* account. The runtime account must not be able to redeploy itself.
 gcloud iam service-accounts add-iam-policy-binding "sruja-share-deployer@$PROJECT_ID.iam.gserviceaccount.com" \
   --project="$PROJECT_ID" \
   --role="roles/iam.workloadIdentityUser" \
   --member="principalSet://iam.googleapis.com/projects/$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')/locations/global/workloadIdentityPools/github/attribute.repository/$GH_ORG/$GH_REPO"
-
-# Lets the deployer publish the app to Firebase Hosting.
-gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:sruja-share-deployer@$PROJECT_ID.iam.gserviceaccount.com" \
-  --role="roles/firebasehosting.admin"
 ```
-
-Create the `app-hosting` environment under **Settings → Environments** and allow only `main` to deploy to it.
 
 In the GitHub repository, under **Settings → Secrets and variables → Actions**, set:
 
@@ -204,7 +196,6 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `GCP_REGION` | `us-central1` (or the region you chose) |
 | Variable | `GCP_SERVICE` | `sruja-share` |
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
-| Variable | `APP_HOSTING_SITE` | the Firebase Hosting site of the app, such as `sruja-app`. Without it the app is not published there |
 | Variable | `ALLOWED_ORIGINS` | `https://app.sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 5 |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |

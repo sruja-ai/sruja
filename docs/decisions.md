@@ -1583,7 +1583,7 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
   its terms rule out running a commercial service. `ci.yml` publishes each checked build to both places. Pages stays as
   the way back until the `app` DNS record points at Firebase and the app has been checked there. The content security
   policy in `firebase.json` only reports for now; enforce it after sign-in, the Drive picker, sharing and image export
-  have run on the live address without a report. It leaves out `frame-ancestors`, because the app allows for being embedded.
+  have run on the live address without a report. The setup is in `docs/app-hosting.md`. It leaves out `frame-ancestors`, because the app allows for being embedded.
 - **One site, and no staging site.** The owner's call, on 12 December: an app this size does not
   carry two environments. `main` is what is live, and a pull request is where a change is looked
   at before it gets there.
