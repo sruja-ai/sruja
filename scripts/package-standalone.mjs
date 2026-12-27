@@ -92,14 +92,13 @@ export async function packageStandalone(options = {}) {
   return { version, commit, tarball, sums, digest }
 }
 
-/** Removes what names sruja.ai as the address of the site: the files for search engines and security reports, and the
- * canonical and preview tags of the page. A standalone bundle is served from an address of its own.
+/** Removes what names sruja.ai as the address of the site: the file for security reports, and the preview tags of the page. A standalone bundle is served from an address of its own.
  */
 export async function removeSiteAddress(stage) {
-  for (const name of ['robots.txt', 'sitemap.xml', '.well-known']) await rm(join(stage, name), { recursive: true, force: true })
+  await rm(join(stage, '.well-known'), { recursive: true, force: true })
   const page = join(stage, 'index.html')
   const html = await readFile(page, 'utf8')
-  await writeFile(page, html.replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/sruja\.ai\/[^>]*>\r?\n/gm, ''))
+  await writeFile(page, html.replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/(?:app\.)?sruja\.ai\/[^>]*>\r?\n/gm, ''))
 }
 
 /** What a build carries for a static host or an administrator, which a browser is never served. */

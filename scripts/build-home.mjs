@@ -16,8 +16,6 @@ const SHARED_FILES = [
   'favicon.svg',
   'og-image.png',
   'privacy.html',
-  'robots.txt',
-  'sitemap.xml',
   'terms.html',
 ]
 
