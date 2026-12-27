@@ -349,6 +349,41 @@ describe('team link feedback', () => {
     expect((await change({ action: 'verify', id, version: 2, eventCount: 1, note: spaced })).status).toBe(200)
     expect((await threads())[0]?.messages[1]?.text).toBe(spaced)
   })
+
+  it('keeps the format characters that joined emoji, Persian, Sinhala and pasted text are written with', async () => {
+    const { change, open, publish, threads } = await world()
+    const id = await open()
+    const kept = [
+      'Family 👩\u200D👧\u200D👦 and a technologist 👩\u200D💻',
+      'این می\u200Cشود',
+      'ශ්\u200Dරී ලංකාව',
+      '🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} flags and a soft\u00ADhyphen',
+    ]
+    for (const text of kept) {
+      expect((await change({ action: 'reply', id, text })).status, JSON.stringify(text)).toBe(200)
+    }
+    const task = { owner: '👩\u200D💻 Ops', due: '2027-01-31', text: 'Check the 👨\u200D👩\u200D👧 backups' }
+    expect((await change({ action: 'follow-up', id, revision: 0, task })).status).toBe(200)
+    expect((await publish(1)).status).toBe(200)
+    expect((await change({ action: 'verify', id, version: 2, eventCount: 1, note: 'Seen: می\u200Cشود' })).status).toBe(200)
+    expect((await threads())[0]?.messages.map((message) => message.text)).toEqual([start.text.trim(), ...kept])
+    expect((await threads())[0]?.followUp?.task).toEqual(task)
+  })
+
+  it('treats a text of only format characters as blank in messages, tasks and verify notes', async () => {
+    const { change, open, publish } = await world()
+    const id = await open()
+    expect((await change({ action: 'follow-up', id, revision: 0, task: { owner: '👩\u200D💻 Ops', due: '2027-01-31', text: 'Check backups' } })).status).toBe(200)
+    expect((await publish(1)).status).toBe(200)
+    const task = { owner: 'Ana', due: '2027-01-31', text: 'Check backups' }
+    const refused = { status: 400, body: { error: 'feedback-message' } }
+    for (const text of ['\u200D'.repeat(3), '\u200C', '\u00AD\u00AD', '\u2060 \u200D', ' \u200C\t']) {
+      expect(await change({ action: 'reply', id, text }), JSON.stringify(text)).toEqual(refused)
+      expect(await change({ action: 'follow-up', id, revision: 1, task: { ...task, text } }), JSON.stringify(text)).toEqual(refused)
+      expect(await change({ action: 'follow-up', id, revision: 1, task: { ...task, owner: text } }), JSON.stringify(text)).toEqual(refused)
+      expect(await change({ action: 'verify', id, version: 2, eventCount: 1, note: text }), JSON.stringify(text)).toEqual(refused)
+    }
+  })
 })
 
 describe('task history and privacy', () => {

@@ -1,0 +1,13 @@
+/* Long pages to read, on top of home.css. */
+.article { display: grid; gap: clamp(48px, 6vw, 80px); max-width: calc(46rem + 2 * var(--edge)); margin: 0 auto; padding: clamp(40px, 6vw, 80px) var(--edge) var(--gap); }
+.article header, .article section { display: grid; justify-items: start; gap: 20px; }
+.article h1 { font-size: clamp(2.3rem, 5vw, 3.8rem); }
+.article h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); }
+.article h3 { margin: 0; font-size: 1.15rem; line-height: 1.35; }
+.article .lead { color: var(--ink-soft); font-size: 1.2rem; }
+.article ol { display: grid; gap: 32px; margin: 0; padding-left: 2.2rem; }
+.article li { padding-left: 0.4rem; }
+.article li::marker { color: var(--indigo); font-weight: 700; font-size: 1.15rem; }
+.article li p { margin-top: 8px; color: var(--ink-soft); }
+.article .good { padding: 12px 16px; border-radius: 10px; background: var(--green-soft); color: var(--green-ink); }
+.close p { max-width: 40rem; color: var(--ink-soft); }

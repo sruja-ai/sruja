@@ -270,7 +270,7 @@ jobs:
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+          npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
 
   # Runs after the merge, not on pull requests, where it was most of the wait. Publish and release
   # need it, so a failure here keeps the site as it was. GitHub counts the skipped job as passed.
@@ -373,6 +373,74 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+
+  # Puts the checked app and the home page (site/) on Firebase Hosting, at the sites firebase.json names. The Pages copy
+  # of the app above stays as the way back.
+  # Google trusts this workflow only for a push to main in the app-hosting environment (docs/app-hosting.md).
+  publish-sites:
+    needs: [check, server, chromium]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_TO_FIREBASE == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: publish-sites
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: app-hosting
+      url: https://app.sruja.ai
+    env:
+      FIREBASE_TOOLS_VERSION: 15.1.0
+      FIREBASE_TOOLS_SHA256: 0611a677ec763348ceccd7e710cb175812ddefa8cee231d4a53aa5536ea6f174
+    steps:
+      # First attempts run one at a time, in the order of the merges, so they publish even when main has moved on.
+      # A retry can come after a newer build is live and must not put the older one back.
+      - name: Check that a retry is not older than main
+        id: retry
+        if: github.run_attempt != '1'
+        run: |
+          tip=$(git ls-remote "${{ github.server_url }}/${{ github.repository }}" refs/heads/main | cut -f1)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "::notice::main moved to ${tip:-an unknown commit}; this retry leaves publishing to the newer run"
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.retry.outputs.stale != 'true'
+        with:
+          sparse-checkout: |
+            /firebase.json
+            /public/
+            /scripts/build-home.mjs
+            /site/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.retry.outputs.stale != 'true'
+        with:
+          name: site
+          path: dist
+      - name: Build the home page
+        if: steps.retry.outputs.stale != 'true'
+        run: node scripts/build-home.mjs
+      # The standalone program, held to its checksum: no npm package runs in the job that can sign in to Google.
+      - name: Download the Firebase CLI
+        if: steps.retry.outputs.stale != 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/firebase" "https://github.com/firebase/firebase-tools/releases/download/v$FIREBASE_TOOLS_VERSION/firebase-tools-linux"
+          echo "$FIREBASE_TOOLS_SHA256  $RUNNER_TEMP/firebase" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/firebase"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        if: steps.retry.outputs.stale != 'true'
+        with:
+          workload_identity_provider: ${{ secrets.APP_PUBLISHER_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.APP_PUBLISHER_SERVICE_ACCOUNT }}
+      - name: Publish the app and the home page
+        if: steps.retry.outputs.stale != 'true'
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+        run: '"$RUNNER_TEMP/firebase" deploy --only hosting --project "$PROJECT" --non-interactive --message "$GITHUB_SHA"'
 
   release:
     needs: [check, server, chromium]
