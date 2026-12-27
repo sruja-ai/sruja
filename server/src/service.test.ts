@@ -1124,14 +1124,19 @@ describe('a team link', () => {
   })
 
   it.each([
-    ['GET', ''],
-    ['GET', '/head'],
-    ['GET', '/versions'],
-    ['GET', '/versions/1'],
-    ['PUT', '/watch'],
-  ] as const)('answers a live team link and a missing id the same for %s /s/<id>%s with an unverifiable or missing bearer', async (method, suffix) => {
-    const liveId = `teamoracle${suffix.replace(/\W/g, '').padEnd(6, '0').slice(0, 6)}`
-    const missingId = `teammisss${suffix.replace(/\W/g, '').padEnd(7, '0').slice(0, 7)}`
+    ['GET', '', '01'],
+    ['GET', '/head', '02'],
+    ['GET', '/versions', '03'],
+    ['GET', '/versions/1', '04'],
+    ['PUT', '/watch', '05'],
+    ['DELETE', '/watch', '06'],
+    ['GET', '/hooks', '07'],
+    ['PUT', '/hooks', '08'],
+    ['DELETE', '/hooks/1', '09'],
+    ['POST', '/hooks/1', '10'],
+  ] as const)('answers a live team link and a missing id the same for %s /s/<id>%s with an unverifiable or missing bearer', async (method, suffix, tag) => {
+    const liveId = `teamoracle0000${tag}`
+    const missingId = `teammissin0000${tag}`
     await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', liveId)
     const unverified: Env = { ...as(), verifyFirebase: async () => null }
     const wrongProvider: Env = { ...as(), verifyFirebase: async () => ({ ...who, signInProvider: 'password' }) }
@@ -1150,6 +1155,40 @@ describe('a team link', () => {
       expect([live.status, await live.json()]).toEqual([404, { error: 'none' }])
       expect([missing.status, await missing.json()]).toEqual([404, { error: 'none' }])
     }
+  })
+
+  it('still opens a live anonymous sealed share with no Firestore record on an unverifiable bearer', async () => {
+    const anonId = 'anonsealed000001'
+    expect((await put({}, env, `/s/${anonId}`)).status).toBe(201)
+    expect(records.has(anonId)).toBe(false)
+
+    const unverified: Env = { ...as(), verifyFirebase: async () => null }
+    const wrongProvider: Env = { ...as(), verifyFirebase: async () => ({ ...who, signInProvider: 'password' }) }
+    const stale: Env = as({ authTime: Math.floor((made - 8 * DAY) / 1000) })
+
+    for (const settings of [unverified, wrongProvider, stale]) {
+      const back = await answer(new Request(`https://share.example/s/${anonId}`, { headers: { Authorization: 'Bearer not-a-token' } }), settings, () => made)
+      expect(back.status).toBe(200)
+      expect([...new Uint8Array(await back.arrayBuffer())]).toEqual(BYTES)
+    }
+  })
+
+  it('answers 401 word for an expired anonymous sealed share with no Firestore record on an unverifiable bearer', async () => {
+    const expiredId = 'anonexpired00001'
+    expect((await put({}, env, `/s/${expiredId}`)).status).toBe(201)
+    expect(records.has(expiredId)).toBe(false)
+
+    const unverified: Env = { ...as(), verifyFirebase: async () => null }
+    const back = await answer(
+      new Request(`https://share.example/s/${expiredId}`, { headers: { Authorization: 'Bearer not-a-token' } }),
+      unverified,
+      () => made + 365 * DAY + 1,
+    )
+    expect(back.status).toBe(401)
+    expect(await back.json()).toEqual({ error: 'word' })
+    const after = await answer(new Request(`https://share.example/s/${expiredId}`), unverified, () => made + 365 * DAY + 1)
+    expect(after.status).toBe(404)
+    expect(await after.json()).toEqual({ error: 'none' })
   })
 
   it('still opens a public mode:link sealed share when the caller sends an unverifiable bearer', async () => {

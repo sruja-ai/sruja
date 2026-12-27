@@ -24,18 +24,14 @@ export { signInForTeam } from './reader.ts'
 type TeamAccess = { record: ShareRecord; who: Who } | Response
 
 /**
- * Checks what every team route requires before its own work: the sign-in is valid and fresh first, so an unverifiable
- * token is refused before the link is looked up and cannot say whether an id is in use. No token answers 404 like a
- * missing link. Only then does it check that the link exists and has not expired (the store TTL can lag by up to a
- * day), and that the caller's Workspace matches the link's. Returns the admitted record and caller, or the response to
- * send.
+ * Checks the sign-in first so an unverifiable token is refused before the link is looked up and cannot reveal whether
+ * an id is live; no token returns 404. Then checks existence, expiry (store TTL lags up to a day), and Workspace access.
  */
 export async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
   const who = await signInForTeam(request, env, at)
   if (who === 'refused') return reply(401, allowed, { error: 'word' })
   if (who === null) return reply(404, allowed, { error: 'none' })
-  if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
-  if (expired) return reply(404, allowed, { error: 'none' })
+  if (!record || record.mode !== 'team' || expired) return reply(404, allowed, { error: 'none' })
   if (!matchesTeam(record, who, at)) return reply(403, allowed, { error: 'team' })
   if (!(await mayOpen(env.RECORDS!, record, who, at))) return reply(403, allowed, { error: 'restricted' })
   return { record, who }

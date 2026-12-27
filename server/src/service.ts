@@ -159,10 +159,14 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   if (request.method === 'GET' && isTeam && record) return teamOpen(request, env, name, record, gone, allowed, now)
 
-  // Refuse an unverifiable bearer when no record exists so a missing id matches a live team link (401).
-  // Skip this when a `mode: 'link'` record exists so a public sealed share still serves its bytes.
-  if (request.method === 'GET' && !record && request.headers.has('Authorization') && (await signInForTeam(request, env, now())) === 'refused') {
-    return reply(401, allowed, { error: 'word' })
+  // Refuse an unverifiable bearer on a missing or expired id so it matches a live team link (401).
+  // Delegate to answerSealed first so a live anonymous share (no Firestore record) still serves its bytes.
+  if (request.method === 'GET' && !record && request.headers.has('Authorization')) {
+    const at = now()
+    if ((await signInForTeam(request, env, at)) === 'refused') {
+      const sealed = await answerSealed(request, env, name, record, isTeam, gone, allowed, () => at)
+      return sealed.status === 404 ? reply(401, allowed, { error: 'word' }) : sealed
+    }
   }
 
   if (request.method === 'PUT' && !request.headers.has(EDIT_HEADER) && request.headers.get('Content-Type')?.includes('application/json')) {
