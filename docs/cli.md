@@ -524,8 +524,45 @@ diagram text, and none writes a file.
 - `stop_link` takes no arguments and ends the link now.
 
 What the agent reads and sends through the link, and what it still cannot do, is set out in
-[security/mcp.md](security/mcp.md#the-local-link---link). The screens that show a suggestion and
-let a person accept or discard it are not built yet.
+[security/mcp.md](security/mcp.md#the-local-link---link).
+
+A suggestion that changes one value looks like this:
+
+```json
+{
+  "baseRevision": "<revision from open_diagram>",
+  "patch": {
+    "patchVersion": 1,
+    "operations": [
+      { "op": "update", "target": "connection", "id": "pay", "changes": { "props": { "retries": 2 } } }
+    ]
+  },
+  "reason": "The payment client tries twice more.",
+  "source": { "file": "src/paymentsClient.ts", "line": 3 }
+}
+```
+
+In the editor, a bar under the diagram says when a suggestion waits. **Review** shows its reason,
+its source and what it does to the review questions. Accept and apply it, or discard it. Undo takes
+an applied change back. If you changed the same part of the diagram after the agent read it, the
+suggestion is refused. **Stop** ends the agent's access.
+
+The link ends with the agent's session, so save before you close it. After that, the page can still
+download a copy.
+
+#### Set it up in Claude Code or Codex
+
+The Sruja plugin does not start the link. Add it as a server of its own, with full paths. Build the
+command first with `npm run build:cli`.
+
+```sh
+claude mcp add sruja-editor -- node /path/to/sruja/dist-cli/sruja.js mcp --project /path/to/project --link /path/to/project/architecture/system.json
+codex mcp add sruja-editor -- node /path/to/sruja/dist-cli/sruja.js mcp --project /path/to/project --link /path/to/project/architecture/system.json
+```
+
+The editor then opens each time the agent starts. Claude Code adds the server for the current
+project only. Codex adds it everywhere, so remove it with `codex mcp remove sruja-editor` when you
+have finished.
 
 Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
