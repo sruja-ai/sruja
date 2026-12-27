@@ -26,19 +26,32 @@ import { emptyHooks } from './teamChannels.ts'
 export { addChannel, emptyHooks, loadTeamHooks, removeChannel, testChannel } from './teamChannels.ts'
 export type { HooksSaid } from './teamChannels.ts'
 import { PUBLISH_ACCESS_LOST } from './share.ts'
-import type { ShareSheet as Sheet, TeamPublish } from './share.ts'
+import type { ShareSheet as Sheet, TeamLinkBlocker, TeamPublish } from './share.ts'
 
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
 
+type Account = Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle'>
+
 /**
- * Adds what the signed-in account may do to the sheet. A personal account needs a service that takes personal team links
- * (`personalEnabled`), and a sign-in the service has confirmed since it began to: until then it is asked to sign in again.
+ * Returns why this account cannot make a team link, or null when it can. Firebase keeps a sign-in for as long as the
+ * browser does, but the service records a personal account (`personalGoogle`) only during the sign-in itself. An account
+ * signed in before the service did so is therefore signed in everywhere, yet has to sign in once more for team links.
  */
-export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle'> | null, available: boolean): Sheet {
+function teamLinkBlockerOf(sheet: Sheet, who: Account | null): TeamLinkBlocker | null {
+  if (!who) return 'signed-out'
+  if (who.hd) return null
+  if (who.sessionFailed) return 'check-unfinished'
+  if (who.personalGoogle && (sheet.personalEnabled || sheet.team)) return null
+  if (sheet.check === 'asking') return who.personalGoogle ? 'service-not-asked' : 'account-unchecked'
+  return sheet.personalEnabled ? 'account-unchecked' : 'workspace-required'
+}
+
+/** Adds what the signed-in account may do to the sheet. A personal account also needs a service that takes personal team links (`personalEnabled`). */
+export function withAuth(sheet: Sheet, who: Account | null, available: boolean): Sheet {
   const personalTeam = !!who?.personalGoogle && !who.hd && !who.sessionFailed
-  const personalUnsupported = !!who && !who.hd && !who.sessionFailed && (!personalTeam || !sheet.personalEnabled && !sheet.team)
-  return { ...sheet, personalUnsupported, personalTeam, ...(personalTeam ? { teamAudience: 'named' } : {}), canTeam: available, teamReady: (personalTeam && !personalUnsupported) || Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
+  const teamBlocker = teamLinkBlockerOf(sheet, who)
+  return { ...sheet, personalTeam, ...(personalTeam ? { teamAudience: 'named' } : {}), canTeam: available, teamReady: teamBlocker === null, teamBlocker }
 }
 
 /** Whether the service asks for the proof of a person before it keeps a share. */
