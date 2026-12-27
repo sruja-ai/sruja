@@ -30,6 +30,8 @@ export type Presentation = {
   index: number
   away: Away | null
   stayed?: number
+  /** Whether the talk advances by itself. Absent or false while it is paused, as every talk starts. */
+  playing?: boolean
   /**
    * Which talk this is. Updates within one talk keep it, a new talk gets a new one, so an async
    * step can tell "the talk moved on" from "the talk ended or another began" without comparing
