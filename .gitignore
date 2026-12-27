@@ -29,6 +29,10 @@ release-standalone/
 # Local settings: they may hold what is not to be shared.
 *.local
 local-assets/
+# What a developer exports to run the share service locally may hold secrets. A template with placeholder values may be committed.
+.env
+.env.*
+!.env.example
 
 # What Cloudflare's tool keeps while the share service is run from here, and what it is told that is not public.
 
