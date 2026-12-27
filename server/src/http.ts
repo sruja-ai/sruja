@@ -114,3 +114,18 @@ export async function proves(proof: string | null, from: string, secret: string)
 export function daysIn(env: Env): number {
   return Math.max(1, Math.floor(Number(env.SHARE_DAYS) || SHARE_DAYS))
 }
+
+/** The words to log for a failed backend call: its code and message when it has them, otherwise its string, or `'unknown fault'` when the error cannot be read at all. Never the object, whose request config can hold the account's token. */
+export function faultText(error: unknown): string {
+  // A catch-all log must never make things worse, so an error that fights being read (a throwing getter or Proxy trap) gets words instead of a crash of its own.
+  try {
+    if (typeof error === 'object' && error !== null) {
+      const { code, message } = error as { code?: unknown; message?: unknown }
+      const parts = [code, message].filter((part) => typeof part === 'string' || typeof part === 'number').map(String)
+      if (parts.length > 0) return parts.join(' ')
+    }
+    return String(error)
+  } catch {
+    return 'unknown fault'
+  }
+}
