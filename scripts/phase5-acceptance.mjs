@@ -117,10 +117,7 @@ async function openSwitcher(page) {
     await barTrigger.first().click()
     return
   }
-  const mapTab = page.locator('#palette-tab-map')
-  if ((await mapTab.count()) > 0) await mapTab.click()
-  const expand = page.getByRole('button', { name: 'Show the map' })
-  if ((await expand.count()) > 0) await expand.click()
+  if ((await page.locator('.diagram-sidebar').count()) === 0) await page.locator('#diagrams-toggle').click()
   await page.locator('.system-switcher__trigger').first().click()
 }
 
@@ -233,7 +230,7 @@ async function run() {
     console.error('step 2.');
     const counts = await countsOf(page)
     assert.match(counts.own, /\d+ questions?/, `the diagram's own questions are said: ${counts.own}`)
-    assert.match(counts.system, /\d+ in system/, `what the system asks is said beside them: ${counts.system}`)
+    assert.match(counts.system, /\d+ questions?.* in system/, `what the system asks is said beside them: ${counts.system}`)
     const own = Number(/\d+/.exec(counts.own)?.[0])
     const inSystem = Number(/\d+/.exec(counts.system)?.[0])
     assert.ok(inSystem > own, `the system asks more than the root alone: ${inSystem} against ${own}`)
@@ -251,7 +248,7 @@ async function run() {
     // Compare both displays in one browser snapshot, independent of when the pack arrives.
     const { groupCounts, systemCount } = await page.evaluate(() => ({
       groupCounts: Array.from(document.querySelectorAll('.review__group[aria-label] .review__pack-count')).map((one) => Number(/\d+/.exec(one.textContent ?? '')?.[0])),
-      systemCount: Number(/(\d+) in system/.exec(document.querySelector('.statusbar__system')?.textContent ?? '')?.[1]),
+      systemCount: Number(/(\d+) questions?.* in system/.exec(document.querySelector('.statusbar__system')?.textContent ?? '')?.[1]),
     }))
     assert.equal(groupCounts.reduce((sum, one) => sum + one, 0), systemCount, 'the groups add up to what the line says of the system')
 
@@ -306,7 +303,8 @@ async function run() {
     assert.equal(await openId(page), API_ID, 'following the pointing opens the child')
     const writes = await page.evaluate(() => window.__historyWrites)
     const pushes = writes.filter(([kind]) => kind === 'push')
-    const replaces = writes.filter(([kind]) => kind === 'replace')
+    // A replace with no address only stores the sidebar's scroll position in the same entry (rememberMapVisit).
+    const replaces = writes.filter(([kind, address]) => kind === 'replace' && address !== '')
     assert.equal(pushes.length, 1, `one entry pushed, as any move of the person's own: ${JSON.stringify(writes)}`)
     assert.ok(pushes[0][1].includes(`diagram=${API_ID}`), `the push targets the child diagram: ${JSON.stringify(writes)}`)
     assert.ok(replaces.length <= 1, `at most one replace to save the leaving visit (#216): ${JSON.stringify(writes)}`)

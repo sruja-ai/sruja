@@ -126,7 +126,8 @@ export async function checkEmptyCanvas(browser, url) {
         await question.locator('.finding__main').tap()
         await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
         const connection = page.locator('.react-flow__edge.selected')
-        await connection.waitFor()
+        // Straight horizontal SVG edges have height 0 when labels and advisory badges hide at low zoom.
+        await connection.waitFor({ state: 'attached' })
         await see.waitFor()
         assert.equal(await canvasHeight(), before, 'selecting something changed the height of the canvas')
         const shown = await connection.boundingBox()

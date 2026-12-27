@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
-import { RELEASE_DIR, bundleName, clearViteEnv, headCommit, packageStandalone, sha256 } from './package-standalone.mjs'
+import { RELEASE_DIR, bundleName, clearViteEnv, headCommit, packageStandalone, sha256, writeEditorList } from './package-standalone.mjs'
 
 const run = promisify(execFile)
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -130,6 +130,23 @@ it('clears every Vite setting from the build environment, and nothing else', () 
   const env = { VITE_SHARE_SERVICE: 'https://share', VITE_GOOGLE_CLIENT_ID: 'id', VITE_SMOKE_CRASH: '1', HOME: '/home/someone' }
   expect(clearViteEnv(env)).toEqual(['VITE_SHARE_SERVICE', 'VITE_GOOGLE_CLIENT_ID', 'VITE_SMOKE_CRASH'])
   expect(env).toEqual({ HOME: '/home/someone' })
+})
+
+it('lists the built files for the local link to serve, sorted and without what only a static host or an administrator reads', async () => {
+  const bundle = await builtBundle()
+  try {
+    await writeFile(join(bundle, 'STANDALONE.md'), '# notice')
+    await writeFile(join(bundle, '.nojekyll'), '')
+    await writeFile(join(bundle, '404.html'), '<title>404</title>')
+    await mkdir(join(bundle, 'assets', 'deep'), { recursive: true })
+    await writeFile(join(bundle, 'assets', 'deep', 'pack.js'), '')
+    await writeFile(join(bundle, 'files.json'), 'stale list')
+
+    expect(await writeEditorList(bundle)).toEqual(['404.html', 'assets/app.js', 'assets/deep/pack.js', 'index.html'])
+    expect(JSON.parse(await readFile(join(bundle, 'files.json'), 'utf8'))).toEqual({ files: ['404.html', 'assets/app.js', 'assets/deep/pack.js', 'index.html'] })
+  } finally {
+    await rm(bundle, { recursive: true, force: true })
+  }
 })
 
 it('describes the archive just packaged, so moving the pair always verifies', async () => {

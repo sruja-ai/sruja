@@ -6,7 +6,7 @@ import { updateDriveFile } from '../io/files/googleDrive.ts'
 import { fileOf, noteFile } from '../io/files/links.ts'
 import { localFileProvider } from '../io/files/localFile.ts'
 import { useProviders } from '../io/files/providers.ts'
-import type { FileProvider, FileRef, Opened, Written } from '../io/files/types.ts'
+import type { FileProvider, FileRef, Opened, Problem, Written } from '../io/files/types.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { fileWriteCurrent } from './diagramFiles.ts'
@@ -41,7 +41,7 @@ type FakeProviderControls = {
   saveAsMock: ReturnType<typeof vi.fn<(suggested: string, text: string) => Promise<Written>>>
 }
 
-function makeFakeProvider(id: 'local' | 'drive' = 'local', label = 'this computer'): FakeProviderControls {
+function makeFakeProvider(id: 'local' | 'drive' | 'link' = 'local', label = 'this computer'): FakeProviderControls {
   const openMock = vi.fn<() => Promise<Opened>>(async () => ({ ok: false, problem: 'cancelled' }))
   const saveMock = vi.fn<(ref: FileRef, text: string, force?: boolean) => Promise<Written>>(async (ref) => ({ ok: true, ref }))
   const saveAsMock = vi.fn<(suggested: string, text: string) => Promise<Written>>(async (suggested) => ({
@@ -329,6 +329,37 @@ describe('opening and saving diagrams through a file provider', () => {
     useUi.getState().clearToasts()
     expect(await now().save()).toBe(false)
     expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('says a save to the linked file that did not go out is only on this page, and offers a download: the browser keeps nothing for the next run', async () => {
+    const link = makeFakeProvider('link', 'this computer')
+    useProviders([link.provider])
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const ref: FileRef = { provider: 'link', id: '/p/orders.json', name: 'orders.json', version: 'sha256:old' }
+    noteFile(now().id, ref, storage)
+    useDiagrams.setState({ file: ref })
+    const said: [Problem, string][] = [
+      ['offline', 'this computer could not be reached.'],
+      ['denied', 'this computer did not allow it.'],
+      ['unknown', 'this computer could not save it.'],
+    ]
+
+    for (const [problem, words] of said) {
+      link.saveMock.mockResolvedValueOnce({ ok: false, problem })
+      useUi.getState().clearToasts()
+      downloadDiagramsSpy.mockClear()
+
+      expect(await now().save(), problem).toBe(false)
+
+      const toast = useUi.getState().toasts.at(-1)
+      expect(toast?.message, problem).toBe(`${words} Nothing was saved.`)
+      // The next run of the command serves a new address, so what the browser keeps here cannot be opened from there: it is not promised.
+      expect(toast?.detail, problem).not.toMatch(/kept in this browser/i)
+      expect(toast?.detail, problem).toMatch(/download a copy/i)
+      expect(toast?.action?.label, problem).toBe('Download a copy')
+      toast?.action?.run()
+      expect(downloadDiagramsSpy.mock.calls.at(-1)?.[1], problem).toBe('Orders')
+    }
   })
 
   it('restores a linked file when adopt loads a diagram after reload', () => {
