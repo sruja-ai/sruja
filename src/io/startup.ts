@@ -22,7 +22,8 @@ import { packRefsOf } from '../packs/registry.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { landAt } from './landAt.ts'
 import { linkTargetIn, sharedLinkIn } from './share.ts'
-import { finishSlackConnect, slackFinishIn, slackFinishOutcome, type SlackFinishOutcome } from './linkSlack.ts'
+import type { SlackFinishOutcome } from './linkSlack.ts'
+import { slackFinishIn } from './slackFinishAddress.ts'
 import { withToken } from './withToken.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { openExampleLink } from '../state/examples.ts'
@@ -77,6 +78,9 @@ export async function followPageLinks(address: { hash: string; search: string },
   const finish = slackFinishIn(address.hash)
   if (finish) {
     takeOutOfAddress(address.search, false)
+    const slack = await import('./linkSlack.ts').catch(() => null)
+    if (!slack) return { talk: false, opened: false, slack: { kind: 'refused', reason: 'no-answer' } }
+    const { finishSlackConnect, slackFinishOutcome } = slack
     const reply = await withToken((token) => finishSlackConnect(finish.link, finish.code, finish.state, token))
     return { talk: false, opened: false, slack: slackFinishOutcome(reply, finish) }
   }

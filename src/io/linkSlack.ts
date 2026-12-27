@@ -1,5 +1,6 @@
 import { isRecord, isText } from '../model/guards.ts'
-import { SHARE_ID, sharePath } from './shareProtocol.ts'
+export { slackFinishIn } from './slackFinishAddress.ts'
+import { sharePath } from './shareProtocol.ts'
 import { askShareServiceFor, readRefusal, WAIT_ASK, WAIT_READ } from './shareRequest.ts'
 import type { Refusal, Reply } from './shareRequest.ts'
 import type { withToken } from './withToken.ts'
@@ -62,22 +63,6 @@ async function askSlack<T>(path: string, init: RequestInit, read: (body: unknown
   if (!response.ok) return { ok: false, reason: await readRefusal(response), status: response.status }
   const value = read(await response.json().catch(() => null))
   return value === null ? { ok: false, reason: 'bad-answer' } : { ok: true, value }
-}
-
-const SLACK_STATE_SHAPE = /^[A-Za-z0-9_-]{16}\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-
-/**
- * The connect a page's address was sent back with, `#slack-finish=1&link=<id>&code=<code>&state=<state>`, or null where the address
- * names none. A link of any other shape is not one, so nothing is asked of the service.
- */
-export function slackFinishIn(hash: string): SlackFinishHandoff | null {
-  const asked = new URLSearchParams(hash.replace(/^#/, ''))
-  if (asked.get('slack-finish') !== '1') return null
-  const link = asked.get('link')
-  const code = asked.get('code')
-  const state = asked.get('state')
-  if (!link || !SHARE_ID.test(link) || !code || code.length > 512 || !state || !SLACK_STATE_SHAPE.test(state) || !state.startsWith(`${link}.`)) return null
-  return { link, code, state }
 }
 
 /** Whether a Slack workspace is connected to the link, and which. Answered only to people who may ask for a review. */

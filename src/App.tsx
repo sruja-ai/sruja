@@ -22,7 +22,7 @@ import { lazyPart } from './panels/lazyPart.ts'
 import { MoveDialog } from './panels/MoveDialog.tsx'
 import { offerRefusedVersion } from './state/refusedVersion.ts'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
-import { SlackFinishNotice } from './panels/SlackFinishNotice.tsx'
+const SlackFinishNotice = lazyPart(() => import('./panels/SlackFinishNotice.tsx').then((part) => ({ default: part.SlackFinishNotice })))
 import { DetailDialog } from './panels/DetailDialog.tsx'
 // The overview is the one page-sized part of the shell, and it is not needed until it is asked
 // for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
@@ -286,7 +286,11 @@ export function App() {
         {/* Last, so it is drawn over any open dialog and takes the focus from it. */}
         <StaleTabDialog />
         <RecoveryCopyDialog />
-        {slackFinish && <SlackFinishNotice outcome={slackFinish} onOutcome={setSlackFinish} onClose={() => setSlackFinish(null)} />}
+        {slackFinish && (
+          <Suspense fallback={null}>
+            <SlackFinishNotice outcome={slackFinish} onOutcome={setSlackFinish} onClose={() => setSlackFinish(null)} />
+          </Suspense>
+        )}
         <Toasts />
       </div>
       {fileOver && (
