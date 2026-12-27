@@ -552,7 +552,10 @@
               }
             ]
           }
-        ]
+        ],
+        "overview": {
+          "purpose": "Lets a team draw, review and maintain its software architecture together."
+        }
       }
     },
     {
