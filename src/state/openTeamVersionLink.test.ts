@@ -47,6 +47,7 @@ function fakeStorage(): StorageLike {
 function auth(over: Partial<AuthApi> = {}): AuthApi {
   return {
     available: true,
+    signInWithGithub: async () => null,
     async signInWithGoogle() {
       return { uid: 'reviewer-1', email: 'rev@acme.example', hd: 'acme.example' }
     },
