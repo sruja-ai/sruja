@@ -275,7 +275,7 @@ describe('doing what a row of the More sheet says', () => {
 
   it('downloads the open diagram as a file, and closes the sheet', () => {
     // Handing a file over needs a browser, so the row is held to calling the one action that does it.
-    const saveAs = vi.spyOn(useDiagrams.getState(), 'saveAs').mockImplementation(() => undefined)
+    const saveAs = vi.spyOn(useDiagrams.getState(), 'saveAs').mockReturnValue(true)
 
     carryOut(row('download').action)
 

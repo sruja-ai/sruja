@@ -116,6 +116,7 @@ export type SheetsSlice = {
   waitingReviews: number
   /** Whether the sheet that saves the diagram to Google Drive is open. */
   driveSaving: boolean
+  recoveryCopy: { blob: Blob; filename: string } | null
   /** Whether the sheet that publishes the next version of the diagram's team link is open. */
   publishing: boolean
   /** The link whose settings are open, with what the sheet needs of it, or null when none is. */
@@ -215,6 +216,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   unseenWatched: 0,
   waitingReviews: 0,
   driveSaving: false,
+  recoveryCopy: null,
   publishing: false,
   linkSettings: null,
   removing: null,

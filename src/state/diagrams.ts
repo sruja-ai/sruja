@@ -245,7 +245,7 @@ export type DiagramsState = Start & {
   /** Reads a .json file as a diagram, or as several when blocks in one open another. Says whether they could be opened. */
   importFile: (file: File) => Promise<boolean>
   /** Offers the open diagram as a file to download, with every diagram its blocks open. */
-  saveAs: () => void
+  saveAs: () => boolean
   /** Shows the provider's chooser and opens what was chosen as new diagrams, as a file is opened. Says whether one was opened. */
   openRemote: (provider: ProviderId) => Promise<boolean>
   /** Writes the open diagram, with every diagram its blocks open, to a new file there, and links it. */
