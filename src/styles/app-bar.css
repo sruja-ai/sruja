@@ -487,6 +487,11 @@
   padding-inline: var(--space-4);
 }
 
+/* The row fills the scrolling body, so the focus ring sits inside it instead of being clipped. */
+.account__signed-in .more__row:focus-visible {
+  outline-offset: -2px;
+}
+
 /* The rows reach the edges of the sheet, so their words line up with the words above them and the
    hover of a row is generously padded all the same. The body's padding is taken back, and no more:
    a row spans exactly the body's padding box, so nothing it holds asks to be scrolled sideways. */

@@ -243,6 +243,7 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
     setTrouble(null)
     const diagramId = useDiagrams.getState().id
     const ownOrigin = isTeam && originOf(diagramId)?.share === row.id
+    const stoppingOwner = ownerOf(firebaseAuth().current())
     // A check of the sign-in that throws must not leave the sheet saying Stopping… for good: say what
     // happened instead, and let another press try.
     let token: string | null
@@ -250,7 +251,9 @@ export function LinkSettingsBody({ row, onClose, access, controls }: {
       token = await firebaseAuth().idToken()
     } catch {
       setEnding(false)
-      setTrouble('Your sign-in could not be checked, so this link was not stopped. Check the connection, then try again.')
+      if (stoppingOwner === ownerOf(firebaseAuth().current())) {
+        setTrouble('Your sign-in could not be checked, so this link was not stopped. Check the connection, then try again.')
+      }
       return
     }
     if (!token) {

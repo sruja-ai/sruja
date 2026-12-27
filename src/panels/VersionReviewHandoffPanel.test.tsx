@@ -148,5 +148,11 @@ describe('VersionReviewHandoff', () => {
       expect(() => panel.button('Copy link')).toThrow()
       expect(panel.button('Check again')).toBeDefined()
     }
+
+    // Returning to the tab triggers a new check; the cleared copy notice must not come back.
+    accessState.value = { status: 'loading', heard: null, refusal: null }
+    const afterRefusalCheck = textOf(panel.draw())
+    expect(afterRefusalCheck).not.toContain('Version link copied')
+    expect(afterRefusalCheck).toContain('Checking who can open this link')
   })
 })
