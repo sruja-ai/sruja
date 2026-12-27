@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Join the Sruja Slack · Sruja</title>
+    <!--
+      The invite link lives in two places below (refresh, link). The owner set it to a five-year
+      expiry in Slack (about December 2031), but it still stops after 400 joins: if a replacement
+      changes the URL, update both; the Pages cache may serve the old page for ten minutes after a
+      deploy.
+    -->
+    <meta http-equiv="refresh" content="0; url=https://join.slack.com/t/srujaai/shared_invite/zt-4mfeauzg0-Ylfjz5n3294G~iMSSSl4ZQ" />
+    <!-- Served directly as a static page alongside 404.html, so it carries a copy of the design tokens it uses. -->
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #15181e;
+        --ink-soft: #667085;
+        --canvas: #f5f6f8;
+        --link: #3d5ad8;
+        --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --ink: #eceef3;
+          --ink-soft: #9098a7;
+          --canvas: #14161b;
+          --link: #9aabf7;
+        }
+      }
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font: 15px/1.45 var(--font);
+      }
+      main {
+        max-width: 24rem;
+        padding: 2rem;
+        text-align: center;
+      }
+      img {
+        width: 44px;
+        height: 44px;
+      }
+      h1 {
+        margin: 1rem 0 0.5rem;
+        font-size: 21px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        color: var(--ink-soft);
+      }
+      a {
+        color: var(--link);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The paths are from the root of the site, because this page is shown before the app loads. -->
+    <main>
+      <img src="/favicon.svg" alt="" />
+      <h1>Join the Sruja community on Slack.</h1>
+      <p>Taking you to the invite. If nothing happens, use this link:</p>
+      <a href="https://join.slack.com/t/srujaai/shared_invite/zt-4mfeauzg0-Ylfjz5n3294G~iMSSSl4ZQ">Open the Sruja Slack invite</a>
+    </main>
+  </body>
+</html>

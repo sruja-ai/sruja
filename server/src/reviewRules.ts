@@ -1,6 +1,7 @@
 import { REVIEWER_LIMIT } from '../../src/io/shareProtocol.ts'
 import type { ReviewOutcome, ReviewRequest } from '../../src/io/linkReview.ts'
 import { isAddress, mayReadAddress, type Person } from './accessRules.ts'
+import { cleanText } from './feedbackRules.ts'
 import type { ShareRecord } from './records.ts'
 
 /*
@@ -21,7 +22,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** The trimmed text, and whether it is within `limit` characters. */
 function words(value: unknown, limit: number): string | null {
   if (value === undefined) return ''
-  if (typeof value !== 'string') return null
+  if (typeof value !== 'string' || !cleanText(value)) return null
   const text = value.trim()
   return Array.from(text).length <= limit ? text : null
 }

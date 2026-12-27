@@ -20,7 +20,7 @@ REPO="${REPO:-sruja-share}"
 TURNSTILE_SECRET="${TURNSTILE_SECRET:-turnstile-secret-key}"
 LIMIT_SECRET="${LIMIT_SECRET:-limiter-hash-key}"
 DAYS="${SHARE_DAYS:-365}"
-ORIGINS="${ALLOWED_ORIGINS:-https://sruja.ai,https://sruja-ai.github.io}"
+ORIGINS="${ALLOWED_ORIGINS:-https://app.sruja.ai,https://sruja-ai.github.io}"
 # OAuth client id of Firebase's Google provider (not Drive). Empty turns POST /me/session off.
 GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
 # One day of slack beyond the year the service already enforces, so the bucket and the service agree.
@@ -307,7 +307,7 @@ What is left for a person:
    SHARE_SERVICE_URL=https://${SERVICE}-xxxxx-uc.a.run.app   # after the first deploy prints the address
    TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja.ai
    GOOGLE_CLIENT_ID=….apps.googleusercontent.com   # Firebase Google provider, not Drive
-   ALLOWED_ORIGINS=https://sruja.ai\,https://sruja-ai.github.io   # \, : the deploy step splits values on commas
+   ALLOWED_ORIGINS=https://app.sruja.ai\,https://sruja-ai.github.io   # \, : the deploy step splits values on commas
 
 3. In the GitHub repository, under Settings → Secrets and variables → Actions → Secrets, set:
    GCP_WORKLOAD_IDENTITY_PROVIDER=projects/…/locations/global/workloadIdentityPools/…/providers/…
