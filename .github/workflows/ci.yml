@@ -395,7 +395,7 @@ jobs:
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
       - id: release
-        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         if: steps.tip.outputs.current == 'true'
       # A release made with the workflow token does not trigger other workflows, so start this one by name.
       - name: Build and sign the CLI package for the new release
