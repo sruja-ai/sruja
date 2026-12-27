@@ -493,6 +493,32 @@ describe('sruja on the command line', () => {
     expect(err.join('\n')).toContain('unknown option "--gate"')
   })
 
+  it('goes on when the host closed the command\'s stderr, instead of ending on the next word said there', async () => {
+    // The real streams of a real process: its stderr pipe is closed under it, as a host can close the command's.
+    const script = [
+      `const { consoleIo } = await import(${JSON.stringify(new URL('./run.ts', import.meta.url).href)})`,
+      `process.stdout.write('ready\\n')`,
+      `process.stdin.once('data', () => {`,
+      `  consoleIo.err('said to a closed pipe')`,
+      `  consoleIo.err('and again')`,
+      `  setTimeout(() => { process.stdout.write('alive\\n'); process.exit(0) }, 300)`,
+      `})`,
+    ].join('\n')
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['pipe', 'pipe', 'pipe'] })
+    let stdout = ''
+    child.stdout!.on('data', (chunk: Buffer) => (stdout += chunk.toString()))
+    child.stderr!.on('error', () => undefined)
+    const exited = new Promise<number | null>((done) => child.once('close', done))
+    await new Promise<void>((done) => child.stdout!.once('data', () => done()))
+
+    child.stderr!.destroy()
+    child.stdin!.write('go\n')
+
+    // The word on the closed pipe fails to go out, and the command is still there a moment later.
+    expect(await exited).toBe(0)
+    expect(stdout).toContain('alive')
+  })
+
   it('names --project in the usage text, and refuses an mcp run that grants nothing', async () => {
     const { io, out } = recorder()
     expect(await runCli(['--help'], io)).toBe(0)
@@ -574,6 +600,83 @@ describe('sruja on the command line', () => {
       const { io, err } = recorder()
       expect(await runCli(args, io), args.join(' ')).toBe(2)
       expect(err.length, args.join(' ')).toBeGreaterThan(0)
+    }
+  })
+
+  it('names --link in the usage text, and refuses it without a file, with a file outside the grant, or without a grant', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['--help'], io)).toBe(0)
+    expect(out.join('\n')).toContain('sruja mcp --project <dir> --link <file>')
+
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-link-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const file = join(project, 'architecture', 'system.json')
+      await writeFile(file, JSON.stringify(ADVISORY))
+      await writeFile(join(project, 'package.json'), '{}')
+      const refused = [
+        ['mcp', '--project', project, '--link'],
+        ['mcp', '--project', project, '--link', 'system.json'],
+        ['mcp', '--project', project, '--link', join(project, 'package.json')],
+        ['mcp', '--project', project, '--link', join(dir, 'advisory.json')],
+        ['mcp', '--link', file],
+        ['mcp', '--allow', dir, '--link', file],
+        ['mcp', '--project', project, '--link', file, '--no-open', '--nope'],
+        ['mcp', '--project', project, '--no-open'],
+        ['mcp', '--project', project, '--link', file, '--link', file],
+      ]
+      for (const args of refused) {
+        const { io, err } = recorder()
+        expect(await runCli(args, io), args.join(' ')).toBe(2)
+        expect(err.length, args.join(' ')).toBeGreaterThan(0)
+      }
+      // A file under a plain --allow grant passes the file checks the same way, and fails later on the missing editor.
+      const allowed = recorder()
+      expect(await runCli(['mcp', '--allow', dir, '--link', join(dir, 'advisory.json')], allowed.io)).toBe(2)
+      expect(allowed.err.join('\n')).toContain('packed command')
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses --link from a checkout before serving, since only the packed command carries the editor', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-link-source-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const file = join(project, 'architecture', 'system.json')
+      await writeFile(file, JSON.stringify(ADVISORY))
+      const { io, err, out } = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', file], io)).toBe(2)
+      expect(err.join('\n')).toContain('packed command')
+      expect(out).toEqual([])
+    } finally {
+      await rm(project, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses --link before serving for a file the editor could not open, and takes a blank one as a new file', async () => {
+    const project = await mkdtemp(join(tmpdir(), 'sruja-mcp-link-unreadable-'))
+    try {
+      await mkdir(join(project, 'architecture'))
+      const broken = join(project, 'architecture', 'broken.json')
+      await writeFile(broken, '{ "version": 1, "nodes": [{"id": "a"}] }')
+      const refused = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', broken], refused.io)).toBe(2)
+      expect(refused.err.join('\n')).toContain('broken.json')
+      expect(refused.err.join('\n')).toContain('cannot be opened by the editor')
+      expect(refused.err.join('\n')).not.toContain('packed command')
+
+      // A file that is not UTF-8 is refused the same way, before anything is served.
+      await writeFile(broken, Buffer.from([0xff, 0xfe, 0xfd]))
+      expect(await runCli(['mcp', '--project', project, '--link', broken], recorder().io)).toBe(2)
+
+      // An empty file is a new one: it passes this check, and fails later only on the missing editor.
+      await writeFile(broken, '')
+      const blank = recorder()
+      expect(await runCli(['mcp', '--project', project, '--link', broken], blank.io)).toBe(2)
+      expect(blank.err.join('\n')).toContain('packed command')
+    } finally {
+      await rm(project, { recursive: true, force: true })
     }
   })
   it('locks applied policies independently of new violations and reports edited IDs', async () => {

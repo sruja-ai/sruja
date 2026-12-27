@@ -50,7 +50,6 @@ for sruja.ai. A self-hosted build can use different settings.
 | Discussion notices | `VITE_DISCUSSION_NOTICES` wired but unset | `NOTICE_WRITES=false` | Verify waiting lists with a test account before enabling notices. |
 | Version reviews | `VITE_VERSION_REVIEW` set by repository variable | `REVIEW_WRITES=false` | Verify the reviewer queue and expired access with an authorized fixture. |
 | Dependants | `VITE_DEPENDANTS` set by repository variable | `DEPENDANTS=false` | Check visibility across teams before recording dependencies. |
-| Personal accounts for teams | Service policy | `PERSONAL_TEAMS` unset, defaults to false | Decide hosted access separately. Keep the Workspace-only option for self-hosting. |
 
 [Rollout approval](https://github.com/sruja-ai/sruja/issues/852) is pending. Before changing defaults,
 measure startup budgets on Linux with all four client features compiled in. Enable and verify the service
@@ -80,9 +79,9 @@ The shared service endpoints are `GET /config` for client settings and `GET /hea
 
 ## My team
 
-By default, creating a team link requires a recent Google Workspace sign-in through Firebase.
-Set `PERSONAL_TEAMS=true` on the share service to allow personal Google accounts to create
-links. The editor reads `personalTeams: true` from `GET /config`. Sign in again after enabling it.
+Any Google account can create a team link, personal or Workspace, after a recent sign-in through Firebase.
+The editor reads `personalTeams: true` from `GET /config`, which older services do not send. An account that
+signed in before the service took personal accounts signs in again once.
 The service confirms the linked Google account at session start and requires a verified email.
 An absent Workspace claim alone never authorizes creation.
 
@@ -92,9 +91,11 @@ Updates send `named`. The owner starts alone and can add verified Google address
 Workspace accounts. First access binds each address to its account. These links cannot be
 listed, opened to a Workspace, or moved by the Workspace recovery script.
 
-Disabling the setting stops new personal links. It does not revoke existing links. Owners can
-still manage them on a compatible service. Stop them before rolling back to an older service
-that cannot open them.
+A first publish from an account that owns 50 live personal links returns 409 `links-full`. Updates, renewals and
+ownership hand-overs are not limited.
+
+Do not roll back to v0.7.3 or older while personal links exist: from reading that code, it would let any personal account
+that has the link open it. Versions 0.8 to 0.11.1 refuse personal links. Version 0.12.0 and later support them.
 
 For Workspace links, the following access rules apply. Without a token, a read returns
 404 `none`, as if the link did not exist. An invalid or expired token returns 401. A valid sign-in from a
