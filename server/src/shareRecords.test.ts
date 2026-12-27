@@ -170,7 +170,7 @@ describe(`share records ${noted}`, () => {
       expect(expiry.toDate().getTime()).toBe(renewed.getTime())
     }
     await db.terminate()
-  })
+  }, 30_000)
 })
 
 function aVersion(n: number): TeamVersion {

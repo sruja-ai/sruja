@@ -62,6 +62,15 @@ describe('what the More sheet offers', () => {
     expect(sections[6]!.title).toBeUndefined()
   })
 
+  it('has an account row last among what the bar has no room for, and opens it as a page', () => {
+    const account = { label: 'Sign in' }
+    expect(moreItems({ ...everything, account })[0]!.items).toEqual([{ label: 'Sign in', action: 'account' }])
+    expect(labels(moreItems({ ...everything, phone: true }))).not.toContain('Sign in')
+    expect(moreItems({ ...everything, phone: true, account })[0]!.items.at(-1)).toEqual({ label: 'Sign in', action: 'account' })
+    carryOut('account')
+    expect(useUi.getState().morePage).toBe('account')
+  })
+
   it('leaves nothing out: every action of the sheet is still on it', () => {
     const actions = moreItems(everything).flatMap((section) => section.items.map((item) => item.action))
 

@@ -11,10 +11,23 @@ const QUESTION_LIMIT = 2048
 export const isThreadId = (id: unknown): id is string =>
   typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
 
+/*
+ * Characters that are not text a person wrote to be read: a control character, half of a surrogate pair, or a bidi
+ * embedding, override or isolate that shows the text around it in another order. The format characters stay,
+ * because joined emoji, Persian, Sinhala, Khmer and pasted text are written with them.
+ */
+const UNSAFE_CHARACTER = /[\p{Cc}\p{Cs}\u202A-\u202E\u2066-\u2069]/u
+
+/** False when `text` holds a character that is not readable text. Tab, line break and carriage return are allowed. */
+export const cleanText = (text: string): boolean => !UNSAFE_CHARACTER.test(text.replace(/[\t\n\r]/g, ''))
+
+/** False when nothing of `text` can be seen: it holds only spaces, format characters and the characters Unicode says to ignore when displaying. */
+export const hasVisibleCharacter = (text: string): boolean => /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u.test(text)
+
 type Fields = Record<string, unknown>
 const isRecord = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 const validId = (value: unknown, limit = ID_LIMIT): value is string =>
-  typeof value === 'string' && value.length <= 2 * limit && value.trim() !== '' && Array.from(value).length <= limit
+  typeof value === 'string' && value.length <= 2 * limit && hasVisibleCharacter(value) && cleanText(value) && Array.from(value).length <= limit
 
 function readTarget(value: Fields): FeedbackTarget | null {
   const { kind, id } = value
@@ -55,15 +68,15 @@ export function readFeedback(value: unknown): FeedbackRequest | 'feedback-messag
     const { eventCount, note } = value
     if (!isThreadId(id) || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1 ||
       typeof eventCount !== 'number' || !Number.isSafeInteger(eventCount) || eventCount < 0) return 'word'
-    if (typeof note !== 'string' || !note.trim() || note.length > 500) return 'feedback-message'
+    if (typeof note !== 'string' || !hasVisibleCharacter(note) || !cleanText(note) || note.length > 500) return 'feedback-message'
     return { action, id, version, eventCount, note: note.trim() }
   }
   if (action === 'follow-up') {
     if (!isThreadId(id) || typeof value.revision !== 'number' || !Number.isSafeInteger(value.revision) || value.revision < 0) return 'word'
     if (value.task === null) return { action, id, revision: value.revision, task: null }
     if (!isRecord(value.task)) return 'feedback-message'
-    const owner = typeof value.task.owner === 'string' ? value.task.owner.trim() : ''
-    const text = typeof value.task.text === 'string' ? value.task.text.trim() : ''
+    const owner = typeof value.task.owner === 'string' && cleanText(value.task.owner) && hasVisibleCharacter(value.task.owner) ? value.task.owner.trim() : ''
+    const text = typeof value.task.text === 'string' && cleanText(value.task.text) && hasVisibleCharacter(value.task.text) ? value.task.text.trim() : ''
     const due = value.task.due
     if (!owner || owner.length > 100 || !text || text.length > 500 || typeof due !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(due)) return 'feedback-message'
     const date = new Date(`${due}T00:00:00.000Z`)
@@ -72,7 +85,7 @@ export function readFeedback(value: unknown): FeedbackRequest | 'feedback-messag
   }
   if (action === 'resolve' || action === 'reopen') return isThreadId(id) ? { action, id } : 'word'
   if (action !== 'start' && action !== 'reply') return 'word'
-  const text = typeof value.text === 'string' ? value.text.trim() : ''
+  const text = typeof value.text === 'string' && cleanText(value.text) && hasVisibleCharacter(value.text) ? value.text.trim() : ''
   if (!text || Array.from(text).length > MESSAGE_LIMIT) return 'feedback-message'
   if (action === 'reply') return isThreadId(id) ? { action, id, text } : 'word'
   const anchor = readAnchor(value.anchor)

@@ -462,6 +462,46 @@ describe('team link review', () => {
     expect(await change(approve(1), reader)).toEqual({ status: 200, body: { version: 1, outcome: 'waiting' } })
   })
 
+  it('refuses control and bidi characters in review reasons and notes, leaves out a reason or note with nothing visible in it, and keeps tab and line breaks', async () => {
+    const { change, readers, publish } = await world('named')
+    await readers(reader, peer)
+    const refused = { status: 400, body: { error: 'feedback-message' } }
+    for (const bad of ['\u200B'.repeat(3), 'hello\u0000world', 'hello\u202Eworld']) {
+      expect(await change(changes(1, bad)), JSON.stringify(bad)).toEqual(refused)
+    }
+    for (const bad of ['hello\u0000world', 'hello\u202Eworld']) {
+      expect(await change({ ...approve(1), reason: bad }), JSON.stringify(bad)).toEqual(refused)
+      expect(await change({ ...request(1), note: bad }), JSON.stringify(bad)).toEqual(refused)
+    }
+    const spaced = 'Line 1\tindented\r\nLine 2'
+    expect((await change({ ...request(1), note: spaced })).status).toBe(201)
+    // Approving need not say why, and a note is optional, so a reason or a note with nothing visible in it is left out.
+    expect((await change({ ...approve(1), reason: '\u200B'.repeat(3) }, peer)).status).toBe(200)
+    expect((await change(changes(1, spaced), reader)).status).toBe(200)
+    expect((await publish(1, next)).status).toBe(200)
+    expect((await change({ ...request(2), note: '\u200B'.repeat(3) })).status).toBe(201)
+  })
+
+  it('keeps the format characters that joined emoji, Persian and Sinhala are written with in review reasons and notes', async () => {
+    const { change, readers } = await world('named')
+    await readers(reader, peer)
+    const kept = ['Family 👩\u200D👧\u200D👦', 'این می\u200Cشود', 'Seen: ශ්\u200Dරී ලංකාව', 'A soft\u00ADhyphen']
+    // A version is asked for review once, so one note carries every kind of format character.
+    const note = 'Family 👩\u200D👧\u200D👦, می\u200Cشود and a soft\u00ADhyphen'
+    expect((await change({ ...request(1), note })).status, JSON.stringify(note)).toBe(201)
+    for (const reason of kept) {
+      expect((await change(changes(1, reason), reader)).status, JSON.stringify(reason)).toBe(200)
+    }
+  })
+
+  it('treats a review reason of only format characters as missing', async () => {
+    const { change, readers } = await world('named')
+    await readers(reader, peer)
+    for (const reason of ['\u200D'.repeat(3), '\u200C', '\u00AD']) {
+      expect(await change(changes(1, reason)), JSON.stringify(reason)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    }
+  })
+
   it('writes nothing until reviews are turned on, and what was decided still reads', async () => {
     const { env, db, call, change, ask, publish, review, readers } = await world('named')
     await readers(reader, peer)

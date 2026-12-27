@@ -3,10 +3,21 @@ import { mayPublish, mayRead, mayReadAddress, type Person } from './accessRules.
 import type { ShareRecord } from './records.ts'
 import { DECISION_LIMIT, outcomeOf } from './reviewRules.ts'
 import { belongsTo, madeFor, when } from './shareDocs.ts'
+import { generationOf, noticeEntryFor, slackInstalledBy } from './slackRules.ts'
+import { reviewerBinding, type ReviewerBindings } from './teamsReviewer.ts'
+import { staleTeamsClaim, teamsGenerationOf, teamsInstallationActiveFor, teamsNoticeHistoryKey, type TeamsNoticeRecord } from './teamsReviewAuth.ts'
 
 /* The document of one review, and what a reader is told of it. `reviewRecords.ts` reads and writes the documents. */
 
 type Fields = Record<string, unknown>
+
+/**
+ * One Slack notice to a reviewer as the review document keeps it, by the address it was sent to. Keyed by the workspace and the
+ * assignment generation, so a retry finds it and a new assignment does not. `pending` is a claim not yet settled: it may have been
+ * sent. `claimId` names that claim alone and `slackId` the installation it was made under, so a result that comes back late settles
+ * or revokes nothing but its own.
+ */
+export type SlackNoticeRecord = { claimId: string; slackId: string; teamId: string; generation: number; state: 'pending' | 'sent' | 'failed' | 'uncertain' | 'revoked'; at: string; by: string; ts?: string }
 
 /**
  * A review of one version, as its document keeps it: who asked, who was asked, and every decision since. Account ids stay
@@ -26,6 +37,12 @@ export type StoredReview = {
   decisions: (ReviewDecision & { uid: string })[]
   /** Missing until a reviewer is replaced. */
   replaced?: (ReviewerReplacement & { uid: string })[]
+  /** Missing until a reviewer is told in Slack. Latest entry per address for older records and readers. */
+  notified?: Record<string, SlackNoticeRecord>
+  /** Missing until a reviewer is told in Slack. Keyed by workspace, generation and address so reconnecting to an earlier workspace keeps its dedupe record. */
+  notifiedByWorkspace?: Record<string, SlackNoticeRecord>
+  /** Missing until a reviewer is told in Teams. Keyed by tenant, installation, installationGeneration, assignmentGeneration and recipientUid. */
+  teamsNotifiedByKey?: Record<string, TeamsNoticeRecord>
 }
 
 /** A short digest of a version's diagram. Uses the digest every runtime has, so this file stays out of the server's imports. */
@@ -81,19 +98,46 @@ export function liveReview(link: ShareRecord, data: Fields | undefined, now: Dat
 /** The decision as other readers are told: no account id. */
 const visible = ({ by, at, outcome, reason }: ReviewDecision): ReviewDecision => ({ by, at, outcome, reason })
 
+/** How a reader is told of a Slack notice to a reviewer: sent, on its way, or one Slack did not confirm. A failure is not told: the button stands. */
+const notifiedView = (entry: SlackNoticeRecord | undefined): ReviewView['reviewers'][number]['notified'] | undefined =>
+  entry === undefined || entry.state === 'failed' || entry.state === 'revoked' ? undefined
+    : { state: entry.state === 'pending' ? 'sending' : entry.state, at: entry.at }
+
+const teamsNotifiedView = (entry: TeamsNoticeRecord | undefined, now: Date): ReviewView['reviewers'][number]['teamsNotified'] | undefined =>
+  entry === undefined || entry.state === 'failed' || entry.state === 'limited' || entry.state === 'revoked' || entry.state === 'not-installed'
+    ? undefined
+    : { state: entry.state === 'pending' ? (staleTeamsClaim(entry, now) ? 'uncertain' : 'sending') : entry.state, at: entry.at }
+
 /**
  * What a reader is told of one review: who asked, who was asked and what each decided, and what the caller themself may do.
  * `kept` is the set of version numbers that can still be opened. Only the people who may ask for a review are told that a
  * reviewer can no longer open the link: who can is otherwise the owner's to know.
  */
-export function reviewView(review: StoredReview, link: ShareRecord, person: Person, now: Date, kept: ReadonlySet<number>): ReviewView {
+export function reviewView(review: StoredReview, link: ShareRecord, person: Person, now: Date, kept: ReadonlySet<number>, bindings?: ReviewerBindings): ReviewView {
   const mayAsk = person.email !== '' && mayPublish(link, person.uid, now)
+  const activeTeam = slackInstalledBy(link.slack, link.ownerUid) && !link.slack!.revoked ? link.slack!.teamId : undefined
+  const activeTeams = teamsInstallationActiveFor(link.teams, link.ownerUid, link.ownershipEpoch ?? 0) ? link.teams : undefined
   const reviewers = review.reviewers.map((one) => {
     const decision = decidedBy(review, one)
+    const entry = activeTeam === undefined ? review.notified?.[one.email] : noticeEntryFor(review, activeTeam, one.email, generationOf(review, one.email))
+    const notified = mayAsk ? notifiedView(entry) : undefined
+    const boundUid = reviewerBinding(link, one, bindings)?.srujaUid
+    const teamsEntry = activeTeams && boundUid
+      ? review.teamsNotifiedByKey?.[teamsNoticeHistoryKey({
+          tenantId: activeTeams.tenantId,
+          installationId: activeTeams.installationId,
+          installationGeneration: activeTeams.installationGeneration,
+          assignmentGeneration: teamsGenerationOf(review, one.email),
+          recipientUid: boundUid,
+        })]
+      : undefined
+    const teamsNotified = mayAsk ? teamsNotifiedView(teamsEntry, now) : undefined
     return {
       by: one.email,
       // A reviewer who lost access stays on the review, and is shown as unable to decide.
       ...(mayAsk ? { canOpen: one.uid === undefined ? mayReadAddress(link, one.email) : mayRead(link, one.uid) } : {}),
+      ...(notified === undefined ? {} : { notified }),
+      ...(teamsNotified === undefined ? {} : { teamsNotified }),
       decision: decision ? visible(decision) : null,
     }
   })

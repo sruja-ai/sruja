@@ -11,7 +11,7 @@ import { useOpenSystem } from '../state/useOpenSystem.ts'
 import { wayTo } from '../io/systems.ts'
 import { sharingOn } from '../io/share.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
-import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
+import { useNarrowWindow, useNoRoomForPanels, usePhoneWindow } from '../state/layout.ts'
 import { LensSwitch } from './LensSwitch.tsx'
 import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
@@ -21,6 +21,7 @@ import { WhereItLivesLine } from './WhereItLivesLine.tsx'
 import { usePopover } from './popover.ts'
 import { useUnseenWatched } from './useUnseenWatched.ts'
 import { useWaitingDiscussions } from './useWaitingDiscussions.ts'
+import { AccountMenu } from './AccountMenu.tsx'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
 import { brandButtonLabel, hasNews, nameButtonLabel, type LibraryNews } from './nameButtonLabel.ts'
@@ -37,6 +38,7 @@ export function Toolbar() {
   const diagramsOpen = useUi(state => state.paletteOpen)
   const overviewOpen = useUi((state) => state.overview)
   const phone = usePhoneWindow()
+  const hasAccountButton = !useNoRoomForPanels()
   const openId = useDiagrams((state) => state.id)
   const links = useUi((state) => state.unseenWatched)
   const reviews = useUi((state) => state.waitingReviews)
@@ -126,7 +128,9 @@ export function Toolbar() {
         {!overviewOpen && (
           <IconButton label="Review panel" pressed={panelOpen} onClick={event => {
             const keyboard = !panelOpen && event.detail === 0
-            useUi.getState().togglePanel()
+            const ui = useUi.getState()
+            if (!panelOpen && ui.tab === 'properties' && !ui.selected.nodes.length && !ui.selected.edges.length) ui.showReview()
+            else ui.togglePanel()
             if (keyboard) focusNextFrame(() => document.querySelector<HTMLElement>('.inspector [aria-selected="true"][role="tab"]'))
           }}>
             {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
@@ -140,6 +144,8 @@ export function Toolbar() {
           </IconButton>
         )}
         <MoreMenu />
+        {/* Below 1100 the button would cut the diagram's name or wrap the bar, so More has a row for the account. */}
+        {hasAccountButton && <AccountMenu />}
       </div>
 
       {/* A phone has no room for these beside the name, so they take a second row, and only while the diagram is drawn in. */}

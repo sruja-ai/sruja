@@ -1,4 +1,4 @@
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import type { Refusal, Reply } from '../io/shareRequest.ts'
 import { withToken } from '../io/withToken.ts'
 
@@ -14,12 +14,12 @@ export type Followed<T> = {
 const PASSING: readonly Refusal[] = ['no-answer', 'bad-answer', 'often', 'setup', 'unknown']
 
 /**
- * Asks the service for whoever is signed in, and tells each change of the answer until stopped. Another account starts
+ * Asks the service for whoever is signed in, and tells each change of the answer until stopped. Another sign-in starts
  * with nothing on show, and an answer asked for before the change, or before a newer ask, is dropped.
  */
 export function followForAccount<T>(fetchFor: (token: string) => Promise<Reply<T>>, tell: (state: Followed<T>) => void): { refresh: () => void; stop: () => void } {
   const auth = firebaseAuth()
-  let uid = auth.current()?.uid ?? null
+  let owner = ownerOf(auth.current())
   let latestAsk = 0
   let heard: T | null = null
 
@@ -41,9 +41,9 @@ export function followForAccount<T>(fetchFor: (token: string) => Promise<Reply<T
   }
 
   const unsubscribe = auth.whenChanged((who) => {
-    const next = who?.uid ?? null
-    if (next === uid) return
-    uid = next
+    const next = ownerOf(who)
+    if (next === owner) return
+    owner = next
     heard = null
     void ask()
   })

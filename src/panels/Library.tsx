@@ -18,6 +18,7 @@ import { MyLinks } from './MyLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
 import { WorkspaceDirectory } from './WorkspaceDirectory.tsx'
 import { SampleList } from './SampleList.tsx'
+import { focusLibraryPlace } from './focusLibraryPlace.ts'
 import { DiagramRow } from './LibraryDiagramRow.tsx'
 import { CMD } from './more.ts'
 import { useWhereItLives } from './whereItLives.ts'
@@ -71,6 +72,12 @@ function LibrarySheet() {
   const [samples, setSamples] = useState<Sample[] | null>(() => bundledExamplesIfReady() ?? null)
   useEffect(() => {
     void bundledExamples().then(setSamples)
+  }, [])
+
+  // Only as the Library opens: coming back from one of its other sheets leaves the focus to that sheet.
+  useEffect(() => {
+    const { libraryAt } = useUi.getState()
+    if (libraryAt !== null) return focusLibraryPlace(libraryAt)
   }, [])
 
   // The directory and Watching both show what is watched. Each reads it again after the other changes it.
@@ -153,7 +160,7 @@ function LibrarySheet() {
 
         {teamLinksOn && (
           <section className="library__section">
-            <h3 className="help__heading">My links</h3>
+            <h3 className="help__heading" id="library-my-links" tabIndex={-1}>My links</h3>
             <MyLinks
               watchingChanges={watchingChanges}
               onWatchingChanged={onWatchingChanged}

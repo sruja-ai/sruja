@@ -229,10 +229,11 @@ describe('handing a team link over', () => {
     expect((await publish(ben, 'Early', 2)).status).toBe(403)
     expect((await ask(cat, { action: 'accept-ownership' })).status).toBe(409)
 
-    const { ownerUid: _before, access: _was, ...kept } = (await records.get(LINK))!
+    const { ownerUid: _before, access: _was, ownershipEpoch: epochBefore, ...kept } = (await records.get(LINK))!
     expect((await ask(ben, { action: 'accept-ownership' })).body).toMatchObject({ part: 'owner', owned: { publishers: [{ email: 'cat@acme.example', accepted: true }] } })
-    const { ownerUid, access: _now, ...after } = (await records.get(LINK))!
+    const { ownerUid, access: _now, ownershipEpoch: epochAfter, ...after } = (await records.get(LINK))!
     expect(ownerUid).toBe('ben')
+    expect(epochAfter).toBe((epochBefore ?? 0) + 1)
     expect(after).toEqual(kept)
     expect((await records.watchers(LINK)).map((one) => one.uid).toSorted()).toEqual(['ana', 'ben'])
     expect(await records.versions(LINK, (await records.get(LINK))!)).toHaveLength(2)

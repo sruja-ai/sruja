@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { startSession } from './session.ts'
 import type { SessionDeps } from './session.ts'
 
@@ -34,7 +34,7 @@ describe('POST /me/session', () => {
     const back = await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
 
     expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: 'example.com' } })
-    expect(deps.claims.get('user-1')).toEqual({ hd: 'example.com' })
+    expect(deps.claims.get('user-1')).toEqual({ hd: 'example.com', hdSub: 'google-sub-1' })
   })
 
   it('leaves a personal Google account with no domain', async () => {
@@ -42,7 +42,21 @@ describe('POST /me/session', () => {
     const back = await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
 
     expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: null } })
-    expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true })
+    expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true, personalGoogleSub: 'google-sub-1' })
+  })
+
+  it('tells the owner when Google opens an account that GitHub opened before, once', async () => {
+    const noticeSignInAdded = vi.fn(async () => {})
+    const claimed = (customClaims: Record<string, unknown>, emailVerified = true) =>
+      fakeDeps({ noticeSignInAdded, findUser: async () => ({ email: 'ana@mail.example', emailVerified, providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims }) })
+    const github = { githubSub: '42', githubEmail: 'old@mail.example' }
+
+    for (const known of [{}, { ...github, hdSub: 'google-sub-1' }, { ...github, personalGoogleSub: 'google-sub-1' }]) await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(known))
+    await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(github, false))
+    expect(noticeSignInAdded).not.toHaveBeenCalled()
+
+    expect((await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, claimed(github))).ok).toBe(true)
+    expect(noticeSignInAdded).toHaveBeenCalledExactlyOnceWith('ana@mail.example', 'Google')
   })
 
   it('refuses without a Firebase bearer or a Google token', async () => {
@@ -107,25 +121,53 @@ describe('POST /me/session', () => {
     const deps = fakeDeps({
       findUser: async () => ({
         providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }],
-        customClaims: { role: 'reviewer', hd: 'old.example' },
+        customClaims: { role: 'reviewer', hd: 'old.example', hdSub: 'old-sub', personalGoogle: true, personalGoogleSub: 'old-sub' },
       }),
     })
 
     await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
-    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com' })
+    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com', hdSub: 'google-sub-1' })
 
-    // A personal account clears hd, is marked as personal and leaves the rest alone.
+    // A personal account clears hd and hdSub, records personalGoogle with its sub, and leaves the rest alone.
+    deps.findUser = async () => ({
+      providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }],
+      customClaims: { role: 'reviewer', hd: 'example.com', hdSub: 'google-sub-1' },
+    })
     deps.verifyGoogle = async () => ({ sub: 'google-sub-1' })
     await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
-    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', personalGoogle: true })
+    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', personalGoogle: true, personalGoogleSub: 'google-sub-1' })
   })
 })
 
 it('marks a confirmed personal sign-in and clears the mark on Workspace sign-in', async () => {
-  const deps = fakeDeps({ verifyGoogle: async () => ({ sub: 'google-sub-1' }) })
+  const deps = fakeDeps({
+    findUser: async () => ({
+      providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }],
+      customClaims: { hd: 'old.example', hdSub: 'old-sub' },
+    }),
+    verifyGoogle: async () => ({ sub: 'google-sub-1' }),
+  })
   await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps)
-  expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true })
-  const work = fakeDeps({ findUser: async () => ({ providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }], customClaims: { personalGoogle: true } }) })
+  expect(deps.claims.get('user-1')).toEqual({ personalGoogle: true, personalGoogleSub: 'google-sub-1' })
+  const work = fakeDeps({
+    findUser: async () => ({
+      providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }],
+      customClaims: { personalGoogle: true, personalGoogleSub: 'old-sub' },
+    }),
+  })
   await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, work)
-  expect(work.claims.get('user-1')).toEqual({ hd: 'example.com' })
+  expect(work.claims.get('user-1')).toEqual({ hd: 'example.com', hdSub: 'google-sub-1' })
+})
+
+it('refreshes claims when verifyFirebase marks a legacy token with needsSession', async () => {
+  const deps = fakeDeps({
+    verifyFirebase: async (bearer) => (bearer === FIREBASE_TOKEN ? { uid: 'user-1', hd: undefined, needsSession: true } : null),
+    findUser: async () => ({
+      providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }],
+      customClaims: { role: 'reviewer', hd: 'example.com' },
+    }),
+  })
+  const back = await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps)
+  expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: 'example.com' } })
+  expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com', hdSub: 'google-sub-1' })
 })

@@ -39,6 +39,12 @@ const UNSAVED_LINKED_FILE: Partial<Record<Problem, string>> = { denied: 'did not
 function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label' | 'forceAllowed'>, doing: 'open' | 'save', ref?: FileRef): void {
     const { id, label } = provider
     if (problem === 'cancelled') return
+    if (problem === 'unloaded') {
+      useUi.getState().toast('error', `Part of Sruja could not be loaded, so nothing was ${doing === 'open' ? 'opened' : 'saved'}. Sruja may have been updated since this page was opened. Reload the page and try again.`, {
+        detail: 'The diagram is still kept in this browser.',
+      })
+      return
+    }
     if (doing === 'open') {
       if (problem === 'gone' || problem === 'notFound') {
         useUi.getState().toast('error', `That file is no longer on ${label}, or could not be found with the account signed in.`)

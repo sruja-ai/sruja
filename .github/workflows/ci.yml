@@ -126,6 +126,8 @@ jobs:
           # Opt in only after the matching share service features are ready.
           VITE_VERSION_REVIEW: ${{ vars.VITE_VERSION_REVIEW }}
           VITE_DEPENDANTS: ${{ vars.VITE_DEPENDANTS }}
+          # Shows the private Slack notification of a review where it is 1. It needs version review above, and the Slack app on the share service.
+          VITE_SLACK_NOTIFY: ${{ vars.VITE_SLACK_NOTIFY }}
           # Sends app failures to Sentry, from sruja.ai and app.sruja.ai only (src/io/errorReport.ts). Without a DSN nothing is sent.
           VITE_ERROR_REPORT_DSN: ${{ vars.VITE_ERROR_REPORT_DSN }}
           VITE_BUILD_COMMIT: ${{ github.sha }}
@@ -164,7 +166,7 @@ jobs:
         name: Check startup size with team features enabled
         env: *site-build
         run: |
-          export VITE_TEAM_DISCUSSION=1 VITE_DISCUSSION_NOTICES=1 VITE_VERSION_REVIEW=1 VITE_DEPENDANTS=1
+          export VITE_TEAM_DISCUSSION=1 VITE_DISCUSSION_NOTICES=1 VITE_VERSION_REVIEW=1 VITE_DEPENDANTS=1 VITE_SLACK_NOTIFY=1
           base=$(dirname "$BUDGET_BASELINE")
           out=$(mktemp -d)
           (cd "$base" && node_modules/.bin/vite build --logLevel error --outDir dist-team)
@@ -214,7 +216,8 @@ jobs:
           name: site
           path: dist
           include-hidden-files: true
-          retention-days: 1
+          # publish-sites keeps the files of recent builds online (scripts/keep-recent-assets.sh).
+          retention-days: 7
 
   # Posts the LCOV files the check job kept to Coveralls, one flag per scope, so the share service's
   # files are not read as the page's. A fork's pull request gets a read-only token, so it is skipped
@@ -270,15 +273,20 @@ jobs:
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+          npx --yes firebase-tools@15.40.0 emulators:exec --only firestore 'npm test'
 
-  # Runs after the merge, not on pull requests, where it was most of the wait. Publish and release
-  # need it, so a failure here keeps the site as it was. GitHub counts the skipped job as passed.
-  chromium:
+  # Runs after the merge, not on pull requests, where it was most of the wait. The groups run at the
+  # same time, because one after another they took 17 minutes. scripts/smoke-groups.mjs says what is
+  # in each, and `separate` holds the walks that have a script or a build of their own.
+  browser-walks:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # apt-get for Playwright's system packages took 9 to 11 minutes on slow mirrors (#565), and the
-    # browser checks take 8 to 10 minutes. A job that runs out of time holds back the publish.
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [policies-and-sharing, startup-and-systems, review-and-canvas, sheets-and-drafts, separate]
+    # apt-get for Playwright's system packages took 9 to 11 minutes on slow mirrors (#565), and each
+    # group takes 3 to 6 minutes. A job that runs out of time holds back the publish.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -303,76 +311,138 @@ jobs:
           fi
       # The check job already verifies TypeScript. Build here with smoke defaults.
       - run: npx vite build
-      - run: npm run smoke:chromium
-      - run: node scripts/smoke-diagrams.mjs
-      - run: node scripts/smoke-lenses.mjs
-      - run: node scripts/smoke-proposals.mjs
-      - run: node scripts/smoke-all-systems.mjs
-      - run: node scripts/smoke-review-counts.mjs
-      - run: node scripts/smoke-overview-landing.mjs
-      - run: VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs
+      - if: matrix.group != 'separate'
+        env:
+          SMOKE_GROUP: ${{ matrix.group }}
+        run: npm run smoke:chromium
+      # The security policy of the live app, on a page opened again with a saved diagram.
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-hosting-policy.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-diagrams.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-lenses.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-proposals.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-all-systems.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-review-counts.mjs
+      - if: matrix.group == 'separate'
+        run: node scripts/smoke-overview-landing.mjs
+      - if: matrix.group == 'separate'
+        run: VITE_TEAM_DISCUSSION=1 VITE_VERSION_REVIEW=1 node scripts/smoke-portfolio.mjs
       # The race of two tabs on one diagram (the change, cross-tab): the tab that fell behind keeps
       # its version, is refused, and writes nothing on the way out.
-      - run: npm run smoke:crosstab
+      - if: matrix.group == 'separate'
+        run: npm run smoke:crosstab
       # A page that goes wrong while it is drawn (the change, crash): the net under it offers the
       # drawing as it stands on screen before the reload, and what was kept stands. It builds its
       # own build for it (dist-crash, with the walk's ask in it).
-      - run: npm run smoke:crash
+      - if: matrix.group == 'separate'
+        run: npm run smoke:crash
       # The keys' travel inside a dialog (the change, keyboard): round what the keys can reach, both
       # ways, with the disabled and the hidden no stop at all, and the focus given back to what
       # opened the card. It builds its own build for it (dist-dialog, with the walk's dialog in it).
-      - run: npm run smoke:dialog
+      - if: matrix.group == 'separate'
+        run: npm run smoke:dialog
       # The marks and badges of a block (the change, #371): the mark of a diagram a block opens
       # hangs on its bottom edge, clear of the count of questions at the top corner, in the drawing
       # as in a scenario's playback; at the fit view of a phone it is drawn within its block and
       # its room to press — and the count's — leaves the name standing and pressable; and the view
       # survives a reload.
-      - run: npm run smoke:badges
+      - if: matrix.group == 'separate'
+        run: npm run smoke:badges
       # The timed checks of spec 19 (N.2b): the move between levels and the peek card, held to their
       # margins on a development build (minify off) at 300 blocks. It builds into dist-perf, its own.
       # The rendering margin cannot hold on a shared runner (no GPU); CI records the numbers, the
       # gate itself is `npm run smoke:perf` on a development machine.
-      - run: SMOKE_PERF_REPORT=1 npm run smoke:perf
+      - if: matrix.group == 'separate'
+        run: SMOKE_PERF_REPORT=1 npm run smoke:perf
 
-  publish:
+  # Publish, release and the merge rules need this name. It passes only when every group did, so a
+  # failure keeps the site as it was. GitHub counts the skipped job of a pull request as passed.
+  chromium:
+    needs: browser-walks
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "Every group of browser walks passed."
+
+  # Puts the checked app and the home page (site/) on Firebase Hosting, at the sites firebase.json names.
+  # Google trusts this workflow only for a push to main in the app-hosting environment (docs/app-hosting.md).
+  publish-sites:
     needs: [check, server, chromium]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_TO_FIREBASE == '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: publish-sites
+      cancel-in-progress: false
     permissions:
-      pages: write
+      actions: read # Read the builds of earlier runs.
+      contents: read
       id-token: write
     environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.second.outputs.page_url }}
+      name: app-hosting
+      url: https://app.sruja.ai
+    env:
+      FIREBASE_TOOLS_VERSION: 15.1.0
+      FIREBASE_TOOLS_SHA256: 0611a677ec763348ceccd7e710cb175812ddefa8cee231d4a53aa5536ea6f174
     steps:
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      # First attempts run one at a time, in the order of the merges, so they publish even when main has moved on.
+      # A retry can come after a newer build is live and must not put the older one back.
+      - name: Check that a retry is not older than main
+        id: retry
+        if: github.run_attempt != '1'
+        run: |
+          tip=$(git ls-remote "${{ github.server_url }}/${{ github.repository }}" refs/heads/main | cut -f1)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "::notice::main moved to ${tip:-an unknown commit}; this retry leaves publishing to the newer run"
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.retry.outputs.stale != 'true'
+        with:
+          sparse-checkout: |
+            /firebase.json
+            /public/
+            /scripts/build-home.mjs
+            /scripts/keep-recent-assets.sh
+            /site/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.retry.outputs.stale != 'true'
         with:
           name: site
           path: dist
-      # Failed-job retries reuse the checked site. Give each upload a distinct name
-      # so deploy-pages can select this attempt even when earlier uploads remain.
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - name: Keep the files of recent builds for pages that are already open
+        if: steps.retry.outputs.stale != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/keep-recent-assets.sh "$GITHUB_REPOSITORY" dist
+      - name: Build the home page
+        if: steps.retry.outputs.stale != 'true'
+        run: node scripts/build-home.mjs
+      # The standalone program, held to its checksum: no npm package runs in the job that can sign in to Google.
+      - name: Download the Firebase CLI
+        if: steps.retry.outputs.stale != 'true'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/firebase" "https://github.com/firebase/firebase-tools/releases/download/v$FIREBASE_TOOLS_VERSION/firebase-tools-linux"
+          echo "$FIREBASE_TOOLS_SHA256  $RUNNER_TEMP/firebase" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/firebase"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        if: steps.retry.outputs.stale != 'true'
         with:
-          path: dist
-          name: github-pages-${{ github.run_attempt }}
-          # .well-known/security.txt is in a folder that starts with a dot.
-          include-hidden-files: true
-      # GitHub can take a few seconds to list a finished upload, and deploy-pages asks once and fails when it is missing,
-      # so a failed deploy is tried a second time. The job fails if that one fails too.
-      - id: deployment
-        continue-on-error: true
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
-      - if: steps.deployment.outcome == 'failure'
-        run: sleep 15
-      - id: second
-        if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
+          workload_identity_provider: ${{ secrets.APP_PUBLISHER_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.APP_PUBLISHER_SERVICE_ACCOUNT }}
+      - name: Publish the app and the home page
+        if: steps.retry.outputs.stale != 'true'
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+        run: '"$RUNNER_TEMP/firebase" deploy --only hosting --project "$PROJECT" --non-interactive --message "$GITHUB_SHA"'
 
   release:
     needs: [check, server, chromium]

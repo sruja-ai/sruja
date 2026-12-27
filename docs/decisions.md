@@ -360,6 +360,24 @@ The brief asked for the simplest option, recorded here.
   every endpoint refuses on the link's own expiry, so nothing readable outlives the link even while the
   TTL lags a day. Watching again picks up the link's newer expiry; a channel removed and added anew does
   the same. The TTL policy on the `watchers` and `hooks` collection groups joins the one on `versions`.
+- **A reviewer is told in Slack by address, in one workspace the owner connected, and only on a press
+  (#1078, 27 December).** Over a directory sync or a picker of our own: Slack itself finds the person
+  with the address the review already names, so no teammate list is read and no account is matched in
+  Sruja. The workspace is bound to the link by an OAuth install whose one-time state the service keeps
+  on the link for the owner who asked, and the bot token never leaves the service. The app asks for the
+  two scopes a notice needs and for `users:read`, which Slack requires beside `users:read.email` and
+  which the service never uses to list people; a test holds it to its three Slack addresses. Chosen
+  because the alternative, a channel webhook, tells everyone and so cannot carry a private assignment; the
+  channel hooks stay as they were. **The claim is kept before the message is sent**, keyed by workspace,
+  link creation, version, recipient and assignment generation: a retry after Slack confirmed, or did not
+  confirm, sends nothing again, since telling a person twice is worse than a copy of the link. A refusal
+  Slack stated outright, or a rate limit, releases the claim, because nothing was posted. Every press
+  rechecks the sender, the link, the review and the reviewer's access in the transaction that read the
+  link, so a removed reader or a replaced reviewer is told nothing. A guest, a bot, a deactivated
+  account, a user of another team and a display name are refused rather than guessed at. The words are
+  chosen where the person reads them, on the review card, and every one says nothing was sent. The same
+  delivery rules are meant to serve Teams later. Off until a Slack app exists, and no live installation
+  was made while building it: the tests and the browser walk stand a fake in for Slack.
 
 ### Files elsewhere
 
@@ -1569,20 +1587,26 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 
 - **The site is published from this repository, by the check itself.** `.github/workflows/ci.yml`
   checks every push and pull request, and after a push to `main` publishes what it checked. So
-  sruja.ai is always a build that passed, and nothing is needed outside the repository: no
+  app.sruja.ai is always a build that passed, and nothing is needed outside the repository: no
   second one to hold what was built, and no step that is not in the workflow.
-- **The live address is `https://sruja.ai`**, served by GitHub Pages from this repository. A copy of
-  the site is also at `https://sruja-ai.github.io/sruja/`, which redirects to the custom domain.
-  The share service's `ALLOWED_ORIGINS` names both, so a browser that hits either address can share.
-  Turnstile is made for `sruja.ai`, which is the origin browsers send.
+- **The app is at `https://app.sruja.ai`**, published from this repository. The older address
+  `https://sruja-ai.github.io/sruja/` leads there.
+  Turnstile is made for `sruja.ai`, which covers its subdomains.
+- **The home page is at `https://sruja.ai`**, apart from the app, since 27 December 2026. New visitors met an empty
+  editor that did not say what Sruja is. The page is in `site/` and is served by Firebase Hosting.
+  CI publishes it with the app (`docs/app-hosting.md`). It loads nothing from other sites, because diagrams saved before the move are still in browsers' storage under that address.
+- **Firebase Hosting serves the app and the home page**, since 27 December 2026. GitHub Pages, which served the app before,
+  cannot send security headers, and its terms rule out running a commercial service. The setup, and how to go back to an
+  earlier version, are in `docs/app-hosting.md`. The content security policy in `firebase.json` leaves out
+  `frame-ancestors`, because the app allows for being embedded.
 - **One site, and no staging site.** The owner's call, on 12 December: an app this size does not
   carry two environments. `main` is what is live, and a pull request is where a change is looked
   at before it gets there.
 - **The page finds its files by a path relative to itself** (`base: './'` in `vite.config.ts`). One
-  build is then served from sruja.ai, from the repository's own address, which leads there, and
+  build is then served from app.sruja.ai, from the repository's own address, which leads there, and
   from any folder a copy of it is put in.
 - **An address with nothing at it gets a page of its own.** The app has one page, at the root, and
-  no addresses of its own: everything is done there. GitHub Pages shows `public/404.html` for any
+  no addresses of its own: everything is done there. Firebase Hosting shows `public/404.html` for any
   other address, which says so and leads back to the start.
 
 ### Tooling
@@ -1640,3 +1664,4 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 - **Deployed readers run in the browser with no YAML dependency.** `src/io/deployed/yaml.ts` parses the YAML subset needed for `docker-compose.yml` and multi-document Kubernetes manifests in linear time (< 2 s for 500 resources). Matching is strictly by normalized name (tie-breaking by kind), never guessing renames; accepting differences calls `replace` once so the whole sync is one undo step.
 - **The owner filter is chips: one choice at a glance, never a form, per the navigator UX design.** Replacing the `<select>` dropdown in `MapPanel` with a wrapping `.chips` group (**All** first, then sorted owners using `aria-pressed`) lets newcomers see every team in the system without opening a control, and clicking the active chip again returns to **All**.
 - **Notices open where it changed: the landing is chosen at publish, kept with the version, and followed by every way in.** At publish, `landingBlockOf` picks a single block from `diffDesigns` (added, renamed, connection target, or new child diagram), sending no landing when nothing structural changed; `toTeamJson` packs team links as bundles even for a single diagram so every link carries its `diagrams[0].id` for `localIdOf` to map on open. The server stores plain-id landings on the link and version, includes `&d=&b=` on webhook links, and returns `landing` on head, history, version, and Watching answers; the app routes page links, Watching rows, the newer-version bar, and Version history through one `landAt` helper.
+- **A link to one finding carries ids alone, and is offered only for what the published version asks (#1103).** The finding part of an exact-version link is `&d=<diagram>&r=<rule>&t=<target>`, the ids as the published file has them (`fileIdOf` on the way out, `localIdOf` on the way in) and the finding known as `findingKey` knows it; no question text, reason, note or key travels. A card offers the link only after the version itself has been read back and its rules run there (`src/panels/publishedFindings.ts`), so a change made to the copy since neither offers a link the version cannot answer nor withholds one it can; the `linkMadeAt` in the link is the service's, never one kept locally. That reading is made once for an account while the page lives, under the account, link, version and copy: a version does not change, and asking again on returning to the page costs no read (#1002 counts these); only a read that could not be made is tried again. A copy is bound to the link instance it came from, by the link's `linkMadeAt`, kept beside its origin without changing the `Origin` record every reader knows: a share's name can be given to a new link once the old one is stopped, and a copy of the old one must not be linked to the new one however well its findings match. A copy of one exact version is bound as the service confirms it at the opening; any other copy is bound by the first reading of its link in the page that opened or published it — the name was that page's own doing — and after a reload only a binding counts, so an origin never bound offers no link. No extra request is made for this: the publish stays one request, and the open asks what it asked. The reading, the link builder, the copy button and the landing are fetched on first use, through `lazyPart` where a component is, so the entry carries only the hook and the card's place for the button. On opening, `src/io/landFinding.ts` follows the #232 way: what the finding is about is selected and the review opens, and the review's own return landing puts the focus on the one card asking that finding, in whatever section it stands. The landing reaches a diagram of that opening alone: `startup.ts` hands it the diagrams the import just made, and a diagram is found among them by the id the version gave it, so a `d=` that names a diagram this browser kept, or a copy of an earlier opening, lands on nothing and says so, however well its questions match. (The older `&d=&b=` landing in `landAt` is unchanged.) A finding the version does not ask is said and nothing stands in for it: no other card, no other version, and never the latest in place of an exact one.

@@ -117,7 +117,7 @@ const OWNER_CHANGES: readonly AccessChangeKind[] = ['restricted', 'opened', 'nam
  * owner's account only. A restricted link always tells it: restricting one is such a change, and so is the invitation or
  * offer that every change by someone else answers.
  */
-function ownerAddress(access: AccessState): string | undefined {
+export function ownerAddress(access: AccessState): string | undefined {
   const change = access.changes.findLast((one) => one.kind === 'took-over' || OWNER_CHANGES.includes(one.kind))
   return change?.kind === 'took-over' && change.by === 'operator' ? change.who : change?.by
 }

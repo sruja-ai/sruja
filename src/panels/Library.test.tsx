@@ -34,6 +34,7 @@ function fakeProvider(id: ProviderId, label: string, isAvailable: boolean): File
 
 const as = (over: Partial<AuthApi> = {}): AuthApi => ({
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },

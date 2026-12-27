@@ -1,7 +1,9 @@
+import { endTeamShare } from '../io/ownedShares.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
-import { endTeamShare, fetchTeamShare, sendTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { sendTeamShare } from '../io/teamPublish.ts'
+import { fetchTeamShare, shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { changeLinkAccess, fetchLinkAccess } from '../io/teamAccess.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { ownedRecordOf, originOf, teamLinkRecordOf } from '../state/teamLinks.ts'
@@ -118,6 +120,30 @@ it('drops a forwarded link response on sign-out and tells a denied colleague onl
   expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['Ask the owner to add you as a reader of this team link.'])
   expect(useDiagrams.getState().id).toBe(initial)
   expect(clear).not.toHaveBeenCalled()
+})
+
+const github = { uid: 'ana', hd: null, email: 'ana@work.example', provider: 'github', personalGithub: true } as const
+
+it.each([['Google to GitHub', owner, github], ['GitHub to Google', github, owner]])('does not open a diagram that arrives after the same account switched from %s', async (_label, before, after) => {
+  const made = await makeTeamLink(creation)
+  if (!made.ok) throw new Error(made.trouble)
+  let who: typeof owner | typeof github = before
+  let next = after
+  firebaseAuthIs({ ...original, available: true, current: () => who, idToken: async () => 'ana' })
+  shareFetchIs(async (input, init) => {
+    const reply = await service.request(input, init)
+    who = next
+    return reply
+  })
+  const clear = vi.fn()
+  const count = useDiagrams.getState().listing.length
+  await useDiagrams.getState().openShared({ id: made.id, key: null }, clear)
+  expect(clear).not.toHaveBeenCalled()
+  expect(useDiagrams.getState().listing).toHaveLength(count)
+  // The same answer is opened when the sign-in stays as it is.
+  who = next = before
+  await useDiagrams.getState().openShared({ id: made.id, key: null }, clear)
+  expect(clear).toHaveBeenCalledOnce()
 })
 
 it('sends nothing when the account changes first, and remembers a link the service made whatever happens next', async () => {

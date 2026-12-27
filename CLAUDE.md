@@ -9,7 +9,9 @@ Sruja lets a team draw, review and maintain its software architecture together.
 - **Everyone can follow it.** One diagram serves engineers, product managers, researchers, clinicians,
   field staff and ethics reviewers. If a non-engineer cannot follow a screen, it is not finished.
 - **Professional, clean and easy.** A new user gets a useful result in about two minutes.
-- **Diagrams last.** A change never breaks or loses an existing diagram.
+- **Diagrams last.** From `1.0.0` onward, a change never breaks or loses a diagram saved by an earlier
+  stable release. Before then, breaks need documentation and a recovery path, and edits are never
+  lost silently.
 - **Sruja owns the logic.** Comparison, comments, review and access rules belong to Sruja.
   Storage only keeps the data, so it can be replaced.
 - **Only what is needed.** Reuse before adding. Leave out unused code, filler text and
@@ -58,8 +60,15 @@ Read [who to ask for a second opinion or review](AGENTS.md#who-to-ask) before as
 Use one independent reviewer. Fix serious findings and ask the same reviewer to recheck those fixes.
 Record lesser findings and follow the merge rules above.
 
-**Old diagrams always open.** Never merge a change that loses or cannot read an existing diagram.
-Anything else can change without a migration.
+**Protect user work.** Before the [first stable release](docs/RELEASING.md) (`1.0.0`), we may change
+file formats and size limits without a migration. Document each breaking change in
+[docs/diagram-file.md](docs/diagram-file.md) and the release notes, and offer a recovery path: at
+minimum keep the original file untouched and explain how to recover or convert it. Never silently
+discard edits or overwrite a file the app cannot read in full (a file refused as invalid, in an
+unsupported format version, or over a size limit, or one opened with content left out or warnings).
+Diagrams saved before `1.0.0` follow this pre-stable rule. From `1.0.0` onward, keep every diagram
+saved by an earlier stable release readable. The [released examples](docs/RELEASING.md#preserve-the-released-examples)
+stay frozen and readable losslessly in every later release.
 
 **Ask a maintainer** before a release, spending money or using new credentials, changing production,
 DNS or repository settings, or deleting data or work that cannot be recovered. Decide the rest yourself.
@@ -69,6 +78,13 @@ feedback out of code, issues, PRs and commits.
 
 Follow the [worktree handoff and cleanup rules](AGENTS.md#finish-the-work) after verification.
 [Testing tips](docs/testing-tips.md) lists known browser and CI problems.
+
+**Keep the root checkout clean.** It stays on `main` with no edits, including when only one agent is
+working or a coordinator is combining branches. Start every change in its own worktree, following the
+[worktree setup rules](AGENTS.md#use-one-worktree-per-agent). Clean up worktrees under the
+[cleanup rules](AGENTS.md#finish-the-work) after the merge and verification. If the root already has
+uncommitted changes or another branch is checked out, leave it alone and identify its owner; never
+switch, clean, stash or reset it.
 
 ## Code style
 

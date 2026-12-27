@@ -30,6 +30,9 @@ export type LinkServer = {
   close(): Promise<void>
 }
 
+/** The requests that carry no secret: each checks a code or a proof of its own. */
+const WITHOUT_SECRET = new Set(['/link/pair', '/link/prove', '/link/leave'])
+
 export type LinkServerOptions = {
   session: LinkSession
   file: LinkedFile
@@ -150,6 +153,21 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
         unpaired(res)
       },
     },
+    // Asked without the secret, since the page does not send it before it knows who answers.
+    '/link/prove': {
+      POST: async (req, res) => {
+        const proof = session.prove((await jsonObject(req)).challenge)
+        if (proof === null) throw new Refused(401, 'unpaired')
+        json(res, 200, { proof })
+      },
+    },
+    // Sent as the page closes, when there is no time to ask who answers first, so it carries a proof and not the secret.
+    '/link/leave': {
+      POST: async (req, res) => {
+        if (!session.leave((await jsonObject(req)).proof)) throw new Refused(401, 'unpaired')
+        json(res, 200, { left: true })
+      },
+    },
     '/link/file': {
       GET: async (_req, res) => {
         try {
@@ -166,17 +184,25 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     },
     '/link/open': {
       GET: async (_req, res) => {
+        // A page the browser brings back after it closed hears that the link has ended, as a reloaded one does.
+        if (session.left) throw new Refused(410, 'stopped')
         json(res, 200, { revision: session.opened?.revision ?? null, suggestion: session.suggestion })
       },
       PUT: async (req, res) => {
         const shared = session.share(await jsonObject(req))
         if (shared.ok) return json(res, 200, { revision: shared.revision })
-        throw new Refused(400, shared.reason)
+        throw new Refused(shared.reason === 'stopped' ? 410 : 400, shared.reason)
       },
       // The page has another diagram open, or the link refused what it tried to share: what it shared before is taken back, so the agent is not left with it as what is open now.
       DELETE: async (_req, res) => {
         session.unshare()
         json(res, 200, { revision: null })
+      },
+    },
+    // The person accepted or discarded the suggestion on the page. The agent has no way to ask for this.
+    '/link/suggestion': {
+      DELETE: async (req, res) => {
+        json(res, 200, { cleared: session.clearSuggestion((await jsonObject(req)).baseRevision) })
       },
     },
     '/link/stop': {
@@ -222,7 +248,9 @@ export async function serveLink(options: LinkServerOptions): Promise<LinkServer>
     if (route === undefined) throw new Refused(404, 'no such request')
     const answer = route[method as (typeof METHODS)[number]]
     if (answer === undefined) throw new Refused(405, 'not a method for this request')
-    if (pathname !== '/link/pair') {
+    if (WITHOUT_SECRET.has(pathname)) {
+      if (pathname !== '/link/pair' && session.stopped) throw new Refused(410, 'stopped')
+    } else {
       // A stopped link is said to be stopped, not mistaken for a page that came without a code.
       if (session.stopped) throw new Refused(410, 'stopped')
       const token = BEARER.exec(req.headers.authorization ?? '')?.[1]

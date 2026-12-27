@@ -8,7 +8,10 @@ export async function checkOutline(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(5000)
   const button = name => page.getByRole('button', { name, exact: true })
-  await page.addInitScript(() => localStorage.setItem('sruja:tips', 'put away'))
+  await page.addInitScript(() => {
+    localStorage.setItem('sruja:tips', 'put away')
+    localStorage.setItem('sruja:review-marks', 'on')
+  })
   await page.goto(url)
   await button('More').click()
   await page.getByText('Describe a system', { exact: true }).click()
@@ -125,7 +128,10 @@ export async function checkOutline(browser, url) {
 
   const phone = await browser.newPage({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true })
   phone.setDefaultTimeout(5000)
-  await phone.addInitScript(() => localStorage.setItem('sruja:tips', 'put away'))
+  await phone.addInitScript(() => {
+    localStorage.setItem('sruja:tips', 'put away')
+    localStorage.setItem('sruja:review-marks', 'on')
+  })
   await phone.goto(url)
   await phone.getByRole('button', { name: 'More', exact: true }).tap()
   await phone.getByRole('button', { name: 'Edit diagram', exact: true }).tap()

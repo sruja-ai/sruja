@@ -54,7 +54,10 @@ export function diffPackWarningLines(side: 'before' | 'after', reviews: readonly
 /** A file's review as a person reads it: a heading, then each question. With `records`, also how the check of each policy question stands. */
 export function reviewText(review: Review, records?: PolicyRecordsData): string[] {
   const blocking = review.blocking.length
-  const heading = `${review.file.path} · ${plural(review.questions.length, 'question', 'questions')}${blocking > 0 ? ` · ${plural(blocking, 'blocking finding', 'blocking findings')}` : ''}`
+  const where = review.diagramId !== undefined && review.name !== undefined
+    ? `${review.file.path}#${resourceLineText(review.diagramId)} (${resourceLineText(review.name)})`
+    : review.file.path
+  const heading = `${where} · ${plural(review.questions.length, 'question', 'questions')}${blocking > 0 ? ` · ${plural(blocking, 'blocking finding', 'blocking findings')}` : ''}`
   const lines = [heading, ...packWarningLines(review)]
   if (review.questions.length === 0) lines.push('  nothing asked')
   for (const question of review.questions) lines.push(...questionLines(review, question), ...(records ? questionRecordLines(review.model, question, records) : []))

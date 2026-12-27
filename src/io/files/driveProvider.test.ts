@@ -117,6 +117,31 @@ describe('on-demand script loading', () => {
   })
 })
 
+describe('a page opened before an update', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.doUnmock('./googlePicker.ts')
+    vi.doUnmock('./googleAuth.ts')
+    vi.resetModules()
+  })
+
+  it('says a part of the app is missing, not that Google Drive is out of reach', async () => {
+    vi.resetModules()
+    vi.doMock('./googleAuth.ts', () => ({ driveAuth: () => ({ token: async () => 'tok-1', renew: async () => 'tok-1', closed: () => false }) }))
+    vi.doMock('./googlePicker.ts', () => {
+      throw new TypeError('Failed to fetch dynamically imported module')
+    })
+    const { driveProvider: freshProvider } = await import('./driveProvider.ts')
+    const drive = freshProvider(VALID_CONFIG, 'https://app.example/')
+
+    await expect(drive.open()).resolves.toEqual({ ok: false, problem: 'unloaded' })
+    await expect(drive.saveAs('orders', '{}', { pickFolder: true })).resolves.toEqual({ ok: false, problem: 'unloaded' })
+
+    vi.stubGlobal('navigator', { onLine: false })
+    await expect(drive.open()).resolves.toEqual({ ok: false, problem: 'offline' })
+  })
+})
+
 describe('Google Picker error, folder browsing, and folder selection', () => {
   const originalGoogle = (globalThis as { google?: unknown }).google
   const originalFetch = globalThis.fetch
@@ -132,15 +157,17 @@ describe('Google Picker error, folder browsing, and folder selection', () => {
       mimeTypes?: string
       includeFolders?: boolean
       selectFolderEnabled?: boolean
-      enableDrives?: boolean
+      /** For each view added, in order, whether it shows shared drives only. */
+      sharedDrivesOnly: boolean[]
       selectableMimeTypes?: string
       title?: string
-    } = {}
+    } = { sharedDrivesOnly: [] }
     ;(globalThis as { google?: unknown }).google = {
       picker: {
         ViewId: { DOCS: 'docs', FOLDERS: 'folders' },
         Action: { PICKED: 'picked', CANCEL: 'cancel', ERROR: 'error', LOADED: 'loaded' },
         DocsView: class {
+          sharedDrivesOnly = false
           constructor(viewId: string) {
             recorded.viewId = viewId
           }
@@ -157,13 +184,14 @@ describe('Google Picker error, folder browsing, and folder selection', () => {
             return this
           }
           setEnableDrives(value: boolean) {
-            recorded.enableDrives = value
+            this.sharedDrivesOnly = value
             return this
           }
         },
         PickerBuilder: class {
           private cb: ((data: { action: string; docs?: Array<{ id: string; name: string }> }) => void) | null = null
-          addView() {
+          addView(view: { sharedDrivesOnly: boolean }) {
+            recorded.sharedDrivesOnly.push(view.sharedDrivesOnly)
             return this
           }
           setOAuthToken() {
@@ -206,7 +234,7 @@ describe('Google Picker error, folder browsing, and folder selection', () => {
     await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).rejects.toThrow()
   })
 
-  it('enables folder browsing and Shared Drives when picking a JSON diagram file', async () => {
+  it('shows My Drive first and then shared drives when picking a JSON diagram file', async () => {
     const recorded = installFakePicker([
       { action: 'loaded' },
       { action: 'picked', docs: [{ id: 'f-9', name: 'orders.json' }] },
@@ -217,12 +245,12 @@ describe('Google Picker error, folder browsing, and folder selection', () => {
       viewId: 'docs',
       mimeTypes: 'application/json,application/vnd.google-apps.folder',
       includeFolders: true,
-      enableDrives: true,
+      sharedDrivesOnly: [false, true],
       selectableMimeTypes: 'application/json',
     })
   })
 
-  it('configures Google Picker to choose a destination folder on Drive', async () => {
+  it('offers folders of My Drive first and then of shared drives as a destination', async () => {
     const recorded = installFakePicker([{ action: 'picked', docs: [{ id: 'dir-7', name: 'Architectures' }] }])
 
     await expect(pickDriveFolder(VALID_CONFIG, 'tok-1')).resolves.toEqual({ id: 'dir-7', name: 'Architectures' })
@@ -231,7 +259,7 @@ describe('Google Picker error, folder browsing, and folder selection', () => {
       mimeTypes: 'application/vnd.google-apps.folder',
       includeFolders: true,
       selectFolderEnabled: true,
-      enableDrives: true,
+      sharedDrivesOnly: [false, true],
     })
   })
 

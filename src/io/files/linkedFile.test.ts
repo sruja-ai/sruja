@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { localLinkClient } from '../localLink/client.ts'
 import type { LocalLinkClient } from '../localLink/client.ts'
+import { linkProof } from '../localLink/proof.ts'
 import { fileOf, noteFile } from './links.ts'
 import { linkFileProvider } from './linkedFile.ts'
 import { availableProviders, providerOf, registerProvider, useProviders } from './providers.ts'
@@ -9,10 +10,20 @@ import type { FileRef, Problem, Written } from './types.ts'
 const ORIGIN = 'http://127.0.0.1:51731'
 const DIAGRAM = '{"version":1,"nodes":[],"edges":[]}\n'
 
+const SECRET = 's'.repeat(43)
+
+/** Answers the page's check of who is there, and leaves every other request to `fetch`. */
+function proving(fetch: (url: string, init?: RequestInit) => Promise<Response>) {
+  return async (url: string, init: RequestInit = {}) => {
+    if (!url.endsWith('/link/prove')) return fetch(url, init)
+    return Response.json({ proof: await linkProof(SECRET, (JSON.parse(String(init.body)) as { challenge: string }).challenge) })
+  }
+}
+
 /** A client whose link answers with the status given, and whose refusals carry no secret. */
 function clientAnswering(status: number, body: Record<string, unknown> = {}): { client: LocalLinkClient; fetch: ReturnType<typeof vi.fn> } {
-  const fetch = vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
-  return { client: localLinkClient('s'.repeat(43), ORIGIN, fetch), fetch }
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }))
+  return { client: localLinkClient(SECRET, ORIGIN, proving(fetch)), fetch }
 }
 
 const openedRef: FileRef = { provider: 'link', id: '/p/orders.json', name: 'orders.json', version: 'sha256:old' }
@@ -62,7 +73,7 @@ describe('the local link as a place a diagram file is kept', () => {
       const read = (init.method ?? 'GET') === 'GET' && new URL(url).pathname === '/link/file'
       return new Response(JSON.stringify(read ? file : body), { status: read ? 200 : status, headers: { 'content-type': 'application/json' } })
     })
-    const provider = linkFileProvider(localLinkClient('s'.repeat(43), ORIGIN, fetch))
+    const provider = linkFileProvider(localLinkClient(SECRET, ORIGIN, proving(fetch)))
     expect(await provider.open()).toMatchObject({ ok: true, ref: openedRef })
     return { provider, fetch }
   }

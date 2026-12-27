@@ -153,6 +153,7 @@ export async function checkPolicyRecordsUnavailable(browser, url) {
     // One copy of a service is what the policy below asks about.
     const service = { id: 'orders', type: 'service', name: 'Orders API', props: { instances: 1 } }
     await openLedger(page, url, { ...diagram, nodes: [...diagram.nodes, service] })
+    await page.locator('#review-trigger').click()
     await page.locator('.finding').getByText(said).first().waitFor()
     await page.getByRole('button', { name: 'More', exact: true }).press('Enter')
     await page.getByRole('button', { name: 'Advanced tools' }).press('Enter')
@@ -190,7 +191,7 @@ export async function checkPolicyRecordsStartup(browser, url) {
       await route.continue()
     })
     await page.reload()
-    await page.getByRole('button', { name: 'Review panel', exact: true }).press('Enter')
+    await page.locator('#review-trigger').press('Enter')
     const card = page.locator('.finding').filter({ hasText: 'Who can read this ledger?' })
     await card.getByText('Loading evidence and decisions…').waitFor()
     release()
@@ -209,6 +210,7 @@ export async function checkReplacedDecision(browser, url) {
   try {
     await openLedger(page, url, { ...diagram, policyRecords: [decided('d1', 'Ravi', '2026-12-01T09:00:00Z'), decided('d2', 'Asha', '2026-12-02T09:00:00Z')] })
     const card = page.locator('.finding').filter({ hasText: 'Who can read this ledger?' })
+    await page.locator('#review-trigger').click()
     const top = card.getByRole('button', { name: /^Evidence and decisions: / })
     await top.press('Enter')
     await card.getByText('Decisions not in force: 1').press('Enter')

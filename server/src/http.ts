@@ -12,7 +12,7 @@ export const DAY = 24 * 60 * 60 * 1000
 /** The page that asked, if it is one that was named. Nothing when it is not, or when nothing asked from a page. */
 export type Allowed = { origin: string } | null
 
-export type Who = { uid: string; hd?: string; personalGoogle?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean }
+export type Who = { uid: string; hd?: string; personalGoogle?: boolean; personalGithub?: boolean; needsSession?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean }
 
 export type Read = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: 'size' | 'empty' }
 
@@ -33,10 +33,17 @@ export function reply(status: number, allowed: Allowed, body?: Record<string, un
     : new Response(JSON.stringify(body), { status, headers: { ...KEPT_FROM_SHOWING, ...corsOf(allowed), 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } })
 }
 
+/** Whether the caller used a sign-in this service accepts: Google, or a GitHub account it has confirmed with GitHub. */
+export const isAcceptedSignIn = (who: Who): boolean =>
+  who.signInProvider === 'google.com' || (who.signInProvider === 'github.com' && who.personalGithub === true)
+
+/** Whether the service has confirmed this as a personal account, which can use links for named people only. */
+export const isPersonalAccount = (who: Who): boolean => who.personalGoogle === true || who.personalGithub === true
+
 /**
  * Who sent a Firebase ID token: their identity, nothing when no token was sent, or `'refused'` when a token was sent
- * that will not verify (including one from a revoked or deleted account). The owner path only takes Google sign-in;
- * other providers would let anyone with a token skip Turnstile if they were ever turned on.
+ * that will not verify (including one from a revoked or deleted account). Any other provider is
+ * refused, so turning one on in Firebase gives nobody access here.
  */
 export async function signedIn(request: Request, env: Env): Promise<Who | 'refused' | null> {
   const header = request.headers.get('Authorization') ?? ''
@@ -45,7 +52,7 @@ export async function signedIn(request: Request, env: Env): Promise<Who | 'refus
   if (!env.verifyFirebase) return 'refused'
   const who = await env.verifyFirebase(token)
   if (!who) return 'refused'
-  if (who.signInProvider !== 'google.com') return 'refused'
+  if (!isAcceptedSignIn(who)) return 'refused'
   return who
 }
 
@@ -113,4 +120,28 @@ export async function proves(proof: string | null, from: string, secret: string)
 /** How long a link works. A number of days that is not one is the usual year. */
 export function daysIn(env: Env): number {
   return Math.max(1, Math.floor(Number(env.SHARE_DAYS) || SHARE_DAYS))
+}
+
+/**
+ * The words to log for a failed backend call: its code and message when it has them, otherwise its string, or
+ * `'unknown fault'` when it says nothing or cannot be read at all. Never the object, whose request config can hold
+ * the account's token. The text is logged as it is; the helper does not read it for secrets.
+ */
+export function faultText(error: unknown): string {
+  // A catch-all log must never make things worse, so an error that fights being read (a throwing getter or Proxy trap) gets words instead of a crash of its own.
+  try {
+    let text = ''
+    if (typeof error === 'object' && error !== null) {
+      const { code, message } = error as { code?: unknown; message?: unknown }
+      const parts = [code, message].filter((part) => typeof part === 'string' || typeof part === 'number').map(String)
+      // Only an error with no code or message is read as its string.
+      if (parts.length > 0) text = parts.join(' ')
+      else text = String(error)
+    } else {
+      text = String(error)
+    }
+    return text.trim() === '' ? 'unknown fault' : text
+  } catch {
+    return 'unknown fault'
+  }
 }

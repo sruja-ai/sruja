@@ -20,7 +20,7 @@ REPO="${REPO:-sruja-share}"
 TURNSTILE_SECRET="${TURNSTILE_SECRET:-turnstile-secret-key}"
 LIMIT_SECRET="${LIMIT_SECRET:-limiter-hash-key}"
 DAYS="${SHARE_DAYS:-365}"
-ORIGINS="${ALLOWED_ORIGINS:-https://sruja.ai,https://sruja-ai.github.io}"
+ORIGINS="${ALLOWED_ORIGINS:-https://app.sruja.ai,https://sruja-ai.github.io}"
 # OAuth client id of Firebase's Google provider (not Drive). Empty turns POST /me/session off.
 GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
 # One day of slack beyond the year the service already enforces, so the bucket and the service agree.
@@ -30,7 +30,10 @@ LIFECYCLE_DAYS=366
 REVIEW_WRITES="${REVIEW_WRITES:-false}"
 NOTICE_WRITES="${NOTICE_WRITES:-false}"
 DEPENDANTS="${DEPENDANTS:-false}"
-for feature in REVIEW_WRITES NOTICE_WRITES DEPENDANTS; do
+GITHUB_SIGN_IN="${GITHUB_SIGN_IN:-false}"
+# The client ID of the GitHub OAuth app. It is not a secret.
+GITHUB_CLIENT_ID="${GITHUB_CLIENT_ID:-}"
+for feature in REVIEW_WRITES NOTICE_WRITES DEPENDANTS GITHUB_SIGN_IN; do
   case "${!feature}" in
     true|false) ;;
     *) echo "$feature must be true or false." >&2; exit 1 ;;
@@ -90,11 +93,17 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt, waiting.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid and reviews.waitingFor"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt, hooks.expiresAt, threads.expiresAt, reviews.expiresAt, teamsBindings.expiresAt, teamsBindPending.expiresAt, waiting.expiresAt and cancelledPublishes.expiresAt, and indexes on watchers.uid and reviews.waitingFor"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
   gcloud firestore databases create --database='(default)' --location="${REGION}" --type=firestore-native --project="${PROJECT_ID}"
+fi
+# Team links cannot be made again by the service. Without these, a deletion by mistake is final after an hour.
+gcloud firestore databases update --database='(default)' --delete-protection --project="${PROJECT_ID}" --quiet
+if [ -z "$(gcloud firestore backups schedules list --database='(default)' --project="${PROJECT_ID}" --format='value(name)')" ]; then
+  # The privacy page promises seven days. Change both together.
+  gcloud firestore backups schedules create --database='(default)' --recurrence=daily --retention=7d --project="${PROJECT_ID}"
 fi
 # Counts of shares per minute go away on their own two minutes after they are made.
 gcloud firestore fields ttls update expireAt \
@@ -141,6 +150,13 @@ gcloud firestore fields ttls update expiresAt \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
+# Bindings follow a live link. Pending self-bind challenges expire independently after ten minutes.
+for group in teamsBindings teamsBindPending; do
+  gcloud firestore fields ttls update expiresAt \
+    --collection-group="${group}" \
+    --enable-ttl --project="${PROJECT_ID}" --async || \
+    printf 'Warning: Verify the TTL on %s.expiresAt before enabling Teams notifications.\n' "${group}" >&2
+done
 # Each discussion that waits for a person goes 90 days after its last message. They live under notices/<account>, hence the
 # collection group. The list is asked for by this field too, with the index Firestore makes by itself: do not exempt it.
 gcloud firestore fields ttls update expiresAt \
@@ -274,7 +290,7 @@ gcloud run deploy "${SERVICE}" \
   --max-instances=5 \
   --memory=256Mi \
   --concurrency=80 \
-  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID};REVIEW_WRITES=${REVIEW_WRITES};NOTICE_WRITES=${NOTICE_WRITES};DEPENDANTS=${DEPENDANTS}" \
+  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID};REVIEW_WRITES=${REVIEW_WRITES};NOTICE_WRITES=${NOTICE_WRITES};DEPENDANTS=${DEPENDANTS};GITHUB_SIGN_IN=${GITHUB_SIGN_IN};GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID}" \
   --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
   --quiet || {
     echo "The first deploy can wait until the image is pushed by the GitHub workflow."
@@ -307,7 +323,7 @@ What is left for a person:
    SHARE_SERVICE_URL=https://${SERVICE}-xxxxx-uc.a.run.app   # after the first deploy prints the address
    TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja.ai
    GOOGLE_CLIENT_ID=….apps.googleusercontent.com   # Firebase Google provider, not Drive
-   ALLOWED_ORIGINS=https://sruja.ai\,https://sruja-ai.github.io   # \, : the deploy step splits values on commas
+   ALLOWED_ORIGINS=https://app.sruja.ai\,https://sruja-ai.github.io   # \, : the deploy step splits values on commas
 
 3. In the GitHub repository, under Settings → Secrets and variables → Actions → Secrets, set:
    GCP_WORKLOAD_IDENTITY_PROVIDER=projects/…/locations/global/workloadIdentityPools/…/providers/…

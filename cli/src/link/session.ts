@@ -1,8 +1,8 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { isRecord } from '../../../src/model/guards.ts'
 import { MAX_STRING_CHARS, shapeProblems } from '../limits.ts'
 import { revisionOf } from '../readInput.ts'
-import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS, MAX_REASON_CHARS, MAX_SOURCE_FILE_CHARS } from './limits.ts'
+import { CODE_LIFETIME_MS, MAX_PENDING_SUGGESTIONS, MAX_REASON_CHARS, MAX_SOURCE_FILE_CHARS, PAGE_SILENT_MS } from './limits.ts'
 
 /*
  * What one run of the link holds between its two sides: the editor page and the agent's tools.
@@ -24,6 +24,9 @@ export type Pairing = { ok: true; secret: string } | { ok: false; reason: 'refus
 export type Shared = { ok: true; revision: string } | { ok: false; reason: 'refused' | 'stopped' }
 export type Held = { ok: false; reason: 'refused' | 'stopped' | 'nothing-open' | 'stale' | 'waiting' } | { ok: true; held: Suggestion }
 
+/** What the page proves when it is closed. It is not the shape of a challenge, so `prove` never gives its answer away. */
+const LEAVING = 'leaving'
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
 const REVISION = /^sha256:[0-9a-f]{64}$/
 const digest = (text: string | Buffer) => createHash('sha256').update(text).digest()
 
@@ -81,6 +84,8 @@ class Session {
   #now: () => number
   #fileRevision: string | null = null
   #paired = false
+  #seenAt = 0
+  #left = false
   #stopped = false
   #opened: OpenDiagram | null = null
   #waiting: Suggestion[] = []
@@ -135,8 +140,18 @@ class Session {
     return this.#stopped
   }
 
+  get paired(): boolean {
+    return this.#paired
+  }
+
+  /** Whether the linked page was closed, or has not asked for anything for so long that it must have been. */
+  get pageGone(): boolean {
+    return this.#paired && (this.#left || this.#now() - this.#seenAt >= PAGE_SILENT_MS)
+  }
+
+  /** What the page shared, or null when it shared nothing or is gone. */
   get opened(): OpenDiagram | null {
-    return this.#opened
+    return this.pageGone ? null : this.#opened
   }
 
   /** The suggestion waiting for the person, or null when none does. */
@@ -151,6 +166,7 @@ class Session {
     const secret = randomBytes(32).toString('base64url')
     this.#secretHash = digest(secret)
     this.#paired = true
+    this.#seenAt = this.#now()
     for (const listener of this.#onPair) listener()
     this.#onPair.clear()
     return { ok: true, secret }
@@ -158,11 +174,35 @@ class Session {
 
   /** Whether a request carries the session's secret, which only the pairing can have handed out. Before it, nothing does. */
   authorize(secret: unknown): boolean {
-    return !this.#stopped && this.#secretHash !== null && sameSecret(secret, this.#secretHash)
+    const isPage = !this.#stopped && this.#secretHash !== null && sameSecret(secret, this.#secretHash)
+    if (isPage) this.#seenAt = this.#now()
+    return isPage
+  }
+
+  /**
+   * Proves to the page that this is the command it paired with, by the HMAC of its challenge keyed by the secret's hash.
+   * Returns null before the pairing, after a stop, or for a challenge that is not 32 random bytes as base64url.
+   */
+  prove(challenge: unknown): string | null {
+    if (this.#stopped || this.#secretHash === null || typeof challenge !== 'string' || !CHALLENGE.test(challenge)) return null
+    return createHmac('sha256', this.#secretHash).update(challenge).digest('base64url')
+  }
+
+  /** Whether the page said that it closed. That is final: a request still on its way then cannot share again. */
+  get left(): boolean {
+    return this.#left
+  }
+
+  /** Hears that the page was closed, so the agent can no longer read what it shared. Returns false without the page's proof. */
+  leave(proof: unknown): boolean {
+    if (this.#stopped || this.#secretHash === null || !sameSecret(proof, digest(createHmac('sha256', this.#secretHash).update(LEAVING).digest('base64url')))) return false
+    this.#left = true
+    this.#opened = null
+    return true
   }
 
   share(value: unknown): Shared {
-    if (this.#stopped) return { ok: false, reason: 'stopped' }
+    if (this.#stopped || this.#left) return { ok: false, reason: 'stopped' }
     const open = openDiagramOf(value)
     if (open === null) return { ok: false, reason: 'refused' }
     // The name is part of what is open: renaming the diagram is an edit like any other.
@@ -179,7 +219,7 @@ class Session {
     if (this.#stopped) return { ok: false, reason: 'stopped' }
     const suggestion = suggestionOf(value)
     if (suggestion === null) return { ok: false, reason: 'refused' }
-    const opened = this.#opened
+    const opened = this.opened
     if (opened === null) return { ok: false, reason: 'nothing-open' }
     if (suggestion.baseRevision !== opened.revision) return { ok: false, reason: 'stale' }
     // A suggestion made against a diagram that is no longer open cannot be taken as it was, so it makes room; one still current waits for the person.
@@ -187,6 +227,13 @@ class Session {
     if (this.#waiting.length >= MAX_PENDING_SUGGESTIONS) return { ok: false, reason: 'waiting' }
     this.#waiting.push(suggestion)
     return { ok: true, held: suggestion }
+  }
+
+  /** Clears the waiting suggestion made for this revision, once the person has accepted or discarded it. Returns whether one was cleared. */
+  clearSuggestion(baseRevision: unknown): boolean {
+    const before = this.#waiting.length
+    this.#waiting = this.#waiting.filter((waiting) => waiting.baseRevision !== baseRevision)
+    return this.#waiting.length < before
   }
 
   /** Ends the access now: nothing pairs or authorizes afterwards, what was shared is let go, and the listeners hear it once. */

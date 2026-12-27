@@ -1,12 +1,22 @@
+import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
+import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
+import { hookSlots } from '../testing/hookSlots.ts'
 import { readBackstageCatalog, collectSelections } from '../io/backstage.ts'
 
 // The sheet is drawn once, the way a server draws a page (testing/drawnOnce.ts); the preview is plain props, so a file read is not needed to test it.
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('react/jsx-dev-runtime', { spy: true })
+let active: ReturnType<typeof hookSlots> | undefined
+vi.mock('react', async (original) => {
+  const react = await original<typeof import('react')>()
+  return { ...react, useState: (initial: unknown) => (active ? active.state(initial) : react.useState(initial)) }
+})
 
-import { BackstagePreview } from './BackstageSheet.tsx'
+import { BackstagePreview, BackstageSheet } from './BackstageSheet.tsx'
 
 const catalog = `
 apiVersion: backstage.io/v1alpha1
@@ -81,5 +91,60 @@ describe('the preview state and its button (PR-200 review)', () => {
     expect(source).toMatch(/collectSelections\(result, model, chosen\)/)
     expect(source).toMatch(/disabled=\{selections\.length === 0\}/)
     expect(source).toMatch(/onApply\(\{ ...state, \[key\]: ticked \}\)|onApply\(selections\)/)
+  })
+})
+
+afterEach(() => {
+  useUi.setState({ backstage: false, toasts: [] })
+  vi.clearAllMocks()
+})
+
+describe('the Backstage sheet file size bound', () => {
+  type FileInput = { id?: string; onChange?: (event: { target: { value: string; files?: File[] } }) => void }
+
+  it('refuses a catalog over 5 MiB before calling text() and stays usable for a smaller file', async () => {
+    useUi.setState({ backstage: true, toasts: [] })
+    const hooks = hookSlots()
+    const draw = () => {
+      hooks.reset()
+      vi.mocked(jsxDEV).mockClear()
+      active = hooks
+      try {
+        return renderToStaticMarkup(<BackstageSheet />)
+      } finally {
+        active = undefined
+      }
+    }
+    const choose = (file: File) => {
+      const input = vi.mocked(jsxDEV).mock.calls
+        .flatMap(([type, props]) => (type === 'input' ? [props as FileInput] : []))
+        .find((props) => props.id === 'backstage-file')
+      if (!input?.onChange) throw new Error('Missing input backstage-file')
+      const target = { value: file.name, files: [file] }
+      input.onChange({ target })
+      expect(target.value).toBe('')
+    }
+
+    draw()
+    const huge = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'catalog-info.yaml', { type: 'text/yaml' })
+    const read = vi.spyOn(huge, 'text')
+    choose(huge)
+
+    await vi.waitFor(() => {
+      const html = draw()
+      expect(html).toContain('role="status"')
+      expect(html).toContain('&quot;catalog-info.yaml&quot; is larger than 5 MiB.')
+      expect(html).toContain('Open a smaller file.')
+    }, { interval: 5 })
+    expect(read).not.toHaveBeenCalled()
+    expect(useUi.getState().backstage).toBe(true)
+    expect(useUi.getState().toasts).toEqual([])
+
+    choose(new File([catalog], 'small-catalog.yaml', { type: 'text/yaml' }))
+    await vi.waitFor(() => {
+      const html = draw()
+      expect(html).toContain('orders-api')
+      expect(html).not.toContain('is larger than 5 MiB.')
+    }, { interval: 5 })
   })
 })

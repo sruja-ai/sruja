@@ -260,7 +260,33 @@ it('leaves the word unspecified off the lines while presenting, and keeps writte
     renderToStaticMarkup(<Diagram />)
     return said
   }
+  expect(wordsDrawn()).toEqual(['receipts'])
+  useUi.getState().showReview()
   expect(wordsDrawn()).toEqual(['unspecified', 'receipts'])
   useUi.setState({ presenting: { flowId: 'flow', index: 0, away: null } })
   expect(wordsDrawn()).toEqual(['receipts'])
+})
+
+it('limits badges to design questions without dropping evidence from the review', async () => {
+  const evidence = { '': { origin: 'inferred' as const } }
+  const mapped = model(
+    [{ ...node('api', 'service'), evidence }, node('db', 'database')],
+    [{ ...edge('api', 'db', { call: 'sync', timeoutMs: 2000 }), evidence }],
+  )
+  await useDiagram.getState().open(mapped)
+  const findings = useDiagram.getState().findings
+  expect(findings.filter(item => item.ruleId === 'core-unconfirmed-evidence')).toHaveLength(2)
+  function CanvasLabels() {
+    const { nodes, edges } = useDrawnDiagram()
+    return <>{nodes[0]?.ariaLabel} / {edges[0]?.ariaLabel}</>
+  }
+  const clean = renderToStaticMarkup(<CanvasLabels />)
+  expect(clean).not.toMatch(/default|instance|open question/)
+  useUi.getState().showReview()
+  const designCount = findings.filter(item => item.targetId === 'api' && item.ruleId !== 'core-unconfirmed-evidence').length
+  expect(designCount).toBeGreaterThan(0)
+  const [block, link] = renderToStaticMarkup(<CanvasLabels />).split(' / ')
+  expect(block).toContain(designCount + ' open question')
+  expect(link).not.toContain('open question')
+  expect(useDiagram.getState().findings).toBe(findings)
 })

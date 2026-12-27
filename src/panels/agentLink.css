@@ -1,0 +1,42 @@
+.agent-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-8) var(--space-16);
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+
+.agent-link > p,
+.agent-suggestion dl,
+.agent-suggestion dd {
+  margin: 0;
+}
+
+.agent-link__actions {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.agent-suggestion {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.agent-suggestion dt {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+
+.agent-suggestion dd {
+  margin-bottom: var(--space-8);
+  overflow-wrap: anywhere;
+}
+
+.agent-suggestion > .button {
+  justify-self: start;
+}

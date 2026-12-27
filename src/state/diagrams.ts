@@ -278,14 +278,14 @@ export type DiagramsState = Start & {
   /** Whether a diagram a copy is made from has evidence or decisions about policy checks, which name people. They go only when evidence is asked for. */
   shareNamesInPolicyRecords: () => boolean
   /** Opens what a shared link holds, as new diagrams, and then calls `clear` with the ids the diagrams have in the link, so it can be taken out of the page's address. */
-  openShared: (link: SharedLink | { id: string; key: null }, clear: (diagramIds: readonly string[]) => void) => Promise<void>
+  openShared: (link: SharedLink | { id: string; key: null; version?: number; linkMadeAt?: string }, clear: (diagramIds: readonly string[]) => void) => Promise<void>
   /**
    * Opens one version of a team link, the way a shared link opens: as new diagrams beside what is here, nothing of
    * what is here written over, the main one named for the version. The copy remembers the link and the version it
    * holds. Says whether it did. Once `isWanted` returns false nothing is opened. `keepsSheet`
    * leaves an open Share or Publish sheet open over the version, which is the default where `isWanted` is given.
    */
-  openTeamVersion: (share: string, n: number, text: string, isWanted?: () => boolean, keepsSheet?: boolean) => Promise<boolean>
+  openTeamVersion: (share: string, n: number, text: string, isWanted?: () => boolean, keepsSheet?: boolean, linkMadeAt?: string) => Promise<boolean>
   /** The open diagram and what it opens, as JSON — the same thing an anonymous link seals. Evidence is left out unless asked for. */
   toTeamJson: (includeEvidence?: boolean) => string
 }
@@ -720,7 +720,6 @@ export function createDiagramsState(): DiagramsState {
     // A tour belongs to one system. Never offer the previous system's scenario here.
     if (ui.tour && !ui.tour.steps.some((step) => step.id === diagram.id)) useUi.setState({ tour: null })
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
-    // Otherwise nothing is picked: a challenge opens on its goals, and any other diagram on the review — its questions are why it is looked at.
     if (arrival.keepRecording) {
       ui.select({}, { keepTab: true })
     } else if (arrival.selected) {
@@ -732,7 +731,8 @@ export function createDiagramsState(): DiagramsState {
       if (arrival.tab) ui.setTab(arrival.tab)
     } else {
       ui.select({})
-      ui.setTab(arrival.tab ?? (model.challenge ? 'challenge' : 'review'))
+      if (arrival.tab) ui.setTab(arrival.tab)
+      else ui.setDefaultTab(Boolean(model.challenge))
     }
     if (arrival.panelOpen !== undefined) useUi.setState({ panelOpen: arrival.panelOpen })
     // A history landing puts back the journey preview its entry kept — or clears the one the
