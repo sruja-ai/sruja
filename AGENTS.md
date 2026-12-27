@@ -2,6 +2,15 @@
 
 Read [the repository workflow](CLAUDE.md#how-we-work) and [the checks for your change](CONTRIBUTING.md#choose-local-checks-by-risk). Follow the user's current assignments and any merge hold. These directions are for contributors working on this repository. They do not assign reviewers to a customer's architecture diagram.
 
+## Use one worktree per agent
+
+Keep the root checkout on `main` and clean. Use it only for inspection and coordination. Every agent, including a solo contributor, reviewer or coordinator making changes, needs its own worktree. Never share a checkout with another agent.
+
+- Before editing, run `git worktree list` and `git status -sb`. If you already have a dedicated worktree for this assignment, stay there. Otherwise create one from the latest `origin/main` and run all file operations and checks there.
+- In Orca, use `orca worktree create --name TOPIC --no-parent --json` and use the returned path. For a new worker use `--worktree new-child --name UNIQUE_NAME`. Outside Orca, use `git fetch origin main` and `git worktree add -b BRANCH ../sruja-TOPIC origin/main`. Replace placeholders with unique names.
+- If setup fails, resolve it in the assigned worktree. Never fall back to editing the root. If the root is dirty or another branch is checked out, leave it alone and identify the owner. Never switch, clean, stash or reset another agent's checkout.
+- Continue related work in the same agent's dedicated worktree. After merge, remove only your own clean worktree once no agent needs it.
+
 ## Who to ask
 
 When the user has authorized delegation, the coordinator chooses one person or agent for each question. Check the issue, PR reviews and live Orca assignments first. If someone already owns the review, send new evidence to that reviewer.
@@ -20,7 +29,7 @@ ZCode is another option for GLM tasks when its provider is configured and the re
 1. Check the active Orca run with `orca orchestration worker-list`. Use `orca agent models` to check supported launch choices. Check current usage and reset times in Orca before allocating longer jobs. Model availability alone does not establish remaining quota.
 2. Prefer Orca for dispatch and tracking. Reuse a worker for a related follow-up. Keep one GLM 5.4 task active at a time by default. Use Flash for parallel narrow tasks and Antigravity for substantial, separate work when it has headroom. Recheck usage before adding capacity. Never assume a previous reset time still applies.
 3. Confirm the actual provider and model in the launch receipt or session. If a launcher cannot select the requested model, say so. When direct OpenCode use is authorized, check `opencode models` and specify the exact model with `opencode run --model`. Record the direct session in the coordinator's handoff so nobody starts a duplicate.
-4. Give each writer a separate worktree and disjoint files. Keep reviewers read-only. Never stash, switch branches or reset another agent's checkout. Keep durable decisions on the issue or PR when posting is authorized. Keep credentials, private diagrams, account details and usage figures out of public updates.
+4. Give writers disjoint files. Keep reviewers read-only. Never stash, switch branches or reset another agent's checkout. Keep durable decisions on the issue or PR when posting is authorized. Keep credentials, private diagrams, account details and usage figures out of public updates.
 
 ## Ask for advice in Orca
 
@@ -37,7 +46,9 @@ Remove `--dry-run` to send the question. For a general question without a named 
 
 Use `--model <id>` with a named agent when the user requests a model listed by `--list`. The `opencode` shortcut selects `opencode2` when installed. This launcher uses OpenCode's own settings and currently cannot pin GLM at launch.
 
-The helper asks for read-only advice in the current worktree. It does not enforce permissions. Include the observed result, expected result and what you ruled out. Follow the receipt's next step or end the turn and let Orca deliver the answer. A timeout does not justify a duplicate launch. To continue from the same coordinating chat, replace `DISPATCH_ID` with the ID from the receipt.
+Each new question starts a worker in a fresh child worktree on the project’s default base. The worker cannot see your uncommitted edits in its checkout. Include the commit ID for a branch review or a small, sanitized excerpt for an uncommitted change. The prompt requests read-only advice. Worktrees separate files but do not enforce permissions.
+
+Follow-ups require the original worker to be in a child worktree of the calling workspace. The helper blocks follow-ups to the root, the caller’s checkout or an unverified workspace. Include the observed result, expected result and what you ruled out. Follow the receipt's next step or end the turn and let Orca deliver the answer. A timeout does not justify a duplicate launch. To continue from the same coordinating chat, replace `DISPATCH_ID` with the ID from the receipt.
 
 ```sh
 npm run ask -- --follow-up DISPATCH_ID 'The boundary test passed. What should I check next?'

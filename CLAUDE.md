@@ -1,5 +1,7 @@
 # Working rules for this repository
 
+[Use one worktree per agent](AGENTS.md#use-one-worktree-per-agent) before starting work, including solo changes and reviews. Keep the root checkout clean on `main`.
+
 ## What we are building
 
 Sruja lets a team draw, review and maintain its software architecture together.
