@@ -499,6 +499,42 @@ describe('team link review', () => {
     expect((await state({ ...owner, emailVerified: false })).canRequest).toBe(false)
   })
 
+  it('counts every read from the same account limit too', async () => {
+    const { env, call } = await world('named')
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(owner)).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'review-read:ana' })
+  })
+
+  it('answers the standing projection without counting a read', async () => {
+    const { env, call } = await world('named')
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(owner, 'GET', REVIEW + '?view=standing')).toEqual({
+      status: 200, body: { linkMadeAt: MADE, version: 1, outcome: 'unrequested', total: 0, approved: 0, changes: 0, lastApproved: null },
+    })
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('answers the assignments projection without counting a read', async () => {
+    const { env, call } = await world('named')
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(owner, 'GET', REVIEW + '?view=assignments')).toEqual({ status: 200, body: { assignments: [] } })
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it('counts an unknown view as a full read', async () => {
+    const { env, call } = await world('named')
+    const limit = vi.fn(async () => ({ success: false }))
+    env.UPLOADS = { limit }
+    expect(await call(owner, 'GET', REVIEW + '?view=other')).toEqual({ status: 429, body: { error: 'often' } })
+    expect(limit).toHaveBeenCalledOnce()
+    expect(limit).toHaveBeenCalledWith({ key: 'review-read:ana' })
+  })
+
   it('keeps reviews through listing, unlisting, a publish by someone else and a handover', async () => {
     const { call, access, publish, change, state, ask } = await world('workspace')
     await ask()
