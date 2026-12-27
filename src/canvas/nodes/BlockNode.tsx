@@ -6,6 +6,7 @@ import type { FocusEvent, PointerEvent } from 'react'
 import type { CSSProperties } from 'react'
 import { aboutLinks, plainAboutOf, resolveAbout } from '../../model/about.ts'
 import type { AboutLinkKey } from '../../model/about.ts'
+import { blockCaption } from '../../model/blockCaption.ts'
 import { blockHeight, blockLines, wordsHeight } from '../../model/blockText.ts'
 import type { BlockLines } from '../../model/blockText.ts'
 import { DEFAULT_SIZE } from '../../model/defaults.ts'
@@ -69,14 +70,15 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   // Measure the full summary in either mode so toggling marks never resizes a saved block.
   const presenting = useUi(state => state.presenting !== null)
   const shown = useMemo(() => {
-    if (presenting) return withoutUnknown(summary)
-    return !marked && node ? blockSummary(packs, node.type, node.props, node.evidence, 'stated') : summary
-  }, [marked, presenting, node, packs, summary])
-  const shownSummary = useMemo(() => (node && shown !== summary ? blockLines(node.name, shown, width, shape).summary : lines.summary), [node, shown, summary, width, shape, lines])
+    if (!node || (marked && !presenting)) return { text: summary, lines: lines.summary }
+    if (!presenting) return blockCaption(packs, node, { w: width, h: height ?? DEFAULT_SIZE.h }, shape)
+    const text = withoutUnknown(summary)
+    return { text, lines: blockLines(node.name, text, width, shape).summary }
+  }, [marked, presenting, node, packs, summary, lines, width, height, shape])
   const words = useMemo(
     // The font may be wider than the estimate. Whatever the browser wrapped onto a line of its own is given room too.
-    () => (measured: number) => blockHeight(lines, shape, node?.locked) + Math.max(0, measured - wordsHeight(lines)),
-    [lines, shape, node?.locked],
+    () => (measured: number) => blockHeight(lines, shape, node?.locked) + Math.max(0, measured - Math.max(wordsHeight(lines), wordsHeight({ name: lines.name, summary: shown.lines }))),
+    [lines, shown, shape, node?.locked],
   )
   const text = useHeightFollow<HTMLSpanElement>(id, lines, words, height, renaming)
 
@@ -133,7 +135,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       style={{ '--block': entry?.colour ?? 'var(--ink-400)' } as CSSProperties}
       data-fact-state={!marked || fact.state === 'none' ? undefined : fact.state}
       // A line that ends in an ellipsis, because it is far too long for the block, is given whole on hover.
-      title={shown || undefined}
+      title={shown.text || undefined}
     >
       {shaped && <BlockOutline shape={shape} {...box} />}
       <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={140} minHeight={52} />
@@ -159,9 +161,9 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
             ))}
           </span>
         )}
-        {shownSummary.length > 0 && (
+        {shown.lines.length > 0 && (
           <span className="block__summary">
-            {shownSummary.map((line, at) => (
+            {shown.lines.map((line, at) => (
               <span key={at} className="block__line">
                 {line}
               </span>
