@@ -1,5 +1,6 @@
 import type { GithubAccount } from './githubAccount.ts'
 import type { Who } from './http.ts'
+import type { SignInNotice, SignInProvider } from './signInNotice.ts'
 
 /*
  * `POST /me/session`: the app has just signed in to Firebase with Google, and still holds Google's ID token from that
@@ -33,7 +34,7 @@ export type SessionDeps = {
   /** Who GitHub's access token belongs to. Absent where GitHub sign-in is off. */
   verifyGithub?(accessToken: string): Promise<GithubAccount | null>
   /** The Firebase user, or nothing when there is none. Never created here. */
-  findUser(uid: string): Promise<{ providerData: { providerId: string; uid: string }[]; customClaims?: Record<string, unknown> } | null>
+  findUser(uid: string): Promise<{ email?: string; emailVerified?: boolean; providerData: { providerId: string; uid: string }[]; customClaims?: Record<string, unknown> } | null>
   setCustomClaims(uid: string, claims: Record<string, unknown>): Promise<void>
   /** Joins GitHub sign-ins to Google users. Absent where the service cannot tell which OAuth app a token is for. */
   joining?: {
@@ -41,6 +42,23 @@ export type SessionDeps = {
     findByEmail(email: string): Promise<{ uid: string; email?: string; emailVerified: boolean; providerData: { providerId: string; uid: string; email?: string }[] } | null>
     linkGithub(uid: string, githubId: string): Promise<void>
   }
+  /** Tells the owner that a sign-in was added to an account they already had. Absent where no email is set up. */
+  noticeSignInAdded?: SignInNotice
+}
+
+/** The app gives up on a session post after 10 seconds, so the wait for an email ends before that. */
+const ANSWER_WITHIN_MS = 8500
+const SHORTEST_WAIT_MS = 500
+
+/** Tells the owner about an added sign-in, and waits for the email only as long as the app still waits for the answer. */
+async function tellOwner(deps: SessionDeps, email: string, added: SignInProvider, startedAt: number): Promise<void> {
+  if (!deps.noticeSignInAdded) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, Math.max(SHORTEST_WAIT_MS, ANSWER_WITHIN_MS - (Date.now() - startedAt)))
+  })
+  await Promise.race([deps.noticeSignInAdded(email, added), late])
+  clearTimeout(timer)
 }
 
 /**
@@ -50,6 +68,7 @@ export type SessionDeps = {
  */
 export async function joinGithub(accessToken: string, deps: SessionDeps): Promise<{ ok: true } | { ok: false; error: 'word' | 'email' }> {
   if (!deps.verifyGithub || !deps.joining) return { ok: false, error: 'word' }
+  const startedAt = Date.now()
   const github = await deps.verifyGithub(accessToken)
   if (!github) return { ok: false, error: 'word' }
   if (!github.email) return { ok: false, error: 'email' }
@@ -62,7 +81,10 @@ export async function joinGithub(accessToken: string, deps: SessionDeps): Promis
   const linked = user.providerData.find((one) => one.providerId === 'github.com')
   // Another GitHub account is there already. Replacing it would take that sign-in away from the person.
   if (linked && linked.uid !== github.id) return { ok: false, error: 'word' }
-  if (!linked) await deps.joining.linkGithub(user.uid, github.id)
+  if (!linked) {
+    await deps.joining.linkGithub(user.uid, github.id)
+    await tellOwner(deps, github.email, 'GitHub', startedAt)
+  }
   return { ok: true }
 }
 
@@ -71,6 +93,7 @@ export async function joinGithub(accessToken: string, deps: SessionDeps): Promis
  * another account, and with `email` when the GitHub account has no verified primary address.
  */
 export async function startSession(request: SessionRequest, deps: SessionDeps, now: () => number = Date.now): Promise<SessionReply> {
+  const startedAt = Date.now()
   const bearer = request.bearer
   if (request.githubAccessToken && !request.googleIdToken) return startGithubSession(bearer, request.githubAccessToken, deps, now)
   const googleIdToken = request.googleIdToken
@@ -90,6 +113,8 @@ export async function startSession(request: SessionRequest, deps: SessionDeps, n
   const hd = typeof google.hd === 'string' && google.hd !== '' ? google.hd : undefined
   // `setCustomUserClaims` replaces the whole map, so keep any claim added later and refresh only the account claims.
   const kept = { ...(user.customClaims ?? {}) }
+  // The first Google sign-in on an account that GitHub opened before.
+  const isGoogleAdded = kept.githubSub !== undefined && kept.hdSub === undefined && kept.personalGoogleSub === undefined
   delete kept.hd
   delete kept.hdSub
   delete kept.personalGoogle
@@ -102,6 +127,8 @@ export async function startSession(request: SessionRequest, deps: SessionDeps, n
     kept.personalGoogleSub = google.sub
   }
   await deps.setCustomClaims(caller.uid, kept)
+  // Sent to the address the account has now. The one GitHub confirmed may be old, and belong to someone else since.
+  if (isGoogleAdded && user.email && user.emailVerified) await tellOwner(deps, user.email, 'Google', startedAt)
   return { ok: true, value: { uid: caller.uid, hd: hd ?? null } }
 }
 
