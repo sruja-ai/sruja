@@ -665,9 +665,12 @@
   .present__tick {
     min-width: 24px;
   }
+}
 
-  /* The way along the steps needs the room: Play shows its icon alone, named for a screen reader, and the count gives way
-     to the marks, which say the same. */
+/* On a phone, upright or sideways, Play shows its icon alone, named for a screen reader, and the count gives way to the
+   marks, which show the same position. With both, the buttons wrap onto a second row when Play turns into Pause, and the
+   taller bar covers the blocks the step is about. */
+@media (width < 720px), (width < 980px) and (height < 500px) and (orientation: landscape) {
   .present__play {
     min-width: var(--control-s);
     padding: 0;
