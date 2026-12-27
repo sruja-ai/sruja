@@ -305,6 +305,8 @@ jobs:
       # The check job already verifies TypeScript. Build here with smoke defaults.
       - run: npx vite build
       - run: npm run smoke:chromium
+      # The security policy of the live app, on a page opened again with a saved diagram.
+      - run: node scripts/smoke-hosting-policy.mjs
       - run: node scripts/smoke-diagrams.mjs
       - run: node scripts/smoke-lenses.mjs
       - run: node scripts/smoke-proposals.mjs

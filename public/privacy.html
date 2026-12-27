@@ -59,6 +59,11 @@
         font-size: 17px;
         font-weight: 600;
       }
+      h3 {
+        margin: 1.5rem 0 0.5rem;
+        font-size: 15px;
+        font-weight: 600;
+      }
       p,
       li {
         color: var(--ink-soft);
@@ -98,16 +103,27 @@
       </header>
 
       <p>
-        Sruja (<a href="https://sruja.ai">sruja.ai</a>) is a browser-only architecture diagram editor. There are no
-        Sruja accounts, no ads, and no analytics or tracking scripts. If the app
-        breaks, the hosted site sends a short <a href="#error-reports">error report</a>.
+        Sruja (<a href="https://sruja.ai">sruja.ai</a>) is an architecture diagram editor that runs in your browser.
+        There are no ads, and no analytics or tracking scripts. In short:
       </p>
+      <ul>
+        <li>You can draw without an account. Your diagrams stay in your browser unless you save or share them elsewhere.</li>
+        <li>
+          <strong>Anyone with the link</strong> shares are encrypted in your browser. The share service cannot read them.
+        </li>
+        <li>
+          <strong>My team</strong> links need a Google sign-in. The share service stores these diagrams in a form it can
+          read, with the email addresses of the people who work on them.
+        </li>
+        <li>If the app breaks, the hosted site sends a short <a href="#error-reports">error report</a>.</li>
+      </ul>
 
       <h2>What stays in your browser</h2>
       <p>
-        Your diagrams, preferences, and links to files you opened are kept in your browser's local storage
-        (<code>sruja</code>, <code>sruja:files</code>, and <code>sruja:shares</code>). Undo history is kept in session
-        storage for the open tab. None of this is sent to Sruja.
+        Your diagrams, preferences, links to files you opened and notes about links you shared are kept in your browser's
+        local storage. For a team link, this includes a copy of what you last published. Undo history and unsent
+        discussion messages are kept in session storage for the open tab. A diagram is sent to Sruja's share service only
+        when you share or publish it. Signing out does not remove diagrams from your browser.
       </p>
 
       <h2>Files on this computer</h2>
@@ -118,8 +134,8 @@
 
       <h2>Google Drive (optional)</h2>
       <p>
-        Google's scripts are loaded only if Google Drive is enabled on the site and you open the Diagrams menu, choose
-        Google Drive, or start the app with a diagram kept on Google Drive. If you sign in with Google:
+        Google's scripts for Drive are loaded only if Google Drive is enabled on the site and you open the Diagrams menu,
+        choose Google Drive, or start the app with a diagram kept on Google Drive. If you sign in with Google:
       </p>
       <ul>
         <li>
@@ -150,14 +166,118 @@
         </li>
       </ul>
 
-      <h2>Share links (optional)</h2>
+      <h2>Anyone with the link (optional)</h2>
       <p>
-        If you explicitly create a share link, your browser encrypts the diagram with AES-GCM before sending the sealed
-        bytes to the share service. The decryption key stays in the link's <code>#</code> fragment, which browsers do
-        not send to servers, so the share service cannot read your diagram. Creating a share also loads Cloudflare
-        Turnstile (an anti-bot check that inspects browser signals), and Cloudflare sees your IP address when it does.
-        The share service runs on Google Cloud and uses the sender's IP address for delivery and rate limiting. You
-        can delete a share at any time from the Share dialog; shares expire automatically after 365 days.
+        These links need no account. Your browser encrypts the diagram with AES-GCM before sending the sealed bytes to
+        the share service. The decryption key stays in the link's <code>#</code> fragment, which browsers do not send to
+        servers, so the share service cannot read your diagram. Anyone who has the whole link can.
+      </p>
+      <p>
+        Beside the sealed bytes, the service keeps the dates the share was made and expires, and a hash of a secret that
+        lets your browser update or stop it. Creating a share also loads Cloudflare Turnstile (an anti-bot check that
+        inspects browser signals), and Cloudflare receives your IP address.
+      </p>
+      <p>
+        A share stops working 365 days after you last updated it, and is then deleted automatically. You can stop it
+        sooner from the Share dialog in the browser that made it. If you delete the diagram or clear that browser's data,
+        the link keeps working until it expires and you can no longer stop it yourself.
+      </p>
+
+      <h2 id="signing-in">Signing in to share (optional)</h2>
+      <p>
+        Team links use a Google sign-in through Firebase Authentication, a Google service. It is separate from Google
+        Drive: the Google Drive section above describes Drive only, and signing in here gives Sruja no access to your
+        Drive.
+      </p>
+      <ul>
+        <li>
+          <strong>What is kept:</strong> Firebase keeps an account for you with your Google account ID, email address, and
+          the name and picture on your Google profile. The share service adds your Google Workspace domain, or a note that
+          the account is a personal one.
+        </li>
+        <li>
+          <strong>In your browser:</strong> you stay signed in on this browser until you sign out, though team links ask you to
+          sign in again after seven days. While you are signed in, the app asks the share service for news of the links
+          you watch.
+        </li>
+        <li>
+          <strong>Google's sign-in script:</strong> signing in loads a script from Google. On phones and in Safari, that
+          script loads when the app opens, even if you never sign in.
+        </li>
+        <li>
+          <strong>Deleting your account:</strong> Sruja has no button for this yet. Signing out, or removing Sruja in your
+          Google Account, does not delete the account Firebase keeps or the links you made.
+        </li>
+      </ul>
+
+      <h2 id="team-links">Team links (optional)</h2>
+      <p>
+        Team links are not encrypted in your browser. The share service, and the people who run it, can read them.
+        Do not publish a diagram this way if that is a problem.
+      </p>
+      <ul>
+        <li>
+          <strong>Who can open one:</strong> either anyone who signs in from your Google Workspace and has the link or finds
+          it in the directory, or only the people you name. Links made with a personal Google account are always for named people.
+        </li>
+        <li>
+          <strong>What is stored:</strong> the diagram, its title, up to 20 recent versions with their notes, and who
+          published each one. The service also stores the email addresses of people you name, the last 150 changes to who
+          has access, and who watches the link. Naming someone stores their address even if they have never used Sruja. If you remove them,
+          their address stays in the list of changes.
+        </li>
+        <li>
+          <strong>Discussions and reviews:</strong> messages, tasks, review requests and decisions are stored with the
+          email address of the person who wrote them, and the time. You cannot edit or delete a message or decision after
+          sending it. Some of these features may not be turned on yet.
+        </li>
+        <li>
+          <strong>What others see:</strong> everyone who can open the link can see the email addresses of people who
+          published versions, wrote messages, or asked for, were asked for or gave a review. Only the owner sees the full
+          list of named people.
+        </li>
+        <li>
+          <strong>Workspace directory:</strong> a link is listed only if its owner chooses. The listing shows the title,
+          purpose, team and block names to people in the Workspace who can open the link.
+        </li>
+        <li>
+          <strong>Notices:</strong> Sruja sends no email. News of watched links and discussions appears in the app. If the
+          owner connects a chat channel (Google Chat, Slack, Microsoft Teams or Azure Logic Apps), each update sends it
+          the title, version number, publisher's email address, note, a summary of the changes and the link. That service
+          then keeps the message under its own terms. Links for named people send no chat messages.
+        </li>
+      </ul>
+
+      <h3>How long team links are kept</h3>
+      <p>
+        The owner chooses 30, 90 or 365 days. Each new version starts that time again. When it runs out, nobody can open
+        the link, and what is stored with it is deleted automatically. That can take a day or more.
+      </p>
+      <p>
+        The owner can stop a link at any time. This deletes the diagram, versions, discussions, reviews, watchers and
+        chat channels from the service's database. It does not delete:
+      </p>
+      <ul>
+        <li>copies that people opened or downloaded, and messages already sent to a chat channel;</li>
+        <li>your sign-in account;</li>
+        <li>
+          a reminder that a discussion was waiting for someone, which holds no names or message text and lasts up to 90
+          days;
+        </li>
+        <li>the time a Workspace's directory last changed, stored with the Workspace's domain.</li>
+      </ul>
+      <p>
+        Only the owner can stop a team link. If you published a version, wrote a message or were named on someone else's
+        link, ask its owner.
+      </p>
+
+      <h2>Hosting and IP addresses</h2>
+      <p>
+        The site is served by Firebase Hosting, and the share service runs on Google Cloud. As with any website, Google
+        receives your IP address when you use them. To limit abuse, the share service counts requests by IP address or by
+        account. It stores a keyed hash instead of the address or account ID, and marks each count for deletion after two
+        minutes. Google Cloud also keeps request logs, which can include your IP address, the time and the ID of the link
+        you opened.
       </p>
 
       <h2 id="error-reports">Error reports</h2>
@@ -178,6 +298,7 @@
         Sruja is open source at <a href="https://github.com/sruja-ai/sruja">github.com/sruja-ai/sruja</a>. For privacy
         questions or to report an issue, open an issue in that repository or see
         <a href="https://github.com/sruja-ai/sruja/blob/main/SECURITY.md">SECURITY.md</a>.
+        Issues are public, so leave out email addresses, share links and private diagrams.
       </p>
 
       <footer>
