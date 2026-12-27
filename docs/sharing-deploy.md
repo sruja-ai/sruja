@@ -293,6 +293,22 @@ credentials — and, since 15 December, the shapes of the team paths that need n
 head and its history all say `none` to someone with no sign-in, and a bad token is refused. The team
 checks that need a signed-in person are listed at the end of the script's output.
 
+## Restore team links from a backup
+
+`setup.sh` turns on delete protection and one Firestore backup a day, kept for seven days. Work done since the last backup
+is not in it. Encrypted link copies are in Cloud Storage, not in these backups. Restoring needs a maintainer's yes.
+
+1. Find a backup from before the mistake:
+   `gcloud firestore backups list --project="$PROJECT_ID" --format="table(name,snapshotTime,state)"`
+2. Restore it into a new database. The live one is not touched:
+   `gcloud firestore databases restore --source-backup=<backup name> --destination-database=restored --project="$PROJECT_ID"`
+3. **Set the expiry rules again on the new database.** A backup does not hold them, so expired links would stay. Run the
+   `fields ttls update` commands of `setup.sh` with `--database=restored`.
+4. Check that the new database refuses browser access, as `server/firestore.rules` does for the live one.
+5. Compare a few links with what is expected. Do not bring back links that their owner stopped after the backup was made.
+6. Copy the missing documents into the live database. The service reads `(default)` only.
+7. Delete the restored database when you are done. It holds the same private diagrams.
+
 ## When the owner of a team link has left
 
 An owner can hand a link over while they still have their account. When they cannot, an operator can move it. A reader

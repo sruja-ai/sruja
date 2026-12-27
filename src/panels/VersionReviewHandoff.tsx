@@ -51,6 +51,7 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: P
   const [notice, setNotice] = useState<Notice | null>(null)
   const [copied, setCopied] = useState<'message' | 'link' | null>(null)
   const mounted = useRef(true)
+  const refusalEpochRef = useRef(0)
 
   useEffect(() => {
     mounted.current = true
@@ -69,6 +70,10 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: P
   const teamsShown = (state.kind === 'ready' || state.kind === 'checking') && access.heard !== null
   // Who can open the link is said over what became of an earlier copy once the answer refuses it: a copy's word must not stand over a refusal or come back on the next check.
   const refused = !ready && state.kind !== 'checking'
+  // Monotonic ref updated in an effect so a clipboard copy started before a refusal stays stale even after a new check begins.
+  useEffect(() => {
+    if (refused) refusalEpochRef.current += 1
+  }, [refused])
   const [wasRefused, setWasRefused] = useState(false)
   if (refused !== wasRefused) {
     setWasRefused(refused)
@@ -83,6 +88,7 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: P
 
   const handleCopy = async (kind: 'message' | 'link') => {
     if (!ready) return
+    const startedEpoch = refusalEpochRef.current
     const focused = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
     const text = kind === 'message' ? reviewHandoffMessage(version, reviewUrl) : reviewUrl
     let ok = false
@@ -94,6 +100,7 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: P
     if (!mounted.current) return
     // The clipboard fallback selects a temporary textarea on body; restore focus so Escape and keyboard navigation keep working.
     if (focused && focused.isConnected && document.activeElement === document.body) focused.focus()
+    if (refusalEpochRef.current !== startedEpoch) return
     if (ok) {
       setCopied(kind)
       setNotice({

@@ -99,6 +99,12 @@ if gcloud firestore databases describe --database='(default)' --project="${PROJE
 else
   gcloud firestore databases create --database='(default)' --location="${REGION}" --type=firestore-native --project="${PROJECT_ID}"
 fi
+# Team links cannot be made again by the service. Without these, a deletion by mistake is final after an hour.
+gcloud firestore databases update --database='(default)' --delete-protection --project="${PROJECT_ID}" --quiet
+if [ -z "$(gcloud firestore backups schedules list --database='(default)' --project="${PROJECT_ID}" --format='value(name)')" ]; then
+  # The privacy page promises seven days. Change both together.
+  gcloud firestore backups schedules create --database='(default)' --recurrence=daily --retention=7d --project="${PROJECT_ID}"
+fi
 # Counts of shares per minute go away on their own two minutes after they are made.
 gcloud firestore fields ttls update expireAt \
   --collection-group=uploadCounts \
