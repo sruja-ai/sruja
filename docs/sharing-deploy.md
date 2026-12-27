@@ -177,7 +177,7 @@ gcloud iam workload-identity-pools providers create-oidc github \
   --workload-identity-pool=github \
   --issuer-uri="https://token.actions.githubusercontent.com" \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO' && assertion.ref=='refs/heads/main' && (assertion.workflow_ref=='$GH_ORG/$GH_REPO/.github/workflows/deploy-share.yml@refs/heads/main' || (assertion.workflow_ref=='$GH_ORG/$GH_REPO/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push' && assertion.environment=='app-hosting'))"
+  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO' && assertion.ref=='refs/heads/main' && (assertion.workflow_ref=='$GH_ORG/$GH_REPO/.github/workflows/deploy-share.yml@refs/heads/main' || (assertion.workflow_ref=='$GH_ORG/$GH_REPO/.github/workflows/ci.yml@refs/heads/main' && assertion.event_name=='push' && has(assertion.environment) && assertion.environment=='app-hosting'))"
 
 # Bind the pool to the *deployer* account. The runtime account must not be able to redeploy itself.
 gcloud iam service-accounts add-iam-policy-binding "sruja-share-deployer@$PROJECT_ID.iam.gserviceaccount.com" \
