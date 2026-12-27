@@ -4,7 +4,7 @@ import { core } from '../packs/core/manifest.ts'
 import { createRegistry } from '../packs/registry.ts'
 import { sharedModel } from '../model/sharedModel.ts'
 import { model, node, stored } from '../testing/fixtures.ts'
-import { useUi } from '../state/ui.ts'
+import { useLocale } from './localeStore.ts'
 
 const coreOnly = createRegistry([{ folder: 'core', load: () => Promise.resolve(core) }])
 
@@ -16,7 +16,7 @@ const coreOnly = createRegistry([{ folder: 'core', load: () => Promise.resolve(c
  */
 describe('the language never enters a diagram', () => {
   it('keeps a model, an exported file and a share payload free of the browser locale', async () => {
-    useUi.setState({ locale: 'es' })
+    useLocale.setState({ locale: 'es' })
     const drawing = model([node('svc1', 'service')])
 
     expect(JSON.stringify(drawing)).not.toContain('locale')

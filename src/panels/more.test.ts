@@ -5,6 +5,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { installCatalog, resetCatalogs, translatorFor } from '../i18n/catalog.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { enMessages } from '../i18n/messages.en.ts'
 import { esMessages } from '../i18n/messages.es.ts'
 import { carryOut, moreItems as moreItemsWith, unseenCount } from './more.ts'
@@ -118,10 +119,11 @@ describe('what the More sheet offers', () => {
   })
 
   it('changes the language from the row, loads its catalog first, and says so in the language it changed to', async () => {
-    useUi.setState({ locale: 'en', toasts: [] })
+    useLocale.setState({ locale: 'en' })
+    useUi.setState({ toasts: [] })
     carryOut('language:es')
 
-    await vi.waitFor(() => expect(useUi.getState().locale).toBe('es'))
+    await vi.waitFor(() => expect(useLocale.getState().locale).toBe('es'))
     expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone: 'info', message: 'Idioma cambiado' })
     // The row of the language now on show is the one marked.
     expect(items({ ...everything, locale: 'es' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer', 'Español'])

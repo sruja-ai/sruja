@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PackManifest } from '../packs/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { installCatalog } from '../i18n/catalog.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { esMessages } from '../i18n/messages.es.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -319,7 +320,7 @@ describe('QuickAdd', () => {
 
   it('speaks Spanish when the language is, and keeps the blocks it lists as written', () => {
     installCatalog('es', esMessages)
-    useUi.setState({ locale: 'es' })
+    useLocale.setState({ locale: 'es' })
     vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 800 })
     useUi.setState({ quickAdd: { x: 240, y: 64, query: '', placeAt: { x: 300, y: 200 } } })
     const view = renderQuickAdd()

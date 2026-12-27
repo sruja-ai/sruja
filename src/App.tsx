@@ -12,6 +12,7 @@ import { requireStartupStyles } from './io/startupStyles.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
 import { bootInfo } from './i18n/boot.ts'
 import { stripLang } from './i18n/locales.ts'
+import { useLocale } from './i18n/localeStore.ts'
 import { useT } from './i18n/useT.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
 import { OnDemandSheets } from './panels/OnDemandSheets.tsx'
@@ -91,7 +92,7 @@ export function App() {
   const viewport = useDiagrams((state) => state.viewport)
   const openId = useDiagrams((state) => state.id)
   const theme = useUi((state) => state.theme)
-  const locale = useUi((state) => state.locale)
+  const locale = useLocale((state) => state.locale)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
   const overview = useUi((state) => state.overview)
@@ -139,7 +140,9 @@ export function App() {
       // width it was given at first draw is not the one to go by.
       // The kept preferences come back, with the language the boot resolved applied last: an explicit ?lang= outranks
       // a saved locale and a saved one stands when no query asks, whichever way each was kept.
-      useUi.setState(startupPrefs(result.prefs, noRoomForPanels()))
+      const { locale, ...kept } = startupPrefs(result.prefs, noRoomForPanels())
+      useUi.setState(kept)
+      useLocale.setState({ locale })
       const { prefs: _preferences, unavailableDiagramIds, ...open } = result
       useDiagrams.getState().adopt(open)
       const boot = bootInfo()

@@ -5,8 +5,8 @@ import { CrashBoundary } from './panels/CrashBoundary.tsx'
 import { exposeStoresInDevelopment } from './state/devHandle.ts'
 import { rememberBoot, resolveBoot } from './i18n/boot.ts'
 import { loadCatalog } from './i18n/catalog.ts'
+import { useLocale } from './i18n/localeStore.ts'
 import { pageStorage } from './io/storage.ts'
-import { useUi } from './state/ui.ts'
 
 exposeStoresInDevelopment()
 
@@ -15,7 +15,7 @@ exposeStoresInDevelopment()
 // the static card on show in Spanish instead of mounting a half-translated app.
 const boot = resolveBoot(window.location.search, pageStorage())
 rememberBoot(boot)
-useUi.setState({ locale: boot.locale })
+useLocale.setState({ locale: boot.locale })
 
 void loadCatalog(boot.locale).then(
   () => {

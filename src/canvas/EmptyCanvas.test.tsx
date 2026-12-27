@@ -7,6 +7,7 @@ import { esMessages } from '../i18n/messages.es.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 
@@ -70,7 +71,7 @@ describe('the empty canvas', () => {
 
   it('says the first screen in Spanish when the language is, and keeps the samples as written', () => {
     installCatalog('es', esMessages)
-    useUi.setState({ locale: 'es' })
+    useLocale.setState({ locale: 'es' })
     const [start, more] = draw().split('<details class="canvas-empty__more">')
 
     expect(start).toContain('Empieza un diagrama de sistema')

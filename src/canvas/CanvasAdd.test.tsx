@@ -2,6 +2,7 @@ import { model } from '../testing/fixtures.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installCatalog } from '../i18n/catalog.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { esMessages } from '../i18n/messages.es.ts'
 import { useUi } from '../state/ui.ts'
 import { panelTest } from '../testing/panelTest.ts'
@@ -49,7 +50,7 @@ describe('CanvasAdd', () => {
 
   it('says the button in Spanish when the language is', () => {
     installCatalog('es', esMessages)
-    useUi.setState({ locale: 'es' })
+    useLocale.setState({ locale: 'es' })
     const html = panel.draw()
 
     expect(html).toContain(`id="${CANVAS_ADD_BUTTON_ID}"`)

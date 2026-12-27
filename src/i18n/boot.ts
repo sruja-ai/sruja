@@ -1,4 +1,5 @@
 import { loadCatalog, translate } from './catalog.ts'
+import { useLocale } from './localeStore.ts'
 import { isLocale, type Locale } from './locales.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -68,11 +69,11 @@ export async function switchLocale(locale: Locale, deps: LocaleSwitchDeps = {}):
   const apply =
     deps.apply ??
     ((next: Locale) => {
-      useUi.getState().setLocale(next)
+      useLocale.getState().setLocale(next)
       if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = next
     })
   const notify = deps.notify ?? ((tone: 'info' | 'error', message: string) => useUi.getState().toast(tone, message))
-  const current = useUi.getState().locale
+  const current = useLocale.getState().locale
   // Re-choosing the language on show is still a choice: it stands aside any older load that has yet to land.
   latestSwitch += 1
   if (locale === current) return true

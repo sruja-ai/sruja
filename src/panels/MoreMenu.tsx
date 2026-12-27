@@ -1,6 +1,7 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { Suspense, useMemo, useState } from 'react'
 import { challengeSample } from '../challenges/open.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { useT } from '../i18n/useT.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
@@ -77,7 +78,7 @@ function MoreRows() {
     panelOpen: useUi((state) => state.panelOpen),
     theme: useUi((state) => state.theme),
     miniMapShown: useUi((state) => state.miniMapShown),
-    locale: useUi((state) => state.locale),
+    locale: useLocale((state) => state.locale),
     file,
     hasDriveProvider: availableProviders().some((provider) => provider.id === 'drive'),
     phone: usePhoneWindow(),

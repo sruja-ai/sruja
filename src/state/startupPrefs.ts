@@ -1,5 +1,6 @@
 import type { Prefs } from '../io/storage.ts'
 import { bootInfo } from '../i18n/boot.ts'
+import type { Locale } from '../i18n/locales.ts'
 import { uiPrefsOf } from './prefs.ts'
 import type { UiState } from './ui.ts'
 
@@ -12,6 +13,6 @@ import type { UiState } from './ui.ts'
 export function startupPrefs(
   prefs: Prefs,
   narrow = false,
-): Pick<UiState, 'theme' | 'locale' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
+): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> & { locale: Locale } {
   return { ...uiPrefsOf(prefs, narrow), locale: bootInfo().locale }
 }

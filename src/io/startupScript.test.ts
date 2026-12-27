@@ -6,7 +6,7 @@ import { installCatalog } from '../i18n/catalog.ts'
 import { enMessages } from '../i18n/messages.en.ts'
 import { esMessages } from '../i18n/messages.es.ts'
 import { StartupFailed } from '../panels/StartupFailed.tsx'
-import { useUi } from '../state/ui.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
@@ -240,7 +240,7 @@ describe('the page before the app has started', () => {
     expect(staticWords('en')).toContain('still here')
 
     installCatalog('es', esMessages)
-    useUi.setState({ locale: 'es' })
+    useLocale.setState({ locale: 'es' })
     try {
       expect(staticWords('es')).toBe(appWords())
       expect(staticWords('es')).toContain('no pudo terminar de cargar')
@@ -248,7 +248,7 @@ describe('the page before the app has started', () => {
     } finally {
       resetCatalogs()
       installCatalog('en', enMessages)
-      useUi.setState({ locale: 'en' })
+      useLocale.setState({ locale: 'en' })
     }
   })
 })
@@ -256,5 +256,5 @@ describe('the page before the app has started', () => {
 afterEach(() => {
   resetCatalogs()
   installCatalog('en', enMessages)
-  useUi.setState({ locale: 'en' })
+  useLocale.setState({ locale: 'en' })
 })

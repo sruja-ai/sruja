@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rememberBoot } from '../i18n/boot.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { prefsOf, uiPrefsOf } from './prefs.ts'
 import { startupPrefs } from './startupPrefs.ts'
 import { useUi } from './ui.ts'
@@ -82,7 +83,8 @@ describe('the preferences kept from one visit to the next', () => {
   })
 
   it('keeps the chosen language, and reads an unsupported or damaged value as English', () => {
-    const kept = prefsOf({ ...useUi.getState(), locale: 'es' })
+    useLocale.setState({ locale: 'es' })
+    const kept = prefsOf(useUi.getState())
 
     expect(uiPrefsOf(kept).locale).toBe('es')
     expect(uiPrefsOf({ locale: 'fr' as never }).locale).toBe('en')

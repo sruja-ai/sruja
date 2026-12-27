@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { installCatalog } from '../i18n/catalog.ts'
+import { useLocale } from '../i18n/localeStore.ts'
 import { esMessages } from '../i18n/messages.es.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -100,7 +101,7 @@ describe('the block catalogue browser', () => {
 
   it('says its chrome in Spanish while the pack words stay as written', () => {
     installCatalog('es', esMessages)
-    useUi.setState({ locale: 'es' })
+    useLocale.setState({ locale: 'es' })
 
     const html = draw()
     expect(html).toContain('aria-label="Bloques"')

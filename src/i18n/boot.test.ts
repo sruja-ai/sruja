@@ -4,6 +4,7 @@ import { installCatalog, resetCatalogs } from './catalog.ts'
 import { queryLocale, resolveBoot, storedLocale, switchLocale } from './boot.ts'
 import { enMessages } from './messages.en.ts'
 import { esMessages } from './messages.es.ts'
+import { useLocale } from './localeStore.ts'
 import { useUi } from '../state/ui.ts'
 
 const storageWith = (value: unknown) => {
@@ -14,13 +15,15 @@ const storageWith = (value: unknown) => {
 beforeEach(() => {
   resetCatalogs()
   installCatalog('en', enMessages)
-  useUi.setState({ locale: 'en', toasts: [] })
+  useLocale.setState({ locale: 'en' })
+    useUi.setState({ toasts: [] })
 })
 
 afterEach(() => {
   resetCatalogs()
   installCatalog('en', enMessages)
-  useUi.setState({ locale: 'en', toasts: [] })
+  useLocale.setState({ locale: 'en' })
+    useUi.setState({ toasts: [] })
 })
 
 describe('reading the boot locale', () => {
@@ -65,7 +68,7 @@ describe('switching language at runtime', () => {
     const deps = {
       apply: (locale: Locale) => {
         applied.push(locale)
-        useUi.setState({ locale })
+        useLocale.setState({ locale })
       },
       notify: () => undefined,
     }
@@ -75,7 +78,7 @@ describe('switching language at runtime', () => {
     expect(await switchLocale('en', { load: async () => undefined, ...deps })).toBe(true)
     release()
     expect(await pending).toBe(false)
-    expect(useUi.getState().locale).toBe('en')
+    expect(useLocale.getState().locale).toBe('en')
     expect(applied).toEqual([])
   })
 
@@ -86,14 +89,14 @@ describe('switching language at runtime', () => {
       load: async () => installCatalog('es', esMessages),
       apply: (locale) => {
         applied.push(locale)
-        useUi.setState({ locale })
+        useLocale.setState({ locale })
       },
       notify: (_tone, message) => void said.push(message),
     })
 
     expect(ok).toBe(true)
     expect(applied).toEqual(['es'])
-    expect(useUi.getState().locale).toBe('es')
+    expect(useLocale.getState().locale).toBe('es')
     expect(said).toEqual(['Idioma cambiado'])
   })
 
@@ -110,7 +113,7 @@ describe('switching language at runtime', () => {
 
     expect(ok).toBe(false)
     expect(applied).toEqual([])
-    expect(useUi.getState().locale).toBe('en')
+    expect(useLocale.getState().locale).toBe('en')
     expect(said).toEqual([{ tone: 'error', message: 'Could not change the language. Try again.' }])
   })
 
@@ -125,7 +128,7 @@ describe('switching language at runtime', () => {
       const ok = await switchLocale('es')
 
       expect(ok).toBe(true)
-      expect(useUi.getState().locale).toBe('es')
+      expect(useLocale.getState().locale).toBe('es')
       expect(documentElement.lang).toBe('es')
       expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone: 'info', message: 'Idioma cambiado' })
       // The language lives in the browser preference, never in the address.
@@ -134,7 +137,8 @@ describe('switching language at runtime', () => {
       vi.unstubAllGlobals()
       resetCatalogs()
       installCatalog('en', enMessages)
-      useUi.setState({ locale: 'en', toasts: [] })
+      useLocale.setState({ locale: 'en' })
+    useUi.setState({ toasts: [] })
     }
   })
 })
