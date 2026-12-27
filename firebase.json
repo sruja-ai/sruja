@@ -32,7 +32,7 @@
           "headers": [
             {
               "key": "Content-Security-Policy",
-              "value": "default-src 'self'; script-src 'self' 'sha256-jBiXSeUQcGuoH7SutGFEgLcxN0ri0Xbq2hjLif9wOw8=' https://accounts.google.com https://apis.google.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' data: blob: https:; frame-src https://auth.sruja.ai https://accounts.google.com https://docs.google.com https://content.googleapis.com https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
+              "value": "default-src 'self'; script-src 'self' 'sha256-jBiXSeUQcGuoH7SutGFEgLcxN0ri0Xbq2hjLif9wOw8=' https://accounts.google.com https://apis.google.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*; frame-src https://auth.sruja.ai https://accounts.google.com https://docs.google.com https://content.googleapis.com https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'"
             },
             {
               "key": "X-Content-Type-Options",
