@@ -65,8 +65,11 @@ function VerifiedHandoff({ share, linkMadeAt, version, reviewers, reviewUrl }: P
   const ready = state.kind === 'ready'
   // The Slack block stays on screen while access is checked again after a notice: its answer must not vanish with the re-check.
   const slackShown = (state.kind === 'ready' || state.kind === 'checking') && (access.heard?.part === 'owner' || access.heard?.part === 'publisher')
-  const statusText = notice?.text ?? (state.kind === 'ready' ? '' : state.message)
-  const statusIsWarning = notice ? notice.tone === 'warning' : state.kind !== 'checking' && state.kind !== 'ready'
+  // Who can open the link is said over what became of an earlier copy once the answer refuses it: a copy's word must not stand over a refusal.
+  const refused = !ready && state.kind !== 'checking'
+  const message = state.kind === 'ready' ? '' : state.message
+  const statusText = refused ? message : notice?.text ?? message
+  const statusIsWarning = refused || notice?.tone === 'warning'
 
   const handleCopy = async (kind: 'message' | 'link') => {
     if (!ready) return

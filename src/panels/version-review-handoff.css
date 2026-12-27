@@ -14,6 +14,19 @@
 .version-review-handoff__actions .button {
   min-height: var(--control-l);
 }
+/* A press that is waited on keeps its button, for the focus (`aria-disabled`, since `disabled` would drop it), here and in the Slack block
+   on this card: so the button reads as one that cannot be pressed, and does not answer the pointer, while the answer is waited for. */
+.version-review-handoff .button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.version-review-handoff .button[aria-disabled='true']:hover {
+  background: var(--panel);
+}
+/* Takes no gap of the card while nothing is said. Not hidden: a screen reader must know of it before words are put in it. */
+.version-review-handoff > [role='status']:empty {
+  position: absolute;
+}
 @media (pointer: coarse) {
   .version-review-handoff__actions .button {
     min-height: var(--space-44);
