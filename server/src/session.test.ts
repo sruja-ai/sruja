@@ -144,3 +144,16 @@ it('marks a confirmed personal sign-in and clears the mark on Workspace sign-in'
   await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, work)
   expect(work.claims.get('user-1')).toEqual({ hd: 'example.com', hdSub: 'google-sub-1' })
 })
+
+it('refreshes claims when verifyFirebase marks a legacy token with needsSession', async () => {
+  const deps = fakeDeps({
+    verifyFirebase: async (bearer) => (bearer === FIREBASE_TOKEN ? { uid: 'user-1', hd: undefined, needsSession: true } : null),
+    findUser: async () => ({
+      providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }],
+      customClaims: { role: 'reviewer', hd: 'example.com' },
+    }),
+  })
+  const back = await startSession({ bearer: FIREBASE_TOKEN, googleIdToken: GOOGLE_TOKEN }, deps)
+  expect(back).toEqual({ ok: true, value: { uid: 'user-1', hd: 'example.com' } })
+  expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com', hdSub: 'google-sub-1' })
+})

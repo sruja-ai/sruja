@@ -50,17 +50,32 @@ describe('the Firebase check of a session bearer token', () => {
     const said = await sessionDeps('client-id').verifyFirebase('bearer')
 
     expect(said).toEqual({ uid: 'user-1', hd: undefined, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
+    expect(said).not.toHaveProperty('needsSession')
+  })
+
+  it('flags missing hdSub with needsSession so legacy users refresh their session', async () => {
+    auth.verifyIdToken.mockResolvedValue({
+      uid: 'user-1',
+      hd: 'example.com',
+      auth_time: 1760000000,
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['google-sub-1'] } },
+    })
+
+    const said = await sessionDeps('client-id').verifyFirebase('bearer')
+
+    expect(said).toEqual({ uid: 'user-1', hd: undefined, needsSession: true, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
   })
 
   it.each([
-    ['missing hdSub', { hd: 'example.com', firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['google-sub-1'] } } }],
     ['missing google identity', { hd: 'example.com', hdSub: 'google-sub-1', firebase: { sign_in_provider: 'google.com' } }],
-  ])('drops hd when %s', async (_case, claims) => {
+    ['multiple google identities', { hd: 'example.com', hdSub: 'workspace-sub', firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['workspace-sub', 'personal-sub'] } } }],
+  ])('drops hd without needsSession when %s', async (_case, claims) => {
     auth.verifyIdToken.mockResolvedValue({ uid: 'user-1', auth_time: 1760000000, ...claims })
 
     const said = await sessionDeps('client-id').verifyFirebase('bearer')
 
     expect(said).toEqual({ uid: 'user-1', hd: undefined, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
+    expect(said).not.toHaveProperty('needsSession')
   })
 
   it('keeps personalGoogle when personalGoogleSub matches the linked Google identity', async () => {
@@ -90,18 +105,34 @@ describe('the Firebase check of a session bearer token', () => {
 
     expect(said).toEqual({ uid: 'user-1', hd: undefined, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
     expect(said).not.toHaveProperty('personalGoogle')
+    expect(said).not.toHaveProperty('needsSession')
+  })
+
+  it('flags missing personalGoogleSub with needsSession so legacy users refresh their session', async () => {
+    auth.verifyIdToken.mockResolvedValue({
+      uid: 'user-1',
+      personalGoogle: true,
+      auth_time: 1760000000,
+      firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['personal-sub'] } },
+    })
+
+    const said = await sessionDeps('client-id').verifyFirebase('bearer')
+
+    expect(said).toEqual({ uid: 'user-1', hd: undefined, needsSession: true, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
+    expect(said).not.toHaveProperty('personalGoogle')
   })
 
   it.each([
-    ['missing personalGoogleSub', { personalGoogle: true, firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['personal-sub'] } } }],
     ['missing google identity', { personalGoogle: true, personalGoogleSub: 'personal-sub', firebase: { sign_in_provider: 'google.com' } }],
-  ])('omits personalGoogle when %s', async (_case, claims) => {
+    ['multiple google identities', { personalGoogle: true, personalGoogleSub: 'personal-sub', firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['personal-sub', 'other-sub'] } } }],
+  ])('omits personalGoogle without needsSession when %s', async (_case, claims) => {
     auth.verifyIdToken.mockResolvedValue({ uid: 'user-1', auth_time: 1760000000, ...claims })
 
     const said = await sessionDeps('client-id').verifyFirebase('bearer')
 
     expect(said).toEqual({ uid: 'user-1', hd: undefined, authTime: 1760000000, signInProvider: 'google.com', email: undefined, emailVerified: false })
     expect(said).not.toHaveProperty('personalGoogle')
+    expect(said).not.toHaveProperty('needsSession')
   })
 
   it('answers with nothing when the account is gone or the token is not good', async () => {
