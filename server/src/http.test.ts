@@ -28,6 +28,15 @@ describe('faultText', () => {
     expect(faultText(new Error('x'))).toBe('x')
   })
 
+  it('gives unknown fault when an error says nothing', () => {
+    expect(faultText(new Error(''))).toBe('unknown fault')
+  })
+
+  // Pinned as documentation: message text is logged as it is; the helper does not read it for secrets.
+  it('gives the message of an Error even when its text holds a token-shaped word', () => {
+    expect(faultText(new Error('Bearer planted-token'))).toBe('Bearer planted-token')
+  })
+
   it('gives a string as itself', () => {
     expect(faultText('no line')).toBe('no line')
   })
