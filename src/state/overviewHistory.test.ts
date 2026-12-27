@@ -93,6 +93,7 @@ beforeEach(() => {
     overview: false,
     overviewTab: 'home',
     tab: 'review',
+    reviewMarks: true,
     flowId: null,
     stepId: null,
     panelOpen: true,
