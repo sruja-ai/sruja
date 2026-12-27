@@ -274,6 +274,7 @@ export async function checkBlockerJump(browser, url) {
           await page.getByRole('button', { name: /Review/ }).first().tap()
         }
       }
+      if (!run.touch) await activate(page.locator('#review-trigger'))
       const reviewTab = page.getByRole('tab', { name: /Review/ })
       if ((await reviewTab.getAttribute('aria-selected')) !== 'true') await activate(reviewTab)
 

@@ -1,3 +1,4 @@
+import { designFindings } from './designFindings.ts'
 import { useInternalNode, useViewport } from '@xyflow/react'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { severityLabel } from '../rules/severity.ts'
@@ -19,7 +20,7 @@ const LISTED_MOST = 4
 export function QuestionTip() {
   const tip = useUi((state) => state.questionTip)
   const findings = useDiagram((state) => state.findings)
-  const listed = useMemo(() => (tip ? questionsAbout(findings, tip.target) : []), [findings, tip])
+  const listed = useMemo(() => (tip ? questionsAbout(designFindings(findings), tip.target) : []), [findings, tip])
   // Read so that the list is drawn again wherever the view or its block goes, and so set in its place again.
   const viewport = useViewport()
   const standing = useInternalNode(tip?.target ?? '')?.internals.positionAbsolute

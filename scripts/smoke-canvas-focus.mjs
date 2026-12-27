@@ -43,6 +43,7 @@ export async function checkCanvasFocus(browser, url) {
       // that kept no view of its own; the walk resumes the drawing from there.
       await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()
+      if (width === 375) await page.locator('#review-trigger').click()
       await page.reload()
       await resumeIfLanded(page)
       await page.locator('.react-flow__node').nth(6).waitFor()

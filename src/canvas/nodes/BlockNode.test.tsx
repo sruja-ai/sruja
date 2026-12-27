@@ -157,7 +157,7 @@ describe('the words beside a presented step (whole-PR review)', () => {
 describe('fact states on a block (#938)', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
-    useUi.setState({ questionTip: null, presenting: null })
+    useUi.setState({ questionTip: null, presenting: null, reviewMarks: true })
   })
 
   it('shows no mark for confirmed facts or plain values without evidence', async () => {

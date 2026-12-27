@@ -5,6 +5,7 @@ import { beneathOf, levelsAbove, pictureOf } from '../state/peek.ts'
 import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { openFromMarker } from '../state/playback.ts'
+import { showMarks } from '../state/reviewMarks.ts'
 import { useUi } from '../state/ui.ts'
 
 /**
@@ -86,6 +87,7 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
 
   // A talk and a recording go into the inside, whatever view was asked for, so the view buttons
   // would promise a way in they do not take. They stand disabled while one is running (roadmap #199).
+  const marked = useUi(showMarks)
   const restricted = useUi((state) => Boolean(state.presenting) || Boolean(state.recording))
   // Only views whose diagram is kept here are offered: one that is not kept would open nothing.
   const offered = views.filter((view) => kept.some((diagram) => diagram.id === view.diagram))
@@ -123,7 +125,7 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
             {beneath.blocks} {beneath.blocks === 1 ? 'block' : 'blocks'}
             {standIn
               ? (above > 0 ? ` · ${above} ${above === 1 ? 'level' : 'levels'} above` : '')
-              : `${beneath.levels > 0 ? ` · ${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : ''}${beneath.questions > 0 ? ` · ${beneath.questions} open ${beneath.questions === 1 ? 'question' : 'questions'}` : ''}`}
+              : `${beneath.levels > 0 ? ` · ${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : ''}${marked && beneath.questions > 0 ? ` · ${beneath.questions} open ${beneath.questions === 1 ? 'question' : 'questions'}` : ''}`}
           </p>
           {beneath.owner !== '' && <p className="peek-card__owner">{beneath.owner}</p>}
         </div>

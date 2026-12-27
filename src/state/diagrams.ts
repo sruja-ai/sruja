@@ -720,7 +720,6 @@ export function createDiagramsState(): DiagramsState {
     // A tour belongs to one system. Never offer the previous system's scenario here.
     if (ui.tour && !ui.tour.steps.some((step) => step.id === diagram.id)) useUi.setState({ tour: null })
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
-    // Otherwise nothing is picked: a challenge opens on its goals, and any other diagram on the review — its questions are why it is looked at.
     if (arrival.keepRecording) {
       ui.select({}, { keepTab: true })
     } else if (arrival.selected) {
@@ -732,7 +731,8 @@ export function createDiagramsState(): DiagramsState {
       if (arrival.tab) ui.setTab(arrival.tab)
     } else {
       ui.select({})
-      ui.setTab(arrival.tab ?? (model.challenge ? 'challenge' : 'review'))
+      if (arrival.tab) ui.setTab(arrival.tab)
+      else ui.setDefaultTab(Boolean(model.challenge))
     }
     if (arrival.panelOpen !== undefined) useUi.setState({ panelOpen: arrival.panelOpen })
     // A history landing puts back the journey preview its entry kept — or clears the one the
