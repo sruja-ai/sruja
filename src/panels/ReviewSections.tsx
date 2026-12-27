@@ -54,7 +54,7 @@ export function ReviewSummary({
         {blockerAction && <Jump action={blockerAction} kind="review__blocker-jump is-high" />}
         {confirmationAction && <Jump action={confirmationAction} kind="review__confirm-jump" />}
         {/* An unconfirmed value blocks the CLI check too, so this is said only when there is neither. */}
-        {broken + toConfirm === 0 && <span className="review__count">Nothing blocks CI</span>}
+        {broken + toConfirm === 0 && <span className="review__count" title="Nothing blocks CI in the current diagram checks">No blockers in this diagram’s checks</span>}
       </p>
     </div>
   )

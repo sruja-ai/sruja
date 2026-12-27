@@ -27,8 +27,8 @@ export function ReviewToolbar({ asks, offersNotes }: { asks: boolean; offersNote
     <div className="review__toolbar">
       <p className="review__packs">
         {asks && <>Questions from {packs.map((pack) => pack.name).join(', ')} · </>}
-        <button type="button" className="link-button" onClick={openDiagramProperties}>
-          change packs
+        <button type="button" className="link-button" title="Change rule packs for this diagram" onClick={openDiagramProperties}>
+          Choose checks
         </button>
       </p>
       {offersNotes && (

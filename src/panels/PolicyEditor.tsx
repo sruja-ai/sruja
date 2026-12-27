@@ -76,6 +76,7 @@ export function PolicyEditor({ source, leave, close, back }: {
       downloadBlob(new Blob([JSON.stringify(policy, null, 2)], { type: 'application/json' }), `${policy.id}.json`)
       setSaved(draft)
       setMessage('Policy file offered for download.')
+      setFocus({ id: 'policy-download' })
     } else {
       const result = admitPolicy(policy, 'Written in this session')
       if (result.ok) back(policy)
@@ -136,7 +137,7 @@ export function PolicyEditor({ source, leave, close, back }: {
         {[...questions].map(([id, question], index) => (
           <label className="choice" key={id}>
             <input type="checkbox" id={`policy-off-${index}`} checked={off.includes(id)}
-              onChange={(event) => change({ turnsOff: event.target.checked ? [...off, id] : off.filter((key) => key !== id) })} />
+              onChange={(event) => change({ turnsOff: event.target.checked ? [...off, id] : off.filter((key) => key !== id) }, event.currentTarget.id)} />
             {question}
           </label>
         ))}
@@ -147,7 +148,7 @@ export function PolicyEditor({ source, leave, close, back }: {
       </p>
       <div className="policy-editor__actions">
         <button type="button" className="button" onClick={() => finish('preview')}>Preview</button>
-        <button type="button" className="button" onClick={() => finish('download')}>Download</button>
+        <button type="button" id="policy-download" className="button" onClick={() => finish('download')}>Download</button>
         <button type="button" className="button button--primary" onClick={() => finish('use')}>Use in this session</button>
       </div>
       {message && <p role="status">{message}</p>}

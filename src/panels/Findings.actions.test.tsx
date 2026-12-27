@@ -966,7 +966,7 @@ describe('the head of the review', () => {
 
     const toolbar = html.match(/<div class="review__toolbar">[\s\S]*?<\/div>/)?.[0] ?? ''
     expect(toolbar).toContain('<p class="review__packs">')
-    expect(toolbar).toContain('change packs')
+    expect(toolbar).toContain('Choose checks')
     expect(toolbar).toMatch(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Design notes<\/button>/)
     expect(html.indexOf('<p class="review__summary">')).toBeGreaterThan(-1)
     expect(html.indexOf('<p class="review__summary">')).toBeLessThan(html.indexOf('class="review__toolbar"'))
