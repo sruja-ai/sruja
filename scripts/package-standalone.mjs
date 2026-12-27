@@ -102,9 +102,10 @@ export async function removeSiteAddress(stage) {
   const html = await readFile(page, 'utf8')
   const stripped = html
     .replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/(?:app\.)?sruja\.ai\/[^>]*>\r?\n/gm, '')
-    // Each measurement block is a comment over its script, and names the service it counts for. A block about
-    // anything else is left alone.
-    .replace(/^[ \t]*<!--[\s\S]*?-->[ \t]*\r?\n[ \t]*<script\b[^>]*>[\s\S]*?<\/script>[ \t]*\r?\n/gm, (block) =>
+    // Each measurement block is a comment over its script, and names the service it counts for. The comment match
+    // cannot cross the end of its own comment, or it would run from the first comment of the page to the script it
+    // is looking for and strip everything between. A block about anything else is left alone.
+    .replace(/^[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*\r?\n[ \t]*<script\b[^>]*>[\s\S]*?<\/script>[ \t]*\r?\n/gm, (block) =>
       /umami/i.test(block) ? '' : block,
     )
   await writeFile(page, stripped)
