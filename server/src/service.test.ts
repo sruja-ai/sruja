@@ -1123,6 +1123,55 @@ describe('a team link', () => {
     expect(await store.hooks(id)).toEqual([])
   })
 
+  it.each([
+    ['GET', ''],
+    ['GET', '/head'],
+    ['GET', '/versions'],
+    ['GET', '/versions/1'],
+    ['PUT', '/watch'],
+  ] as const)('answers a live team link and a missing id the same for %s /s/<id>%s with an unverifiable or missing bearer', async (method, suffix) => {
+    const liveId = `teamoracle${suffix.replace(/\W/g, '').padEnd(6, '0').slice(0, 6)}`
+    const missingId = `teammisss${suffix.replace(/\W/g, '').padEnd(7, '0').slice(0, 7)}`
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', liveId)
+    const unverified: Env = { ...as(), verifyFirebase: async () => null }
+    const wrongProvider: Env = { ...as(), verifyFirebase: async () => ({ ...who, signInProvider: 'password' }) }
+    const stale: Env = as({ authTime: Math.floor((made - 8 * DAY) / 1000) })
+
+    for (const settings of [unverified, wrongProvider, stale]) {
+      const live = await answer(new Request(`https://share.example/s/${liveId}${suffix}`, { method, headers: { Authorization: 'Bearer not-a-token' } }), settings, () => made)
+      const missing = await answer(new Request(`https://share.example/s/${missingId}${suffix}`, { method, headers: { Authorization: 'Bearer not-a-token' } }), settings, () => made)
+      expect([live.status, await live.json()]).toEqual([401, { error: 'word' }])
+      expect([missing.status, await missing.json()]).toEqual([401, { error: 'word' }])
+    }
+
+    for (const headers of [{}, { Authorization: 'not-a-bearer' }] as Record<string, string>[]) {
+      const live = await answer(new Request(`https://share.example/s/${liveId}${suffix}`, { method, headers }), unverified, () => made)
+      const missing = await answer(new Request(`https://share.example/s/${missingId}${suffix}`, { method, headers }), unverified, () => made)
+      expect([live.status, await live.json()]).toEqual([404, { error: 'none' }])
+      expect([missing.status, await missing.json()]).toEqual([404, { error: 'none' }])
+    }
+  })
+
+  it('still opens a public mode:link sealed share when the caller sends an unverifiable bearer', async () => {
+    const publicId = 'publiclink000001'
+    await put({ headers: { Authorization: 'Bearer firebase' } }, as(), `/s/${publicId}`)
+    records.set(publicId, {
+      id: publicId,
+      ownerUid: who.uid,
+      mode: 'link',
+      title: 'Public',
+      createdAt: new Date(made),
+      updatedAt: new Date(made),
+      expiresAt: new Date(made + 365 * DAY),
+    })
+
+    const unverified: Env = { ...as(), verifyFirebase: async () => null }
+    const back = await answer(new Request(`https://share.example/s/${publicId}`, { headers: { Authorization: 'Bearer not-a-token' } }), unverified, () => made)
+
+    expect(back.status).toBe(200)
+    expect([...new Uint8Array(await back.arrayBuffer())]).toEqual(BYTES)
+  })
+
   it('versions lists every version without a diagram body', async () => {
     const id = 'teamhist00000001'
     await teamPut({ title: 'Checkout', diagram: { name: 'first' }, note: 'first' }, as(), 'PUT', id)
