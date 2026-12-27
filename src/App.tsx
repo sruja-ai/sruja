@@ -38,6 +38,7 @@ import { WalkthroughBar } from './panels/WalkthroughBar.tsx'
 import { TourBar } from './panels/TourBar.tsx'
 import { offerTourIfNew } from './state/tour.ts'
 import { StartupFailed } from './panels/StartupFailed.tsx'
+import { RecoveryCopyDialog } from './panels/RecoveryCopyDialog.tsx'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDocumentTitle } from './panels/documentTitle.ts'
@@ -279,6 +280,7 @@ export function App() {
         {!presenting && <BrowserReviewAsk />}
         {/* Last, so it is drawn over any open dialog and takes the focus from it. */}
         <StaleTabDialog />
+        <RecoveryCopyDialog />
         <Toasts />
       </div>
       {fileOver && (
