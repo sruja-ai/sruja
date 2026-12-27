@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { WaitingReview } from '../io/linkReview.ts'
 import { CommentTime } from './CommentTime.tsx'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInWithGoogle } from './SignInWithGoogle.tsx'
 import { useWaitingReviews } from './useLinkReview.ts'
 import { openWaitingReview } from './versionReviewOpen.ts'
 import { queueRefusalWords } from './versionReviewWords.ts'

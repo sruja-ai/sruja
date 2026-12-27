@@ -8,6 +8,7 @@
  */
 
 import { startShareSession } from './share.ts'
+import { SignInError, signInErrorReason } from './signInError.ts'
 import { pageStorage } from './storage.ts'
 import type { StorageLike } from './storage.ts'
 
@@ -26,7 +27,9 @@ export const ownerOf = (who: SignedIn | null): string | null => (who === null ? 
 
 export type AuthApi = {
   available: boolean
+  /** Returns null when the person closed the window. Throws a `SignInError` when the sign-in did not finish for another reason. */
   signInWithGoogle(): Promise<SignedIn | null>
+  /** Throws when the sign-out did not go through. */
   signOut(): Promise<void>
   current(): SignedIn | null
   idToken(force?: boolean): Promise<string | null>
@@ -134,14 +137,20 @@ function wire(): AuthApi {
   }
   let loaded: ReturnType<typeof load> | null = null
   const start = () => {
-    loaded ??= load()
+    loaded ??= load().catch((error: unknown) => {
+      // Keeping the rejected promise would make every later try repeat it until a reload.
+      loaded = null
+      throw error
+    })
     return loaded
   }
 
   api = {
     available: true,
     async signInWithGoogle() {
-      const { auth, authMod } = await start()
+      const { auth, authMod } = await start().catch(() => {
+        throw new SignInError('no-connection')
+      })
       const provider = new authMod.GoogleAuthProvider()
       let googleIdToken: string | null = null
       try {
@@ -166,8 +175,10 @@ function wire(): AuthApi {
         const fresh = await ofUser(firebaseUser, hd)
         tell(fresh)
         return fresh
-      } catch {
-        return null
+      } catch (error) {
+        const reason = signInErrorReason(error)
+        if (reason === 'closed') return null
+        throw new SignInError(reason)
       }
     },
     async signOut() {

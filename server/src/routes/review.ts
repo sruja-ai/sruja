@@ -1,5 +1,5 @@
 import { signInIsFresh } from './reader.ts'
-import { readToLimit, reply, type Allowed, type Who } from '../http.ts'
+import { isPersonalAccount, readToLimit, reply, type Allowed, type Who } from '../http.ts'
 import type { ReviewQueue, WaitingReview } from '../../../src/io/linkReview.ts'
 import type { ShareRecord } from '../records.ts'
 import { readReview } from '../reviewRules.ts'
@@ -91,7 +91,7 @@ export async function teamReview(request: Request, env: Env, record: ShareRecord
 export async function reviewsWaiting(request: Request, env: Env, allowed: Allowed, now: number): Promise<Response> {
   const who = env.RECORDS ? await signInForTeam(request, env, now) : null
   if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-  if (!who.hd && !(who.personalGoogle && signInIsFresh(who, now))) return reply(403, allowed, { error: 'team' })
+  if (!who.hd && !(isPersonalAccount(who) && signInIsFresh(who, now))) return reply(403, allowed, { error: 'team' })
   const records = env.RECORDS!
   const person = verifiedPerson(who)
   if (!person.email) return reply(403, allowed, { error: 'word' })

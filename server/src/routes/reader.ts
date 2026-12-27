@@ -1,6 +1,6 @@
 import { bindReader, mayRead, needsBinding, type AccessOutcome, type Person } from '../accessRules.ts'
 import type { Env } from '../service.ts'
-import { signedIn, type Who } from '../http.ts'
+import { isAcceptedSignIn, isPersonalAccount, signedIn, type Who } from '../http.ts'
 import type { LinkIdentity, ShareRecord, ShareStore } from '../records.ts'
 
 /** A refresh token can keep an old Workspace claim after someone leaves the company. */
@@ -13,9 +13,10 @@ type ReadableLink = LinkIdentity & Pick<ShareRecord, 'id' | 'access' | 'expiresA
 export function matchesTeam(link: Pick<ShareRecord, 'personalTeam' | 'teamDomain' | 'access'>, who: Who, at: number): boolean {
   if (link.personalTeam) {
     return link.teamDomain === undefined && link.access?.audience === 'named' &&
-      !!verifiedPerson(who).email && signInIsFresh(who, at) && who.signInProvider === 'google.com'
+      !!verifiedPerson(who).email && signInIsFresh(who, at) && isAcceptedSignIn(who)
   }
-  return !!who.hd && who.hd === link.teamDomain
+  // Only Google can say which Workspace an account belongs to.
+  return who.signInProvider === 'google.com' && !!who.hd && who.hd === link.teamDomain
 }
 
 export const verifiedPerson = (who: Who): Person => ({ uid: who.uid, email: (who.emailVerified && who.email) || '' })
@@ -23,7 +24,7 @@ export const verifiedPerson = (who: Who): Person => ({ uid: who.uid, email: (who
 /** Checks the caller before returning even a title or a count. Only the first use of a verified address needs a transaction. */
 export async function mayOpen(records: ShareStore, link: ReadableLink, who: Who, at: number): Promise<boolean> {
   if (link.mode !== 'team' || link.expiresAt.getTime() <= at || !matchesTeam(link, who, at)) return false
-  if (who.signInProvider !== 'google.com' || !signInIsFresh(who, at)) return false
+  if (!isAcceptedSignIn(who) || !signInIsFresh(who, at)) return false
   const person = verifiedPerson(who)
   if (!needsBinding(link, person)) return mayRead(link, who.uid)
   return claim(records, link, person)
@@ -84,7 +85,7 @@ export async function signInForTeam(request: Request, env: Env, at: number): Pro
   if (auth === null) return null
   if (auth.needsSession) return 'refused'
   // Named-only personal links check freshness in matchesTeam or on first publish.
-  if (!auth.hd && !auth.personalGoogle) return auth
+  if (!auth.hd && !isPersonalAccount(auth)) return auth
   if (!signInIsFresh(auth, at)) return 'refused'
   return auth
 }

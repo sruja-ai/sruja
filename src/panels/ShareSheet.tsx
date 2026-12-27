@@ -5,10 +5,10 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
 import { sharedLinkIn } from '../io/share.ts'
-import { worksUntil } from './share.ts'
+import { makeLinkWaitReason, teamBlockerNote, worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
 import { asksPerson } from './shareFlows.ts'
-import { SignInWithGoogle } from './MyLinks.tsx'
+import { SignInWithGoogle } from './SignInWithGoogle.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
 import { LinkedSystemsShared } from './LinkedSystemsShared.tsx'
@@ -46,6 +46,12 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
   // already answers the question, and a copy someone else shared is not this person's to choose for.
   const choose = !nothingToMake && sheet.canTeam && link === null && !sheet.copy && !hasTeam
 
+  const teamNote = teamBlockerNote(sheet)
+  const canMake = !nothingToMake && link === null && !hasTeam
+  const canUpdate = !nothingToMake && link !== null && !upToDate
+  const waitReason = makeLinkWaitReason(sheet)
+  const disabledReasonId = waitReason !== null ? 'share-wait-reason' : sheet.mode === 'team' && teamNote !== null ? 'share-team-note' : undefined
+
   return (
     <Dialog title={denied ? 'Share a copy' : `Share “${name}”`} onClose={actions.close} opener={opener}>
       <div className="share">
@@ -71,22 +77,22 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                 name="share-mode"
                 checked={sheet.mode === 'team'}
                 disabled={!sheet.teamReady}
+                aria-describedby={teamNote !== null ? 'share-team-note' : undefined}
                 onChange={() => actions.setMode('team')}
               />
               <span className="share__mode-words">
                 <strong>My team</strong>
                 <span>{sheet.personalTeam ? 'Choose people by their Google account email.' : sheet.teamReady ? 'Choose who in your Workspace can open it.' : 'Choose who can open it.'} Teammates can watch for new versions. We can read it.</span>
-                {!sheet.teamReady && sheet.workspaceUnsure && (
-                  <span className="share__note">We signed you in, but could not confirm your Workspace just now, so team links stay off. Try signing in again below.</span>
-                )}
-                {!sheet.teamReady && !sheet.workspaceUnsure && (
-                  <span className="share__note">{sheet.personalUnsupported ? sheet.personalEnabled ? 'Sign in again to make team links with your personal Google account.' : 'This service requires a Google Workspace account for new team links.' : 'Sign in with Google to check whether you can make a team link.'}</span>
-                )}
-                {/* The sign-in is in the choice that needs it, not a list above: whoever is not in signs in here. While
-                    that choice waits, the sign-in stands under the sheet's own primary action. */}
-                {!sheet.teamReady && <SignInWithGoogle quiet={sheet.mode !== 'team'} />}
               </span>
             </label>
+            {/* Outside the label: a press on the sign-in must not count as a press on the choice, and the choice is read
+                out by its own words. */}
+            {teamNote !== null && (
+              <div className="share__mode-sign-in">
+                <p id="share-team-note" className="share__note">{teamNote}</p>
+                <SignInWithGoogle quiet={sheet.mode !== 'team'} />
+              </div>
+            )}
           </div>
         )}
         {!nothingToMake && sheet.canTeam && choose && sheet.mode === 'team' && (
@@ -216,6 +222,10 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
         <div className="share__trouble" role="status">
           {sheet.trouble && <p className="share__note is-warning">{sheet.trouble}</p>}
         </div>
+        {/* Keeps its line when empty, so the buttons do not move as they become ready. */}
+        {(canMake || canUpdate) && !sheet.stopping && (
+          <p id="share-wait-reason" className="share__note share__wait" role="status">{waitReason}</p>
+        )}
         <div className="dialog__actions">
           {sheet.stopping ? (
             <>
@@ -274,14 +284,14 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
                       Cancel
                     </button>
                   )}
-                  {!nothingToMake && link !== null && !upToDate && (
-                    <button type="button" className="button button--primary" disabled={busy || !sheet.ready} onClick={actions.make}>
+                  {canUpdate && (
+                    <button type="button" className="button button--primary" disabled={busy || !sheet.ready} aria-describedby={disabledReasonId} onClick={actions.make}>
                       <Link size={14} aria-hidden="true" />
                       {sheet.doing === 'sending' ? 'Sending…' : 'Update link'}
                     </button>
                   )}
-                  {!nothingToMake && link === null && !hasTeam && (
-                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? !sheet.teamReady : !sheet.ready)} onClick={actions.make}>
+                  {canMake && (
+                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? !sheet.teamReady : !sheet.ready)} aria-describedby={disabledReasonId} onClick={actions.make}>
                       <Link size={14} aria-hidden="true" />
                       {sheet.doing === 'sending' ? 'Sending…' : sheet.mode === 'team' ? 'Make the link' : 'Make a link'}
                     </button>
