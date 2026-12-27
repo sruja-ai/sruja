@@ -164,34 +164,41 @@ export async function checkTimeline(browser, url) {
   await button('Confirm restore').click()
   await dialog.getByText(/Could not save a backup/).waitFor()
   assert.match(await block.innerText(), /Updated client/)
-  // The backup succeeded, but the library can still refuse its own separate write.
-  await page.evaluate(() => {
-    const write = Storage.prototype.setItem
-    Storage.prototype.setItem = function (key, value) {
-      if (key === 'sruja' && value.includes('Original client')) {
-        Storage.prototype.setItem = write
-        throw new DOMException('Full', 'QuotaExceededError')
+  const retryRefusedRestore = async () => {
+    // The backup succeeded, but the library can still refuse its own separate write.
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'sruja' && value.includes('Original client')) {
+          Storage.prototype.setItem = write
+          throw new DOMException('Full', 'QuotaExceededError')
+        }
+        return write.call(this, key, value)
       }
-      return write.call(this, key, value)
-    }
-  })
-  await button('Confirm restore').click()
-  await dialog.getByText(/Could not save the restored drawing/).waitFor()
-  assert.match(await block.innerText(), /Updated client/)
-  assert.equal(await page.getByText(/Version restored locally/).count(), 0)
-  assert.equal(await page.evaluate(() => localStorage.getItem('sruja').includes('Updated client')), true)
-  const download = page.waitForEvent('download')
-  await button('Download selected version').click()
-  const file = await download
-  assert.match(await readFile(await file.path(), 'utf8'), /Original client/)
-  await button('Retry restore').click()
-  await dialog.waitFor({ state: 'hidden' })
-  assert.equal(await page.evaluate(() => localStorage.getItem('sruja').includes('Original client')), true)
+    })
+    await button('Confirm restore').click()
+    await dialog.getByText(/Could not save the restored drawing/).waitFor()
+    assert.match(await block.innerText(), /Updated client/)
+    assert.equal(await page.getByText(/Version restored locally/).count(), 0)
+    assert.equal(await page.evaluate(() => localStorage.getItem('sruja').includes('Updated client')), true)
+    const download = page.waitForEvent('download')
+    await button('Download selected version').click()
+    const file = await download
+    assert.match(await readFile(await file.path(), 'utf8'), /Original client/)
+    assert.equal(await dialog.locator('.dialog__body').evaluate(el => el.scrollWidth - el.clientWidth), 0)
+    await button('Retry restore').click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => localStorage.getItem('sruja').includes('Original client')), true)
+  }
+  await retryRefusedRestore()
   await block.getByText('Original client', { exact: true }).first().waitFor()
   await openHistory()
   await button('Compare from Before restore').waitFor()
   await page.keyboard.press('Escape')
   await button('Undo').click()
+  await block.getByText('Updated client', { exact: true }).first().waitFor()
+  await page.waitForFunction(() => localStorage.getItem('sruja').includes('Updated client'))
+  await page.reload()
   await block.getByText('Updated client', { exact: true }).first().waitFor()
   await page.setViewportSize({ width: 390, height: 844 })
   await button('More').click()
@@ -204,8 +211,7 @@ export async function checkTimeline(browser, url) {
   await button('Restore this version').click()
   assert.equal(await dialog.locator('.dialog__body').evaluate(el => el.scrollWidth - el.clientWidth), 0)
   await page.screenshot({ path: '/tmp/version-history-phone.png' })
-  await button('Confirm restore').click()
-  await dialog.waitFor({ state: 'hidden' })
+  await retryRefusedRestore()
   await block.getByText('Original client', { exact: true }).first().waitFor()
   await page.reload()
   await block.getByText('Original client', { exact: true }).first().waitFor()
