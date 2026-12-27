@@ -505,7 +505,7 @@
 
 /* Who may open a link, said once in a pill beside its name. */
 .share__badge {
-  padding: 0 var(--space-8);
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-pill);
   font-size: var(--text-m);
   font-weight: var(--weight-medium);

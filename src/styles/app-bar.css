@@ -440,7 +440,7 @@
 /* The account button: the words "Sign in", or the first letter of the address of whoever is signed in. */
 .account.is-signed-out > .icon-button {
   width: auto;
-  padding-inline: var(--space-4);
+  padding-inline: var(--space-8);
   font-size: var(--text-m);
   font-weight: var(--weight-semibold);
   white-space: nowrap;
@@ -484,6 +484,21 @@
 
 .account__signed-in .more__row {
   min-height: var(--control-l);
+  padding-inline: var(--space-4);
+}
+
+/* The rows reach the edges of the sheet, so their words line up with the words above them and the
+   hover of a row is generously padded all the same. The body's padding is taken back, and no more:
+   a row spans exactly the body's padding box, so nothing it holds asks to be scrolled sideways. */
+.account__signed-in .more {
+  margin-inline: calc(-1 * var(--space-4));
+}
+
+/* The way out stands apart from the two links above it. */
+.account__signed-in .more > li:last-child {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
 }
 
 .account__backup {
@@ -694,7 +709,8 @@
 
   .topbar {
     gap: var(--space-6);
-    padding-inline: var(--space-4);
+    /* A little more on the right, so the actions at the end do not stand against the edge of the window. */
+    padding-inline: var(--space-4) var(--space-8);
   }
 
   .topbar__divider {
