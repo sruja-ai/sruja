@@ -11,6 +11,7 @@ import type { SignedIn } from './firebaseAuth.ts'
 import { WAIT_ASK, askShareServiceFor } from './shareRequest.ts'
 import type { Refusal } from './shareRequest.ts'
 import { SignInError } from './signInError.ts'
+import { signInErrorFor } from './signInErrorFor.ts'
 import type { SignInErrorReason, SignInProvider } from './signInError.ts'
 import { pageStorage } from './storage.ts'
 
@@ -160,7 +161,7 @@ export async function confirmSignIn(provider: SignInProvider, { auth, authMod, h
           // The service gives this account no access, so it must not look signed in.
           await authMod.signOut(auth)
           await tellCurrentUser()
-          throw new SignInError('unverified-email', provider)
+          throw signInErrorFor('unverified-email', provider)
         }
         if (session.ok) {
           hd = session.value.hd
@@ -177,6 +178,6 @@ export async function confirmSignIn(provider: SignInProvider, { auth, authMod, h
     const reason = signInErrorReason(error)
     if (reason === 'use-google' && isGithub) keepGithubToConnect(error, authMod)
     if (reason === 'closed' || (user && !isThisSignIn(now))) return null
-    throw new SignInError(reason === 'use-google' && !isGithub ? 'unknown' : reason, provider)
+    throw signInErrorFor(reason === 'use-google' && !isGithub ? 'unknown' : reason, provider)
   }
 }
