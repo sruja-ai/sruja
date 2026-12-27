@@ -1,3 +1,4 @@
+import { SlowDependency } from './SlowDependency.tsx'
 import { ArrowUpDown } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
@@ -75,6 +76,7 @@ export function LinkForm({ id }: { id: string }) {
       </header>
 
       <OpenQuestions targetId={id} />
+      <SlowDependency edge={edge} route={[nameOf(edge.from), nameOf(edge.to)].join(' → ')} />
       {edge.evidence?.[''] && <EvidenceLine entry={edge.evidence['']} what="the connection itself" onConfirm={() => confirmEvidence(id, '')} />}
       <FormSection title="Joins">
         <div className="link-ends">
