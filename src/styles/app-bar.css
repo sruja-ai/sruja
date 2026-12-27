@@ -437,6 +437,60 @@
   cursor: not-allowed;
 }
 
+/* The account button: the words "Sign in", or the first letter of the address of whoever is signed in. */
+.account.is-signed-out > .icon-button {
+  width: auto;
+  padding-inline: var(--space-4);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+/* The words say what the tooltip would. */
+.account.is-signed-out > .icon-button::after {
+  display: none;
+}
+
+.account.is-unknown {
+  visibility: hidden;
+}
+
+.account__initial {
+  display: grid;
+  place-items: center;
+  width: var(--space-24);
+  height: var(--space-24);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  font-weight: var(--weight-bold);
+}
+
+.account__panel,
+.account__signed-in {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.account__panel .popover__text {
+  margin: 0;
+}
+
+.account__signed-in .more__row[aria-disabled='true'] {
+  cursor: progress;
+}
+
+.account__signed-in .more__row {
+  min-height: var(--control-l);
+}
+
+.account__backup {
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--line);
+}
+
 /* The tooltip. */
 .icon-button::after {
   content: attr(data-tip);

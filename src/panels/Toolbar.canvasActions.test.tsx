@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { firebaseAuthIs, type SignedIn } from '../io/firebaseAuth.ts'
 import { listWatching, shareServiceIs, type Reply, type Watching } from '../io/share.ts'
+import { noteSignIn } from '../io/signInNote.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
@@ -280,6 +281,7 @@ function signInLater() {
 it.each([['desktop', false], ['phone', true]])('says there is news on a %s once a saved sign-in comes back after a reload', async (_name, isPhone) => {
   phone = isPhone
   const accountIs = signInLater()
+  noteSignIn(true)
   shareServiceIs('https://example.com')
   vi.mocked(listWatching).mockResolvedValue({ ok: true, value: [news] })
   draw()

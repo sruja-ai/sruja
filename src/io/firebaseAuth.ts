@@ -9,6 +9,7 @@
 
 import { startShareSession } from './share.ts'
 import { SignInError, signInErrorReason } from './signInError.ts'
+import { noteSignIn } from './signInNote.ts'
 import { pageStorage } from './storage.ts'
 import type { StorageLike } from './storage.ts'
 
@@ -53,7 +54,14 @@ export function firebaseAuth(): AuthApi {
 
 function tell(next: SignedIn | null): void {
   who = next
+  noteSignIn(next !== null)
   for (const listen of heard) listen(next)
+}
+
+/** Calls `listen` on later changes, like `whenChanged`, without loading Firebase. Returns a function that stops it. */
+export function onSignInChange(listen: (who: SignedIn | null) => void): () => void {
+  heard.add(listen)
+  return () => void heard.delete(listen)
 }
 
 /** Replaces the implementation (tests). */

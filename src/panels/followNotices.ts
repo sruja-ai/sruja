@@ -4,6 +4,7 @@ import type { FeedbackThread } from '../io/linkFeedback.ts'
 import { NOTICE_LIMIT } from '../io/linkNotices.ts'
 import type { Refusal } from '../io/shareRequest.ts'
 import { withToken } from '../io/withToken.ts'
+import { followAccount, signedInAs } from '../state/account.ts'
 import { useNotices } from '../state/notices.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -17,7 +18,6 @@ const PASSING: readonly Refusal[] = ['no-answer', 'bad-answer', 'often', 'setup'
  * the person comes back to the tab or opens the Library, 5 minutes apart at least. Returns a function that stops it.
  */
 export function followNotices(): () => void {
-  const auth = firebaseAuth()
   let uid: string | null = null
   let latestAsk = 0
   let askedAt = 0
@@ -38,8 +38,8 @@ export function followNotices(): () => void {
     if (document.visibilityState === 'visible') askIfDue()
   }
 
-  const stopAuth = auth.whenChanged((who) => {
-    const next = who?.uid ?? null
+  const stopAuth = followAccount((account) => {
+    const next = signedInAs(account)?.uid ?? null
     if (next === uid) return
     uid = next
     latestAsk++

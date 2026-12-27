@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Account } from './account.ts'
+
+type User = { uid: string; email: string; getIdToken: () => Promise<string>; getIdTokenResult: () => Promise<{ claims: object }> }
+
+const NOTE = 'sruja:auth:signed-in'
+const user: User = { uid: 'ana', email: 'ana@example.org', getIdToken: async () => 'token', getIdTokenResult: async () => ({ claims: { hd: 'example.org' } }) }
+const signedIn: Account = { state: 'signed-in', who: { uid: 'ana', email: 'ana@example.org', hd: 'example.org' } }
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+let entries: Map<string, string>
+let databases: string[]
+const initializeApp = vi.fn<() => object>()
+let stops: (() => void)[]
+
+beforeEach(() => {
+  entries = new Map()
+  databases = []
+  stops = []
+  initializeApp.mockReset().mockReturnValue({})
+  vi.stubEnv('VITE_FIREBASE_API_KEY', 'key')
+  vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', 'auth.example.org')
+  vi.stubEnv('VITE_FIREBASE_PROJECT_ID', 'project')
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => entries.set(key, value),
+    removeItem: (key: string) => entries.delete(key),
+  })
+  vi.stubGlobal('indexedDB', { databases: async () => databases.map((name) => ({ name })) })
+})
+
+afterEach(() => {
+  for (const stop of stops) stop()
+  vi.doUnmock('firebase/app')
+  vi.doUnmock('firebase/auth')
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  vi.resetModules()
+})
+
+/** Loads the page again with `saved` as the session Firebase kept, and collects what a follower is told. */
+async function visit(saved: User | null = null) {
+  vi.resetModules()
+  const auth = { currentUser: saved, authStateReady: async () => {}, onAuthStateChanged: () => {} }
+  vi.doMock('firebase/app', () => ({ initializeApp, getApp: () => ({}), getApps: () => [] }))
+  vi.doMock('firebase/auth', () => ({
+    getAuth: () => auth,
+    GoogleAuthProvider: class {
+      static credentialFromResult = () => null
+    },
+    signInWithPopup: async () => {
+      auth.currentUser = user
+      return { user }
+    },
+    signOut: async () => { auth.currentUser = null },
+  }))
+  const { firebaseAuth } = await import('../io/firebaseAuth.ts')
+  const { followAccount } = await import('./account.ts')
+  const follow = () => {
+    const told: Account[] = []
+    stops.push(followAccount((account) => told.push(account)))
+    return told
+  }
+  // The page has several followers. Each must be told.
+  return { api: firebaseAuth(), told: follow(), alsoTold: follow() }
+}
+
+it('does not load Firebase for someone who never signed in, and still hears a later sign-in and sign-out', async () => {
+  const { api, told, alsoTold } = await visit()
+  await settle()
+  expect(told).toEqual([{ state: 'signed-out' }])
+  expect(alsoTold).toEqual(told)
+  expect(entries.get(NOTE)).toBe('0')
+  expect(initializeApp).not.toHaveBeenCalled()
+
+  await api.signInWithGoogle()
+  expect(told.at(-1)).toEqual(signedIn)
+  expect(entries.get(NOTE)).toBe('1')
+  await api.signOut()
+  expect(told.at(-1)).toEqual({ state: 'signed-out' })
+  expect(entries.get(NOTE)).toBe('0')
+
+  initializeApp.mockClear()
+  await visit()
+  await settle()
+  expect(initializeApp).not.toHaveBeenCalled()
+})
+
+it('never says signed out while a noted sign-in is being restored', async () => {
+  entries.set(NOTE, '1')
+  const { told } = await visit(user)
+  expect(told).toEqual([])
+  await vi.waitFor(() => expect(told.at(-1)).toEqual(signedIn))
+  expect(told).not.toContainEqual({ state: 'signed-out' })
+})
+
+it('says signed out, and corrects the note, once Firebase finds that the noted session is gone', async () => {
+  entries.set(NOTE, '1')
+  const { told } = await visit()
+  await vi.waitFor(() => expect(told.at(-1)).toEqual({ state: 'signed-out' }))
+  expect(entries.get(NOTE)).toBe('0')
+})
+
+it('finds a session that was saved before the note existed', async () => {
+  databases = ['firebaseLocalStorageDb']
+  const { told } = await visit(user)
+  await vi.waitFor(() => expect(told.at(-1)).toEqual(signedIn))
+  expect(told).not.toContainEqual({ state: 'signed-out' })
+  expect(entries.get(NOTE)).toBe('1')
+})
+
+it('says it could not check when Firebase cannot be loaded, and keeps the note', async () => {
+  entries.set(NOTE, '1')
+  initializeApp.mockImplementation(() => { throw new Error('offline') })
+  const { told } = await visit(user)
+  await vi.waitFor(() => expect(told).toEqual([{ state: 'unreachable' }]))
+  expect(entries.get(NOTE)).toBe('1')
+})
+
+it('hears a sign-in from another tab', async () => {
+  entries.set(NOTE, '0')
+  const page = new EventTarget()
+  vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
+  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page))
+  const { told } = await visit(user)
+  await settle()
+  expect(initializeApp).not.toHaveBeenCalled()
+  entries.set(NOTE, '1')
+  page.dispatchEvent(Object.assign(new Event('storage'), { key: NOTE }))
+  await vi.waitFor(() => expect(told.at(-1)).toEqual(signedIn))
+})
+
+it('tells nothing and notes nothing in a build without sign-in', async () => {
+  vi.stubEnv('VITE_FIREBASE_API_KEY', '')
+  const { told } = await visit()
+  await settle()
+  expect(told).toEqual([])
+  expect(entries.size).toBe(0)
+})
