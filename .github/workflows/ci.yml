@@ -214,7 +214,8 @@ jobs:
           name: site
           path: dist
           include-hidden-files: true
-          retention-days: 1
+          # publish-sites keeps the files of recent builds online (scripts/keep-recent-assets.sh).
+          retention-days: 7
 
   # Posts the LCOV files the check job kept to Coveralls, one flag per scope, so the share service's
   # files are not read as the page's. A fork's pull request gets a read-only token, so it is skipped
@@ -386,6 +387,7 @@ jobs:
       group: publish-sites
       cancel-in-progress: false
     permissions:
+      actions: read # Read the builds of earlier runs.
       contents: read
       id-token: write
     environment:
@@ -413,6 +415,7 @@ jobs:
             /firebase.json
             /public/
             /scripts/build-home.mjs
+            /scripts/keep-recent-assets.sh
             /site/
           sparse-checkout-cone-mode: false
           persist-credentials: false
@@ -421,6 +424,11 @@ jobs:
         with:
           name: site
           path: dist
+      - name: Keep the files of recent builds for pages that are already open
+        if: steps.retry.outputs.stale != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/keep-recent-assets.sh "$GITHUB_REPOSITORY" dist
       - name: Build the home page
         if: steps.retry.outputs.stale != 'true'
         run: node scripts/build-home.mjs
