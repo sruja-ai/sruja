@@ -1466,6 +1466,15 @@ describe('the keys, pressed into the app itself', () => {
       expect(useUi.getState().presenting?.playing).toBeUndefined()
     })
 
+    it('Space held down does not toggle the talk again', () => {
+      onStage(0)
+      press(' ')
+      expect(useUi.getState().presenting).toMatchObject({ playing: true })
+      const marks = press(' ', { repeat: true })
+      expect(marks.prevented).toBe(true)
+      expect(useUi.getState().presenting).toMatchObject({ playing: true })
+    })
+
     it('the left arrow and PageUp go back; Home and End go to the first and the last step', () => {
       onStage(1)
       press('ArrowLeft')

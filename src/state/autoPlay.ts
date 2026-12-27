@@ -44,14 +44,21 @@ export function toggleAutoPlay(): Promise<void> {
   if (steps && presenting.index >= steps.length) {
     const intent = Symbol('restart')
     pendingRestart = intent
+    // A tab hidden while the first step opens loses the restart: the talk does not start in a tab nobody is looking at,
+    // then or when the tab is shown again.
+    const onPage = typeof document !== 'undefined'
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') pendingRestart = null
+    }
+    if (onPage) document.addEventListener('visibilitychange', hidden)
     const moving = goToStep(0)
     const asked = stepsAskedSoFar()
     return moving.then(() => {
+      if (onPage) document.removeEventListener('visibilitychange', hidden)
       if (pendingRestart !== intent) return
       pendingRestart = null
-      // The reader may have stepped by hand, chosen another scenario, or hidden the tab while the first step was opening:
-      // the talk then stays paused.
-      if (stepsAskedSoFar() !== asked || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
+      // The reader may have stepped by hand or chosen another scenario while the first step was opening: the talk then stays paused.
+      if (stepsAskedSoFar() !== asked) return
       const now = useUi.getState().presenting
       if (now && sameTalk(presenting, now)) setAutoPlaying(true)
     })

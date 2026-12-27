@@ -278,10 +278,10 @@ export function useShortcuts(): void {
 }
 
 /**
- * The keys of a presentation. Right, Space and Enter go on, as does a click on the canvas (in
- * `Canvas`); Left goes back; Home and End go to the first and the last step; Escape leaves. The
- * scenario picker keeps its own arrow keys, and a button that has the focus, such as Next,
- * handles Space and Enter itself.
+ * The keys of a presentation. Right and Enter go on, as does a click on the canvas (in
+ * `Canvas`); Space plays or pauses; Left goes back; Home and End go to the first and the last
+ * step; Escape leaves. The scenario picker keeps its own arrow keys, and a button that has the
+ * focus, such as Next, handles Space and Enter itself.
  */
 function onPresentKey(event: KeyboardEvent): void {
   const key = event.key
@@ -306,6 +306,8 @@ function onPresentKey(event: KeyboardEvent): void {
       break
     case ' ':
       event.preventDefault()
+      // Space held down is one press, as it is on the canvas: the talk does not flicker between playing and paused.
+      if (event.repeat) return
       void toggleAutoPlay()
       break
     case 'Enter':

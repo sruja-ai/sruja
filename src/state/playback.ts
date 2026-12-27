@@ -189,6 +189,44 @@ export function stepsAskedSoFar(): number {
   return stepsAsked
 }
 
+/**
+ * The step under way, when one is waiting on a diagram. A step or a scenario asked for meanwhile waits for it, so that
+ * nothing is worked out against a diagram that is about to change.
+ */
+let stepUnderWay: Promise<void> | null = null
+
+/** What a step says about itself while it runs: whether it has a diagram to wait for. */
+type Progress = { waiting: boolean }
+
+/**
+ * Runs `run` at once when no step is under way, and once that step has landed otherwise. A step with a diagram to wait
+ * for is waited for in turn by whatever is asked for afterwards; a step that lands at once is not.
+ */
+function whenNoStepUnderWay(run: (progress: Progress) => void | Promise<void>): Promise<void> {
+  const progress: Progress = { waiting: false }
+  let landed: () => void = () => undefined
+  const mine = new Promise<void>((done) => {
+    landed = done
+  })
+  const release = () => {
+    landed()
+    if (stepUnderWay === mine) stepUnderWay = null
+  }
+  const settled = (outcome: void | Promise<void>): Promise<void> => outcome ?? Promise.resolve()
+  const before = stepUnderWay
+  if (before) {
+    stepUnderWay = mine
+    return before
+      .then(() => run(progress))
+      .then(settled)
+      .finally(release)
+  }
+  const running = settled(run(progress))
+  if (!progress.waiting) return running
+  stepUnderWay = mine
+  return running.finally(release)
+}
+
 /** Whether `current` is still the talk `before` was taken from: the same talk updated, not ended or replaced by a new one. */
 export function sameTalk(before: Presentation, current: Presentation | null): boolean {
   if (current === null) return false
@@ -259,14 +297,29 @@ export function presentFromLink(): void {
   startTalk(flow)
 }
 
-/** Carries on presenting another flow, from its first step. The view is left where it is, so the difference shows. */
-export function presentFlow(flowId: string): void {
-  const { presenting, setPresenting } = useUi.getState()
-  if (presenting) {
-    takeOpener()
-    stepsAsked += 1
-    setPresenting({ flowId, index: 0, away: null, origin: presenting.origin, generation: presenting.generation })
-  }
+/**
+ * Carries on presenting another flow, from its first step. A step still under way is waited for; one that went into
+ * another diagram brings the talk back to its own first, as a step asked for by hand does. The view is left where it
+ * is, so the difference shows. The promise settles once the other flow is on show.
+ */
+export function presentFlow(flowId: string): Promise<void> {
+  const { presenting } = useUi.getState()
+  if (!presenting) return Promise.resolve()
+  takeOpener()
+  stepsAsked += 1
+  return whenNoStepUnderWay(async (progress) => {
+    const now = useUi.getState().presenting
+    if (!now || !sameTalk(presenting, now)) return
+    const homeId = now.away?.homeId
+    if (homeId !== undefined) {
+      progress.waiting = true
+      await useDiagrams.getState().back(homeId, { history: 'none' })
+    }
+    const current = useUi.getState().presenting
+    if (current && sameTalk(presenting, current)) {
+      useUi.getState().setPresenting({ flowId, index: 0, away: null, origin: presenting.origin, generation: presenting.generation })
+    }
+  })
 }
 
 /** A visit made by the camera must not become the next editor destination. */
@@ -321,8 +374,13 @@ function endPresentation(): (() => void) | null {
 /** Whether a step keeps the talk playing: the talk's own step does, and a step taken by hand pauses it. */
 export type StepOptions = { keepPlaying?: boolean }
 
-/** Moves the presentation to a step: the next one, the one before, the first or the last, or one named. Past the last step the whole diagram is shown. */
-async function moveTo(asked: number, keepPlaying = false): Promise<void> {
+/** Moves the presentation to a step: the next one, the one before, the first or the last, or one named. Past the last step the whole diagram is shown. A step still waiting on a diagram is waited for first. */
+function moveTo(asked: number, keepPlaying = false): Promise<void> {
+  return whenNoStepUnderWay((progress) => moveToStep(asked, keepPlaying, progress))
+}
+
+/** The work of one step of a talk, once no other step is waiting on a diagram. */
+async function moveToStep(asked: number, keepPlaying = false, progress: Progress = { waiting: false }): Promise<void> {
   const { setPresenting } = useUi.getState()
   let presenting = useUi.getState().presenting
   if (!presenting) return
@@ -332,6 +390,11 @@ async function moveTo(asked: number, keepPlaying = false): Promise<void> {
     setPresenting(presenting)
   }
   stepsAsked += 1
+  // Each wait on a diagram is said here, so that what is asked for meanwhile waits for this step.
+  const read = <T>(navigation: Promise<T>): Promise<T> => {
+    progress.waiting = true
+    return navigation
+  }
   const model = useDiagram.getState().model
   const currentId = useDiagrams.getState().id
   // A flow the diagram no longer has has nothing to show, so the presentation stays where it is.
@@ -360,7 +423,7 @@ async function moveTo(asked: number, keepPlaying = false): Promise<void> {
 
   // Any other move from an entered diagram returns to the presentation's own diagram first.
   if (presenting.away) {
-    await useDiagrams.getState().back(presenting.away.homeId, { history: 'none' })
+    await read(useDiagrams.getState().back(presenting.away.homeId, { history: 'none' }))
     // The presentation may have been stopped while the diagram was being read.
     if (!sameTalk(presenting, useUi.getState().presenting)) return
     // The diagram the flow belongs to was removed from this browser meanwhile, so there is nowhere for the talk to go on.
@@ -371,11 +434,11 @@ async function moveTo(asked: number, keepPlaying = false): Promise<void> {
   if (steps && targetId !== homeId) {
     for (const stop of place?.trail ?? []) {
       if (useDiagrams.getState().id === targetId) break
-      const ok = await useDiagrams.getState().openFrom(stop.block, { history: 'none' })
+      const ok = await read(useDiagrams.getState().openFrom(stop.block, { history: 'none' }))
       if (!sameTalk(presenting, useUi.getState().presenting)) return
       if (!ok) break
     }
-    if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId, { history: 'none' })
+    if (useDiagrams.getState().id !== targetId) await read(useDiagrams.getState().open(targetId, { history: 'none' }))
     const running = useUi.getState().presenting
     if (!running || !sameTalk(presenting, running)) return
     if (useDiagrams.getState().id === targetId) {

@@ -101,7 +101,7 @@ export function PresentBar() {
         ) : (
           <label className="present__flow">
             <span className="present__label">Scenario</span>
-            <select id="present-scenario" className="text-input" value={stage?.flow.id ?? ''} disabled={flows.length < 2} onChange={(event) => presentFlow(event.target.value)}>
+            <select id="present-scenario" className="text-input" value={stage?.flow.id ?? ''} disabled={flows.length < 2} onChange={(event) => void presentFlow(event.target.value)}>
               {flows
                 .filter((own) => stepsOf(model, own).length > 0)
                 .map((own) => (

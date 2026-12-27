@@ -286,22 +286,35 @@ describe('Play at the end', () => {
     expect(useUi.getState().presenting?.playing).toBeUndefined()
   })
 
-  it('does not play a scenario chosen while the first step was opening', async () => {
-    const { restarting } = restartAsked()
-    presentFlow('f2')
+  it('does not start the talk in a tab hidden and shown again while the first step was opening', async () => {
+    const { hidden, shown, restarting } = restartAsked()
+    hidden()
+    shown()
     gate.release()
     await restarting
-    expect(useUi.getState().presenting).toMatchObject({ flowId: 'f2' })
+    expect(useUi.getState().presenting).toMatchObject({ index: 0 })
     expect(useUi.getState().presenting?.playing).toBeUndefined()
   })
 
-  it('does not play a step taken by hand while the first step was opening', async () => {
+  it('a scenario chosen while the first step was opening is the one on show, in its own diagram, and is not played', async () => {
     const { restarting } = restartAsked()
-    await goToStep(1)
+    const switching = presentFlow('f2')
     gate.release()
     await restarting
-    // The restart's own step still lands (a step still opening a diagram gives way to no newer one: a known limit), but it does not play.
-    expect(useUi.getState().presenting).toMatchObject({ index: 0 })
+    await switching
+    expect(useUi.getState().presenting).toMatchObject({ flowId: 'f2', index: 0, away: null })
+    expect(useDiagrams.getState().id).toBe('lake')
+    expect(useUi.getState().presenting?.playing).toBeUndefined()
+  })
+
+  it('a step taken by hand while the first step was opening is the one on show, in its own diagram, and is not played', async () => {
+    const { restarting } = restartAsked()
+    const stepping = goToStep(1)
+    gate.release()
+    await restarting
+    await stepping
+    expect(useUi.getState().presenting).toMatchObject({ flowId: 'f1', index: 1, away: null })
+    expect(useDiagrams.getState().id).toBe('lake')
     expect(useUi.getState().presenting?.playing).toBeUndefined()
   })
 
