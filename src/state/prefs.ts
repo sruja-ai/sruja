@@ -1,4 +1,6 @@
 import type { Prefs } from '../io/storage.ts'
+import { useLocale } from '../i18n/localeStore.ts'
+import { isLocale, type Locale } from '../i18n/locales.ts'
 import type { UiState } from './ui.ts'
 
 /*
@@ -10,6 +12,7 @@ import type { UiState } from './ui.ts'
 export function prefsOf(ui: UiState): Prefs {
   return {
     theme: ui.theme,
+    locale: useLocale.getState().locale,
     paletteOpen: ui.panelsChosen.palette ? ui.paletteOpen : undefined,
     panelOpen: ui.panelsChosen.panel ? ui.panelOpen : undefined,
     paletteCompact: ui.paletteCompact,
@@ -41,9 +44,10 @@ function mapFoldedOf(value: unknown): Record<string, string[]> {
 export function uiPrefsOf(
   prefs: Prefs,
   narrow = false,
-): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
+): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> & { locale: Locale } {
   return {
     theme: prefs.theme ?? 'system',
+    locale: isLocale(prefs.locale) ? prefs.locale : 'en',
     paletteOpen: prefs.paletteOpen ?? !narrow,
     panelOpen: prefs.panelOpen ?? !narrow,
     panelsChosen: { palette: prefs.paletteOpen !== undefined, panel: prefs.panelOpen !== undefined },

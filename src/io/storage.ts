@@ -1,6 +1,7 @@
 import type { Viewport } from '@xyflow/react'
 import { isRecord } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
+import type { Locale } from '../i18n/locales.ts'
 import type { Theme } from '../state/ui.ts'
 import { treeProblems } from './systems.ts'
 import { safely, movedIntoSystems, pruneBackups } from './storageMigration.ts'
@@ -42,6 +43,8 @@ export type DiagramParent = { diagramId: string; blockId: string }
 
 export type Prefs = {
   theme?: Theme
+  /** Browser interface language; never part of a diagram, export or share payload. */
+  locale?: Locale
   paletteOpen?: boolean
   panelOpen?: boolean
   paletteCompact?: boolean

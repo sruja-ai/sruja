@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useRef } from 'react'
+import { useT } from '../i18n/useT.ts'
 import { useUi } from '../state/ui.ts'
 import type { QuickAdd } from '../state/ui.ts'
 import { centreOfView } from './focus.ts'
@@ -20,6 +21,7 @@ export const canvasAddRequests = new WeakSet<QuickAdd>()
  */
 export function CanvasAdd() {
   const flow = useReactFlow()
+  const t = useT()
   const buttonRef = useRef<HTMLButtonElement>(null)
   const viewOnly = useUi((state) => state.viewOnly)
   const presenting = useUi((state) => state.presenting)
@@ -55,15 +57,15 @@ export function CanvasAdd() {
       type="button"
       id={CANVAS_ADD_BUTTON_ID}
       className={open ? 'canvas-add is-open' : 'canvas-add'}
-      aria-label="Add a block"
+      aria-label={t('canvasAdd.addBlock')}
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-controls={open ? 'quick-add-dialog' : undefined}
-      title="Add a block"
+      title={t('canvasAdd.addBlock')}
       onClick={toggle}
     >
       <Plus size={16} aria-hidden="true" />
-      <span className="canvas-add__label">Add</span>
+      <span className="canvas-add__label">{t('canvasAdd.label')}</span>
     </button>
   )
 }
