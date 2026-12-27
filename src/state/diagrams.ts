@@ -285,7 +285,7 @@ export type DiagramsState = Start & {
    * holds. Says whether it did. Once `isWanted` returns false nothing is opened. `keepsSheet`
    * leaves an open Share or Publish sheet open over the version, which is the default where `isWanted` is given.
    */
-  openTeamVersion: (share: string, n: number, text: string, isWanted?: () => boolean, keepsSheet?: boolean) => Promise<boolean>
+  openTeamVersion: (share: string, n: number, text: string, isWanted?: () => boolean, keepsSheet?: boolean, linkMadeAt?: string) => Promise<boolean>
   /** The open diagram and what it opens, as JSON — the same thing an anonymous link seals. Evidence is left out unless asked for. */
   toTeamJson: (includeEvidence?: boolean) => string
 }

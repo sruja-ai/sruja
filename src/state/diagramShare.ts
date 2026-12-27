@@ -1,8 +1,6 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
+import type { SignInAsk } from './teamLinkSignIn.ts'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
-import type { SignedIn } from '../io/firebaseAuth.ts'
-import { GITHUB_EMAIL_NOTE, askGithubSignIn, isGithubSignInOn } from '../io/githubSignIn.ts'
-import { signInErrorMessage } from '../io/signInError.ts'
 import { downloadDiagrams, importDiagram } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
 import { endShare, fetchShare, fetchTeamShare, fetchTeamVersion, isLinkMadeAt, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
@@ -13,7 +11,7 @@ import type { SharedLink } from '../io/share.ts'
 import type { ShareRecord } from '../io/shareRecords.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { whileSharing } from './diagramLink.ts'
-import { setOrigin } from './teamLinks.ts'
+import { bindOriginTo, setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { tellNotOpened, withInputWatched } from './watchForInput.ts'
 import { publishBundleOf } from './diagrams.ts'
@@ -74,52 +72,10 @@ function sharedText(ctx: DiagramsContext, includeEvidence: boolean, readers: Sha
 const diagramIdsIn = (result: Extract<ImportResult, { ok: true }>): string[] =>
   [result.id, ...result.others.map((one) => one.id)].filter((id) => id !== undefined)
 
-const SIGN_IN_TO_OPEN_MSG = 'Sign in to open this team link.'
-const WORKSPACE_NEEDS_GOOGLE_MSG = 'This team link is for a Google Workspace, which a GitHub account cannot open. Sign in with Google instead.'
-
-type SignInAsk = {
-  openLink: (isHeard: () => boolean) => Promise<void>
-  /** Set once the link is known to be a Workspace link, which a GitHub account cannot open. */
-  googleOnly?: true
-}
-
-/**
- * Shows a toast that offers the sign-ins, then runs `openLink` once someone is signed in. Pressing a button dismisses the
- * toast, so a sign-in that did not finish shows it again. Otherwise the link could only be tried again by a reload.
- */
-function askToSignIn(ask: SignInAsk, trouble?: string): void {
-  const signInWith = (signIn: () => Promise<SignedIn | null>) => () =>
-    void withInputWatched(async (isHeard) => {
-      let who: SignedIn | null
-      try {
-        who = await signIn()
-      } catch (error) {
-        askToSignIn(ask, signInErrorMessage(error))
-        return
-      }
-      if (who) await ask.openLink(isHeard)
-      else askToSignIn(ask)
-    })
-  const { toast } = useUi.getState()
-  const message = trouble ?? (ask.googleOnly ? WORKSPACE_NEEDS_GOOGLE_MSG : SIGN_IN_TO_OPEN_MSG)
-  const withGoogle = signInWith(() => firebaseAuth().signInWithGoogle())
-  if (!ask.googleOnly && isGithubSignInOn()) {
-    toast('error', `${message} ${GITHUB_EMAIL_NOTE}`, {
-      stays: true,
-      action: { label: 'Sign in with Google', run: withGoogle },
-      otherAction: { label: 'Sign in with GitHub', run: signInWith(() => firebaseAuth().signInWithGithub()) },
-    })
-    return
-  }
-  toast('error', message, { stays: true, action: { label: ask.googleOnly ? 'Sign in with Google' : 'Sign in', run: withGoogle } })
-  if (ask.googleOnly) return
-  // The service may still have to say whether it accepts GitHub. The toast does not wait for that.
-  void askGithubSignIn().then((isOn) => {
-    const shown = useUi.getState().toasts.find((one) => one.action?.run === withGoogle)
-    if (!isOn || !shown) return
-    useUi.getState().dismissToast(shown.id)
-    askToSignIn(ask, trouble)
-  })
+async function askToSignIn(ask: SignInAsk): Promise<void> {
+  const prompt = await import('./teamLinkSignIn.ts').catch(() => null)
+  if (prompt) prompt.askToSignIn(ask)
+  else useUi.getState().toast('error', 'Could not load sign-in. Try opening the link again.')
 }
 
 /**
@@ -145,7 +101,7 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
     const openLink = (isHeard: () => boolean) => openSharedLink(ctx, link, clear, isHeard)
     if (!token) {
       // The link stays in the address: sign in, then the same open is tried again.
-      askToSignIn({ openLink })
+      await askToSignIn({ openLink })
       return
     }
     const requestedVersion = link.version
@@ -157,11 +113,11 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
       }
     }
     const fetched = requestedVersion === undefined
-      ? await fetchTeamShare(link.id, token).then((reply) => (reply.ok ? { ok: true as const, value: { diagram: reply.value.diagram, version: reply.value.version ?? 1 } } : reply))
+      ? await fetchTeamShare(link.id, token, true).then((reply) => (reply.ok ? { ok: true as const, value: { diagram: reply.value.diagram, version: reply.value.version ?? 1, linkMadeAt: reply.value.linkMadeAt } } : reply))
       : await fetchTeamVersion(link.id, requestedVersion, token).then((reply) => (reply.ok ? { ok: true as const, value: { diagram: reply.value.diagram, version: requestedVersion, linkMadeAt: reply.value.linkMadeAt } } : reply))
     if (!current()) return
     if (!fetched.ok && fetched.reason === 'team' && auth.current()?.provider === 'github') {
-      askToSignIn({ openLink, googleOnly: true })
+      await askToSignIn({ openLink, googleOnly: true })
       return
     }
     if (!fetched.ok) {
@@ -194,9 +150,11 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
     const baseTitle = result.name || UNTITLED_DIAGRAM
     const title = link.version === undefined ? baseTitle : `${baseTitle} (version ${link.version})`
     const prepared = link.version === undefined ? result : { ...result, name: title }
-    // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
-    // apart from what this browser has. Recorded before the copy is on screen, where the newer version bar reads it.
-    const recordOrigin = (id: string) => setOrigin(id, { share: link.id, version: openedVersion }, ctx.storage())
+    // Use the identity returned with the drawing, before another link can reuse its name.
+    const recordOrigin = (id: string) => {
+      setOrigin(id, { share: link.id, version: openedVersion }, ctx.storage())
+      if (fetched.value.linkMadeAt) bindOriginTo(id, fetched.value.linkMadeAt, ctx.storage())
+    }
     const opened = await ctx.importMany(prepared, title, ' from a shared link', () => !current() || isHeard(), false, recordOrigin)
     if (opened === null) {
       if (current() && isHeard()) tellNotOpened('The link')
@@ -309,7 +267,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     openShared: (link, clear) => withInputWatched((isHeard) => openSharedLink(ctx, link, clear, isHeard)),
 
-    openTeamVersion: async (share, n, text, isWanted, keepsSheet = isWanted !== undefined) => {
+    openTeamVersion: async (share, n, text, isWanted, keepsSheet = isWanted !== undefined, linkMadeAt) => {
       // What one account may open is not saved or shown once another is signed in, nor once the sheet that asked has closed.
       const owner = ownerOf(firebaseAuth().current())
       const isStale = () => owner !== ownerOf(firebaseAuth().current()) || isWanted?.() === false
@@ -326,7 +284,10 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       const title = result.name || ctx.current().name.replace(/( \(version \d+\)( \(\d+\))?)+$/, '') || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
       // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
-      const recordOrigin = (id: string) => setOrigin(id, { share, version: n }, ctx.storage())
+      const recordOrigin = (id: string) => {
+        setOrigin(id, { share, version: n }, ctx.storage())
+        if (linkMadeAt) bindOriginTo(id, linkMadeAt, ctx.storage())
+      }
       const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isStale, keepsSheet, recordOrigin)
       if (opened === null) return false
       ctx.tellOpened(named, opened, result)
