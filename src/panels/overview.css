@@ -124,14 +124,65 @@
 }
 
 /* The tabs, and the panel under them. */
+.ovpage__tabs-wrap {
+  position: relative;
+  margin-bottom: var(--space-16);
+}
+
+.ovpage__tabs-wrap::before,
+.ovpage__tabs-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--space-48);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.ovpage__tabs-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--panel) 35%, transparent);
+}
+
+.ovpage__tabs-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--panel) 55%, transparent);
+}
+
+.ovpage__tabs-wrap.is-more-left::before,
+.ovpage__tabs-wrap.is-more-right::after {
+  opacity: 1;
+}
+
+.ovpage__tabs-hint {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--space-24);
+  color: var(--ink-700);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.ovpage__tabs-wrap.is-more-right .ovpage__tabs-hint {
+  opacity: 1;
+}
+
 .ovpage__tabs {
   display: flex;
   gap: var(--space-2);
   /* Drawn inside the row, so the underline of the tab that is on lies over it. A border would lie below the tabs, and one
      pulled down over it would be cut off, since a row that scrolls sideways clips what hangs out of it. */
   box-shadow: inset 0 -1px 0 var(--line-strong);
-  margin-bottom: var(--space-16);
   overflow-x: auto;
+  scroll-padding-inline: var(--space-32);
 }
 
 .ovpage__tab {
@@ -233,6 +284,13 @@
     flex-direction: column;
     gap: var(--space-8);
     margin-bottom: var(--space-16);
+  }
+}
+
+@media (width < 600px) {
+  .ovpage__tab {
+    padding: var(--space-10) var(--space-10);
+    gap: var(--space-6);
   }
 }
 

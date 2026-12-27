@@ -273,7 +273,7 @@
   .topbar__actions {
     flex: none;
     margin-left: auto;
-    gap: 0;
+    gap: var(--space-4);
     max-width: 100%;
     justify-content: flex-end;
     flex-wrap: wrap;

@@ -126,8 +126,12 @@ describe('what the More sheet offers', () => {
     expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
     expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'publish' }))
     expect(items({ ...everything, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
-    // The overview is not the drawing: the bar hides Share there, and so does the sheet.
-    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    // On a phone, Share/Publish remains reachable on Overview too (the phone lands on Overview and the header omits Share).
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).toContainEqual(expect.objectContaining({ label: 'Share', action: 'share' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true, publishOffer: true })).toContainEqual(expect.objectContaining({ label: 'Publish', action: 'publish' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true, publishOffer: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'edit-mode' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: false })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
   })
 
   it('keys each section of the sheet on its own, untitled ones included', () => {
