@@ -1,6 +1,7 @@
+import { endOwnedShare, endTeamShare } from '../io/ownedShares.ts'
 import { Check, ChevronDown, ChevronUp, Copy } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { fetchTeamShare, linkTo, shareRefusalReason, endOwnedShare, endTeamShare } from '../io/share.ts'
+import { fetchTeamShare, linkTo, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { isGithubSignInOn } from '../io/githubSignIn.ts'
 import { copyText } from '../io/systemClipboard.ts'

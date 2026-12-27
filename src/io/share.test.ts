@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { encryptShare } from './shareCrypto.ts'
+import { addTeamHook, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook } from './teamPublish.ts'
 import {
-  addTeamHook,
   askShareService,
   endShare,
   fetchShare,
@@ -13,18 +13,14 @@ import {
   linkToHere,
   linkTargetIn,
   systemInLink,
-  listTeamHooks,
   listWatching,
   newShareId,
   newShareWord,
-  removeTeamHook,
   sendShare,
-  sendTeamShare,
   sharedLinkIn,
   sharingOn,
   shareFetchIs,
   shareServiceIs,
-  testTeamHook,
   unwatchTeam,
   watchTeam,
   shareRefusalReason,

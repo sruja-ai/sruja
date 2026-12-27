@@ -7,7 +7,7 @@ const SYSTEM = 'checkoutsystem01'
 
 /** Publishes Checkout, a system of the Payments team, and lists it in the directory. Returns a function that publishes its next version, and one that stops its link. */
 export async function listCheckout(vite, service) {
-  const { sendTeamShare } = await vite.ssrLoadModule('/src/io/share.ts')
+  const { sendTeamShare } = await vite.ssrLoadModule('/src/io/teamPublish.ts')
   const { setDirectoryListed } = await vite.ssrLoadModule('/src/io/workspaceDirectory.ts')
   const model = {
     version: 1, nodes: [{ id: 'cart', type: 'service', name: 'Cart API', props: {} }], edges: [], dismissed: [], packs: [],
