@@ -183,7 +183,7 @@ it('selects the team URL, recovers from a clipboard refusal and resets the copie
 })
 
 it.each([
-  { name: 'current team link', mode: 'team', own: true, missing: 'Sign in with Google to stop a team link' },
+  { name: 'current team link', mode: 'team', own: true, missing: 'Sign in to stop this team link' },
   { name: 'other team link', mode: 'team', own: false, missing: 'Sign in to stop this link' },
   { name: 'public link', mode: 'link', own: false, missing: 'Sign in to stop this link' },
 ] as const)('preserves the record through failures and removes it on retry for the $name', async ({ mode, own, missing }) => {
@@ -226,6 +226,21 @@ it.each([
   expect(request).toHaveBeenLastCalledWith(service + path, expect.objectContaining({
     method: 'DELETE', headers: { Authorization: 'Bearer test-token' },
   }))
+})
+
+it('undoes Stopping… and says so when the check of the sign-in throws while stopping', async () => {
+  const request = stubService(() => json(null))
+  const idToken = signIn()
+  const sheet = settings(row, owner)
+  sheet.draw()
+  // The first read of the token went to the load of the details; the stop’s own check is the one that rejects.
+  idToken.mockRejectedValueOnce(new Error('offline'))
+  expect(sheet.click('Stop sharing')).toContain('Stop this team link?')
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
+  await vi.waitFor(() => expect(sheet.draw()).toContain('Your sign-in could not be checked, so this link was not stopped. Check the connection, then try again.'))
+  expect(sheet.button('Stop the link').disabled).toBe(false)
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
+  expect(sheet.onClose).not.toHaveBeenCalled()
 })
 
 it('keeps the row expiry when the service refuses a request and shows the next link’s service expiry and version', async () => {
@@ -308,7 +323,7 @@ it('edits the owner’s defaults and recovers from channel add, test and removal
   expect(sheet.control('select', 'settings-days').value).toBe('')
   field('title').onChange({ target: { value: 'New title' } })
   sheet.control('select', 'settings-days').onChange({ target: { value: '365' } })
-  await vi.waitFor(() => expect(sheet.draw()).toContain('A hook that misses three times in a row is switched off.'))
+  await vi.waitFor(() => expect(sheet.draw()).toContain('Turned off after three missed updates. Remove and add a working URL again to turn it back on.'))
   expect(field('title').value).toBe('New title')
   expect(sheet.control('select', 'settings-days').value).toBe(365)
 
