@@ -44,17 +44,42 @@ export function linkToHere(page: string, share: { id: string; key: string | null
   return `${base}&${extra}`
 }
 
-/** What a page's address names after its #: sealed (`key` set) or team (`key` null). */
-export type OpenedLink = SharedLink | { id: string; key: null }
+/**
+ * Builds a link to one exact published version of a team share: this page's origin and path with `#s=<id>&v=<version>`.
+ * Drops all query parameters and any previous fragment so keys, tokens, notes or local routes never travel in it.
+ * Returns null if the page URL, share id or version number is invalid.
+ */
+export function versionLinkTo(page: string, share: string, version: number): string | null {
+  if (!SHARE_ID.test(share) || !Number.isSafeInteger(version) || version < 1) return null
+  let parsed: URL
+  try {
+    parsed = new URL(page)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+  return `${parsed.origin}${parsed.pathname}#s=${share}&v=${version}`
+}
 
-/** The share a page's address names after its #, or null where it names none or one that is not whole. */
+/** What a page's address names after its #: sealed (`key` set) or team (`key` null, with optional exact `version`). */
+export type OpenedLink = SharedLink | { id: string; key: null; version?: number }
+
+/** The share a page's address names after its #, or null where it names none, one that is not whole, or a malformed version. */
 export function sharedLinkIn(hash: string): OpenedLink | null {
   const asked = new URLSearchParams(hash.replace(/^#/, ''))
   const id = asked.get('s')
   const key = asked.get('k')
+  const versions = asked.getAll('v')
   if (!id || !SHARE_ID.test(id)) return null
-  // A team link is `#s=<id>` with no `k`.
-  if (key === null || key === '') return { id, key: null }
+  // A team link is `#s=<id>` with no `k`, optionally pinned to one exact version with `&v=<n>`.
+  if (key === null || key === '') {
+    if (versions.length === 0) return { id, key: null }
+    if (versions.length > 1 || !/^[1-9]\d*$/.test(versions[0]!)) return null
+    const version = Number(versions[0])
+    return Number.isSafeInteger(version) && version >= 1 ? { id, key: null, version } : null
+  }
+  // Encrypted anonymous links have no version history; refuse a mixed link instead of ignoring `v`.
+  if (versions.length > 0) return null
   return KEY_AS_LINK.test(key) ? { id, key } : null
 }
 

@@ -1,4 +1,4 @@
-export { type SharedLink, type OpenedLink, newShareId, newShareWord, linkTo, linkToHere, sharedLinkIn, linkTargetIn, systemInLink } from './shareAddress.ts'
+export { type SharedLink, type OpenedLink, newShareId, newShareWord, linkTo, linkToHere, versionLinkTo, sharedLinkIn, linkTargetIn, systemInLink } from './shareAddress.ts'
 import type { Audience } from './linkAccess.ts'
 import type { Landing } from './compare.ts'
 import { EDIT_HEADER, PROOF_HEADER, VERSION_HEADER, sharePath } from './shareProtocol.ts'
