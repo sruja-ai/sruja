@@ -72,6 +72,23 @@ describe('the level of the diagram, set with nothing selected', () => {
     expect(sheet).toMatch(/\.empty-state > \.field,\s*\.empty-state > \.form-section \{\s*width: 100%;/)
   })
 
+  it('includes a close control in the panel header for full-screen phone sheets, including Changes view', () => {
+    const html = renderToStaticMarkup(<Inspector />)
+    expect(html).toContain('aria-label="Close review panel"')
+    expect(html).toContain('class="icon-button inspector__close"')
+
+    useUi.setState({ tab: 'changes' })
+    const changesHtml = renderToStaticMarkup(<Inspector />)
+    expect(changesHtml).toContain('aria-label="Close review panel"')
+    expect(changesHtml).toContain('inspector__head--close-only')
+
+    const [sheet] = Object.values(import.meta.glob<string>('./inspector.css', { eager: true, query: '?raw', import: 'default' }))
+    expect(sheet).toMatch(/\.inspector__close\s*\{[^}]*display:\s*none/)
+    const phone = sheet?.slice(sheet.lastIndexOf('@media (width < 600px)')) ?? ''
+    expect(phone).toMatch(/\.inspector__close\s*\{[^}]*min-width:\s*var\(--space-44\)/)
+    expect(phone).toMatch(/\.inspector__head \.tab\s*\{[^}]*white-space:\s*nowrap/)
+  })
+
   it('says nothing of a level while a block is selected', () => {
     useUi.setState({ selected: { nodes: ['svc1'], edges: [] } })
 

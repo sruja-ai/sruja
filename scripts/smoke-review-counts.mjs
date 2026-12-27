@@ -19,8 +19,16 @@ try {
       page.on('pageerror', e => errors.push(e.message))
       await page.goto(vite.resolvedUrls.local[0] + '?example=' + id)
       if (width === 390) await page.locator('.ovpage__switch').tap()
-      await page.locator('.statusbar').filter({ hasText: total }).waitFor()
-      assert((await page.locator('.statusbar').innerText()).includes(local))
+      const status = page.locator('.statusbar')
+      if (width === 390 && id === 'payments-platform') {
+        // The phone labels questions outside this diagram separately from the Review action.
+        const other = status.locator('.statusbar__system')
+        await other.filter({ hasText: '21 questions in other diagrams' }).waitFor()
+        assert.equal(await other.getAttribute('title'), total + ' in the whole system (' + local + ' in this diagram).')
+      } else {
+        await status.filter({ hasText: total }).waitFor()
+      }
+      assert((await status.innerText()).includes(local))
       if (width === 390) await page.locator('#review-trigger').tap()
       await page.locator('.review__summary').filter({ hasText: local }).waitFor()
       await page.getByText('Whole system', { exact: true }).first().click()

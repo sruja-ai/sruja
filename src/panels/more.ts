@@ -127,24 +127,21 @@ export function moreItems(view: MoreView, t: Translate): MoreSection[] {
     ? { label: 'Save', action: 'download', shortcut: `${CMD}+S`, hint: `To "${view.file.name}" on ${view.file.label}` }
     : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
 
+  const phoneItems: MoreItem[] = [
+    ...(view.sharing ? [view.publishOffer
+      ? { label: 'Publish', action: 'publish' as const }
+      : { label: 'Share', action: 'share' as const }] : []),
+    ...(!view.overviewOpen ? [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] : []),
+  ]
+
   // Keep advanced tools and themes folded until requested. Starting and opening are the Library's,
   // documentation is the status line's, Share is the top bar's on a wide window — the phone's row above
-  // has to say it here — and what is chosen everything on the canvas is the canvas menu's and Ctrl/Cmd+A's:
-  // none of them are said twice here.
+  // offers it on both Diagram and Overview — and what selects everything on the canvas is the canvas menu's
+  // and Ctrl/Cmd+A's: none of them are said twice here.
   return [
-    // On a phone the bar keeps the overview and the review, and leaves the switch between looking and drawing here,
-    // at the top of the sheet, where the row says in words what the eye and the pencil could only hint at. The overview
-    // is not the drawing, so the row stands only while the drawing is on show, as the bar's own switch does. The way
-    // to share stands beside it, for the bar has no room to name Share on a phone, and Publish has no other opener.
-    ...(view.phone && !view.overviewOpen ? [{
-      key: 'phone',
-      items: [
-        ...(view.sharing ? [view.publishOffer
-          ? { label: 'Publish', action: 'publish' as const }
-          : { label: 'Share', action: 'share' as const }] : []),
-        { label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const },
-      ],
-    }] : []),
+    // On a phone the bar has no room to name Share, and Publish has no other opener, so Share/Publish stays
+    // in this sheet on both Diagram and Overview. The switch between looking and drawing belongs only to the drawing.
+    ...(view.phone && phoneItems.length > 0 ? [{ key: 'phone', items: phoneItems }] : []),
     {
       key: 'file',
       title: 'File',
