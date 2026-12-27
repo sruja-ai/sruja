@@ -2,14 +2,28 @@
 
 Read [the repository workflow](CLAUDE.md#how-we-work) and [the checks for your change](CONTRIBUTING.md#choose-local-checks-by-risk). Follow the user's current assignments and any merge hold. These directions are for contributors working on this repository. They do not assign reviewers to a customer's architecture diagram.
 
+## Plan the work
+
+- Follow the [product priorities and validation targets](CLAUDE.md#what-to-validate-next). When choosing work, ask what prevents a new user from finding a useful risk in their own architecture within two minutes.
+- Check the backlog, open PRs and live Orca assignments before filing an issue or starting work. Reuse an existing issue where possible. Keep one owner, one implementation branch and one PR per issue. Send new evidence to the owner.
+- When delegation is authorized, one coordinator sets priorities, tracks integration and checks cleanup. Normally assign one builder to the main problem and a second to independent work. Limit the project to **three simultaneous implementation tasks**, including any implementation by the coordinator. Leave spare capacity unused when there is no clear priority. Bring in an independent reviewer on demand for risky changes.
+- Track live assignments in Orca. Record the intended outcome, owner and verification plan at handoff. Keep durable decisions on the issue or PR when posting is authorized.
+
 ## Use one worktree per agent
 
 Keep the root checkout on `main` and clean. Use it only for inspection and coordination. Every agent, including a solo contributor, reviewer or coordinator making changes, needs its own worktree. Never share a checkout with another agent.
 
-- Before editing, run `git worktree list` and `git status -sb`. If you already have a dedicated worktree for this assignment, stay there. Otherwise create one from the latest `origin/main` and run all file operations and checks there.
+- Before editing, run `git worktree list` and `git status -sb`. If you already have a dedicated worktree for this assignment, stay there. Otherwise wait until the assignment starts, then create one from the latest `origin/main` and run all file operations and checks there.
 - In Orca, use `orca worktree create --name TOPIC --no-parent --json` and use the returned path. For a new worker use `--worktree new-child --name UNIQUE_NAME`. Outside Orca, use `git fetch origin main` and `git worktree add -b BRANCH ../sruja-TOPIC origin/main`. Replace placeholders with unique names.
 - If setup fails, resolve it in the assigned worktree. Never fall back to editing the root. If the root is dirty or another branch is checked out, leave it alone and identify the owner. Never switch, clean, stash or reset another agent's checkout.
-- Continue related work in the same agent's dedicated worktree. After merge, remove only your own clean worktree once no agent needs it.
+- Continue related work in the same agent's dedicated worktree. Use the same reviewer for follow-up checks.
+
+## Finish the work
+
+- At handoff, report the branch, commit, checks, observed result and any remaining blocker. Identify who owns the next step.
+- Solo contributors remove their own worktrees. Dispatched workers report first and go idle. The coordinator removes their worktrees after the report and any requested rechecks. For implementation work, wait for merge and verification. For a read-only review, wait until the coordinator confirms the review is complete.
+- Before removal, confirm no session or other checkout still needs the worktree. In the target worktree, run `git for-each-ref --contains HEAD --format='%(refname)' refs/heads refs/remotes`. Confirm that a listed branch will be kept and contains the commit, even for detached reviews. If output is empty or retention is uncertain, keep the worktree and flag it. Check `git status --short --ignored` for changes, untracked files and local evidence. Preserve anything needed before removal. Never force removal or discard unfinished work.
+- The coordinator compares `git worktree list`, `orca orchestration worker-list` and open PRs at each handoff. Flag inactive checkouts with their owner and reason for keeping them. Aim for **5–8 live worktrees** including the root and reviewers, and zero completed worktrees awaiting cleanup. Above target, reconcile outstanding work before starting optional tasks. Never delay a required review or urgent fix to meet the target. A count alone never authorizes deletion.
 
 ## Who to ask
 
