@@ -207,7 +207,8 @@ function wire(): AuthApi {
     })
     // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
     await auth.authStateReady()
-    await tellCurrentUser()
+    // Nothing is told when nobody is signed in, but the note can still say that someone is.
+    noteSignIn((await tellCurrentUser()) !== null)
     return { authMod, confirmSignIn }
   }
   let loaded: ReturnType<typeof load> | null = null
