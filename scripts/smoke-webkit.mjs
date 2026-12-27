@@ -491,8 +491,8 @@ if (PERF) {
     for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
     assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
 
-    // The review is the width of the window, and its first question can be read in it. A first visit has it open already.
-    if ((await phone.locator('.inspector').count()) === 0) await phone.getByRole('button', { name: 'Review panel' }).click()
+    // Open the review from the count on a phone.
+    await phone.locator('#review-trigger').click()
     await phone.locator('.inspector').waitFor()
     const review = await phone.locator('.inspector').boundingBox()
     assert(review.x === 0 && review.width === 375, `the review is not the width of the window: ${JSON.stringify(review)}`)

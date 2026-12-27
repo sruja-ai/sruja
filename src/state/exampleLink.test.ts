@@ -28,7 +28,7 @@ beforeEach(() => {
 })
 
 describe('a link to an example', () => {
-  it.each(drawingIds)('opens the drawing "%s" by the name of its file', async (id) => {
+  it.each([...drawingIds, 'sruja'])('opens the drawing "%s" by the name of its file', async (id) => {
     useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
     const file = JSON.parse((await drawingText(id)) ?? '{}') as {
       nodes: unknown[]
@@ -46,7 +46,7 @@ describe('a link to an example', () => {
     expect(useDiagrams.getState().name).toBe(titleOf(id))
     expect(useDiagram.getState().model.nodes).toHaveLength(top.nodes.length)
     expect(useDiagram.getState().model.edges).toHaveLength(top.edges.length)
-    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState()).toMatchObject({ tab: 'properties', reviewMarks: false })
   })
 
   it('ships the twenty drawings of the evaluation, and the testers’ payments platform beside them', () => {

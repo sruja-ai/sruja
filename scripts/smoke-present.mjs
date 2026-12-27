@@ -202,14 +202,21 @@ export async function checkPresent(browser, url) {
       const bar = await page.locator('.present').boundingBox()
       assert(bar && bar.y >= 0 && bar.y + bar.height <= size.height + 0.5, `the bar stands past the window: ${JSON.stringify(bar)}`)
 
-      // The keys move the talk along, and Esc puts it away again. The focus is taken off the controls first, so Space
-      // is the talk's key and not a button's own.
+      // The keys move the talk along, and Esc puts it away again. The focus is taken off the controls first, so the keys
+      // are the talk's and not a button's own. Space plays or pauses the talk; Enter goes on to the next step.
       const stepNow = () => page.locator('.present__count').innerText().then((text) => Number(text.split('/')[0]))
       const now = await stepNow()
+      const playButton = page.locator('.present').getByRole('button', { name: 'Play', exact: true })
+      const pauseButton = page.locator('.present').getByRole('button', { name: 'Pause', exact: true })
       await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
       await page.keyboard.press('Space')
-      await page.waitForTimeout(150)
-      assert.equal(await stepNow(), now + 1, 'Space did not move to the next step')
+      assert.equal(await pauseButton.count(), 1, 'Space did not play the talk')
+      await page.keyboard.press('Space')
+      assert.equal(await playButton.count(), 1, 'Space did not pause the talk again')
+      const beforeEnter = await page.locator('.present__count').innerText()
+      await page.keyboard.press('Enter')
+      await stepChanged(page, beforeEnter)
+      assert.equal(await stepNow(), now + 1, 'Enter did not move to the next step')
       await page.keyboard.press('Escape')
       // A browser that gave the talk the whole screen takes the first Esc to leave it; the next leaves the talk.
       await page.waitForTimeout(400)
@@ -483,5 +490,135 @@ async function checkCaptionChange(browser, url) {
     assert.equal(await caption.evaluate((el) => el.scrollWidth - el.clientWidth), 0, 'the next step must wrap the full URL')
   } finally {
     await page.close()
+  }
+}
+
+/**
+ * Waits for the talk to move to another step by itself. A step can stay for as long as the longest hold, so the bound is
+ * longer than stepChanged's.
+ */
+const autoStepChanged = (page, was) =>
+  page.waitForFunction(
+    (was) => {
+      const text = document.querySelector('.present__count')?.textContent
+      return text !== undefined && text !== was
+    },
+    was,
+    { timeout: 8000 },
+  )
+
+/** The longest a step stays, and a moment more: nothing may move in this time while the talk is paused. */
+const LONGEST_HOLD = 6500
+
+/**
+ * Play and Pause on a laptop and on a phone, with less motion so a step's time is its hold alone: the transcript holds
+ * every caption and marks the step on show, Play moves the caption and the count on, Pause holds, Space resumes and
+ * pauses, a step taken by hand pauses, a hidden tab pauses and the talk stays paused when the tab is shown again, the
+ * talk stops at the end, and nothing moves after Esc.
+ */
+export async function checkAutoPlay(browser, url) {
+  for (const [label, size, touch] of [
+    ['desktop', { width: 1440, height: 900 }, false],
+    ['phone', { width: 375, height: 812 }, true],
+  ]) {
+    const page = await browser.newPage({ viewport: size, hasTouch: touch, reducedMotion: 'reduce', ...(touch && browser.browserType().name() !== 'firefox' ? { isMobile: true } : {}) })
+    page.setDefaultTimeout(5000)
+    try {
+      const wrong = []
+      page.on('pageerror', (error) => wrong.push(error.message))
+      await page.goto(`${url}?example=orders`, { waitUntil: 'load' })
+      await resumeIfLanded(page)
+      await page.locator('.react-flow__node').nth(6).waitFor()
+      const review = page.getByRole('button', { name: 'Review panel' })
+      if ((await review.isVisible().catch(() => false)) && (await review.getAttribute('aria-pressed')) === 'true') await review.click()
+      await page.locator('.canvas-play').click()
+      const bar = page.locator('.present')
+      await bar.waitFor()
+      const step = () => bar.locator('.present__count').innerText()
+      const stepNumber = async () => Number((await step()).split('/')[0])
+      const caption = () => bar.locator('.present__text').innerText()
+      const button = (name) => bar.getByRole('button', { name, exact: true })
+      const playing = () => button('Pause').count().then((count) => count === 1)
+      const lines = bar.locator('.present__transcript li')
+      // A second row of buttons makes the bar tall enough to cover the blocks of the step.
+      const assertOneButtonRow = async (state) => {
+        const tops = await bar.locator('.present__row').last().locator('.button').evaluateAll((buttons) => buttons.map((own) => Math.round(own.getBoundingClientRect().top)))
+        assert.equal(new Set(tops).size, 1, `${label}: the buttons of the bar wrap while ${state}`)
+      }
+      const marked = () => lines.evaluateAll((items) => items.findIndex((item) => item.getAttribute('aria-current') === 'step'))
+
+      // The transcript holds one line for each step, and marks the step on show.
+      const ticks = await bar.locator('.present__tick').count()
+      assert.equal(await lines.count(), ticks - 1, 'the transcript does not hold one line for each step')
+      assert.equal(await marked(), (await stepNumber()) - 1, 'the transcript does not mark the step on show')
+
+      // Play moves the caption and the count on, and the transcript's mark with them.
+      const shown = await caption()
+      const first = await step()
+      await button('Play').click()
+      assert(await playing(), 'Play did not offer Pause')
+      await assertOneButtonRow('playing')
+      await autoStepChanged(page, first)
+      assert.notEqual(await caption(), shown, 'Play did not change the caption')
+      assert.equal(await marked(), (await stepNumber()) - 1, "the transcript's mark did not move with the talk")
+
+      // Pause holds the talk for longer than any step would stay.
+      await button('Pause').click()
+      const held = await step()
+      await page.waitForTimeout(LONGEST_HOLD)
+      assert.equal(await step(), held, 'the talk went on while paused')
+
+      // Space resumes the talk, and Space again pauses it. The focus is taken off the controls first, so the key is the talk's.
+      await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+      await page.keyboard.press('Space')
+      assert(await playing(), 'Space did not resume the talk')
+      await autoStepChanged(page, held)
+      await page.keyboard.press('Space')
+      assert(!(await playing()), 'Space did not pause the talk')
+      const heldAgain = await step()
+      await page.waitForTimeout(LONGEST_HOLD)
+      assert.equal(await step(), heldAgain, 'the talk went on after Space paused it')
+
+      // A step taken by hand pauses the talk.
+      await page.keyboard.press('Space')
+      assert(await playing(), 'Space did not resume the talk before a step taken by hand')
+      await page.keyboard.press('ArrowRight')
+      assert(!(await playing()), 'a step taken by hand did not pause the talk')
+
+      // A hidden tab pauses the talk, and the talk stays paused once the tab is shown again.
+      await button('Play').click()
+      assert(await playing(), 'Play did not resume the talk before the tab was hidden')
+      const visibility = (state) =>
+        page.evaluate((state) => {
+          Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+          document.dispatchEvent(new Event('visibilitychange'))
+        }, state)
+      await visibility('hidden')
+      assert(!(await playing()), 'a hidden tab did not pause the talk')
+      await visibility('visible')
+      const afterHidden = await step()
+      await page.waitForTimeout(LONGEST_HOLD)
+      assert.equal(await step(), afterHidden, 'the talk went on by itself when the tab was shown again')
+
+      // From the last step, Play reaches the end and stops there.
+      await bar.getByRole('button', { name: `Step ${ticks - 1}`, exact: true }).click()
+      await button('Play').click()
+      await bar.locator('.present__tick--end[aria-current="step"]').waitFor({ timeout: 8000 })
+      assert(!(await playing()), 'the talk did not stop at the end')
+
+      // Esc puts the talk away, and nothing moves it afterwards.
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(400)
+      if (await bar.isVisible().catch(() => false)) await page.keyboard.press('Escape')
+      await bar.waitFor({ state: 'detached' })
+      const litAfter = await page.locator('.react-flow__node.is-lit').count()
+      await page.waitForTimeout(LONGEST_HOLD)
+      assert.equal(await bar.count(), 0, 'the talk came back after Esc')
+      assert.equal(await page.locator('.react-flow__node.is-lit').count(), litAfter, 'a step moved the diagram after the talk ended')
+      assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
+      console.log(`${label} ${size.width} by ${size.height}: the transcript holds every caption, Play moves the talk on, Pause, a step taken by hand and a hidden tab hold it, and it stops at the end.`)
+    } finally {
+      await page.close()
+    }
   }
 }

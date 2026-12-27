@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import type { Clipboard } from '../model/clipboard.ts'
 import { fitWhole, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { toggleAutoPlay } from '../state/autoPlay.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
@@ -277,10 +278,10 @@ export function useShortcuts(): void {
 }
 
 /**
- * The keys of a presentation. Right, Space and Enter go on, as does a click on the canvas (in
- * `Canvas`); Left goes back; Home and End go to the first and the last step; Escape leaves. The
- * scenario picker keeps its own arrow keys, and a button that has the focus, such as Next,
- * handles Space and Enter itself.
+ * The keys of a presentation. Right and Enter go on, as does a click on the canvas (in
+ * `Canvas`); Space plays or pauses; Left goes back; Home and End go to the first and the last
+ * step; Escape leaves. The scenario picker keeps its own arrow keys, and a button that has the
+ * focus, such as Next, handles Space and Enter itself.
  */
 function onPresentKey(event: KeyboardEvent): void {
   const key = event.key
@@ -304,6 +305,11 @@ function onPresentKey(event: KeyboardEvent): void {
       void stepPresentation('back')
       break
     case ' ':
+      event.preventDefault()
+      // Space held down is one press, as it is on the canvas: the talk does not flicker between playing and paused.
+      if (event.repeat) return
+      void toggleAutoPlay()
+      break
     case 'Enter':
       event.preventDefault()
       void stepPresentation('next')

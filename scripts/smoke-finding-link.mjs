@@ -129,6 +129,7 @@ async function publisherAndReader(browser, url, service, made) {
   try {
     // The copy of version 1 is open, and its review offers a link for each finding the version asks: on the card about one
     // thing, and on each row of the cards about two.
+    await ana.page.locator('#review-trigger').click()
     await ana.copyLinks().first().waitFor()
     assert.equal(await ana.copyLinks().count(), 1, 'the card about one thing is not offered one link')
     // The cards about two list their rows only once opened, and offer the link on each row then.
@@ -151,6 +152,8 @@ async function publisherAndReader(browser, url, service, made) {
     const rows = joined.locator('.finding__target-row')
     await rows.filter({ hasText: 'Database 1' }).waitFor()
     assert.deepEqual(await rows.locator('.finding__target-name').evaluateAll((all) => all.map((one) => one.textContent)), [LEDGER, 'Archive', 'Database 1'], 'the new block is not listed beside the two the version asks about')
+    // The links can appear a moment after the rows, so wait for both before reading them.
+    await rows.locator(ROW_LINK).nth(1).waitFor()
     assert.deepEqual(await rows.locator(ROW_LINK).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label'))), ['Copy link to the question about Ledger', 'Copy link to the question about Archive'], 'a block the version does not ask about is offered a link')
     assert.equal(await ana.copyLinks().count(), 1, 'a card about several things offers a link to no one of them, and a finding of the copy alone is offered none')
 
@@ -190,6 +193,7 @@ async function publisherAndReader(browser, url, service, made) {
     assert.equal(landed.question, DIES)
     assert(landed.onMain, 'the focus is not on the card itself')
     assert.deepEqual(landed.marked, [API], 'another card is marked, or none is')
+    assert.equal(await ben.page.locator('.lens-switch').getByRole('button', { name: 'Questions' }).getAttribute('aria-pressed'), 'true')
     assert(landed.panel, 'the review is not on show')
     await ben.page.locator('.react-flow__node.selected').filter({ hasText: API }).waitFor()
     assert.equal(await ben.page.evaluate(() => window.copied.length), 0, 'the reader copied something')

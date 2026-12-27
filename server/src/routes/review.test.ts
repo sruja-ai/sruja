@@ -462,18 +462,24 @@ describe('team link review', () => {
     expect(await change(approve(1), reader)).toEqual({ status: 200, body: { version: 1, outcome: 'waiting' } })
   })
 
-  it('refuses control and format characters in review reasons and notes while keeping tab and line breaks', async () => {
-    const { change, readers } = await world('named')
+  it('refuses control and bidi characters in review reasons and notes, leaves out a reason or note with nothing visible in it, and keeps tab and line breaks', async () => {
+    const { change, readers, publish } = await world('named')
     await readers(reader, peer)
-    const badTexts = ['\u200B'.repeat(3), 'hello\u0000world', 'hello\u202Eworld']
-    for (const bad of badTexts) {
-      expect(await change(changes(1, bad)), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
-      expect(await change({ ...approve(1), reason: bad }), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
-      expect(await change({ ...request(1), note: bad }), JSON.stringify(bad)).toEqual({ status: 400, body: { error: 'feedback-message' } })
+    const refused = { status: 400, body: { error: 'feedback-message' } }
+    for (const bad of ['\u200B'.repeat(3), 'hello\u0000world', 'hello\u202Eworld']) {
+      expect(await change(changes(1, bad)), JSON.stringify(bad)).toEqual(refused)
+    }
+    for (const bad of ['hello\u0000world', 'hello\u202Eworld']) {
+      expect(await change({ ...approve(1), reason: bad }), JSON.stringify(bad)).toEqual(refused)
+      expect(await change({ ...request(1), note: bad }), JSON.stringify(bad)).toEqual(refused)
     }
     const spaced = 'Line 1\tindented\r\nLine 2'
     expect((await change({ ...request(1), note: spaced })).status).toBe(201)
+    // Approving need not say why, and a note is optional, so a reason or a note with nothing visible in it is left out.
+    expect((await change({ ...approve(1), reason: '\u200B'.repeat(3) }, peer)).status).toBe(200)
     expect((await change(changes(1, spaced), reader)).status).toBe(200)
+    expect((await publish(1, next)).status).toBe(200)
+    expect((await change({ ...request(2), note: '\u200B'.repeat(3) })).status).toBe(201)
   })
 
   it('keeps the format characters that joined emoji, Persian and Sinhala are written with in review reasons and notes', async () => {
