@@ -5,6 +5,7 @@ import { checkCommittedProject } from './projectCheck.ts'
 import { InputError, MAX_FILE_BYTES, revisionOf } from './readInput.ts'
 import { reviewsForDiff } from './review.ts'
 import type { Review } from './review.ts'
+import { sourceAdvisory } from './sourceAdvisory.ts'
 import type { Io } from './run.ts'
 
 type Version = { kind: 'drawing'; reviews: Review[] }
@@ -124,6 +125,20 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
         errors++
       } else if (!result.skipped) diagrams++
     }
+    if (!errors && !diagrams) {
+      try {
+        const { lines, matched } = await sourceAdvisory(git, base, head, async (mode, id, path) => {
+          const version = await read(mode, id, path)
+          return version?.kind === 'drawing' ? version.reviews : undefined
+        }, root)
+        if (!matched) io.out('No diagram files changed; nothing to compare.')
+        const text = lines.map(line => diagnostic(line).slice(1, -1)).join('\n')
+        const fence = ticks(text, 3)
+        io.out(`## Source changes (advisory)\n\n${fence}\n${text}\n${fence}`)
+      } catch {
+        io.out('Source change advisory unavailable. No diagram files changed.')
+      }
+    }
   } catch (error) {
     if (error instanceof Error) {
       io.err(diagnostic(error.message))
@@ -133,7 +148,6 @@ export async function architectureCheck(args: readonly string[], io: Io, cwd = p
     io.err(failure)
     return 2
   }
-  if (!errors && !diagrams) io.out('No diagram files changed; nothing to compare.')
   if (errors) io.err(`${errors} changed file(s) could not be compared.`)
   return errors || projectFailed ? 1 : 0
 }
