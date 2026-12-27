@@ -55,7 +55,8 @@ Keep observations private and share only anonymized patterns. The owner handles 
 Read [who to ask for a second opinion or review](AGENTS.md#who-to-ask) before assigning work.
 
 **Review only risky changes:** who can open or change something, saved data, deletion and deployment.
-One reviewer who did not write the change looks once. Fix serious findings, note the rest and merge.
+Use one independent reviewer. Fix serious findings and ask the same reviewer to recheck those fixes.
+Record lesser findings and follow the merge rules above.
 
 **Old diagrams always open.** Never merge a change that loses or cannot read an existing diagram.
 Anything else can change without a migration.

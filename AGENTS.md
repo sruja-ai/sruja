@@ -21,8 +21,9 @@ Keep the root checkout on `main` and clean. Use it only for inspection and coord
 ## Finish the work
 
 - At handoff, report the branch, commit, checks, observed result and any remaining blocker. Identify who owns the next step.
-- After merge and verification, promptly remove your own clean worktree. For a read-only review, do this when the review and any rechecks are complete. First confirm no session or other checkout depends on it. Check `git status --short --ignored` for changes, untracked files and local evidence. Preserve anything needed before removal. Never force removal or discard unfinished work.
-- The coordinator compares `git worktree list`, `orca orchestration worker-list` and open PRs at each handoff. Flag inactive checkouts with their owner and reason for keeping them. Aim for **5–8 live worktrees** including the root and reviewers, and zero completed worktrees awaiting cleanup. If above target, reconcile outstanding work before adding more. A count alone never authorizes deletion.
+- Solo contributors remove their own worktrees. Dispatched workers report first and go idle. The coordinator removes their worktrees after the report and any requested rechecks. For implementation work, wait for merge and verification. For a read-only review, wait until the coordinator confirms the review is complete.
+- Before removal, confirm no session or other checkout still needs the worktree. Verify that a branch you will keep contains the exact HEAD commit (`git branch --contains HEAD`), especially for detached reviews. If none does, leave the worktree in place and flag it. Check `git status --short --ignored` for changes, untracked files and local evidence. Preserve anything needed before removal. Never force removal or discard unfinished work.
+- The coordinator compares `git worktree list`, `orca orchestration worker-list` and open PRs at each handoff. Flag inactive checkouts with their owner and reason for keeping them. Aim for **5–8 live worktrees** including the root and reviewers, and zero completed worktrees awaiting cleanup. Above target, reconcile outstanding work before starting optional tasks. Never delay a required review or urgent fix to meet the target. A count alone never authorizes deletion.
 
 ## Who to ask
 
