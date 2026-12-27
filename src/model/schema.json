@@ -1322,7 +1322,7 @@
               "verified"
             ]
           },
-          "retryHistory": {
+          "reviewHistory": {
             "type": "array",
             "items": {
               "type": "object",

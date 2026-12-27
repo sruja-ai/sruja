@@ -8,6 +8,7 @@ import type { Rule } from '../../../rules/types.ts'
  * dismissal. The origin stays, so a shared copy that keeps only the origin asks the same question.
  */
 function whyOf(key: string, evidence: Evidence): string {
+  if (evidence.certainty && key !== 'retries') return 'A design question is open. Review the investigation in Properties.'
   if (evidence.certainty) return evidence.certainty === 'unknown'
     ? 'The retry count is unknown. Check whether the caller retries.'
     : 'The retry count is a working assumption. Check it against the caller’s retry policy.'

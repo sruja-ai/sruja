@@ -1912,3 +1912,16 @@ select.text-input {
 .retry-review ol {
   padding-inline-start: var(--space-16);
 }
+
+.investigation-link {
+  text-align: left;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.investigation-link:hover {
+  text-decoration: underline;
+}

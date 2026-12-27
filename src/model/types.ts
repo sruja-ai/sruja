@@ -18,7 +18,7 @@ export type EvidenceOrigin = 'human' | 'imported' | 'inferred' | 'generated'
  */
 export type Evidence = {
   certainty?: 'unknown' | 'assumed' | 'verified'
-  retryHistory?: RetryRecord[]
+  reviewHistory?: EvidenceEvent[]
   origin: EvidenceOrigin
   /** The person or agent that supplied the value. */
   actor?: string
@@ -38,7 +38,7 @@ export type Evidence = {
   confirmed?: boolean
 }
 
-export type RetryRecord = {
+export type EvidenceEvent = {
   state: 'unknown' | 'assumed' | 'verified'
   count?: number
   note?: string
@@ -47,7 +47,7 @@ export type RetryRecord = {
   by: string
 }
 
-/** Evidence by property key, or under '' for the block or connection itself. */
+/** Evidence by property key, '' for the whole element, or @question/N for an investigation. */
 export type EvidenceRecord = Record<string, Evidence>
 
 /** Where a block sits on the canvas, in flow units. Kept apart from what the block means. */

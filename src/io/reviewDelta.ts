@@ -24,9 +24,8 @@ import { typeLabel } from '../packs/resolve.ts'
 export type ReviewBaseline = { at: string; by: string; snapshot: string }
 
 /**
- * What the snapshot keeps of where a value came from: the origin the review reads, and whether a
- * person confirmed it. Never who, when, with what tool, or how sure: those are shown in the
- * diagram, and a baseline is not the place they travel from.
+ * Keep the origin, certainty and confirmation flag the rules read. Names, times, confidence,
+ * investigation history and sources stay out of the baseline.
  */
 type EvidenceProjection = Record<string, { origin: EvidenceRecord[string]['origin']; certainty?: EvidenceRecord[string]['certainty']; confirmed?: true }>
 

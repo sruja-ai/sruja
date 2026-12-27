@@ -10,7 +10,7 @@ export const evidenceSchema = {
     properties: {
       origin: { type: 'string', enum: ['human', 'imported', 'inferred', 'generated'], description: 'Who or what supplied the value.' },
       certainty: { enum: ['unknown', 'assumed', 'verified'] },
-      retryHistory: {
+      reviewHistory: {
         type: 'array', items: {
           type: 'object', additionalProperties: false, required: ['state', 'at', 'by'],
           properties: {

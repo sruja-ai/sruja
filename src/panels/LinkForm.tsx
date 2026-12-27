@@ -15,7 +15,7 @@ import { BackToReviewSkip, ReviewReturn } from './ReviewNavigation.tsx'
 import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { FormSection, PropertyField } from './fields.tsx'
-import { RetryReview } from './RetryReview.tsx'
+import { DesignQuestions, RetryReview } from './RetryReview.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { ExternalLinksSection } from './ExternalLinksSection.tsx'
@@ -134,6 +134,7 @@ export function LinkForm({ id }: { id: string }) {
         </FormSection>
       ))}
 
+      <DesignQuestions key={edge.id} target={edge} />
       <CommentsSection target={edge.id} about={edge.id} />
       <DecisionsSection target={edge.id} />
       <ExternalLinksSection target={{ kind: 'connection', id }} />

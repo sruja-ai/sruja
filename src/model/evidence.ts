@@ -33,7 +33,7 @@ export function evidenceAfterChange(evidence: EvidenceRecord | undefined, change
   for (const [key, entry] of Object.entries(evidence)) {
     if (key === 'retries' && entry.certainty && (changed.includes(key) || removed.includes(key))) {
       next[key] = { origin: 'human', certainty: removed.includes(key) ? 'unknown' : 'assumed',
-        ...(entry.retryHistory && { retryHistory: entry.retryHistory }) }
+        ...(entry.reviewHistory && { reviewHistory: entry.reviewHistory }) }
       continue
     }
     if (removed.includes(key)) continue
@@ -111,7 +111,7 @@ export function confirmEvidence(model: Model, targetId: string, key: string, by:
   const nodes = model.nodes.map((node) => {
     if (node.id !== targetId) return node
     const entry = node.evidence?.[key] ?? (defaultValue === undefined ? undefined : { origin: 'human' })
-    if (entry === undefined || isConfirmed(entry)) return node
+    if (entry === undefined || entry.certainty || isConfirmed(entry)) return node
     const props = node.props[key] === undefined && defaultValue !== undefined ? { ...node.props, [key]: defaultValue } : node.props
     confirmed = true
     return { ...node, props, evidence: { ...node.evidence, [key]: confirm(entry) } }

@@ -45,6 +45,24 @@ describe('the system clipboard', () => {
     expect(readClipboard(clipboardText(clip))).toEqual(clip)
   })
 
+  it('retains the retry investigation after paste and reload, without verifying a different value', async () => {
+    const at = '2026-01-02T03:04:05Z'
+    const by = 'Sam'
+    const reviewHistory = [
+      { state: 'assumed' as const, count: 3, at, by },
+      { state: 'verified' as const, count: 0, at, by, source: 'Contract' },
+    ]
+    const retries = { origin: 'human' as const, certainty: 'verified' as const, confirmedBy: by, confirmedAt: at, reviewHistory }
+    const connection = { ...detailedConnection, props: { retries: 0 }, evidence: { retries } }
+    const copied = copyOf({ ...detailedDiagram, edges: [connection] }, ['svc1', 'db1'])
+    const read = readClipboard(clipboardText(copied))!
+    const result = pasted(read, model(), [core])
+    const parsed = await parseModel(result.model, [core])
+    expect(parsed.ok && parsed.model.edges[0]!.evidence?.retries).toEqual(retries)
+    copied.edges[0]!.props.retries = 2
+    expect(readClipboard(clipboardText(copied))!.edges[0]!.evidence?.retries?.certainty).toBe('assumed')
+  })
+
   it('round trips About details, evidence, connection labels and line styles as text', () => {
     const copied = copyOf(detailedDiagram, ['svc1', 'db1'])
     expect(readClipboard(clipboardText(copied))).toEqual(copied)

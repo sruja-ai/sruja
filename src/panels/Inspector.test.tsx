@@ -207,6 +207,28 @@ describe('the form of what is selected', () => {
     useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
   })
 
+  it('keeps free-form questions separate from retry evidence on both blocks and connections', async () => {
+    const current = () => useDiagram.getState().model
+    const { recordQuestion } = useDiagram.getState()
+    for (const kind of ['nodes', 'edges'] as const) {
+      const target = () => current()[kind][0]!
+      const id = target().id
+      const key = '@question/1'
+      const event = { by: 'Sam', at: '2026-01-01T00:00:00Z' }
+      recordQuestion(target(), null, { ...event, state: 'unknown', note: 'Is this safe to repeat?' })
+      recordQuestion(target(), key, { ...event, state: 'assumed', note: 'Only once', source: 'Private test' })
+      expect(coreFindings(current())).toContainEqual(expect.objectContaining({ targetId: id, propertyKey: key, outcome: 'unverified' }))
+      expect(target().props).not.toHaveProperty(key)
+      expect(JSON.stringify(sharedModel(current(), false))).not.toContain('Private test')
+      recordQuestion(target(), key, { ...event, state: 'verified', note: 'No duplicate writes observed' })
+      expect(coreFindings(current())).not.toContainEqual(expect.objectContaining({ targetId: id, propertyKey: key }))
+      recordQuestion(target(), key, { ...event, state: 'unknown' })
+      expect(target().evidence?.[key]?.reviewHistory).toHaveLength(4)
+      const parsed = await parse(JSON.parse(JSON.stringify(current())), [core])
+      expect(parsed.ok && parsed.model[kind][0]!.evidence).toEqual(target().evidence)
+    }
+  })
+
   it('keeps the retry question, assumption and verification through undo, save and JSON import', async () => {
     const id = 'svc1->db1'
     useUi.setState({ selected: { nodes: [], edges: [id] } })
@@ -245,7 +267,7 @@ describe('the form of what is selected', () => {
     expect(evidence()?.confirmedBy).toBeUndefined()
     updateConnection(id, {}, ['retries'])
     expect(evidence()?.certainty).toBe('unknown')
-    expect(evidence()?.retryHistory?.map(row => row.count)).toEqual([undefined, 3, 0, 0])
+    expect(evidence()?.reviewHistory?.map(row => row.count)).toEqual([undefined, 3, 0, 0])
     reopened.edges[0]!.props.retries = 2
     const changed = await parse(reopened, [core])
     expect(changed.ok && changed.model.edges[0]!.evidence?.retries?.certainty).toBe('assumed')

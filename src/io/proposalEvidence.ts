@@ -1,3 +1,4 @@
+import { designQuestionKey } from '../model/retryReview.ts'
 import { isRecord } from '../model/guards.ts'
 import type { Evidence, Model, ModelEdge, ModelNode } from '../model/types.ts'
 
@@ -46,7 +47,8 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
   const props = isRecord(proposed.props) ? proposed.props : {}
   const evidence: Record<string, Evidence> = {}
   for (const [key, entry] of Object.entries(base.evidence ?? {})) {
-    if (key === '') {
+    if (designQuestionKey(key) && entry.certainty) evidence[key] = entry
+    else if (key === '') {
       // The block or connection itself: kept while nothing about its shape changed.
       if (level.every((field) => same(base[field as keyof typeof base], proposed[field]))) evidence[key] = entry
     } else if (props[key] !== undefined && same(base.props[key], props[key])) {
@@ -64,7 +66,7 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
     const changed = !same(base.props.retries, props.retries) || base.from !== proposed.from || base.to !== proposed.to
     evidence.retries = changed ? {
       ...marker(id, 'retries'), certainty: props.retries == null ? 'unknown' : 'assumed',
-      ...(previous.retryHistory && { retryHistory: previous.retryHistory }),
+      ...(previous.reviewHistory && { reviewHistory: previous.reviewHistory }),
     } : previous
   }
   if (level.some((field) => !same(base[field as keyof typeof base], proposed[field]))) evidence[''] = marker(id, '')

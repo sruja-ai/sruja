@@ -1,8 +1,8 @@
 import { draftStructureProblem } from './draftStructure.ts'
 import { planBlockTypeChange } from '../model/changeBlockType.ts'
 import { create } from 'zustand'
-import { recordRetries } from '../model/retryReview.ts'
-import type { JsonValue, Model, Props, RetryRecord } from '../model/types.ts'
+import { recordQuestion, recordRetries } from '../model/retryReview.ts'
+import type { JsonValue, Model, Props, EvidenceEvent } from '../model/types.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { emptyModel, idPrefix, nextId } from '../model/defaults.ts'
 import * as ops from '../model/ops.ts'
@@ -97,7 +97,8 @@ export type DiagramState = BlocksSlice &
     setDismissed: (key: string | readonly string[], dismissed: boolean) => void
     setDismissalNote: (key: string, note: string) => void
     /** Confirms one recorded value (by property key, or '' for the block or connection itself) as the person's own check. The origin stays as it was. One undo step. */
-    recordRetries: (id: string, record: RetryRecord) => void
+    recordQuestion: (target: Model['nodes'][number] | Model['edges'][number], key: string | null, record: EvidenceEvent) => void
+    recordRetries: (id: string, record: EvidenceEvent) => void
     confirmEvidence: (targetId: string, key: string) => void
     /** The level the diagram is drawn at, from C4 (spec 12). None of them: it is taken away. */
     setLevel: (level: DiagramLevel | undefined) => void
@@ -262,6 +263,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     removeWithContents: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, [...nodeIds, ...nodeIds.flatMap((id) => descendants(model, id))], edgeIds)),
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
     setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
+    recordQuestion: (target, key, record) => change(model => recordQuestion(model, target, key, record)),
     recordRetries: (id, record) => change(model => recordRetries(model, id, record)),
     confirmEvidence: (targetId, key) => {
       // Said as the comments and the review say it: the app holds no account, and a name it wrote itself
