@@ -1,6 +1,8 @@
 import { OAuth2Client } from 'google-auth-library'
 import { getApps, initializeApp } from 'firebase-admin/app'
-import { getAuth } from 'firebase-admin/auth'
+import { getAuth, type DecodedIdToken } from 'firebase-admin/auth'
+import { readGithubAccount } from './githubAccount.ts'
+import type { Who } from './http.ts'
 import type { SessionDeps } from './session.ts'
 
 /*
@@ -8,17 +10,37 @@ import type { SessionDeps } from './session.ts'
  * without any of this.
  */
 
-/** Builds the dependencies `startSession` needs. `googleClientId` is the OAuth client of Firebase's Google provider. */
-export function sessionDeps(googleClientId: string): SessionDeps {
+/** Builds the dependencies `startSession` needs. `googleClientId` is the OAuth client of Firebase's Google provider. Without `githubSignIn`, a GitHub sign-in is nobody. */
+export function sessionDeps(googleClientId: string, githubSignIn = false): SessionDeps {
   // Checking an ID token needs only the client id. No client secret is used or stored here.
   const client = new OAuth2Client(googleClientId)
   if (getApps().length === 0) initializeApp()
   const auth = getAuth()
+
+  /** Who a GitHub sign-in is for. The Google claims of the same user are left out: they were given to another sign-in. */
+  async function githubCaller(decoded: DecodedIdToken): Promise<Who | null> {
+    if (!githubSignIn) return null
+    const said = { uid: decoded.uid, signInProvider: 'github.com' }
+    const ids: unknown = decoded.firebase?.identities?.['github.com']
+    const sub = Array.isArray(ids) && ids.length === 1 ? (ids[0] as unknown) : undefined
+    if (typeof sub !== 'string' || sub === '') return null
+    // Firebase drops an unverified GitHub sign-in when the same address signs in with Google, and keeps the account.
+    // A token made before that is good for up to an hour, so the link is read again here.
+    const user = await auth.getUser(decoded.uid)
+    if (!user.providerData.some((one) => one.providerId === 'github.com' && one.uid === sub)) return null
+    const { githubSub, githubEmail, githubCheckedAt } = decoded
+    if (githubSub !== sub || typeof githubEmail !== 'string' || githubEmail === '' || typeof githubCheckedAt !== 'number') return said
+    // The address was true when GitHub was asked, so access ends seven days after that, however new the sign-in is.
+    return { ...said, personalGithub: true, authTime: Math.min(decoded.auth_time, githubCheckedAt), email: githubEmail, emailVerified: true }
+  }
+
   return {
+    ...(githubSignIn ? { verifyGithub: (accessToken: string) => readGithubAccount(accessToken) } : {}),
     async verifyFirebase(bearer) {
       try {
         // `true` also checks the session was not revoked, so a disabled or deleted account loses access at once.
         const decoded = await auth.verifyIdToken(bearer, true)
+        if (decoded.firebase?.sign_in_provider === 'github.com') return await githubCaller(decoded)
         const googleIds: unknown = decoded.firebase?.identities?.['google.com']
         // Fail closed when multiple Google identities are linked because array order is not guaranteed.
         const googleSub =
