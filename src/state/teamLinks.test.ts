@@ -112,6 +112,23 @@ describe('the link instance a diagram’s team link was, which the name alone do
     expect(JSON.parse(storage.entries.get(ORIGIN_MADE_KEY) ?? '')).toEqual({ d1: { linkMadeAt: made } })
   })
 
+  it('clears only the replaced share binding and keeps it across versions of the same share', () => {
+    const storage = fakeStorage()
+    for (const id of ['other', 'copy']) {
+      setOrigin(id, origin, storage)
+      bindOriginTo(id, made, storage)
+    }
+    setOrigin('copy', { ...origin, version: 4 }, storage)
+    expect(originMadeAtOf('copy', storage)).toBe(made)
+    setOrigin('copy', { share: 'qrstuvwxyz123456', version: 1 }, storage)
+    expect(originMadeAtOf('copy', storage)).toBeNull()
+    expect(originMadeAtOf('other', storage)).toBe(made)
+    bindOriginTo('copy', '2026-12-21T10:00:00.000Z', storage)
+    expect(originMadeAtOf('other', storage)).toBe(made)
+    forgetOrigin('copy', storage)
+    expect(originMadeAtOf('other', storage)).toBe(made)
+  })
+
   it('binds nothing that is not a linkMadeAt, and forgets the binding with the origin', () => {
     const storage = fakeStorage()
     bindOriginTo('d1', made, storage)

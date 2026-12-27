@@ -88,14 +88,11 @@ export async function followPageLinks(address: { hash: string; search: string },
   const link = sharedLinkIn(address.hash)
   if (link) {
     const before = useDiagrams.getState().id
-    // A link to one exact version may name one finding of it (`&r=`, `&t=`): the review opens at its card, and nowhere else.
     const hash = address.hash
     const fields = new URLSearchParams(hash.replace(/^#/, ''))
     const hasFinding = fields.has('r') || fields.has('t')
     const version = link.key === null ? link.version : undefined
     let landed: Promise<void> | null = null
-    // Called with the file ids of the diagrams the link opened, now or after a sign-in its toast asked for: the link comes out
-    // of the address, and a finding it names is landed on among those diagrams and no others, each by the id the file gave it.
     const openedWith = (fileIds: readonly string[]) => {
       takeOutOfAddress(withoutExample(address.search), false)
       if (!hasFinding) return
@@ -106,9 +103,7 @@ export async function followPageLinks(address: { hash: string; search: string },
         .catch(() => useUi.getState().toast('info', 'The linked question could not be shown. Try opening the link again.'))
     }
     await followSharedLink(address.hash, openedWith)
-    // Not where nothing was opened: a talk would then start on the person's own diagram.
     const opened = useDiagrams.getState().id !== before
-    // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
     const here = hasFinding ? null : linkTargetIn(hash)
     if (opened && here) await landAt(here)
     if (opened && here?.lens) visitLens(here.lens, true)

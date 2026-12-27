@@ -192,14 +192,15 @@ describe('opening an exact version team link', () => {
   it('keeps ordinary unversioned team links and sealed links working', async () => {
     shareFetchIs(async (input) => {
       const url = String(input)
-      if (url.endsWith(`/s/${LINK}`)) {
-        return jsonResponse({ diagram: V2, version: 2, expiresAt: '2027-03-01T00:00:00.000Z', title: 'Checkout' })
+      if (url.endsWith(`/s/${LINK}?view=portfolio`)) {
+        return jsonResponse({ diagram: V2, version: 2, linkMadeAt: MADE_A, expiresAt: '2027-03-01T00:00:00.000Z', title: 'Checkout' })
       }
       return jsonResponse({ error: 'none' }, 404)
     })
 
     const takeOut = vi.fn()
     const teamResult = await followPageLinks({ hash: `#s=${LINK}`, search: '' }, takeOut)
+    expect(originMadeAtOf(useDiagrams.getState().id)).toBe(MADE_A)
     expect(teamResult).toEqual({ talk: false, opened: true })
     expect(useDiagram.getState().model.nodes.map((one) => one.name)).toEqual(['Orders v2'])
     expect(takeOut).toHaveBeenCalledWith('', false)

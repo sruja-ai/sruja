@@ -157,7 +157,7 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
       }
     }
     const fetched = requestedVersion === undefined
-      ? await fetchTeamShare(link.id, token).then((reply) => (reply.ok ? { ok: true as const, value: { diagram: reply.value.diagram, version: reply.value.version ?? 1 } } : reply))
+      ? await fetchTeamShare(link.id, token, true).then((reply) => (reply.ok ? { ok: true as const, value: { diagram: reply.value.diagram, version: reply.value.version ?? 1, linkMadeAt: reply.value.linkMadeAt } } : reply))
       : await fetchTeamVersion(link.id, requestedVersion, token).then((reply) => (reply.ok ? { ok: true as const, value: { diagram: reply.value.diagram, version: requestedVersion, linkMadeAt: reply.value.linkMadeAt } } : reply))
     if (!current()) return
     if (!fetched.ok && fetched.reason === 'team' && auth.current()?.provider === 'github') {
@@ -194,13 +194,10 @@ async function openSharedLink(ctx: DiagramsContext, link: SharedLink | { id: str
     const baseTitle = result.name || UNTITLED_DIAGRAM
     const title = link.version === undefined ? baseTitle : `${baseTitle} (version ${link.version})`
     const prepared = link.version === undefined ? result : { ...result, name: title }
-    // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
-    // apart from what this browser has. Recorded before the copy is on screen, where the newer version bar reads it. A
-    // copy of one exact version is bound to the link instance the service confirmed for it; the latest is bound by the
-    // first reading of the link, as a diagram this page published is.
+    // Use the identity returned with the drawing, before another link can reuse its name.
     const recordOrigin = (id: string) => {
       setOrigin(id, { share: link.id, version: openedVersion }, ctx.storage())
-      if (requestedMadeAt !== undefined) bindOriginTo(id, requestedMadeAt, ctx.storage())
+      if (fetched.value.linkMadeAt) bindOriginTo(id, fetched.value.linkMadeAt, ctx.storage())
     }
     const opened = await ctx.importMany(prepared, title, ' from a shared link', () => !current() || isHeard(), false, recordOrigin)
     if (opened === null) {
@@ -314,7 +311,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     openShared: (link, clear) => withInputWatched((isHeard) => openSharedLink(ctx, link, clear, isHeard)),
 
-    openTeamVersion: async (share, n, text, isWanted, keepsSheet = isWanted !== undefined) => {
+    openTeamVersion: async (share, n, text, isWanted, keepsSheet = isWanted !== undefined, linkMadeAt) => {
       // What one account may open is not saved or shown once another is signed in, nor once the sheet that asked has closed.
       const owner = ownerOf(firebaseAuth().current())
       const isStale = () => owner !== ownerOf(firebaseAuth().current()) || isWanted?.() === false
@@ -331,7 +328,10 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       const title = result.name || ctx.current().name.replace(/( \(version \d+\)( \(\d+\))?)+$/, '') || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
       // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
-      const recordOrigin = (id: string) => setOrigin(id, { share, version: n }, ctx.storage())
+      const recordOrigin = (id: string) => {
+        setOrigin(id, { share, version: n }, ctx.storage())
+        if (linkMadeAt) bindOriginTo(id, linkMadeAt, ctx.storage())
+      }
       const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link', isStale, keepsSheet, recordOrigin)
       if (opened === null) return false
       ctx.tellOpened(named, opened, result)

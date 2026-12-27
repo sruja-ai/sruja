@@ -1028,7 +1028,7 @@ describe('the publish flow', () => {
   it('brings the latest back, and clears the conflict', async () => {
     await openOrders()
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}?view=portfolio`)) {
         const headers = new Headers(init.headers)
         expect(headers.get('Authorization')).toContain('a-token')
         return new Response(JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), expiresAt: UNTIL, title: 'Orders', version: 2 }), { status: 200 })
@@ -1058,7 +1058,7 @@ describe('the publish flow', () => {
       },
     })
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}?view=portfolio`)) {
         return new Response(JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), expiresAt: UNTIL, title: 'Orders', version: 2 }), { status: 200 })
       }
       return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
