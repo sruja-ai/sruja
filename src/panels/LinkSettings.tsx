@@ -74,8 +74,9 @@ export function HooksBlock({
       ) : (
         <>
           <p className="share__note" id={HOOK_HELP_ID}>
-            Post publish updates to Slack, Microsoft Teams Workflows, Google Chat, or Azure Logic Apps (up to 3
-            channels). Announcements are not personal review requests and grant no diagram access.
+            Post publish updates (title, publisher email, optional note, changes, and link — never the diagram body) to
+            Slack, Microsoft Teams Workflows, Google Chat, or Azure Logic Apps (up to 3 channels). Announcements are not
+            personal review requests and grant no diagram access.
           </p>
           <label className="field">
             <span className="field__label">Incoming webhook URL</span>
@@ -97,12 +98,11 @@ export function HooksBlock({
           {guideOpen && (
             <ul id={HOOK_GUIDE_ID} className="share__list share__note">
               <li><strong>Slack:</strong> Create an incoming webhook for the channel and paste its <code>hooks.slack.com</code> URL.</li>
-              <li><strong>Microsoft Teams Workflows:</strong> Add a workflow that posts webhook requests to a channel and paste its <code>.logic.azure.com</code> URL (legacy <code>.webhook.office.com</code> URLs also work).</li>
+              <li><strong>Microsoft Teams Workflows and Azure Logic Apps:</strong> This service only accepts HTTPS <code>.logic.azure.com</code> hosts and posts plain JSON <code>{'{ "text": "..." }'}</code>. Current Teams Workflows URLs may use another host or payload format and are not guaranteed to work. If your URL is refused, copy and share the diagram link instead.</li>
               <li><strong>Google Chat:</strong> Add a webhook to the space and paste its <code>chat.googleapis.com</code> URL.</li>
-              <li><strong>Azure Logic Apps:</strong> Paste the HTTP trigger URL under <code>.logic.azure.com</code>.</li>
-              <li>Only <code>https://</code> URLs on the default port are accepted. Full URLs stay on the server; only the host and last four characters appear here.</li>
-              <li><strong>Publish updates:</strong> After a new version is saved (not the first publish), Sruja sends JSON <code>{'{ "text": "..." }'}</code> with the title, version, publisher email, optional note, up to 20 change-summary lines (plus a count of remaining lines), and a link to open where it changed. The diagram body is not sent.</li>
-              <li><strong>Delivery and tests:</strong> <strong>Send a test</strong> posts <code>Test from Sruja. Updates to {'<title>'} will be told here.</code> right away. Posts time out after 5 seconds, accept any 2xx response, and do not follow redirects. Three missed publish updates in a row turn a channel off; remove and re-add it to turn it back on.</li>
+              <li><strong>Privacy:</strong> Only HTTPS URLs on supported hosts are accepted. Full URLs stay on the server; only the host and last four characters appear here.</li>
+              <li><strong>What gets sent:</strong> After a new version is saved (not the first publish), Sruja posts JSON <code>{'{ "text": "..." }'}</code> with the title, version, publisher email, optional note, up to 20 change-summary lines (plus a count of remaining lines), and a link to open where it changed.</li>
+              <li><strong>Tests and pauses:</strong> <strong>Send a test</strong> posts <code>Test from Sruja. Updates to {'<title>'} will be told here.</code> right away. Three missed publish updates in a row turn a channel off; remove and re-add it to turn it back on.</li>
             </ul>
           )}
         </>
