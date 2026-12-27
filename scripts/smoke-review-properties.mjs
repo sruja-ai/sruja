@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { checkReviewNames } from './smoke-review-names.mjs'
 import { cardOf, openExampleReview } from './smoke-review-return.mjs'
 
-/** "change packs" goes away with the review, so the focus goes to the tab of the properties it opens, with nothing selected. */
+/** "Choose checks" goes away with the review, so the focus goes to the tab of the properties it opens, with nothing selected. */
 async function checkChangePacks(browser, url) {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
     const touch = viewport.width === 390
@@ -11,7 +11,7 @@ async function checkChangePacks(browser, url) {
     try {
       await page.goto(url)
       await openExampleReview(page, start => touch ? start.tap() : start.click())
-      const change = page.getByRole('button', { name: 'change packs', exact: true })
+      const change = page.getByRole('button', { name: 'Choose checks', exact: true })
       const ways = { Enter: () => change.press('Enter'), Space: () => change.press('Space'), pointer: () => touch ? change.tap() : change.click() }
       for (const [way, press] of Object.entries(ways)) {
         if (!touch) {
@@ -21,7 +21,7 @@ async function checkChangePacks(browser, url) {
         }
         await change.waitFor()
         await press()
-        await page.locator('#tab-properties:focus').waitFor().catch(() => assert.fail(`"change packs" by ${way} at ${viewport.width} px left the focus outside the properties`))
+        await page.locator('#tab-properties:focus').waitFor().catch(() => assert.fail(`"Choose checks" by ${way} at ${viewport.width} px left the focus outside the properties`))
         await page.getByRole('region', { name: 'Packs' }).waitFor()
         assert.equal(await page.locator('.react-flow__node.selected').count(), 0, 'the selection was kept')
         await page.locator('#tab-review').click()

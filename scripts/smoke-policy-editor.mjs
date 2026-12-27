@@ -151,7 +151,7 @@ export async function checkPolicyEditor(browser, url) {
   await checkPolicyDiscoveryFromPacks(browser, url)
 }
 
-/** Verifies reaching the policy editor from Review → change packs by keyboard and touch, focus return, and session vs saved persistence (#864). */
+/** Verifies reaching the policy editor from Review → Choose checks by keyboard and touch, focus return, and session vs saved persistence (#864). */
 async function checkPolicyDiscoveryFromPacks(browser, url) {
   for (const [width, height] of [[1366, 768], [390, 844]]) {
     const phone = width === 390
@@ -165,7 +165,7 @@ async function checkPolicyDiscoveryFromPacks(browser, url) {
       if (!(await tab.isVisible())) await act(page.getByRole('button', { name: /review panel/i }).first())
       await tab.waitFor()
       if ((await tab.getAttribute('aria-selected')) !== 'true') await act(tab)
-      await act(page.getByRole('button', { name: 'change packs', exact: true }))
+      await act(page.getByRole('button', { name: 'Choose checks', exact: true }))
       const trigger = page.getByRole('button', { name: 'Create or import a policy', exact: true })
       await trigger.waitFor()
       await trigger.scrollIntoViewIfNeeded()

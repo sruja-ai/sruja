@@ -1,16 +1,10 @@
 import { plural } from '../model/summary.ts'
 import type { Model } from '../model/types.ts'
-import type { Question } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
 
 /** The keys with the one named in or out: a card's list is open or closed. */
 export function toggled(keys: readonly string[], key: string): string[] {
   return keys.includes(key) ? keys.filter((one) => one !== key) : [...keys, key]
-}
-
-/** How many questions a pack asks: one for each card, as the tab's count has it. */
-export function countOf(questions: readonly Question[]): number {
-  return questions.length
 }
 
 /** What a question is about when it is several things: "4 blocks", "2 connections", or both. */
