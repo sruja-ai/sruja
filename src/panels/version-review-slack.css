@@ -21,6 +21,11 @@
 .version-review-slack__actions .button {
   min-height: var(--control-l);
 }
+/* Takes no gap of the block while nothing is offered or said. Not hidden: a screen reader must know of the status before words are put in it. */
+.version-review-slack__actions:empty,
+.version-review-slack [role='status']:empty {
+  position: absolute;
+}
 @media (pointer: coarse) {
   .version-review-slack__reviewer .button,
   .version-review-slack__actions .button {
