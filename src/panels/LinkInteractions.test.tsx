@@ -245,10 +245,10 @@ it('undoes Stopping… and says so when the check of the sign-in throws while st
 
 it('shows no stop error and sends no DELETE when the account switches while idToken is in flight', async () => {
   const request = stubService(() => json(null))
-  let current: typeof who = who
+  let current: typeof who | null = who
   let rejectToken!: (error: Error) => void
   let resolveToken!: (token: string | null) => void
-  const idToken = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce('ana-token')
+  const idToken = vi.fn<() => Promise<string | null>>().mockResolvedValue('ana-token')
   firebaseAuthIs({
     ...originalAuth,
     available: true,
@@ -258,30 +258,44 @@ it('shows no stop error and sends no DELETE when the account switches while idTo
   })
   const sheet = settings(row, owner)
   sheet.draw()
+  await settle()
 
-  // Rejection path after account switch: no error shown to the next account.
-  idToken.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectToken = reject }))
+  // Rejection path after account switch: no error shown to ben, and ana's button resets.
   sheet.click('Stop sharing')
+  idToken.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectToken = reject }))
   expect(sheet.click('Stop the link')).toContain('Stopping…')
   current = { uid: 'ben', email: 'ben@work.example', hd: 'work.example' }
   rejectToken(new Error('offline'))
   await settle()
-  const afterReject = sheet.draw()
-  expect(afterReject).not.toContain('Your sign-in could not be checked')
-  expect(afterReject).not.toContain('Stopping…')
-  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
-
-  // Resolution path after account switch: DELETE is never sent with the new account's token.
+  expect(sheet.draw()).not.toContain('Your sign-in could not be checked')
   current = who
+  expect(sheet.draw()).not.toContain('Stopping…')
+  expect(sheet.button('Stop the link').disabled).toBe(false)
+  await settle()
+
+  // Resolution path after account switch: DELETE is never sent with ben's token, and ana's button resets.
   idToken.mockImplementationOnce(() => new Promise((resolve) => { resolveToken = resolve }))
-  sheet.draw()
   expect(sheet.click('Stop the link')).toContain('Stopping…')
   current = { uid: 'ben', email: 'ben@work.example', hd: 'work.example' }
   resolveToken('ben-token')
   await settle()
+  current = who
   expect(sheet.draw()).not.toContain('Stopping…')
+  expect(sheet.button('Stop the link').disabled).toBe(false)
   expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
   expect(sheet.onClose).not.toHaveBeenCalled()
+  await settle()
+
+  // Sign-out path while idToken is pending: reset Stopping… and ask to sign in instead of returning silently.
+  idToken.mockImplementationOnce(() => new Promise((resolve) => { resolveToken = resolve }))
+  expect(sheet.click('Stop the link')).toContain('Stopping…')
+  current = null
+  resolveToken(null)
+  await settle()
+  const afterSignOut = sheet.draw()
+  expect(afterSignOut).toContain('Sign in to stop this link.')
+  expect(afterSignOut).not.toContain('Stopping…')
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([])
 })
 
 it('keeps the row expiry when the service refuses a request and shows the next link’s service expiry and version', async () => {
