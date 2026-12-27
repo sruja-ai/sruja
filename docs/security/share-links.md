@@ -32,8 +32,9 @@ service, and each is fixed in a pull request of its own. Nothing has been put ou
   not open (`src/io/shareCrypto.ts`).
 - **The key goes nowhere but the link.** The app asks for a share by its name alone. Once the
   diagram is open, the link is taken out of the page's address with `history.replaceState`. The two
-  links out of the status bar carry `rel="noopener noreferrer"`. There is no analytics and no error
-  reporting in `src`.
+  links out of the status bar carry `rel="noopener noreferrer"`. The measurement never sees the
+  address of a share — its query and fragment are stripped from whatever is sent — and error reports
+  carry no page address and no share links. Both are documented on the privacy page.
 - **A link preview cannot reach the sealed bytes.** A chat or mail program that looks at the link
   asks for the page, `https://sruja-ai.github.io/`, and never for the service. Only the app's own code asks
   the service, and only with the name from after the `#`.

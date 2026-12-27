@@ -6,9 +6,11 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { label, panelTest, type Control } from '../testing/panelTest.ts'
+import { githubSignInIs } from '../io/githubSignIn.ts'
 import { SignInError } from '../io/signInError.ts'
 import { useUi } from '../state/ui.ts'
 import { MyLinks } from './MyLinks.tsx'
+import { clearSignInRefusal } from './signInRefusal.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -40,18 +42,19 @@ const watched: Watching = {
   id: 'cbcdefghijklmnop', title: '', latestVersion: 3, lastSeenVersion: 2, publishedAt: date, summary: '',
 }
 let who: SignedIn | null
-let notify: (next: SignedIn | null) => void
+const listeners = new Set<(next: SignedIn | null) => void>()
 let shares: MyShare[]
 let watching: Watching[]
 let refusal: string | null
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 const token = vi.fn<() => Promise<string | null>>()
 const signIn = vi.fn<() => Promise<SignedIn | null>>()
+const signInGithub = vi.fn<() => Promise<SignedIn | null>>()
 const signOut = vi.fn<() => Promise<void>>()
 
 function changeAccount(next: SignedIn | null) {
   who = next
-  notify(next)
+  for (const listen of [...listeners]) listen(next)
 }
 
 const request = vi.fn<typeof fetch>(async (url, init) => {
@@ -70,6 +73,7 @@ const request = vi.fn<typeof fetch>(async (url, init) => {
 })
 
 beforeEach(() => {
+  githubSignInIs(false)
   panel.reset()
   who = account
   shares = [team, anyone]
@@ -83,11 +87,11 @@ beforeEach(() => {
   })
   signOut.mockReset().mockImplementation(async () => changeAccount(null))
   firebaseAuthIs({
-    ...originalAuth, available: true, current: () => who, idToken: token, signInWithGoogle: signIn,
+    ...originalAuth, available: true, current: () => who, idToken: token, signInWithGoogle: signIn, signInWithGithub: signInGithub,
     signOut,
     whenChanged: (heard) => {
-      notify = heard
-      return () => {}
+      listeners.add(heard)
+      return () => { listeners.delete(heard) }
     },
   })
   shareServiceIs('https://share.example')
@@ -96,6 +100,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  githubSignInIs(null)
+  clearSignInRefusal()
+  listeners.clear()
   panel.dispose()
   vi.restoreAllMocks()
   firebaseAuthIs(originalAuth)
@@ -231,11 +238,42 @@ it('says when a sign-out does not go through, keeps the links, and clears them o
 
 it('explains a blocked window when the Workspace is tried again', async () => {
   who = { ...account, hd: null, sessionFailed: true }
-  signIn.mockRejectedValueOnce(new SignInError('popup-blocked'))
+  signIn.mockRejectedValueOnce(new SignInError('popup-blocked', 'google'))
   draw()
   click('Try again')
   await vi.waitFor(() => expect(draw()).toMatch(/role="alert"[^>]*>Your browser blocked/))
   expect(button('Try again').disabled).toBe(false)
+})
+
+it('names a GitHub account, and tries that one again', async () => {
+  const github = { uid: 'owner', email: null, hd: null, provider: 'github', sessionFailed: true } as const
+  who = github
+  signInGithub.mockImplementation(async () => {
+    changeAccount({ ...github, email: 'ana@mail.example', sessionFailed: undefined, personalGithub: true })
+    return who
+  })
+  const html = draw()
+  expect(html).toContain('Signed in with GitHub<')
+  expect(html).toContain('could not confirm your GitHub account')
+  click('Try again')
+  await vi.waitFor(() => expect(draw()).toContain('Signed in with GitHub as ana@mail.example'))
+  expect(draw()).not.toContain('could not confirm')
+  expect(signIn).not.toHaveBeenCalled()
+})
+
+it('keeps the reason on show when a GitHub account is signed out during Try again', async () => {
+  who = { uid: 'owner', email: null, hd: null, provider: 'github', sessionFailed: true }
+  signInGithub.mockImplementation(async () => {
+    changeAccount(null)
+    throw new SignInError('unverified-email', 'github')
+  })
+  draw()
+  click('Try again')
+  await vi.waitFor(() => {
+    const html = draw()
+    expect(html).toContain('Sign in to see the links')
+    expect(html).toMatch(/role="alert"[^>]*>GitHub has not verified/)
+  })
 })
 
 it('does not report a sign-in error when the sign-in worked and only the links could not be read', async () => {
@@ -247,4 +285,42 @@ it('does not report a sign-in error when the sign-in worked and only the links c
   click('Try again')
   await vi.waitFor(() => expect(draw()).toContain('We tried again, and the Workspace still could not be confirmed.'))
   expect(draw()).not.toContain('Could not sign you in')
+})
+
+const github: SignedIn = { ...account, hd: null, provider: 'github', personalGithub: true }
+
+it.each([['Google to GitHub', account, github], ['GitHub to Google', github, account]])('does not bring the lists back when a refresh after an unwatch ends after a switch from %s', async (_label, before, after) => {
+  who = before
+  watching = [watched, { ...watched, id: 'dbcdefghijklmnop' }]
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Team orders'))
+  const row = request.getMockImplementation()!
+  let answer: () => void = () => {}
+  request.mockImplementation(async (url, init) => {
+    const response = await row(url, init)
+    // Only the refresh of the first sign-in waits.
+    if (String(url).endsWith('/me/shares') && who === before) await new Promise<void>((resolve) => { answer = resolve })
+    return response
+  })
+  try {
+    rowButton(watched.id, 'Stop').onClick()
+    await vi.waitFor(() => expect(request.mock.calls.filter(([url]) => String(url).endsWith('/me/shares'))).toHaveLength(2))
+    shares = []
+    watching = []
+    changeAccount(after)
+    draw()
+    await settle()
+    answer()
+    await settle()
+    expect(draw()).toContain('No links yet')
+    expect(draw()).not.toContain('dbcdefghijklmnop')
+  } finally {
+    request.mockImplementation(row)
+  }
+})
+
+it('names no provider and offers no sign-in to repeat when the account could not be read', () => {
+  who = { ...account, hd: null, provider: 'unknown', sessionFailed: true }
+  expect(draw()).toContain('Check your connection, then reload the page.')
+  expect(draw()).not.toMatch(/GitHub|Workspace just now|Try again/)
 })

@@ -4,11 +4,12 @@ import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog, type DialogOpener } from './Dialog.tsx'
 import { DirectoryListingControl } from './DirectoryListingControl.tsx'
+import { isGithubSignInOn } from '../io/githubSignIn.ts'
 import { sharedLinkIn } from '../io/share.ts'
 import { makeLinkWaitReason, teamBlockerNote, worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
 import { asksPerson } from './shareFlows.ts'
-import { SignInWithGoogle } from './SignInWithGoogle.tsx'
+import { SignInButtons } from './SignInButtons.tsx'
 import { EvidenceOption } from './EvidenceOption.tsx'
 import { ExternalLinksOmitted } from './ExternalLinksOmitted.tsx'
 import { LinkedSystemsShared } from './LinkedSystemsShared.tsx'
@@ -82,7 +83,7 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
               />
               <span className="share__mode-words">
                 <strong>My team</strong>
-                <span>{sheet.personalTeam ? 'Choose people by their Google account email.' : sheet.teamReady ? 'Choose who in your Workspace can open it.' : 'Choose who can open it.'} Teammates can watch for new versions. We can read it.</span>
+                <span>{sheet.personalTeam ? isGithubSignInOn() ? 'Choose people by the email address they sign in with.' : 'Choose people by their Google account email.' : sheet.teamReady ? 'Choose who in your Workspace can open it.' : 'Choose who can open it.'} Teammates can watch for new versions. We can read it.</span>
               </span>
             </label>
             {/* Outside the label: a press on the sign-in must not count as a press on the choice, and the choice is read
@@ -90,7 +91,8 @@ export function ShareSheet({ sheet, actions, linkAccess, children, denied, opene
             {teamNote !== null && (
               <div className="share__mode-sign-in">
                 <p id="share-team-note" className="share__note">{teamNote}</p>
-                <SignInWithGoogle quiet={sheet.mode !== 'team'} />
+                {/* A service that takes no personal accounts has nothing for a GitHub account here. */}
+                <SignInButtons quiet={sheet.mode !== 'team'} googleOnly={sheet.teamBlocker === 'workspace-required'} />
               </div>
             )}
           </div>

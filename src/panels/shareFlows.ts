@@ -10,7 +10,8 @@ import { otherPacksOf } from '../packs/appRegistry.ts'
 import type { Landing, PublishedEntry } from '../io/compare.ts'
 import { endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, sendTeamShare, shareRefusalReason } from '../io/share.ts'
 import type { Refusal } from '../io/share.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf, isPersonalAccount } from '../io/firebaseAuth.ts'
+import { signInForTeamLinksMessage } from '../io/githubSignIn.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import type { Audience } from '../io/linkAccess.ts'
 import { isRecord } from '../model/guards.ts'
@@ -31,34 +32,31 @@ import type { ShareSheet as Sheet, TeamLinkBlocker, TeamPublish } from './share.
 /** How long the Copy button says it has copied. */
 export const COPIED_FOR = 2000
 
-type Account = Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle'>
+type Account = Pick<SignedIn, 'hd' | 'sessionFailed' | 'personalGoogle' | 'personalGithub'>
 
 /**
  * Returns why this account cannot make a team link, or null when it can. Firebase keeps a sign-in for as long as the
- * browser does, but the service records a personal account (`personalGoogle`) only during the sign-in itself. An account
+ * browser does, but the service records a personal account (`isPersonalAccount`) only during the sign-in itself. An account
  * signed in before the service did so is therefore signed in everywhere, yet has to sign in once more for team links.
  */
 function teamLinkBlockerOf(sheet: Sheet, who: Account | null): TeamLinkBlocker | null {
   if (!who) return 'signed-out'
   if (who.hd) return null
   if (who.sessionFailed) return 'check-unfinished'
-  if (who.personalGoogle && (sheet.personalEnabled || sheet.team)) return null
-  if (sheet.check === 'asking') return who.personalGoogle ? 'service-not-asked' : 'account-unchecked'
+  if (isPersonalAccount(who) && (sheet.personalEnabled || sheet.team)) return null
+  if (sheet.check === 'asking') return isPersonalAccount(who) ? 'service-not-asked' : 'account-unchecked'
   return sheet.personalEnabled ? 'account-unchecked' : 'workspace-required'
 }
 
 /** Adds what the signed-in account may do to the sheet. A personal account also needs a service that takes personal team links (`personalEnabled`). */
 export function withAuth(sheet: Sheet, who: Account | null, available: boolean): Sheet {
-  const personalTeam = !!who?.personalGoogle && !who.hd && !who.sessionFailed
+  const personalTeam = !!who && isPersonalAccount(who) && !who.hd && !who.sessionFailed
   const teamBlocker = teamLinkBlockerOf(sheet, who)
   return { ...sheet, personalTeam, ...(personalTeam ? { teamAudience: 'named' } : {}), canTeam: available, teamReady: teamBlocker === null, teamBlocker }
 }
 
 /** Whether the service asks for the proof of a person before it keeps a share. */
 export const asksPerson = (check: Sheet['check']): check is string => check !== 'asking' && check !== 'none' && check !== 'no-answer'
-
-/** What is said where an ask of the service wants a sign-in it did not get. */
-const SIGN_IN_FIRST = 'Sign in with Google to make a team link.'
 
 /** What is said where what this browser kept of its last publish cannot be read: nothing goes out blind, and the latest, fetched anew, takes its place. */
 const RECORD_UNREADABLE = 'What this browser kept of the last publish could not be read. Reload the latest, then publish again.'
@@ -96,7 +94,8 @@ export async function publishTeamUpdate(
   say({ ...what.team, publishing: true, conflict: false, summary: null })
   const uid = firebaseAuth().current()?.uid
   // The publish goes on for the diagram it was started for, whatever is opened meanwhile. Another account ends it.
-  const isSameAccount = () => uid === firebaseAuth().current()?.uid
+  const owner = ownerOf(firebaseAuth().current())
+  const isSameAccount = () => owner === ownerOf(firebaseAuth().current())
   const diagram = useDiagrams.getState().id
   const current = () => isSameAccount() && diagram === useDiagrams.getState().id
   try {
@@ -105,7 +104,7 @@ export async function publishTeamUpdate(
     const token = await firebaseAuth().idToken()
     if (!isSameAccount()) return
     if (!token) {
-      say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
+      say({ ...what.team, publishing: false }, signInForTeamLinksMessage())
       return
     }
     let record = ownedRecordOf(what.id, storage)
@@ -306,11 +305,12 @@ export async function reloadLatestTeam(
   const isWanted = what.isWanted ?? (() => true)
   const uid = firebaseAuth().current()?.uid
   const diagram = useDiagrams.getState().id
-  const current = () => uid === firebaseAuth().current()?.uid && diagram === useDiagrams.getState().id
+  const owner = ownerOf(firebaseAuth().current())
+  const current = () => owner === ownerOf(firebaseAuth().current()) && diagram === useDiagrams.getState().id
   const token = await firebaseAuth().idToken()
   if (!current()) return
   if (!token) {
-    say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
+    say({ ...what.team, publishing: false }, signInForTeamLinksMessage())
     return
   }
   const fetched = await fetchTeamShare(what.id, token)
@@ -325,7 +325,7 @@ export async function reloadLatestTeam(
   // A reply that does not say its version is not opened: a guess could let the next publish replace a newer one.
   const { version } = fetched.value
   const opened = version !== undefined && (await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted))
-  if (uid !== firebaseAuth().current()?.uid) return
+  if (owner !== ownerOf(firebaseAuth().current())) return
   if (!opened) {
     // The next publish stands on the latest only once the person has it in front of them, so the conflict stays.
     if (isWanted()) say({ ...what.team }, LATEST_NOT_OPENED)
@@ -371,7 +371,7 @@ export async function stopActiveShare(
     apply((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
     const token = await firebaseAuth().idToken()
     if (!token) {
-      apply((sheet) => ({ ...sheet, doing: 'nothing', trouble: SIGN_IN_FIRST }))
+      apply((sheet) => ({ ...sheet, doing: 'nothing', trouble: signInForTeamLinksMessage() }))
       return
     }
     const ended = await endTeamShare(what.teamId, token)

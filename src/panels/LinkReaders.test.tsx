@@ -120,6 +120,30 @@ it('drops a forwarded link response on sign-out and tells a denied colleague onl
   expect(clear).not.toHaveBeenCalled()
 })
 
+const github = { uid: 'ana', hd: null, email: 'ana@work.example', provider: 'github', personalGithub: true } as const
+
+it.each([['Google to GitHub', owner, github], ['GitHub to Google', github, owner]])('does not open a diagram that arrives after the same account switched from %s', async (_label, before, after) => {
+  const made = await makeTeamLink(creation)
+  if (!made.ok) throw new Error(made.trouble)
+  let who: typeof owner | typeof github = before
+  let next = after
+  firebaseAuthIs({ ...original, available: true, current: () => who, idToken: async () => 'ana' })
+  shareFetchIs(async (input, init) => {
+    const reply = await service.request(input, init)
+    who = next
+    return reply
+  })
+  const clear = vi.fn()
+  const count = useDiagrams.getState().listing.length
+  await useDiagrams.getState().openShared({ id: made.id, key: null }, clear)
+  expect(clear).not.toHaveBeenCalled()
+  expect(useDiagrams.getState().listing).toHaveLength(count)
+  // The same answer is opened when the sign-in stays as it is.
+  who = next = before
+  await useDiagrams.getState().openShared({ id: made.id, key: null }, clear)
+  expect(clear).toHaveBeenCalledOnce()
+})
+
 it('sends nothing when the account changes first, and remembers a link the service made whatever happens next', async () => {
   let who = owner
   const sent = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

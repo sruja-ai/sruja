@@ -104,7 +104,7 @@
 
       <p>
         Sruja (<a href="https://sruja.ai">sruja.ai</a>) is an architecture diagram editor that runs in your browser.
-        There are no ads, and no analytics or tracking scripts. In short:
+        There are no ads. In short:
       </p>
       <ul>
         <li>You can draw without an account. Your diagrams stay in your browser unless you save or share them elsewhere.</li>
@@ -115,6 +115,7 @@
           <strong>My team</strong> links need a Google sign-in. The share service stores these diagrams in a form it can
           read, with the email addresses of the people who work on them.
         </li>
+        <li>The site counts pages and features through a cookieless service that sets no cookies and learns nothing that names you (<a href="#usage-measurement">Usage measurement</a>).</li>
         <li>If the app breaks, the hosted site sends a short <a href="#error-reports">error report</a>.</li>
       </ul>
 
@@ -201,8 +202,8 @@
           you watch.
         </li>
         <li>
-          <strong>Google's sign-in script:</strong> signing in loads a script from Google. On phones and in Safari, that
-          script loads when the app opens, even if you never sign in.
+          <strong>Google's sign-in script:</strong> signing in uses a script from Google. It can load when you open a screen
+          that offers sign-in, such as Share. While you are signed in, it can also load when the app opens.
         </li>
         <li>
           <strong>Deleting your account:</strong> Sruja has no button for this yet. Signing out, or removing Sruja in your
@@ -278,6 +279,19 @@
         account. It stores a keyed hash instead of the address or account ID, and marks each count for deletion after two
         minutes. Google Cloud also keeps request logs, which can include your IP address, the time and the ID of the link
         you opened.
+      </p>
+
+      <h2 id="usage-measurement">Usage measurement</h2>
+      <p>
+        The site counts which pages are opened and, as feature events are added, which features are used through Umami
+        (<a href="https://umami.is">umami.is</a>), a measurement service run without cookies. A count records the page
+        address, without its query or fragment, the page you came from, the site the page was opened on, the browser
+        and platform, the screen size, the browser language, and a rough country taken from your IP address; the
+        address itself is not kept. On the app page the title is sent only as the site's name, so the names you give
+        your diagrams and systems never leave the browser; the home page sends its own public title. Umami sets no
+        cookies, stores nothing in your browser, and receives nothing that names you, so its records are counts of
+        visits and feature use, not profiles of people. Your diagrams, files and sign-in are never part of what it
+        sends, and the editor works the same if the script is blocked.
       </p>
 
       <h2 id="error-reports">Error reports</h2>

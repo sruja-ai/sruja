@@ -119,7 +119,7 @@ it('shows no Workspace for a personal account, and says when the check of it did
   account = { state: 'signed-in', who: { ...ana, hd: null } }
   expect(draw()).not.toContain('Workspace')
   account = { state: 'signed-in', who: { ...ana, hd: null, sessionFailed: true } }
-  expect(draw()).toContain('We could not confirm your Workspace, so team links stay off. Open My links to try again.')
+  expect(draw()).toContain('We could not confirm your account, so team links stay off. Open My links to try again.')
 })
 
 it('says it is signing out, ignores a second press, and says when it did not go through', async () => {

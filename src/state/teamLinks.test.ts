@@ -35,6 +35,7 @@ const record: TeamLinkRecord = {
 /** A signed-in stand-in, as the head's tests keep one. */
 const auth = (uid: string | null): AuthApi => ({
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -47,7 +48,7 @@ const auth = (uid: string | null): AuthApi => ({
 })
 
 afterEach(() => {
-  firebaseAuthIs({ available: false, async signInWithGoogle() { return null }, async signOut() {}, current: () => null, async idToken() { return null }, whenChanged: () => () => {} })
+  firebaseAuthIs({ available: false, signInWithGithub: async () => null, async signInWithGoogle() { return null }, async signOut() {}, current: () => null, async idToken() { return null }, whenChanged: () => () => {} })
 })
 
 describe('where a diagram’s team link is remembered', () => {

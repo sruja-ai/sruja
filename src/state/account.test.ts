@@ -41,7 +41,7 @@ afterEach(() => {
 /** Loads the page again with `saved` as the session Firebase kept, and collects what a follower is told. */
 async function visit(saved: User | null = null) {
   vi.resetModules()
-  const auth = { currentUser: saved, authStateReady: async () => {}, onAuthStateChanged: () => {} }
+  const auth = { currentUser: saved, authStateReady: async () => {}, onIdTokenChanged: () => {} }
   vi.doMock('firebase/app', () => ({ initializeApp, getApp: () => ({}), getApps: () => [] }))
   vi.doMock('firebase/auth', () => ({
     getAuth: () => auth,
