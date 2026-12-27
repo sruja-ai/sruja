@@ -31,6 +31,10 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 vi.mock('react/jsx-dev-runtime', { spy: true })
 
+// The hooks here are kept by position and not by component, so a card that appears later would take over the state of the
+// statistics fold drawn after it. No test here is about that fold.
+vi.mock('./ReviewStats.tsx', () => ({ ReviewStats: () => null }))
+
 let phone = false
 vi.mock('../state/layout.ts', async (original) => ({
   ...await original<typeof import('../state/layout.ts')>(),
@@ -446,14 +450,46 @@ describe('the words of an answer while the review goes away', () => {
     expect(useUi.getState().author).toBe('Asha')
   })
 
-  it('gives the words up when the answer is drawn back out of the form', () => {
+  const draftOf = () => useUi.getState().reviewDrafts[questionKey(question)]
+  const writeHalfAnAnswer = () => {
     panel.draw()
     panel.click('Answer with a comment')
     field('textarea').onChange({ target: { value: 'Half a draft.' } })
+    panel.draw()
     field('textarea').onBlur()
+    panel.draw()
+  }
+
+  it('keeps the words when the form is closed, and offers to continue them', () => {
+    writeHalfAnAnswer()
+    const closed = panel.click('Answer with a comment')
+    expect(closed).not.toContain('finding__answer-form')
+    expect(buttonSaying(closed, 'Continue answer')).toContain('aria-label="Continue your answer"')
+    expect(draftOf()?.words).toBe('Half a draft.')
+    expect(panel.click('Continue your answer')).toContain('Half a draft.')
+  })
+
+  it('discards the words on Cancel, and Undo brings them back', () => {
+    writeHalfAnAnswer()
+    expect(panel.click('Cancel')).not.toContain('finding__answer-form')
+    expect(draftOf()).toBeUndefined()
+    const toast = useUi.getState().toasts.at(-1)
+    expect(toast?.message).toBe('Answer discarded.')
+    toast?.action?.run()
+    expect(panel.draw()).toContain('Half a draft.')
+  })
+
+  it('says nothing when an empty answer is cancelled', () => {
+    panel.draw()
     panel.click('Answer with a comment')
-    expect(useUi.getState().reviewDrafts[questionKey(question)]).toBeUndefined()
-    expect(panel.draw()).not.toContain('finding__answer-form')
+    panel.click('Cancel')
+    expect(draftOf()).toBeUndefined()
+    expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('offers the setting to change beside the form', () => {
+    expect(panel.draw()).not.toContain('Open the properties of')
+    expect(panel.click('Answer with a comment')).toContain('Open the properties of')
   })
 })
 
