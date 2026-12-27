@@ -75,8 +75,8 @@ export function ScopedEditRequest({ mine, packs, onScope }: { mine: Model; packs
     const key = prepared.ask.field.startsWith('props.') ? prepared.ask.field.slice('props.'.length) : prepared.ask.field
     return (
       <div className="proposal__request">
-        <h4>Prepared request</h4>
-        <p className="proposal__leaves">Leaves the editor when copied: the {prepared.ask.target}’s name and ID, the current {key} value, and the export revision. Nothing else.</p>
+        <h4>Your request</h4>
+        <p className="proposal__leaves">The request contains your task, the {prepared.ask.target}’s name and ID{prepared.ask.target === 'connection' ? ' or the names of its two ends' : ''}, the current {key} value, and a code for this version of the diagram. Nothing else.</p>
         {stale && <p role="status" className="proposal__stale">This request is from an earlier revision of the diagram.</p>}
         <label className="field">Request text
           <textarea
@@ -93,7 +93,7 @@ export function ScopedEditRequest({ mine, packs, onScope }: { mine: Model; packs
           {stale && <button type="button" className="button" onClick={() => void prepare(prepared.ask)}>Refresh the request</button>}
           <button type="button" className="button" onClick={() => { setPrepared(undefined); onScope(undefined) }}>Change the request</button>
         </div>
-        {copying === 'copied' && <p role="status">Copied. Paste the model’s reply below to preview it.</p>}
+        {copying === 'copied' && <p role="status">Copied. Paste the reply below to preview it.</p>}
         {copying === 'refused' && <p role="status">The browser would not allow the copy. Select the text above and copy it yourself.</p>}
         {notice && <p role="alert">{notice}</p>}
       </div>
@@ -101,8 +101,8 @@ export function ScopedEditRequest({ mine, packs, onScope }: { mine: Model; packs
   }
   return (
     <div className="proposal__request">
-      <h4>Prepare a scoped request</h4>
-      <p className="proposal__leaves">Pick a block or connection and the one property to change, and say what to ask. Nothing is sent anywhere: copying the request is the whole of it.</p>
+      <h4>Ask for one change</h4>
+      <p className="proposal__leaves">Choose what to change and say what you want. Sruja sends nothing: you copy the request yourself.</p>
       <label className="field">Block or connection
         <select id="proposal-target" className="text-input" value={`${ask.target}:${ask.id}`} onChange={(event) => retarget(event.target.value)}>
           {mine.nodes.length > 0 && <optgroup label="Blocks">
@@ -119,7 +119,7 @@ export function ScopedEditRequest({ mine, packs, onScope }: { mine: Model; packs
         </select>
         <span className="field__hint">Current value: {currentEditValue(mine, ask)}</span>
       </label>
-      <label className="field">Task for the model
+      <label className="field">What do you want?
         <input
           id="proposal-task"
           className="text-input"

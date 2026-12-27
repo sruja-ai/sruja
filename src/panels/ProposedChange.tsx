@@ -1,7 +1,7 @@
 import { draftStructureProblem } from '../state/draftStructure.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { acceptRest, allItems, checkedDraft, consequences, diagramProposal, draftRevision, handoffProposal, type ProposedChange } from '../io/proposedChange.ts'
-import { handoffReplyOf, type EditScope } from '../io/proposedChangeRequest.ts'
+import { editableFieldsOf, handoffReplyOf, targetTitleOf, type EditScope } from '../io/proposedChangeRequest.ts'
 import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -50,15 +50,15 @@ export function AgentProposal({ mine, packs }: Props) {
       if (token === attempt.current) setError(problem(reason))
     }
   }
-  const scoped = scope === undefined ? '' : scope.field.startsWith('props.') ? scope.field.slice('props.'.length) : scope.field
+  const scopedField = scope && editableFieldsOf(packs, mine, scope).find((one) => one.field === scope.field)?.label
   return (
     <div className="proposal">
       <h3>Proposed change</h3>
-      <p>Ask any chat model without a plugin: prepare the request, copy it to your client, and paste the reply. Or paste a full handoff with baseRevision and proposal below.</p>
+      <p>Ask any AI chat to suggest one change: copy the request below into the chat, then paste its reply here. You can also paste a proposal from a coding agent.</p>
       <details><summary>Current export revision</summary><code>{revision}</code></details>
       <ScopedEditRequest mine={mine} packs={packs} onScope={setScope} />
-      {scope && <p role="status" className="proposal__leaves">A reply is refused that changes anything but {scoped} on the {scope.target} “{scope.id}”.</p>}
-      <label className="field">Agent handoff
+      {scope && <p role="status" className="proposal__leaves">Only a reply that changes “{scopedField ?? scope.field}” on “{targetTitleOf(mine, scope) ?? scope.id}” is accepted.</p>}
+      <label className="field">Reply from the chat or agent
         <textarea id="agent-handoff" className="text-input" rows={5} value={text} maxLength={150000} onChange={e => edit(e.target.value)} />
       </label>
       <button type="button" className="button" disabled={!text.trim()} onClick={() => void preview()}>{plan || error ? 'Re-check proposal' : 'Preview proposal'}</button>

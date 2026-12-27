@@ -85,7 +85,7 @@ try {
     await page.locator('.lens-switch').getByText('Changes', { exact: true }).click()
     await page.locator('.changes-panel').getByText('Proposed change', { exact: false }).first().click()
     const dialog = page.getByRole('dialog', { name: 'Compare designs' })
-    const field = dialog.getByRole('textbox', { name: 'Agent handoff' })
+    const field = dialog.getByRole('textbox', { name: 'Reply from the chat or agent' })
     if (width === 1440) {
       assert.equal(await dialog.getByRole('combobox', { name: 'Block or connection' }).inputValue(), `connection:${charge.id}`)
     }
@@ -95,7 +95,7 @@ try {
       const requestText = dialog.getByRole('textbox', { name: 'Request text' })
       assert.equal(await dialog.getByRole('combobox', { name: 'Block or connection' }).inputValue(), `connection:${charge.id}`)
       await dialog.getByRole('combobox', { name: 'Property to change' }).selectOption('props.retries')
-      await dialog.getByRole('textbox', { name: 'Task for the model' }).fill('Set the retries to zero')
+      await dialog.getByRole('textbox', { name: 'What do you want?' }).fill('Set the retries to zero')
       await dialog.getByRole('button', { name: 'Prepare the request' }).click()
       await requestText.waitFor()
       const shown = await requestText.inputValue()
@@ -240,7 +240,7 @@ try {
       const property = dialog.getByRole('combobox', { name: 'Property to change' })
       await property.locator('option[value="props.retries"]').waitFor({ state: 'attached' })
       await property.selectOption('props.retries')
-      await dialog.getByRole('textbox', { name: 'Task for the model' }).fill('Set the retries to zero')
+      await dialog.getByRole('textbox', { name: 'What do you want?' }).fill('Set the retries to zero')
       await dialog.getByRole('button', { name: 'Prepare the request' }).click()
       await requestText.waitFor()
       const shown = await requestText.inputValue()
