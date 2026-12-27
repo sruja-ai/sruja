@@ -8,7 +8,8 @@
  * test of behaviour: those are the unit tests.
  *
  * Run `npm run build` first, then `npm run smoke:webkit` or `npm run smoke:chromium` or `npm run smoke:firefox`. The
- * browser is the one Playwright keeps: `npx playwright install webkit chromium firefox`.
+ * browser is the one Playwright keeps: `npx playwright install webkit chromium firefox`. `SMOKE_GROUP` runs one group of
+ * the checks (`smoke-groups.mjs`), as CI does for Chromium, with the look at the example that every run starts and ends with.
  *
  * `npm run smoke:perf` instead runs the timed checks of spec 19 (N.2b) alone — the move between levels and the peek
  * card, at 300 blocks over a system the run seeds into the browser's storage — against a development build (one built
@@ -25,57 +26,8 @@ import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, errors, firefox, webkit } from 'playwright'
-import { checkDrill } from './smoke-drill.mjs'
-import { checkCompare } from './smoke-compare.mjs'
-import { checkLinkPlaces } from './smoke-link-places.mjs'
-import { checkBlockLibrary } from './smoke-block-library.mjs'
-import { checkBlockLimit } from './smoke-block-limit.mjs'
-import { checkCustomBlocks } from './smoke-custom-blocks.mjs'
-import { checkCustomBlockEditor } from './smoke-custom-block-editor.mjs'
-import { checkFieldNames } from './smoke-field-names.mjs'
-import { checkPanelButtons } from './smoke-panel-buttons.mjs'
-import { checkTooltips } from './smoke-tooltips.mjs'
-import { checkConnections } from './smoke-connections.mjs'
-import { checkOutline } from './smoke-outline.mjs'
-import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
+import { checksFor } from './smoke-groups.mjs'
 import { checkMapNames } from './smoke-map-names.mjs'
-import { checkConcerns } from './smoke-concerns.mjs'
-import { checkProjectLinks } from './smoke-project-links.mjs'
-import { checkLibraryActions } from './smoke-library-actions.mjs'
-import { checkPreview } from './smoke-preview.mjs'
-import { checkFieldActionFocus, checkKeyboardReview } from './smoke-keyboard-review.mjs'
-import { checkReviewReturn } from './smoke-review-return.mjs'
-import { checkReviewProperties } from './smoke-review-properties.mjs'
-import { checkFit } from './smoke-fit.mjs'
-import { checkLegend } from './smoke-legend.mjs'
-import { checkPresent, checkPresentClear } from './smoke-present.mjs'
-import { checkPhoneProperties } from './smoke-phone-properties.mjs'
-import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
-import { checkPolicyRetry } from './smoke-policy-retry.mjs'
-import { checkPolicyEditor } from './smoke-policy-editor.mjs'
-import { checkTeamPolicy } from './smoke-team-policy.mjs'
-import { checkPolicyRecords, checkPolicyRecordsStartup, checkPolicyRecordsUnavailable, checkReplacedDecision } from './smoke-policy-records.mjs'
-import { checkSheetFocus, checkSheetLoading } from './smoke-sheet-loading.mjs'
-import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
-import { checkLazyPart } from './smoke-lazy-part.mjs'
-import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
-import { checkPersonalLinks } from './smoke-personal.mjs'
-import { checkAccountMenu } from './smoke-account.mjs'
-import { checkDiscussion } from './smoke-discussion.mjs'
-import { checkLinkedSystem } from './smoke-linked-system.mjs'
-import { checkDependants } from './smoke-dependants.mjs'
-import { checkPackRetry } from './smoke-pack-retry.mjs'
-import { checkNotices } from './smoke-notices.mjs'
-import { checkVersionReview } from './smoke-version-review.mjs'
-import { checkSlackNotify } from './smoke-slack-notify.mjs'
-import { checkStartupOffline } from './smoke-startup-offline.mjs'
-import { checkStartupScript } from './smoke-startup-script.mjs'
-import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
-import { checkSpanishPilot } from './smoke-spanish-pilot.mjs'
-import { checkResponsibilities } from './smoke-responsibilities.mjs'
-import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
-import { checkBlocksButton } from './smoke-blocks-button.mjs'
-import { checkDraftReload } from './smoke-draft-reload.mjs'
 import {
   CHILD_FIRST_ID,
   PARENT_ID,
@@ -189,6 +141,8 @@ const engine = ENGINES[BROWSER]
 assert(engine, `SMOKE_BROWSER names no engine this smoke speaks: "${BROWSER}" (speak chromium, firefox or webkit)`)
 const LABEL = LABELS[BROWSER]
 
+// Read before anything starts, so a name that does not exist stops the run at once.
+const checks = checksFor(BROWSER, process.env.SMOKE_GROUP)
 const { server, url } = await serve()
 
 /** Launches the run's engine, with a `putDown` that takes away what the launch set up once the browser has been closed.
@@ -465,64 +419,11 @@ if (PERF) {
     assert((await outside(laptop)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(laptop))}`)
     console.log(`${LABEL}, 1440 by 900: the example is open with ${await laptop.locator('.react-flow__node').count()} blocks, and nothing stands outside the window.`)
     await laptop.close()
-    if (BROWSER === 'chromium' || BROWSER === 'webkit') await checkPolicyEditor(browser, url)
-    if (BROWSER === 'chromium') {
-      await checkConnections(browser, url)
-      await checkOutline(browser, url)
-      await checkPolicyRetry(browser, url)
-      await checkPolicyDismiss(browser, url)
-      await checkPolicyRecords(browser, url)
-      await checkPolicyRecordsUnavailable(browser, url)
-      await checkPolicyRecordsStartup(browser, url)
-      await checkReplacedDecision(browser, url)
-      await checkLazyPart(browser, url)
-      await checkLinkAccessFailure(browser)
-      await checkDiscussion(browser)
-      await checkPersonalLinks(browser)
-      await checkAccountMenu(browser)
-      await checkLinkedSystem(browser)
-      await checkDependants(browser)
-      await checkNotices(browser)
-      await checkVersionReview(browser)
-      await checkSlackNotify(browser)
+    for (const check of checks) {
+      const started = performance.now()
+      await check(browser, url)
+      console.log(`${check.name}: ${((performance.now() - started) / 1000).toFixed(1)} s`)
     }
-    await checkStartupOffline(browser, url)
-    await checkStartupScript(browser, url)
-    await checkSpanishPilot(browser, url)
-    await checkPackRetry(browser, url)
-    if (BROWSER === 'chromium') await checkStartupRecovery(browser, url)
-    await checkDrill(browser, url)
-    await checkMobileDialogs(browser, url)
-    await checkLibraryActions(browser, url)
-    await checkProjectLinks(browser, url)
-    await checkConcerns(browser, url)
-    await checkCompare(browser, url)
-    await checkLinkPlaces(browser, url)
-    await checkBlockLibrary(browser, url)
-    await checkBlockLimit(browser, url)
-    await checkCustomBlocks(browser, url)
-    await checkCustomBlockEditor(browser, url)
-    await checkFieldNames(browser, url)
-    await checkPanelButtons(browser, url)
-    await checkBlocksButton(browser, url)
-    await checkTooltips(browser, url)
-    await checkPreview(browser, url)
-    await checkKeyboardReview(browser, url)
-    await checkReviewReturn(browser, url)
-    await checkFieldActionFocus(browser, url)
-    await checkReviewProperties(browser, url)
-    await checkPhoneProperties(browser, url)
-    await checkCanvasFocus(browser, url)
-    await checkFit(browser, url)
-    await checkLegend(browser, url)
-    await checkPresent(browser, url)
-    await checkPresentClear(browser, url)
-    await checkEmptyCanvas(browser, url)
-    await checkResponsibilities(browser, url)
-    await checkSheetLoading(browser, url)
-    await checkSheetFocus(browser, url)
-    await checkTeamPolicy(browser, url)
-    await checkDraftReload(browser, url)
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
     // Firefox's engine has no mobile emulation for the page to say itself a phone (`isMobile`): the touch is asked for
