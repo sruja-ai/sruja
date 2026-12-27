@@ -1,8 +1,9 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Audience } from '../io/linkAccess.ts'
+import { githubSignInIs } from '../io/githubSignIn.ts'
 import { askShareService, linkTo, listWatching, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { withToken } from '../io/withToken.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { firebaseAuth, ownerOf } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { hasPublishBase } from '../state/publishOffer.ts'
@@ -28,9 +29,9 @@ export function ShareDialog() {
   const sharing = useUi((state) => state.sharing)
   const publishing = useUi((state) => state.publishing)
   const settingsFor = useUi((state) => state.linkSettings)
-  const [person, setPerson] = useState(() => firebaseAuth().current()?.uid ?? null)
+  const [person, setPerson] = useState(() => ownerOf(firebaseAuth().current()))
   useEffect(() => {
-    if (sharing || publishing) return firebaseAuth().whenChanged((who) => setPerson(who?.uid ?? null))
+    if (sharing || publishing) return firebaseAuth().whenChanged((who) => setPerson(ownerOf(who)))
   }, [sharing, publishing])
   if (settingsFor !== null) return (
     <Suspense fallback={null}>
@@ -97,6 +98,7 @@ function ShareForm() {
         setSheet((sheet) => ({ ...sheet, check: 'no-answer', trouble: shareRefusalReason(asked.reason, 'link') }))
         return
       }
+      githubSignInIs(asked.value.githubSignIn === true)
       const had = shareOf(diagram.current)
       const holds = had && publicLinkCopyOf(had)
       // Share opens as the link was last sent. Publish goes to other people, so it never takes this choice from the link.
@@ -228,8 +230,8 @@ function ShareForm() {
     const { id: diagramId, toTeamJson } = useDiagrams.getState()
     const diagramJson = toTeamJson(sheet.includeEvidence)
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
-    const uid = firebaseAuth().current()?.uid
-    const isCurrent = () => uid === firebaseAuth().current()?.uid && diagramId === useDiagrams.getState().id
+    const owner = ownerOf(firebaseAuth().current())
+    const isCurrent = () => owner === ownerOf(firebaseAuth().current()) && diagramId === useDiagrams.getState().id
     const made = await makeTeamLink({ diagramId, diagramJson, includesEvidence: sheet.includeEvidence, audience: sheet.personalTeam ? 'personal' : sheet.teamAudience ?? 'workspace', previousShare: previousShare.current, ...what })
     if (!isCurrent()) return
     if (made.ok) {
@@ -280,8 +282,8 @@ function ShareForm() {
     if (!copy || copy.saving) return
     const next = !copy.watching
     setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, saving: true, trouble: null } } : sheet))
-    const uid = firebaseAuth().current()?.uid
-    const current = () => uid === firebaseAuth().current()?.uid && isStillOpen()
+    const owner = ownerOf(firebaseAuth().current())
+    const current = () => owner === ownerOf(firebaseAuth().current()) && isStillOpen()
     void withToken(async (token) => {
       if (!current()) return { ok: false, reason: 'no-answer' }
       return next ? await watchTeam(copy.share, token) : await unwatchTeam(copy.share, token)

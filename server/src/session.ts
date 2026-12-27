@@ -1,7 +1,13 @@
+import type { GithubAccount } from './githubAccount.ts'
+import type { Who } from './http.ts'
+
 /*
  * `POST /me/session`: the app has just signed in to Firebase with Google, and still holds Google's ID token from that
  * popup. It hands both in so the service can copy the Google `hd` (Workspace domain) onto **this** Firebase user as a
  * custom claim. The Google token is not a Drive access token, and this is not the Drive sign-in: the two stay apart.
+ *
+ * A GitHub sign-in hands in GitHub's access token instead. The service asks GitHub for the account and its verified
+ * address, and keeps those two as claims. The token itself is not kept.
  *
  * The caller is only ever the Firebase user in the bearer. Never match by email; never create a user — Firebase
  * sign-in has already done that.
@@ -10,25 +16,33 @@
 /** A Firebase ID token in `Authorization: Bearer …`, and Google's ID token from the sign-in popup. */
 export type SessionRequest = {
   bearer: string | null
-  googleIdToken: string | undefined
+  googleIdToken?: string
+  githubAccessToken?: string
 }
 
 export type SessionOk = { uid: string; hd: string | null }
-export type SessionReply = { ok: true; value: SessionOk } | { ok: false; error: 'word' }
+export type SessionReply = { ok: true; value: SessionOk } | { ok: false; error: 'word' | 'email' }
 
 /** What the session needs of Firebase and of Google, so a test can stand in for both. */
 export type SessionDeps = {
   /** Who the Firebase ID token is for, or nothing when it does not verify. */
-  verifyFirebase(bearer: string): Promise<{ uid: string; email?: string } | null>
+  verifyFirebase(bearer: string): Promise<Who | null>
   /** What Google's ID token says, checked against the Firebase Google provider's client id. */
   verifyGoogle(googleIdToken: string): Promise<{ sub: string; hd?: string } | null>
+  /** Who GitHub's access token belongs to. Absent where GitHub sign-in is off. */
+  verifyGithub?(accessToken: string): Promise<GithubAccount | null>
   /** The Firebase user, or nothing when there is none. Never created here. */
   findUser(uid: string): Promise<{ providerData: { providerId: string; uid: string }[]; customClaims?: Record<string, unknown> } | null>
   setCustomClaims(uid: string, claims: Record<string, unknown>): Promise<void>
 }
 
-export async function startSession(request: SessionRequest, deps: SessionDeps): Promise<SessionReply> {
+/**
+ * Confirms the account behind a sign-in and writes its claims. Refuses with `word` when a token is missing or is for
+ * another account, and with `email` when the GitHub account has no verified primary address.
+ */
+export async function startSession(request: SessionRequest, deps: SessionDeps, now: () => number = Date.now): Promise<SessionReply> {
   const bearer = request.bearer
+  if (request.githubAccessToken && !request.googleIdToken) return startGithubSession(bearer, request.githubAccessToken, deps, now)
   const googleIdToken = request.googleIdToken
   if (!bearer || !googleIdToken) return no()
 
@@ -46,12 +60,46 @@ export async function startSession(request: SessionRequest, deps: SessionDeps): 
   const hd = typeof google.hd === 'string' && google.hd !== '' ? google.hd : undefined
   // `setCustomUserClaims` replaces the whole map, so keep any claim added later and refresh only the account claims.
   const kept = { ...(user.customClaims ?? {}) }
+  delete kept.hd
+  delete kept.hdSub
   delete kept.personalGoogle
-  if (google.hd === undefined) kept.personalGoogle = true
-  if (hd) kept.hd = hd
-  else delete kept.hd
+  delete kept.personalGoogleSub
+  if (hd) {
+    kept.hd = hd
+    kept.hdSub = google.sub
+  } else if (google.hd === undefined) {
+    kept.personalGoogle = true
+    kept.personalGoogleSub = google.sub
+  }
   await deps.setCustomClaims(caller.uid, kept)
   return { ok: true, value: { uid: caller.uid, hd: hd ?? null } }
+}
+
+async function startGithubSession(bearer: string | null, accessToken: string, deps: SessionDeps, now: () => number): Promise<SessionReply> {
+  if (!bearer || !deps.verifyGithub) return no()
+  const caller = await deps.verifyFirebase(bearer)
+  if (!caller || caller.signInProvider !== 'github.com') return no()
+
+  const github = await deps.verifyGithub(accessToken)
+  if (!github) return no()
+
+  // The numeric ID must be the one Firebase linked to this user. A token of any other account changes nothing.
+  const user = await deps.findUser(caller.uid)
+  const linked = user?.providerData.find((one) => one.providerId === 'github.com')
+  if (!user || !linked || linked.uid !== github.id) return no()
+
+  const kept = { ...(user.customClaims ?? {}) }
+  delete kept.githubSub
+  delete kept.githubEmail
+  delete kept.githubCheckedAt
+  if (github.email) {
+    kept.githubSub = github.id
+    kept.githubEmail = github.email
+    kept.githubCheckedAt = Math.floor(now() / 1000)
+  }
+  // Written without an address too, so one that is no longer verified stops giving access.
+  await deps.setCustomClaims(caller.uid, kept)
+  return github.email ? { ok: true, value: { uid: caller.uid, hd: null } } : { ok: false, error: 'email' }
 }
 
 /** One error word for every refusal: a missing piece, a bad token, or a Google account that is not this user's. */

@@ -7,6 +7,8 @@ import type { Stop } from '../io/storage.ts'
 import type { UiState } from './ui.ts'
 import type { Tab } from './uiTabs.ts'
 
+export type ControlVisit = { diagram: string; check: string; version: string }
+
 /** Original diagram visit saved before opening an older revision from the architecture timeline. */
 export type TimelinePresent = {
   diagramId: string
@@ -24,8 +26,11 @@ export type TimelinePresent = {
  * yields to a talk, so the slice reads the presentation slice.
  */
 
-/** A page of the sheet under the top bar's More button: its rows, the challenges, or every shortcut. */
-export type MorePage = 'file-links' | 'main' | 'challenges' | 'shortcuts'
+/** A page of the sheet under the top bar's More button: its rows, the challenges, every shortcut, or the account in a narrow window. */
+export type MorePage = 'file-links' | 'main' | 'challenges' | 'shortcuts' | 'account'
+
+/** A heading of the Library that it can open at. */
+export type LibraryPlace = 'my-links' | 'watching'
 
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
 export type DetailRequest = { kind: 'move'; blocks: string[] }
@@ -95,8 +100,8 @@ export type SheetsSlice = {
   linkingSystem: string | null
   /** Whether the sheet that reads a Backstage catalog is open. */
   backstage: boolean
-  /** Whether the sheet that checks the drawing against policies is open. */
-  checking: boolean
+  /** False closes the policy sheet. True opens its overview, and a visit opens a specific control. */
+  checking: boolean | ControlVisit
   /** The ids of the policies chosen in that sheet: the standard ones, and any imported here. */
   checkedPolicies: readonly string[]
   /** Policies read from a file or an address in this visit, kept until the page is left. */
@@ -108,12 +113,15 @@ export type SheetsSlice = {
   /** Whether the Library — the one list of every diagram — is open. It is opened from the name on the bar. */
   allSystems: boolean
   library: boolean
+  /** The heading the Library opens at, or null for its top. */
+  libraryAt: LibraryPlace | null
   /** How many watched links have something not seen yet: said on the name button, and cleared by the seen rules. */
   unseenWatched: number
   /** How many versions wait for this person's review. Said on the name button too. */
   waitingReviews: number
   /** Whether the sheet that saves the diagram to Google Drive is open. */
   driveSaving: boolean
+  recoveryCopy: { blob: Blob; filename: string } | null
   /** Whether the sheet that publishes the next version of the diagram's team link is open. */
   publishing: boolean
   /** The link whose settings are open, with what the sheet needs of it, or null when none is. */
@@ -154,14 +162,14 @@ export type SheetsSlice = {
   setLinkImpact: (link: { url: string; name: string } | null) => void
   setLinkingSystem: (block: string | null) => void
   setBackstage: (open: boolean) => void
-  setChecking: (open: boolean) => void
+  setChecking: (open: boolean | ControlVisit) => void
   /** Chooses a policy to check the drawing against, or leaves it out. Its findings follow. */
   choosePolicy: (id: string, checked: boolean) => void
   /** Says why a check is not for this drawing. No reason given: it is not put aside. */
   setPolicyAside: (key: string, reason: string) => void
   setSharing: (open: boolean) => void
-  /** Opens or closes the Library. */
-  setLibrary: (open: boolean) => void
+  /** Opens the Library, at a heading where one is given, or closes it. */
+  setLibrary: (open: boolean, at?: LibraryPlace) => void
   /** Says how many watched links have something not seen. */
   setUnseenWatched: (count: number) => void
   setWaitingReviews: (count: number) => void
@@ -210,9 +218,11 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   sharing: false,
   allSystems: false,
   library: false,
+  libraryAt: null,
   unseenWatched: 0,
   waitingReviews: 0,
   driveSaving: false,
+  recoveryCopy: null,
   publishing: false,
   linkSettings: null,
   removing: null,
@@ -262,7 +272,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
       return { policyAside: aside }
     }),
   setSharing: (sharing) => set({ sharing }),
-  setLibrary: (library) => set({ library, allSystems: false }),
+  setLibrary: (library, at) => set({ library, libraryAt: at ?? null, allSystems: false }),
   setUnseenWatched: (unseenWatched) => set({ unseenWatched }),
   setWaitingReviews: (waitingReviews) => set({ waitingReviews }),
   setDriveSaving: (driveSaving) => set({ driveSaving }),

@@ -1123,6 +1123,94 @@ describe('a team link', () => {
     expect(await store.hooks(id)).toEqual([])
   })
 
+  it.each([
+    ['GET', '', '01'],
+    ['GET', '/head', '02'],
+    ['GET', '/versions', '03'],
+    ['GET', '/versions/1', '04'],
+    ['PUT', '/watch', '05'],
+    ['DELETE', '/watch', '06'],
+    ['GET', '/hooks', '07'],
+    ['PUT', '/hooks', '08'],
+    ['DELETE', '/hooks/1', '09'],
+    ['POST', '/hooks/1', '10'],
+  ] as const)('answers a live team link and a missing id the same for %s /s/<id>%s with an unverifiable or missing bearer', async (method, suffix, tag) => {
+    const liveId = `teamoracle0000${tag}`
+    const missingId = `teammissin0000${tag}`
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', liveId)
+    const unverified: Env = { ...as(), verifyFirebase: async () => null }
+    const wrongProvider: Env = { ...as(), verifyFirebase: async () => ({ ...who, signInProvider: 'password' }) }
+    const stale: Env = as({ authTime: Math.floor((made - 8 * DAY) / 1000) })
+
+    for (const settings of [unverified, wrongProvider, stale]) {
+      const live = await answer(new Request(`https://share.example/s/${liveId}${suffix}`, { method, headers: { Authorization: 'Bearer not-a-token' } }), settings, () => made)
+      const missing = await answer(new Request(`https://share.example/s/${missingId}${suffix}`, { method, headers: { Authorization: 'Bearer not-a-token' } }), settings, () => made)
+      expect([live.status, await live.json()]).toEqual([401, { error: 'word' }])
+      expect([missing.status, await missing.json()]).toEqual([401, { error: 'word' }])
+    }
+
+    for (const headers of [{}, { Authorization: 'not-a-bearer' }] as Record<string, string>[]) {
+      const live = await answer(new Request(`https://share.example/s/${liveId}${suffix}`, { method, headers }), unverified, () => made)
+      const missing = await answer(new Request(`https://share.example/s/${missingId}${suffix}`, { method, headers }), unverified, () => made)
+      expect([live.status, await live.json()]).toEqual([404, { error: 'none' }])
+      expect([missing.status, await missing.json()]).toEqual([404, { error: 'none' }])
+    }
+  })
+
+  it('still opens a live anonymous sealed share with no Firestore record on an unverifiable bearer', async () => {
+    const anonId = 'anonsealed000001'
+    expect((await put({}, env, `/s/${anonId}`)).status).toBe(201)
+    expect(records.has(anonId)).toBe(false)
+
+    const unverified: Env = { ...as(), verifyFirebase: async () => null }
+    const wrongProvider: Env = { ...as(), verifyFirebase: async () => ({ ...who, signInProvider: 'password' }) }
+    const stale: Env = as({ authTime: Math.floor((made - 8 * DAY) / 1000) })
+
+    for (const settings of [unverified, wrongProvider, stale]) {
+      const back = await answer(new Request(`https://share.example/s/${anonId}`, { headers: { Authorization: 'Bearer not-a-token' } }), settings, () => made)
+      expect(back.status).toBe(200)
+      expect([...new Uint8Array(await back.arrayBuffer())]).toEqual(BYTES)
+    }
+  })
+
+  it('answers 401 word for an expired anonymous sealed share with no Firestore record on an unverifiable bearer', async () => {
+    const expiredId = 'anonexpired00001'
+    expect((await put({}, env, `/s/${expiredId}`)).status).toBe(201)
+    expect(records.has(expiredId)).toBe(false)
+
+    const unverified: Env = { ...as(), verifyFirebase: async () => null }
+    const back = await answer(
+      new Request(`https://share.example/s/${expiredId}`, { headers: { Authorization: 'Bearer not-a-token' } }),
+      unverified,
+      () => made + 365 * DAY + 1,
+    )
+    expect(back.status).toBe(401)
+    expect(await back.json()).toEqual({ error: 'word' })
+    const after = await answer(new Request(`https://share.example/s/${expiredId}`), unverified, () => made + 365 * DAY + 1)
+    expect(after.status).toBe(404)
+    expect(await after.json()).toEqual({ error: 'none' })
+  })
+
+  it('still opens a public mode:link sealed share when the caller sends an unverifiable bearer', async () => {
+    const publicId = 'publiclink000001'
+    await put({ headers: { Authorization: 'Bearer firebase' } }, as(), `/s/${publicId}`)
+    records.set(publicId, {
+      id: publicId,
+      ownerUid: who.uid,
+      mode: 'link',
+      title: 'Public',
+      createdAt: new Date(made),
+      updatedAt: new Date(made),
+      expiresAt: new Date(made + 365 * DAY),
+    })
+
+    const unverified: Env = { ...as(), verifyFirebase: async () => null }
+    const back = await answer(new Request(`https://share.example/s/${publicId}`, { headers: { Authorization: 'Bearer not-a-token' } }), unverified, () => made)
+
+    expect(back.status).toBe(200)
+    expect([...new Uint8Array(await back.arrayBuffer())]).toEqual(BYTES)
+  })
+
   it('versions lists every version without a diagram body', async () => {
     const id = 'teamhist00000001'
     await teamPut({ title: 'Checkout', diagram: { name: 'first' }, note: 'first' }, as(), 'PUT', id)
@@ -1615,6 +1703,12 @@ describe('the hosts a webhook may name', () => {
   it('refuses a named host spoken over plain http', () => {
     expect(hookHostOk('http://hooks.slack.com/services/ABCD')).toBe(false)
     expect(hookHostOk('http://chat.googleapis.com/v1/spaces/xxxx/messages')).toBe(false)
+  })
+
+  it('refuses a named host on a spoken port, and keeps the default port', () => {
+    expect(hookHostOk('https://hooks.slack.com:8443/services/ABCD')).toBe(false)
+    expect(hookHostOk('https://north.logic.azure.com:8443/x')).toBe(false)
+    expect(hookHostOk('https://hooks.slack.com:443/services/ABCD')).toBe(true)
   })
 })
 

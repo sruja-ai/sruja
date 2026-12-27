@@ -1,6 +1,9 @@
 import { model } from '../testing/fixtures.ts'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installCatalog } from '../i18n/catalog.ts'
+import { useLocale } from '../i18n/localeStore.ts'
+import { esMessages } from '../i18n/messages.es.ts'
 import { useUi } from '../state/ui.ts'
 import { panelTest } from '../testing/panelTest.ts'
 import { CANVAS_ADD_BUTTON_ID, CanvasAdd, canvasAddRequests } from './CanvasAdd.tsx'
@@ -43,6 +46,17 @@ describe('CanvasAdd', () => {
     expect(html).toContain('aria-label="Add a block"')
     expect(html).toContain('aria-haspopup="dialog"')
     expect(html).toContain('aria-expanded="false"')
+  })
+
+  it('says the button in Spanish when the language is', () => {
+    installCatalog('es', esMessages)
+    useLocale.setState({ locale: 'es' })
+    const html = panel.draw()
+
+    expect(html).toContain(`id="${CANVAS_ADD_BUTTON_ID}"`)
+    expect(html).toContain('>Añadir<')
+    expect(html).toContain('aria-label="Añadir un bloque"')
+    expect(html).toContain('title="Añadir un bloque"')
   })
 
   it('hides while view-only (including phone default), presenting, recording, or comparing', () => {

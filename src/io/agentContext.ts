@@ -1,11 +1,77 @@
-import { resolveAbout } from '../model/about.ts'
+import { resolveAbout, safeHref, type AboutValue } from '../model/about.ts'
 import { needsConfirmation } from '../model/evidence.ts'
 import { flowsOf, stepsOf } from '../model/flows.ts'
-import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
+import { responsibilitiesOf } from '../model/responsibilities.ts'
+import type { EvidenceOrigin, Model, ModelEdge, ModelNode, Responsibility } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import { runRules, type Question } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
+
+/** An accepted architecture decision as structured context for an agent. Superseded decisions are omitted. */
+export type AcceptedDecisionRecord = {
+  id: string
+  target: string
+  scope: 'diagram' | 'target'
+  statement: string
+  date?: string
+  link?: string
+}
+
+/** An inferred or generated fact that a person has not confirmed yet, without its value. */
+export type UnconfirmedFact = {
+  target: string
+  targetKind: 'block' | 'connection'
+  property: string
+  origin: EvidenceOrigin
+}
+
+/** Returns accepted architecture decisions for `targets` (or all when `all` is set) and optionally diagram-level decisions. Superseded decisions are omitted. */
+export function acceptedDecisionsFor(
+  model: Model,
+  targets: readonly string[],
+  options: { all?: boolean; includeDiagram?: boolean; safeLink?: (url: string) => boolean } = {},
+): AcceptedDecisionRecord[] {
+  const { all = false, includeDiagram = true, safeLink = (url: string) => safeHref(url) !== null } = options
+  const targetSet = new Set(targets)
+  const out: AcceptedDecisionRecord[] = []
+  for (const decision of model.decisions ?? []) {
+    if (decision.status !== 'accepted') continue
+    const isDiagram = decision.target === 'diagram'
+    const matches = all || (isDiagram ? includeDiagram : targetSet.has(decision.target))
+    if (!matches) continue
+    const record: AcceptedDecisionRecord = {
+      id: decision.id,
+      target: decision.target,
+      scope: isDiagram ? 'diagram' : 'target',
+      statement: decision.statement,
+    }
+    if (decision.date !== undefined) record.date = decision.date
+    if (decision.link !== undefined && safeLink(decision.link)) record.link = decision.link
+    out.push(record)
+  }
+  return out
+}
+
+/** Returns the resolved owner of a block (block, enclosing group, or diagram default), or `undefined` when unrecorded. */
+export function ownerOfBlock(model: Model, id: string): AboutValue | undefined {
+  return resolveAbout(model.nodes, model.about, id).owner
+}
+
+/** Returns the aspect owners recorded on a diagram, validated through the shared responsibilities reader. */
+export function aspectOwnersOf(model: Model): Responsibility[] {
+  return responsibilitiesOf(model.responsibilities)
+}
+
+/** Returns unconfirmed inferred or generated readings for one block or connection. Property values are left out. */
+export function unconfirmedFactsOf(target: ModelNode | ModelEdge, targetKind: 'block' | 'connection'): UnconfirmedFact[] {
+  const out: UnconfirmedFact[] = []
+  for (const [property, entry] of Object.entries(target.evidence ?? {})) {
+    if (!needsConfirmation(entry)) continue
+    out.push({ target: target.id, targetKind, property, origin: entry.origin })
+  }
+  return out
+}
 
 /*
  * The context a person hands an agent with one press: the recorded facts of one block, one scenario
@@ -45,26 +111,20 @@ const ruleWords = (finding: Finding) =>
 /** The unconfirmed readings of one block or connection, named so a person is asked, never guessed.
     What a reading said is left out: only which part of it stands on a guess. Returns how many there
     were, so the caller can say what a full list left out. */
-function unknownsOf(target: ModelNode | ModelEdge, out: string[]): number {
-  let seen = 0
-  for (const [key, entry] of Object.entries(target.evidence ?? {})) {
-    if (!needsConfirmation(entry)) continue
-    seen++
-    if (out.length < UNKNOWN_LIMIT) out.push(`"${key === '' ? 'the block itself' : key}" was ${entry.origin}, not confirmed by a person`)
+function unknownsOf(target: ModelNode | ModelEdge, targetKind: 'block' | 'connection', out: string[]): number {
+  const facts = unconfirmedFactsOf(target, targetKind)
+  for (const fact of facts) {
+    if (out.length < UNKNOWN_LIMIT) out.push(`"${fact.property === '' ? 'the block itself' : fact.property}" was ${fact.origin}, not confirmed by a person`)
   }
-  return seen
+  return facts.length
 }
 
 /** The accepted decisions recorded about any of the targets, in the order the drawing keeps them. */
 function decisionsOf(model: Model, targets: readonly string[]): { lines: string[]; more: number } {
-  const lines: string[] = []
-  let more = 0
-  for (const decision of model.decisions ?? []) {
-    if (decision.status !== 'accepted' || !targets.includes(decision.target)) continue
-    if (lines.length >= DECISION_LIMIT) { more++; continue }
-    lines.push(decision.date === undefined ? decision.statement : `${decision.statement} (${decision.date})`)
-  }
-  return { lines, more }
+  const decisions = acceptedDecisionsFor(model, targets, { includeDiagram: false })
+  const lines = decisions.slice(0, DECISION_LIMIT).map((decision) =>
+    decision.date === undefined ? decision.statement : `${decision.statement} (${decision.date})`)
+  return { lines, more: Math.max(0, decisions.length - DECISION_LIMIT) }
 }
 
 /** The joins at either end of the block, in the order the drawing records them. */
@@ -92,7 +152,7 @@ export function blockAgentContext(model: Model, packs: readonly PackManifest[], 
   if (!node) return null
   const nameOf = nameIn(model)
   const lines: string[] = [`Block: ${node.name} (${typeLabel(packs, node.type)})`]
-  const owner = resolveAbout(model.nodes, model.about, id).owner?.value
+  const owner = ownerOfBlock(model, id)?.value
   lines.push(owner === undefined ? 'Owner: not recorded.' : `Owner: ${owner}`)
   section(lines, 'Immediate hops', hopLines(model, id, nameOf))
   const findings = runRules(model, packs, { includeDismissed: true }).filter((one) => one.targetId === id)
@@ -102,7 +162,7 @@ export function blockAgentContext(model: Model, packs: readonly PackManifest[], 
   section(lines, 'Decisions about it', decided.lines)
   if (decided.more > 0) lines.push(`- …and ${decided.more} more decisions.`)
   const unknown: string[] = []
-  const seen = unknownsOf(node, unknown)
+  const seen = unknownsOf(node, 'block', unknown)
   section(lines, 'Unknown — do not guess, ask a person', unknown)
   if (seen > unknown.length) lines.push(`- …and ${seen - unknown.length} more unconfirmed readings.`)
   return contextText(lines)
@@ -138,7 +198,7 @@ export function flowAgentContext(model: Model, packs: readonly PackManifest[], f
   }
   const blocks = involved.map((id) => {
     const node = model.nodes.find((one) => one.id === id)!
-    const owner = resolveAbout(model.nodes, model.about, id).owner?.value
+    const owner = ownerOfBlock(model, id)?.value
     return `${node.name} (${typeLabel(packs, node.type)}) — Owner: ${owner ?? 'not recorded'}`
   })
   section(lines, 'Blocks it touches', blocks)
@@ -151,8 +211,8 @@ export function flowAgentContext(model: Model, packs: readonly PackManifest[], f
   if (decided.more > 0) lines.push(`- …and ${decided.more} more decisions.`)
   const unknown: string[] = []
   let seen = 0
-  for (const id of involved) seen += unknownsOf(model.nodes.find((one) => one.id === id)!, unknown)
-  for (const edge of travels) seen += unknownsOf(edge, unknown)
+  for (const id of involved) seen += unknownsOf(model.nodes.find((one) => one.id === id)!, 'block', unknown)
+  for (const edge of travels) seen += unknownsOf(edge, 'connection', unknown)
   section(lines, 'Unknown — do not guess, ask a person', unknown)
   if (seen > unknown.length) lines.push(`- …and ${seen - unknown.length} more unconfirmed readings.`)
   return contextText(lines)
@@ -172,7 +232,7 @@ export function questionAgentContext(model: Model, packs: readonly PackManifest[
   const about = targets.slice(0, TARGET_LIMIT).map((id) => {
     const node = model.nodes.find((one) => one.id === id)
     if (node) {
-      const owner = resolveAbout(model.nodes, model.about, id).owner?.value
+      const owner = ownerOfBlock(model, id)?.value
       return `${node.name} (${typeLabel(packs, node.type)}) — Owner: ${owner ?? 'not recorded'}`
     }
     const edge = model.edges.find((one) => one.id === id)!
@@ -192,8 +252,8 @@ export function questionAgentContext(model: Model, packs: readonly PackManifest[
   let seen = 0
   for (const id of targets) {
     const node = model.nodes.find((one) => one.id === id)
-    if (node) seen += unknownsOf(node, unknown)
-    else seen += model.edges.filter((one) => one.id === id).reduce((sum, edge) => sum + unknownsOf(edge, unknown), 0)
+    if (node) seen += unknownsOf(node, 'block', unknown)
+    else seen += model.edges.filter((one) => one.id === id).reduce((sum, edge) => sum + unknownsOf(edge, 'connection', unknown), 0)
   }
   section(lines, 'Unknown — do not guess, ask a person', unknown)
   if (seen > unknown.length) lines.push(`- …and ${seen - unknown.length} more unconfirmed readings.`)

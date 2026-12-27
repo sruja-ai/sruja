@@ -4,9 +4,15 @@ import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { carryOut, moreItems, unseenCount } from './more.ts'
+import { installCatalog, resetCatalogs, translatorFor } from '../i18n/catalog.ts'
+import { useLocale } from '../i18n/localeStore.ts'
+import { enMessages } from '../i18n/messages.en.ts'
+import { esMessages } from '../i18n/messages.es.ts'
+import { carryOut, moreItems as moreItemsWith, unseenCount } from './more.ts'
 import type { MoreAction, MoreView } from './more.ts'
 
+const en = translatorFor('en')
+const moreItems = (view: MoreView) => moreItemsWith(view, en)
 const labels = (sections: ReturnType<typeof moreItems>) => sections.flatMap((section) => section.items.map((item) => item.label))
 /** A diagram with layers, with everything that can be shown on show, on a page that can share, with nothing unseen. */
 const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, file: null, hasDriveProvider: true }
@@ -34,6 +40,8 @@ describe('what the More sheet offers', () => {
       'Light',
       'Dark',
       'Projector',
+      'English',
+      'Español',
       'Hide the layer bands',
       'Hide diagrams',
       'Hide the review panel',
@@ -44,13 +52,23 @@ describe('what the More sheet offers', () => {
   it('folds advanced tools and themes independently', () => {
     const sections = moreItems(everything)
 
-    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', 'Learn', 'View', undefined])
+    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Advanced tools', 'Learn', 'View', 'Language', undefined])
     expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
     expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Architecture timeline'])
     expect(labels([sections[2]!])).toEqual(['Compare with what is deployed…', 'System dossier', 'Import from Backstage…', 'Check against a policy', 'Custom blocks'])
     expect(labels([sections[3]!])).toEqual(['Challenges', 'Walkthrough', 'Help and shortcuts'])
-    expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'view'])
-    expect(sections[5]!.title).toBeUndefined()
+    expect(labels([sections[5]!])).toEqual(['English', 'Español'])
+    expect(sections.filter((section) => section.fold).map((section) => section.key)).toEqual(['advanced', 'view', 'language'])
+    expect(sections[6]!.title).toBeUndefined()
+  })
+
+  it('has an account row last among what the bar has no room for, and opens it as a page', () => {
+    const account = { label: 'Sign in' }
+    expect(moreItems({ ...everything, account })[0]!.items).toEqual([{ label: 'Sign in', action: 'account' }])
+    expect(labels(moreItems({ ...everything, phone: true }))).not.toContain('Sign in')
+    expect(moreItems({ ...everything, phone: true, account })[0]!.items.at(-1)).toEqual({ label: 'Sign in', action: 'account' })
+    carryOut('account')
+    expect(useUi.getState().morePage).toBe('account')
   })
 
   it('leaves nothing out: every action of the sheet is still on it', () => {
@@ -92,9 +110,32 @@ describe('what the More sheet offers', () => {
   })
 
   it('says which theme is in use, and gives the keys where there are any', () => {
-    expect(items(everything).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer'])
-    expect(items({ ...everything, theme: 'projector' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Projector'])
+    expect(items(everything).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer', 'English'])
+    expect(items({ ...everything, theme: 'projector' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Projector', 'English'])
     expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Help and shortcuts'])
+  })
+
+  it('offers the pilot languages as autonyms, marks the active one, and translates only the section title', () => {
+    installCatalog('es', esMessages)
+    try {
+      expect(labels([moreItemsWith({ ...everything, locale: 'es' }, translatorFor('es'))[5]!])).toEqual(['English', 'Español'])
+      expect(moreItemsWith({ ...everything, locale: 'es' }, translatorFor('es'))[5]!.title).toBe('Idioma')
+    } finally {
+      resetCatalogs()
+      installCatalog('en', enMessages)
+    }
+    expect(items({ ...everything, locale: 'es' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer', 'Español'])
+  })
+
+  it('changes the language from the row, loads its catalog first, and says so in the language it changed to', async () => {
+    useLocale.setState({ locale: 'en' })
+    useUi.setState({ toasts: [] })
+    carryOut('language:es')
+
+    await vi.waitFor(() => expect(useLocale.getState().locale).toBe('es'))
+    expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone: 'info', message: 'Idioma cambiado' })
+    // The row of the language now on show is the one marked.
+    expect(items({ ...everything, locale: 'es' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer', 'Español'])
   })
 
   it('says a challenge is finished by its goals, and not by a review gone silent', () => {
@@ -126,8 +167,12 @@ describe('what the More sheet offers', () => {
     expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
     expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'publish' }))
     expect(items({ ...everything, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
-    // The overview is not the drawing: the bar hides Share there, and so does the sheet.
-    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    // On a phone, Share/Publish remains reachable on Overview too (the phone lands on Overview and the header omits Share).
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).toContainEqual(expect.objectContaining({ label: 'Share', action: 'share' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true, publishOffer: true })).toContainEqual(expect.objectContaining({ label: 'Publish', action: 'publish' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true, publishOffer: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'edit-mode' }))
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: false })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
   })
 
   it('keys each section of the sheet on its own, untitled ones included', () => {
@@ -239,7 +284,7 @@ describe('doing what a row of the More sheet says', () => {
 
   it('downloads the open diagram as a file, and closes the sheet', () => {
     // Handing a file over needs a browser, so the row is held to calling the one action that does it.
-    const saveAs = vi.spyOn(useDiagrams.getState(), 'saveAs').mockImplementation(() => undefined)
+    const saveAs = vi.spyOn(useDiagrams.getState(), 'saveAs').mockReturnValue(true)
 
     carryOut(row('download').action)
 

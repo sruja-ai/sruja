@@ -1,10 +1,12 @@
 /*
- * The page's own answer when a file the app cannot start without does not arrive (issue #656): the entry script and the
- * files it imports before anything runs. None of the app's code can report that, so the page shows a message of its own
- * with a Reload that works by keyboard and by touch. Each file is blocked in turn at the width of a laptop and of a
- * phone, in light and dark; the message must read without the app's style sheets and under the content security policy
- * the startup checks use; what the browser saved must not change until the app has started again and reopened the
- * diagram that was open. A slow load shows nothing until a file has really failed.
+ * The page's own answer when a file the app cannot start without does not arrive (issue #656): the entry script, the
+ * files it imports before anything runs, and the interface catalog the app waits for before it mounts. None of the
+ * app's code can report that, so the page shows a message of its own with a Reload that works by keyboard and by
+ * touch. Each file is blocked in turn at the width of a laptop and of a phone, in light and dark; the message must
+ * read without the app's style sheets and under the content security policy the startup checks use; what the browser
+ * saved must not change until the app has started again and reopened the diagram that was open. A slow load shows
+ * nothing until a file has really failed. A page whose language is Spanish reads the message in Spanish, whether the
+ * file that failed is the entry or that page's own catalog.
  */
 import assert from 'node:assert/strict'
 
@@ -14,6 +16,8 @@ const CORE = ['index', 'shared', 'react', 'canvas', 'icons', 'rolldown-runtime']
 const OPEN_BLOCK = 'Startup script api'
 const MESSAGE =
   'Sruja could not finish loading Part of the app did not arrive. Check your connection, then reload. The diagrams saved in this browser are still here. Reload'
+const MESSAGE_ES =
+  'Sruja no pudo terminar de cargar Parte de la aplicación no llegó. Revisa tu conexión y vuelve a cargar. Los diagramas guardados en este navegador siguen aquí. Volver a cargar'
 
 /** A workspace with one diagram that holds one block, kept as the app keeps it, with that diagram the open one. */
 const saved = JSON.stringify({
@@ -32,11 +36,14 @@ const saved = JSON.stringify({
   systems: { 'system-startup-script': { id: 'system-startup-script', name: 'Startup script', rootDiagramId: 'startup-script', createdAt: '', updatedAt: '' } },
 })
 
+/** The same workspace, kept by a browser whose language is Spanish: the shell and the app read Spanish from the start. */
+const savedEs = JSON.stringify({ ...JSON.parse(saved), prefs: { ...JSON.parse(saved).prefs, locale: 'es' } })
+
 /** Everything the app keeps in this browser, as raw text. */
 const savedText = (page) =>
   page.evaluate(() => JSON.stringify(Object.keys(localStorage).filter((key) => key.startsWith('sruja')).sort().map((key) => [key, localStorage.getItem(key)])))
 
-const failure = (page) => page.getByRole('alert').filter({ hasText: 'could not finish loading' })
+const failure = (page, words = 'could not finish loading') => page.getByRole('alert').filter({ hasText: words })
 const openBlock = (page) => page.locator('.react-flow__node').filter({ hasText: OPEN_BLOCK })
 
 /** How the message reads and stands: its words, the contrast of its text, the room it and Reload take, and where the focus is. */
@@ -66,12 +73,12 @@ const READ = () => {
 }
 
 /** A fresh browser that already keeps the workspace, so it has the saved diagrams and no copy of any file of the app. */
-async function visitor(browser, url, { width, colorScheme, hasTouch }) {
+async function visitor(browser, url, { width, colorScheme, hasTouch, seed = saved }) {
   const context = await browser.newContext({
     viewport: { width, height: 680 },
     colorScheme,
     hasTouch,
-    storageState: { cookies: [], origins: [{ origin: new URL(url).origin, localStorage: [{ name: 'sruja', value: saved }, { name: 'sruja:tips', value: 'put away' }] }] },
+    storageState: { cookies: [], origins: [{ origin: new URL(url).origin, localStorage: [{ name: 'sruja', value: seed }, { name: 'sruja:tips', value: 'put away' }] }] },
   })
   const page = await context.newPage()
   page.setDefaultTimeout(10_000)
@@ -88,10 +95,10 @@ async function pressReload(page, hasTouch) {
 }
 
 /** The message for one file that does not arrive: it reads, it stands inside the window, Reload works, and nothing saved changes until the app starts. */
-async function checkMissingFile(browser, url, { file, width, colorScheme, hasTouch, sheets }) {
-  const { context, page, before } = await visitor(browser, url, { width, colorScheme, hasTouch })
+async function checkMissingFile(browser, url, { file, width, colorScheme, hasTouch, sheets, message = MESSAGE, seed, words = 'could not finish loading' }) {
+  const { context, page, before } = await visitor(browser, url, { width, colorScheme, hasTouch, seed })
   try {
-    const missing = new RegExp(`/assets/${file}-[^/]*\\.js$`)
+    const missing = new RegExp(`/assets/${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-[^/]*\\.js$`)
     let asked = 0
     await page.route(missing, (route) => {
       asked += 1
@@ -100,7 +107,7 @@ async function checkMissingFile(browser, url, { file, width, colorScheme, hasTou
     // Without the style sheets of the app: the message must read on its own.
     if (!sheets) await page.route(/\.css$/, (route) => route.abort())
     await page.goto(url)
-    await failure(page).waitFor()
+    await failure(page, words).waitFor()
     assert(asked > 0, `${file} was never asked for, so nothing was tested`)
     assert.equal(await savedText(page), before, `the start without ${file} changed what the browser saved`)
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
@@ -108,7 +115,7 @@ async function checkMissingFile(browser, url, { file, width, colorScheme, hasTou
 
     const read = await page.evaluate(READ)
     const where = `${file} blocked at ${width}px, ${colorScheme}${sheets ? '' : ', no style sheets'}`
-    assert.equal(read.words, MESSAGE, `the message says something else with ${where}`)
+    assert.equal(read.words, message, `the message says something else with ${where}`)
     assert(read.contrast.title >= 4.5 && read.contrast.text >= 4.5 && read.contrast.button >= 4.5, `text of the message has too little contrast with ${where}: ${JSON.stringify(read.contrast)}`)
     assert(read.size.title >= 16 && read.size.text >= 15, `text of the message is too small with ${where}: ${JSON.stringify(read.size)}`)
     const inside = ({ x, y, width, height }) => x >= 0 && y >= 0 && x + width <= read.viewport.width && y + height <= read.viewport.height
@@ -118,7 +125,7 @@ async function checkMissingFile(browser, url, { file, width, colorScheme, hasTou
 
     // Reload while the file is still missing: the message comes back, and nothing saved changes.
     await pressReload(page, hasTouch)
-    await failure(page).waitFor()
+    await failure(page, words).waitFor()
     assert.equal(await savedText(page), before, `reloading without ${file} changed what the browser saved`)
 
     // The file is back: Reload opens the diagram that was open.
@@ -196,5 +203,12 @@ export async function checkStartupScript(browser, url) {
   await checkSlowFile(browser, url, true)
   await checkSlowFile(browser, url, false)
   await checkPolicy(browser, url)
+  // The catalog the app waits for before it mounts is one of those files too: a page without its catalog keeps the
+  // shell and says so in its own language, and starts once the catalog is back. The formatter beside it is required
+  // the same way. The Spanish page is seeded with its saved language rather than a ?lang= query, so nothing is
+  // written to storage at any point of the check.
+  await checkMissingFile(browser, url, { file: 'messages.en', width: 1440, colorScheme: 'light', hasTouch: false, sheets: true })
+  await checkMissingFile(browser, url, { file: 'format', width: 1440, colorScheme: 'light', hasTouch: false, sheets: true })
+  await checkMissingFile(browser, url, { file: 'messages.es', width: 1440, colorScheme: 'light', hasTouch: false, sheets: true, message: MESSAGE_ES, seed: savedEs, words: 'no pudo terminar de cargar' })
   process.stdout.write('Startup: each file the app cannot start without, missing, says so with a Reload that works by keyboard and touch, and changes nothing saved.\n')
 }

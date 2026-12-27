@@ -71,6 +71,11 @@ describe('the link of a share', () => {
     expect(linkTo(`https://sruja.ai/?system=s1&diagram=d1`, { id: ID, key: null })).toBe(`https://sruja.ai/#s=${ID}`)
   })
 
+  it('drops the sender language while keeping the other query parameters', () => {
+    expect(linkTo('https://sruja.ai/?lang=es&utm=chat', { id: ID, key: KEY })).toBe(`https://sruja.ai/?utm=chat#s=${ID}&k=${KEY}`)
+    expect(linkTo('https://sruja.ai/?utm=chat&lang=es', { id: ID, key: null })).toBe(`https://sruja.ai/?utm=chat#s=${ID}`)
+  })
+
   it.each(['about', 'questions', 'changes'] as const)('shares %s only with the target in the fragment', lens => {
     const link = linkToHere('https://sruja.ai/?system=mine&diagram=local&lens=changes&overview=review', { id: ID, key: KEY }, { diagram: 'f1', block: 'b1', lens })!
     expect(new URL(link).search).toBe('')

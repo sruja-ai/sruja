@@ -60,6 +60,7 @@ import { checkPolicyDismiss } from './smoke-policy-dismiss.mjs'
 import { checkLazyPart } from './smoke-lazy-part.mjs'
 import { checkLinkAccessFailure } from './smoke-link-access-failure.mjs'
 import { checkPersonalLinks } from './smoke-personal.mjs'
+import { checkAccountMenu } from './smoke-account.mjs'
 import { checkDiscussion } from './smoke-discussion.mjs'
 import { checkLinkedSystem } from './smoke-linked-system.mjs'
 import { checkDependants } from './smoke-dependants.mjs'
@@ -69,6 +70,7 @@ import { checkVersionReview } from './smoke-version-review.mjs'
 import { checkStartupOffline } from './smoke-startup-offline.mjs'
 import { checkStartupScript } from './smoke-startup-script.mjs'
 import { checkStartupRecovery } from './smoke-startup-recovery.mjs'
+import { checkSpanishPilot } from './smoke-spanish-pilot.mjs'
 import { checkResponsibilities } from './smoke-responsibilities.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
@@ -476,6 +478,7 @@ if (PERF) {
       await checkLinkAccessFailure(browser)
       await checkDiscussion(browser)
       await checkPersonalLinks(browser)
+      await checkAccountMenu(browser)
       await checkLinkedSystem(browser)
       await checkDependants(browser)
       await checkNotices(browser)
@@ -483,6 +486,7 @@ if (PERF) {
     }
     await checkStartupOffline(browser, url)
     await checkStartupScript(browser, url)
+    await checkSpanishPilot(browser, url)
     await checkPackRetry(browser, url)
     if (BROWSER === 'chromium') await checkStartupRecovery(browser, url)
     await checkDrill(browser, url)

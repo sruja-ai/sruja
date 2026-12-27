@@ -241,9 +241,9 @@ test('full verification preserves smoke tests, emulator tests and main dependenc
   assert.match(job('chromium'), /run: npm run smoke:chromium\n/)
   assert.match(job('chromium'), /run: SMOKE_PERF_REPORT=1 npm run smoke:perf/)
   assert.match(job('server'), /emulators:exec/)
-  for (const name of ['publish', 'release']) {
-    assert.ok(job(name).startsWith("    needs: [check, server, chromium]\n    if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
-  }
+  assert.ok(job('release').startsWith("    needs: [check, server, chromium]\n    if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
+  assert.ok(job('publish-sites').startsWith("    needs: [check, server, chromium]\n" +
+    "    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_TO_FIREBASE == '1' }}\n"))
 })
 
 // The gate condition must be structurally exactly this: one `if:` line whose

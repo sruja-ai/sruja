@@ -1569,20 +1569,26 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 
 - **The site is published from this repository, by the check itself.** `.github/workflows/ci.yml`
   checks every push and pull request, and after a push to `main` publishes what it checked. So
-  sruja.ai is always a build that passed, and nothing is needed outside the repository: no
+  app.sruja.ai is always a build that passed, and nothing is needed outside the repository: no
   second one to hold what was built, and no step that is not in the workflow.
-- **The live address is `https://sruja.ai`**, served by GitHub Pages from this repository. A copy of
-  the site is also at `https://sruja-ai.github.io/sruja/`, which redirects to the custom domain.
-  The share service's `ALLOWED_ORIGINS` names both, so a browser that hits either address can share.
-  Turnstile is made for `sruja.ai`, which is the origin browsers send.
+- **The app is at `https://app.sruja.ai`**, published from this repository. The older address
+  `https://sruja-ai.github.io/sruja/` leads there.
+  Turnstile is made for `sruja.ai`, which covers its subdomains.
+- **The home page is at `https://sruja.ai`**, apart from the app, since 27 December 2026. New visitors met an empty
+  editor that did not say what Sruja is. The page is in `site/` and is served by Firebase Hosting.
+  CI publishes it with the app (`docs/app-hosting.md`). It loads nothing from other sites, because diagrams saved before the move are still in browsers' storage under that address.
+- **Firebase Hosting serves the app and the home page**, since 27 December 2026. GitHub Pages, which served the app before,
+  cannot send security headers, and its terms rule out running a commercial service. The setup, and how to go back to an
+  earlier version, are in `docs/app-hosting.md`. The content security policy in `firebase.json` leaves out
+  `frame-ancestors`, because the app allows for being embedded.
 - **One site, and no staging site.** The owner's call, on 12 December: an app this size does not
   carry two environments. `main` is what is live, and a pull request is where a change is looked
   at before it gets there.
 - **The page finds its files by a path relative to itself** (`base: './'` in `vite.config.ts`). One
-  build is then served from sruja.ai, from the repository's own address, which leads there, and
+  build is then served from app.sruja.ai, from the repository's own address, which leads there, and
   from any folder a copy of it is put in.
 - **An address with nothing at it gets a page of its own.** The app has one page, at the root, and
-  no addresses of its own: everything is done there. GitHub Pages shows `public/404.html` for any
+  no addresses of its own: everything is done there. Firebase Hosting shows `public/404.html` for any
   other address, which says so and leads back to the start.
 
 ### Tooling

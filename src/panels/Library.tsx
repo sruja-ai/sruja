@@ -18,6 +18,7 @@ import { MyLinks } from './MyLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
 import { WorkspaceDirectory } from './WorkspaceDirectory.tsx'
 import { SampleList } from './SampleList.tsx'
+import { focusLibraryPlace } from './focusLibraryPlace.ts'
 import { DiagramRow } from './LibraryDiagramRow.tsx'
 import { CMD } from './more.ts'
 import { useWhereItLives } from './whereItLives.ts'
@@ -43,7 +44,7 @@ const WaitingReviews = import.meta.env.VITE_VERSION_REVIEW === '1' ? lazyPart(()
 
 /** The Library sheet. App draws it, as it draws the other sheets. */
 export function Library() {
-  const open = useUi((state) => state.library && !state.needsAttention && state.discussionThread === null)
+  const open = useUi((state) => state.library && !state.needsAttention)
   if (!open) return null
   return <LibrarySheet />
 }
@@ -57,6 +58,7 @@ function LibrarySheet() {
   const [summary, setSummary] = useState('')
   const [portfolio, setPortfolio] = useState(false)
   const direct = useUi(state => state.allSystems)
+  const reading = useUi(state => state.discussionThread !== null)
   const [browse, setBrowse] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const linkedFile = useDiagrams((state) => state.file)
@@ -70,6 +72,12 @@ function LibrarySheet() {
   const [samples, setSamples] = useState<Sample[] | null>(() => bundledExamplesIfReady() ?? null)
   useEffect(() => {
     void bundledExamples().then(setSamples)
+  }, [])
+
+  // Only as the Library opens: coming back from one of its other sheets leaves the focus to that sheet.
+  useEffect(() => {
+    const { libraryAt } = useUi.getState()
+    if (libraryAt !== null) return focusLibraryPlace(libraryAt)
   }, [])
 
   // The directory and Watching both show what is watched. Each reads it again after the other changes it.
@@ -89,11 +97,14 @@ function LibrarySheet() {
       requestAnimationFrame(() => document.getElementById('library-portfolio')?.focus())
     }
     return (
-      <Suspense fallback={<Dialog title="All systems" onClose={back}>Loading…</Dialog>}>
-        <PortfolioSheet onClose={back} renderUnavailable={notice => <Dialog title="All systems" onClose={back}>{notice}</Dialog>} />
-      </Suspense>
+      <div hidden={reading} inert={reading}>
+        <Suspense fallback={<Dialog title="All systems" onClose={back}>Loading…</Dialog>}>
+          <PortfolioSheet onClose={back} renderUnavailable={notice => <Dialog title="All systems" onClose={back}>{notice}</Dialog>} />
+        </Suspense>
+      </div>
     )
   }
+  if (reading) return null
   if (browse) {
     return (
       <Dialog title="Local project" wide onClose={close} opener={openerOf}>
@@ -149,7 +160,7 @@ function LibrarySheet() {
 
         {teamLinksOn && (
           <section className="library__section">
-            <h3 className="help__heading">My links</h3>
+            <h3 className="help__heading" id="library-my-links" tabIndex={-1}>My links</h3>
             <MyLinks
               watchingChanges={watchingChanges}
               onWatchingChanged={onWatchingChanged}

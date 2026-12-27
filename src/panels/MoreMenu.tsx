@@ -1,17 +1,22 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { Suspense, useMemo, useState } from 'react'
 import { challengeSample } from '../challenges/open.ts'
+import { useLocale } from '../i18n/localeStore.ts'
+import { useT } from '../i18n/useT.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { sharingOn } from '../io/share.ts'
+import { signedInAs, useAccount } from '../state/account.ts'
 import { openExample } from '../state/examples.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
-import { usePhoneWindow } from '../state/layout.ts'
+import { useNoRoomForPanels, usePhoneWindow } from '../state/layout.ts'
 import { usePublishOffer } from '../state/publishOffer.ts'
 import { teamOriginOf } from '../state/teamOrigin.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
 import { choicesOf } from '../state/fileChoices.ts'
+import { AccountPage } from './AccountMenu.tsx'
 import { FileLinks } from './FileLinks.tsx'
 import { lazyPart } from './lazyPart.ts'
 import { HelpSheet } from './HelpSheet.tsx'
@@ -23,7 +28,7 @@ import { usePopover } from './popover.ts'
 const BrowserReview = lazyPart(() => import('./BrowserReview.tsx').then(part => ({ default: part.BrowserReview })))
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
-const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', challenges: 'Challenges', shortcuts: 'Help and shortcuts' } satisfies Record<MorePage, string>
+const PAGE_NAMES = { 'file-links': 'Choose links for a copy', main: 'More', challenges: 'Challenges', shortcuts: 'Help and shortcuts', account: 'Account' } satisfies Record<MorePage, string>
 
 /**
  * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.
@@ -35,16 +40,20 @@ export function MoreMenu() {
   const open = page !== null
   const popover = usePopover(useMemo(() => ({ open, setOpen: (on: boolean) => setPage(on ? 'main' : null) }), [open, setPage]))
 
+  const back = (
+    <button type="button" className="more__back" onClick={() => setPage('main')}>
+      <ArrowLeft size={14} aria-hidden="true" />
+      Back to more
+    </button>
+  )
+
   return (
     <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide={page !== 'main'}>
       {page === 'main' && <MoreRows />}
       {page === 'file-links' && <FileLinks />}
       {page === 'challenges' && (
         <>
-          <button type="button" className="more__back" onClick={() => setPage('main')}>
-            <ArrowLeft size={14} aria-hidden="true" />
-            Back to more
-          </button>
+          {back}
           <p className="popover__text">Fix a small system until every goal is met, then read why it matters.</p>
           {/* Opening one is the last thing the sheet does. */}
           <ChallengeList
@@ -57,16 +66,25 @@ export function MoreMenu() {
         </>
       )}
       {page === 'shortcuts' && <HelpSheet />}
+      {page === 'account' && (
+        <>
+          {back}
+          <AccountPage onDone={() => setPage(null)} />
+        </>
+      )}
     </Popover>
   )
 }
 
 /** The rows of the sheet, worked out from what is on screen. */
 function MoreRows() {
+  const t = useT()
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
   const openId = useDiagrams((state) => state.id)
   const linkedFile = useDiagrams((state) => state.file)
   const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
+  const { account } = useAccount()
+  const hasNoAccountButton = useNoRoomForPanels()
   const sections = moreItems({
     hasLayers,
     hasFileLinks: Boolean(choicesOf(openId)?.length),
@@ -75,16 +93,20 @@ function MoreRows() {
     panelOpen: useUi((state) => state.panelOpen),
     theme: useUi((state) => state.theme),
     miniMapShown: useUi((state) => state.miniMapShown),
+    locale: useLocale((state) => state.locale),
     file,
     hasDriveProvider: availableProviders().some((provider) => provider.id === 'drive'),
     phone: usePhoneWindow(),
+    account: !(hasNoAccountButton && sharingOn() && firebaseAuth().available) ? undefined
+      : account.state === 'signed-out' ? { label: 'Sign in', hint: 'For team links, and your links on any device' }
+        : { label: 'Account', hint: signedInAs(account)?.email ?? undefined },
     viewOnly: useUi((state) => state.viewOnly),
     overviewOpen: useUi((state) => state.overview),
     sharing: sharingOn(),
     publishOffer: usePublishOffer(openId),
     discussion: import.meta.env.VITE_TEAM_DISCUSSION === '1' && teamOriginOf(openId) !== null,
     versionReview: import.meta.env.VITE_VERSION_REVIEW === '1' && teamOriginOf(openId) !== null,
-  })
+  }, t)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
 
   return (

@@ -1,4 +1,7 @@
 import type { Watching } from '../io/share.ts'
+import type { Translate } from '../i18n/catalog.ts'
+import { switchLocale } from '../i18n/boot.ts'
+import { LOCALES, type Locale } from '../i18n/locales.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import type { Theme, UiState } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
@@ -30,11 +33,13 @@ export type MoreAction =
   | 'share'
   | 'publish'
   | 'edit-mode'
+  | 'account'
   | 'toggle-bands'
   | 'toggle-blocks-panel'
   | 'toggle-review-panel'
   | 'toggle-mini-map'
   | `theme:${Theme}`
+  | `language:${Locale}`
 
 export type MoreItem = {
   label: string
@@ -89,7 +94,14 @@ export type MoreView = {
   discussion?: boolean
   /** The open diagram came from a team link, whose versions can be reviewed. */
   versionReview?: boolean
+  /** What the account row says, where the bar has no room for the account button. */
+  account?: { label: string; hint?: string }
+  /** The active interface language. */
+  locale?: Locale
 }
+
+/** Language names stay in their own language, so anyone can find theirs. */
+const LOCALE_NAMES: Record<Locale, string> = { en: 'English', es: 'Español' }
 
 export const CMD = 'Ctrl/Cmd'
 
@@ -106,7 +118,7 @@ const THEMES: readonly { value: Theme; label: string; hint?: string }[] = [
   { value: 'projector', label: 'Projector', hint: 'Strong contrast, for a bright room.' },
 ]
 
-export function moreItems(view: MoreView): MoreSection[] {
+export function moreItems(view: MoreView, t: Translate): MoreSection[] {
   // A diagram without layers has no bands to hide.
   const showing: MoreItem[] = []
   if (view.hasLayers) showing.push({ label: view.layersShown ? 'Hide the layer bands' : 'Show the layer bands', action: 'toggle-bands' })
@@ -118,24 +130,22 @@ export function moreItems(view: MoreView): MoreSection[] {
     ? { label: 'Save', action: 'download', shortcut: `${CMD}+S`, hint: `To "${view.file.name}" on ${view.file.label}` }
     : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
 
+  const offTheBar: MoreItem[] = [
+    ...(view.phone && view.sharing ? [view.publishOffer
+      ? { label: 'Publish', action: 'publish' as const }
+      : { label: 'Share', action: 'share' as const }] : []),
+    ...(view.phone && !view.overviewOpen ? [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] : []),
+    ...(view.account ? [{ ...view.account, action: 'account' as const }] : []),
+  ]
+
   // Keep advanced tools and themes folded until requested. Starting and opening are the Library's,
   // documentation is the status line's, Share is the top bar's on a wide window — the phone's row above
-  // has to say it here — and what is chosen everything on the canvas is the canvas menu's and Ctrl/Cmd+A's:
-  // none of them are said twice here.
+  // offers it on both Diagram and Overview — and what selects everything on the canvas is the canvas menu's
+  // and Ctrl/Cmd+A's: none of them are said twice here.
   return [
-    // On a phone the bar keeps the overview and the review, and leaves the switch between looking and drawing here,
-    // at the top of the sheet, where the row says in words what the eye and the pencil could only hint at. The overview
-    // is not the drawing, so the row stands only while the drawing is on show, as the bar's own switch does. The way
-    // to share stands beside it, for the bar has no room to name Share on a phone, and Publish has no other opener.
-    ...(view.phone && !view.overviewOpen ? [{
-      key: 'phone',
-      items: [
-        ...(view.sharing ? [view.publishOffer
-          ? { label: 'Publish', action: 'publish' as const }
-          : { label: 'Share', action: 'share' as const }] : []),
-        { label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const },
-      ],
-    }] : []),
+    // On a phone the bar has no room to name Share, and Publish has no other opener, so Share/Publish stays
+    // in this sheet on both Diagram and Overview. The switch between looking and drawing belongs only to the drawing.
+    ...(offTheBar.length > 0 ? [{ key: 'phone', items: offTheBar }] : []),
     {
       key: 'file',
       title: 'File',
@@ -189,6 +199,14 @@ export function moreItems(view: MoreView): MoreSection[] {
       choices: true,
       items: THEMES.map((theme) => ({ label: theme.label, action: `theme:${theme.value}`, hint: theme.hint, chosen: theme.value === view.theme })),
     },
+    {
+      key: 'language',
+      title: t('language.title'),
+      // Folded like the view, so the sheet stays short: two languages are a setting, not a doorway.
+      fold: true,
+      choices: true,
+      items: LOCALES.map((code) => ({ label: LOCALE_NAMES[code], action: `language:${code}`, chosen: (view.locale ?? 'en') === code })),
+    },
     // The bands, the panels and the small map are the drawing's, which is not on show under the overview: the section goes
     // with them there, rather than standing empty.
     ...(view.overviewOpen ? [] : [{ key: 'showing', items: showing }]),
@@ -225,8 +243,8 @@ export function carryOut(action: MoreAction): void {
     ui.setMorePage('file-links')
     return
   }
-  if (action === 'challenges') {
-    ui.setMorePage('challenges')
+  if (action === 'challenges' || action === 'account') {
+    ui.setMorePage(action)
     return
   }
   const openSheet = SHEETS[action]
@@ -249,6 +267,10 @@ export function carryOut(action: MoreAction): void {
   }
   if (action.startsWith('theme:')) {
     ui.setTheme(action.slice('theme:'.length) as Theme)
+    return
+  }
+  if (action.startsWith('language:')) {
+    void switchLocale(action.slice('language:'.length) as Locale)
     return
   }
   if (action === 'edit-mode') {

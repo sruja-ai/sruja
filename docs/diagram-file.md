@@ -1,7 +1,10 @@
 # The diagram file
 
 A diagram is one JSON file. It is kept in the browser as you work, downloadable, and uploadable
-again unchanged. This is its shape, key by key.
+again unchanged up to 5 MiB (5,242,880 bytes). Older files above this limit no longer open
+in the editor. Keep the original and reduce or split a copy before opening it.
+
+This is its shape, key by key.
 
 ```json
 {
@@ -279,3 +282,15 @@ again unchanged. This is its shape, key by key.
   writes any of it.
 - `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this
   diagram (such as `"core-no-owner"`), omitted when empty.
+
+## Recover a diagram larger than 5 MiB
+
+The editor checks the UTF-8 size of the entire JSON file, including linked diagrams, before
+a download or a save to your computer or Google Drive. If it exceeds 5 MiB (5,242,880 bytes),
+the original file stays untouched. Choose **Keep editing** to shorten long notes or split
+the diagram, then save again. Choose **Download recovery copy** to keep the full JSON in
+a separate file ending in `-recovery.json`. This leaves the original save pending.
+
+Keep the recovery file intact. To reopen it, work on a duplicate in a text editor. First try
+removing indentation and extra whitespace outside strings. If the file still exceeds the
+limit, shorten large text fields or split the diagram into smaller, valid files.

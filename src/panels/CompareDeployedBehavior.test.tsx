@@ -4,6 +4,7 @@ import { hookSlots } from '../testing/hookSlots.ts'
 import { jsxDEV } from 'react/jsx-dev-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/resources/resourceFile.ts'
 import { DEPLOYED_SOURCE } from '../model/evidence.ts'
 import type { Model } from '../model/types.ts'
 import { saveSaved } from '../io/storage.ts'
@@ -138,6 +139,30 @@ describe('comparing a deployed snapshot', () => {
     await panel.selectFile('compose.yaml', changedCompose, 'could not be loaded. Check the connection')
     vi.doUnmock('../io/deployed/readDeployed.ts')
     await panel.selectFile('compose.yaml', changedCompose, 'worker')
+  })
+
+  it('refuses a deployed file over 5 MiB before calling text() and stays usable for a smaller file', async () => {
+    const mine = model([node('api', 'service')])
+    const panel = openPanel(mine)
+    panel.draw()
+
+    const huge = new File([new Uint8Array(MAX_RESOURCE_FILE_BYTES + 1)], 'huge-compose.yml')
+    const read = vi.spyOn(huge, 'text')
+    const target = { value: huge.name, files: [huge] }
+    panel.input('compare-deployed-file').change({ target })
+    expect(target.value).toBe('')
+
+    await vi.waitFor(() => {
+      const html = panel.draw()
+      expect(html).toContain('role="status"')
+      expect(html).toContain('&quot;huge-compose.yml&quot; is larger than 5 MiB.')
+      expect(html).toContain('Open a smaller file.')
+    }, { interval: 5 })
+    expect(read).not.toHaveBeenCalled()
+    expect(useDiagram.getState().model).toBe(mine)
+
+    await panel.selectFile('clean-compose.yml', apiOnly, 'This diagram matches everything clean-compose.yml says.')
+    expect(panel.draw()).not.toContain('is larger than 5 MiB.')
   })
 
   it('opens the file picker, handles an empty selection, and recovers after an invalid replacement', async () => {

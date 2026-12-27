@@ -2,6 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
+import type { Clipboard } from '../model/clipboard.ts'
 import { fitWhole, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
@@ -230,7 +231,15 @@ export function useShortcuts(): void {
       if (useUi.getState().overview) return
       // Nothing is pasted while the diagram is only looked at.
       if (useUi.getState().viewOnly) return
-      const clipboard = clipboardToPaste(event.clipboardData?.getData('text/plain') ?? '', copiedInTab.current())
+      // Reading the clipboard can throw — a paste nested past any bound once did — and a throw must
+      // not reach the canvas: a toast says why nothing arrived, and the browser keeps its own paste.
+      let clipboard: Clipboard | null = null
+      try {
+        clipboard = clipboardToPaste(event.clipboardData?.getData('text/plain') ?? '', copiedInTab.current())
+      } catch {
+        useUi.getState().toast('error', 'The clipboard could not be read.', { detail: 'What was pasted is too deeply nested to open.' })
+        return
+      }
       if (!clipboard) return
 
       event.preventDefault()

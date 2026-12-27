@@ -150,3 +150,118 @@ it('refuses a committed symlink even if it resolves to the intended drawing', as
   expect(result.status).toBe(1)
   expect(result.log).toContain('expected a committed regular file')
 })
+
+const cited = (tool: string) => ({ origin: 'inferred', tool, confirmedBy: 'Team' })
+
+it('reports committed citations, distinguishing replaced base lines from shifted lines', async () => {
+  const path = 'deploy site.yml'
+  const source = (text: string) => writeFileSync(join(cwd, path), text)
+  source('first\nsecond\nthird\n')
+  write('system.json', {
+    version: 1, about: { owner: 'Operations' },
+    nodes: [
+      { ...drawing('Orders').nodes[0], props: { instances: 3 }, evidence: { instances: cited('./deploy site.yml:2') } },
+      { id: 'db', type: 'database', name: 'Store', props: {} },
+    ],
+    edges: [{ id: 'sql', from: 'api', to: 'db', props: { retries: 0 }, evidence: { retries: cited('deploy site.yml:3') } }],
+  })
+  commit()
+  source('inserted\nfirst\nreplaced\nthird\n')
+  commit()
+  write('system.json', drawing('Local'))
+  const result = await check()
+  expect(result.status).toBe(0)
+  expect(result.summary).toContain('Orders [api] (owner: Operations) instances=3 may be out of date (changed deploy site.yml:2, cited line edited directly)')
+  expect(result.summary).toContain('Orders → Store [sql] (owner: unknown) retries=0 may be out of date (changed deploy site.yml:3)')
+  expect(result.summary).not.toContain('nothing to compare')
+  expect(git('status', '--porcelain').toString()).toBe(' M system.json\n')
+})
+
+it('matches both rename paths, deletions and exact directory boundaries in named drawings', async () => {
+  mkdirSync(join(cwd, '.sruja'))
+  mkdirSync(join(cwd, 'src'))
+  write('bundle.json', bundle('Orders API'))
+  const target = { diagram: 'bundle.json', name: 'Orders', block: 'api' }
+  write('.sruja/paths.json', [
+    { ...target, prefix: 'src/' }, { ...target, prefix: 'new.ts' },
+    { ...target, prefix: 'src', block: 'missing' }, { ...target, prefix: '../outside' },
+  ])
+  write('src/old.ts', 1)
+  write('src/deleted.ts', 2)
+  commit()
+  git('mv', 'src/old.ts', 'new.ts')
+  git('rm', '-q', 'src/deleted.ts')
+  write('src2.ts', 3)
+  commit()
+  const result = await check()
+  expect(result.status).toBe(0)
+  expect(result.summary).toContain('bundle.json [Orders] — Orders API [api] (owner: unknown)')
+  expect(result.summary).toContain('renamed src/old.ts')
+  expect(result.summary).toContain('renamed new.ts')
+  expect(result.summary).toContain('deleted src/deleted.ts')
+  expect(result.summary).not.toMatch(/Other|src2/)
+  expect(result.summary).toContain('Unmapped paths: 1. Stale IDs: 1. Invalid mappings: 1.')
+})
+
+it('skips unsafe and non-path tools, ignores linked drawings and quotes workflow commands', async () => {
+  const tools = ['../config.json', '/config.json', 'C:\\config.json', 'https://example.org/config.json', 'outline import', 'config.json:0', 'config.json']
+  write('system.json', {
+    version: 1, edges: [],
+    nodes: tools.map((tool, i) => ({ ...drawing('::error::fake\n```').nodes[0], id: 'n' + i, evidence: { '': cited(tool) } })),
+  })
+  symlinkSync('system.json', join(cwd, 'link.json'))
+  write('config.json', { value: 1 })
+  commit()
+  git('rm', '-q', 'config.json')
+  commit()
+  const result = await check()
+  expect(result.status).toBe(0)
+  expect(result.summary).toContain('Skipped non-path citations: 6. Unmapped paths: 0.')
+  expect(result.summary).toContain('[n6] (owner: unknown) may be out of date (deleted config.json)')
+  expect(result.summary).not.toMatch(/::error::|link.json/)
+})
+
+it('keeps incomplete scans and malformed mappings advisory', async () => {
+  mkdirSync(join(cwd, '.sruja'))
+  write('.sruja/paths.json', {})
+  writeFileSync(join(cwd, 'large.json'), ' '.repeat(5 * 1024 * 1024 + 1))
+  commit()
+  write('new.ts', 0)
+  commit()
+  const result = await check()
+  expect(result.status).toBe(0)
+  expect(result.summary).toContain('Invalid mappings: 1.')
+  expect(result.summary).toContain('Scan limit reached. Skipped 1 JSON files.')
+})
+
+it('limits advisory drawings to the selected project but matches repository-relative sources', async () => {
+  mkdirSync(join(cwd, 'diagrams'))
+  const model = (name: string) => ({
+    ...drawing(name), documentId: 'system', nodes: [{ ...drawing(name).nodes[0], evidence: { type: cited('Dockerfile') } }],
+  })
+  write('diagrams/system.json', model('Inside'))
+  write('other.json', model('Outside'))
+  write('Dockerfile', 1)
+  commit()
+  write('Dockerfile', 2)
+  commit()
+  const result = await linkedCheck('diagrams')
+  expect(result.status, result.log).toBe(0)
+  expect(result.summary).toMatch(/Inside .*type=.*service.*may be out of date/)
+  expect(result.summary).not.toContain('Outside')
+})
+
+it('bounds output while counting paths beyond the displayed matches', async () => {
+  mkdirSync(join(cwd, '.sruja'))
+  mkdirSync(join(cwd, 'src'))
+  write('api.json', drawing('Orders'))
+  write('.sruja/paths.json', [{ diagram: 'api.json', block: 'api', prefix: 'src' }])
+  commit()
+  for (let i = 0; i < 102; i++) write(`src/${i}.ts`, i)
+  commit()
+  const result = await check()
+  expect(result.status).toBe(0)
+  expect(result.summary.match(/may be out of date/g)).toHaveLength(100)
+  expect(result.summary).toContain('2 additional matches omitted.')
+  expect(result.summary).toContain('Unmapped paths: 0.')
+})

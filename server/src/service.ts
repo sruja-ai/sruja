@@ -10,7 +10,7 @@ import { answerConfig } from './routes/session.ts'
 import { markNoticesRead, myNotices } from './routes/notices.ts'
 import { reviewsWaiting, teamReview } from './routes/review.ts'
 import { answerSealed } from './routes/share.ts'
-import { putTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
+import { putTeam, signInForTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
 /*
  * Anyone with the link can fetch an encrypted snapshot from the service. The link holds the
@@ -50,7 +50,7 @@ export type Env = {
    * Who is sending `Authorization: Bearer <Firebase ID token>`, if anyone. `authTime` is the seconds since the epoch
    * of their last sign-in. A token that does not verify (including a revoked one) is nothing.
    */
-  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; personalGoogle?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean } | null>
+  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; personalGoogle?: boolean; personalGithub?: boolean; authTime?: number; signInProvider?: string; email?: string; emailVerified?: boolean } | null>
   /** Owned and team links. Without it, only anonymous sealed shares are kept. */
   RECORDS?: ShareStore
   /** Tells a team link's chat channels: one post per webhook url. Wired in `main.ts` with `fetch`; tests stand in. */
@@ -63,6 +63,8 @@ export type Env = {
   NOTICE_WRITES?: boolean
   /** Whether listing or publishing a listed link records which systems its blocks point at, and `/s/<name>/dependants` answers. */
   DEPENDANTS?: boolean
+  /** Whether people may sign in with GitHub. `verifyFirebase` applies it; this one tells the app to offer the button. */
+  GITHUB_SIGN_IN?: boolean
   /** Where the app lives, for the link a channel notice points at. */
   APP_ORIGIN?: string
 }
@@ -158,6 +160,16 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (sub !== undefined || old !== null || hookN !== null) return reply(404, allowed, { error: 'unknown' })
 
   if (request.method === 'GET' && isTeam && record) return teamOpen(request, env, name, record, gone, allowed, now)
+
+  // Refuse an unverifiable bearer on a missing or expired id so it matches a live team link (401).
+  // Delegate to answerSealed first so a live anonymous share (no Firestore record) still serves its bytes.
+  if (request.method === 'GET' && !record && request.headers.has('Authorization')) {
+    const at = now()
+    if ((await signInForTeam(request, env, at)) === 'refused') {
+      const sealed = await answerSealed(request, env, name, record, isTeam, gone, allowed, () => at)
+      return sealed.status === 404 ? reply(401, allowed, { error: 'word' }) : sealed
+    }
+  }
 
   if (request.method === 'PUT' && !request.headers.has(EDIT_HEADER) && request.headers.get('Content-Type')?.includes('application/json')) {
     return await putTeam(request, env, name, record, allowed, now())

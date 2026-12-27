@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { MAX_RESOURCE_FILE_BYTES } from '../io/fileSize.ts'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { INTERACTIONS, interactionOf, type Interaction } from '../model/connections.ts'
 import { outlineKinds, systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
@@ -228,14 +229,18 @@ function DescribeForm() {
                 className="visually-hidden"
                 onChange={(event) => {
                   const file = event.target.files?.[0]
+                  event.target.value = ''
                   if (!file) return
+                  if (file.size > MAX_RESOURCE_FILE_BYTES) {
+                    setTrouble(`"${file.name}" is larger than 5 MiB. Open a smaller file.`)
+                    return
+                  }
                   void file.text().then((content) => {
                     setDeployedFile(file.name)
                     setDeployedText(content)
                     setTrouble(null)
                     if (name === 'Described system') setName(file.name.replace(/\.[^.]+$/, ''))
                   })
-                  event.target.value = ''
                 }}
               />
               <button type="button" className="button" onClick={() => deployedInput.current?.click()}>

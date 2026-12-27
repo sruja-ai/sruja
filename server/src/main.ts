@@ -7,6 +7,7 @@ import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
 import { firestoreLimiter } from './firestoreLimiter.ts'
 import { firestoreShareDb } from './firestoreShareDb.ts'
+import { faultText } from './http.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
 import { meSession, meShares, meWatching } from './routes/session.ts'
 import { shareRecords } from './shareRecords.ts'
@@ -40,9 +41,12 @@ if (!hashKey && !onlyThisMachine) {
   process.exit(1)
 }
 
+// Turn on only once GitHub is set up as a provider in Firebase. See the README.
+const GITHUB_SIGN_IN = process.env.GITHUB_SIGN_IN === 'true'
+
 // Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
-const session = googleClientId ? sessionDeps(googleClientId) : null
+const session = googleClientId ? sessionDeps(googleClientId, GITHUB_SIGN_IN) : null
 
 // The poster the chat channels are told with, which `notify.ts` keeps apart from the server so it can be tried.
 const NOTIFY = chatPoster()
@@ -67,7 +71,8 @@ const env: Omit<Env, 'clientAddress'> = {
   NOTICE_WRITES: process.env.NOTICE_WRITES === 'true',
   // Turn on only once no revision from before this one takes publishes, or their systems go unrecorded. See the README.
   DEPENDANTS: process.env.DEPENDANTS === 'true',
-  APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
+  GITHUB_SIGN_IN: GITHUB_SIGN_IN && session !== null,
+  APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://app.sruja.ai',
 }
 
 const server = createServer((req, res) => {
@@ -109,7 +114,7 @@ const server = createServer((req, res) => {
     await writeResponse(res, response)
   })().catch((error: unknown) => {
     // One bucket or Firestore fault must not take the instance down with every request it was serving.
-    console.error('share request failed', error)
+    console.error('share request failed', faultText(error))
     if (!res.headersSent) {
       // CORS is answered the same way the service does elsewhere, so a browser can read this one too.
       const origin = req.headers.origin

@@ -1,3 +1,4 @@
+import { reserveLabel } from './capacityReserve.ts'
 import type { portfolioReport, PortfolioRow } from './portfolio.ts'
 import type { comparePortfolio, PortfolioSnapshot } from './portfolioSnapshot.ts'
 
@@ -58,6 +59,7 @@ export function portfolioBrief(report: Report, earlier: PortfolioSnapshot | null
   }
   const peak = report.trafficScenarios.find(s => s.factor === scenario.peakMultiplier)
   lines.push('', 'CAPACITY AT ' + scenario.peakMultiplier + '× PEAK')
+  if (scenario.reserve) lines.push(reserveLabel(scenario.reserve))
   if (peak && peak.known + peak.unknown) {
     const overrides = systems.flatMap(s => s.diagrams).flatMap(d => d.plan ?? []).filter(p => 'target' in p).length
     lines.push('Default target ' + scenario.assumedRequestsPerSecondPerInstance + ' req/s per instance · ' + counted(overrides, 'individual target'),

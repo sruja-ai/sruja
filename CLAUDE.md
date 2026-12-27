@@ -1,5 +1,7 @@
 # Working rules for this repository
 
+[Use one worktree per agent](AGENTS.md#use-one-worktree-per-agent) before starting work, including solo changes and reviews. Keep the root checkout clean on `main`.
+
 ## What we are building
 
 Sruja lets a team draw, review and maintain its software architecture together.
@@ -15,15 +17,37 @@ Sruja lets a team draw, review and maintain its software architecture together.
 - **The backend works when things go wrong.** Test failures, lost access and two people
   changing the same thing in sharing and saving code.
 
+## What to validate next
+
+**Can a new user bring their architecture to Sruja and discover a useful risk within two minutes?**
+Start the clock when they open Sruja. Stop when they can point to a finding on their own diagram
+and explain why it matters. Opening the sample or displaying a warning alone does not count.
+
+Use this split for the first two-week [outside testing](docs/evaluation/outside-testing.md) cycle.
+Review the results with the owner at the end of the cycle before choosing the next priorities.
+
+- **50%** on observing new users and improving import, drawing and the first review.
+- **25%** on reliability, security and protecting saved work.
+- **15%** on problems users demonstrate, including unclear findings and difficulty sharing a review.
+- **10%** on tooling where we can measure time saved or repeated failures prevented.
+
+Aim for 10 external engineers, starting with five. Target 80% completing a review unaided,
+70% reporting a useful insight and 40% returning within a week. Record actual times and counts
+with denominators. Count return visits only when a week has elapsed and follow-up is available.
+Report missing evidence as unknown. Agent walkthroughs do not count as outside testing.
+Keep observations private and share only anonymized patterns. The owner handles invitations.
+
 ## How we work
 
-Sruja has no outside users yet. Ship useful features, look at them in the browser, and fix what breaks.
-
-1. **Pick** the most useful thing. Features come first. Fix a bug straight away only if it loses
-   work, shows data to the wrong person or breaks a main flow. Batch the rest once a week.
-2. **Build** it on a branch from main. One PR per feature or fix, whatever its size. Add tests for
-   logic that would be hard to notice breaking.
-3. **Try it** in a real browser, at desktop and phone width.
+1. **Pick** the highest priority item consistent with the user's assignment. Address confirmed
+   security risks, lost work and broken core flows immediately. Otherwise start with the first
+   review, then clarity and sharing. Batch minor fixes weekly. Defer portfolio, governance,
+   capacity and automation expansions until there is evidence of demand or measurable savings.
+   Name the user problem and how you will tell whether the change helped.
+2. **Build** on a branch from main. Follow the [assignment limits](AGENTS.md#plan-the-work).
+   Add tests for logic that would be hard to notice breaking.
+3. **Verify** with the [checks for the change](CONTRIBUTING.md#choose-local-checks-by-risk).
+   Try UI changes in a real browser at desktop and phone widths. Report what changed for the user.
 4. **Merge** when required CI is green and any review or maintainer hold is cleared.
 5. **Check main.** Browser tests run after the merge, and sruja.ai is only updated when they pass.
    If main is red, fix it or revert before merging anything else.
@@ -31,7 +55,8 @@ Sruja has no outside users yet. Ship useful features, look at them in the browse
 Read [who to ask for a second opinion or review](AGENTS.md#who-to-ask) before assigning work.
 
 **Review only risky changes:** who can open or change something, saved data, deletion and deployment.
-One reviewer who did not write the change looks once. Fix serious findings, note the rest and merge.
+Use one independent reviewer. Fix serious findings and ask the same reviewer to recheck those fixes.
+Record lesser findings and follow the merge rules above.
 
 **Old diagrams always open.** Never merge a change that loses or cannot read an existing diagram.
 Anything else can change without a migration.
@@ -42,8 +67,8 @@ DNS or repository settings, or deleting data or work that cannot be recovered. D
 This repository is public. Keep company systems, people's names, private diagrams and raw
 feedback out of code, issues, PRs and commits.
 
-When several agents work at once, one coordinator hands out the work. Use up to three workers, each
-in its own worktree on different files, with at least two on features. Use Orca to coordinate live work and keep durable decisions on issues and PRs. [Testing tips](docs/testing-tips.md) lists the browser and CI problems already met.
+Follow the [worktree handoff and cleanup rules](AGENTS.md#finish-the-work) after verification.
+[Testing tips](docs/testing-tips.md) lists known browser and CI problems.
 
 **Keep the root checkout clean.** It stays on main with no edits, including when only one agent is
 working or a coordinator is combining branches. Start every change with
@@ -83,7 +108,7 @@ If the root already has uncommitted changes, find their owner before cleaning it
   Not: "the map's narrow ask unlocks the tree even when compact is kept".
 
 ### Before finishing any task
-- Run the affected tests and `npm run lint`. Run `npm run check` for shared or saved-data changes.
+- For code changes, run the affected tests and `npm run lint`. Run `npm run check` for shared or saved-data changes.
 - Don't add `any`, `@ts-ignore`, lint-disable comments or `console.log`.
 
 ### AI-session artifacts stay out of git

@@ -23,12 +23,14 @@ import { setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { useTeamHead } from '../state/teamHead.ts'
 import { noteFile } from '../io/files/links.ts'
 import { noteFileWrite } from '../state/fileWrites.ts'
+import { translatorFor } from '../i18n/catalog.ts'
 import { moreItems } from './more.ts'
 import { Toolbar } from './Toolbar.tsx'
 
 /** A stand-in of the sign-in, as the My links tests keep one. */
 const as = (over: Partial<AuthApi> = {}): AuthApi => ({
   available: true,
+  signInWithGithub: async () => null,
   async signInWithGoogle() {
     return null
   },
@@ -158,7 +160,7 @@ describe('the top bar', () => {
     shareServiceIs('https://share.example')
     useUi.getState().setMorePage('main')
     const html = renderToStaticMarkup(<Toolbar />)
-    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null })
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null }, translatorFor('en'))
 
     const shown = offered.filter((section) => !section.fold)
     expect(html).toContain('>Advanced tools</button>')

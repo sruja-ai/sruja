@@ -103,7 +103,7 @@ diagrams. A test that talks to the emulator can prove a client is refused; it ca
 ### 4. Make the Firebase web app
 
 In the Firebase console for the same GCP project: Authentication → Sign-in method → Google, and add the app's
-domains (`sruja.ai`, `localhost`). Project settings → Your apps → Web app. Copy the public config into the GitHub
+domains (`app.sruja.ai`, `localhost`). Project settings → Your apps → Web app. Copy the public config into the GitHub
 repository variables (and your local `.env` if you run the app here):
 
 | Variable | Value |
@@ -157,7 +157,9 @@ it is generated in place and never printed.
 ### 7. Connect GitHub Actions to GCP (no stored keys)
 
 Workload Identity Federation lets the GitHub workflow act as the service account without any JSON
-key sitting in GitHub.
+key sitting in GitHub. Restrict the provider to the deployment workflow on `main`. Other workflows
+can request identity tokens for their own services. If you rename the deployment workflow, update
+the provider condition to match its new path.
 
 ```sh
 export PROJECT_ID=sruja-share
@@ -174,7 +176,7 @@ gcloud iam workload-identity-pools providers create-oidc github \
   --workload-identity-pool=github \
   --issuer-uri="https://token.actions.githubusercontent.com" \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO' && assertion.ref=='refs/heads/main'"
+  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO' && assertion.ref=='refs/heads/main' && assertion.workflow_ref=='$GH_ORG/$GH_REPO/.github/workflows/deploy-share.yml@refs/heads/main'"
 
 # Bind the pool to the *deployer* account. The runtime account must not be able to redeploy itself.
 gcloud iam service-accounts add-iam-policy-binding "sruja-share-deployer@$PROJECT_ID.iam.gserviceaccount.com" \
@@ -194,13 +196,13 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `GCP_REGION` | `us-central1` (or the region you chose) |
 | Variable | `GCP_SERVICE` | `sruja-share` |
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
-| Variable | `ALLOWED_ORIGINS` | `https://sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
+| Variable | `ALLOWED_ORIGINS` | `https://app.sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 5 |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
 
 Mind the two spellings of that value. The GitHub variable takes `\,` — but the `ALLOWED_ORIGINS`
 environment variable handed to `setup.sh` from the shell takes a plain comma. An escaped comma there
-would reach Cloud Run with its backslash, the origin would no longer match `https://sruja.ai`, and
+would reach Cloud Run with its backslash, the origin would no longer match `https://app.sruja.ai`, and
 every share from the site would be refused with 403 `origin`.
 
 ### 8. Put the service out, then tell the app
@@ -228,7 +230,7 @@ also catch it: a broken origin answers `origin` instead of `proof`. Then set, in
 The next build of the site hands it to the app as `VITE_SHARE_SERVICE`. Until it is set, the site has
 no Share row: a link is offered only where there is a service to make it through. Setting the variable
 does not build the site by itself — after setting it, start a new build of `main` (re-run the last
-**Check** workflow run for `main` from the Actions tab), and the Pages deploy carries the address.
+**Check** workflow run for `main` from the Actions tab), and its publish carries the address.
 
 To check the service is alive:
 
@@ -239,7 +241,7 @@ curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and w
 
 ### 9. Optional: map a custom domain
 
-The live app origin is `https://sruja.ai` (GitHub Pages custom domain; `sruja-ai.github.io/sruja/` redirects there). `ALLOWED_ORIGINS` names both so a share still works if someone hits the Pages address directly. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
+The live app origin is `https://app.sruja.ai` (Firebase Hosting, [app-hosting.md](app-hosting.md)); `sruja-ai.github.io/sruja/` redirects there. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
 
 ## After it is out
 
@@ -313,7 +315,7 @@ the `ALLOWED_ORIGINS` variable the deploy workflow passes to Cloud Run, or with:
 
 ```sh
 gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" \
-  --update-env-vars="^;^ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io"
+  --update-env-vars="^;^ALLOWED_ORIGINS=https://app.sruja.ai,https://sruja-ai.github.io"
 ```
 
 The `^;^` makes `;` the separator between settings, so the comma in the value stays in it.
