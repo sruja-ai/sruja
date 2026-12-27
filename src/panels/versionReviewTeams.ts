@@ -126,7 +126,7 @@ export function teamsRefusalReason(reason: Refusal, reviewer: string): string {
     case 'teams-email-mismatch':
       return `The Teams account email did not match ${who}, so nothing was sent.`
     case 'teams-not-installed':
-      return `The Sruja Teams app is not installed in ${who}’s personal scope yet, so nothing was sent. Copy the message instead.`
+      return `Teams couldn’t deliver a private message to ${who}. They may need to install or unblock the Sruja app. Copy the message instead.`
     case 'teams-limited':
       return 'Microsoft Teams asked Sruja to wait before trying again. Nothing was sent.'
     case 'teams-refused':

@@ -1,3 +1,4 @@
+import { reviewerBinding, reviewerBindings } from './teamsReviewer.ts'
 import { mayPublish, mayRead, mayReadAddress } from './accessRules.ts'
 import type { LinkIdentity, ShareRecord } from './records.ts'
 import { decidedBy, liveReview, reviewData, type StoredReview } from './reviewDocs.ts'
@@ -6,7 +7,7 @@ import type { ShareDb, ShareDoc, ShareTransaction } from './shareDb.ts'
 import { belongsTo, fromData, isLive, isSameLink, readJson } from './shareDocs.ts'
 import {
   ownershipEpochOf,
-  readStoredTeamsBinding,
+  staleTeamsClaim,
   readTeamsInstallation,
   teamsGenerationOf,
   teamsNoticeHistoryKey,
@@ -35,17 +36,6 @@ import type {
  * private Microsoft Teams review notifications (#1079).
  */
 
-/** Resolves an assigned reviewer to a verified Sruja account uid; never guesses from email alone. */
-export function resolveAssignedReviewerUid(link: ShareRecord, review: StoredReview, email: string): string | undefined {
-  const normalized = normalizeTeamsEmail(email)
-  const reviewer = review.reviewers.find((one) => normalizeTeamsEmail(one.email) === normalized)
-  if (!reviewer) return undefined
-  if (reviewer.uid !== undefined) return reviewer.uid
-  const bound = [...(link.access?.readers ?? []), ...(link.access?.publishers ?? [])]
-    .find((entry) => entry.uid !== undefined && normalizeTeamsEmail(entry.email) === normalized)
-  return bound?.uid
-}
-
 export type ReadyTeamsContext = {
   doc: ShareDoc
   review: StoredReview
@@ -55,31 +45,6 @@ export type ReadyTeamsContext = {
   installation: TeamsInstallation
   ownershipEpoch: number
   binding: StoredTeamsBinding
-}
-
-/** Reads a verified, unrevoked binding pinned to this link, tenant, and active installation generation. */
-export async function readTeamsBindingInTx(
-  db: ShareDb,
-  tx: ShareTransaction,
-  link: ShareRecord,
-  installation: TeamsInstallation,
-  uid: string,
-): Promise<StoredTeamsBinding | null> {
-  const doc = db.collection(`shares/${link.id}/teamsBindings`).doc(uid)
-  const data = (await tx.get(doc)).data?.()
-  if (!data || !belongsTo(link, data.linkMadeAt, data.boundAt)) return null
-  const binding = readStoredTeamsBinding(readJson(data.binding))
-  if (!binding) return null
-  if (
-    binding.revokedAt !== undefined ||
-    binding.srujaUid !== uid ||
-    binding.tenantId.toLowerCase() !== installation.tenantId.toLowerCase() ||
-    binding.installationId !== installation.installationId ||
-    binding.installationGeneration !== installation.installationGeneration
-  ) {
-    return null
-  }
-  return binding
 }
 
 /** Re-verifies every prerequisite for one private Teams review notice inside a Firestore transaction. */
@@ -108,14 +73,12 @@ export async function readTeamsDueInTx(
   const reviewer = review.reviewers.find((one) => normalizeTeamsEmail(one.email) === email)
   if (!reviewer) return { error: 'assignment-stale' }
   if (decidedBy(review, reviewer)) return { error: 'reviewer-decided' }
-  const recipientUid = resolveAssignedReviewerUid(current, review, email)
-  if (!recipientUid) return { error: 'teams-unmapped' }
-  if (reviewer.uid === undefined ? !mayReadAddress(current, email) : !mayRead(current, reviewer.uid)) {
+  if (!mayReadAddress(current, email) || (reviewer.uid !== undefined && !mayRead(current, reviewer.uid))) {
     return { error: 'reviewer-access-lost' }
   }
-  if (!mayRead(current, recipientUid)) return { error: 'reviewer-access-lost' }
-  const binding = await readTeamsBindingInTx(db, tx, current, installation, recipientUid)
+  const binding = reviewerBinding(current, reviewer, await reviewerBindings(db, tx, current, now))
   if (!binding) return { error: 'teams-unmapped' }
+  const recipientUid = binding.srujaUid
   return {
     doc,
     review,
@@ -180,7 +143,7 @@ export function createTeamsDeliveryDeps(
         })
         const existing = due.review.teamsNotifiedByKey?.[historyKey]
         if (existing?.state === 'sent') return { ok: false, reason: 'already-sent' }
-        if (existing?.state === 'pending') return { ok: false, reason: 'already-pending' }
+        if (existing?.state === 'pending') return { ok: false, reason: staleTeamsClaim(existing, now) ? 'already-uncertain' : 'already-pending' }
         if (existing?.state === 'uncertain') return { ok: false, reason: 'already-uncertain' }
         const claimId = crypto.randomUUID()
         const entry: TeamsNoticeRecord = {
@@ -266,6 +229,7 @@ export function createTeamsDeliveryDeps(
           return { ok: false, reason: 'installation-stale' }
         }
         if (
+          due.recipientUid !== key.recipientUid ||
           due.binding.entraObjectId.toLowerCase() !== recipientBinding.entraObjectId.toLowerCase() ||
           due.binding.entraObjectId.toLowerCase() !== key.recipientEntraObjectId.toLowerCase()
         ) {
@@ -285,7 +249,7 @@ export function createTeamsDeliveryDeps(
           recipientUid: key.recipientUid,
         })
         const entry = due.review.teamsNotifiedByKey?.[historyKey]
-        if (!entry || entry.state !== 'pending' || entry.claimId !== claimId) return { ok: false, reason: 'assignment-stale' }
+        if (!entry || entry.state !== 'pending' || staleTeamsClaim(entry, now) || entry.claimId !== claimId) return { ok: false, reason: 'assignment-stale' }
         return { ok: true }
       })
     },

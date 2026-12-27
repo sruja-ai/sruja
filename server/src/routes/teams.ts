@@ -240,6 +240,7 @@ export async function teamTeams(
       botAppId: provider.auth.botAppId,
       botId: provider.auth.botId,
       serviceUrl: provider.auth.serviceUrl,
+      ownerEmail: person.email,
       ownerEntraObjectId: checked.entraObjectId,
       ...(checked.teamsUserId === undefined ? {} : { teamsUserId: checked.teamsUserId }),
     }, who.uid, new Date(now)).catch(() => null)

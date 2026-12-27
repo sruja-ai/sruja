@@ -79,7 +79,9 @@ Do **not** deploy until a maintainer approves real tenant setup and credentials.
 - **Recipient directory check:** Requires `User.Read.All` (application permission, admin-consented) only when live Graph re-verification is enabled, to verify `userType === 'Member'`, `accountEnabled === true`, and non-`#EXT#` UPN. Never grant `Chat.ReadWrite.All`, `ChatMessage.Send`, `Teamwork.Migrate.All`, or `Mail.Send`.
 - **Disconnect:** `DELETE /s/{id}/teams` (owner only) atomically deletes `teams` and `teamsPending`, preserves `teamsInstallSeq` (so reinstalls strictly advance `installationGeneration`), and deletes `teamsBindings` and `teamsBindPending`.
 - **Ownership transfer:** `changeShareAccess.ts` atomically deletes `teams`/`teamsPending` and increments `ownershipEpoch`, invalidating any prior installation immediately, and clears `teamsBindings`/`teamsBindPending`.
-- **Provider revocation:** `401` / non-roster `403` / `invalid_client` triggers `lifecycle.markRevoked` guarded by exact `(installationId, installationGeneration)`.
+- **Provider revocation.** A 401 or explicit credential denial such as `invalid_client` revokes only the matching installation generation. Other 403 responses while opening a personal conversation or sending a card affect only that recipient.
+- **Reviewer selection.** At connect or bind, Sruja stores the verified session address with the account ID and verified Entra identity. Only a unique active binding for the assigned address can receive a card. Access and account IDs are checked again before delivery.
+- **Interrupted delivery.** Errors before the card POST allow a manual retry. A lost POST response or an attempt still pending after five minutes is treated as uncertain and cannot be retried automatically.
 - **Tenant-side revocation:** Admins can revoke the enterprise app, remove the Teams app installation, or rotate/delete credentials in Microsoft Entra ID / Teams Admin Center.
 
 ## Environment Flags (Default Off)
@@ -93,10 +95,10 @@ Do **not** deploy until a maintainer approves real tenant setup and credentials.
 ## Security & Operational Limitations Before Enabling Live
 
 1. **Concrete `TeamsServiceProvider` not yet wired in `server/src/main.ts`:** `TEAMS` is intentionally `undefined` pending maintainer approval for Entra app registration, Azure Bot creation, Secret Manager / Managed Identity credentials, and concrete `TeamsAuthProvider` ID-token signature validation against tenant JWKS.
-2. **Firestore TTL / index setup:** Add TTL policy on `teamsBindings.expiresAt` and `teamsBindPending.expiresAt` before enabling in production (already deleted eagerly on disconnect, ownership transfer, and `deleteTeam`).
+2. Apply and verify both Firestore TTL policies in `server/infra/setup.sh` before enabling. Publishing renews current bindings with the link. Pending binds expire within ten minutes and never renew. Firestore deletion is asynchronous.
 3. **AppSource / multi-tenant distribution:** Because new multi-tenant Azure Bot registrations were deprecated July 31, 2025, supporting arbitrary external customer tenants requires either per-tenant app registrations or an AppSource-published Teams app package backed by single-tenant/managed-identity infrastructure.
 4. **Independent review required:** All authorization, ownership transfer, Firestore transaction, callback, and popup changes require independent review before merging or enabling live flags.
-5. **Rebase note:** This branch sits on local integration base `b8d1affc`; `main` later moved `slackFinishIn` and `versionLinkTo` into separate modules (`f1c76fba`). Our new Teams modules already match that split pattern (`src/io/teamsFinishAddress.ts`, `src/io/linkTeams.ts`).
+5. Before enabling, drain revisions older than the Teams storage changes. Once any installation exists, disable both flags for rollback and keep a Teams-aware server. Older revisions can drop installation state on publish or leave stale grants valid after ownership changes.
 
 ## Tests
 

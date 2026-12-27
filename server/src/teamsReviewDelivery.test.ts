@@ -463,6 +463,34 @@ describe('deliverTeamsReviewNotice orchestration and safeguards', () => {
     expect(sendCalls).toBe(2)
   })
 
+  it.each(['token', 'conversation', 'send', 'revoke'])('settles the claim when %s throws', async (stage) => {
+    const claimStore = new MemoryClaimStore()
+    const transport: TeamsTransport = {
+      lookupUser: async () => ({ ok: true, user: makeDirectoryUser() }),
+      acquireBotToken: async () => {
+        if (stage === 'token') throw new Error('offline')
+        if (stage === 'revoke') return { ok: false, reason: 'revoked' }
+        return { ok: true, accessToken: 'tok' }
+      },
+      createPersonalConversation: async () => {
+        if (stage === 'conversation') throw new Error('offline')
+        return { ok: true, conversationId: 'a:conv' }
+      },
+      sendPersonalCard: async () => { throw new Error('lost response') },
+    }
+    let atRevocation: string | undefined
+    const lifecycle = { markRevoked: async () => {
+      atRevocation = claimStore.settlements[0]?.status
+      throw new Error('write unavailable')
+    } }
+    const attempt = () => deliverTeamsReviewNotice({ transport, claimStore, lifecycle, preSendGuard: allowPreSendGuard }, makeInstallation(), makeRequest())
+    const status = stage === 'send' ? 'uncertain' : stage === 'revoke' ? 'revoked' : 'failed'
+    expect(await attempt()).toMatchObject({ status, settled: true })
+    expect(claimStore.settlements[0]?.status).toBe(status)
+    if (stage === 'revoke') expect(atRevocation).toBe('revoked')
+    if (stage === 'send') expect(await attempt()).toMatchObject({ reason: 'already-uncertain' })
+  })
+
   it('never blind-retries an uncertain send, allows explicit retry after 429, and marks exact generation revoked on 401/403', async () => {
     const uncertainStore = new MemoryClaimStore()
     let uncertainCalls = 0

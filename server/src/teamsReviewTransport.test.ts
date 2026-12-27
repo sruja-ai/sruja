@@ -209,6 +209,17 @@ describe('createBotConnectorTransport', () => {
       reason: 'not-installed',
       errorCode: 'BotNotInConversationRoster',
     })
+    for (const error of [
+      { code: 'ForbiddenOperationException' }, { code: 'ConversationBlockedByUser' },
+      { code: 'Forbidden', subCode: 'MessageWritesBlocked' }, { code: 'UnknownPersonalDenial' },
+    ]) {
+      const blocked = makeWith(async () => jsonResponse(403, { error }))
+      const expected = { ok: false, reason: 'not-installed', errorCode: error.subCode ?? error.code }
+      expect(await blocked.sendPersonalCard(base)).toEqual(expected)
+      expect(await blocked.createPersonalConversation({ ...base, tenantId: TENANT_ID })).toEqual(expected)
+    }
+    expect(await makeWith(async () => jsonResponse(403, { error: { code: 'InvalidAuthenticationToken' } })).sendPersonalCard(base))
+      .toMatchObject({ reason: 'revoked' })
     expect(await makeWith(async () => jsonResponse(404, { error: { code: 'ConversationNotFound' } })).sendPersonalCard(base)).toEqual({
       ok: false,
       reason: 'not-installed',

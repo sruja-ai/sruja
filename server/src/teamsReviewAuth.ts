@@ -20,6 +20,10 @@ import type { TeamsTransport } from './teamsReviewTransport.ts'
 /** How long a one-time Teams connect or account-binding state remains valid. */
 export const TEAMS_CONNECT_FOR = 10 * 60 * 1000
 
+// A crashed sender may have handed off the card. Never reclaim its slot.
+export const staleTeamsClaim = (entry: TeamsNoticeRecord, now: Date) =>
+  !(Date.parse(entry.at) + 5 * 60 * 1000 > now.getTime())
+
 /** State format: `<shareId>.<purpose>.<uuid>`, binding callbacks to one link and one flow (`connect` or `bind`). */
 export const TEAMS_STATE = /^([A-Za-z0-9_-]{16})\.(c|b)\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 export type TeamsStatePurpose = 'connect' | 'bind'
@@ -62,6 +66,7 @@ export type TeamsPendingBind = {
 
 /** Stored verified account binding pinned to one link, installation generation, and tenant. */
 export type StoredTeamsBinding = TeamsAccountBinding & {
+  srujaEmail: string
   installationId: string
   installationGeneration: number
 }
@@ -266,12 +271,14 @@ export function readTeamsPendingBind(stored: unknown): TeamsPendingBind | null {
 
 export function readStoredTeamsBinding(stored: unknown): StoredTeamsBinding | null {
   if (!isRecord(stored)) return null
+  if (!isText(stored.srujaEmail) || !normalizeTeamsEmail(stored.srujaEmail)) return null
   if (!isText(stored.srujaUid) || !isGuid(stored.tenantId) || !isGuid(stored.entraObjectId)) return null
   if (!isText(stored.installationId) || !isSafePositiveInt(stored.installationGeneration)) return null
   if (stored.verificationSource !== 'oidc-signed-binding' && stored.verificationSource !== 'teams-sso-verified') return null
   if (typeof stored.verified !== 'boolean' || !isTime(stored.boundAt)) return null
   if (stored.serviceUrl !== undefined && !isTrustedTeamsServiceUrl(stored.serviceUrl)) return null
   const binding: StoredTeamsBinding = {
+    srujaEmail: normalizeTeamsEmail(stored.srujaEmail),
     srujaUid: stored.srujaUid,
     tenantId: stored.tenantId.toLowerCase(),
     entraObjectId: stored.entraObjectId.toLowerCase(),

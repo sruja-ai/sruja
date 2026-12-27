@@ -4,7 +4,8 @@ import type { ShareRecord } from './records.ts'
 import { DECISION_LIMIT, outcomeOf } from './reviewRules.ts'
 import { belongsTo, madeFor, when } from './shareDocs.ts'
 import { generationOf, noticeEntryFor, slackInstalledBy } from './slackRules.ts'
-import { teamsGenerationOf, teamsInstallationActiveFor, teamsNoticeHistoryKey, type TeamsNoticeRecord } from './teamsReviewAuth.ts'
+import { reviewerBinding, type ReviewerBindings } from './teamsReviewer.ts'
+import { staleTeamsClaim, teamsGenerationOf, teamsInstallationActiveFor, teamsNoticeHistoryKey, type TeamsNoticeRecord } from './teamsReviewAuth.ts'
 
 /* The document of one review, and what a reader is told of it. `reviewRecords.ts` reads and writes the documents. */
 
@@ -102,17 +103,17 @@ const notifiedView = (entry: SlackNoticeRecord | undefined): ReviewView['reviewe
   entry === undefined || entry.state === 'failed' || entry.state === 'revoked' ? undefined
     : { state: entry.state === 'pending' ? 'sending' : entry.state, at: entry.at }
 
-const teamsNotifiedView = (entry: TeamsNoticeRecord | undefined): ReviewView['reviewers'][number]['teamsNotified'] | undefined =>
+const teamsNotifiedView = (entry: TeamsNoticeRecord | undefined, now: Date): ReviewView['reviewers'][number]['teamsNotified'] | undefined =>
   entry === undefined || entry.state === 'failed' || entry.state === 'limited' || entry.state === 'revoked' || entry.state === 'not-installed'
     ? undefined
-    : { state: entry.state === 'pending' ? 'sending' : entry.state, at: entry.at }
+    : { state: entry.state === 'pending' ? (staleTeamsClaim(entry, now) ? 'uncertain' : 'sending') : entry.state, at: entry.at }
 
 /**
  * What a reader is told of one review: who asked, who was asked and what each decided, and what the caller themself may do.
  * `kept` is the set of version numbers that can still be opened. Only the people who may ask for a review are told that a
  * reviewer can no longer open the link: who can is otherwise the owner's to know.
  */
-export function reviewView(review: StoredReview, link: ShareRecord, person: Person, now: Date, kept: ReadonlySet<number>): ReviewView {
+export function reviewView(review: StoredReview, link: ShareRecord, person: Person, now: Date, kept: ReadonlySet<number>, bindings?: ReviewerBindings): ReviewView {
   const mayAsk = person.email !== '' && mayPublish(link, person.uid, now)
   const activeTeam = slackInstalledBy(link.slack, link.ownerUid) && !link.slack!.revoked ? link.slack!.teamId : undefined
   const activeTeams = teamsInstallationActiveFor(link.teams, link.ownerUid, link.ownershipEpoch ?? 0) ? link.teams : undefined
@@ -120,8 +121,7 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
     const decision = decidedBy(review, one)
     const entry = activeTeam === undefined ? review.notified?.[one.email] : noticeEntryFor(review, activeTeam, one.email, generationOf(review, one.email))
     const notified = mayAsk ? notifiedView(entry) : undefined
-    const boundUid = one.uid ?? [...(link.access?.readers ?? []), ...(link.access?.publishers ?? [])]
-      .find((member) => member.uid !== undefined && member.email.trim().toLowerCase() === one.email.trim().toLowerCase())?.uid
+    const boundUid = reviewerBinding(link, one, bindings)?.srujaUid
     const teamsEntry = activeTeams && boundUid
       ? review.teamsNotifiedByKey?.[teamsNoticeHistoryKey({
           tenantId: activeTeams.tenantId,
@@ -131,7 +131,7 @@ export function reviewView(review: StoredReview, link: ShareRecord, person: Pers
           recipientUid: boundUid,
         })]
       : undefined
-    const teamsNotified = mayAsk ? teamsNotifiedView(teamsEntry) : undefined
+    const teamsNotified = mayAsk ? teamsNotifiedView(teamsEntry, now) : undefined
     return {
       by: one.email,
       // A reviewer who lost access stays on the review, and is shown as unable to decide.

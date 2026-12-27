@@ -236,7 +236,7 @@ export type ShareStore = {
   /** Clears a claimed Teams connect only where its `finishId` still stands. */
   clearTeamsPending(id: string, link: LinkIdentity, finishId: string): Promise<void>
   /** Completes a Teams connect, bumping `teamsInstallSeq` and binding the owner's verified Entra OID. */
-  finishTeamsConnect(id: string, link: LinkIdentity, state: string, finishId: string, install: { tenantId: string; botAppId: string; botId: string; serviceUrl: string; ownerEntraObjectId: string; teamsUserId?: string }, by: string, now: Date): Promise<OwnerWrite | 'refused' | { installation: TeamsInstallation }>
+  finishTeamsConnect(id: string, link: LinkIdentity, state: string, finishId: string, install: { tenantId: string; botAppId: string; botId: string; serviceUrl: string; ownerEmail: string; ownerEntraObjectId: string; teamsUserId?: string }, by: string, now: Date): Promise<OwnerWrite | 'refused' | { installation: TeamsInstallation }>
   /** Disconnects Teams, clears pending handshakes and bindings, and preserves `teamsInstallSeq`. Owner only. */
   disconnectTeams(id: string, link: LinkIdentity): Promise<OwnerWrite>
   /** Starts a reader self-binding handshake pinned to the active installation generation and tenant. */

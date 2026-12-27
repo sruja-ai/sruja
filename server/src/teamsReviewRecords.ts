@@ -1,3 +1,4 @@
+import { currentBinding } from './teamsReviewer.ts'
 import { mayRead, type Person } from './accessRules.ts'
 import type { LinkIdentity, OwnerWrite, ShareRecord } from './records.ts'
 import { withReader } from './readerTransaction.ts'
@@ -5,7 +6,6 @@ import type { ShareDb } from './shareDb.ts'
 import { belongsTo, fromData, isLive, isSameLink, isSameOwner, madeFor, readJson } from './shareDocs.ts'
 import {
   ownershipEpochOf,
-  readStoredTeamsBinding,
   readTeamsPendingBind,
   readTeamsPendingConnect,
   TEAMS_CONNECT_FOR,
@@ -115,6 +115,7 @@ export function teamsReviewRecords(db: ShareDb, clock: () => Date = () => new Da
         botAppId: string
         botId: string
         serviceUrl: string
+        ownerEmail: string
         ownerEntraObjectId: string
         teamsUserId?: string
       },
@@ -153,6 +154,7 @@ export function teamsReviewRecords(db: ShareDb, clock: () => Date = () => new Da
         }
         const ownerBinding: StoredTeamsBinding = {
           srujaUid: by,
+          srujaEmail: install.ownerEmail,
           tenantId: installation.tenantId,
           entraObjectId: install.ownerEntraObjectId.toLowerCase(),
           installationId: installation.installationId,
@@ -196,7 +198,7 @@ export function teamsReviewRecords(db: ShareDb, clock: () => Date = () => new Da
         if (!teamsInstallationActiveFor(current.teams, current.ownerUid, ownershipEpochOf(data))) return 'inactive'
         if (current.teams.installationId !== pending.installationId || current.teams.installationGeneration !== pending.installationGeneration) return 'inactive'
         if (current.teams.tenantId.toLowerCase() !== pending.tenantId.toLowerCase()) return 'inactive'
-        await tx.set(bindPendingAt(link.id).doc(person.uid), madeFor(current, { pending: JSON.stringify(pending), at: now, expiresAt: current.expiresAt }))
+        await tx.set(bindPendingAt(link.id).doc(person.uid), madeFor(current, { pending: JSON.stringify(pending), at: now, expiresAt: new Date(Math.min(current.expiresAt.getTime(), Date.parse(pending.at) + TEAMS_CONNECT_FOR)) }))
         return 'ok'
       }).then((result) => (result === false ? 'refused' : result))
     },
@@ -259,6 +261,7 @@ export function teamsReviewRecords(db: ShareDb, clock: () => Date = () => new Da
         if (current.teams.tenantId.toLowerCase() !== verified.tenantId.toLowerCase()) return 'refused'
         const binding: StoredTeamsBinding = {
           srujaUid: person.uid,
+          srujaEmail: person.email,
           tenantId: current.teams.tenantId.toLowerCase(),
           entraObjectId: verified.entraObjectId.toLowerCase(),
           installationId: current.teams.installationId,
@@ -292,12 +295,8 @@ export function teamsReviewRecords(db: ShareDb, clock: () => Date = () => new Da
       const current = fromData(link.id, data)
       if (!teamsInstallationActiveFor(current.teams, current.ownerUid, ownershipEpochOf(data))) return null
       const row = (await bindingsAt(link.id).doc(uid).get()).data?.()
-      if (!row || !belongsTo(current, row.linkMadeAt, row.boundAt)) return null
-      const binding = readStoredTeamsBinding(readJson(row.binding))
-      if (!binding || binding.revokedAt !== undefined) return null
-      if (binding.installationId !== current.teams.installationId || binding.installationGeneration !== current.teams.installationGeneration) return null
-      if (binding.tenantId.toLowerCase() !== current.teams.tenantId.toLowerCase()) return null
-      return binding
+      if (!row || !isLive(row, clock())) return null
+      return currentBinding(current, uid, row) ?? null
     },
 
     async teamsNotifyContext(

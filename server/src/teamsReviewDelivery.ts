@@ -88,11 +88,6 @@ export type TeamsInstallationLifecycle = {
   }): Promise<void>
 }
 
-/**
- * Context passed to the mandatory final authorization check immediately before `sendPersonalCard`.
- * Implementations must re-verify original sender eligibility (from `senderUid` / `key.senderUid`), current
- * active installation and owner/epoch, current recipient binding, exact assignment generation, and access.
- */
 export type TeamsPreSendCheckInput = {
   claimId: string
   key: TeamsNoticeClaimKey
@@ -190,20 +185,23 @@ async function finishClaimFailure(
   const retry = failure.retryAfterMs === undefined ? {} : { retryAfterMs: failure.retryAfterMs }
 
   if (failure.reason === 'revoked') {
-    await deps.lifecycle?.markRevoked({
-      shareId: context.shareId,
-      installationId: context.installation.installationId,
-      installationGeneration: context.installation.installationGeneration,
-      ...code,
-      at: context.nowIso(),
-    })
     const settled = await settleClaim(deps.claimStore, context.claimId, context.key, 'revoked', context.nowIso(), code)
+    let installationMarkedRevoked = false
+    try {
+      if (deps.lifecycle) {
+        await deps.lifecycle.markRevoked({
+          shareId: context.shareId, installationId: context.installation.installationId,
+          installationGeneration: context.installation.installationGeneration, ...code, at: context.nowIso(),
+        })
+        installationMarkedRevoked = true
+      }
+    } catch { /* The claim is settled independently of the installation write. */ }
     return {
       ok: false,
       status: 'revoked',
       sent: false,
       retryable: false,
-      installationMarkedRevoked: deps.lifecycle !== undefined,
+      installationMarkedRevoked,
       claimId: context.claimId,
       settled,
       ...code,
@@ -225,11 +223,6 @@ async function finishClaimFailure(
   return { ok: false, status: 'failed', sent: false, retryable: false, claimId: context.claimId, settled, ...code }
 }
 
-/**
- * Attempts one private Teams review notification for an assigned Sruja reviewer.
- * Fails closed at every prerequisite (including a missing, invalid, or throwing `preSendGuard`),
- * performs no channel fallback or automatic email, and never blind-retries an uncertain send.
- */
 export async function deliverTeamsReviewNotice(
   deps: TeamsDeliveryDeps,
   installation: TeamsInstallation,
@@ -349,50 +342,56 @@ export async function deliverTeamsReviewNotice(
   }
   const context = { shareId: request.shareId, installation, claimId: claimed.claimId, key: claimKey, nowIso }
 
-  // 7. Acquire single-tenant Bot Framework access token.
-  const botToken = await deps.transport.acquireBotToken(installation.tenantId)
-  if (!botToken.ok) return finishClaimFailure(deps, context, botToken)
+  let posting = false
+  try {
+    // 7. Acquire single-tenant Bot Framework access token.
+    const botToken = await deps.transport.acquireBotToken(installation.tenantId)
+    if (!botToken.ok) return finishClaimFailure(deps, context, botToken)
 
-  // 8. Reuse cached 1:1 conversation ID or create a personal conversation in this tenant (never a channel).
-  const recipientId = verifiedRecipient.teamsUserId ?? verifiedRecipient.entraObjectId
-  let conversationId = checkedBinding.binding.conversationId
-  if (conversationId === undefined || conversationId.trim() === '') {
-    const created = await deps.transport.createPersonalConversation({
+    // 8. Reuse cached 1:1 conversation ID or create a personal conversation in this tenant (never a channel).
+    const recipientId = verifiedRecipient.teamsUserId ?? verifiedRecipient.entraObjectId
+    let conversationId = checkedBinding.binding.conversationId
+    if (conversationId === undefined || conversationId.trim() === '') {
+      const created = await deps.transport.createPersonalConversation({
+        accessToken: botToken.accessToken,
+        serviceUrl,
+        botId: installation.botId,
+        tenantId: installation.tenantId,
+        recipientId,
+      })
+      if (!created.ok) return finishClaimFailure(deps, context, created)
+      conversationId = created.conversationId
+    }
+
+    // 9. Mandatory final pre-send guard right before the non-idempotent POST. Any missing, invalid, throwing,
+    //    or denying guard aborts before sending and settles the claim safely because no POST occurred.
+    const guardResult = await runPreSendGuard(deps, context, {
+      claimId: claimed.claimId,
+      key: claimKey,
+      senderUid: request.senderUid,
+      recipientBinding: checkedBinding.binding,
+      serviceUrl,
+    })
+    if (!guardResult.ok) return guardResult.result
+
+    // 10. Send the minimal Adaptive Card once. Uncertain outcomes are settled as `'uncertain'` to prevent blind retries.
+    posting = true
+    const sent = await deps.transport.sendPersonalCard({
       accessToken: botToken.accessToken,
       serviceUrl,
+      conversationId,
       botId: installation.botId,
-      tenantId: installation.tenantId,
       recipientId,
+      cardAttachment: builtCard.card.attachment,
+      summary: builtCard.card.summary,
     })
-    if (!created.ok) return finishClaimFailure(deps, context, created)
-    conversationId = created.conversationId
+    if (!sent.ok) return finishClaimFailure(deps, context, sent)
+
+    const settled = await settleClaim(deps.claimStore, claimed.claimId, claimKey, 'sent', nowIso(), {
+      activityId: sent.activityId,
+    })
+    return { ok: true, status: 'sent', sent: true, claimId: claimed.claimId, activityId: sent.activityId, settled }
+  } catch {
+    return finishClaimFailure(deps, context, { reason: posting ? 'uncertain' : 'failed' })
   }
-
-  // 9. Mandatory final pre-send guard right before the non-idempotent POST. Any missing, invalid, throwing,
-  //    or denying guard aborts before sending and settles the claim safely because no POST occurred.
-  const guardResult = await runPreSendGuard(deps, context, {
-    claimId: claimed.claimId,
-    key: claimKey,
-    senderUid: request.senderUid,
-    recipientBinding: checkedBinding.binding,
-    serviceUrl,
-  })
-  if (!guardResult.ok) return guardResult.result
-
-  // 10. Send the minimal Adaptive Card once. Uncertain outcomes are settled as `'uncertain'` to prevent blind retries.
-  const sent = await deps.transport.sendPersonalCard({
-    accessToken: botToken.accessToken,
-    serviceUrl,
-    conversationId,
-    botId: installation.botId,
-    recipientId,
-    cardAttachment: builtCard.card.attachment,
-    summary: builtCard.card.summary,
-  })
-  if (!sent.ok) return finishClaimFailure(deps, context, sent)
-
-  const settled = await settleClaim(deps.claimStore, claimed.claimId, claimKey, 'sent', nowIso(), {
-    activityId: sent.activityId,
-  })
-  return { ok: true, status: 'sent', sent: true, claimId: claimed.claimId, activityId: sent.activityId, settled }
 }

@@ -79,13 +79,6 @@ const DEFAULT_TIMEOUT_MS = 5000
 const MAX_RETRY_AFTER_MS = 60 * 60 * 1000
 const GRAPH_USER_SELECT = 'id,userType,userPrincipalName,mail,accountEnabled'
 const SAFE_ERROR_CODE = /^[A-Za-z0-9_.-]{1,64}$/
-const NOT_INSTALLED_CODES = new Set([
-  'BotNotInConversationRoster',
-  'UserNotInConversation',
-  'ConversationNotFound',
-  'TenantMismatch',
-  'MemberNotFound',
-])
 const REVOKED_CODES = new Set([
   'InvalidAuthenticationToken',
   'TokenExpired',
@@ -115,6 +108,8 @@ export function parseRetryAfterMs(headerValue: string | null, nowMs = Date.now()
 /** Extracts only a short safe provider error code and discards free-form error text that may echo secrets. */
 function extractSafeErrorCode(body: unknown): string | undefined {
   if (!isRecord(body)) return undefined
+  const subCode = isRecord(body.error) ? body.error.subCode ?? body.subCode : body.subCode
+  if (typeof subCode === 'string' && SAFE_ERROR_CODE.test(subCode)) return subCode
   const nested = isRecord(body.error) ? body.error.code : body.error
   if (typeof nested === 'string' && SAFE_ERROR_CODE.test(nested)) return nested
   if (typeof body.code === 'string' && SAFE_ERROR_CODE.test(body.code)) return body.code
@@ -158,7 +153,7 @@ async function executeJsonRequest(
 
 function classifyFailure(
   outcome: HttpOutcome,
-  options: { isSend: boolean; isLookup?: boolean },
+  options: { isSend: boolean; isLookup?: boolean; isConversation?: boolean },
 ): { reason: 'revoked' | 'not-installed' | 'unmapped' | 'limited' | 'failed' | 'uncertain'; retryAfterMs?: number; errorCode?: string } {
   if (outcome.kind === 'unreached') {
     return { reason: options.isSend ? 'uncertain' : 'failed' }
@@ -177,7 +172,8 @@ function classifyFailure(
     return { reason: 'revoked', ...code }
   }
   if (outcome.status === 403) {
-    if (errorCode !== undefined && NOT_INSTALLED_CODES.has(errorCode)) {
+    // Personal conversation denials usually apply to just one recipient.
+    if ((options.isConversation || options.isSend) && (!errorCode || !REVOKED_CODES.has(errorCode))) {
       return { reason: 'not-installed', ...code }
     }
     return { reason: 'revoked', ...code }
@@ -323,7 +319,7 @@ export function createBotConnectorTransport(settings: BotConnectorTransportSetti
         }
         return { ok: false, reason: 'failed', errorCode: 'InvalidConversationResponse' }
       }
-      const failure = classifyFailure(outcome, { isSend: false })
+      const failure = classifyFailure(outcome, { isSend: false, isConversation: true })
       return {
         ok: false,
         reason: failure.reason === 'revoked' || failure.reason === 'not-installed' || failure.reason === 'limited' ? failure.reason : 'failed',
