@@ -272,3 +272,14 @@ it('keeps the reason on show when a GitHub account is signed out during Try agai
     expect(html).toMatch(/role="alert"[^>]*>GitHub has not verified/)
   })
 })
+
+it('does not report a sign-in error when the sign-in worked and only the links could not be read', async () => {
+  who = { ...account, hd: null, sessionFailed: true }
+  draw()
+  await settle()
+  signIn.mockResolvedValueOnce(who)
+  token.mockRejectedValueOnce(new Error('offline'))
+  click('Try again')
+  await vi.waitFor(() => expect(draw()).toContain('We tried again, and the Workspace still could not be confirmed.'))
+  expect(draw()).not.toContain('Could not sign you in')
+})
