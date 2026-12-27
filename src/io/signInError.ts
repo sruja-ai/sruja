@@ -27,7 +27,7 @@ export function signInErrorMessage(error: unknown): string {
     case 'no-connection':
       return `Could not reach ${name} sign-in. Check your connection and try again. If that does not help, reload the page.`
     case 'use-google':
-      return 'This email address already signs in with Google here. Use Sign in with Google instead.'
+      return 'You already use Google with this email address. Sign in with Google once to connect GitHub. After that, either one works.'
     case 'unverified-email':
       return 'GitHub has not verified your primary email address. Verify it in your GitHub email settings, then try again.'
     default:

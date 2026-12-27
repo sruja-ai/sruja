@@ -3,7 +3,7 @@
  * first page load does not carry them. `firebaseAuth.ts` says who is signed in and tells the listeners.
  */
 
-import type { Auth, AuthProvider, UserCredential } from 'firebase/auth'
+import type { Auth, AuthError, AuthProvider, OAuthCredential, UserCredential } from 'firebase/auth'
 import { noteUnsure } from './accountClaims.ts'
 import type { UserLite } from './accountClaims.ts'
 import type { SignedIn } from './firebaseAuth.ts'
@@ -70,13 +70,47 @@ function signInErrorReason(error: unknown): SignInErrorReason | 'closed' {
   const { code, customData } = (error ?? {}) as { code?: unknown; customData?: { type?: unknown } }
   if (typeof code !== 'string') return 'unknown'
   if (CLOSED_CODES.includes(code)) return 'closed'
-  // Firebase keeps one account per address and has not linked the two. Sruja never links them by itself.
+  // Firebase keeps one account per address. The two are connected once the person has signed in with Google as well.
   if (code === 'auth/account-exists-with-different-credential') return 'use-google'
   if (code === 'auth/popup-blocked') return 'popup-blocked'
   if (code.startsWith('auth/network-request')) return 'no-connection'
   // Firebase reports a Google script that did not load as an internal error that carries the script's error event.
   if (code === 'auth/internal-error' && customData?.type === 'error') return 'no-connection'
   return 'unknown'
+}
+
+/**
+ * A GitHub sign-in refused because its address already belongs to a Google sign-in. It waits here, on this page only,
+ * for the person to sign in with Google too, which proves that both accounts are theirs.
+ */
+let githubToConnect: { email: string; credential: OAuthCredential } | null = null
+
+function keepGithubToConnect(error: unknown, { GithubAuthProvider }: AuthModule): void {
+  const credential = GithubAuthProvider.credentialFromError(error as AuthError)
+  const email = (error as AuthError).customData?.email
+  githubToConnect = credential && email ? { email: email.toLowerCase(), credential } : null
+}
+
+/**
+ * Connects the waiting GitHub sign-in to the Google account with the same address, so either button works from then on.
+ * Returns the Google sign-in to go on with, which is `result` when nothing was connected.
+ */
+async function connectGithub(result: UserCredential, auth: Auth, authMod: AuthModule): Promise<UserCredential> {
+  const waiting = githubToConnect
+  githubToConnect = null
+  if (!waiting || result.user.email?.toLowerCase() !== waiting.email) return result
+  const google = authMod.GoogleAuthProvider.credentialFromResult(result)
+  if (!google) return result
+  try {
+    await authMod.linkWithCredential(result.user, waiting.credential)
+  } catch {
+    // The Google sign-in is good without it, and pressing the GitHub button again starts over.
+    return result
+  }
+  // Another tab can have changed the account meanwhile, and that one stays.
+  if (auth.currentUser?.uid !== result.user.uid) return result
+  // Connecting makes this a GitHub session. The person chose Google, which can open Workspace links.
+  return authMod.signInWithCredential(auth, google)
 }
 
 /** What a sign-in needs of `firebaseAuth.ts`. */
@@ -98,10 +132,11 @@ export async function confirmSignIn(provider: SignInProvider, { auth, authMod, h
   /** False once a sign-out or another sign-in, here or in another tab, has replaced this one. */
   const isThisSignIn = (now: SignedIn | null): boolean => now?.uid === user?.uid && (now?.provider === 'unknown' || (now?.provider === 'github') === isGithub)
   try {
-    const result = await authMod.signInWithPopup(auth, authProvider)
+    const signedIn = await authMod.signInWithPopup(auth, authProvider)
     holdChanges()
+    const result = isGithub ? signedIn : await connectGithub(signedIn, auth, authMod)
     user = result.user
-    const proof = proofOf(result)
+    const proof = proofOf(signedIn)
     let hd: string | null = null
     if (proof) {
       const session = await startShareSession(await user.getIdToken(), proof)
@@ -129,6 +164,7 @@ export async function confirmSignIn(provider: SignInProvider, { auth, authMod, h
     // The listener was held back, so tell who is signed in now.
     const now = await tellCurrentUser()
     const reason = signInErrorReason(error)
+    if (reason === 'use-google' && isGithub) keepGithubToConnect(error, authMod)
     if (reason === 'closed' || (user && !isThisSignIn(now))) return null
     throw new SignInError(reason === 'use-google' && !isGithub ? 'unknown' : reason, provider)
   }
