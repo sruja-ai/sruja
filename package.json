@@ -55,27 +55,27 @@
     "icons": "node scripts/write-icons.mjs"
   },
   "dependencies": {
-    "@xyflow/react": "^13.0.3",
+    "@xyflow/react": "^13.1.0",
     "ajv": "^8.20.0",
     "elkjs": "^0.12.2",
-    "firebase": "^13.5.0",
-    "lucide-react": "^1.87.0",
+    "firebase": "^13.5.1",
+    "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
-    "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "@vitest/coverage-v8": "5.1.2",
     "fast-check": "^5.0.1",
-    "oxlint": "^1.96.0",
-    "playwright": "^1.66.0",
-    "typescript": "~7.0.2",
-    "vite": "^8.4.1",
+    "oxlint": "^1.99.0",
+    "playwright": "^1.66.1",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
 }
