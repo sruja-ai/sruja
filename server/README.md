@@ -541,16 +541,27 @@ it. Nothing of it is a version: publishing stays its own press.
 **Who.** Only the current owner may start the session, from the tab that started it. While that tab holds the session,
 a second tab of the owner is refused with 4009 `taken`, and no other socket may write a frame, not even the owner's own
 reader socket. A start under way when its socket goes, or is closed, comes to nothing: a session that was made by then is
-ended at once, so nothing is held against the owner until a lease runs out. Readers opt in themselves, with the checks
-opening the link makes, and are asked once more before anything is sent to them: a reader removed while the join was
-under way is closed, not brought in. An anonymous or sealed link has no session. The time the link was made
-(`linkMadeAt`) names the exact link, as every change to a link does: a link made again under the id is another one, and
-the old session is nothing on it.
+ended at once, so nothing is held against the owner until a lease runs out. A start reads the link once more after its
+session is made, and ends the session, by the key it was written with, where the link has changed hands or stopped
+meanwhile: the watch of the link can take a moment to tell the room of a session, and until it does the room holds the
+writer to the link all the same. Readers opt in themselves, with the checks opening the link makes, and are asked once
+more before anything is sent to them: a reader removed while the join was under way is closed, not brought in. An
+anonymous or sealed link has no session. The time the link was made (`linkMadeAt`) names the exact link, as every change
+to a link does: a link made again under the id is another one, and the old session is nothing on it.
+
+Reads and watches are reconciled by age, not by trust. A read is the newest word on the link until the link's watch
+delivers after that read began: what the watch said before is older than the read and cannot refuse a reader the read
+has just let in, so a reader newly invited is not turned away on a stale delivery. What the watch says after is newer,
+and a revocation in it always wins over a grant the read holds. Before the first read of a start or a join, the service
+waits up to two seconds for the watch to deliver at all, so that a delivery arriving during the read is a change and not
+the state the read already saw.
 
 **The socket.** `wss://<service>/s/<name>/live`, opened from a page in `ALLOWED_ORIGINS`. Anything else is refused with
 403 before the handshake, since a socket has no CORS to lean on. A browser cannot put a header on a socket, so the
 sign-in is the first message, within ten seconds, and no token is ever in a URL, a header, a log or a document. One
-sign-in at a time: a message before the first is answered is out of turn and closes the socket (4008).
+sign-in at a time: a message before the first is answered is out of turn and closes the socket (4008). A sign-in the
+service fails to answer, because a read or a write did not go through just then, closes the socket at once (4010
+`unavailable`) rather than leave it to the ten seconds, and whatever it had made is undone; the socket may try again.
 
 | First message | Who | Then |
 | --- | --- | --- |
@@ -590,10 +601,11 @@ always the whole diagram as a shared copy carries it. This is the contract for t
 
 Readers receive `{"type":"snapshot","session":"…","n":k,"diagram":{…}}` and
 `{"type":"changes","session":"…","n":k,"changes":[…]}`. A reader keeps the last number it was sent and ignores anything
-older. `{"type":"end"}` from the owner ends the session; so does its socket going. Everyone is told
-`{"type":"ended","reason":…}` and then closed, with 4000 `ended`, 4003 `forbidden` (a reader who lost the link) or 1001
-(the service stopping). The reasons are `owner`, `access` (the owner lost the link, or a reader did), `link` (stopped or
-made again), `expired`, `limit`, `lease`, `fault` (below) and `shutdown`. A reader that is more than 1 MiB behind on its
+older. `{"type":"end"}` from the owner ends the session; so does its socket going, by the key it wrote with, whether or
+not the room has heard of the session. Everyone is told `{"type":"ended","reason":…}` and then closed, with 4000 `ended`,
+4003 `forbidden` (a reader who lost the link), 4010 `unavailable` (the service failed during the sign-in) or 1001 (the
+service stopping). The reasons are `owner`, `access` (the owner lost the link, or a reader did), `link` (stopped or made
+again), `expired`, `limit`, `lease`, `fault` (below) and `shutdown`. A reader that is more than 1 MiB behind on its
 socket is closed with 4008 `refused`, so one slow reader holds nobody up.
 
 The bounds, all in `src/io/liveSession.ts` and measured in bytes of UTF-8: fifteen frames a second after a burst of

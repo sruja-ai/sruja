@@ -10,7 +10,9 @@ import { askForSnapshot, readBase, type LiveSession } from './liveRecords.ts'
  * Bringing a reader up to a session, and asking whether a socket may still be here. A reader is brought up by a
  * snapshot when it is past one, then by the changes kept after it; one catch-up at a time per reader, in the order
  * asked, for two at once would each read the snapshot and each send it. Who may open the link is looked at before
- * anything is sent, against the link as its watch last saw it, which is newer than any read.
+ * anything is sent, against the link as its watch last saw it, where that is newer than the read that let the socket
+ * in: a delivery from before the read is older than it, and cannot refuse the socket; one from after is newer, and
+ * a revocation in it always wins.
  */
 
 const fault = (error: unknown) => console.error('live session fault', faultText(error))
@@ -24,10 +26,13 @@ export type CatchingUp = {
   drop(peer: Peer, code: number): void
 }
 
-/** Whether the socket may still be here, against the link as its watch last saw it. A writer must still be the owner; a reader must still be let in. */
+/** Whether the socket may still be here, against the link as its watch last saw it where that is newer than the read that let it in. A writer must still be the owner; a reader must still be let in. */
 export function mayStay(hub: CatchingUp, peer: Peer): boolean {
+  if (!peer.who || !peer.link) return false
+  // Nothing delivered since the read that let the socket in began: the read is the newest word on the link.
+  if (peer.room.linkSeq <= peer.admittedLink) return true
   const link = peer.room.link
-  if (!peer.who || !peer.link || !link) return false
+  if (!link) return false
   const at = hub.now()
   const admitted = isSameLink(link, peer.link) && isLive(link, new Date(at)) && isAcceptedSignIn(peer.who) && signInIsFresh(peer.who, at) && matchesTeam(link, peer.who, at)
   return admitted && (peer.role === 'writer' ? link.ownerUid === peer.link.ownerUid && link.ownerUid === peer.who.uid : mayRead(link, peer.who.uid))

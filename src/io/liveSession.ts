@@ -52,9 +52,10 @@ export const LIVE_EVIDENCE_FIELDS: readonly string[] = ['origin', 'tool']
 
 /**
  * Why a socket closed. Each is followed by an `ended` message where there is a session to end, except `taken`.
- * `refused` is a message that broke the bounds or the protocol; `taken` is a second tab asking to write.
+ * `refused` is a message that broke the bounds or the protocol; `taken` is a second tab asking to write;
+ * `unavailable` is the service failing to answer a sign-in just then, which the socket may try again.
  */
-export const LIVE_CLOSE = { ended: 4000, unauthorized: 4001, forbidden: 4003, unknown: 4004, refused: 4008, taken: 4009 } as const
+export const LIVE_CLOSE = { ended: 4000, unauthorized: 4001, forbidden: 4003, unknown: 4004, refused: 4008, taken: 4009, unavailable: 4010 } as const
 
 /**
  * Why a session ended. `lease`: its writer's instance stopped renewing it. `limit`: its frames or minutes ran out.

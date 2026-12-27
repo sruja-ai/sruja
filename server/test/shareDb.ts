@@ -19,8 +19,16 @@ export type FakeDb = LiveDb & {
   failWatch(collection: string, id: string, error?: unknown): void
   /** Makes the next transaction fail, as a backend that cannot be reached for a moment. */
   failNextWrite(): void
-  /** Holds reads of one path outside any transaction in flight until released; `asked` counts the reads held so far. */
-  holdReadsOf(path: string): { readonly asked: number; release(): void }
+  /**
+   * Holds reads of one path outside any transaction in flight until released; `asked` counts the reads held so far.
+   * With `'summary'`, only the reads of some fields (`getAll`) are held, as the share records read a link's access: a
+   * route's own read of the whole document still goes through.
+   */
+  holdReadsOf(path: string, via?: 'summary'): { readonly asked: number; release(): void }
+  /** Makes the next read outside any transaction fail, as a backend that cannot be reached for a moment. */
+  failNextRead(): void
+  /** Holds the landing of the next transactions that write one path, after they have run and before they are kept, until released; `asked` counts the writes held. */
+  holdCommitsOf(path: string): { readonly asked: number; release(): void }
 }
 
 /** A fake doc carries the whole path it was made for, which the ShareDoc face does not speak of. */
@@ -70,24 +78,43 @@ export function aFakeDb(txGot?: string[]): FakeDb {
   }
   let failNextWrite = false
   /** The read in flight: of one path, outside any transaction, begun while it is held, answering only when released and with what it had read at the time. */
-  let readGate: { key: string; promise: Promise<void>; asked: number } | undefined
-  const inFlight = async (key: string): Promise<void> => {
-    if (readGate?.key !== key) return
+  let readGate: { key: string; promise: Promise<void>; asked: number; summaryOnly: boolean } | undefined
+  const inFlight = async (key: string, summary = false): Promise<void> => {
+    if (readGate?.key !== key || (readGate.summaryOnly && !summary)) return
     readGate.asked++
     await readGate.promise
   }
-  const holdReadsOf = (key: string) => {
+  const holdReadsOf = (key: string, via?: 'summary') => {
     let open = () => {}
     const promise = new Promise<void>((resolve) => {
       open = resolve
     })
-    readGate = { key, promise, asked: 0 }
+    readGate = { key, promise, asked: 0, summaryOnly: via === 'summary' }
     return {
       get asked() {
         return readGate?.promise === promise ? readGate.asked : -1
       },
       release: () => {
         if (readGate?.promise === promise) readGate = undefined
+        open()
+      },
+    }
+  }
+  let failNextRead = false
+  /** The write made but not landed: transactions that write one path wait, after running, until released. */
+  let commitGate: { key: string; promise: Promise<void>; asked: number } | undefined
+  const holdCommitsOf = (key: string) => {
+    let open = () => {}
+    const promise = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    commitGate = { key, promise, asked: 0 }
+    return {
+      get asked() {
+        return commitGate?.promise === promise ? commitGate.asked : -1
+      },
+      release: () => {
+        if (commitGate?.promise === promise) commitGate = undefined
         open()
       },
     }
@@ -120,6 +147,10 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     return {
       key,
       async get() {
+        if (failNextRead) {
+          failNextRead = false
+          throw Object.assign(new Error('The backend is unavailable'), { code: 14 })
+        }
         const data = docs.get(key)
         await inFlight(key)
         return data === undefined ? { exists: false } : new FakeSnapshot(data)
@@ -145,14 +176,19 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     failNextWrite: () => {
       failNextWrite = true
     },
+    failNextRead: () => {
+      failNextRead = true
+    },
     holdReadsOf,
+    holdCommitsOf,
     watch(collection, id, onData, onLost) {
       const key = `${collection}/${id}`
       const watcher = watchers.get(key) ?? { tell: [], lost: [] }
       watchers.set(key, watcher)
       watcher.tell.push(onData)
       watcher.lost.push(onLost)
-      release(key)
+      // The state as it is now, a moment later, as Firestore's first delivery: held like any other where the test holds it.
+      deliver(key)
       return () => {
         watcher.tell = watcher.tell.filter((one) => one !== onData)
         watcher.lost = watcher.lost.filter((one) => one !== onLost)
@@ -206,9 +242,13 @@ export function aFakeDb(txGot?: string[]): FakeDb {
     },
     async getAll(...args) {
       const { fieldMask } = args.pop() as { fieldMask: string[] }
+      if (failNextRead) {
+        failNextRead = false
+        throw Object.assign(new Error('The backend is unavailable'), { code: 14 })
+      }
       return Promise.all(args.filter((doc): doc is FakeDoc => 'key' in doc).map(async ({ key }) => {
         const data = docs.get(key)
-        await inFlight(key)
+        await inFlight(key, true)
         return { id: key.split('/').at(-1)!, data: () => data && only(data, fieldMask) }
       }))
     },
@@ -292,6 +332,11 @@ export function aFakeDb(txGot?: string[]): FakeDb {
           set: async (doc, data) => written.set((doc as FakeDoc).key, data),
           delete: async (doc) => written.set((doc as FakeDoc).key, null),
         })
+        // A write made but not landed waits here, as a transaction in flight on a slow backend.
+        if (commitGate && written.has(commitGate.key)) {
+          commitGate.asked++
+          await commitGate.promise
+        }
         if ([...read].some(([key, data]) => docs.get(key) !== data)) continue
         if ([...collectionSizes].some(([path, size]) => under(path).length !== size)) continue
         for (const [key, data] of written) {

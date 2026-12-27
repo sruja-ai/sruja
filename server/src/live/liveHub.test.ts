@@ -653,3 +653,181 @@ describe('what the review found', () => {
     expect((await world.linkDb.collection('shares').get()).docs.map((one) => one.id)).toEqual([world.id])
   })
 })
+
+describe('what the recheck found', () => {
+  let world: LiveWorld
+  beforeEach(async () => {
+    world = await liveWorld('named')
+  })
+  afterEach(async () => {
+    await world.close()
+  })
+  const sessionKey = () => `liveSessions/${world.id}`
+  const linkKey = () => `shares/${world.id}`
+  const sessionDoc = async () => (await world.db.collection('liveSessions').doc(world.id).get()).data?.()
+  const start = async (uid: string) => {
+    const socket = world.connect(uid)
+    await socket.opened
+    socket.start(world.madeAt)
+    return socket
+  }
+  const ownerWithSnapshot = async () => {
+    const owner = await start('ana')
+    await owner.next('started')
+    owner.send({ type: 'frame', n: 1, snapshot: SNAPSHOT })
+    await owner.next('ack')
+    return owner
+  }
+  const handOver = async () => {
+    expect((await world.access('ana', { action: 'offer', email: 'ben@example.org' })).status).toBe(200)
+    expect((await world.access('ben', { action: 'accept-ownership' })).status).toBe(200)
+  }
+
+  it('ends the session, by its writer’s key, when the link changes hands while the start is being made, and the new owner starts at once', async () => {
+    // The session is written but not landed: a transaction in flight.
+    const commit = world.db.holdCommitsOf(sessionKey())
+    const owner = await start('ana')
+    await waitFor(() => commit.asked >= 1)
+    await handOver()
+    commit.release()
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'access' })
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.ended)
+    expect(await sessionDoc()).toMatchObject({ end: 'access', ownerUid: 'ana' })
+    expect(world.hubs[0]!.size()).toBe(0)
+    const next = await start('ben')
+    expect((await next.next('started')).type).toBe('started')
+    const again = await sessionDoc()
+    expect(again).toMatchObject({ ownerUid: 'ben' })
+    expect(again).not.toHaveProperty('end')
+    expect(world.hubs[0]!.counts()).toMatchObject({ started: 1 })
+  })
+
+  it('ends the session when the link stops while the start is being made', async () => {
+    const commit = world.db.holdCommitsOf(sessionKey())
+    const owner = await start('ana')
+    await waitFor(() => commit.asked >= 1)
+    expect((await world.call('ana', 'DELETE')).status).toBe(204)
+    commit.release()
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'link' })
+    expect(await sessionDoc()).toMatchObject({ end: 'link' })
+    expect(await world.call('ana', 'GET', '/live')).toEqual({ status: 404, body: { error: 'none' } })
+  })
+
+  it('asks the writer again when the link’s watch first speaks, after `started`: a change of hands since the reads ends the session', async () => {
+    // The link's watch is delayed from the start: the room hears nothing of the link until released.
+    world.linkDb.held.add(linkKey())
+    const owner = await start('ana')
+    expect((await owner.next('started')).type).toBe('started')
+    await handOver()
+    world.linkDb.release(linkKey())
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'access' })
+    expect(await sessionDoc()).toMatchObject({ end: 'access' })
+    const next = await start('ben')
+    expect((await next.next('started')).type).toBe('started')
+  })
+
+  it('ends the session by its writer’s key when the link changes hands after `started`, before the watch has told the room of the session', async () => {
+    // The session's watch is delayed: the room never hears of the session, so there is no session to end by its id.
+    world.db.held.add(sessionKey())
+    const owner = await start('ana')
+    await owner.next('started')
+    await handOver()
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'access' })
+    world.db.release(sessionKey())
+    expect(await sessionDoc()).toMatchObject({ end: 'access' })
+    expect(world.hubs[0]!.size()).toBe(0)
+    const next = await start('ben')
+    expect((await next.next('started')).type).toBe('started')
+  })
+
+  it('leaves nothing taken when the writer ends, or goes, right after `started`, before the watch has told the room of the session', async () => {
+    world.db.held.add(sessionKey())
+    const owner = await start('ana')
+    await owner.next('started')
+    owner.send({ type: 'end' })
+    expect(await owner.next('ended')).toEqual({ type: 'ended', reason: 'owner' })
+    expect(await sessionDoc()).toMatchObject({ end: 'owner' })
+    // The same owner starts again at once: the lease of the ended session holds nothing.
+    const again = await start('ana')
+    await again.next('started')
+    again.close()
+    await again.closed
+    await settle()
+    expect(await sessionDoc()).toMatchObject({ end: 'owner' })
+    const third = await start('ana')
+    expect((await third.next('started')).type).toBe('started')
+    world.db.release(sessionKey())
+  })
+
+  it('brings in a reader the link’s watch has not yet heard of, newly invited, rather than refuse them', async () => {
+    const owner = await ownerWithSnapshot()
+    // The watch is delayed from before the socket: the room has heard nothing of the link when the join comes.
+    world.linkDb.held.add(linkKey())
+    await world.addReader('cat')
+    const reader = world.connect('cat')
+    await reader.opened
+    reader.join(world.madeAt)
+    expect(await reader.next('joined')).toMatchObject({ type: 'joined', n: 1 })
+    expect(await reader.next('snapshot')).toMatchObject({ type: 'snapshot', n: 1 })
+    // What the watch then says is no newer than the read that let the reader in, and changes nothing.
+    world.linkDb.release(linkKey())
+    await settle()
+    expect(world.hubs[0]!.size()).toBe(2)
+    owner.send({ type: 'frame', n: 2, changes: [{ op: 'move', layout: { a: { x: 2, y: 2, w: 200, h: 64 } } }] })
+    await owner.next('ack')
+    expect((await reader.next('changes')).n).toBe(2)
+  })
+
+  it('never lets a read override a removal the watch delivers while that read is in flight', async () => {
+    await ownerWithSnapshot()
+    // The join's second read of the link is held in flight, with a grant in hand, while the reader is removed.
+    const first = world.linkDb.holdReadsOf(linkKey(), 'summary')
+    const reader = world.connect('ben')
+    await reader.opened
+    reader.join(world.madeAt)
+    await waitFor(() => first.asked >= 1)
+    const second = world.linkDb.holdReadsOf(linkKey(), 'summary')
+    first.release()
+    await waitFor(() => second.asked >= 1)
+    expect((await world.access('ana', { action: 'remove-reader', email: 'ben@example.org' })).status).toBe(200)
+    second.release()
+    expect((await reader.closed).code).toBe(LIVE_CLOSE.forbidden)
+    expect(reader.messages.filter((one) => one.type === 'joined' || one.type === 'snapshot' || one.type === 'changes')).toEqual([])
+    expect(world.hubs[0]!.size()).toBe(1)
+  })
+
+  it('closes a socket at once, with a word for it, when the store fails while its start is read', async () => {
+    world.linkDb.failNextRead()
+    const owner = await start('ana')
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.unavailable)
+    expect(world.hubs[0]!.size()).toBe(0)
+    expect(world.hubs[0]!.sockets()).toBe(0)
+    expect(await world.call('ben', 'GET', '/live')).toEqual({ status: 200, body: { live: null } })
+    const next = await start('ana')
+    expect((await next.next('started')).type).toBe('started')
+  })
+
+  it('closes a socket at once when its session cannot be written, and leaves nothing behind', async () => {
+    world.db.failNextWrite()
+    const owner = await start('ana')
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.unavailable)
+    expect(await world.call('ben', 'GET', '/live')).toEqual({ status: 200, body: { live: null } })
+    expect(await sessionDoc()).toBeUndefined()
+    const next = await start('ana')
+    expect((await next.next('started')).type).toBe('started')
+  })
+
+  it('undoes a session that was made when the start fails after it, and closes the socket at once', async () => {
+    // The first read of the link is held; the one after the session is made fails.
+    const read = world.linkDb.holdReadsOf(linkKey())
+    const owner = await start('ana')
+    await waitFor(() => read.asked >= 1)
+    world.linkDb.failNextRead()
+    read.release()
+    expect((await owner.closed).code).toBe(LIVE_CLOSE.unavailable)
+    expect(await sessionDoc()).toMatchObject({ end: 'owner' })
+    expect(world.hubs[0]!.size()).toBe(0)
+    const next = await start('ana')
+    expect((await next.next('started')).type).toBe('started')
+  })
+})

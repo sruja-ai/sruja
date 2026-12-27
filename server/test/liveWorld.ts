@@ -123,6 +123,8 @@ export const settle = (ms = 60) => new Promise<void>((resolve) => setTimeout(res
 export type LiveWorldOptions = { instances?: number; timing?: Partial<LiveTiming>; flag?: boolean }
 
 export async function liveWorld(audience: 'named' | 'workspace' = 'named', { instances = 1, timing, flag = true }: LiveWorldOptions = {}) {
+  // A watch the test delays is waited for only a moment, so a test does not sit near the timeout of its messages.
+  const waits: Partial<LiveTiming> = { linkWaitMs: 300, ...timing }
   let at = START
   const id = `live${String(100000000000 + linksMade++)}`
   // The links where the records keep them, and the sessions in a store of their own: as the running service keeps them apart.
@@ -164,7 +166,7 @@ export async function liveWorld(audience: 'named' | 'workspace' = 'named', { ins
   const hubs: LiveSessions[] = []
   const servers: Server[] = []
   for (let instance = 0; instance < instances; instance++) {
-    const hub = liveSessions({ db, linkDb, records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at, timing })
+    const hub = liveSessions({ db, linkDb, records, verifyFirebase, allowedOrigins: ORIGIN, now: () => at, timing: waits })
     const server = createServer((req, res) => {
       void answer(toRequest(req), env, () => at).then((response) => writeResponse(res, response))
     })

@@ -64,13 +64,13 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     if (peer.transport.pending() > LIVE_LIMITS.bufferBytes) drop(peer, LIVE_CLOSE.refused)
   }
 
-  /** Ends one socket. The room goes with its last socket; a writer's end ends the session. */
-  const drop = (peer: Peer, code: number): void => {
+  /** Ends one socket. The room goes with its last socket; a writer's end ends its session, by the key it wrote with, whether or not the room has heard of the session. */
+  const drop = (peer: Peer, code: number, reason: LiveEnd = 'owner'): void => {
     if (!peer.room.peers.has(peer)) return
     peer.room.peers.delete(peer)
     clearTimeout(peer.authTimer)
     peer.transport.close(code)
-    if (peer.role === 'writer' && peer.room.session && peer.room.session.id === peer.session) endNow(peer.room, 'owner')
+    if (peer.role === 'writer' && peer.writer !== undefined) endNow(peer.room, reason, peer.writer)
     else if (!peer.room.peers.size) closeRoom(peer.room)
   }
 
@@ -91,7 +91,11 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   const roomFor = (id: string): Room => {
     const found = rooms.get(id)
     if (found) return found
-    const room: Room = { id, peers: new Set(), link: null, session: null }
+    let sawLink = () => {}
+    const linkSeen = new Promise<void>((resolve) => {
+      sawLink = resolve
+    })
+    const room: Room = { id, peers: new Set(), link: null, session: null, linkSeq: 0, linkSeen, sawLink }
     rooms.set(id, room)
     // Both watches deliver whole documents, so neither can be asked for a few fields: the session document is kept small.
     room.stopLink = deps.linkDb.watch('shares', id, (data) => onLink(room, data), lost(room, 'link'))
@@ -99,13 +103,25 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     return room
   }
 
-  /** Ends the session for every socket in the room, and writes the end where it is still running. Whoever gets there first ends it. */
-  const finish = async (room: Room, reason: LiveEnd): Promise<void> => {
-    if (room.finishing) return
+  /**
+   * Ends the session for every socket in the room, and writes the end where it is still running. Whoever gets there
+   * first ends it. The session is named by the writer's key where one is given or held in the room, which needs no
+   * session the watch has told the room of; otherwise by the id of the session the watch did tell of.
+   */
+  const finish = async (room: Room, reason: LiveEnd, writerKey?: string): Promise<void> => {
+    const heldKey = writerKey ?? [...room.peers].find((peer) => peer.role === 'writer' && peer.writer !== undefined)?.writer
+    if (room.finishing) {
+      // The room has been ended by another path. A writer's key named now may belong to a session that path could not
+      // see, made after it began: that session is ended here, and an end already written is left as it is.
+      if (writerKey !== undefined) await endSession(deps.db, room.id, { writer: writerKey }, reason, date()).catch(fault)
+      return
+    }
     room.finishing = reason
     counts.ended++
     const session = room.session
-    if (session && session.end === undefined) await endSession(deps.db, room.id, { id: session.id }, reason, date()).catch(fault)
+    const key = heldKey
+    if (key !== undefined) await endSession(deps.db, room.id, { writer: key }, reason, date()).catch(fault)
+    else if (session && session.end === undefined) await endSession(deps.db, room.id, { id: session.id }, reason, date()).catch(fault)
     for (const peer of [...room.peers]) {
       room.peers.delete(peer)
       clearTimeout(peer.authTimer)
@@ -116,13 +132,17 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
   }
 
   /** Ends the room from a path that cannot await it. */
-  const endNow = (room: Room, reason: LiveEnd): void => {
-    finish(room, reason).catch(fault)
+  const endNow = (room: Room, reason: LiveEnd, writerKey?: string): void => {
+    finish(room, reason, writerKey).catch(fault)
   }
 
-  /** Checks every socket in the room against the link as it is now. */
+  /**
+   * Checks every socket in the room against the link as its watch last saw it. It needs no session the room knows of:
+   * a start whose session the watch has not yet delivered is held to the link all the same, and ended by its key.
+   * Nothing is checked before the watch has delivered at all: until then the link is not known to be anything.
+   */
   const recheck = (room: Room): void => {
-    if (!room.session || room.session.end !== undefined || room.finishing) return
+    if (room.finishing || room.linkSeq === 0) return
     const link = room.link
     // Expiry cuts the session off with or without a write; a link that is gone is not the one this session was for.
     if (!link) return endNow(room, 'link')
@@ -131,15 +151,17 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       if (!peer.who || !peer.link) continue
       if (mayStay(hub, peer)) continue
       const same = isSameLink(link, peer.link)
-      if (peer.role === 'writer') return endNow(room, same ? 'access' : 'link')
+      if (peer.role === 'writer') return endNow(room, same ? 'access' : 'link', peer.writer)
       say(peer, { type: 'ended', reason: same ? 'access' : 'link' })
       drop(peer, LIVE_CLOSE.forbidden)
     }
   }
 
-  /** The link changed, or is gone: who may still be here, and when its time ends. */
+  /** The link's watch delivered: a change, its first state, or that the link is gone. Who may still be here, and when its time ends. */
   const onLink = (room: Room, data: Record<string, unknown> | null): void => {
     room.link = data ? fromData(room.id, data) : null
+    room.linkSeq++
+    room.sawLink()
     clearTimeout(room.expire)
     if (room.link) {
       // A timer cannot wait more than a browser's int; a link that lives longer is caught by the sweep before then.
@@ -154,6 +176,10 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     const before = room.session
     room.session = session
     if (!room.peers.size || room.finishing) return
+    // The room's first word of the session is a moment to ask every socket again who may open the link: a start that
+    // was answered while the link changed, or a reader let in against a delivery since, is caught here if not before.
+    recheck(room)
+    if (room.finishing) return
     const bound = [...room.peers].some((peer) => peer.who && peer.session !== '' && (session === null || peer.session === session.id))
     // No document yet is no session yet. One that was there and is gone, or one that ended, matters only to the
     // sockets bound to it: a socket still signing in is making a session of its own.
@@ -210,7 +236,11 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       .catch(fault)
   }
 
-  const hub: Admitting = { deps, now, counts, say, drop, recheck, mayStay: (peer) => mayStay(hub, peer), catchUp: (room, peer, session) => catchUp(hub, room, peer, session) }
+  const hub: Admitting = {
+    deps, now, counts, timing, say, drop, recheck, endWith: endNow,
+    mayStay: (peer) => mayStay(hub, peer),
+    catchUp: (room, peer, session) => catchUp(hub, room, peer, session),
+  }
 
   const onMessage = (peer: Peer, text: string): void => {
     const parsed = parseMessage(text)
@@ -221,21 +251,28 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       if (peer.admitting) return drop(peer, LIVE_CLOSE.refused)
       if (message.type === 'start' || message.type === 'join') {
         peer.admitting = true
-        const done = () => {
+        const settled = () => {
           peer.admitting = false
         }
-        if (message.type === 'start') return void admitStart(hub, peer, message).then(done, done).catch(fault)
-        return void admitJoin(hub, peer, message).then(done, done).catch(fault)
+        // A fault is passed on, not swallowed: left to sit, the socket would only be closed by the sign-in running out.
+        // It is closed now with a word for it, and whatever the admission made is undone first.
+        const failed = (error: unknown) => {
+          settled()
+          fault(error)
+          drop(peer, LIVE_CLOSE.unavailable)
+        }
+        const admission = message.type === 'start' ? admitStart(hub, peer, message) : admitJoin(hub, peer, message)
+        return void admission.then(settled, failed).catch(fault)
       }
       return drop(peer, LIVE_CLOSE.unauthorized)
     }
     if (message.type === 'renew') return void renew(hub, peer, message.token).catch(fault)
     if (message.type === 'frame') return peer.role === 'writer' ? frame(peer, message) : drop(peer, LIVE_CLOSE.forbidden)
-    if (message.type === 'end') return peer.role === 'writer' ? endNow(peer.room, 'owner') : drop(peer, LIVE_CLOSE.refused)
+    if (message.type === 'end') return peer.role === 'writer' ? endNow(peer.room, 'owner', peer.writer) : drop(peer, LIVE_CLOSE.refused)
     return drop(peer, LIVE_CLOSE.refused)
   }
 
-  /** The socket is gone. A writer's going ends its session; a reader's changes nothing but the count. */
+  /** The socket is gone. A writer's going ends its session, by the key it wrote with, heard of or not; a reader's changes nothing but the count. */
   const gone = (peer: Peer): void => {
     if (peer.counted) {
       peer.counted = false
@@ -244,7 +281,7 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
     clearTimeout(peer.authTimer)
     const room = peer.room
     if (!room.peers.delete(peer)) return
-    if (peer.role === 'writer' && room.session && room.session.id === peer.session) endNow(room, 'owner')
+    if (peer.role === 'writer' && peer.writer !== undefined) endNow(room, 'owner', peer.writer)
     else if (!room.peers.size) closeRoom(room)
   }
 
@@ -260,8 +297,8 @@ export function liveSessions(deps: LiveDeps): LiveSessions {
       // take out more than was put in.
       const room = roomFor(id)
       const peer: Peer = {
-        id: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', writtenN: 0, writtenBaseN: 0, writing: Promise.resolve(),
-        sentN: 0, syncing: Promise.resolve(), admitting: false, renewWindow: 0, renews: 0, counted: true,
+        id: crypto.randomUUID(), transport: NO_TRANSPORT, room, role: 'signing-in', session: '', admittedLink: 0, writtenN: 0, writtenBaseN: 0,
+        writing: Promise.resolve(), sentN: 0, syncing: Promise.resolve(), admitting: false, renewWindow: 0, renews: 0, counted: true,
       }
       sockets++
       room.peers.add(peer)
