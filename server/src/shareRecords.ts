@@ -39,10 +39,8 @@ import { belongsTo, fromData, fromHookData, fromVersionData, fromWatcherData, is
  * made from the diagram on that doc in the transaction that writes it, so it cannot fall behind, a write that does not
  * go through changes neither, and nothing is left to clean up when the link goes. It is one JSON string, like the diagram.
  * With it go `dependsOn` and `dependsOnTeam`, where they are recorded (`dependencies.ts`).
- * The audience, readers, publishers, and the open offer of the ownership, are one JSON string in `access` on the link doc. A publish
- * keeps it as it stands. So are the link's Slack installation in `slack` and the state of a connect waiting in `slackPending`
- * (`slackRecords.ts`); they go in the same transaction that changes the owner, since an installation is the owner's alone. A notice
- * to a reviewer is claimed, rechecked and settled on the review's own document, beside its decisions.
+ * Publishing preserves `access` (audience, readers, publishers and ownership offer), `slack` and `slackPending`.
+ * Ownership transfer clears both Slack fields. Notification claims live on the review document.
  *
  * `directories/{workspace}` holds only when its listings last changed. Every transaction that adds or keeps a listing
  * reads and writes it, so two at the same time conflict and the second counts again.
@@ -260,8 +258,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (baseline !== undefined) await tx.set(versionsAt(id).doc(String(baseline.n)), madeFor(record, toVersionData(baseline)))
         const access = current ? before.access : JSON.stringify(record.access)
         // The Slack installation and a connect waiting are not written from the record a publisher brought: they stand as read here.
-        const slack = before.slack
-        const slackPending = before.slackPending
+        const { slack, slackPending } = before
         const renewed = feedback.renew(tx, threads, current, now, record.expiresAt)
         // Only now, after every refusal: a publish that is not made moves nothing.
         if (toMove) renewKept(tx, toMove, now, record.expiresAt, db.deleteField)
@@ -324,8 +321,7 @@ export function shareRecords(db: ShareDb, clock: () => Date = () => new Date()):
         if (outcome.ok) {
           // Binding a reader retains the prior revision and must still recheck each account.
           if (outcome.access.revision !== current.access?.revision) writtenRevision = outcome.access.revision
-          // An installation is the owner's alone. The owner changes here and nowhere else, so the Slack grant and any connect
-          // waiting go in the same transaction, and the new owner connects a workspace of their own.
+          // A new owner must connect their own workspace.
           const ownerChanged = outcome.ownerUid !== current.ownerUid
           tx.update(doc, { ownerUid: outcome.ownerUid, access: JSON.stringify(outcome.access), ...(ownerChanged ? { slack: db.deleteField, slackPending: db.deleteField } : {}) })
         }
