@@ -67,3 +67,12 @@
   color: var(--ink-500);
   font-size: var(--text-s);
 }
+
+.agent-ask > .agent-suggestion {
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.agent-ask > .agent-suggestion dd {
+  margin-bottom: 0;
+}

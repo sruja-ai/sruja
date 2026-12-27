@@ -59,4 +59,3 @@ describe('Ask and the active drawing', () => {
     } finally { turns.close() }
   })
 })
-

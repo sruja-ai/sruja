@@ -116,7 +116,7 @@ function AgentAskDialog({ client, fileName, diagramId }: { client: AskClientInfo
         <p className="form__notice">Each Send is one turn of the client, billed to its account. A question is never sent again on its own.</p>
         <label className="field">
           <span className="field__label">Question</span>
-          <textarea id="agent-ask-question" name="agent-ask-question" className="text-input" rows={3} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)} data-first />
+          <textarea id="agent-ask-question" name="agent-ask-question" className="text-input" rows={3} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)} />
         </label>
         {refusal !== null && <p role="alert">{refusal}</p>}
         <div className="agent-link__actions">
