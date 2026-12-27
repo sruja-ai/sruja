@@ -461,8 +461,8 @@
   width: var(--space-24);
   height: var(--space-24);
   border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: var(--text-s);
   font-weight: var(--weight-bold);
 }
