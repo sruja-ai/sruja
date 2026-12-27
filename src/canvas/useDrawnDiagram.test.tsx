@@ -80,6 +80,26 @@ it.each([
   })
 })
 
+it('names the block a Review jump fades the diagram around, and none for a connection or once cleared', () => {
+  useDiagram.setState({ model: diagram })
+  const fadedAround = () => {
+    let around: string | null = null
+    function Diagram() {
+      around = useDrawnDiagram().fadedAround
+      return null
+    }
+    renderToStaticMarkup(<Diagram />)
+    return around
+  }
+  // Editing at working zoom, where an ordinary click fades nothing.
+  useUi.getState().select({ nodes: ['api'] }, { keepTab: true, fromReview: true })
+  expect(fadedAround()).toBe('api')
+  useUi.getState().select({ edges: ['api->db'] }, { keepTab: true, fromReview: true })
+  expect(fadedAround()).toBeNull()
+  useUi.getState().select({})
+  expect(fadedAround()).toBeNull()
+})
+
 it('ends single-block focus when several blocks are selected', () => {
   useUi.getState().select({ nodes: ['api', 'worker'] })
   expect(marks()).toEqual({ nodes: [], edges: [] })

@@ -80,6 +80,7 @@ export function useDrawnDiagram(zoomedOut = false) {
         return {
           nodes: new Set(model.nodes.filter((node) => !keptNodes.includes(node.id)).map((node) => node.id)),
           edges: new Set(model.edges.filter((item) => item !== edge).map((item) => item.id)),
+          fadedAround: !edge && target && reviewFocus.nodes.length === 1 ? target.id : null,
         }
       }
     }
