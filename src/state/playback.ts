@@ -181,6 +181,14 @@ export function presentationOrigin() {
 /** The number the next talk is given, so each talk can be told from the ones before it. */
 let nextTalk = 0
 
+/** Counts every step asked for, by hand or by the timer, and every scenario chosen, so a step still waiting on a diagram can tell it was not the last. */
+let stepsAsked = 0
+
+/** How many steps have been asked for since the page loaded. */
+export function stepsAskedSoFar(): number {
+  return stepsAsked
+}
+
 /** Whether `current` is still the talk `before` was taken from: the same talk updated, not ended or replaced by a new one. */
 export function sameTalk(before: Presentation, current: Presentation | null): boolean {
   if (current === null) return false
@@ -256,6 +264,7 @@ export function presentFlow(flowId: string): void {
   const { presenting, setPresenting } = useUi.getState()
   if (presenting) {
     takeOpener()
+    stepsAsked += 1
     setPresenting({ flowId, index: 0, away: null, origin: presenting.origin, generation: presenting.generation })
   }
 }
@@ -322,6 +331,7 @@ async function moveTo(asked: number, keepPlaying = false): Promise<void> {
     presenting = { ...presenting, playing: false }
     setPresenting(presenting)
   }
+  stepsAsked += 1
   const model = useDiagram.getState().model
   const currentId = useDiagrams.getState().id
   // A flow the diagram no longer has has nothing to show, so the presentation stays where it is.

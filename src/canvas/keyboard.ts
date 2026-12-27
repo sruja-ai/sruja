@@ -306,7 +306,7 @@ function onPresentKey(event: KeyboardEvent): void {
       break
     case ' ':
       event.preventDefault()
-      toggleAutoPlay()
+      void toggleAutoPlay()
       break
     case 'Enter':
       event.preventDefault()

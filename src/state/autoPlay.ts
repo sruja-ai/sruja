@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { stepHoldMs } from '../model/playback.ts'
-import { cameraTime, goToStep, sameTalk, stageWhileAway, stepPresentation } from './playback.ts'
+import { cameraTime, goToStep, sameTalk, stageWhileAway, stepPresentation, stepsAskedSoFar } from './playback.ts'
 import type { Stage } from './playback.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -18,27 +18,46 @@ export function setAutoPlaying(playing: boolean): void {
   setPresenting({ ...presenting, playing })
 }
 
+/** The restart asked for by Play at the end while its first step is on its way. Play again meanwhile plays it off. */
+let pendingRestart: symbol | null = null
+
 /**
- * Starts or pauses the talk. At the end of the flow, where there is nothing left to advance to, the talk
- * starts again from the first step and plays.
+ * Starts or pauses the talk. At the end of the flow, where there is nothing left to advance to, the talk starts
+ * again from the first step and plays. The promise settles once a restart has landed; starting and pausing settle at once.
  */
-export function toggleAutoPlay(): void {
+export function toggleAutoPlay(): Promise<void> {
   const presenting = useUi.getState().presenting
-  if (!presenting) return
-  if (presenting.playing) return setAutoPlaying(false)
+  if (!presenting) return Promise.resolve()
+  if (presenting.playing) {
+    setAutoPlaying(false)
+    return Promise.resolve()
+  }
+  if (pendingRestart !== null) {
+    pendingRestart = null
+    return Promise.resolve()
+  }
   const model = useDiagram.getState().model
   const flow = flowsOf(model).find((own) => own.id === presenting.flowId)
   const steps = presenting.away ? presenting.away.steps : flow ? stepsOf(model, flow) : null
   // At the end of the flow the talk starts again from the first step, and plays once that step is on screen. It is never set
   // playing on the end itself: the bar would draw the end once more while a diagram is being opened, and stop the talk there.
   if (steps && presenting.index >= steps.length) {
-    void goToStep(0).then(() => {
+    const intent = Symbol('restart')
+    pendingRestart = intent
+    const moving = goToStep(0)
+    const asked = stepsAskedSoFar()
+    return moving.then(() => {
+      if (pendingRestart !== intent) return
+      pendingRestart = null
+      // The reader may have stepped by hand, chosen another scenario, or hidden the tab while the first step was opening:
+      // the talk then stays paused.
+      if (stepsAskedSoFar() !== asked || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
       const now = useUi.getState().presenting
       if (now && sameTalk(presenting, now)) setAutoPlaying(true)
     })
-    return
   }
   setAutoPlaying(true)
+  return Promise.resolve()
 }
 
 /** The camera's longest move to a step, as usePresentationCamera asks for it: a step's hold starts once the view has landed on it. */

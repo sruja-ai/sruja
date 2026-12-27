@@ -5,7 +5,7 @@ import { edge, model, node, savedWith, stored, systemRecord } from '../testing/f
 import type { Flow } from '../model/types.ts'
 import { saveSaved } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { present, stepPresentation, useStage } from './playback.ts'
+import { goToStep, present, presentFlow, stepPresentation, useStage } from './playback.ts'
 import { setAutoPlaying, toggleAutoPlay, useAutoPlay } from './autoPlay.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
@@ -220,6 +220,15 @@ function fakeStorage(): StorageLike {
   }
 }
 
+/** A promise that waits until released. */
+function promiseGate() {
+  let release!: () => void
+  const waiting = new Promise<void>((done) => {
+    release = done
+  })
+  return { waiting, release }
+}
+
 /** Saves the lake, the detail a block of it opens, and the overview above both, and opens the lake. Returns the storage they were saved to. */
 async function openLake(): Promise<StorageLike> {
   useDiagram.setState(createInitialState(), true)
@@ -237,18 +246,71 @@ async function openLake(): Promise<StorageLike> {
 }
 
 describe('Play at the end', () => {
+  /** Holds the opening of the first step's diagram until released, as a slow first load of the pack files would. */
+  let gate: ReturnType<typeof promiseGate>
+
+  beforeEach(async () => {
+    gate = promiseGate()
+    useDiagramStorage(await openLake())
+    useDiagram.setState({ prepare: () => gate.waiting })
+    useUi.setState(useUi.getInitialState(), true)
+  })
+
   afterEach(() => {
     for (const cleanup of cleanups.splice(0)) cleanup()
     vi.unstubAllGlobals()
   })
 
+  /** Puts the talk at the end and presses Play. The restart settles once the gate is released. */
+  function restartAsked() {
+    useUi.setState({ presenting: { flowId: 'f1', index: 2, generation: 99, away: null } })
+    const tab = stubPage()
+    return { ...tab, restarting: toggleAutoPlay() }
+  }
+
   it('plays once the first step, inside another diagram, is on screen', async () => {
-    useDiagramStorage(await openLake())
-    useUi.setState({ presenting: { flowId: 'f1', index: 2, generation: 1, away: null } })
-    stubPage()
-    toggleAutoPlay()
+    const { restarting } = restartAsked()
     // While the detail is being opened, the bar draws the end of the flow once more.
     rerender()
-    await vi.waitFor(() => expect(useUi.getState().presenting).toMatchObject({ index: 0, playing: true }))
+    gate.release()
+    await restarting
+    expect(useUi.getState().presenting).toMatchObject({ index: 0, playing: true })
+  })
+
+  it('does not start the talk in a tab hidden while the first step was opening', async () => {
+    const { hidden, restarting } = restartAsked()
+    hidden()
+    gate.release()
+    await restarting
+    expect(useUi.getState().presenting).toMatchObject({ index: 0 })
+    expect(useUi.getState().presenting?.playing).toBeUndefined()
+  })
+
+  it('does not play a scenario chosen while the first step was opening', async () => {
+    const { restarting } = restartAsked()
+    presentFlow('f2')
+    gate.release()
+    await restarting
+    expect(useUi.getState().presenting).toMatchObject({ flowId: 'f2' })
+    expect(useUi.getState().presenting?.playing).toBeUndefined()
+  })
+
+  it('does not play a step taken by hand while the first step was opening', async () => {
+    const { restarting } = restartAsked()
+    await goToStep(1)
+    gate.release()
+    await restarting
+    // The restart's own step still lands (a step still opening a diagram gives way to no newer one: a known limit), but it does not play.
+    expect(useUi.getState().presenting).toMatchObject({ index: 0 })
+    expect(useUi.getState().presenting?.playing).toBeUndefined()
+  })
+
+  it('Play pressed again while the first step was opening plays it off', async () => {
+    const { restarting } = restartAsked()
+    await toggleAutoPlay()
+    gate.release()
+    await restarting
+    expect(useUi.getState().presenting).toMatchObject({ index: 0 })
+    expect(useUi.getState().presenting?.playing).toBeUndefined()
   })
 })

@@ -212,7 +212,7 @@ export function PresentBar() {
         <span className="present__count">
           {index >= count ? count : index + 1} / {count}
         </span>
-        <button type="button" className="button present__play" aria-pressed={playing} aria-label={playing ? 'Pause' : 'Play'} onClick={() => toggleAutoPlay()}>
+        <button type="button" className="button present__play" aria-pressed={playing} aria-label={playing ? 'Pause' : 'Play'} onClick={() => void toggleAutoPlay()}>
           {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
           <span className="present__play-word">{playing ? 'Pause' : 'Play'}</span>
         </button>
