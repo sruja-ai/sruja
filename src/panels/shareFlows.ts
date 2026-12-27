@@ -315,7 +315,7 @@ export async function reloadLatestTeam(
     say({ ...what.team, publishing: false }, signInForTeamLinksMessage())
     return
   }
-  const fetched = await fetchTeamShare(what.id, token)
+  const fetched = await fetchTeamShare(what.id, token, true)
   if (!current() || !isWanted()) return
   if (!fetched.ok) {
     const lost = fetched.reason === 'restricted'
@@ -326,7 +326,7 @@ export async function reloadLatestTeam(
   const record = ownedRecordOf(what.id, storage)
   // A reply that does not say its version is not opened: a guess could let the next publish replace a newer one.
   const { version } = fetched.value
-  const opened = version !== undefined && (await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted))
+  const opened = version !== undefined && (await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram), isWanted, true, fetched.value.linkMadeAt))
   if (owner !== ownerOf(firebaseAuth().current())) return
   if (!opened) {
     // The next publish stands on the latest only once the person has it in front of them, so the conflict stays.

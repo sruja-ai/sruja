@@ -1468,7 +1468,7 @@ describe('a copy opened from a team link', () => {
   /** Answers the team share asked for, with the version named, and nothing else. */
   const servingVersion = (version?: number) =>
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'GET' && String(url).endsWith(`/s/${LINK}`)) {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${LINK}?view=portfolio`)) {
         const said = { diagram: model([node('svc1', 'service')]), expiresAt: '2099-01-01T00:00:00.000Z', title: 'Orders', ...(version === undefined ? {} : { version }) }
         return new Response(JSON.stringify(said), { status: 200, headers: { 'Content-Type': 'application/json' } })
       }

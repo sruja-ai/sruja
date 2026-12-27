@@ -53,6 +53,7 @@ import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import { checkBlocksButton } from './smoke-blocks-button.mjs'
 import { checkAgentLink } from './smoke-agent-link.mjs'
 import { checkDraftReload } from './smoke-draft-reload.mjs'
+import { checkFindingLink } from './smoke-finding-link.mjs'
 
 /** Checks of what does not depend on the browser's engine. They run in Chromium alone. */
 const CHROMIUM_ONLY = new Set([
@@ -137,6 +138,7 @@ export const SMOKE_GROUPS = {
     checkPresentClear,
     checkEmptyCanvas,
     checkResponsibilities,
+    checkFindingLink,
   ],
   'sheets-and-drafts': [
     checkAgentLink,
