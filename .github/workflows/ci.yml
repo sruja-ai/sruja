@@ -126,6 +126,9 @@ jobs:
           # Opt in only after the matching share service features are ready.
           VITE_VERSION_REVIEW: ${{ vars.VITE_VERSION_REVIEW }}
           VITE_DEPENDANTS: ${{ vars.VITE_DEPENDANTS }}
+          # Sends app failures to Sentry, from sruja.ai and app.sruja.ai only (src/io/errorReport.ts). Without a DSN nothing is sent.
+          VITE_ERROR_REPORT_DSN: ${{ vars.VITE_ERROR_REPORT_DSN }}
+          VITE_BUILD_COMMIT: ${{ github.sha }}
       - if: env.DOCS_ONLY != 'true'
         name: Verify the MCP client against source and a clean CLI install
         run: |
