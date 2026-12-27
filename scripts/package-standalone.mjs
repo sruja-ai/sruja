@@ -11,9 +11,9 @@
  */
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cp, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { build } from 'vite'
@@ -92,15 +92,42 @@ export async function packageStandalone(options = {}) {
   return { version, commit, tarball, sums, digest }
 }
 
-/**
- * Removes what names sruja.ai as the address of the site: the files for search engines and security reports, and the
+/** Removes what names sruja.ai as the address of the site: the files for search engines and security reports, and the
  * canonical and preview tags of the page. A standalone bundle is served from an address of its own.
  */
-async function removeSiteAddress(stage) {
+export async function removeSiteAddress(stage) {
   for (const name of ['robots.txt', 'sitemap.xml', '.well-known']) await rm(join(stage, name), { recursive: true, force: true })
   const page = join(stage, 'index.html')
   const html = await readFile(page, 'utf8')
   await writeFile(page, html.replace(/^[ \t]*<(?:link|meta)\b[^>]*"https:\/\/sruja\.ai\/[^>]*>\r?\n/gm, ''))
+}
+
+/** What a build carries for a static host or an administrator, which a browser is never served. */
+const UNSERVED = new Set(['STANDALONE.md', '.nojekyll'])
+
+/**
+ * Lists every file under `folder` in `files.json` there, sorted, without the files only a static
+ * host or an administrator reads. The local link serves a file only when this list names it
+ * (cli/src/link/editorFiles.ts). Returns the list.
+ */
+export async function writeEditorList(folder) {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true })
+  const files = entries
+    .filter((entry) => entry.isFile() && !UNSERVED.has(entry.name) && entry.name !== 'files.json')
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join('/'))
+    .sort()
+  await writeFile(join(folder, 'files.json'), JSON.stringify({ files }) + '\n')
+  return files
+}
+
+/**
+ * Builds the editor into `outDir` the way the standalone bundle is built, and lists its files
+ * there, so a packed command can serve it (scripts/build-cli.mjs, scripts/build-plugins.mjs).
+ */
+export async function buildEditorInto(root, outDir) {
+  await buildBundle(root, outDir)
+  await removeSiteAddress(outDir)
+  await writeEditorList(outDir)
 }
 
 /** Builds the editor into `stage` with no Vite setting present. */
