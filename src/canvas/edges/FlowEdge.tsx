@@ -2,6 +2,7 @@ import { BaseEdge, useViewportStore } from '@xyflow/react'
 import type { EdgeProps } from '@xyflow/react'
 import { useContext, useMemo } from 'react'
 import type { FocusEvent, PointerEvent } from 'react'
+import { TRAVEL_MS } from '../../model/playback.ts'
 import { useUi } from '../../state/ui.ts'
 import { useDiagram } from '../../state/store.ts'
 import { NO_FACT, edgeFactState } from '../factState.ts'
@@ -81,7 +82,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
                 its clock filling beside the words. Trying again, the dot goes out, comes back a little, and goes once more. A step
                 that turns back at a breaker goes out and is sent back at once, with the break marked beside the words. */}
             <animateMotion
-              dur="1.6s"
+              dur={`${TRAVEL_MS / 1000}s`}
               repeatCount={data.going === 'timeout' ? 1 : 'indefinite'}
               path={d}
               {...(data.going === 'timeout' ? { keyPoints: '0;0.62', keyTimes: '0;1', calcMode: 'linear', fill: 'freeze' } : {})}

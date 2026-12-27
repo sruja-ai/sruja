@@ -32,6 +32,32 @@ const TRAVELS = new Set<StepType>(['message', 'response', 'timeout', 'retry', 'f
 /** How a dot travels along a connection while a step plays: there and back, stopping, trying again, or turning back at a breaker. */
 export type Travel = { edge: string; back: boolean; kind: 'call' | 'timeout' | 'retry' | 'breaker' }
 
+/**
+ * The dot's one pass along a connection. The canvas draws it and the talk's timing reads it, so the
+ * two cannot drift apart.
+ */
+export const TRAVEL_MS = 1600
+
+/** How fast a caption is read when the talk advances by itself, in words a second. */
+export const READ_WORDS_PER_SECOND = 2.5
+
+/** The least a step stays on screen while the talk plays: a step with nothing to read is still seen. */
+export const MIN_STEP_HOLD_MS = 800
+
+/** The most a step stays on screen while the talk plays: a long caption is not waited out, and the reader can pause. */
+export const MAX_STEP_HOLD_MS = 6000
+
+/**
+ * How long a step stays on screen while the talk plays by itself: the longer of its caption read at
+ * `READ_WORDS_PER_SECOND` and the dot's pass when a dot travels, within the floor and the cap.
+ */
+export function stepHoldMs(frame: Pick<Frame, 'caption' | 'travelling'>): number {
+  const words = frame.caption.split(/\s+/).filter(Boolean).length
+  const reading = (words / READ_WORDS_PER_SECOND) * 1000
+  const motion = frame.travelling.length > 0 ? TRAVEL_MS : 0
+  return Math.min(MAX_STEP_HOLD_MS, Math.max(MIN_STEP_HOLD_MS, reading, motion))
+}
+
 /** What is on screen for one step of a flow: what is lit, what is down, where a dot travels, and what is read. */
 export type Frame = {
   /** The step shown. Nothing before the first step and after the last, when the diagram is shown as it is. */
