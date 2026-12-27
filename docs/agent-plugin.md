@@ -45,6 +45,10 @@ Codex never tells a plugin server which project it is in, so a Codex MCP server
 could not find your `architecture/` folder. The Codex plugin therefore ships no
 MCP server. The skill and its script do the work in both clients.
 
+In Claude Code you can also ask the agent to open your diagram in the Sruja editor and suggest
+changes there. For Codex this needs one command:
+[let the agent open the editor](cli.md#let-the-agent-open-the-editor).
+
 ## Install in Claude Code
 
 In the project you want to map, run:

@@ -474,6 +474,30 @@ in `proposedEvidence.records` as a finished record. The server adds the revision
 check and target in that file, not in the change proposed beside it. A person can add the record to `policyRecords`. An entry with
 any other field is refused, so an agent cannot write a decision or name a person as its author.
 
+### Let the agent open the editor
+
+With `--project` and without `--link`, the packed command also offers `open_editor`. Ask your agent
+to "open my diagram in Sruja": it names the file, and your browser opens the editor on it. The
+Claude Code plugin works this way with no setup.
+
+- The page first asks **Let your coding agent see orders.json?** Nothing you draw or select reaches
+  the agent before you press **Allow**. Saving works either way.
+- One diagram is open at a time. Asking again for the same file opens no second tab. To open another
+  file, press **Stop** or close the tab first.
+- When you close or reload the tab, the agent can no longer read the diagram. If the browser could
+  not say that it closed, access ends after two and a half minutes without an answer.
+- The agent opens the editor at most three times in five minutes, and is never told the page's address.
+
+For Codex, add the server once with the full path of your project:
+
+```sh
+codex mcp add sruja -- node /path/to/sruja/dist-cli/sruja.js mcp --project /path/to/project
+```
+
+Codex adds it everywhere, for this one project. Remove it with `codex mcp remove sruja`.
+
+The tools `open_diagram`, `suggest_change` and `stop_link` below work the same way in both setups.
+
 ### Open the editor beside the agent: `--link`
 
 ```sh
@@ -503,7 +527,8 @@ What happens:
    it sees the linked one again when you return to it.
 3. A save is refused, and both versions kept, when the file changed on disk since it was opened.
    Choose "Save to…" to keep a copy. Only your Save writes the file; the agent has no tool that does.
-4. A reload or a second tab has no code. The page says so, and tells you to download a copy first:
+4. The page asks before the agent can see the diagram. Press **Allow** to share it.
+5. A reload or a second tab has no code. The page says so, and tells you to download a copy first:
    the next run of the command serves a new address, and what this browser kept under the old one
    cannot be opened from there. The command prints that it must be started again for a new address.
 
@@ -513,8 +538,8 @@ diagram text, and none writes a file.
 - `open_diagram` takes no arguments. It returns the diagram you have open **as it is now, with
   unsaved changes**, as `diagram`, with `name`, `selection` (the block and connection ids picked),
   `revision` (made from that content), the file's `path` and `fileRevision` (the revision of the
-  file as the link last read or wrote it), and `suggestion` when one is waiting. While you have
-  another diagram open in the editor, `diagram`, `name`, `selection` and `revision` are left out:
+  file as the link last read or wrote it), and `suggestion` when one is waiting. Until you press
+  **Allow**, and while you have another diagram open in the editor, `diagram`, `name`, `selection` and `revision` are left out:
   nothing of another diagram is sent.
 - `suggest_change` takes `baseRevision` (the `revision` of `open_diagram`), `patch` (a version 1
   patch as `review_preview` takes), `reason` and `source` (`file`, and `line` when there is one).
@@ -550,9 +575,9 @@ suggestion is refused. **Stop** ends the agent's access.
 The link ends with the agent's session, so save before you close it. After that, the page can still
 download a copy.
 
-#### Set it up in Claude Code or Codex
+#### Open it each time the agent starts
 
-The Sruja plugin does not start the link. Add it as a server of its own, with full paths. Build the
+Add the link as a server of its own, with full paths. Build the
 command first with `npm run build:cli`.
 
 ```sh
