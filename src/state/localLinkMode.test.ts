@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { model, node } from '../testing/fixtures.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { availableProviders, providerOf, useProviders } from '../io/files/providers.ts'
-import { endAgentLink, stopAgentLink, useAgentLink } from './agentLink.ts'
+import { allowSharing, endAgentLink, stopAgentLink, useAgentLink } from './agentLink.ts'
 import { useDiagrams, createDiagramsState, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -20,7 +20,7 @@ vi.mock('../io/importExport.ts', async (importOriginal) => {
 })
 
 // Real hashing does not finish while the clock is faked. The proof has its own tests in client.test.ts.
-vi.mock('../io/localLink/proof.ts', () => ({ newChallenge: () => 'challenge', isLinkProof: async (_secret: string, _challenge: string, proof: unknown) => proof === 'proof' }))
+vi.mock('../io/localLink/proof.ts', () => ({ newChallenge: () => 'challenge', linkProof: async () => 'leaving-proof', isLinkProof: async (_secret: string, _challenge: string, proof: unknown) => proof === 'proof' }))
 
 const ORIGIN = 'http://127.0.0.1:51731'
 const CODE = 'c'.repeat(43)
@@ -156,9 +156,34 @@ describe('the editor on a page the local link served', () => {
     expect(downloadDiagramsSpy.mock.calls.at(-1)?.[1]).toBe('Orders')
   })
 
+  it('shares nothing until the person allows it, while saving already works', async () => {
+    const { fetch, asked } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+    expect(useAgentLink.getState()).toMatchObject({ status: 'linked', isAllowed: false, fileName: 'orders.json' })
+    useDiagram.getState().updateBlock('svc', { name: 'Private' })
+    useUi.getState().select({ nodes: ['svc'] })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(asked.filter((one) => one.path === '/link/open' && one.method !== 'GET')).toEqual([])
+    expect(await now().save()).toBe(true)
+
+    allowSharing()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(asked.findLast((one) => one.path === '/link/open')).toMatchObject({ method: 'PUT', body: { diagram: { nodes: [{ name: 'Private' }] } } })
+  })
+
+  it('asks again on the next link after one was allowed and stopped', async () => {
+    const { fetch } = link()
+    await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
+    await stopAgentLink()
+    await openLinkedFile(CODE, page().page, fetch)
+    expect(useAgentLink.getState()).toMatchObject({ status: 'linked', isAllowed: false })
+  })
+
   it('shares only while the diagram opened from the linked file is the one on screen, and takes it back while another is', async () => {
     const { fetch, asked } = link()
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
     const linkedId = now().id
     await vi.advanceTimersByTimeAsync(500)
     const shares = () => asked.filter((one) => one.path === '/link/open')
@@ -180,6 +205,7 @@ describe('the editor on a page the local link served', () => {
   it('takes back what the link held when a share is refused, so the agent is not left with an older diagram as current', async () => {
     const { fetch, asked } = link({ shareStatus: [200, 400] })
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
     await vi.advanceTimersByTimeAsync(500)
 
     useDiagram.getState().updateBlock('svc', { name: 'Orders v2' })
@@ -196,6 +222,7 @@ describe('the editor on a page the local link served', () => {
   it('sends again a text the link refused, instead of remembering it as sent', async () => {
     const { fetch, asked } = link({ shareStatus: [400] })
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
     await vi.advanceTimersByTimeAsync(500)
 
     // What is open comes back to the refused text before the quiet moment ends.
@@ -209,6 +236,7 @@ describe('the editor on a page the local link served', () => {
   it('shares what is open after a quiet moment, carrying an edit before it is saved', async () => {
     const { fetch, asked } = link()
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
 
     useUi.getState().select({ nodes: ['svc'] })
     useDiagram.getState().updateBlock('svc', { name: 'Orders v2' })
@@ -225,6 +253,7 @@ describe('the editor on a page the local link served', () => {
   it('saves through the link with the revision it read the file with, and keeps the new one', async () => {
     const { fetch, asked } = link()
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
 
     expect(await now().save()).toBe(true)
 
@@ -238,6 +267,7 @@ describe('the editor on a page the local link served', () => {
   it('keeps the edit in the editor, with no way over the other version, when the file changed on disk', async () => {
     const { fetch } = link({ saveStatus: 409 })
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
     useDiagram.getState().updateBlock('svc', { name: 'Orders v2' })
 
     expect(await now().save()).toBe(false)
@@ -253,6 +283,7 @@ describe('the editor on a page the local link served', () => {
   it('ends the link when something else answers on its port', async () => {
     const { fetch, asked } = link()
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
     fetch.mockImplementation(async () => new Response('{}', { status: 200 }))
     await vi.advanceTimersByTimeAsync(500)
     expect(useAgentLink.getState().status).toBe('ended')
@@ -265,6 +296,7 @@ describe('the editor on a page the local link served', () => {
   it('shares what was drawn while the link did not answer, once it answers again', async () => {
     const { fetch, asked } = link()
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
     await vi.advanceTimersByTimeAsync(500)
     const answering = fetch.getMockImplementation()!
     fetch.mockImplementation(async () => { throw new TypeError('refused') })
@@ -282,6 +314,7 @@ describe('the editor on a page the local link served', () => {
   it('sends nothing more once the person stops the link, and keeps the drawing', async () => {
     const { fetch, asked } = link()
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
     await vi.advanceTimersByTimeAsync(500)
     expect(useAgentLink.getState()).toMatchObject({ status: 'linked', diagramId: now().id })
     useDiagram.getState().updateBlock('svc', { name: 'Edited' })
@@ -298,6 +331,7 @@ describe('the editor on a page the local link served', () => {
   it('stops sharing once the link is gone, without touching the drawing', async () => {
     const { fetch, asked } = link({ shareStatus: 401 })
     await openLinkedFile(CODE, page().page, fetch)
+    allowSharing()
     useDiagram.getState().updateBlock('svc', { name: 'First' })
     await vi.advanceTimersByTimeAsync(500)
     useDiagram.getState().updateBlock('svc', { name: 'Second' })

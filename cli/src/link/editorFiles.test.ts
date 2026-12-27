@@ -77,6 +77,12 @@ describe('the packaged editor files', () => {
     await expect(packagedEditor()).rejects.toThrow('packed')
   })
 
+  it('hashes an inline script that sets a src itself', () => {
+    const script = "image.src = 'a.png'"
+    const policy = contentSecurityPolicy(`<script>${script}</script><script src="./app.js"></script>`)
+    expect(policy.match(/'sha256-[^']+'/g)).toEqual([`'sha256-${createHash('sha256').update(script).digest('base64')}'`])
+  })
+
   it('allows the inline script and style of the page by their hashes, and nothing else from outside', () => {
     const policy = contentSecurityPolicy(PAGE)
     const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`

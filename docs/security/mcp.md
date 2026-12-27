@@ -3,8 +3,8 @@
 `sruja mcp --allow <dir>` lets an agent read diagram files and ask the review questions about
 them, over stdio. `sruja mcp --project <dir>` does the same for one project, reaching only its
 `architecture` folder. With `--link <file>` the command also serves the editor on this machine
-for that one file; [the local link](#the-local-link---link) has its own section below, and without
-that option none of it exists. This page says what it trusts, what it refuses, and what it cannot
+for that one file, and with `--project` the packed command lets the agent open it when the person
+asks. [The local link](#the-local-link---link) has its own section below. This page says what it trusts, what it refuses, and what it cannot
 protect against. The tests it names are in `cli/src/mcp/` and `cli/src/link/`.
 
 ## What the server is
@@ -74,10 +74,10 @@ The rules are exact:
   same file.
 
 The agent plugin for Claude Code starts the server with `--project` and the project Claude Code
-names, and no link. The plugin for Codex starts no server, because a Codex plugin is never told
+names. When the person asks, the agent there can open the editor on one file of that project with
+`open_editor`; [the local link](#the-local-link---link) says what that shares. The plugin for Codex starts no server, because a Codex plugin is never told
 its project; the agent there runs the bundled tool as a command instead, which grants nothing
-beyond the files it is asked to read. Either way a person starts the link themselves with
-`--link`, which opens a browser on their machine.
+beyond the files it is asked to read. A person can also start the link themselves with `--link`.
 
 ## Stage C: what leaves the server
 
@@ -126,8 +126,26 @@ JSON-RPC `error` object instead: it names the caller's own method, never text fr
 `sruja mcp --project <dir> --link <file>` serves the editor as well, on this machine only, so a
 person can draw while their agent reads the open diagram. The file must be inside the grants and
 is held to the same path checks as an agent's request, on every read and save: a link swapped in
-later, or a path that no longer comes to the file that was opened, is refused. Without `--link`
-nothing of this section exists: the server has its six tools, opens no port and prints nothing.
+later, or a path that no longer comes to the file that was opened, is refused. With `--allow`
+and no `--link` nothing of this section exists: the server has its six tools, opens no port and
+prints nothing. The same holds for a checkout, which packages no editor.
+
+With `--project` and no `--link`, the packed command lists `open_editor` and the link's three tools.
+It opens no port until the agent calls `open_editor`:
+
+- The file is held to the same path checks as `review_open`, and must be one the editor can open.
+- The answer says only that the browser was asked to open. The address and the code are never
+  returned to the agent, nor printed on stderr.
+- One page is linked at a time. A second call for the same file opens nothing, and another file is
+  refused until the person presses Stop or closes the page. A page that has been silent for 150
+  seconds, such as on a computer that slept, counts as closed and can be replaced. It then keeps its
+  drawing and offers a copy, but can no longer save to the file.
+- The browser is opened at most three times in five minutes, also across stops.
+- A page that never pairs is stopped with its code, after 60 seconds.
+
+An agent that follows instructions in a file could open the editor without being asked. The page
+then shares nothing until the person allows it, which is why the page asks even when the agent's
+client already approved the tool.
 
 - **Where it listens.** On `127.0.0.1` only, on a free port. It answers a request only when its
   `Host` is exactly `127.0.0.1:<port>` and, when it sends an `Origin`, only when that is exactly
@@ -172,6 +190,15 @@ nothing of this section exists: the server has its six tools, opens no port and 
   open (the diagram as it is on screen, its name and what is picked) or to take that back; to read
   the suggestion that waits, or to clear it once the person has accepted or discarded it; and to
   stop the link. Nothing else answers.
+- **Consent.** The page names the file and asks before it shares anything, once for each page, with
+  `--link` too. Until the person presses **Allow** it sends the link no drawing, name or selection.
+  It still asks for a waiting suggestion, which carries nothing. The person can
+  save before that, and the agent can read a saved file under its grant as it always could.
+- **When the page closes.** It sends `/link/leave` with a proof made from the secret, not the secret
+  itself, since there is no time to check who answers. The command then drops what was shared and
+  refuses any share that arrives later; a page the browser brings back finds its link ended. If the
+  message is lost, the agent can read nothing once the page has been silent for 150 seconds; a
+  hidden tab still asks about once a minute. A page that asks again after a silence is there again.
 - **Saving.** Only the page saves, and only on the person's Save. The request carries the revision
   the file was read with: if the file on disk has changed since, the save is refused with 409 and
   both versions stay, the one on disk and the one in the editor. Saves are taken one after the
@@ -188,14 +215,14 @@ nothing of this section exists: the server has its six tools, opens no port and 
 
 ### What the agent reads and sends through the link
 
-With the link on, the server offers three tools beside its six. Each labels what it returns as
+With the link on, the server offers these three tools beside its six. Each labels what it returns as
 untrusted diagram text, and none writes a file.
 
 - `open_diagram` returns the diagram the person has open as it is now, **with their unsaved
   changes**, with its name, the current selection, a revision made from that content, the path of
   the file and the revision of the file as the link last read or wrote it. Whatever the person has
   drawn or typed is in it, and so is any text a diagram carries. Only the diagram the command was
-  started with is shared: while the person has another diagram open in the editor, the diagram,
+  started with is shared: until the person allows it, and while they have another diagram open in the editor, the diagram,
   its name, the selection and the revision are left out, and nothing of the other diagram is sent.
   A share the link refuses takes back what was shared before, so an older diagram is never left as
   the current one.
@@ -235,7 +262,7 @@ source are shown as plain text, never as a link.
 One request body may be 10 MiB and 1 KiB (a save carries the file's text inside JSON, where a
 line break takes two characters), and what it holds meets the shape limits above. Sixteen
 connections are served at once; headers must arrive within 10 seconds and a whole request within
-30. One code per command, one pairing per code, one suggestion waiting.
+30. One code per link, one pairing per code, one suggestion waiting.
 
 ## Who may accept a proposal
 
@@ -274,7 +301,7 @@ makes the page save, accept or discard.
   next run's address: save the file, which is in the project, rather than relying on that copy,
   and use a browser profile you trust. The page says so when it has no working code or the link
   is gone, and offers a download.
-- With the link on, the code in two more places while it stands. It is printed on stderr, so
+- With the link on, the code in two more places while it stands. With `--link` it is printed on stderr, so
   whatever reads or logs that stream has it: an MCP host that keeps stderr, or a terminal scrollback
   another person reads. And it is in the temporary page the browser is opened through, which a
   program running as the same user can read during the moments it exists. Another account on the
@@ -315,6 +342,9 @@ outside this server.
 - `cli/src/link/browserOpener.test.ts` - the page the browser is opened through: only this user
   can read it, the opener is given the file and never the code, and it is removed by hand, by
   the code expiring, by a pairing and by a stop.
+- `cli/src/link/linkHost.test.ts` - opening the editor for the agent: one page however often it is
+  asked, no address or code in the answer, another file refused, the limit on launches, and a closed
+  page that no longer shares.
 - `cli/src/mcp/linkTools.test.ts` - the three tools offered only with the link on: labelled
   output, a stale suggestion refused, a patch that does not hold refused with a repair, and
   everything refused after a stop.
