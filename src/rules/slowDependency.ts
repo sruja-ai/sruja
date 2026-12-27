@@ -34,8 +34,8 @@ export function slowDependencyOf(edge: Pick<ModelEdge, 'props'>): SlowDependency
   if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs < 0) {
     return { status: 'unknown', attempts, reason: 'timeout-invalid' }
   }
-  // The total is divided before it is multiplied, so no wrong or endless product is ever worked out.
-  if (timeoutMs > Math.floor(Number.MAX_SAFE_INTEGER / attempts)) return { status: 'unknown', attempts, reason: 'overflow' }
+  const totalTimeoutOnlyMs = attempts * timeoutMs
+  if (totalTimeoutOnlyMs > Number.MAX_SAFE_INTEGER) return { status: 'unknown', attempts, reason: 'overflow' }
 
-  return { status: 'known', attempts, perAttemptTimeoutMs: timeoutMs, totalTimeoutOnlyMs: attempts * timeoutMs }
+  return { status: 'known', attempts, perAttemptTimeoutMs: timeoutMs, totalTimeoutOnlyMs }
 }

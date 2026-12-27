@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import incident from '../../docs/examples/checkout-incident.json?raw'
+import fixed from '../../docs/examples/checkout-fixed.json?raw'
 import type { ModelEdge } from '../model/types.ts'
 import { slowDependencyOf } from './slowDependency.ts'
 
@@ -7,6 +9,22 @@ function edge(props: ModelEdge['props']): ModelEdge {
 }
 
 describe('slowDependencyOf', () => {
+  it('checks only the Orders to Payments hop in the checkout incident and its repair', () => {
+    function paymentHop(text: string) {
+      const { edges } = JSON.parse(text) as { edges: ModelEdge[] }
+      return slowDependencyOf(edges.find(item => item.id === 'e2')!)
+    }
+    expect(paymentHop(incident)).toMatchObject({ status: 'known', attempts: 3, totalTimeoutOnlyMs: 3000 })
+    expect(paymentHop(fixed)).toMatchObject({ status: 'known', attempts: 1, totalTimeoutOnlyMs: 1000 })
+  })
+
+  it('checks the total before rejecting a fractional timeout near the safe limit', () => {
+    expect(slowDependencyOf(edge({ timeoutMs: 1.5, retries: 5_000_000_000_000_000 - 1 }))).toMatchObject({
+      status: 'known',
+      totalTimeoutOnlyMs: 7_500_000_000_000_000,
+    })
+  })
+
   it('adds the retries to the first try: 3 retries at 30 s are 4 attempts and 120 s when every attempt times out', () => {
     expect(slowDependencyOf(edge({ timeoutMs: 30_000, retries: 3 }))).toEqual({
       status: 'known',
