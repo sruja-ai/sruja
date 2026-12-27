@@ -195,7 +195,7 @@ Read the [specification](docs/spec/README.md), [build status](docs/build-status.
 Changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, what a change should
 satisfy before it is called done, and where to add a pack.
 
-Questions? [Join our Slack workspace](https://join.slack.com/t/srujaai/shared_invite/zt-4mfeauzg0-Ylfjz5n3294G~iMSSSl4ZQ) or [open an issue](https://github.com/sruja-ai/sruja/issues).
+Questions? [Join our Slack workspace](https://sruja.ai/slack) or [open an issue](https://github.com/sruja-ai/sruja/issues).
 
 ## Licence
 
