@@ -15,7 +15,7 @@ You need Node 26 or newer. You can run the editor in your browser without signin
 
 ## Where to start
 
-If you work with coding agents, see [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review. In an Orca chat, preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`. See [Ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca) for model selection and follow-ups.
+If you work with coding agents, [give each agent a separate worktree](AGENTS.md#use-one-worktree-per-agent). See [who to ask for a second opinion or review](AGENTS.md#who-to-ask) and check existing assignments before starting another review. In an Orca chat, preview a question with `npm run ask -- 'What test would reproduce this failure?' --dry-run`. See [Ask for advice in Orca](AGENTS.md#ask-for-advice-in-orca) for model selection and follow-ups.
 
 - Pick an open issue, say on it that you are working on it, and open a pull request against `main`. [How we work](CLAUDE.md#how-we-work) has the steps.
 - Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
